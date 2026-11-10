@@ -153,7 +153,7 @@ public class AccDocumentLine
 {
     [Key]
     public long Id { get; set; }
-
+    public long? ItemId { get; set; }
     public long DocumentId { get; set; }
 
     public int LineNumber { get; set; }

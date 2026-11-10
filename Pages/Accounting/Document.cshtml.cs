@@ -78,6 +78,10 @@ public class DocumentModel : AccountingPageModel
     public AccDocTypeInfo? ConversionTarget { get; private set; }
     public bool ConversionAllowed { get; private set; }
 
+    public List<AccStockDocument> StockDocs { get; private set; } = new();
+    public string? StockKind { get; private set; }
+    public bool CanCreateStockDoc { get; private set; }
+
     public bool CanRecordPayment =>
         Doc != null
         && Info.IsPayable
@@ -144,7 +148,27 @@ public class DocumentModel : AccountingPageModel
 
         if (Doc == null)
             return;
+        StockKind =
+            Doc.DocType == "SINV" ? "DO"
+            : Doc.DocType == "VBILL" ? "GRN"
+            : null;
+        if (StockKind != null)
+        {
+            StockDocs = await Db
+                .AccStockDocuments.AsNoTracking()
+                .Where(d => d.CompanyId == company && d.SourceDocumentId == Doc.Id)
+                .OrderBy(d => d.Id)
+                .ToListAsync();
 
+            var rights = await GetRightsAsync(
+                StockKind == "DO" ? "acc-delivery-orders" : "acc-goods-received"
+            );
+            var statusOk =
+                StockKind == "DO"
+                    ? Doc.Status is "Issued" or "PartiallyPaid" or "Paid"
+                    : Doc.Status is "Posted" or "PartiallyPaid" or "Paid";
+            CanCreateStockDoc = rights is { Create: true } && statusOk;
+        }
         Transitions = AccountingWorkflow.AvailableTransitions(Doc).ToList();
 
         var conversion = AccountingWorkflow.FindConversion(Doc.DocType);
@@ -209,6 +233,8 @@ public class DocumentModel : AccountingPageModel
                     UnitPrice = l.UnitPrice,
                     DiscountPercent = l.DiscountPercent,
                     TaxPercent = l.TaxPercent,
+                    SourceLineId = l.SourceLineId,
+                    ItemId = l.ItemId,
                 })
                 .ToList(),
         };
@@ -285,6 +311,8 @@ public class DocumentModel : AccountingPageModel
             );
 
         var lines = BuildLines();
+
+        await ValidateSourceLinesAsync(lines, creating ? 0 : Doc!.Id);
 
         if (!ModelState.IsValid)
         {
@@ -436,6 +464,8 @@ public class DocumentModel : AccountingPageModel
                         2,
                         MidpointRounding.AwayFromZero
                     ),
+                    SourceLineId = input.SourceLineId,
+                    ItemId = input.ItemId,
                     TaxPercent = Math.Round(input.TaxPercent, 2, MidpointRounding.AwayFromZero),
                 }
             );
@@ -898,6 +928,54 @@ public class DocumentModel : AccountingPageModel
             : Fail("The stored file is missing.", Doc!.Id);
     }
 
+    // A line may only point at a line of the document this one was created from, and the
+    // quantities taken from it (across all non-cancelled documents of this type) cannot pass its quantity.
+    private async Task ValidateSourceLinesAsync(List<AccDocumentLine> lines, long selfId)
+    {
+        var linked = lines.Where(l => l.SourceLineId != null).ToList();
+        if (linked.Count == 0)
+            return;
+
+        var sourceDocId = Doc?.SourceDocumentId;
+        var ids = linked.Select(l => l.SourceLineId!.Value).ToList();
+
+        var src = await Db
+            .AccDocumentLines.AsNoTracking()
+            .Where(l => ids.Contains(l.Id) && l.DocumentId == sourceDocId)
+            .ToDictionaryAsync(l => l.Id);
+
+        var taken = await Db
+            .AccDocumentLines.AsNoTracking()
+            .Where(l =>
+                l.SourceLineId != null
+                && ids.Contains(l.SourceLineId.Value)
+                && Db.AccDocuments.Any(d =>
+                    d.Id == l.DocumentId
+                    && d.DocType == Info.Code
+                    && d.Status != "Cancelled"
+                    && d.Id != selfId
+                )
+            )
+            .GroupBy(l => l.SourceLineId!.Value)
+            .Select(g => new { g.Key, Q = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.Key, x => x.Q);
+
+        foreach (var l in linked)
+        {
+            if (!src.TryGetValue(l.SourceLineId!.Value, out var s))
+            {
+                l.SourceLineId = null;
+                continue;
+            }
+            taken.TryGetValue(s.Id, out var others);
+            if (others + l.Quantity > s.Quantity)
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"“{l.Description}”: {l.Quantity:0.####} here plus {others:0.####} already on other documents is more than the {s.Quantity:0.####} on the source."
+                );
+        }
+    }
+
     public async Task<IActionResult> OnPostDeleteFileAsync(long fileId)
     {
         var r = await PrepareAsync();
@@ -950,5 +1028,7 @@ public class DocumentModel : AccountingPageModel
         public decimal UnitPrice { get; set; }
         public decimal DiscountPercent { get; set; }
         public decimal TaxPercent { get; set; }
+        public long? SourceLineId { get; set; }
+        public long? ItemId { get; set; }
     }
 }

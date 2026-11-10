@@ -1,0 +1,178 @@
+@page
+@using System.Globalization
+@model HrmsLogin.Pages.Accounting.GenerateInvoiceModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Generate invoice";
+    ViewData["CurrentModule"] = "acc-generate-invoice";
+    var inv = CultureInfo.InvariantCulture;
+    var c = Model.Customer;
+    var o = Model.Order;
+}
+<link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
+
+<div class="dashboard-enter company-page setup-page module-page acc-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting", "Generate invoice"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Accounting · Sales</span>
+            <h1>Generate invoice</h1>
+            <p>Pick a customer and one of their POs, choose the items to invoice, then create the invoice.</p>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="alert"><span>@(Model.IsSuccess ? "✓" :
+                                                    "!")</span>
+            <p>@Model.Message</p>
+        </div>
+    }
+
+    <section class="content-card company-list-card">
+        <header class="company-card-header">
+            <div><span>Step 1</span>
+                <h2>Customer and PO</h2>
+            </div>
+        </header>
+
+        <form method="get" class="company-filter-bar module-filter-bar">
+            <label><span class="sr-only">Customer</span>
+                <select name="CustomerId" onchange="this.form.OrderId.value=''; this.form.submit()">
+                    <option value="">Select customer…</option>
+                    @foreach (var x in Model.Customers)
+                    {
+                        <option value="@x.Id" selected="@(Model.CustomerId == x.Id)">
+                            @x.Name</option>
+                        }
+                    </select></label>
+                    <label><span class="sr-only">PO</span>
+                        <select name="OrderId" onchange="this.form.submit()" disabled="@(c == null)">
+                            <option value="">Select PO…</option>
+                            @foreach (var (po, remaining) in Model.Orders)
+                            {
+                                <option value="@po.Id" selected="@(Model.OrderId == po.Id)">
+                                    @po.DocNo@(string.IsNullOrEmpty(po.ReferenceNo) ? "" : " · " + po.ReferenceNo) ·
+                                    @po.IssueDate.ToString("dd MMM yyyy") · @remaining.ToString("0.####") unit(s) left
+                                </option>
+                            }
+                        </select></label>
+                    </form>
+
+                    @if (c != null)
+                    {
+                        <div class="module-card-body">
+                            <dl class="module-kv">
+                                <div class="span-two">
+                                    <dt>Customer</dt>
+                                    <dd><strong>@c.Name</strong></dd>
+                                </div>
+                                <div class="span-two">
+                                    <dt>Address</dt>
+                                    <dd class="module-prewrap">@(string.IsNullOrWhiteSpace(c.Address) ? "—" : c.Address)</dd>
+                                </div>
+                                <div>
+                                    <dt>Contact</dt>
+                                    <dd>@(c.ContactPerson ?? "—")</dd>
+                                </div>
+                                <div>
+                                    <dt>Email / phone</dt>
+                                    <dd>@(c.Email ?? "—")@(string.IsNullOrEmpty(c.Phone) ? "" : " · " + c.Phone)</dd>
+                                </div>
+                                <div>
+                                    <dt>Tax no.</dt>
+                                    <dd>@(c.TaxNo ?? "—")</dd>
+                                </div>
+                                <div>
+                                    <dt>Payment terms</dt>
+                                    <dd>@c.PaymentTermsDays days</dd>
+                                </div>
+                            </dl>
+                        </div>
+                        @if (!Model.Orders.Any())
+                        {
+                            <p class="module-muted pad">This customer has no PO waiting to be invoiced. POs that are already fully invoiced
+                                are not listed, and a PO may need confirming first.</p>
+                            }
+                        }
+                    </section>
+
+                    @if (o != null && c != null)
+                    {
+                        <section class="content-card company-list-card">
+                            <header class="company-card-header">
+                                <div><span>Step 2</span>
+                                    <h2>Items and details</h2>
+                                </div><small>PO @o.DocNo</small>
+                            </header>
+                            <form method="post" asp-page-handler="Create" class="company-form">
+                                <input type="hidden" name="Input.CustomerId" value="@c.Id" />
+                                <input type="hidden" name="Input.OrderId" value="@o.Id" />
+
+                                <div class="company-table-wrap">
+                                    <table class="company-table compact">
+                                        <thead>
+                                            <tr>
+                                                <th>Invoice?</th>
+                                                <th>Description</th>
+                                                <th class="num">PO qty</th>
+                                                <th class="num">Already invoiced</th>
+                                                <th class="num">Invoice now</th>
+                                                <th>Unit</th>
+                                                <th class="num">Unit price</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @{
+                                                var lines = o.Lines.OrderBy(l => l.LineNumber).ToList();
+                                            }
+                                            @for (var i = 0; i < lines.Count; i++)
+                                            {
+                                                var l = lines[i];
+                                                var done = Model.Invoiced.GetValueOrDefault(l.Id);
+                                                var left = Math.Max(0m, l.Quantity - done);
+                                                <tr class="@(left == 0m ? "is-muted" : "")">
+                                                    <td>
+                                                        <input type="hidden" name="Input.Lines[@i].LineId" value="@l.Id" />
+                                                        <input type="checkbox" name="Input.Lines[@i].Include" value="true"
+                                                               checked="@(left > 0m)" disabled="@(left == 0m)" />
+                                                        <input type="hidden" name="Input.Lines[@i].Include" value="false" />
+                                                    </td>
+                                                    <td>@l.Description</td>
+                                                    <td class="num">@l.Quantity.ToString("0.####")</td>
+                                                    <td class="num">@done.ToString("0.####")</td>
+                                                    <td class="num"><input type="number" step="any" min="0" max="@left.ToString("0.####", inv)"
+                                                                               class="module-cell-input" name="Input.Lines[@i].Quantity"
+                                                                               value="@left.ToString("0.####", inv)" disabled="@(left == 0m)" /></td>
+                                                        <td>@l.Unit</td>
+                                                        <td class="num">@l.UnitPrice.ToString("N2")</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <p class="module-note">Only items on this customer's PO are listed. Untick an item to leave it off, or lower
+                                        the quantity to invoice part of it now and the rest later.</p>
+
+                                        <div class="company-form-grid">
+                                            <div class="module-field"><label for="DueDate">Due date <span class="optional">Optional</span></label>
+                                                <input type="date" id="DueDate" name="Input.DueDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                                <small>Left empty, it follows the customer's @c.PaymentTermsDays-day terms.</small>
+                                            </div>
+                                            <div class="module-field span-two"><label for="Notes">Notes <span
+                                                class="optional">Optional</span></label>
+                                                <textarea id="Notes" name="Input.Notes" rows="3" maxlength="1000">@o.Notes</textarea>
+                                            </div>
+                                            <div class="module-field span-two"><label for="Terms">Terms and conditions <span
+                                                class="optional">Optional</span></label>
+                                                <textarea id="Terms" name="Input.Terms" rows="3" maxlength="1000">@o.Terms</textarea>
+                                            </div>
+                                        </div>
+
+                                        <footer><button type="submit" class="dashboard-button company-primary-button">Create invoice</button>
+                                        </footer>
+                                    </form>
+                                </section>
+                            }
+                        </div>

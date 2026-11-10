@@ -318,6 +318,7 @@ builder.Services.AddScoped<ExistingEmployeeLoginService>();
 builder.Services.AddScoped<AccFileStore>();
 builder.Services.AddScoped<AccContactImportService>();
 builder.Services.AddScoped<IAccEmailService, SmtpAccEmailService>();
+builder.Services.AddScoped<AccStockService>();
 
 // The new-user temporary password is a sensitive, encrypted global System Parameter.
 // Existing user-secret/environment configuration is migrated once for compatibility.

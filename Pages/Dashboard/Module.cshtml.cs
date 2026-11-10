@@ -405,9 +405,29 @@ public sealed class ModuleModel(
 
             return RedirectToPage(accountingTarget.Page, accountingValues);
         }
+
         if (moduleSlug.Equals("acc-send-po", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
                 "/Accounting/SendPurchaseOrder",
+                new { roleDashboard, scope = "own" }
+            );
+
+        if (moduleSlug.Equals("acc-items", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Accounting/Items", new { roleDashboard, scope = "own" });
+
+        if (moduleSlug.Equals("acc-delivery-orders", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/StockDocuments",
+                new { roleDashboard, scope = "own" }
+            );
+        if (moduleSlug.Equals("acc-goods-received", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/StockDocuments",
+                new { roleDashboard, scope = "own" }
+            );
+        if (moduleSlug.Equals("acc-generate-invoice", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/GenerateInvoice",
                 new { roleDashboard, scope = "own" }
             );
         //If no page rendered

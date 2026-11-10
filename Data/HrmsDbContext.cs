@@ -108,6 +108,11 @@ public sealed partial class HrmsDbContext(
     public DbSet<AccPayment> AccPayments { get; set; } = null!;
     public DbSet<AccDocumentHistory> AccDocumentHistory { get; set; } = null!;
     public DbSet<AccDocumentFile> AccDocumentFiles => Set<AccDocumentFile>();
+    public DbSet<AccItem> AccItems => Set<AccItem>();
+    public DbSet<AccStockMovement> AccStockMovements => Set<AccStockMovement>();
+    public DbSet<AccStockDocument> AccStockDocuments => Set<AccStockDocument>();
+    public DbSet<AccStockDocumentLine> AccStockDocumentLines => Set<AccStockDocumentLine>();
+    public DbSet<AccSerial> AccSerials => Set<AccSerial>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

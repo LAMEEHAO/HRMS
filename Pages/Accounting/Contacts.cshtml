@@ -60,259 +60,273 @@
                 Rows are matched by <strong>Code</strong> (or by name when there is no code), so importing the same
                 file twice does not create duplicates. Blank cells leave existing details unchanged.
                 Format the Phone column as Text so leading zeros are kept.
-                <a class="module-link" asp-page-handler="Template" asp-route-kind="@Model.KindQueryValue">Download the
-                    template</a>
-                </p>
-                <form method="post" asp-page-handler="Import" asp-route-kind="@Model.KindQueryValue"
-                      enctype="multipart/form-data" class="company-filter-bar module-filter-bar">
-                    <input type="file" name="file" accept=".xlsx" required />
-                    <label class="module-check acc-inline-check">
-                        <input type="checkbox" name="checkOnly" value="true" />
-                        <span>Check only (do not save)</span>
-                    </label>
-                    <button type="submit" class="company-filter-button">Import</button>
-                </form>
+                <a class="module-link" asp-page-handler="Template" asp-route-kind="@Model.KindQueryValue">
+                    Download the template
+                </a>
+            </p>
+            <form method="post" asp-page-handler="Import" asp-route-kind="@Model.KindQueryValue"
+                  enctype="multipart/form-data" class="company-filter-bar module-filter-bar">
+                <input type="file" name="file" accept=".xlsx" required />
+                <label class="module-check acc-inline-check">
+                    <input type="checkbox" name="checkOnly" value="true" />
+                    <span>Check only (do not save)</span>
+                </label>
+                <button type="submit" class="company-filter-button">Import</button>
+            </form>
 
-                @if (Model.ImportResult is { } ir)
-                {
-                    <div class="company-alert @(ir.Errors.Any() ? "error" : "success")" role="status">
-                        <span>@(ir.Errors.Any() ? "!" : "✓")</span>
-                        <div>
-                            <strong>@(ir.CheckOnly ? "Check complete, nothing saved" : "Import complete")</strong>
-                            <p>@ir.Created new, @ir.Updated updated, @ir.Errors.Count row(s) skipped.</p>
-                            @if (ir.Errors.Any())
-                            {
-                                <ul class="module-alert-list">
-                                    @foreach (var e in ir.Errors.Take(50))
-                                    {
-                                        <li>@e</li>
-                                    }
-                                    @if (ir.Errors.Count > 50)
-                                    {
-                                        <li>…and @(ir.Errors.Count - 50) more.</li>
-                                    }
-                                </ul>
-                            }
-                        </div>
-                    </div>
-                }
-            </details>
-        }
-        <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
-            <section class="content-card company-list-card">
-                <header class="company-card-header">
-                    <div><span>@Model.KindLabelPlural</span>
-                        <h2>@Model.KindLabel list</h2>
-                    </div>
-                    <small>@Model.Total record@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of
-                        @Model.Pages</small>
-                    </header>
-
-                    <form method="get" class="company-filter-bar module-filter-bar">
-                        <input type="hidden" name="kind" value="@Model.KindQueryValue" />
-                        <input type="hidden" name="PageNumber" value="1" />
-                        <label class="company-search-field span-2">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <circle cx="11" cy="11" r="7" />
-                                <path d="m20 20-4-4" />
-                            </svg>
-                            <span class="sr-only">Search</span>
-                            <input type="search" name="Search" value="@Model.Search" maxlength="100"
-                                   placeholder="Name, code, contact person or email" />
-                        </label>
-                        <label class="module-check acc-inline-check">
-                            <input type="checkbox" name="ShowInactive" value="true" checked="@Model.ShowInactive"
-                                   onchange="this.form.submit()" />
-                            <span>Show inactive</span>
-                        </label>
-                        <div class="company-filter-actions">
-                            <button type="submit" class="company-filter-button">Search</button>
-                            <a class="company-clear-filter" asp-page="./Contacts"
-                               asp-route-kind="@Model.KindQueryValue">Clear</a>
-                        </div>
-                    </form>
-
-                    <div class="company-table-wrap">
-                        <table class="company-table">
-                            <thead>
-                                <tr>
-                                    <th>@Model.KindLabel</th>
-                                    <th>Contact</th>
-                                    <th class="num">Terms</th>
-                                    <th class="num">@(Model.IsSupplierList ? "We owe" : "Owes us")</th>
-                                    <th>Status</th>
-                                    <th class="num">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @if (!Model.Contacts.Any())
-                                {
-                                    <tr>
-                                        <td colspan="6">
-                                            <div class="company-empty"><span>⌕</span><strong>No @Model.KindLabelPlural.ToLower()
-                                                found</strong>
-                                                <small>@(Model.CanCreate ? "Click “Add " + Model.KindLabel.ToLower() + "” to create the first one." : "Nothing matches this search.")</small>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                }
-                                @foreach (var c in Model.Contacts)
-                                {
-                                    Model.OpenBalances.TryGetValue(c.Id, out var owed);
-                                    <tr class="@(c.IsActive ? "" : "is-muted")">
-                                        <td>
-                                            <strong class="company-cell-primary">@c.Name</strong>
-                                            <small>@(string.IsNullOrEmpty(c.Code) ? "No code" : c.Code)@(c.IsSupplier &&
-                                                                                    c.IsCustomer ? " · Supplier and customer" : "")</small>
-                                            </td>
-                                            <td>
-                                                @(c.ContactPerson ?? "—")
-                                                <small>@(c.Email)@(string.IsNullOrEmpty(c.Phone) ? "" : " · " + c.Phone)</small>
-                                            </td>
-                                            <td class="num nowrap">@c.PaymentTermsDays days</td>
-                                            <td
-                                                class="num @(owed > 0 ? (Model.IsSupplierList ? "module-negative" : "module-positive") : "")">
-                                                RM @owed.ToString("N2")
-                                            </td>
-                                            <td>
-                                                @if (c.IsActive)
-                                                {
-                                                    <span class="company-status active"><i></i>Active</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="company-status inactive"><i></i>Inactive</span>
-                                                }
-                                            </td>
-                                            <td class="num actions">
-                                                <div class="module-actions end">
-                                                    @if (Model.CanEdit)
-                                                    {
-                                                        <a class="ms-mini-button sm" asp-page="./Contacts"
-                                                           asp-route-kind="@Model.KindQueryValue" asp-route-edit="@c.Id"
-                                                           asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
-                                                           asp-route-PageNumber="@Model.PageNumber">Edit</a>
-                                                        <form method="post" asp-page-handler="Toggle"
-                                                              onsubmit="return confirm('@(c.IsActive ? "Deactivate" : "Reactivate") this @Model.KindLabel.ToLower()?');">
-                                                            <input type="hidden" name="id" value="@c.Id" />
-                                                            <input type="hidden" name="kind" value="@Model.KindQueryValue" />
-                                                            <button type="submit"
-                                                                    class="ms-mini-button sm @(c.IsActive ? "danger" : "success")">@(c.IsActive
-                                                                    ? "Deactivate" : "Reactivate")</button>
-                                                            </form>
-                                                        }
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            @if (Model.Pages > 1)
-                            {
-                                <footer class="company-pagination" aria-label="Pages">
-                                    <span>Page @Model.PageNumber of @Model.Pages</span>
-                                    <div>
-                                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./Contacts"
-                                           asp-route-kind="@Model.KindQueryValue" asp-route-Search="@Model.Search"
-                                           asp-route-ShowInactive="@Model.ShowInactive" asp-route-PageNumber="@(Model.PageNumber - 1)"
-                                           aria-label="Previous page">‹</a>
-                                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./Contacts"
-                                           asp-route-kind="@Model.KindQueryValue" asp-route-Search="@Model.Search"
-                                           asp-route-ShowInactive="@Model.ShowInactive" asp-route-PageNumber="@(Model.PageNumber + 1)"
-                                           aria-label="Next page">›</a>
-                                    </div>
-                                </footer>
-                            }
-                        </section>
-
-                        @if (Model.PanelOpen)
+            @if (Model.ImportResult is { } ir)
+            {
+                <div class="company-alert @(ir.Errors.Any() ? "error" : "success")" role="status">
+                    <span>@(ir.Errors.Any() ? "!" : "✓")</span>
+                    <div>
+                        <strong>@(ir.CheckOnly ? "Check complete, nothing saved" : "Import complete")</strong>
+                        <p>@ir.Created new, @ir.Updated updated, @ir.Errors.Count row(s) skipped.</p>
+                        @if (ir.Errors.Any())
                         {
-                            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@Model.KindLabel details">
-                                <header>
-                                    <div><span>@Model.KindLabel</span>
-                                        <h2>@(Model.Input.Id == 0 ? "Add " + Model.KindLabel.ToLower() : "Edit " +
-                                                                    Model.KindLabel.ToLower())</h2>
-                                        </div>
-                                        <a class="module-close" asp-page="./Contacts" asp-route-kind="@Model.KindQueryValue"
-                                           asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
-                                           asp-route-PageNumber="@Model.PageNumber" aria-label="Close">&times;</a>
-                                    </header>
+                            <ul class="module-alert-list">
+                                @foreach (var e in ir.Errors.Take(50))
+                                {
+                                    <li>@e</li>
+                                }
+                                @if (ir.Errors.Count > 50)
+                                {
+                                    <li>…and @(ir.Errors.Count - 50) more.</li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            }
+        </details>
+    }
+    <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>@Model.KindLabelPlural</span>
+                    <h2>@Model.KindLabel list</h2>
+                </div>
+                <small>
+                    @Model.Total record@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of
+                    @Model.Pages
+                </small>
+            </header>
 
-                                    <form method="post" asp-page-handler="Save" class="company-form">
-                                        <input type="hidden" asp-for="Input.Id" />
-                                        <input type="hidden" name="kind" value="@Model.KindQueryValue" />
+            <form method="get" class="company-filter-bar module-filter-bar">
+                <input type="hidden" name="kind" value="@Model.KindQueryValue" />
+                <input type="hidden" name="PageNumber" value="1" />
+                <label class="company-search-field span-2">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="m20 20-4-4" />
+                    </svg>
+                    <span class="sr-only">Search</span>
+                    <input type="search" name="Search" value="@Model.Search" maxlength="100"
+                           placeholder="Name, code, contact person or email" />
+                </label>
+                <label class="module-check acc-inline-check">
+                    <input type="checkbox" name="ShowInactive" value="true" checked="@Model.ShowInactive"
+                           onchange="this.form.submit()" />
+                    <span>Show inactive</span>
+                </label>
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Search</button>
+                    <a class="company-clear-filter" asp-page="./Contacts"
+                       asp-route-kind="@Model.KindQueryValue">Clear</a>
+                </div>
+            </form>
 
-                                        <div class="company-form-grid">
-                                            <div class="module-field span-two">
-                                                <label asp-for="Input.Name">@Model.KindLabel name <b>*</b></label>
-                                                <input asp-for="Input.Name" maxlength="200" required />
-                                                <span asp-validation-for="Input.Name" class="text-danger"></span>
-                                            </div>
-
-                                            <div class="module-field">
-                                                <label asp-for="Input.Code">Code <span class="optional">Optional</span></label>
-                                                <input asp-for="Input.Code" maxlength="30" />
-                                                <span asp-validation-for="Input.Code" class="text-danger"></span>
-                                            </div>
-
-                                            <div class="module-field">
-                                                <label asp-for="Input.PaymentTermsDays">Payment terms (days)</label>
-                                                <input asp-for="Input.PaymentTermsDays" type="number" min="0" max="365" />
-                                                <span asp-validation-for="Input.PaymentTermsDays" class="text-danger"></span>
-                                            </div>
-
-                                            <div class="module-field span-two">
-                                                <label asp-for="Input.ContactPerson">Contact person</label>
-                                                <input asp-for="Input.ContactPerson" maxlength="150" />
-                                            </div>
-
-                                            <div class="module-field">
-                                                <label asp-for="Input.Email">Email</label>
-                                                <input asp-for="Input.Email" type="email" maxlength="200" />
-                                                <span asp-validation-for="Input.Email" class="text-danger"></span>
-                                            </div>
-
-                                            <div class="module-field">
-                                                <label asp-for="Input.Phone">Phone</label>
-                                                <input asp-for="Input.Phone" maxlength="50" />
-                                            </div>
-
-                                            <div class="module-field span-two">
-                                                <label asp-for="Input.Address">Address</label>
-                                                <textarea asp-for="Input.Address" rows="3" maxlength="500"></textarea>
-                                            </div>
-
-                                            <div class="module-field span-two">
-                                                <label asp-for="Input.TaxNo">Tax / registration no. <span
-                                                    class="optional">Optional</span></label>
-                                                    <input asp-for="Input.TaxNo" maxlength="50" />
-                                                </div>
-                                            </div>
-
-                                            <label class="company-status-toggle">
-                                                <input asp-for="Input.AlsoOtherSide" type="checkbox" />
-                                                <span><i></i></span>
-                                                <p>
-                                                    <strong>Also a @(Model.IsSupplierList ? "customer" : "supplier")</strong>
-                                                    <small>Shows this company in the @(Model.IsSupplierList ? "Customers" : "Suppliers") list as
-                                                        well.</small>
-                                                    </p>
-                                                </label>
-
-                                                <footer>
-                                                    <a class="dashboard-button company-cancel-button" asp-page="./Contacts"
-                                                       asp-route-kind="@Model.KindQueryValue">Cancel</a>
-                                                    <button type="submit" class="dashboard-button company-primary-button">Save
-                                                        @Model.KindLabel.ToLower()</button>
-                                                    </footer>
-                                                </form>
-                                            </aside>
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead>
+                        <tr>
+                            <th>@Model.KindLabel</th>
+                            <th>Contact</th>
+                            <th class="num">Terms</th>
+                            <th class="num">@(Model.IsSupplierList ? "We owe" : "Owes us")</th>
+                            <th>Status</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Contacts.Any())
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="company-empty"><span>⌕</span><strong>No @Model.KindLabelPlural.ToLower()
+                                        found</strong>
+                                        <small>@(Model.CanCreate ? "Click “Add " + Model.KindLabel.ToLower() + "” to create the first one." : "Nothing matches this search.")</small>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        @foreach (var c in Model.Contacts)
+                        {
+                            Model.OpenBalances.TryGetValue(c.Id, out var owed);
+                            <tr class="@(c.IsActive ? "" : "is-muted")">
+                                <td>
+                                    <strong class="company-cell-primary">@c.Name</strong>
+                                    <small>
+                                        @(string.IsNullOrEmpty(c.Code) ? "No code" : c.Code)@(c.IsSupplier &&
+                                        c.IsCustomer ? " · Supplier and customer" : "")
+                                    </small>
+                                </td>
+                                <td>
+                                    @(c.ContactPerson ?? "—")
+                                    <small>@(c.Email)@(string.IsNullOrEmpty(c.Phone) ? "" : " · " + c.Phone)</small>
+                                </td>
+                                <td class="num nowrap">@c.PaymentTermsDays days</td>
+                                <td
+                                    class="num @(owed > 0 ? (Model.IsSupplierList ? "module-negative" : "module-positive") : "")">
+                                    RM @owed.ToString("N2")
+                                </td>
+                                <td>
+                                    @if (c.IsActive)
+                                    {
+                                        <span class="company-status active"><i></i>Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="company-status inactive"><i></i>Inactive</span>
+                                    }
+                                </td>
+                                <td class="num actions">
+                                    <div class="module-actions end">
+                                        @if (Model.CanEdit)
+                                        {
+                                            <a class="ms-mini-button sm" asp-page="./Contacts"
+                                               asp-route-kind="@Model.KindQueryValue" asp-route-edit="@c.Id"
+                                               asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
+                                               asp-route-PageNumber="@Model.PageNumber">Edit</a>
+                                            <form method="post" asp-page-handler="Toggle"
+                                                  onsubmit="return confirm('@(c.IsActive ? "Deactivate" : "Reactivate") this @Model.KindLabel.ToLower()?');">
+                                                <input type="hidden" name="id" value="@c.Id" />
+                                                <input type="hidden" name="kind" value="@Model.KindQueryValue" />
+                                                <button type="submit"
+                                                        class="ms-mini-button sm @(c.IsActive ? "danger" : "success")">
+                                                    @(c.IsActive
+                                                    ? "Deactivate" : "Reactivate")
+                                                </button>
+                                            </form>
                                         }
                                     </div>
-                                </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
 
-                                @section Scripts {
-                                    <partial name="_ValidationScriptsPartial" />
-                                }
+            @if (Model.Pages > 1)
+            {
+                <footer class="company-pagination" aria-label="Pages">
+                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                    <div>
+                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./Contacts"
+                           asp-route-kind="@Model.KindQueryValue" asp-route-Search="@Model.Search"
+                           asp-route-ShowInactive="@Model.ShowInactive" asp-route-PageNumber="@(Model.PageNumber - 1)"
+                           aria-label="Previous page">‹</a>
+                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./Contacts"
+                           asp-route-kind="@Model.KindQueryValue" asp-route-Search="@Model.Search"
+                           asp-route-ShowInactive="@Model.ShowInactive" asp-route-PageNumber="@(Model.PageNumber + 1)"
+                           aria-label="Next page">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+
+        @if (Model.PanelOpen)
+        {
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@Model.KindLabel details">
+                <header>
+                    <div>
+                        <span>@Model.KindLabel</span>
+                        <h2>
+                            @(Model.Input.Id == 0 ? "Add " + Model.KindLabel.ToLower() : "Edit " +
+                                                    Model.KindLabel.ToLower())
+                        </h2>
+                    </div>
+                    <a class="module-close" asp-page="./Contacts" asp-route-kind="@Model.KindQueryValue"
+                       asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
+                       asp-route-PageNumber="@Model.PageNumber" aria-label="Close">&times;</a>
+                </header>
+
+                <form method="post" asp-page-handler="Save" class="company-form">
+                    <input type="hidden" asp-for="Input.Id" />
+                    <input type="hidden" name="kind" value="@Model.KindQueryValue" />
+
+                    <div class="company-form-grid">
+                        <div class="module-field span-two">
+                            <label asp-for="Input.Name">@Model.KindLabel name <b>*</b></label>
+                            <input asp-for="Input.Name" maxlength="200" required />
+                            <span asp-validation-for="Input.Name" class="text-danger"></span>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.Code">Code <span class="optional">Optional</span></label>
+                            <input asp-for="Input.Code" maxlength="30" />
+                            <span asp-validation-for="Input.Code" class="text-danger"></span>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.PaymentTermsDays">Payment terms (days)</label>
+                            <input asp-for="Input.PaymentTermsDays" type="number" min="0" max="365" />
+                            <span asp-validation-for="Input.PaymentTermsDays" class="text-danger"></span>
+                        </div>
+
+                        <div class="module-field span-two">
+                            <label asp-for="Input.ContactPerson">Contact person</label>
+                            <input asp-for="Input.ContactPerson" maxlength="150" />
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.Email">Email</label>
+                            <input asp-for="Input.Email" type="email" maxlength="200" />
+                            <span asp-validation-for="Input.Email" class="text-danger"></span>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.Phone">Phone</label>
+                            <input asp-for="Input.Phone" maxlength="50" />
+                        </div>
+
+                        <div class="module-field span-two">
+                            <label asp-for="Input.Address">Address</label>
+                            <textarea asp-for="Input.Address" rows="3" maxlength="500"></textarea>
+                        </div>
+
+                        <div class="module-field span-two">
+                            <label asp-for="Input.TaxNo">
+                                Tax / registration no.
+                                <span class="optional">Optional</span>
+                            </label>
+                            <input asp-for="Input.TaxNo" maxlength="50" />
+                        </div>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input asp-for="Input.AlsoOtherSide" type="checkbox" />
+                        <span><i></i></span>
+                        <p>
+                            <strong>Also a @(Model.IsSupplierList ? "customer" : "supplier")</strong>
+                            <small>
+                                Shows this company in the @(Model.IsSupplierList ? "Customers" : "Suppliers") list as well.
+                            </small>
+                        </p>
+                    </label>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="./Contacts"
+                           asp-route-kind="@Model.KindQueryValue">Cancel</a>
+                        <button type="submit" class="dashboard-button company-primary-button">
+                            Save @Model.KindLabel.ToLower()
+                        </button>
+                    </footer>
+                </form>
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

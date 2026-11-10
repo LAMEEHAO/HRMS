@@ -207,3 +207,285 @@
   color: var(--dash-muted);
   font-size: 12px;
 }
+
+/* =========================================================
+   ACCOUNTING - IMPORT SECTIONS
+   Shared by Contacts and Documents pages
+   ========================================================= */
+
+.acc-import {
+  width: 100%;
+  margin: 0 0 20px;
+  padding: 0;
+  background: #ffffff;
+  border: 1px solid #dbe2ee;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.035);
+}
+
+/* Expandable header */
+.acc-import > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  min-height: 54px;
+  cursor: pointer;
+  list-style: none;
+  background: #f8fafc;
+  color: #1e293b;
+  transition: background 0.2s ease;
+}
+
+.acc-import > summary::-webkit-details-marker {
+  display: none;
+}
+
+.acc-import > summary::after {
+  content: "+";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background: #eef2ff;
+  color: #4f46e5;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.acc-import[open] > summary {
+  background: #f1f5ff;
+  border-bottom: 1px solid #dbe2ee;
+}
+
+.acc-import[open] > summary::after {
+  content: "−";
+}
+
+.acc-import > summary:hover {
+  background: #eef2ff;
+}
+
+.acc-import > summary strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: #334155;
+}
+
+/* Instructions */
+.acc-import > .module-note {
+  margin: 0;
+  padding: 16px 20px 12px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.acc-import .module-note strong {
+  color: #334155;
+  font-weight: 600;
+}
+
+.acc-import .module-note .module-link {
+  display: inline-block;
+  margin-left: 4px;
+  color: #4f46e5;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.acc-import .module-note .module-link:hover {
+  color: #4338ca;
+  text-decoration: underline;
+}
+
+/* Import form */
+.acc-import > form.company-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 20px 18px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+/* Dropdown */
+.acc-import form select {
+  min-width: 200px;
+  min-height: 42px;
+  padding: 9px 34px 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #334155;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.acc-import form select:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+/* File upload */
+.acc-import form input[type="file"] {
+  flex: 1 1 260px;
+  min-width: 200px;
+  min-height: 42px;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #64748b;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.acc-import form input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.acc-import form input[type="file"]::file-selector-button:hover {
+  background: #e0e7ff;
+}
+
+.acc-import form input[type="file"]:focus,
+.acc-import form input[type="file"]:focus-visible {
+  outline: none;
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+/* Check-only option */
+.acc-import .acc-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #475569;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.acc-import .acc-inline-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #4f46e5;
+  cursor: pointer;
+}
+
+/* Import button */
+.acc-import form .company-filter-button {
+  min-height: 42px;
+  padding: 9px 22px;
+  border: 1px solid #4f46e5;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.acc-import form .company-filter-button:hover {
+  background: #4338ca;
+  box-shadow: 0 3px 8px rgba(79, 70, 229, 0.18);
+}
+
+/* Import result */
+.acc-import > .company-alert {
+  margin: 0 20px 18px;
+  padding: 13px 15px;
+  border-radius: 8px;
+}
+
+.acc-import .company-alert strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.acc-import .company-alert p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Import errors */
+.acc-import .module-alert-list {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  color: #991b1b;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.acc-import .module-alert-list li {
+  padding-left: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .acc-import > summary {
+    padding: 14px 15px;
+  }
+
+  .acc-import > .module-note {
+    padding: 13px 15px 10px;
+  }
+
+  .acc-import > form.company-filter-bar {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 10px 15px 15px;
+  }
+
+  .acc-import form select,
+  .acc-import form input[type="file"] {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .acc-import .acc-inline-check {
+    padding: 4px 0;
+  }
+
+  .acc-import form .company-filter-button {
+    width: 100%;
+  }
+
+  .acc-import > .company-alert {
+    margin: 0 15px 15px;
+  }
+}
