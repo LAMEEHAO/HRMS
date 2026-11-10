@@ -26,6 +26,8 @@ public sealed partial class CompanyScopedAuthorizationTests
         foreach (var slug in AppraisalAuthorization.FeedbackSlugs)
             if (!await db.Modules.AnyAsync(m => m.RouteSlug == slug)) db.Add(new Module { ModuleCode = slug.Replace('-', '_').ToUpperInvariant(), ModuleName = slug, RouteSlug = slug, ModuleType = "PAGE", WorkspaceScope = "COMPANY", DataScope = slug == "appraisal-360" ? "COMPANY" : "SELF", IsSensitive = slug == "appraisal-360", ParentModuleId = section.Id, IsActive = true, SupportsCreate = true, SupportsEdit = true, SupportsApprove = true });
         await db.SaveChangesAsync();
+        // Reproduce the original production catalogue slug before migration.
+        await db.Modules.Where(m => m.ModuleCode == "APPRAISAL_360").ExecuteUpdateAsync(m => m.SetProperty(m => m.RouteSlug, "360-appraisal"));
         var grants = await db.RoleModulePermissions.CountAsync();
         await db.Database.OpenConnectionAsync(); await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApproveFeedbackReviews',@value=1;");
         var root = ModuleAuditNavigationMigrationTests.Root();
@@ -55,6 +57,23 @@ public sealed partial class CompanyScopedAuthorizationTests
     private static async Task<string> FeedbackVersion(HrmsDbContext db,long round) => Convert.ToBase64String((await db.Set<FeedbackRound>().AsNoTracking().SingleAsync(r => r.Id == round)).RowVersion);
     private async Task<long> FeedbackRoundDraft(FeedbackService hr, KpiScenario s,long cycle,List<(long Employee,long User)> reviewers,string kind = "360") =>
         await hr.Create("Fictional collaboration round",cycle,Today.AddDays(14),kind,"Communicates clearly\nSupports colleagues",[s.Employee],reviewers.Select(r=>r.Employee).ToArray(),"PEER",default);
+
+    [Fact]
+    public async Task Feedback_cycle_participants_standalone_choice_and_company_permissions()
+    {
+        var(s,cycle,appraisal,reviewers)=await FeedbackSeed();await using var db=fixture.NewScopedContext(s.Company);
+        var hr=Feedback(db,s.HrUser,s.Company);
+        Assert.Contains(s.Employee,await hr.CycleParticipants(cycle,default));
+        Assert.Contains(cycle,(await hr.ParticipantCycles(default))[s.Employee]);
+        await Assert.ThrowsAsync<AppraisalRuleException>(()=>hr.Create("Participant only",cycle,Today.AddDays(14),"PEER","Q",[reviewers[1].Employee],[s.Manager],"PEER",default,false));
+        var round=await hr.Create("Standalone",cycle,Today.AddDays(14),"PEER","Q",[reviewers[1].Employee],[s.Manager],"PEER",default,true);
+        Assert.Equal(round,Assert.Single(await hr.CycleProgress(cycle,default)).RoundId);
+        Assert.Empty(await hr.CycleProgress(long.MaxValue,default));
+        await Assert.ThrowsAsync<AppraisalRuleException>(()=>hr.Create("Wrong company",long.MaxValue,Today.AddDays(14),"PEER","Q",[s.Employee],[s.Manager],"PEER",default,false));
+        var module=await db.Modules.SingleAsync(m=>m.RouteSlug=="appraisal-360");
+        await db.RoleModulePermissions.Where(p=>p.CompanyId==s.Company&&p.RoleId==s.Role&&p.ModuleId==module.Id).ExecuteUpdateAsync(p=>p.SetProperty(x=>x.CanViewSensitive,false));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>hr.CycleProgress(cycle,default));
+    }
 
     [Fact]
     public async Task Feedback_full_cycle_drafts_locked_submissions_independent_release_safe_summary_and_audit()
@@ -88,11 +107,23 @@ public sealed partial class CompanyScopedAuthorizationTests
         var reviewerHr=Feedback(db,reviewers[0].User,s.Company);
         await Assert.ThrowsAsync<AppraisalRuleException>(async ()=>await reviewerHr.Manage(round,await FeedbackVersion(db,round),"release","",s.Employee,0,"",Today,"Themes","Growth",default));
         var ratings=FeedbackService.Aggregate((await hr.Assignments(round,default)).Select(t=>t.Assignment));Assert.Equal(4.5m,Assert.Single(ratings).Rating);
-        await hr.Manage(round,await FeedbackVersion(db,round),"release","",s.Employee,0,"",Today,"Collaborates reliably","Continue sharing context",default);
         Assert.Empty(await reviewee.Released(cycle,s.Employee,default));
-        // Simulate the existing official-release gate in this isolated database only.
-        await db.Set<Appraisal>().Where(a=>a.Id==appraisal).ExecuteUpdateAsync(u=>u.SetProperty(a=>a.ReleasedAt,DateTimeOffset.UtcNow));
+        Assert.Empty(await reviewee.Released(null,s.Employee,default));
+        await hr.Manage(round,await FeedbackVersion(db,round),"release","",s.Employee,0,"",Today,"Collaborates reliably","Continue sharing context",default);
+        // HR-released feedback is available even while the official appraisal is unreleased.
+        Assert.Null((await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==appraisal)).ReleasedAt);
         var summary=Assert.Single(await reviewee.Released(cycle,s.Employee,default));
+        Assert.Equal(summary,Assert.Single(await reviewee.Released(null,s.Employee,default)));
+        Assert.Empty(await reviewee.Released(long.MaxValue,s.Employee,default));
+        Assert.Empty(await reviewee.Released(null,s.Manager,default));
+        Assert.Equal(cycle,summary.CycleId); Assert.False(summary.Standalone);
+        var managerFeedback=Feedback(db,s.ManagerUser,s.Company);
+        Assert.Single(await managerFeedback.ReviewerSummaries("team-appraisals",appraisal,default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>hr.ReviewerSummaries("team-appraisals",appraisal,default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>reviewee.ReviewerSummaries("team-appraisals",appraisal,default));
+        var progress=Assert.Single(await hr.CycleProgress(cycle,default));
+        Assert.Equal(3,progress.Submitted); Assert.True(progress.Released);
+        Assert.Empty(await hr.CycleProgress(long.MaxValue,default));
         Assert.Equal("Collaborates reliably",summary.Strengths);Assert.DoesNotContain("Private reviewer comment",JsonSerializer.Serialize(summary));
         Assert.Equal(originalScore,(await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==appraisal)).TotalScore);
         var audit=await db.AuditLogs.Where(a=>a.EntityType=="FeedbackRound"&&a.EntityId==round).ToListAsync();

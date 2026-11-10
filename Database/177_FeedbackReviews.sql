@@ -107,7 +107,7 @@ UPDATE dbo.modules SET module_name=N'Assigned Reviews',workspace_scope='COMPANY'
  WHERE module_code='ASSIGNED_PEER_REVIEWS' AND deleted_at IS NULL;
 UPDATE dbo.modules SET workspace_scope='COMPANY',data_scope='SELF',supports_edit=1
  WHERE module_code='ASSIGNED_360_REVIEWS' AND deleted_at IS NULL;
-UPDATE dbo.modules SET module_name=N'360° Appraisal',workspace_scope='COMPANY',data_scope='COMPANY',is_sensitive=1,supports_create=1,supports_edit=1,supports_approve=1
+UPDATE dbo.modules SET module_name=N'360° Appraisal',route_slug='appraisal-360',workspace_scope='COMPANY',data_scope='COMPANY',is_sensitive=1,supports_create=1,supports_edit=1,supports_approve=1
  WHERE module_code='APPRAISAL_360' AND deleted_at IS NULL;
 COMMIT;
 END TRY

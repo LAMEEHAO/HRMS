@@ -1,0 +1,22 @@
+@model IReadOnlyList<HrmsLogin.Services.EmployeeFeedback>
+@using HrmsLogin.Services
+<div class="feedback-page feedback-employee my-feedback-list">
+@foreach (var cycle in Model.GroupBy(s=>new{s.CycleId,s.CycleName}))
+{
+<section class="my-feedback-cycle" aria-label="@cycle.Key.CycleName">
+<header class="my-feedback-cycle-title"><span class="my-feedback-cycle-mark" aria-hidden="true"></span><div><span>Appraisal cycle</span><h3>@cycle.Key.CycleName</h3></div></header>
+@foreach(var summary in cycle){
+<article class="feedback-card my-feedback-card">
+<header class="feedback-section-head"><div><span class="feedback-type">@(summary.Kind=="PEER"?"Peer feedback":"360° feedback")</span><h2>@summary.RoundName</h2></div><span class="feedback-pill" data-state="released">Released</span></header>
+@if(summary.Standalone){<p class="my-feedback-context">Standalone feedback · No current official appraisal in this cycle.</p>}
+<p class="my-feedback-info">Supporting information. Does not change your official score.</p><div class="feedback-perspectives my-feedback-ratings">@foreach(var rating in FeedbackService.Read<List<FeedbackRating>>(summary.RatingsJson)){<div><span class="my-feedback-rating-label">@HrmsLogin.Pages.Dashboard.FeedbackModel.Label(rating.Perspective) rating</span><strong class="feedback-rating-score">@rating.Rating.ToString("0.00") <small>/ 5</small></strong><meter min="0" max="5" value="@rating.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@($"{rating.Perspective} rating {rating.Rating:0.00} out of 5")"></meter></div>}</div>
+<div class="feedback-fields my-feedback-themes">@foreach(var theme in new[]{(Title:"Strengths",Text:summary.Strengths,Icon:"check"),(Title:"Development areas",Text:summary.Development,Icon:"up")}){
+<section><h3>@theme.Title</h3>@if(string.IsNullOrWhiteSpace(theme.Text)){<p>No comments provided.</p>}else{
+<ul>@foreach(var line in theme.Text.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){<li><span class="@(theme.Icon=="check"?"my-theme-good":"my-theme-growth")">@await Html.PartialAsync("_AppraisalUiIcon",theme.Icon)</span>@if(line.Length>220){<div><span>@line.Substring(0,220)…</span><details data-my-disclosure><summary aria-expanded="false">Read more</summary><p>@line</p></details></div>}else{<span>@line</span>}</li>}</ul>}
+</section>}
+</div><footer class="my-feedback-footer">Only HR-released groups are shown. Groups with fewer than 3 responses are not displayed. Reviewer identities and individual responses remain confidential.</footer>
+</article>
+}
+</section>
+}
+</div>

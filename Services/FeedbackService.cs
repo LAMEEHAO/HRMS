@@ -9,7 +9,14 @@ public sealed record FeedbackAnswer(int? Rating, string? Comment);
 public sealed record FeedbackRating(string Perspective, decimal Rating);
 public sealed record FeedbackPerson(long Id, string Name);
 public sealed record FeedbackRoundCount(long Id, int Total, int Submitted);
-public sealed record EmployeeFeedback(string RoundName, string Kind, string RatingsJson, string Strengths, string Development);
+public sealed record EmployeeFeedback(string RoundName, string Kind, string RatingsJson, string Strengths, string Development)
+{
+    public long CycleId { get; init; }
+    public string CycleName { get; init; } = "";
+    public bool Standalone { get; init; }
+}
+public sealed record CycleFeedbackProgress(long RoundId, string Name, string State, DateOnly Due, long EmployeeId, int Assigned, int Submitted, bool Released);
+
 public sealed class FeedbackTask
 {
     public FeedbackAssignment Assignment { get; init; } = null!;
@@ -147,7 +154,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
         audit.Record("FeedbackRound", operation == "Create" ? AuditAction.Create : AuditAction.Update, id, "Feedback: " + operation,
             new { companyId = actor.CompanyId, actorEmployeeId = actor.EmployeeId, operation, values });
     public async Task<long> Create(string name, long cycle, DateOnly due, string kind, string questions,
-        long[] employees, long[] reviewers, string perspective, CancellationToken ct)
+        long[] employees, long[] reviewers, string perspective, CancellationToken ct, bool standalone = true)
     {
         long id = 0;
         await Atomic(async () =>
@@ -170,6 +177,9 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
                 throw new AppraisalRuleException("Choose active company employees and reviewers, up to 500 assignments.");
             if (employees.Any(employee => !reviewers.Any(reviewer => reviewer != employee)))
                 throw new AppraisalRuleException("Each reviewee needs a different reviewer.");
+            if (!standalone && await db.Employees.AnyAsync(e => employees.Contains(e.Id) &&
+                !db.Set<Appraisal>().Any(a => a.EmployeeId == e.Id && a.AppraisalCycleId == cycle && a.WorkflowState != "CANCELLED" && a.DeletedAt == null), ct))
+                throw new AppraisalRuleException("Choose current appraisal participants, or select standalone developmental feedback.");
             var round = new FeedbackRound { CompanyId = actor.CompanyId, CycleId = cycle, Name = name.Trim(),
                 DueDate = due, Kind = kind, QuestionsJson = JsonSerializer.Serialize(questionnaire), CreatedBy = actor.UserId };
             db.Add(round); await db.SaveChangesAsync(ct); id = round.Id;
@@ -286,14 +296,62 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
         assignments.Where(a => a.SubmittedAt.HasValue).GroupBy(a => a.Perspective)
             .Where(g => g.Count() >= 3).Select(g => new FeedbackRating(g.Key,
                 decimal.Round(g.SelectMany(a => Read<List<FeedbackAnswer>>(a.AnswersJson)).Where(a => a.Rating.HasValue).Average(a => (decimal)a.Rating!.Value), 2))).ToList();
-    public async Task<List<EmployeeFeedback>> Released(long cycle, long employee, CancellationToken ct)
+    public async Task<List<EmployeeFeedback>> Released(long? cycle, long employee, CancellationToken ct)
     {
         var actor = await Access("my-appraisal", ct);
-        if (actor.EmployeeId != employee || !await db.Set<Appraisal>().AnyAsync(a => a.EmployeeId == employee && a.AppraisalCycleId == cycle &&
-            a.ReleasedAt != null && db.Set<AppraisalCycle>().Any(c => c.Id == cycle && c.CompanyId == actor.CompanyId), ct)) return [];
+        if (actor.EmployeeId != employee) return [];
         return await (from summary in db.Set<FeedbackSummary>().AsNoTracking()
                       join round in Rounds(actor.CompanyId) on summary.RoundId equals round.Id
-                      where round.CycleId == cycle && summary.EmployeeId == employee && summary.ReleasedAt != null
-                      select new EmployeeFeedback(round.Name, round.Kind, summary.RatingsJson, summary.Strengths, summary.Development)).ToListAsync(ct);
+                      where (!cycle.HasValue || round.CycleId == cycle.Value) && summary.EmployeeId == employee && summary.ReleasedAt != null
+                          && db.Set<AppraisalCycle>().Any(c => c.Id == round.CycleId && c.CompanyId == actor.CompanyId)
+                      orderby summary.ReleasedAt descending, summary.Id descending
+                      select new EmployeeFeedback(round.Name, round.Kind, summary.RatingsJson, summary.Strengths, summary.Development) {
+                          CycleId = round.CycleId,
+                          CycleName = db.Set<AppraisalCycle>().Where(c => c.Id == round.CycleId).Select(c => c.CycleName).First(),
+                          Standalone = !db.Set<Appraisal>().Any(a => a.EmployeeId == employee && a.AppraisalCycleId == round.CycleId && a.DeletedAt == null && a.WorkflowState != "CANCELLED")
+                      }).ToListAsync(ct);
     }
+    public async Task<Dictionary<long,long[]>> ParticipantCycles(CancellationToken ct)
+    {
+        var actor=await Hr("view",ct);
+        var rows=await (from a in db.Set<Appraisal>().AsNoTracking() join c in db.Set<AppraisalCycle>() on a.AppraisalCycleId equals c.Id
+            where c.CompanyId==actor.CompanyId && c.DeletedAt==null && a.DeletedAt==null && a.WorkflowState!="CANCELLED"
+            select new {a.EmployeeId,a.AppraisalCycleId}).Distinct().ToListAsync(ct);
+        return rows.GroupBy(a=>a.EmployeeId).ToDictionary(g=>g.Key,g=>g.Select(a=>a.AppraisalCycleId).ToArray());
+    }
+    public async Task<HashSet<long>> CycleParticipants(long cycle, CancellationToken ct)
+    {
+        var actor = await Hr("view", ct);
+        return (await db.Set<Appraisal>().Where(a => a.AppraisalCycleId == cycle && a.DeletedAt == null && a.WorkflowState != "CANCELLED" &&
+            db.Set<AppraisalCycle>().Any(c => c.Id == a.AppraisalCycleId && c.CompanyId == actor.CompanyId)).Select(a => a.EmployeeId).ToListAsync(ct)).ToHashSet();
+    }
+    public async Task<List<CycleFeedbackProgress>> CycleProgress(long cycle, CancellationToken ct)
+    {
+        var actor = await Hr("view", ct);
+        var rounds = await Rounds(actor.CompanyId).Where(r => r.CycleId == cycle &&
+            !db.Set<FeedbackAssignment>().Any(a => a.RoundId == r.Id && a.EmployeeId == actor.EmployeeId)).AsNoTracking().OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
+        var ids = rounds.Select(r => r.Id).ToArray();
+        var assignments = await db.Set<FeedbackAssignment>().Where(a => ids.Contains(a.RoundId)).AsNoTracking()
+            .Select(a => new { a.RoundId, a.EmployeeId, a.SubmittedAt }).ToListAsync(ct);
+        var summaries = await db.Set<FeedbackSummary>().Where(s => ids.Contains(s.RoundId) && s.ReleasedAt != null)
+            .Select(s => new { s.RoundId, s.EmployeeId }).ToListAsync(ct);
+        return rounds.SelectMany(r => assignments.Where(a => a.RoundId == r.Id).GroupBy(a => a.EmployeeId)
+            .Select(g => new CycleFeedbackProgress(r.Id, r.Name, r.State, r.DueDate, g.Key, g.Count(), g.Count(a => a.SubmittedAt != null), summaries.Any(s => s.RoundId == r.Id && s.EmployeeId == g.Key)))).ToList();
+    }
+    public async Task<List<EmployeeFeedback>> ReviewerSummaries(string slug, long appraisal, CancellationToken ct)
+    {
+        if (slug is not ("team-appraisals" or "review-subordinates" or "staff-scorecard")) throw new UnauthorizedAccessException();
+        var actor = await Access(slug, ct);
+        if (!actor.Access.CanViewSensitive || actor.EmployeeId == null) throw new UnauthorizedAccessException();
+        var review = await db.Set<Appraisal>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == appraisal && a.DeletedAt == null &&
+            db.Set<AppraisalCycle>().Any(c => c.Id == a.AppraisalCycleId && c.CompanyId == actor.CompanyId), ct) ?? throw new KeyNotFoundException();
+        if (review.EmployeeId == actor.EmployeeId || (slug == "staff-scorecard" ? review.AssignedHrEmployeeId != actor.EmployeeId : review.SupervisorId != actor.EmployeeId))
+            throw new UnauthorizedAccessException();
+        return await (from s in db.Set<FeedbackSummary>().AsNoTracking() join r in Rounds(actor.CompanyId) on s.RoundId equals r.Id
+            where r.CycleId == review.AppraisalCycleId && s.EmployeeId == review.EmployeeId && s.ReleasedAt != null
+            orderby s.ReleasedAt descending
+            select new EmployeeFeedback(r.Name,r.Kind,s.RatingsJson,s.Strengths,s.Development) { CycleId=r.CycleId,
+                CycleName=db.Set<AppraisalCycle>().Where(c => c.Id == r.CycleId).Select(c => c.CycleName).First() }).ToListAsync(ct);
+    }
+
 }

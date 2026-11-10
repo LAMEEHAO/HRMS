@@ -73,6 +73,7 @@
     }
     @if (!legacy && operation.Item1.Length > 0)
     {
+        @if (operation.Item1 == "close-cycle") { <p class="cycle-feedback-warning">Check linked feedback before closing. Feedback rounds are not automatically finished or cancelled.</p><a class="dashboard-button company-cancel-button" href="@editLink">Check cycle and feedback</a> }
         <form method="post" class="appraisal-form appraisal-roadmap-transition" data-confirm="Change this cycle's state? Participant and completion checks will run before saving.">
             <input type="hidden" name="Input.Id" value="@cycle.Id" />
             <input type="hidden" name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" />

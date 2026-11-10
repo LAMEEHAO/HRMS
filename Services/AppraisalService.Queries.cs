@@ -5,7 +5,7 @@ namespace HrmsLogin.Services;
 
 public sealed record AppraisalRegister<T>(IReadOnlyList<T> Rows, int Total, int Page);
 public sealed record AppraisalListRow(long Id, string Employee, string EmployeeNo, string Reviewer, string Cycle, string State, int Revision, bool Legacy, decimal? ReleasedScore, DateOnly? Due, string Version, long? AssignedHrId=null, string? HrFinalizer=null, string? FinalizedByName=null, DateTimeOffset? FinalizedAt=null)
-{public long? OwnerEmployeeId {get;init;} public long? ReviewerEmployeeId {get;init;} public int GoalCount {get;init;} public decimal GoalWeight {get;init;} public string? CycleState { get; init; }}
+{public long CycleId {get;init;} public long? OwnerEmployeeId {get;init;} public long? ReviewerEmployeeId {get;init;} public int GoalCount {get;init;} public decimal GoalWeight {get;init;} public string? CycleState { get; init; }}
 public sealed record AppraisalPerson(long Id, string Name, string Number, bool Eligible, string Eligibility);
 public sealed record AppraisalCycleRow(AppraisalCycle Cycle, int Participants, int Finalized, int AwaitingAcknowledgement);
 public sealed record AppraisalTemplateRow(AppraisalFormVersion Version, string Code, string FormName);
@@ -52,7 +52,7 @@ public sealed partial class AppraisalService
         if (!string.IsNullOrWhiteSpace(search)) joined = joined.Where(x => x.e.FullName!.Contains(search) || x.e.EmployeeNo!.Contains(search) || x.c.CycleName.Contains(search));
         var total = await joined.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25));
         var data = await joined.OrderByDescending(x => x.c.PeriodStart).ThenBy(x => x.e.FullName).ThenBy(x => x.a.Id).Skip((page - 1) * 25).Take(25)
-            .Select(x => new { x.a.Id, x.e.FullName, x.e.EmployeeNo, Reviewer = x.r.FullName, x.c.CycleName, CycleState = x.c.WorkflowState, x.a.WorkflowState, x.a.ReviewRevision, x.a.WorkflowVersion, x.a.TotalScore, x.a.ReleasedAt, x.a.StatusId, x.c.GoalsDue, x.c.SelfDue, x.c.ManagerDue, x.c.FinalizationDue, x.a.RowVersion }).ToListAsync(ct);
+            .Select(x => new { x.a.Id, x.e.FullName, x.e.EmployeeNo, Reviewer = x.r.FullName, CycleId=x.c.Id, x.c.CycleName, CycleState = x.c.WorkflowState, x.a.WorkflowState, x.a.ReviewRevision, x.a.WorkflowVersion, x.a.TotalScore, x.a.ReleasedAt, x.a.StatusId, x.c.GoalsDue, x.c.SelfDue, x.c.ManagerDue, x.c.FinalizationDue, x.a.RowVersion }).ToListAsync(ct);
         var completed = await Status("COMPLETED", ct);
         var ids = data.Select(x => x.Id).ToList();
         var goalSummaries = await db.Set<AppraisalGoal>().AsNoTracking()
@@ -61,7 +61,7 @@ public sealed partial class AppraisalService
             .GroupBy(g => g.AppraisalId).Select(g => new { Id = g.Key, Count = g.Count(), Weight = g.Sum(x => x.Weight) }).ToListAsync(ct);
         return (data.Select(x => new AppraisalListRow(x.Id, x.FullName ?? "Employee", x.EmployeeNo ?? "", x.Reviewer ?? "Unassigned", x.CycleName, x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1,
             !AppraisalAuthorization.IsOwn(slug) || x.ReleasedAt.HasValue || (x.WorkflowVersion == 1 && x.StatusId == completed) ? x.TotalScore : null,
-            x.WorkflowState switch { "GOAL_DRAFT" or "GOALS_PENDING" => x.GoalsDue, "SELF_ASSESSMENT" => x.SelfDue, "MANAGER_REVIEW" => x.ManagerDue, "HR_REVIEW" => x.FinalizationDue, _ => null }, Convert.ToBase64String(x.RowVersion)) { CycleState = x.CycleState, GoalCount = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Count ?? 0, GoalWeight = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Weight ?? 0 }).ToList(), total);
+            x.WorkflowState switch { "GOAL_DRAFT" or "GOALS_PENDING" => x.GoalsDue, "SELF_ASSESSMENT" => x.SelfDue, "MANAGER_REVIEW" => x.ManagerDue, "HR_REVIEW" => x.FinalizationDue, _ => null }, Convert.ToBase64String(x.RowVersion)) { CycleId=x.CycleId, CycleState = x.CycleState, GoalCount = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Count ?? 0, GoalWeight = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Weight ?? 0 }).ToList(), total);
     }
     public async Task<IReadOnlyList<AppraisalCycleRow>> CycleRowsAsync(string slug, CancellationToken ct = default, long? includeId = null)
     {

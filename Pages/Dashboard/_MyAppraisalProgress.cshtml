@@ -36,10 +36,10 @@
     var overdue = !awaitingOpen && Model.Due < pageModel.Today;
     var href = (Model.Detail ? "" : pageModel.Link("view", Model.Id)) + target;
 }
-<article class="my-appraisal-progress" aria-labelledby="@titleId">
+<article class="my-appraisal-progress @(Model.State=="CANCELLED" ? "is-cancelled" : null)" aria-labelledby="@titleId">
     <header class="my-appraisal-heading">
         <div>
-            <span class="page-kicker">Your review</span>
+            <span class="page-kicker">Official appraisal</span>
             <h2 id="@titleId">@Model.Cycle</h2>
             <p>Reviewer · @Model.Reviewer</p>
         </div>
@@ -87,7 +87,7 @@
         </div>
         @if (!Model.Detail || target.Length > 0)
         {
-            <a class="dashboard-button company-primary-button" href="@href" data-smooth-navigation="@(target.Length > 0 ? "off" : null)">@action <span aria-hidden="true">→</span></a>
+            <a class="dashboard-button @(Model.State=="CANCELLED" ? "company-cancel-button" : "company-primary-button")" href="@href" data-smooth-navigation="@(target.Length > 0 ? "off" : null)">@action <span aria-hidden="true">→</span></a>
         }
     </footer>
 </article>

@@ -6,7 +6,7 @@ Implemented on `Main_New_UI` using the existing login, company-scoped module gra
 
 - **Feedback → 360° Appraisal**: requires the current company's `APPRAISAL_360` View + View sensitive information grants and COMPANY data scope. Create prepares draft rounds; Edit manages draft questions/assignments and changes deadlines/cancels rounds; Approve opens rounds and releases summaries. No administrator bypass.
 - **Feedback → Assigned Reviews**: one inbox, with To complete / Submitted and an All / Peer / 360° filter. The original `ASSIGNED_PEER_REVIEWS` and `ASSIGNED_360_REVIEWS` IDs, routes and permissions are retained. Each assignment requires its actual type's View grant; saving and submitting additionally require that type's Edit grant. One type never grants the other.
-- **My Appraisal**: displays released grouped feedback only to the employee, only after the corresponding official appraisal has been released. No reviewer names or raw comments are included in this projection.
+- **My Appraisal**: displays released grouped feedback only to the employee, as soon as independent HR releases the feedback summary, including when no official appraisal exists. No reviewer names or raw comments are included in this projection.
 
 All page handlers recheck the authenticated account, active company, current memberships, enabled module ancestors and saved grants. Assignment URLs only expose the assigned reviewer’s task. Staff must be active, in the company, and linked to an active unlocked login. HR cannot manage a round about themselves. Release requires a different HR employee who is neither a reviewee nor a reviewer in that round.
 
@@ -83,3 +83,9 @@ Before activation, confirm the intended company and HR group. A candidate is **H
 - The real HTTP test exercised CSRF rejection, a partial draft save, final submission, locked responses, role/sensitive-access denial, and the released employee summary in My Appraisal.
 - JavaScript syntax and `git diff --check` passed. The app/test builds compile; existing warnings in unrelated recruitment/payroll/leave/LMS code and two older test files remain. No new feedback-file compiler warnings were reported.
 - Tests used generated isolated `HRMS_Tests_*` databases and synthetic staff only. Live HRMS received read-only schema/permission inspection. No production migration, account/employee/payroll edit, permission grant or GitHub push was performed.
+
+## Cycle integration
+
+Cycle details and participant progress link to feedback rounds using the existing CycleId. These panels require the separate sensitive HR feedback grant; they never expose raw responses. The create wizard preselects the cycle and defaults to current appraisal participants, with an explicit standalone developmental-feedback option enforced on the server. Historical rounds are preserved.
+
+Assigned managers (Team Appraisals) and assigned HR finalizers (Staff Scorecard) with sensitive-content permission may read only released grouped ratings and HR themes for their assigned appraisal. Unassigned administrators cannot use this projection. My Appraisal groups released feedback by cycle beside matching official reviews and labels feedback without a current official appraisal as standalone. Official scoring, review transitions, confidentiality thresholds and independent feedback release remain unchanged. Closing a cycle does not automatically cancel or finish its feedback; the cycle panel warns about unfinished rounds. No new schema or mandatory-feedback policy is introduced.

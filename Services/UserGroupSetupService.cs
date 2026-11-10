@@ -674,7 +674,7 @@ public sealed partial class UserGroupSetupService(
         if (db.CompanyAuthorizationEnabled)
         {
             if (grantPolicy == null) return MemberAssignResult.Fail("Membership authorization is unavailable.");
-            try { await grantPolicy.RequireGrantableAsync(groupId, cancellationToken); }
+            try { await grantPolicy.RequireMembershipGrantableAsync(groupId, cancellationToken); }
             catch (EmployeeRuleException ex) { return MemberAssignResult.Fail(ex.Message); }
         }
         var companyId = companyContext.CompanyId;

@@ -41,6 +41,8 @@
         {
             @await Html.PartialAsync("_MyAppraisalProgress",
                 (Model, row.Id, row.Cycle, row.Reviewer, row.State, row.CycleState, row.Legacy, row.Due, row.ReleasedScore, false))
+            var feedback = Model.FeedbackSummaries.Where(s=>s.CycleId==row.CycleId).ToList();
+            if (feedback.Count>0) { @await Html.PartialAsync("_FeedbackSummaryList",feedback) }
             continue;
         }
         <article class="performance-record">

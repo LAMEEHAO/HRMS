@@ -1,0 +1,12 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@{var current=Model.Rows.FirstOrDefault(r=>!r.Legacy&&r.State is not("CANCELLED" or "ACKNOWLEDGED")&&r.CycleState!="CLOSED");
+var stages=new[]{"Goals","Self assessment","Manager review","HR finalization","Released"};
+var index=current?.State switch{"GOAL_DRAFT" or "GOALS_PENDING"=>0,"SELF_ASSESSMENT"=>1,"MANAGER_REVIEW"=>2,"HR_REVIEW"=>3,"FINALIZED" or "ACKNOWLEDGED"=>4,_=>-1};}
+<section class="content-card my-review-hero" aria-labelledby="my-next-title">
+@if(current==null){<div class="my-review-hero-empty">@await Html.PartialAsync("_AppraisalUiIcon","check")<div><h2 id="my-next-title">No active review in this view</h2><p>Check another cycle or read your released results below.</p></div></div>}
+else{
+<header><div><span>Current review</span><h2 id="my-next-title">@current.Cycle</h2></div>@if(current.Due.HasValue){var days=current.Due.Value.DayNumber-Model.Today.DayNumber;<span class="my-deadline @(days<0?"is-overdue":days<=7?"is-soon":null)">@await Html.PartialAsync("_AppraisalUiIcon","clock")Due @current.Due.Value.ToString("dd MMM yyyy")</span>}</header>
+<ol class="my-hero-steps" aria-label="Current appraisal stage">@for(var i=0;i<stages.Length;i++){<li aria-current="@(i==index?"step":null)" class="@(i<index?"is-complete":null)" tabindex="0" title="@(i<index?"Previous stage":i==index?"Current stage":"Upcoming stage")"><span>@(i+1)</span>@stages[i]</li>}</ol>
+<footer><p>@(current.CycleState!="OPEN"?"Waiting for HR to open the cycle.":current.State=="SELF_ASSESSMENT"?"Record your achievements and self-assessment.":current.State=="GOAL_DRAFT"?"Prepare your goals for agreement.":current.State=="FINALIZED"?"Read your released result and acknowledge it when available.":"Your review is with the assigned reviewer or HR.")</p><a class="dashboard-button company-primary-button" href="@Model.Link("view",current.Id)">Next step @await Html.PartialAsync("_AppraisalUiIcon","chevron")</a></footer>
+}
+</section>

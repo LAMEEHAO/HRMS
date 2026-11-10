@@ -8,6 +8,8 @@
     root.dataset.feedbackAttached = 'true';
     root.classList.add('feedback-enhanced');
     const returnFocus = new WeakMap();
+    const autoCreate = root.querySelector('[data-feedback-auto="true"]');
+    if (autoCreate) requestAnimationFrame(() => autoCreate.click());
     root.querySelectorAll('[data-feedback-open]').forEach(button => button.addEventListener('click', () => {
         const dialog = document.getElementById(button.dataset.feedbackOpen);
         if (!dialog || dialog.open) return;
@@ -29,6 +31,24 @@
         const submit = wizard.querySelector('[data-feedback-create-submit]');
         const error = wizard.querySelector('[data-feedback-wizard-error]');
         let step = 0;
+        const standalone = wizard.querySelector('input[type="checkbox"][name="Input.Standalone"]');
+        const cycle = wizard.elements['Input.Cycle'];
+        const updateParticipants = () => {
+            if (!standalone || !cycle) return;
+            let eligible = 0;
+            wizard.querySelectorAll('input[name="Input.Employees"]').forEach(input => {
+                const member = (input.dataset.feedbackCycles || '').split(',').includes(cycle.value);
+                input.disabled = !standalone.checked && !member;
+                if (input.disabled) input.checked = false;
+                input.closest('label').hidden = input.disabled;
+                if (!input.disabled) eligible++;
+            });
+            const help = wizard.querySelector('[data-feedback-participant-help]');
+            if (help) help.textContent = standalone.checked ? 'Standalone feedback: choose any eligible company employee. An official appraisal is not required.' : `${eligible} eligible appraisal participants. Enable standalone feedback to include other employees.`;
+        };
+        standalone?.addEventListener('change', updateParticipants);
+        cycle?.addEventListener('change', updateParticipants);
+        updateParticipants();
         const selected = name => [...wizard.querySelectorAll(`input[name="Input.${name}"]:checked`)];
         const show = () => {
             steps.forEach((element, index) => element.hidden = index !== step);

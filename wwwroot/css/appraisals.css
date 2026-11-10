@@ -1850,3 +1850,125 @@ body:has(.corporate-kpi-modal[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .kpi-appraisal-page .appraisal-workspace-tabs a { transition: background-color 160ms ease-out, color 160ms ease-out; }
 }
+
+/* Cycle / feedback bridge: scoped, theme-aware surfaces. */
+.cycle-feedback-panel { margin-top:24px; }
+.cycle-feedback-heading,.cycle-feedback-list article { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.cycle-feedback-heading h2,.cycle-feedback-list h3 { margin:0 0 8px; }
+.cycle-feedback-heading p,.cycle-feedback-list p { margin:8px 0 0; color:var(--text-muted,#6b7280); }
+.cycle-feedback-warning { margin:20px 0; padding:16px; border-radius:12px; background:#fff4db; color:#8a5006; }
+.cycle-feedback-list { display:grid; gap:16px; margin-top:20px; }
+.cycle-feedback-list article { padding:16px; background:var(--surface-subtle,#f6f7fb); border-radius:14px; }
+@media(max-width:768px){.cycle-feedback-heading,.cycle-feedback-list article{align-items:flex-start;flex-direction:column;}.cycle-feedback-list article>div{min-width:0;overflow-wrap:anywhere;}}
+/* Keep participant metadata legible beside the assignment forms. */
+.appraisal-register .company-table:has(.appraisal-inline-form) { min-width:1280px; }
+.appraisal-register .company-table:has(.appraisal-inline-form) th:nth-child(-n+5),
+.appraisal-register .company-table:has(.appraisal-inline-form) td:nth-child(-n+5) { min-width:140px; }
+.appraisal-register .company-table:has(.appraisal-inline-form) td:last-child { min-width:440px; }
+.appraisal-register .company-table:has(.appraisal-inline-form) td:first-child strong { overflow-wrap:normal; word-break:normal; }
+
+/* My Appraisal: distinct review and feedback sections, without nested page shells. */
+.my-appraisal-page .my-review-workspace{display:grid;gap:32px;margin-top:20px;min-width:0;}
+.my-appraisal-page .my-review-filters{padding:20px 24px;border-radius:18px;}
+.my-appraisal-page .my-review-filters .appraisal-filters{padding:0;margin:0;border:0;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:16px;align-items:end;}
+.my-appraisal-page .my-review-filters label{display:grid;gap:8px;margin:0;min-width:0;}
+.my-appraisal-page .my-review-filters label>span{font-size:13px;font-weight:600;}
+.my-appraisal-page .my-review-filters input,.my-appraisal-page .my-review-filters select{height:44px;box-sizing:border-box;margin:0;width:100%;min-width:0;}
+.my-appraisal-page .my-review-filters .dashboard-button{min-height:44px;font-size:13px;margin:0;}
+.my-appraisal-page .my-review-filter-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px;padding-top:16px;border-top:1px solid var(--ap-line);color:var(--ap-muted);font-size:12px;line-height:1.5;}
+.my-appraisal-page .my-review-section{display:grid;gap:16px;min-width:0;}
+.my-appraisal-page .my-review-section-title{display:flex;align-items:center;justify-content:space-between;gap:16px;}
+.my-appraisal-page .my-review-section-title h2{font-size:20px;margin:6px 0;line-height:1.3;}
+.my-appraisal-page .my-review-section-title p{margin:0;color:var(--ap-muted);font-size:14px;line-height:1.6;}
+.my-appraisal-page .my-review-records{display:grid;gap:16px;}
+.my-appraisal-page .my-appraisal-progress{background:#fff;gap:18px;border-radius:18px;padding:24px;box-shadow:0 4px 16px rgb(20 30 55 / .025);}
+.my-appraisal-page .my-appraisal-progress h2{font-size:20px;line-height:1.4;}
+.my-appraisal-page .my-appraisal-progress.is-cancelled{background:var(--ap-soft,#f6f7fb);box-shadow:none;}
+.my-appraisal-page .my-appraisal-progress.is-cancelled>.my-appraisal-heading>.appraisal-badge{background:#ecedf2;color:#61697a;}
+.my-appraisal-page .my-appraisal-facts{margin:0;padding:16px 0;gap:24px;}
+.my-appraisal-page .my-appraisal-facts dd{font-size:16px;margin-top:6px;}
+.my-appraisal-page .my-appraisal-next{align-items:center;}
+.my-appraisal-page .my-appraisal-next strong{font-size:13px;}
+.my-appraisal-page .my-appraisal-next p{font-size:14px;line-height:1.6;}
+.my-appraisal-page .my-appraisal-next .dashboard-button{font-size:13px;min-height:42px;box-shadow:none;}
+.my-appraisal-page .my-review-empty{padding:24px;}
+.my-appraisal-page .my-review-empty h3{font-size:16px;margin:0 0 8px;}
+.my-appraisal-page .my-review-empty p{margin:0;color:var(--ap-muted);}
+.my-appraisal-page .my-feedback-list{margin:0;gap:20px;}
+.my-appraisal-page .my-feedback-cycle{display:grid;gap:12px;min-width:0;}
+.my-appraisal-page .my-feedback-cycle-title{display:flex;align-items:center;gap:12px;padding:0 4px;}
+.my-appraisal-page .my-feedback-cycle-mark{width:4px;height:32px;border-radius:4px;background:var(--dash-blue);flex-shrink:0;}
+.my-appraisal-page .my-feedback-cycle-title span:not(.my-feedback-cycle-mark){font-size:12px;color:var(--ap-muted);}
+.my-appraisal-page .my-feedback-cycle-title h3{margin:4px 0 0;font-size:16px;line-height:1.4;}
+.my-appraisal-page .my-feedback-card{display:grid;gap:20px;padding:24px;border-radius:18px;}
+.my-appraisal-page .my-feedback-card h2{font-size:18px;line-height:1.4;margin-top:6px;overflow-wrap:anywhere;}
+.my-appraisal-page .my-feedback-context{margin:0;font-size:12px;color:var(--ap-muted);}
+.my-appraisal-page .my-feedback-ratings{margin:0;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));}
+.my-appraisal-page .my-feedback-ratings>div{display:grid;gap:8px;padding:16px;border-radius:14px;background:var(--dash-blue-soft);}
+.my-appraisal-page .my-feedback-rating-label{font-size:13px;color:var(--ap-muted);}
+.my-appraisal-page .my-feedback-ratings .feedback-rating-score{font-size:28px;color:var(--dash-ink);font-variant-numeric:tabular-nums;}
+.my-appraisal-page .my-feedback-ratings meter{height:8px;width:100%;accent-color:var(--dash-blue);}
+.my-appraisal-page .my-feedback-ratings meter::-webkit-meter-bar{background:#e6e8f0;border:0;border-radius:8px;}
+.my-appraisal-page .my-feedback-ratings meter::-webkit-meter-optimum-value{background:var(--dash-blue);border-radius:8px;}
+.my-appraisal-page .my-feedback-themes{gap:20px;margin:0;}
+.my-appraisal-page .my-feedback-themes>section{padding:16px;background:#f6f7fb;border-radius:14px;min-width:0;}
+.my-appraisal-page .my-feedback-themes h3{font-size:14px;margin:0 0 10px;}
+.my-appraisal-page .my-feedback-themes p{margin:0;font-size:14px;line-height:1.7;overflow-wrap:anywhere;}
+.my-appraisal-page .my-feedback-footer{border-top:1px solid var(--ap-line);padding-top:14px;color:var(--ap-muted);font-size:12px;line-height:1.6;}
+@media(max-width:1024px){.my-appraisal-page .my-review-filters .appraisal-filters{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.my-appraisal-page .my-review-filters .appraisal-filters{grid-template-columns:1fr;}.my-appraisal-page .my-review-filter-footer,.my-appraisal-page .my-review-section-title,.my-appraisal-page .feedback-section-head{align-items:flex-start;flex-direction:column;}.my-appraisal-page .my-review-filters,.my-appraisal-page .my-appraisal-progress,.my-appraisal-page .my-feedback-card{padding:18px;}.my-appraisal-page .my-review-filter-footer .dashboard-button{align-self:flex-start;}.my-appraisal-page .my-feedback-themes{grid-template-columns:1fr;}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.my-appraisal-page .my-appraisal-progress{transition:box-shadow 180ms ease-out;}.my-appraisal-page .my-appraisal-progress:hover{box-shadow:0 6px 20px rgb(20 30 55 / .05);}}
+/* Focused My Appraisal workspace: next action, compact records, released feedback. */
+.my-appraisal-page .company-page-heading{gap:20px;align-items:center;margin-bottom:20px;}
+.my-appraisal-page .company-page-heading h1{font-size:clamp(28px,3vw,32px);line-height:1.2;margin:0 0 8px;}
+.my-appraisal-page .company-page-heading p{font-size:14px;margin:0;}
+.my-appraisal-page .appraisal-heading-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;}
+.my-appraisal-page .dashboard-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:13px;box-shadow:none;}
+.my-appraisal-page .my-review-workspace{gap:24px;margin-top:20px;}
+.my-appraisal-page .appraisal-workspace-tabs a{display:inline-flex;align-items:center;gap:8px;}
+.my-tab-count{min-width:20px;padding:2px 6px;border-radius:999px;background:var(--dash-blue-soft);font-size:12px;font-variant-numeric:tabular-nums;}
+.my-action-dot{width:7px;height:7px;background:#d97706;border-radius:50%;flex-shrink:0;}
+.my-review-popover{padding:24px;border:1px solid var(--ap-line);border-radius:18px;max-width:min(480px,calc(100vw - 32px));color:var(--dash-ink);line-height:1.7;box-shadow:0 16px 50px #17233220;}
+.my-review-popover h2{font-size:18px;margin:0 0 12px;}.my-review-popover li+li{margin-top:8px;}
+.my-review-popover::backdrop{background:#17233240;}
+.my-appraisal-page .my-review-hero{padding:24px;display:grid;gap:20px;border-radius:18px;min-width:0;}
+.my-review-hero>header,.my-review-hero>footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
+.my-review-hero h2{font-size:22px;line-height:1.4;margin:4px 0 0;overflow-wrap:anywhere;}
+.my-review-hero header>div>span,.my-review-hero p{font-size:14px;color:var(--ap-muted);margin:0;line-height:1.6;}
+.my-hero-steps{display:flex;list-style:none;gap:12px;padding:0;margin:0;overflow-x:auto;padding-bottom:8px;}
+.my-hero-steps li{display:flex;align-items:center;gap:8px;flex:1;min-width:125px;padding:12px;border-radius:12px;color:var(--ap-muted);background:#f6f7fb;font-size:12px;}
+.my-hero-steps li>span{display:grid;place-items:center;border-radius:50%;height:24px;width:24px;flex-shrink:0;background:#fff;}
+.my-hero-steps [aria-current="step"]{background:var(--dash-blue-soft);color:var(--dash-blue);font-weight:700;}
+.my-hero-steps .is-complete{color:#12803f;background:#e7f7ee;}
+.my-deadline{display:inline-flex;gap:6px;align-items:center;padding:8px 12px;border-radius:8px;background:#f1f2f6;font-size:12px;font-weight:600;white-space:nowrap;}
+.my-deadline.is-soon{color:#a15c07;background:#fff4db;}.my-deadline.is-overdue{color:#b42318;background:#feecec;}
+.my-review-hero-empty{display:flex;gap:14px;align-items:center;}.my-review-hero-empty>svg{height:32px;width:32px;color:var(--dash-blue);flex-shrink:0;}
+.my-appraisal-page .my-review-filters{padding:16px 20px;}
+.my-appraisal-page .my-review-filters .appraisal-filters{grid-template-columns:minmax(160px,1.4fr) minmax(140px,1fr) minmax(140px,1fr) auto;gap:12px;overflow-x:auto;padding:4px;}
+.my-search-control{position:relative;display:block;}.my-search-control>svg{position:absolute;left:12px;top:14px;color:var(--ap-muted);pointer-events:none;}
+.my-appraisal-page .my-search-control input{padding-left:38px;}
+.my-appraisal-page .my-review-section-title p{display:none;}
+.my-appraisal-page .my-review-section-title h2{font-size:18px;margin:0;}
+.my-compact-review{position:relative;overflow:hidden;border:1px solid var(--ap-line);border-radius:16px;background:#fff;padding:16px 20px;min-width:0;}
+.my-compact-review::before{position:absolute;content:"";width:4px;inset:0 auto 0 0;background:var(--dash-blue);}
+.my-compact-review.is-cancelled{background:#f6f7fb;color:var(--ap-muted);}.my-compact-review.is-cancelled::before{background:#9ca3af;}.my-compact-review.is-released::before{background:#16a34a;}
+.my-compact-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}.my-compact-title{flex:1;min-width:180px;}.my-compact-title h3{margin:0 0 8px;font-size:16px;line-height:1.4;overflow-wrap:anywhere;}
+.my-reviewer{display:flex;align-items:center;gap:8px;color:var(--ap-muted);font-size:13px;}.my-reviewer-avatar{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--dash-blue-soft);color:var(--dash-blue);font-size:10px;flex-shrink:0;}
+.my-compact-status{display:flex;gap:8px;flex-wrap:wrap;}.my-appraisal-page .appraisal-badge{font-size:12px;font-weight:600;line-height:20px;padding:3px 10px;border-radius:8px;}
+.my-review-details{margin-top:12px;border-top:1px dashed var(--ap-line);padding-top:12px;}.my-review-details>summary,.my-cancelled-group>summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;list-style:none;}
+.my-review-details>summary::-webkit-details-marker,.my-cancelled-group>summary::-webkit-details-marker{display:none;}
+.my-review-details[open]>summary>svg,.my-cancelled-group[open]>summary>svg{transform:rotate(90deg);}
+.my-row-details{display:flex;gap:24px;flex-wrap:wrap;padding-top:16px;}.my-row-details>div{display:grid;gap:6px;min-width:150px;font-size:13px;}.my-row-details span{color:var(--ap-muted);}
+.my-cancelled-group{padding:16px;border-radius:16px;background:#f6f7fb;min-width:0;}.my-cancelled-group>div{display:grid;gap:12px;padding-top:16px;}
+.my-appraisal-page .my-feedback-card{gap:16px;}.my-appraisal-page .my-feedback-info{font-size:13px;margin:0;color:var(--ap-muted);line-height:1.6;}
+.my-appraisal-page .my-feedback-themes>section{background:transparent;padding:0;border-radius:0;}
+.my-appraisal-page .my-feedback-themes{border-top:1px solid var(--ap-line);padding-top:16px;}
+.my-feedback-themes ul{list-style:none;padding:0;margin:0;display:grid;gap:12px;}.my-feedback-themes li{display:flex;gap:8px;align-items:flex-start;line-height:1.7;font-size:14px;overflow-wrap:anywhere;min-width:0;}.my-feedback-themes li>span:first-child{flex-shrink:0;margin-top:3px;}
+.my-theme-good{color:#12803f;}.my-theme-growth{color:#a15c07;}.my-feedback-themes details>summary{cursor:pointer;color:var(--dash-blue);font-weight:600;font-size:13px;}
+.my-appraisal-page :is(button,a,summary,li[tabindex]):focus:not(:focus-visible){outline:none;}.my-appraisal-page :is(button,a,summary,li[tabindex]):focus-visible{outline:2px solid var(--dash-blue);outline-offset:3px;}
+.my-review-loading .my-review-records{position:relative;min-height:100px;}.my-review-loading .my-review-records::after{content:"";position:absolute;inset:0;border-radius:16px;background:linear-gradient(100deg,#f1f2f6 20%,#fff 45%,#f1f2f6 70%);background-size:200% 100%;animation:my-review-shimmer 1.2s linear infinite;pointer-events:none;}
+@keyframes my-review-shimmer{to{background-position:-200% 0;}}
+@media(max-width:640px){.my-appraisal-page .appraisal-heading-actions{justify-content:flex-start;}.my-appraisal-page .my-review-hero{padding:18px;}.my-compact-title{min-width:100%;}.my-compact-row>.dashboard-button{margin-left:auto;}.my-appraisal-page .my-review-filters .appraisal-filters{grid-template-columns:160px 145px 140px auto;}.my-review-hero footer>.dashboard-button{width:100%;}.my-appraisal-page .my-review-section-title{flex-direction:row;}}
+@media(prefers-reduced-motion:reduce){.my-appraisal-page *{animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
+.my-appraisal-page .my-review-filters .appraisal-filters .my-search-control input { padding-left:38px; }
+.my-appraisal-page .my-feedback-themes li>div:has(details[open])>span { display:none; }

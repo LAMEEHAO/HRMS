@@ -226,7 +226,7 @@ public sealed class UserAccessGroupService(
         if (db.CompanyAuthorizationEnabled)
         {
             if (grantPolicy == null) return UserAccessSaveResult.Fail("Membership authorization is unavailable.");
-            try { foreach (var id in desired.Except(existingIds)) await grantPolicy.RequireGrantableAsync(id, cancellationToken); }
+            try { foreach (var id in desired.Except(existingIds)) await grantPolicy.RequireMembershipGrantableAsync(id, cancellationToken); }
             catch (EmployeeRuleException ex) { return UserAccessSaveResult.Fail(ex.Message); }
         }
 

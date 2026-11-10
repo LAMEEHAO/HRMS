@@ -62,6 +62,11 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlyList<AppraisalListRow> Rows { get; private set; } = [];
     public int Total { get; private set; }
     public int Pages => Math.Max(1, (Total + 24) / 25);
+    public int SelfAssessmentTaskCount { get; private set; }
+    public bool CanViewCycleFeedback { get; private set; }
+    public bool CanCreateCycleFeedback { get; private set; }
+    public List<CycleFeedbackProgress> CycleFeedback { get; private set; } = [];
+    public string FeedbackLink(long? round = null, bool create = false) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = "appraisal-360", Id = round, CycleFilter = Id, Create = create })!;
     public IReadOnlyList<EmployeeFeedback> FeedbackSummaries { get; private set; } = [];
     public AppraisalDetail? Detail { get; private set; }
     public AppraisalFormVersion? Template { get; private set; }
@@ -100,6 +105,14 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             if (Mode is "cycle" or "assign" && Id is long cycleId)
                 Cycles = [await service.SetupCycleAsync(Actor, cycleId, ct)];
+            if (Id.HasValue && Mode is "cycle" or "assign" && HttpContext.RequestServices.GetService<FeedbackService>() is { } cycleFeedback && await cycleFeedback.Ready(ct))
+            {
+                try {
+                    var hr = await cycleFeedback.Hr("view", ct);
+                    CycleFeedback = await cycleFeedback.CycleProgress(Id.Value, ct);
+                    CanViewCycleFeedback = true; CanCreateCycleFeedback = hr.Access.CanCreate;
+                } catch (UnauthorizedAccessException) { /* Feedback has separate confidential HR permissions. */ }
+            }
             if (Mode == null) { var register = await service.CycleRegisterAsync(Section, Search, State, PageNumber, ct); CycleRegister = register.Rows; Total = register.Total; PageNumber = register.Page; }
             if (Mode == "templates") { var register = await service.TemplateRegisterAsync(Section, Search, PageNumber, ct, TemplateStatus); Templates = register.Rows; Total = register.Total; PageNumber = register.Page; }
             else if (Mode == "cycle") Templates = await service.TemplatesAsync(Section, ct);
@@ -180,6 +193,11 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                     var cycle = await db.Set<Appraisal>().Where(a => a.Id == Id.Value).Select(a => a.AppraisalCycleId).SingleAsync(ct);
                     FeedbackSummaries = await feedback.Released(cycle, Actor.EmployeeId.Value, ct);
                 }
+                if (Section is "team-appraisals" or "review-subordinates" or "staff-scorecard" && HttpContext.RequestServices.GetService<FeedbackService>() is { } reviewerFeedback && await reviewerFeedback.Ready(ct))
+                {
+                    try { FeedbackSummaries = await reviewerFeedback.ReviewerSummaries(Section, Id.Value, ct); }
+                    catch (UnauthorizedAccessException) { /* Unassigned administrators do not receive released employee feedback. */ }
+                }
                 Objectives = await service.ObjectivesAsync(Section, null, ct);
                 if (Section == "staff-scorecard") People = await service.PeopleAsync(Section, ct);
                 if (editor)
@@ -196,6 +214,10 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             else
             {
                 var list = await service.ListAsync(Section, Search, CycleFilter, State, PageNumber, ct); Rows = list.Rows; Total = list.Total; PageNumber = Math.Clamp(PageNumber, 1, Pages);
+                if (Section == "my-appraisal" && WorkspaceTabs.Any(t=>t.Slug=="self-assessment"))
+                    SelfAssessmentTaskCount = (await service.ListAsync("self-assessment", null, CycleFilter, "SELF_ASSESSMENT", 1, ct)).Total;
+                if (Section == "my-appraisal" && Actor.EmployeeId.HasValue && HttpContext.RequestServices.GetService<FeedbackService>() is { } feedback && await feedback.Ready(ct))
+                    FeedbackSummaries = await feedback.Released(CycleFilter, Actor.EmployeeId.Value, ct);
             }
         }
     }

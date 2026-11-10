@@ -3,6 +3,15 @@
     const page=document.querySelector('.kpi-appraisal-page');
     if(!page||page.dataset.appraisalReady==='true')return;
     page.dataset.appraisalReady='true';
+    if(page.classList.contains('my-appraisal-page')){
+        page.querySelectorAll('[data-my-disclosure]').forEach(details=>details.addEventListener('toggle',()=>details.querySelector(':scope > summary')?.setAttribute('aria-expanded',String(details.open))));
+        const filters=page.querySelector('[data-my-review-filters]');
+        if(filters){let submitted=false;const apply=()=>{if(!submitted){submitted=true;filters.requestSubmit();}};
+            filters.addEventListener('change',apply);
+            filters.addEventListener('submit',()=>{page.setAttribute('aria-busy','true');page.classList.add('my-review-loading');setTimeout(()=>{page.removeAttribute('aria-busy');page.classList.remove('my-review-loading');submitted=false;},8000);});
+            window.addEventListener('pageshow',()=>{submitted=false;page.removeAttribute('aria-busy');page.classList.remove('my-review-loading');});
+        }
+    }
     const breakdownButton = page.querySelector('[data-score-breakdown]');
     const closeBreakdown = () => {
         if (!breakdownButton) return;

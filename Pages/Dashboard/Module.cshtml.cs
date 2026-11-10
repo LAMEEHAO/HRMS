@@ -36,6 +36,10 @@ public sealed class ModuleModel(
             );
         }
 
+        // Preserve the original sidebar/bookmark URL; the destination enforces live HR access.
+        if (moduleSlug.Equals("360-appraisal", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Dashboard/Feedback", new { roleDashboard, section = "appraisal-360" });
+
         // The target page performs its own access check, including the rule that
         // SYSTEM_DEVELOPER and SUPER_ADMIN system accounts are always allowed.
         if (moduleSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase))

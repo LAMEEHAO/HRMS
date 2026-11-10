@@ -63,6 +63,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? context.Request.RouteValues["section"]?.ToString()
             : null;
 
+        if (string.Equals(moduleSlug, "360-appraisal", StringComparison.OrdinalIgnoreCase)) moduleSlug = "appraisal-360";
+
         if (context.RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()?.CompanyAuthorizationEnabled == true)
         {
             async Task<string> PostedScope(string name, string fallback)

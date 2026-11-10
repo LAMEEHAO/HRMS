@@ -173,10 +173,10 @@ else
 }
 @if(Model.Mode=="assign")
 {
-<section class="content-card appraisal-register"><header class="appraisal-panel"><h2>Participant progress</h2><p>Assignment metadata only. Assessment content requires the separate scorecard permissions.</p></header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>Employee</th><th>Reviewer</th><th>HR Finalizer</th><th>Stage</th><th>Assignment actions</th></tr></thead><tbody>
+<section class="content-card appraisal-register"><header class="appraisal-panel"><h2>Participant progress</h2><p>Assignment metadata only. Assessment content requires the separate scorecard permissions.</p></header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>Employee</th><th>Reviewer</th><th>HR Finalizer</th><th>Official appraisal</th>@if(Model.CanViewCycleFeedback){<th>Feedback</th>}<th>Assignment actions</th></tr></thead><tbody>
 @foreach(var row in Model.Participants)
 {
-<tr><td><strong>@row.Employee</strong><small>@row.EmployeeNo</small></td><td>@row.Reviewer</td><td><strong>@(row.HrFinalizer??"Not assigned")</strong>@if(row.FinalizedAt.HasValue){<small>Finalized by @(row.FinalizedByName??"Recorded user") · @Model.Local(row.FinalizedAt.Value)</small>}</td><td>@AppraisalsModel.Label(row.State)</td><td>
+<tr><td><strong>@row.Employee</strong><small>@row.EmployeeNo</small></td><td>@row.Reviewer</td><td><strong>@(row.HrFinalizer??"Not assigned")</strong>@if(row.FinalizedAt.HasValue){<small>Finalized by @(row.FinalizedByName??"Recorded user") · @Model.Local(row.FinalizedAt.Value)</small>}</td><td>@AppraisalsModel.Label(row.State)</td>@if(Model.CanViewCycleFeedback){<td>@{var progress=Model.CycleFeedback.Where(f=>f.EmployeeId==row.OwnerEmployeeId&&f.State!="CANCELLED").ToList();}<strong>@progress.Sum(f=>f.Submitted) / @progress.Sum(f=>f.Assigned) submitted</strong><small>@progress.Count(f=>f.Released) / @progress.Count summaries released</small></td>}<td>
 @if(!row.Legacy&&row.State is not("FINALIZED" or "ACKNOWLEDGED" or "CANCELLED"))
 {
     @if(!Model.People.Any(p=>Model.HrFinalizerIds.Contains(p.Id)&&p.Id!=row.OwnerEmployeeId&&p.Id!=row.ReviewerEmployeeId)){<p class="appraisal-muted">No independent eligible HR finalizer is available. A third authorized staff member is required.</p>}
@@ -186,6 +186,8 @@ else
 }
 </td></tr>
 }
-@if(Model.Participants.Count==0){<tr><td colspan="5" class="appraisal-empty">No employees assigned yet. Use the form above to assign an employee and reviewer.</td></tr>}
+@if(Model.Participants.Count==0){<tr><td colspan="@(Model.CanViewCycleFeedback?6:5)" class="appraisal-empty">No employees assigned yet. Use the form above to assign an employee and reviewer.</td></tr>}
 </tbody></table></div></section>
 }
+
+@if(Model.Id.HasValue && Model.Mode is "cycle" or "assign" && Model.CanViewCycleFeedback) { @await Html.PartialAsync("_AppraisalCycleFeedback",Model) }

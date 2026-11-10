@@ -19,6 +19,11 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
     public bool Can(string operation) => operation switch { "create" => Actor.Access.CanCreate, "edit" => Actor.Access.CanEdit, "approve" => Actor.Access.CanApprove, _ => false };
     public string Local(DateTimeOffset date) => TimeZoneInfo.ConvertTime(date, Zone).ToString("dd MMM yyyy, HH:mm");
+    [BindProperty(SupportsGet = true)] public long? CycleFilter { get; set; }
+    [BindProperty(SupportsGet = true)] public bool Create { get; set; }
+    public Dictionary<long,long[]> ParticipantCycles { get; private set; } = [];
+    public HashSet<long> ParticipantIds { get; private set; } = [];
+    public bool CanViewCycle { get; private set; }
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
     [BindProperty(SupportsGet = true)] public long? Review { get; set; }
     [BindProperty(SupportsGet = true)] public string? Tab { get; set; }
@@ -36,7 +41,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     public FeedbackRound? Round { get; private set; }
     public FeedbackTask? Current { get; private set; }
     public string Person(long id) => People.FirstOrDefault(p => p.Id == id)?.Name ?? "Former / unavailable employee";
-    public string Link(long? id = null, string? tab = null, long? review = null, string? kind = null) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = Section, Id = id, Tab = tab, Review = review, Kind = kind })!;
+    public string Link(long? id = null, string? tab = null, long? review = null, string? kind = null) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = Section, Id = id, Tab = tab, Review = review, Kind = kind, CycleFilter })!;
     public static string Label(string code) => AppraisalsModel.Label(code);
     public static string State(FeedbackTask task, DateOnly today) => task.Assignment.SubmittedAt != null ? "Submitted" : task.Round.State == "CANCELLED" ? "Cancelled" : task.Round.DueDate < today ? "Overdue" : task.Assignment.SavedAt != null ? "In progress" : "Not started";
     public static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => s[0])).ToUpperInvariant();
@@ -52,13 +57,19 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         if (!Ready) return;
         if (IsHr)
         {
-            People = await service.People(Actor.CompanyId, ct); Cycles = await service.Cycles(ct);
+            People = await service.People(Actor.CompanyId, ct); Cycles = await service.Cycles(ct); ParticipantCycles = await service.ParticipantCycles(ct);
+            if (CycleFilter.HasValue) {
+                ParticipantIds = await service.CycleParticipants(CycleFilter.Value, ct);
+                if (editor && !Id.HasValue) Input.Cycle = CycleFilter.Value;
+            }
+            try { await service.Access("appraisal-cycles",ct); CanViewCycle = true; } catch (UnauthorizedAccessException) { }
+
             if (Id.HasValue)
             {
                 Round = await service.Round(Id.Value, ct); Tasks = await service.Assignments(Id.Value, ct); Summaries = await service.Summaries(Id.Value, ct);
                 if (editor) Input = new() { Version = Convert.ToBase64String(Round.RowVersion), Due = Round.DueDate };
             }
-            else { Rounds = await service.ListRounds(ct); Counts = await service.Counts(ct); AllCycles = await service.Cycles(ct, true); }
+            else { Rounds = await service.ListRounds(ct); Counts = await service.Counts(ct); AllCycles = await service.Cycles(ct, true); if (CycleFilter.HasValue) Rounds = Rounds.Where(r => r.CycleId == CycleFilter.Value).ToList(); }
         }
         else if (Review.HasValue)
         {
@@ -86,7 +97,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         try
         {
             await Initialize(ct);
-            if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Id, Review, Tab, Kind });
+            if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Id, Review, Tab, Kind, CycleFilter, Create });
             await Load(true, ct); return Page();
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
@@ -101,13 +112,13 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
             if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
             if (IsHr)
             {
-                if (operation == "create") Id = await service.Create(Input.Name ?? "", Input.Cycle, Input.Due, Input.Kind ?? "", Input.Questions ?? "", Input.Employees, Input.Reviewers, Input.Perspective ?? "PEER", ct);
+                if (operation == "create") Id = await service.Create(Input.Name ?? "", Input.Cycle, Input.Due, Input.Kind ?? "", Input.Questions ?? "", Input.Employees, Input.Reviewers, Input.Perspective ?? "PEER", ct, Input.Standalone);
                 else if (Id.HasValue) await service.Manage(Id.Value, Input.Version ?? "", operation, Input.Reason ?? "", Input.Employee, Input.Reviewer, Input.Perspective ?? "", Input.Due, operation == "basics" ? Input.Name ?? "" : Input.Strengths ?? "", operation == "basics" ? Input.Questions ?? "" : Input.Development ?? "", ct);
                 else return BadRequest();
             }
             else if (Review.HasValue && operation is "save" or "submit") await service.Save(Review.Value, Input.Version ?? "", Input.Answers, operation == "submit", ct);
             else return BadRequest();
-            Message = operation switch { "create" => "Draft round created. Check assignments, then open it when ready.", "open" => "Round opened. Reviewers can now start their tasks.", "save" => "Draft saved. You can return later.", "submit" => "Review submitted. Your answers are now locked.", "release" => "Summary released. It becomes visible in My Appraisal when the official appraisal is released.", "assign" => "Reviewer added.", "remove" => "Draft assignment removed.", "cancel" => "Round cancelled. Existing responses are retained.", _ => "Changes saved." };
+            Message = operation switch { "create" => "Draft round created. Check assignments, then open it when ready.", "open" => "Round opened. Reviewers can now start their tasks.", "save" => "Draft saved. You can return later.", "submit" => "Review submitted. Your answers are now locked.", "release" => "Summary released. It is now visible in the employee’s My Appraisal.", "assign" => "Reviewer added.", "remove" => "Draft assignment removed.", "cancel" => "Round cancelled. Existing responses are retained.", _ => "Changes saved." };
             return Redirect(Link(Id, Tab, Review, Kind));
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
@@ -119,6 +130,7 @@ public sealed class FeedbackEdit
 {
     public string? Version { get; set; }
     public string? Name { get; set; }
+    public bool Standalone { get; set; }
     public long Cycle { get; set; }
     public DateOnly Due { get; set; } = DateOnly.FromDateTime(DateTime.Today).AddDays(14);
     public string? Kind { get; set; } = "360";

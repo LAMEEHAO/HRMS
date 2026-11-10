@@ -14,8 +14,9 @@
 <div class="company-page setup-page kpi-appraisal-page feedback-page">
     <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span aria-hidden="true">/</span><span>Feedback</span><strong>@Model.Title</strong></nav>
     <header class="feedback-heading"><div><span class="page-kicker">Feedback &amp; development</span><h1>@Model.Title</h1><p>@(Model.IsHr ? "Gather different perspectives. Share a considered, confidential summary." : "Share helpful feedback with colleagues. Save a draft and finish when ready.")</p></div>
-        @if (Model.IsHr && Model.Id == null && Model.Ready && Model.Can("create")) { <button type="button" class="button-primary" data-feedback-open="feedback-create">Create round</button> }
+        @if (Model.IsHr && Model.Id == null && Model.Ready && Model.Can("create")) { <button type="button" class="button-primary" data-feedback-open="feedback-create" data-feedback-auto="@(Model.Create ? "true" : null)">Create round</button> }
     </header>
+    @if (Model.IsHr && Model.CycleFilter.HasValue) { <div class="feedback-notice"><strong>@Model.AllCycles.FirstOrDefault(c => c.Id == Model.CycleFilter)?.CycleName</strong><span>Feedback rounds for this cycle.</span><a href="@Url.Page("/Dashboard/Feedback", new { roleDashboard=Model.Definition.Slug, section=Model.Section })">All rounds</a></div> }
     @if (Model.Message != null) { <div class="feedback-notice" role="status">@Model.Message</div> }
     <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
     @if (!Model.Ready)

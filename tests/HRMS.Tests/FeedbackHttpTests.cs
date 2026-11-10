@@ -50,6 +50,18 @@ public sealed partial class CompanyScopedAuthorizationTests
             data["__RequestVerificationToken"]=WebUtility.HtmlDecode(Regex.Match(html,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
             using var request=new HttpRequestMessage(HttpMethod.Post,url);request.Headers.Add("X-Kpi-Actor",actor);request.Content=new FormUrlEncodedContent(data);return await client.SendAsync(request);
         }
+        var bridge=await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?Mode=assign&Id={cycle}");
+        Assert.Contains("Create feedback round",bridge);Assert.Contains("summaries released",bridge);
+        var prefilled=await Get(path+$"appraisal-360?CycleFilter={cycle}&Create=true");
+        Assert.Contains("Appraisal participant",prefilled);Assert.Contains("Standalone developmental feedback",prefilled);
+        Assert.Contains("data-feedback-auto=\"true\"",prefilled);
+        foreach(var slug in new[]{"360-appraisal","appraisal-360","assigned-peer-reviews","assigned-360-reviews"})
+        {
+            var response=await client.GetAsync("/Dashboard/kpi-tester/module/"+slug);
+            Assert.Equal(HttpStatusCode.Redirect,response.StatusCode);
+            Assert.Contains("/feedback/",response.Headers.Location!.ToString());
+            Assert.DoesNotContain("not available",await response.Content.ReadAsStringAsync(),StringComparison.OrdinalIgnoreCase);
+        }
         var register=await Get(path+"appraisal-360");Assert.Contains("data-feedback-wizard",register);Assert.Contains("Feedback rounds",register);
         Assert.DoesNotContain("data-menu-info=\"assigned-peer-reviews\"",register);Assert.DoesNotContain("data-menu-info=\"appraisal-360\"",register);
         foreach(var tab in new[]{"assignments","summary","settings"}) Assert.Contains("feedback.css",await Get(path+$"appraisal-360?Id={round}&Tab={tab}"));
@@ -87,6 +99,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         await db.Set<Appraisal>().Where(a=>a.Id==appraisal).ExecuteUpdateAsync(p=>p.SetProperty(a=>a.ReleasedAt,DateTimeOffset.UtcNow));
         var released=await Get($"/Dashboard/kpi-tester/appraisal/my-appraisal?Mode=view&Id={appraisal}","employee");
         Assert.Contains("Works thoughtfully with colleagues",released);Assert.DoesNotContain("Raw private response",released);Assert.DoesNotContain("PRIVATE synthetic draft",released);
+        var overview=await Get("/Dashboard/kpi-tester/appraisal/my-appraisal","employee");
+        Assert.Contains("Official appraisals",overview);Assert.Contains("Released feedback",overview);
+        Assert.Contains("my-review-hero",overview);Assert.Contains("my-compact-review",overview);
+        Assert.Contains("data-my-disclosure",overview);Assert.Contains("popovertarget=\"my-guidance\"",overview);
+        Assert.DoesNotContain("COLLEAGUES’ PERSPECTIVES",overview);
+        Assert.Contains("Works thoughtfully with colleagues",overview);Assert.DoesNotContain("Raw private response",overview);
+        Assert.DoesNotContain("Page 1 of 1",overview);
         var inspectionRound=await FeedbackRoundDraft(hr,s,cycle,reviewers);
         await hr.Manage(inspectionRound,await FeedbackVersion(db,inspectionRound),"open","",0,0,"",Today,"","",default);
         var inspectionTask=(await hr.Assignments(inspectionRound,default)).Single(t=>t.Assignment.ReviewerId==s.Manager);

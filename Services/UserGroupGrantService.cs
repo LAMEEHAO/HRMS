@@ -66,6 +66,28 @@ public sealed class UserGroupGrantService(
         return new GrantableUserGroup(candidate.Id, candidate.Code, candidate.Name);
     }
 
+    /// <summary>Existing membership administration may delegate company rights when
+    /// the actor explicitly manages both company permissions and company memberships.
+    /// Login creation continues to use RequireGrantableAsync's stricter ceiling.</summary>
+    public async Task<GrantableUserGroup> RequireMembershipGrantableAsync(long roleId, CancellationToken ct)
+    {
+        var actor = httpContextAccessor.HttpContext?.User;
+        if (db.CompanyAuthorizationEnabled && actor?.GetCompanyId() is not null)
+        {
+            var rights = await navigation.GetModuleAccessAsync(actor, "access-right-setup", ct);
+            var memberships = await navigation.GetModuleAccessAsync(actor, "user-access-group-setup", ct);
+            if (rights?.ModuleCode == "COMPANY_ACCESS_RIGHT_SETUP" && rights.CanEdit &&
+                memberships?.ModuleCode == "COMPANY_USER_ACCESS_GROUP_SETUP" && memberships.CanEdit)
+            {
+                var candidate = (await CandidatesAsync(roleId, ct)).SingleOrDefault()
+                    ?? throw new EmployeeRuleException(SelectGroupMessage);
+                if (navigation.IsSystemRoleCode(candidate.Code)) throw new EmployeeRuleException(SystemGroupMessage);
+                return new(candidate.Id, candidate.Code, candidate.Name);
+            }
+        }
+        return await RequireGrantableAsync(roleId, ct);
+    }
+
     private Task<List<Candidate>> CandidatesAsync(long? onlyId, CancellationToken ct) =>
         db.Roles.AsNoTracking()
             .Where(r => r.IsActive && r.DeletedAt == null && (onlyId == null || r.Id == onlyId))
