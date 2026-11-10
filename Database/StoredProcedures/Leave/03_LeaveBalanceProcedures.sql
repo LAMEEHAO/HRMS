@@ -7,6 +7,13 @@ AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @ServiceDate AS DATE, @CalculationDate AS DATE, @YearStart AS DATE, @YearEnd AS DATE, @CompletedYears AS INT, @DefaultDays AS DECIMAL (18, 2), @EntitlementDays AS DECIMAL (18, 2), @AccruedEntitlementDays AS DECIMAL (18, 2) = 0, @LeaveTypeCompanyId AS BIGINT, @EmployeeCompanyId AS BIGINT, @Category AS NVARCHAR (30), @AccrualMethod AS NVARCHAR (30), @AccrualSchedule AS NVARCHAR (30), @EntitlementBasis AS NVARCHAR (30), @IsPaid AS BIT, @AccrualDate AS DATE, @ProrationBasis AS NVARCHAR (30), @ProrationFixedDays AS INT;
+    DECLARE @JobGradeId AS BIGINT;
+    DECLARE @EmploymentTypeId AS BIGINT;
+    DECLARE @IsFirstYearProrationEnabled AS BIT = 1;
+    DECLARE @FirstYearProrationRounding AS NVARCHAR (30) = N'Exact';
+    DECLARE @ProratedEntitlementDays AS DECIMAL (18, 2);
+    DECLARE @EligibleCalendarDays AS INT;
+    DECLARE @TotalCalendarDays AS INT;
     IF @Year < 1900
        OR @Year > 9999
         THROW 50010, 'Invalid leave year.', 1;
@@ -19,7 +26,9 @@ BEGIN
     -- 1. Get employee and service date.
     ------------------------------------------------------------
     SELECT @EmployeeCompanyId = E.company_id,
-           @ServiceDate = COALESCE (E.service_continuity_date, E.date_of_joining)
+           @ServiceDate = COALESCE (E.service_continuity_date, E.date_of_joining),
+           @JobGradeId = E.job_grade_id,
+           @EmploymentTypeId = E.employment_type_id
     FROM   dbo.Employees AS E
     WHERE  E.id = @EmployeeId
            AND E.deleted_at IS NULL
@@ -37,7 +46,9 @@ BEGIN
            @EntitlementBasis = LT.EntitlementBasis,
            @IsPaid = LT.IsPaid,
            @ProrationBasis = LT.ProrationBasis,
-           @ProrationFixedDays = LT.ProrationFixedDays
+           @ProrationFixedDays = LT.ProrationFixedDays,
+           @IsFirstYearProrationEnabled = LT.ProRateFirstYear,
+           @FirstYearProrationRounding = LT.ProRateRounding
     FROM   dbo.LeaveTypes AS LT
     WHERE  LT.LeaveTypeID = @LeaveTypeId
            AND LT.IsActive = 1;
@@ -47,16 +58,37 @@ BEGIN
        AND @LeaveTypeCompanyId <> @EmployeeCompanyId
         THROW 50013, 'Leave type does not belong to the employee company.', 1;
     ------------------------------------------------------------
-    -- 3. Determine entitlement tier at the beginning
+    -- 3. Determine entitlement rule at the beginning
     --    of the requested leave year.
     ------------------------------------------------------------
     SET @CompletedYears = CASE WHEN @YearStart < @ServiceDate THEN 0 ELSE DATEDIFF(YEAR, @ServiceDate, @YearStart) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, @ServiceDate, @YearStart), @ServiceDate) > @YearStart THEN 1 ELSE 0 END END;
-    SELECT   TOP (1) @EntitlementDays = T.Days
-    FROM     dbo.LeaveEntitlementTiers AS T
-    WHERE    T.LeaveTypeID = @LeaveTypeId
-             AND T.MinYearsOfService <= @CompletedYears
-    ORDER BY T.MinYearsOfService DESC, T.Id DESC;
+    SELECT   TOP (1) @EntitlementDays = R.EntitlementDays
+    FROM     dbo.LeaveEntitlementCalculationRules AS R
+    WHERE    R.LeaveTypeID = @LeaveTypeId
+             AND R.IsActive = 1
+             AND R.MinYearsOfService <= @CompletedYears
+             AND (R.MaxYearsOfService IS NULL
+                  OR @CompletedYears < R.MaxYearsOfService)
+             AND (R.JobGradeId IS NULL
+                  OR R.JobGradeId = @JobGradeId)
+             AND (R.EmploymentTypeId IS NULL
+                  OR R.EmploymentTypeId = @EmploymentTypeId)
+    ORDER BY R.RulePriority DESC, CASE WHEN R.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN R.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, R.MinYearsOfService DESC, R.Id DESC;
     SET @EntitlementDays = COALESCE (@EntitlementDays, @DefaultDays);
+    ------------------------------------------------------------
+    -- 3A. Calculate first-year annual entitlement.
+    -- Calendar-day basis, including the service date.
+    ------------------------------------------------------------
+    SET @ProratedEntitlementDays = @EntitlementDays;
+    IF @IsFirstYearProrationEnabled = 1
+       AND @ServiceDate >= @YearStart
+       AND @ServiceDate <= @YearEnd
+        BEGIN
+            SET @EligibleCalendarDays = DATEDIFF(DAY, @ServiceDate, @YearEnd) + 1;
+            SET @TotalCalendarDays = DATEDIFF(DAY, @YearStart, @YearEnd) + 1;
+            SET @ProratedEntitlementDays = @EntitlementDays * @EligibleCalendarDays / NULLIF (@TotalCalendarDays, 0);
+            SET @ProratedEntitlementDays = CASE @FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND(@ProratedEntitlementDays * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(@ProratedEntitlementDays) WHEN N'Down' THEN FLOOR(@ProratedEntitlementDays) WHEN N'Nearest' THEN ROUND(@ProratedEntitlementDays,0) ELSE @ProratedEntitlementDays END;
+        END
     ------------------------------------------------------------
     -- 4. Calculate accrued entitlement.
     --
@@ -83,11 +115,35 @@ BEGIN
                            MonthlyEvents
                     AS     (SELECT N.N,
                                    DATEADD(MONTH, N.N, @ServiceDate) AS AccrualDate
-                            FROM   Numbers AS N)
-                    SELECT @AccruedEntitlementDays = COALESCE (SUM(ROUND(@EntitlementDays * M.N / 12.0, 2) - ROUND(@EntitlementDays * (M.N - 1) / 12.0, 2)), 0)
-                    FROM   MonthlyEvents AS M
-                    WHERE  YEAR(M.AccrualDate) = @Year
-                           AND M.AccrualDate <= @CalculationDate
+                            FROM   Numbers AS N),
+                           MonthlyRules
+                    AS     (SELECT M.N,
+                                   M.AccrualDate,
+                                   SY.CompletedYears,
+                                   DATEADD(YEAR, SY.CompletedYears, @ServiceDate) AS TierEffectiveDate,
+                                   CAST (COALESCE (R.EntitlementDays, @DefaultDays) AS DECIMAL (18, 2)) AS AnnualEntitlement
+                            FROM   MonthlyEvents AS M
+                                   CROSS APPLY (SELECT DATEDIFF(YEAR, @ServiceDate, M.AccrualDate) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, @ServiceDate, M.AccrualDate), @ServiceDate) > M.AccrualDate THEN 1 ELSE 0 END AS CompletedYears) AS SY
+                                   OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                                                FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                                                WHERE    ER.LeaveTypeID = @LeaveTypeId
+                                                         AND ER.IsActive = 1
+                                                         AND ER.MinYearsOfService <= SY.CompletedYears
+                                                         AND (ER.MaxYearsOfService IS NULL
+                                                              OR SY.CompletedYears < ER.MaxYearsOfService)
+                                                         AND (ER.JobGradeId IS NULL
+                                                              OR ER.JobGradeId = @JobGradeId)
+                                                         AND (ER.EmploymentTypeId IS NULL
+                                                              OR ER.EmploymentTypeId = @EmploymentTypeId)
+                                                ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS R),
+                           MonthlyAmounts
+                    AS     (SELECT AccrualDate,
+                                   ROUND(AnnualEntitlement * (DATEDIFF(MONTH, TierEffectiveDate, AccrualDate) + 1) / 12.0, 2) - ROUND(AnnualEntitlement * DATEDIFF(MONTH, TierEffectiveDate, AccrualDate) / 12.0, 2) AS AccruedDays
+                            FROM   MonthlyRules)
+                    SELECT @AccruedEntitlementDays = COALESCE (SUM(AccruedDays), 0)
+                    FROM   MonthlyAmounts
+                    WHERE  YEAR(AccrualDate) = @Year
+                           AND AccrualDate <= @CalculationDate
                     OPTION (MAXRECURSION 0);
                 END
             ELSE
@@ -100,7 +156,7 @@ BEGIN
                         SET @AccrualDate = CASE WHEN @ServiceDate > @YearStart THEN @ServiceDate ELSE @YearStart END;
                         IF @CalculationDate >= @AccrualDate
                             BEGIN
-                                SET @AccruedEntitlementDays = ROUND(@EntitlementDays * (DATEDIFF(DAY, @AccrualDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 2);
+                                SET @AccruedEntitlementDays = @ProratedEntitlementDays;
                             END
                     END
                 ELSE
@@ -113,7 +169,7 @@ BEGIN
                             SET @AccrualDate = CASE WHEN @ServiceDate > @YearStart THEN @ServiceDate ELSE @YearStart END;
                             IF @CalculationDate >= @AccrualDate
                                 BEGIN
-                                    SET @AccruedEntitlementDays = ROUND(@EntitlementDays * (DATEDIFF(DAY, @AccrualDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 2);
+                                    SET @AccruedEntitlementDays = @ProratedEntitlementDays;
                                 END
                         END
                     ELSE
@@ -151,7 +207,9 @@ BEGIN
            @AccrualSchedule AS AccrualSchedule,
            @EntitlementBasis AS EntitlementBasis,
            @ProrationBasis AS ProrationBasis,
-           @ProrationFixedDays AS ProrationFixedDays;
+           @ProrationFixedDays AS ProrationFixedDays,
+           @IsFirstYearProrationEnabled AS IsFirstYearProrationEnabled,
+           @FirstYearProrationRounding AS FirstYearProrationRounding;
 END
 
 
@@ -232,8 +290,8 @@ BEGIN
         DECLARE @CreatedCount AS INT = @@ROWCOUNT;
         ------------------------------------------------------------
         -- 2. Build employee/leave-type entitlement candidates.
-        -- Tiers are determined using completed service years
-        -- at the beginning of the leave year.
+        -- Resolve the rule using service years at the beginning
+        -- of the leave year and the employee's current dimensions.
         ------------------------------------------------------------
         IF OBJECT_ID('tempdb..#Candidates') IS NOT NULL
             DROP TABLE #Candidates;
@@ -241,11 +299,15 @@ BEGIN
                E.id AS EmployeeID,
                LT.LeaveTypeID,
                SD.ServiceDate,
+               E.job_grade_id AS JobGradeId,
+               E.employment_type_id AS EmploymentTypeId,
                LT.DefaultDays,
                LT.AccrualMethod,
                LT.EntitlementBasis,
                LT.AccrualSchedule,
-               CAST (COALESCE (Tier.Days, LT.DefaultDays) AS DECIMAL (18, 2)) AS AnnualEntitlement
+               LT.ProRateFirstYear AS IsFirstYearProrationEnabled,
+               LT.ProRateRounding AS FirstYearProrationRounding,
+               CAST (COALESCE (R.EntitlementDays, LT.DefaultDays) AS DECIMAL (18, 2)) AS AnnualEntitlement
         INTO   #Candidates
         FROM   dbo.LeaveBalances AS LB
                INNER JOIN
@@ -257,11 +319,18 @@ BEGIN
                OUTER APPLY (SELECT COALESCE (E.service_continuity_date, E.date_of_joining) AS ServiceDate) AS SD
                OUTER APPLY (SELECT CASE WHEN SD.ServiceDate IS NULL
                                              OR @YearStart < SD.ServiceDate THEN 0 ELSE DATEDIFF(YEAR, SD.ServiceDate, @YearStart) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, SD.ServiceDate, @YearStart), SD.ServiceDate) > @YearStart THEN 1 ELSE 0 END END AS CompletedYears) AS SY
-               OUTER APPLY (SELECT   TOP (1) T.Days
-                            FROM     dbo.LeaveEntitlementTiers AS T
-                            WHERE    T.LeaveTypeID = LT.LeaveTypeID
-                                     AND T.MinYearsOfService <= SY.CompletedYears
-                            ORDER BY T.MinYearsOfService DESC, T.Id DESC) AS Tier
+               OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                            FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                            WHERE    ER.LeaveTypeID = LT.LeaveTypeID
+                                     AND ER.IsActive = 1
+                                     AND ER.MinYearsOfService <= SY.CompletedYears
+                                     AND (ER.MaxYearsOfService IS NULL
+                                          OR SY.CompletedYears < ER.MaxYearsOfService)
+                                     AND (ER.JobGradeId IS NULL
+                                          OR ER.JobGradeId = E.job_grade_id)
+                                     AND (ER.EmploymentTypeId IS NULL
+                                          OR ER.EmploymentTypeId = E.employment_type_id)
+                            ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS R
         WHERE  LB.Year = @Year
                AND E.is_active = 1
                AND E.deleted_at IS NULL
@@ -274,6 +343,8 @@ BEGIN
                AND (@CompanyId IS NULL
                     OR E.company_id = @CompanyId)
                AND SD.ServiceDate IS NOT NULL;
+        DECLARE @MaxServiceYears int;
+        SELECT @MaxServiceYears=COALESCE(MAX(DATEDIFF(YEAR,ServiceDate,@YearEnd)),0) FROM #Candidates;
         ------------------------------------------------------------
         -- 3. Build accrual events that are due.
         ------------------------------------------------------------
@@ -287,24 +358,28 @@ BEGIN
             AccrualPeriodKey NVARCHAR (50)   NOT NULL,
             AccrualMethod    NVARCHAR (30)   NOT NULL,
             AccruedDays      DECIMAL (18, 2) NOT NULL
-        ); ------------------------------------------------------------
-         -- 3A. Monthly + Annual.
-         -- First credit is one month after service date.
-         -- Later credits follow employment anniversaries.
-         -- Cumulative rounding ensures 12 credits equal
-         -- the annual entitlement.
-         ------------------------------------------------------------
+        );
+        ------------------------------------------------------------
+        -- 3A. Monthly + Annual.
+        -- Each monthly anniversary uses the tier effective on
+        -- that exact accrual date.
+        -- Cumulative rounding restarts when the tier changes.
+        ------------------------------------------------------------
+        DECLARE @MaxMonths AS INT = (SELECT COALESCE (MAX(DATEDIFF(MONTH, ServiceDate, @CutoffDate)), 0)
+                                     FROM   #Candidates
+                                     WHERE  AccrualMethod = 'Monthly'
+                                            AND EntitlementBasis = 'Annual'
+                                            AND AccrualSchedule = 'EmploymentAnniversary');
         WITH Numbers
         AS   (SELECT 1 AS N
               UNION ALL
               SELECT N + 1
               FROM   Numbers
-              WHERE  N < 12000),
+              WHERE  N < @MaxMonths),
              MonthlyEvents
         AS   (SELECT C.BalanceID,
                      C.EmployeeID,
                      C.LeaveTypeID,
-                     C.AnnualEntitlement,
                      N.N AS AccrualNumber,
                      DATEADD(MONTH, N.N, C.ServiceDate) AS AccrualDate
               FROM   #Candidates AS C
@@ -313,31 +388,38 @@ BEGIN
                      ON N.N <= DATEDIFF(MONTH, C.ServiceDate, @CutoffDate)
               WHERE  C.AccrualMethod = 'Monthly'
                      AND C.EntitlementBasis = 'Annual'
-                     AND C.AccrualSchedule = 'EmploymentAnniversary'
-                     AND C.AnnualEntitlement > 0)
-        INSERT INTO #AccrualEvents (
-            BalanceID,
-            EmployeeID,
-            LeaveTypeID,
-            AccrualDate,
-            AccrualPeriodKey,
-            AccrualMethod,
-            AccruedDays
-        )
-        SELECT BalanceID,
-               EmployeeID,
-               LeaveTypeID,
-               AccrualDate,
-               'MONTH-' + CONVERT (CHAR (10), AccrualDate, 23),
-               'Monthly',
-               CAST (ROUND(AnnualEntitlement * AccrualNumber / 12.0, 2) - ROUND(AnnualEntitlement * (AccrualNumber - 1) / 12.0, 2) AS DECIMAL (18, 2))
-        FROM   MonthlyEvents
-        WHERE  YEAR(AccrualDate) = @Year
-               AND AccrualDate <= @CutoffDate
-        OPTION (MAXRECURSION 0);
-        ------------------------------------------------------------
-        -- 3B. Annually + Annual.
-        ------------------------------------------------------------
+                     AND C.AccrualSchedule = 'EmploymentAnniversary'),
+             TierEvents
+        AS   (SELECT M.BalanceID,
+                     M.EmployeeID,
+                     M.LeaveTypeID,
+                     M.AccrualDate,
+                     DATEADD(YEAR, SY.CompletedYears, C.ServiceDate) AS TierEffectiveDate,
+                     CAST (COALESCE (R.EntitlementDays, C.DefaultDays) AS DECIMAL (18, 2)) AS AnnualEntitlement
+              FROM   MonthlyEvents AS M
+                     INNER JOIN
+                     #Candidates AS C
+                     ON C.BalanceID = M.BalanceID
+                     CROSS APPLY (SELECT DATEDIFF(YEAR, C.ServiceDate, M.AccrualDate) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, C.ServiceDate, M.AccrualDate), C.ServiceDate) > M.AccrualDate THEN 1 ELSE 0 END AS CompletedYears) AS SY
+                     OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                                  FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                                  WHERE    ER.LeaveTypeID = M.LeaveTypeID
+                                           AND ER.IsActive = 1
+                                           AND ER.MinYearsOfService <= SY.CompletedYears
+                                           AND (ER.MaxYearsOfService IS NULL
+                                                OR SY.CompletedYears < ER.MaxYearsOfService)
+                                           AND (ER.JobGradeId IS NULL
+                                                OR ER.JobGradeId = C.JobGradeId)
+                                           AND (ER.EmploymentTypeId IS NULL
+                                                OR ER.EmploymentTypeId = C.EmploymentTypeId)
+                                  ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS R),
+             MonthlyAmounts
+        AS   (SELECT BalanceID,
+                     EmployeeID,
+                     LeaveTypeID,
+                     AccrualDate,
+                     ROUND(AnnualEntitlement * (DATEDIFF(MONTH, TierEffectiveDate, AccrualDate) + 1) / 12.0, 2) - ROUND(AnnualEntitlement * DATEDIFF(MONTH, TierEffectiveDate, AccrualDate) / 12.0, 2) AS AccruedDays
+              FROM   TierEvents)
         INSERT INTO #AccrualEvents (
             BalanceID,
             EmployeeID,
@@ -353,7 +435,9 @@ BEGIN
                CASE WHEN C.ServiceDate > @YearStart THEN C.ServiceDate ELSE @YearStart END,
                'ANNUAL-' + CONVERT (VARCHAR (4), @Year),
                'Annually',
-               CAST (ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, CASE WHEN C.ServiceDate > @YearStart THEN C.ServiceDate ELSE @YearStart END, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 2) AS DECIMAL (18, 2))
+               CAST (CASE WHEN C.IsFirstYearProrationEnabled = 1
+                               AND C.ServiceDate >= @YearStart
+                               AND C.ServiceDate <= @YearEnd THEN CASE C.FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND((C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Down' THEN FLOOR(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Nearest' THEN ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)),0) ELSE C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)) END ELSE C.AnnualEntitlement END AS DECIMAL (18, 2))
         FROM   #Candidates AS C
         WHERE  C.AccrualMethod = 'Annually'
                AND C.EntitlementBasis = 'Annual'
@@ -362,6 +446,7 @@ BEGIN
                AND (CASE WHEN C.ServiceDate > @YearStart THEN C.ServiceDate ELSE @YearStart END) <= @CutoffDate;
         ------------------------------------------------------------
         -- 3C. Upfront + Annual.
+        -- Apply first-year proration only when enabled.
         ------------------------------------------------------------
         INSERT INTO #AccrualEvents (
             BalanceID,
@@ -378,13 +463,169 @@ BEGIN
                CASE WHEN C.ServiceDate > @YearStart THEN C.ServiceDate ELSE @YearStart END,
                'UPFRONT-' + CONVERT (VARCHAR (4), @Year),
                'Upfront',
-               CAST (ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, CASE WHEN C.ServiceDate > @YearStart THEN C.ServiceDate ELSE @YearStart END, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 2) AS DECIMAL (18, 2))
+               CAST (CASE WHEN C.IsFirstYearProrationEnabled = 1
+                               AND C.ServiceDate >= @YearStart
+                               AND C.ServiceDate <= @YearEnd THEN CASE C.FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND((C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Down' THEN FLOOR(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Nearest' THEN ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)),0) ELSE C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)) END ELSE C.AnnualEntitlement END AS DECIMAL (18, 2))
         FROM   #Candidates AS C
         WHERE  C.AccrualMethod = 'Upfront'
                AND C.EntitlementBasis = 'Annual'
                AND C.AnnualEntitlement > 0
                AND C.ServiceDate <= @CutoffDate
                AND (CASE WHEN C.ServiceDate > @YearStart THEN C.ServiceDate ELSE @YearStart END) <= @CutoffDate;
+        ------------------------------------------------------------
+        -- 3C-1. Rule adjustments for Annually + Annual.
+        -- Apply entitlement differences from the exact anniversary.
+        ------------------------------------------------------------
+        WITH Numbers
+        AS   (SELECT 1 AS N
+              UNION ALL
+              SELECT N + 1
+              FROM   Numbers
+              WHERE  N < @MaxServiceYears),
+             Milestones
+        AS   (SELECT C.BalanceID,
+                     C.EmployeeID,
+                     C.LeaveTypeID,
+                     C.ServiceDate,
+                     C.DefaultDays,
+                     C.JobGradeId,
+                     C.EmploymentTypeId,
+                     N.N AS ServiceYear,
+                     DATEADD(YEAR, N.N, C.ServiceDate) AS TierChangeDate
+              FROM   #Candidates AS C
+                     INNER JOIN
+                     Numbers AS N
+                     ON N.N <= DATEDIFF(YEAR, C.ServiceDate, @CutoffDate)
+              WHERE  C.AccrualMethod = 'Annually'
+                     AND C.EntitlementBasis = 'Annual'),
+             TierDifferences
+        AS   (SELECT M.*,
+                     CAST (COALESCE (OldRule.EntitlementDays, M.DefaultDays) AS DECIMAL (18, 2)) AS OldEntitlement,
+                     CAST (COALESCE (NewRule.EntitlementDays, M.DefaultDays) AS DECIMAL (18, 2)) AS NewEntitlement
+              FROM   Milestones AS M
+                     OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                                  FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                                  WHERE    ER.LeaveTypeID = M.LeaveTypeID
+                                           AND ER.IsActive = 1
+                                           AND ER.MinYearsOfService <= M.ServiceYear - 1
+                                           AND (ER.MaxYearsOfService IS NULL
+                                                OR M.ServiceYear - 1 < ER.MaxYearsOfService)
+                                           AND (ER.JobGradeId IS NULL
+                                                OR ER.JobGradeId = M.JobGradeId)
+                                           AND (ER.EmploymentTypeId IS NULL
+                                                OR ER.EmploymentTypeId = M.EmploymentTypeId)
+                                  ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS OldRule
+                     OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                                  FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                                  WHERE    ER.LeaveTypeID = M.LeaveTypeID
+                                           AND ER.IsActive = 1
+                                           AND ER.MinYearsOfService <= M.ServiceYear
+                                           AND (ER.MaxYearsOfService IS NULL
+                                                OR M.ServiceYear < ER.MaxYearsOfService)
+                                           AND (ER.JobGradeId IS NULL
+                                                OR ER.JobGradeId = M.JobGradeId)
+                                           AND (ER.EmploymentTypeId IS NULL
+                                                OR ER.EmploymentTypeId = M.EmploymentTypeId)
+                                  ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS NewRule)
+        INSERT INTO #AccrualEvents (
+            BalanceID,
+            EmployeeID,
+            LeaveTypeID,
+            AccrualDate,
+            AccrualPeriodKey,
+            AccrualMethod,
+            AccruedDays
+        )
+        SELECT BalanceID,
+               EmployeeID,
+               LeaveTypeID,
+               TierChangeDate,
+               'TIER-ANNUAL-' + CONVERT (CHAR (10), TierChangeDate, 23),
+               'Annually',
+               CAST (ROUND((NewEntitlement - OldEntitlement) * (DATEDIFF(DAY, TierChangeDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 2) AS DECIMAL (18, 2))
+        FROM   TierDifferences
+        WHERE  TierChangeDate > @YearStart
+               AND TierChangeDate <= @CutoffDate
+               AND TierChangeDate <= @YearEnd
+               AND NewEntitlement <> OldEntitlement
+        OPTION (MAXRECURSION 0);
+        ------------------------------------------------------------
+        -- 3C-2. Rule adjustments for Upfront + Annual.
+        -- Apply entitlement differences from the exact anniversary.
+        ------------------------------------------------------------
+        WITH Numbers
+        AS   (SELECT 1 AS N
+              UNION ALL
+              SELECT N + 1
+              FROM   Numbers
+              WHERE  N < @MaxServiceYears),
+             Milestones
+        AS   (SELECT C.BalanceID,
+                     C.EmployeeID,
+                     C.LeaveTypeID,
+                     C.ServiceDate,
+                     C.DefaultDays,
+                     C.JobGradeId,
+                     C.EmploymentTypeId,
+                     N.N AS ServiceYear,
+                     DATEADD(YEAR, N.N, C.ServiceDate) AS TierChangeDate
+              FROM   #Candidates AS C
+                     INNER JOIN
+                     Numbers AS N
+                     ON N.N <= DATEDIFF(YEAR, C.ServiceDate, @CutoffDate)
+              WHERE  C.AccrualMethod = 'Upfront'
+                     AND C.EntitlementBasis = 'Annual'),
+             TierDifferences
+        AS   (SELECT M.*,
+                     CAST (COALESCE (OldRule.EntitlementDays, M.DefaultDays) AS DECIMAL (18, 2)) AS OldEntitlement,
+                     CAST (COALESCE (NewRule.EntitlementDays, M.DefaultDays) AS DECIMAL (18, 2)) AS NewEntitlement
+              FROM   Milestones AS M
+                     OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                                  FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                                  WHERE    ER.LeaveTypeID = M.LeaveTypeID
+                                           AND ER.IsActive = 1
+                                           AND ER.MinYearsOfService <= M.ServiceYear - 1
+                                           AND (ER.MaxYearsOfService IS NULL
+                                                OR M.ServiceYear - 1 < ER.MaxYearsOfService)
+                                           AND (ER.JobGradeId IS NULL
+                                                OR ER.JobGradeId = M.JobGradeId)
+                                           AND (ER.EmploymentTypeId IS NULL
+                                                OR ER.EmploymentTypeId = M.EmploymentTypeId)
+                                  ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS OldRule
+                     OUTER APPLY (SELECT   TOP (1) ER.EntitlementDays
+                                  FROM     dbo.LeaveEntitlementCalculationRules AS ER
+                                  WHERE    ER.LeaveTypeID = M.LeaveTypeID
+                                           AND ER.IsActive = 1
+                                           AND ER.MinYearsOfService <= M.ServiceYear
+                                           AND (ER.MaxYearsOfService IS NULL
+                                                OR M.ServiceYear < ER.MaxYearsOfService)
+                                           AND (ER.JobGradeId IS NULL
+                                                OR ER.JobGradeId = M.JobGradeId)
+                                           AND (ER.EmploymentTypeId IS NULL
+                                                OR ER.EmploymentTypeId = M.EmploymentTypeId)
+                                  ORDER BY ER.RulePriority DESC, CASE WHEN ER.JobGradeId IS NOT NULL THEN 1 ELSE 0 END DESC, CASE WHEN ER.EmploymentTypeId IS NOT NULL THEN 1 ELSE 0 END DESC, ER.MinYearsOfService DESC, ER.Id DESC) AS NewRule)
+        INSERT INTO #AccrualEvents (
+            BalanceID,
+            EmployeeID,
+            LeaveTypeID,
+            AccrualDate,
+            AccrualPeriodKey,
+            AccrualMethod,
+            AccruedDays
+        )
+        SELECT BalanceID,
+               EmployeeID,
+               LeaveTypeID,
+               TierChangeDate,
+               'TIER-UPFRONT-' + CONVERT (CHAR (10), TierChangeDate, 23),
+               'Upfront',
+               CAST (ROUND((NewEntitlement - OldEntitlement) * (DATEDIFF(DAY, TierChangeDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 2) AS DECIMAL (18, 2))
+        FROM   TierDifferences
+        WHERE  TierChangeDate > @YearStart
+               AND TierChangeDate <= @CutoffDate
+               AND TierChangeDate <= @YearEnd
+               AND NewEntitlement <> OldEntitlement
+        OPTION (MAXRECURSION 0);
         ------------------------------------------------------------
         -- 3D. Upfront + OncePerEmployment.
         ------------------------------------------------------------
@@ -435,7 +676,7 @@ BEGIN
                A.AccrualMethod,
                A.AccruedDays
         FROM   #AccrualEvents AS A
-        WHERE  A.AccruedDays > 0
+        WHERE  A.AccruedDays <> 0
                AND NOT EXISTS (SELECT 1
                                FROM   dbo.LeaveAccrualTransactions AS T WITH (UPDLOCK, HOLDLOCK)
                                WHERE  T.BalanceID = A.BalanceID
@@ -446,8 +687,8 @@ BEGIN
                                    WHERE  T.EmployeeID = A.EmployeeID
                                           AND T.LeaveTypeID = A.LeaveTypeID
                                           AND T.AccrualPeriodKey = 'ONCE')); ------------------------------------------------------------
-         -- 5. Add newly inserted credits to balances.
-         ------------------------------------------------------------
+        -- 5. Add newly inserted credits to balances.
+        ------------------------------------------------------------
         WITH AccruedTotals
         AS   (SELECT   BalanceID,
                        SUM(AccruedDays) AS TotalAccrued

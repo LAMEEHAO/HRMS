@@ -142,7 +142,7 @@
                                             @if (balanceAfter.HasValue)
                                             {
                                                 <span class="@(balanceAfter < 0 ? "module-negative" : "")">
-                                                    @balanceAfter.Value.ToString("0.#") d
+                                                    @(Math.Floor(balanceAfter.Value) + (balanceAfter.Value - Math.Floor(balanceAfter.Value) >= 0.5m ? 0.5m : 0m)) d
                                                 </span>
                                             }
                                             else

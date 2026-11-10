@@ -56,6 +56,12 @@ public class LeaveSetupModel : PageModel
     public bool CanViewTypes { get; private set; }
     public bool CanEditTypes { get; private set; }
 
+    [BindProperty(SupportsGet = true, Name = "rules")]
+    public int? RulesForId { get; set; }
+
+    public LeaveType? RulesFor { get; private set; }
+    public List<LeaveEntitlementRule> Rules { get; private set; } = new();
+
     public override async Task OnPageHandlerExecutionAsync(
         PageHandlerExecutingContext handlerContext,
         PageHandlerExecutionDelegate next
@@ -117,6 +123,7 @@ public class LeaveSetupModel : PageModel
     public int Pages => Math.Max(1, (int)Math.Ceiling(Total / (double)BalancePageSize));
     public EmployeeRow? Selected { get; private set; }
     public List<BalanceRow> Balances { get; private set; } = new();
+    public Dictionary<int, int> RuleCounts { get; private set; } = new();
 
     public sealed class EmployeeRow
     {
@@ -182,6 +189,25 @@ public class LeaveSetupModel : PageModel
             .GroupBy(t => t.LeaveTypeID)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        if (ActiveTab == "balances" && CanViewBalances)
+            await LoadBalancesAsync(companyId);
+
+        if (RulesForId.HasValue)
+        {
+            RulesFor = LeaveTypes.FirstOrDefault(t => t.LeaveTypeID == RulesForId.Value);
+            if (RulesFor != null)
+                Rules = await _context
+                    .LeaveEntitlementRules.AsNoTracking()
+                    .Where(r => r.LeaveTypeID == RulesFor.LeaveTypeID)
+                    .OrderBy(r => r.MinYearsService)
+                    .ThenBy(r => r.Grade)
+                    .ToListAsync();
+        }
+        RuleCounts = await _context
+            .LeaveEntitlementRules.AsNoTracking()
+            .Where(r => typeIds.Contains(r.LeaveTypeID))
+            .GroupBy(r => r.LeaveTypeID)
+            .ToDictionaryAsync(g => g.Key, g => g.Count());
         return Page();
     }
 
@@ -636,6 +662,10 @@ public class LeaveSetupModel : PageModel
                 Category = Input.Category,
                 AccrualMethod = Input.AccrualMethod,
                 EntitlementBasis = Input.EntitlementBasis,
+                ProRateFirstYear = Input.ProRateFirstYear,
+                ProRateRounding = Input.ProRateRounding,
+                RequiresAttachment = Input.RequiresAttachment,
+                MinNoticeDays = Input.MinNoticeDays,
             };
 
             _context.LeaveTypes.Add(newLeave);
@@ -689,6 +719,10 @@ public class LeaveSetupModel : PageModel
             existing.Category = Input.Category;
             existing.AccrualMethod = Input.AccrualMethod;
             existing.EntitlementBasis = Input.EntitlementBasis;
+            existing.ProRateFirstYear = Input.ProRateFirstYear;
+            existing.ProRateRounding = Input.ProRateRounding;
+            existing.RequiresAttachment = Input.RequiresAttachment;
+            existing.MinNoticeDays = Input.MinNoticeDays;
 
             await ReplaceTiersAsync(existing.LeaveTypeID, tierInputs);
 
@@ -711,7 +745,6 @@ public class LeaveSetupModel : PageModel
     }
 
     // DEACTIVATE & REACTIVATE
-
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
         if (!CanEditTypes)
@@ -761,6 +794,138 @@ public class LeaveSetupModel : PageModel
         return RedirectToPage();
     }
 
+    // RULE HANDLER
+    public async Task<IActionResult> OnPostSaveRuleAsync(
+        int leaveTypeId,
+        int ruleId,
+        decimal minYears,
+        decimal? maxYears,
+        string? grade,
+        string? employmentType,
+        decimal days,
+        string? notes,
+        bool isActive
+    )
+    {
+        if (!CanEditTypes)
+            return Forbid();
+        var companyId = GetCompanyId();
+        var type = await _context
+            .LeaveTypes.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.LeaveTypeID == leaveTypeId && t.CompanyId == companyId);
+        if (type == null)
+            return NotFound();
+
+        string? error = null;
+        if (minYears < 0 || minYears > 60)
+            error = "From (years) must be 0 to 60.";
+        else if (maxYears.HasValue && maxYears.Value <= minYears)
+            error = "Up to must be higher than From.";
+        else if (days < 0 || days > 365)
+            error = "Entitlement must be 0 to 365 days.";
+
+        if (error != null)
+        {
+            IsSuccess = false;
+            Message = error;
+            return RedirectToPage(new { tab = "types", rules = leaveTypeId });
+        }
+
+        LeaveEntitlementRule? rule = null;
+        string? oldText = null;
+
+        if (ruleId > 0)
+        {
+            rule = await _context.LeaveEntitlementRules.FirstOrDefaultAsync(r =>
+                r.Id == ruleId && r.LeaveTypeID == leaveTypeId
+            );
+            if (rule == null)
+                return NotFound();
+            oldText = DescribeRule(rule);
+        }
+        else
+        {
+            rule = new LeaveEntitlementRule { LeaveTypeID = leaveTypeId };
+            _context.LeaveEntitlementRules.Add(rule);
+        }
+
+        rule.MinYearsService = minYears;
+        rule.MaxYearsService = maxYears;
+        rule.Grade = string.IsNullOrWhiteSpace(grade) ? null : grade.Trim();
+        rule.EmploymentType = string.IsNullOrWhiteSpace(employmentType)
+            ? null
+            : employmentType.Trim();
+        rule.Days = days;
+        rule.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        rule.IsActive = isActive;
+
+        _audit.RecordChanges(
+            "LeaveType",
+            AuditAction.Update,
+            leaveTypeId,
+            $"{(ruleId > 0 ? "Changed" : "Added")} entitlement rule for '{type.Name}'",
+            "Leave Type",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Entitlement rule",
+                    OldValue = oldText,
+                    NewValue = DescribeRule(rule),
+                },
+            }
+        );
+
+        await _context.SaveChangesAsync();
+        IsSuccess = true;
+        Message = "Rule saved. It applies to balances generated from now on.";
+        return RedirectToPage(new { tab = "types", rules = leaveTypeId });
+    }
+
+    public async Task<IActionResult> OnPostDeleteRuleAsync(int leaveTypeId, int ruleId)
+    {
+        if (!CanEditTypes)
+            return Forbid();
+        var companyId = GetCompanyId();
+        var rule = await _context.LeaveEntitlementRules.FirstOrDefaultAsync(r =>
+            r.Id == ruleId
+            && r.LeaveTypeID == leaveTypeId
+            && _context.LeaveTypes.Any(t =>
+                t.LeaveTypeID == leaveTypeId && t.CompanyId == companyId
+            )
+        );
+        if (rule == null)
+            return NotFound();
+
+        _audit.RecordChanges(
+            "LeaveType",
+            AuditAction.Update,
+            leaveTypeId,
+            "Removed an entitlement rule",
+            "Leave Type",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Entitlement rule",
+                    OldValue = DescribeRule(rule),
+                    NewValue = null,
+                },
+            }
+        );
+
+        _context.LeaveEntitlementRules.Remove(rule);
+        await _context.SaveChangesAsync();
+        IsSuccess = true;
+        Message = "Rule removed.";
+        return RedirectToPage(new { tab = "types", rules = leaveTypeId });
+    }
+
+    private static string DescribeRule(LeaveEntitlementRule r) =>
+        $"{r.MinYearsService:0.##}-{(r.MaxYearsService?.ToString("0.##") ?? "∞")} yrs, "
+        + $"grade {(r.Grade ?? "any")}, contract {(r.EmploymentType ?? "any")} = {r.Days:0.##} days"
+        + (r.IsActive ? "" : " (off)");
+
     // =========================================================
     // AUDIT HELPERS
     // =========================================================
@@ -785,6 +950,10 @@ public class LeaveSetupModel : PageModel
             Category = x.Category,
             AccrualMethod = x.AccrualMethod,
             EntitlementBasis = x.EntitlementBasis,
+            ProRateFirstYear = x.ProRateFirstYear,
+            ProRateRounding = x.ProRateRounding,
+            RequiresAttachment = x.RequiresAttachment,
+            MinNoticeDays = x.MinNoticeDays,
         };
 
     // before == null lists every value (create); otherwise only fields that changed.
@@ -824,7 +993,12 @@ public class LeaveSetupModel : PageModel
         Add("Leave category", before?.Category, after.Category);
         Add("Accrual method", before?.AccrualMethod, after.AccrualMethod);
         Add("Entitlement basis", before?.EntitlementBasis, after.EntitlementBasis);
-        
+
+        Add("Pro-rate first year", before?.ProRateFirstYear, after.ProRateFirstYear);
+        Add("First-year rounding", before?.ProRateRounding, after.ProRateRounding);
+        Add("Needs supporting document", before?.RequiresAttachment, after.RequiresAttachment);
+        Add("Minimum notice (days)", before?.MinNoticeDays, after.MinNoticeDays);
+
         return changes;
     }
 
@@ -954,6 +1128,12 @@ public class LeaveSetupModel : PageModel
 
         public int? ProrationFixedDays { get; set; }
         public List<TierInput> Tiers { get; set; } = new();
+        public bool ProRateFirstYear { get; set; }
+        public string ProRateRounding { get; set; } = "NearestHalf";
+        public bool RequiresAttachment { get; set; }
+
+        [Range(0, 365)]
+        public int MinNoticeDays { get; set; }
 
         public class TierInput
         {

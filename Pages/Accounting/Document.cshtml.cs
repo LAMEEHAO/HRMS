@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -19,14 +20,33 @@ namespace HrmsLogin.Pages.Accounting;
 public class DocumentModel : AccountingPageModel
 {
     public static readonly string[] PaymentMethods =
-        ["Bank transfer", "Cheque", "Cash", "Card", "Online banking", "Other"];
+    [
+        "Bank transfer",
+        "Cheque",
+        "Cash",
+        "Card",
+        "Online banking",
+        "Other",
+    ];
+
+    private readonly AccFileStore _files;
+    private readonly IAccEmailService _mail;
+    private readonly ILogger<DocumentModel> _log;
 
     public DocumentModel(
         HrmsDbContext db,
         ICurrentCompanyContext companyContext,
+        AccFileStore files,
+        IAccEmailService mail,
+        ILogger<DocumentModel> log,
         INavigationPermissionService? navigation = null
     )
-        : base(db, companyContext, navigation) { }
+        : base(db, companyContext, navigation)
+    {
+        _files = files;
+        _mail = mail;
+        _log = log;
+    }
 
     [BindProperty(SupportsGet = true, Name = "id")]
     public long? Id { get; set; }
@@ -58,6 +78,10 @@ public class DocumentModel : AccountingPageModel
     public AccDocTypeInfo? ConversionTarget { get; private set; }
     public bool ConversionAllowed { get; private set; }
 
+    public List<AccStockDocument> StockDocs { get; private set; } = new();
+    public string? StockKind { get; private set; }
+    public bool CanCreateStockDoc { get; private set; }
+
     public bool CanRecordPayment =>
         Doc != null
         && Info.IsPayable
@@ -76,7 +100,10 @@ public class DocumentModel : AccountingPageModel
                 .AccDocuments.Include(d => d.Contact)
                 .Include(d => d.Lines.OrderBy(l => l.LineNumber))
                 .Include(d => d.Payments.OrderBy(p => p.PaymentDate).ThenBy(p => p.Id))
-                .Include(d => d.History.OrderByDescending(h => h.ActionAt).ThenByDescending(h => h.Id))
+                .Include(d =>
+                    d.History.OrderByDescending(h => h.ActionAt).ThenByDescending(h => h.Id)
+                )
+                .Include(d => d.Files)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(d => d.Id == Id.Value && d.CompanyId == CompanyId);
 
@@ -121,7 +148,27 @@ public class DocumentModel : AccountingPageModel
 
         if (Doc == null)
             return;
+        StockKind =
+            Doc.DocType == "SINV" ? "DO"
+            : Doc.DocType == "VBILL" ? "GRN"
+            : null;
+        if (StockKind != null)
+        {
+            StockDocs = await Db
+                .AccStockDocuments.AsNoTracking()
+                .Where(d => d.CompanyId == company && d.SourceDocumentId == Doc.Id)
+                .OrderBy(d => d.Id)
+                .ToListAsync();
 
+            var rights = await GetRightsAsync(
+                StockKind == "DO" ? "acc-delivery-orders" : "acc-goods-received"
+            );
+            var statusOk =
+                StockKind == "DO"
+                    ? Doc.Status is "Issued" or "PartiallyPaid" or "Paid"
+                    : Doc.Status is "Posted" or "PartiallyPaid" or "Paid";
+            CanCreateStockDoc = rights is { Create: true } && statusOk;
+        }
         Transitions = AccountingWorkflow.AvailableTransitions(Doc).ToList();
 
         var conversion = AccountingWorkflow.FindConversion(Doc.DocType);
@@ -186,6 +233,8 @@ public class DocumentModel : AccountingPageModel
                     UnitPrice = l.UnitPrice,
                     DiscountPercent = l.DiscountPercent,
                     TaxPercent = l.TaxPercent,
+                    SourceLineId = l.SourceLineId,
+                    ItemId = l.ItemId,
                 })
                 .ToList(),
         };
@@ -243,7 +292,10 @@ public class DocumentModel : AccountingPageModel
             );
 
         if (Input.IssueDate.Year < 2000 || Input.IssueDate.Year > 2100)
-            ModelState.AddModelError("Input.IssueDate", $"Enter a valid {Info.DateLabel.ToLower()}.");
+            ModelState.AddModelError(
+                "Input.IssueDate",
+                $"Enter a valid {Info.DateLabel.ToLower()}."
+            );
 
         if (Input.DueDate.HasValue && Input.DueDate.Value.Date < Input.IssueDate.Date)
             ModelState.AddModelError(
@@ -253,9 +305,14 @@ public class DocumentModel : AccountingPageModel
 
         var currency = (Input.Currency ?? "MYR").Trim().ToUpperInvariant();
         if (!Regex.IsMatch(currency, "^[A-Z]{3}$"))
-            ModelState.AddModelError("Input.Currency", "Use a 3-letter currency code, for example MYR.");
+            ModelState.AddModelError(
+                "Input.Currency",
+                "Use a 3-letter currency code, for example MYR."
+            );
 
         var lines = BuildLines();
+
+        await ValidateSourceLinesAsync(lines, creating ? 0 : Doc!.Id);
 
         if (!ModelState.IsValid)
         {
@@ -292,9 +349,8 @@ public class DocumentModel : AccountingPageModel
                 try
                 {
                     // Detects someone else saving the same document first.
-                    Db.Entry(doc).Property(d => d.RowVersion).OriginalValue = Convert.FromBase64String(
-                        Input.RowVersion
-                    );
+                    Db.Entry(doc).Property(d => d.RowVersion).OriginalValue =
+                        Convert.FromBase64String(Input.RowVersion);
                 }
                 catch (FormatException) { }
             }
@@ -366,19 +422,34 @@ public class DocumentModel : AccountingPageModel
             }
 
             if (description.Length > 500)
-                ModelState.AddModelError("Input.Lines", $"{label}: the description is too long (500 characters at most).");
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"{label}: the description is too long (500 characters at most)."
+                );
 
             if (input.Quantity <= 0m || input.Quantity > 1_000_000m)
-                ModelState.AddModelError("Input.Lines", $"{label}: quantity must be more than 0 and at most 1,000,000.");
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"{label}: quantity must be more than 0 and at most 1,000,000."
+                );
 
             if (input.UnitPrice < 0m || input.UnitPrice > 1_000_000_000m)
-                ModelState.AddModelError("Input.Lines", $"{label}: unit price must be between 0 and 1,000,000,000.");
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"{label}: unit price must be between 0 and 1,000,000,000."
+                );
 
             if (input.DiscountPercent < 0m || input.DiscountPercent > 100m)
-                ModelState.AddModelError("Input.Lines", $"{label}: discount must be between 0 and 100%.");
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"{label}: discount must be between 0 and 100%."
+                );
 
             if (input.TaxPercent < 0m || input.TaxPercent > 100m)
-                ModelState.AddModelError("Input.Lines", $"{label}: tax must be between 0 and 100%.");
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"{label}: tax must be between 0 and 100%."
+                );
 
             result.Add(
                 new AccDocumentLine
@@ -388,7 +459,13 @@ public class DocumentModel : AccountingPageModel
                     Quantity = Math.Round(input.Quantity, 4, MidpointRounding.AwayFromZero),
                     Unit = Clean(input.Unit, 20),
                     UnitPrice = Math.Round(input.UnitPrice, 4, MidpointRounding.AwayFromZero),
-                    DiscountPercent = Math.Round(input.DiscountPercent, 2, MidpointRounding.AwayFromZero),
+                    DiscountPercent = Math.Round(
+                        input.DiscountPercent,
+                        2,
+                        MidpointRounding.AwayFromZero
+                    ),
+                    SourceLineId = input.SourceLineId,
+                    ItemId = input.ItemId,
                     TaxPercent = Math.Round(input.TaxPercent, 2, MidpointRounding.AwayFromZero),
                 }
             );
@@ -443,7 +520,8 @@ public class DocumentModel : AccountingPageModel
             return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
 
         IsSuccess = true;
-        Message = $"{Doc.DocNo}: {transition.Label.ToLower()} done. Status is now {AccountingWorkflow.StatusLabel(Doc.Status)}.";
+        Message =
+            $"{Doc.DocNo}: {transition.Label.ToLower()} done. Status is now {AccountingWorkflow.StatusLabel(Doc.Status)}.";
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -466,7 +544,10 @@ public class DocumentModel : AccountingPageModel
         var target = AccDocTypes.Find(conversion.ToType)!;
         var targetRights = await GetRightsAsync(target.Slug);
         if (targetRights is not { Create: true })
-            return Fail($"You do not have permission to create a {target.Label.ToLower()}.", Doc.Id);
+            return Fail(
+                $"You do not have permission to create a {target.Label.ToLower()}.",
+                Doc.Id
+            );
 
         var enteredReference = Clean(reference, 100);
         if (conversion.ReferencePrompt != null && enteredReference == null)
@@ -474,7 +555,10 @@ public class DocumentModel : AccountingPageModel
 
         // The next document can only be raised once.
         var alreadyConverted = await Db.AccDocuments.AnyAsync(d =>
-            d.SourceDocumentId == Doc.Id && d.CompanyId == CompanyId && d.DocType == target.Code && d.Status != "Cancelled"
+            d.SourceDocumentId == Doc.Id
+            && d.CompanyId == CompanyId
+            && d.DocType == target.Code
+            && d.Status != "Cancelled"
         );
         if (alreadyConverted)
             return Fail("A document has already been created from this one.", Doc.Id);
@@ -531,7 +615,8 @@ public class DocumentModel : AccountingPageModel
             return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
 
         IsSuccess = true;
-        Message = $"{target.Label} {next.DocNo} created from {Doc.DocNo}. Review it, then issue it.";
+        Message =
+            $"{target.Label} {next.DocNo} created from {Doc.DocNo}. Review it, then issue it.";
         return RedirectToPage(new { id = next.Id });
     }
 
@@ -556,7 +641,10 @@ public class DocumentModel : AccountingPageModel
             return Forbid();
 
         if (!Info.IsPayable || Doc.Status is not ("Posted" or "Issued" or "PartiallyPaid"))
-            return Fail("Payments can only be recorded against a posted bill or an issued invoice.", Doc.Id);
+            return Fail(
+                "Payments can only be recorded against a posted bill or an issued invoice.",
+                Doc.Id
+            );
 
         amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
@@ -564,7 +652,10 @@ public class DocumentModel : AccountingPageModel
             return Fail("Enter a payment amount above zero.", Doc.Id);
 
         if (amount > Doc.Balance)
-            return Fail($"The payment is more than the balance of {Doc.Currency} {Doc.Balance:N2}.", Doc.Id);
+            return Fail(
+                $"The payment is more than the balance of {Doc.Currency} {Doc.Balance:N2}.",
+                Doc.Id
+            );
 
         if (paymentDate.Year < 2000 || paymentDate.Year > 2100)
             return Fail("Enter a valid payment date.", Doc.Id);
@@ -590,7 +681,13 @@ public class DocumentModel : AccountingPageModel
         Doc.Status = AccountingWorkflow.StatusForPayment(Info, Doc.Total, Doc.AmountPaid);
         Doc.UpdatedBy = CurrentUserName;
         Doc.UpdatedAt = DateTime.UtcNow;
-        AddHistory(Doc, $"Payment recorded: {Doc.Currency} {amount:N2} ({payMethod})", from, Doc.Status, Clean(reference, 100));
+        AddHistory(
+            Doc,
+            $"Payment recorded: {Doc.Currency} {amount:N2} ({payMethod})",
+            from,
+            Doc.Status,
+            Clean(reference, 100)
+        );
 
         if (!await TrySaveAsync())
             return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
@@ -624,7 +721,13 @@ public class DocumentModel : AccountingPageModel
         Doc.Status = AccountingWorkflow.StatusForPayment(Info, Doc.Total, Doc.AmountPaid);
         Doc.UpdatedBy = CurrentUserName;
         Doc.UpdatedAt = DateTime.UtcNow;
-        AddHistory(Doc, $"Payment removed: {Doc.Currency} {payment.Amount:N2}", from, Doc.Status, null);
+        AddHistory(
+            Doc,
+            $"Payment removed: {Doc.Currency} {payment.Amount:N2}",
+            from,
+            Doc.Status,
+            null
+        );
 
         if (!await TrySaveAsync())
             return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
@@ -653,7 +756,10 @@ public class DocumentModel : AccountingPageModel
 
         var hasChildren = await Db.AccDocuments.AnyAsync(d => d.SourceDocumentId == Doc.Id);
         if (hasChildren)
-            return Fail("Other documents were created from this one, so it cannot be deleted.", Doc.Id);
+            return Fail(
+                "Other documents were created from this one, so it cannot be deleted.",
+                Doc.Id
+            );
 
         var number = Doc.DocNo;
         Db.AccDocuments.Remove(Doc);
@@ -690,50 +796,213 @@ public class DocumentModel : AccountingPageModel
         }
     }
 
-    private void AddHistory(AccDocument doc, string action, string? from, string? to, string? note) =>
-        doc.History.Add(
-            new AccDocumentHistory
-            {
-                ActionAt = DateTime.UtcNow,
-                ActionBy = CurrentUserName,
-                Action = action.Length > 60 ? action[..60] : action,
-                FromStatus = from,
-                ToStatus = to,
-                Note = note,
-            }
-        );
-
     /// <summary>Next number such as PO-2026-00007, handed out by a locking stored procedure.</summary>
-    private async Task<string> NextDocumentNumberAsync(string docType, DateTime date)
-    {
-        var docNo = new SqlParameter("@DocNo", SqlDbType.NVarChar, 40)
-        {
-            Direction = ParameterDirection.Output,
-        };
-
-        await Db.Database.ExecuteSqlRawAsync(
-            "EXEC dbo.usp_Acc_NextDocumentNumber @CompanyId, @DocType, @DocDate, @DocNo OUTPUT",
-            new SqlParameter("@CompanyId", CompanyId),
-            new SqlParameter("@DocType", docType),
-            new SqlParameter("@DocDate", SqlDbType.Date) { Value = date.Date },
-            docNo
-        );
-
-        return (string)docNo.Value;
-    }
-
-    private static string? Clean(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-
-        var trimmed = value.Trim();
-        return trimmed.Length > maxLength ? trimmed[..maxLength] : trimmed;
-    }
-
     // =========================================================
     // POSTED FORM
     // =========================================================
+    public async Task<IActionResult> OnGetPdfAsync()
+    {
+        var r = await PrepareAsync();
+        if (r != null)
+            return r;
+        if (Doc == null)
+            return NotFound();
+
+        var company = await Db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == CompanyId);
+        var bytes = AccDocumentPdf.Build(Doc, Info, Doc.Contact, company);
+        return File(bytes, "application/pdf", SafeName(Doc.DocNo) + ".pdf");
+    }
+
+    public async Task<IActionResult> OnPostEmailAsync(string? to, string? subject, string? body)
+    {
+        var r = await PrepareAsync();
+        if (r != null)
+            return r;
+        if (Doc == null)
+            return NotFound();
+        if (!CanEdit)
+            return Forbid();
+
+        // A draft has not been approved or issued yet, so it must not leave the building.
+        if (Doc.Status is "Draft" or "Cancelled")
+            return Fail(
+                "Issue the document before emailing it. A draft or cancelled document cannot be sent.",
+                Doc.Id
+            );
+
+        if (!System.Net.Mail.MailAddress.TryCreate(to?.Trim(), out var address))
+            return Fail("Enter a valid email address.", Doc.Id);
+
+        var cleanSubject = (subject ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+        if (cleanSubject.Length == 0)
+            cleanSubject = $"{Info.Label} {Doc.DocNo}";
+        if (cleanSubject.Length > 200)
+            cleanSubject = cleanSubject[..200];
+
+        var company = await Db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == CompanyId);
+        var pdf = AccDocumentPdf.Build(Doc, Info, Doc.Contact, company);
+
+        try
+        {
+            await _mail.SendAsync(
+                address.Address,
+                cleanSubject,
+                Clean(body, 4000) ?? $"Please find attached {Info.Label.ToLower()} {Doc.DocNo}.",
+                pdf,
+                SafeName(Doc.DocNo) + ".pdf"
+            );
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Could not email document {DocNo}", Doc.DocNo);
+            return Fail(
+                "The email could not be sent. Check the mail settings and try again.",
+                Doc.Id
+            );
+        }
+
+        AddHistory(Doc, "Emailed", Doc.Status, Doc.Status, $"To {address.Address}");
+        await Db.SaveChangesAsync();
+
+        IsSuccess = true;
+        Message = $"{Doc.DocNo} emailed to {address.Address}.";
+        return RedirectToPage(new { id = Doc.Id });
+    }
+
+    public async Task<IActionResult> OnPostUploadFileAsync(
+        Microsoft.AspNetCore.Http.IFormFile? upload
+    )
+    {
+        var r = await PrepareAsync();
+        if (r != null)
+            return r;
+        if (Doc == null)
+            return NotFound();
+        if (!CanEdit)
+            return Forbid();
+
+        var (bytes, error) = await AccFileStore.ReadPdfAsync(upload);
+        if (bytes == null)
+            return Fail(error!, Doc.Id);
+
+        var stored = await _files.SaveAsync(CompanyId, bytes);
+        Doc.Files.Add(
+            new AccDocumentFile
+            {
+                CompanyId = CompanyId,
+                FileName = Path.GetFileName(upload!.FileName),
+                StoredName = stored,
+                SizeBytes = bytes.Length,
+                UploadedBy = CurrentUserName,
+            }
+        );
+        AddHistory(Doc, "File attached", Doc.Status, Doc.Status, Clean(upload.FileName, 200));
+
+        try
+        {
+            await Db.SaveChangesAsync();
+        }
+        catch
+        {
+            _files.Delete(CompanyId, stored);
+            throw;
+        }
+
+        IsSuccess = true;
+        Message = "PDF attached.";
+        return RedirectToPage(new { id = Doc.Id });
+    }
+
+    public async Task<IActionResult> OnGetFileAsync(long fileId)
+    {
+        var r = await PrepareAsync();
+        if (r != null)
+            return r;
+        var file = Doc?.Files.FirstOrDefault(f => f.Id == fileId);
+        if (file == null)
+            return NotFound();
+
+        var path = _files.PathOf(CompanyId, file.StoredName);
+        return System.IO.File.Exists(path)
+            ? PhysicalFile(path, "application/pdf", file.FileName)
+            : Fail("The stored file is missing.", Doc!.Id);
+    }
+
+    // A line may only point at a line of the document this one was created from, and the
+    // quantities taken from it (across all non-cancelled documents of this type) cannot pass its quantity.
+    private async Task ValidateSourceLinesAsync(List<AccDocumentLine> lines, long selfId)
+    {
+        var linked = lines.Where(l => l.SourceLineId != null).ToList();
+        if (linked.Count == 0)
+            return;
+
+        var sourceDocId = Doc?.SourceDocumentId;
+        var ids = linked.Select(l => l.SourceLineId!.Value).ToList();
+
+        var src = await Db
+            .AccDocumentLines.AsNoTracking()
+            .Where(l => ids.Contains(l.Id) && l.DocumentId == sourceDocId)
+            .ToDictionaryAsync(l => l.Id);
+
+        var taken = await Db
+            .AccDocumentLines.AsNoTracking()
+            .Where(l =>
+                l.SourceLineId != null
+                && ids.Contains(l.SourceLineId.Value)
+                && Db.AccDocuments.Any(d =>
+                    d.Id == l.DocumentId
+                    && d.DocType == Info.Code
+                    && d.Status != "Cancelled"
+                    && d.Id != selfId
+                )
+            )
+            .GroupBy(l => l.SourceLineId!.Value)
+            .Select(g => new { g.Key, Q = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.Key, x => x.Q);
+
+        foreach (var l in linked)
+        {
+            if (!src.TryGetValue(l.SourceLineId!.Value, out var s))
+            {
+                l.SourceLineId = null;
+                continue;
+            }
+            taken.TryGetValue(s.Id, out var others);
+            if (others + l.Quantity > s.Quantity)
+                ModelState.AddModelError(
+                    "Input.Lines",
+                    $"“{l.Description}”: {l.Quantity:0.####} here plus {others:0.####} already on other documents is more than the {s.Quantity:0.####} on the source."
+                );
+        }
+    }
+
+    public async Task<IActionResult> OnPostDeleteFileAsync(long fileId)
+    {
+        var r = await PrepareAsync();
+        if (r != null)
+            return r;
+        if (Doc == null)
+            return NotFound();
+        if (!CanDelete)
+            return Forbid();
+
+        var file = Doc.Files.FirstOrDefault(f => f.Id == fileId);
+        if (file == null)
+            return Fail("That file could not be found.", Doc.Id);
+
+        Db.AccDocumentFiles.Remove(file);
+        Doc.Files.Remove(file);
+        AddHistory(Doc, "File removed", Doc.Status, Doc.Status, Clean(file.FileName, 200));
+        await Db.SaveChangesAsync();
+        _files.Delete(CompanyId, file.StoredName);
+
+        IsSuccess = true;
+        Message = "File removed.";
+        return RedirectToPage(new { id = Doc.Id });
+    }
+
+    private static string SafeName(string s) =>
+        System.Text.RegularExpressions.Regex.Replace(s, @"[^\w\-]", "_");
 
     public class DocumentInput
     {
@@ -759,5 +1028,7 @@ public class DocumentModel : AccountingPageModel
         public decimal UnitPrice { get; set; }
         public decimal DiscountPercent { get; set; }
         public decimal TaxPercent { get; set; }
+        public long? SourceLineId { get; set; }
+        public long? ItemId { get; set; }
     }
 }

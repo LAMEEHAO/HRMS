@@ -64,6 +64,13 @@ public class LeaveType
 
     [Required, MaxLength(30)]
     public string AccrualSchedule { get; set; } = "EmploymentAnniversary";
+    public bool ProRateFirstYear { get; set; }
+
+    [MaxLength(20)]
+    public string ProRateRounding { get; set; } = "NearestHalf"; // NearestHalf, Nearest, Up, Down
+    public bool RequiresAttachment { get; set; }
+    public int MinNoticeDays { get; set; }
+
 }
 
 // Leave categories

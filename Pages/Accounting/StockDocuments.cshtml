@@ -1,0 +1,116 @@
+@page
+@model HrmsLogin.Pages.Accounting.StockDocumentsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.Plural;
+    ViewData["CurrentModule"] = Model.IsDo ? "acc-delivery-orders" : "acc-goods-received";
+}
+<link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
+
+<div class="dashboard-enter company-page setup-page module-page acc-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting · Stock", Model.Plural))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Accounting · Stock</span>
+            <h1>@Model.Plural</h1>
+            <p>@(Model.IsDo
+                                ? "Goods delivered to customers, with serial numbers. Create one from an issued invoice."
+                                : "Goods received from suppliers, with serial numbers. Create one from a posted supplier bill.")</p>
+            </div>
+        </header>
+
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>@Model.Plural</span>
+                    <h2>List</h2>
+                </div>
+                <small>@Model.Total record@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of @Model.Pages</small>
+            </header>
+
+            <form method="get" class="company-filter-bar module-filter-bar">
+                <input type="hidden" name="Kind" value="@Model.Kind" />
+                <input type="hidden" name="PageNumber" value="1" />
+                <label class="company-search-field span-2">
+                    <span class="sr-only">Search</span>
+                    <input type="search" name="Search" value="@Model.Search" maxlength="100"
+                           placeholder="Number or @(Model.IsDo ? "customer" : "supplier")" />
+                </label>
+                <label>
+                    <span class="sr-only">Status</span>
+                    <select name="Status" onchange="this.form.submit()">
+                        <option value="">All statuses</option>
+                        @foreach (var s in new[] { "Draft", "Posted", "Cancelled" })
+                        {
+                            <option value="@s" selected="@(Model.Status == s)">@s</option>
+                        }
+                    </select>
+                </label>
+                <div class="company-filter-actions">
+                    <button type="submit" class="company-filter-button">Search</button>
+                    <a class="company-clear-filter" asp-page="./StockDocuments" asp-route-kind="@Model.Kind">Clear</a>
+                </div>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead>
+                        <tr>
+                            <th>Number</th>
+                            <th>@(Model.IsDo ? "Customer" : "Supplier")</th>
+                            <th>@(Model.IsDo ? "Invoice" : "Bill")</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th class="num">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Documents.Any())
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="company-empty"><span>▤</span>
+                                        <strong>No @Model.Plural.ToLower() yet</strong>
+                                        <small>Open @(Model.IsDo ? "an issued invoice" : "a posted supplier bill") and use the
+                                            stock action there.</small>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                            @foreach (var d in Model.Documents)
+                            {
+                                Model.SourceNos.TryGetValue(d.SourceDocumentId, out var sourceNo);
+                                <tr>
+                                    <td><a class="module-link" asp-page="./StockDocument"
+                                               asp-route-id="@d.Id"><strong>@d.DocNo</strong></a></td>
+                                        <td>@(d.Contact?.Name ?? "—")</td>
+                                        <td><a class="module-link" asp-page="./Document"
+                                                   asp-route-id="@d.SourceDocumentId">@sourceNo</a></td>
+                                            <td class="nowrap">@d.DocDate.ToString("dd MMM yyyy")</td>
+                                            <td><span
+                                                class="company-status @(d.Status == "Posted" ? "approved" : d.Status == "Cancelled" ? "rejected" : "pending")"><i></i>@d.Status</span>
+                                            </td>
+                                            <td class="num actions"><a class="ms-mini-button sm primary" asp-page="./StockDocument"
+                                                                           asp-route-id="@d.Id">Open</a></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            @if (Model.Pages > 1)
+                            {
+                                <footer class="company-pagination">
+                                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                                    <div>
+                                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./StockDocuments"
+                                           asp-route-kind="@Model.Kind" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
+                                           asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./StockDocuments"
+                                           asp-route-kind="@Model.Kind" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
+                                           asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                                    </div>
+                                </footer>
+                            }
+                        </section>
+                    </div>

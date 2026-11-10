@@ -4,6 +4,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -15,14 +16,32 @@ public class DocumentsModel : AccountingPageModel
 
     private static readonly string[] OpenPayable = ["Posted", "Issued", "PartiallyPaid"];
     private static readonly string[] Finished =
-        ["Converted", "Billed", "Invoiced", "Rejected", "Cancelled", "Expired", "Paid"];
+    [
+        "Converted",
+        "Billed",
+        "Invoiced",
+        "Rejected",
+        "Cancelled",
+        "Expired",
+        "Paid",
+    ];
+    private readonly AccFileStore _files;
 
     public DocumentsModel(
         HrmsDbContext db,
         ICurrentCompanyContext companyContext,
+        AccFileStore files,
         INavigationPermissionService? navigation = null
     )
-        : base(db, companyContext, navigation) { }
+        : base(db, companyContext, navigation)
+    {
+        _files = files;
+    }
+
+    public Dictionary<long, List<AccDocument>> Linked { get; private set; } = new();
+    public AccDocTypeInfo? LinkTarget { get; private set; }
+    public List<AccContact> ImportContacts { get; private set; } = new();
+    public bool CanImportPdf => Info.Code is "RFQ" or "VBILL" or "SORDER";
 
     [BindProperty(SupportsGet = true, Name = "type")]
     public string? TypeCode { get; set; }
@@ -74,13 +93,17 @@ public class DocumentsModel : AccountingPageModel
         var company = CompanyId;
         var today = DateTime.Today;
 
-        var all = Db.AccDocuments.AsNoTracking()
+        var all = Db
+            .AccDocuments.AsNoTracking()
             .Where(d => d.CompanyId == company && d.DocType == info.Code);
 
         AllCount = await all.CountAsync();
         ValueTotal =
-            await all.Where(d => d.Status != "Cancelled" && d.Status != "Rejected" && d.Status != "Draft")
-                .SumAsync(d => (decimal?)d.Total) ?? 0m;
+            await all.Where(d =>
+                    d.Status != "Cancelled" && d.Status != "Rejected" && d.Status != "Draft"
+                )
+                .SumAsync(d => (decimal?)d.Total)
+            ?? 0m;
 
         if (info.IsPayable)
         {
@@ -123,6 +146,154 @@ public class DocumentsModel : AccountingPageModel
             .Take(PageSize)
             .ToListAsync();
 
+        var conversion = AccountingWorkflow.FindConversion(info.Code);
+        LinkTarget = conversion == null ? null : AccDocTypes.Find(conversion.ToType);
+        if (LinkTarget != null && Documents.Count > 0)
+        {
+            var ids = Documents.Select(d => d.Id).ToList();
+            var derived = await Db
+                .AccDocuments.AsNoTracking()
+                .Where(d =>
+                    d.CompanyId == company
+                    && d.SourceDocumentId != null
+                    && ids.Contains(d.SourceDocumentId.Value)
+                    && d.DocType == LinkTarget.Code
+                    && d.Status != "Cancelled"
+                )
+                .OrderBy(d => d.Id)
+                .ToListAsync();
+            Linked = derived
+                .GroupBy(d => d.SourceDocumentId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
+        if (CanImportPdf && CanCreate)
+        {
+            var supplierSide = info.ContactIsSupplier;
+            ImportContacts = await Db
+                .AccContacts.AsNoTracking()
+                .Where(c =>
+                    c.CompanyId == company
+                    && c.IsActive
+                    && (supplierSide ? c.IsSupplier : c.IsCustomer)
+                )
+                .OrderBy(c => c.Name)
+                .ToListAsync();
+        }
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostImportPdfAsync(
+        long importContactId,
+        Microsoft.AspNetCore.Http.IFormFile? importFile
+    )
+    {
+        var info = AccDocTypes.Find(TypeCode);
+        if (info == null || info.Code is not ("RFQ" or "VBILL" or "SORDER"))
+            return NotFound();
+        Info = info;
+        if (!await ResolveAccessAsync(info.Slug))
+            return Forbid();
+        if (!CanCreate)
+            return Forbid();
+
+        IActionResult Back(string msg, bool ok)
+        {
+            IsSuccess = ok;
+            Message = msg;
+            return RedirectToPage(new { type = info.Code });
+        }
+
+        var contact = await Db.AccContacts.FirstOrDefaultAsync(c =>
+            c.Id == importContactId
+            && c.CompanyId == CompanyId
+            && c.IsActive
+            && (info.ContactIsSupplier ? c.IsSupplier : c.IsCustomer)
+        );
+        if (contact == null)
+            return Back($"Choose a {info.ContactLabel.ToLower()} from the list.", false);
+
+        var (bytes, error) = await AccFileStore.ReadPdfAsync(importFile);
+        if (bytes == null)
+            return Back(error!, false);
+
+        var extracted = AccPdfReader.Read(bytes);
+        var today = DateTime.Today;
+        var issue = extracted.Date ?? today;
+        DateTime? due = extracted.DueDate is { } d && d >= issue ? d : null;
+        if (due == null && info.IsPayable)
+            due = issue.AddDays(contact.PaymentTermsDays);
+
+        var doc = new AccDocument
+        {
+            CompanyId = CompanyId,
+            DocType = info.Code,
+            ContactId = contact.Id,
+            Status = "Draft",
+            IssueDate = issue,
+            DueDate = due,
+            ReferenceNo = Clean(extracted.Number, 100),
+            Currency = "MYR",
+            Notes = Clean(
+                $"Imported from PDF “{importFile!.FileName}”. Check every figure against the original.",
+                1000
+            ),
+            CreatedBy = CurrentUserName,
+            CreatedAt = DateTime.UtcNow,
+        };
+
+        var n = 0;
+        foreach (var l in extracted.Lines.Take(200))
+        {
+            if (l.UnitPrice > 1_000_000_000m || l.Quantity > 1_000_000m)
+                continue;
+            doc.Lines.Add(
+                new AccDocumentLine
+                {
+                    LineNumber = ++n,
+                    Description = l.Description.Length > 500 ? l.Description[..500] : l.Description,
+                    Quantity = l.Quantity,
+                    Unit = Clean(l.Unit, 20),
+                    UnitPrice = l.UnitPrice,
+                    DiscountPercent = l.DiscountPercent,
+                    TaxPercent = l.TaxPercent,
+                }
+            );
+        }
+
+        AccountingWorkflow.CalculateTotals(doc);
+        doc.DocNo = await NextDocumentNumberAsync(info.Code, doc.IssueDate);
+
+        var stored = await _files.SaveAsync(CompanyId, bytes);
+        doc.Files.Add(
+            new AccDocumentFile
+            {
+                CompanyId = CompanyId,
+                FileName = Path.GetFileName(importFile.FileName),
+                StoredName = stored,
+                SizeBytes = bytes.Length,
+                UploadedBy = CurrentUserName,
+            }
+        );
+        AddHistory(doc, "Imported from PDF", null, "Draft", null);
+        Db.AccDocuments.Add(doc);
+
+        try
+        {
+            await Db.SaveChangesAsync();
+        }
+        catch
+        {
+            _files.Delete(CompanyId, stored);
+            throw;
+        }
+
+        Message =
+            !extracted.HasText
+                ? $"{doc.DocNo} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand."
+            : n == 0
+                ? $"{doc.DocNo} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand."
+            : $"{doc.DocNo} created from the PDF: {n} line(s) found. Review every field before using it.";
+        return RedirectToPage("./Document", new { id = doc.Id });
     }
 }

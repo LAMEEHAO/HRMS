@@ -447,7 +447,7 @@ public sealed class ModuleModel(
                 "/Payroll/EmployeeTabungHaji",
                 new { roleDashboard, scope = "own" }
             );
-        
+
         // Accounting (purchase and sales documents). Each page checks its own module rights.
         if (AccountingRoutes.TryResolve(moduleSlug, out var accountingTarget))
         {
@@ -458,6 +458,40 @@ public sealed class ModuleModel(
             return RedirectToPage(accountingTarget.Page, accountingValues);
         }
 
+        if (moduleSlug.Equals("acc-send-po", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/SendPurchaseOrder",
+                new { roleDashboard, scope = "own" }
+            );
+
+        if (moduleSlug.Equals("acc-items", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Accounting/Items", new { roleDashboard, scope = "own" });
+
+        if (moduleSlug.Equals("acc-delivery-orders", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/StockDocuments",
+                new
+                {
+                    kind = "DO",
+                    roleDashboard,
+                    scope = "own",
+                }
+            );
+        if (moduleSlug.Equals("acc-goods-received", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/StockDocuments",
+                new
+                {
+                    kind = "GRN",
+                    roleDashboard,
+                    scope = "own",
+                }
+            );
+        if (moduleSlug.Equals("acc-generate-invoice", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Accounting/GenerateInvoice",
+                new { roleDashboard, scope = "own" }
+            );
         //If no page rendered
 
         if (moduleSlug.Equals("team-employee-list", StringComparison.OrdinalIgnoreCase))

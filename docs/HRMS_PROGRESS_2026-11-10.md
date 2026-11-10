@@ -1,12 +1,7 @@
 # HRMS progress — 10 November 2026
 
-- Connected appraisal cycles to Peer/360° feedback rounds and participant progress.
-- Added participant filtering, standalone feedback and assigned-reviewer access to released summaries.
-- Released feedback appears immediately in My Appraisal; official scores remain separate.
-- Redesigned My Appraisal with header actions, next-step hero, automatic filters, compact reviews and collapsed cancelled records.
-- Fixed the legacy 360° route and company group-membership delegation checks.
-- Compensation Reviews was enabled in HRMS with an audit record; existing grants and payroll records were preserved.
+The latest recruitment, leave/payroll and accounting updates have been combined with the appraisal and feedback improvements. Employees can complete their assigned reviews and see released feedback in My Appraisal, while HR can manage cycles and compensation recommendations.
 
-Validation: clean build (existing unrelated warnings), 13 feedback integration tests, targeted Razor/privacy regression and 20 UI logic checks passed. Browser checks covered navigation, filters, disclosures and responsive layouts.
+Recruitment candidate forms, leave setup, accounting stock and document workflows have been improved. Merge conflicts and the integration issues found during testing were fixed. The build, 55 targeted regression checks and 20 feedback UI checks passed. This is targeted verification, not a guarantee that every possible workflow is error-free.
 
-This push contains the local updates above. New commits on fukit and leave-payroll-new-UI have not been merged in this push. No database migrations were applied during this push.
+Database deployment status is recorded after the live update is verified.

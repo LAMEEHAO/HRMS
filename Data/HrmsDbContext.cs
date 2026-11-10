@@ -3,6 +3,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Data;
 
@@ -66,6 +67,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
     public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
     public DbSet<CompanyWorkingDay> CompanyWorkingDays => Set<CompanyWorkingDay>();
+    public DbSet<LeaveEntitlementRule> LeaveEntitlementRules => Set<LeaveEntitlementRule>();
 
     //Payroll
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
@@ -106,6 +108,12 @@ public sealed partial class HrmsDbContext(
     public DbSet<AccDocumentLine> AccDocumentLines { get; set; } = null!;
     public DbSet<AccPayment> AccPayments { get; set; } = null!;
     public DbSet<AccDocumentHistory> AccDocumentHistory { get; set; } = null!;
+    public DbSet<AccDocumentFile> AccDocumentFiles => Set<AccDocumentFile>();
+    public DbSet<AccItem> AccItems => Set<AccItem>();
+    public DbSet<AccStockMovement> AccStockMovements => Set<AccStockMovement>();
+    public DbSet<AccStockDocument> AccStockDocuments => Set<AccStockDocument>();
+    public DbSet<AccStockDocumentLine> AccStockDocumentLines => Set<AccStockDocumentLine>();
+    public DbSet<AccSerial> AccSerials => Set<AccSerial>();
 
     // Learning (LMS)
     public DbSet<Course> Courses => Set<Course>();
