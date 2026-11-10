@@ -255,6 +255,8 @@ public class DocumentsModel : AccountingPageModel
                     Quantity = l.Quantity,
                     Unit = Clean(l.Unit, 20),
                     UnitPrice = l.UnitPrice,
+                    DiscountPercent = l.DiscountPercent,
+                    TaxPercent = l.TaxPercent,
                 }
             );
         }
@@ -286,9 +288,11 @@ public class DocumentsModel : AccountingPageModel
             throw;
         }
 
-        IsSuccess = true;
-        Message = !extracted.HasText
-            ? $"{doc.DocNo} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand."
+        Message =
+            !extracted.HasText
+                ? $"{doc.DocNo} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand."
+            : n == 0
+                ? $"{doc.DocNo} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand."
             : $"{doc.DocNo} created from the PDF: {n} line(s) found. Review every field before using it.";
         return RedirectToPage("./Document", new { id = doc.Id });
     }

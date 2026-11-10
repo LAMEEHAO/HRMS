@@ -418,12 +418,22 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals("acc-delivery-orders", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
                 "/Accounting/StockDocuments",
-                new { roleDashboard, scope = "own" }
+                new
+                {
+                    kind = "DO",
+                    roleDashboard,
+                    scope = "own",
+                }
             );
         if (moduleSlug.Equals("acc-goods-received", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
                 "/Accounting/StockDocuments",
-                new { roleDashboard, scope = "own" }
+                new
+                {
+                    kind = "GRN",
+                    roleDashboard,
+                    scope = "own",
+                }
             );
         if (moduleSlug.Equals("acc-generate-invoice", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
