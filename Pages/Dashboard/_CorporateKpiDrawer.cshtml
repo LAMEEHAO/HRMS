@@ -1,0 +1,51 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalObjectiveRow Row)
+@using HrmsLogin.Pages.Dashboard
+@{
+    var row = Model.Row;
+    var page = Model.Page;
+    var definition = row.PublishedDefinition ?? row.Version;
+    var status = CorporateKpiDisplay.Status(row, page.Today);
+    var drawerId = $"corporate-kpi-{row.Goal.Id}";
+    var cycle = page.Cycles.FirstOrDefault(item => item.Cycle.Id == row.Goal.CycleId)?.Cycle;
+    var canEdit = row.Goal.ArchivedAt == null && page.Can("edit") && cycle is { WorkflowVersion: 2, WorkflowState: not "CLOSED" };
+}
+<dialog id="@drawerId" class="appraisal-cycle-drawer corporate-kpi-drawer corporate-kpi-modal" aria-labelledby="@(drawerId + "-title")">
+    <header>
+        <div>
+            <span class="corporate-kpi-modal-label">Corporate KPI</span>
+            <h2 id="@(drawerId + "-title")" tabindex="-1">@row.Version.Title</h2>
+            @await Html.PartialAsync("_CorporateKpiStatus", status)
+        </div>
+        <button type="button" class="corporate-kpi-close" data-close-cycle-drawer aria-label="Close KPI details">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+    </header>
+    <div class="corporate-kpi-detail-overview">
+    <section class="corporate-kpi-comparison" data-kpi-status="@status.Code" aria-label="Target and actual">
+        <h3>Performance</h3>
+        @await Html.PartialAsync("_CorporateKpiProgress", row)
+        <dl>
+            <div><dt>Measurement</dt><dd>@(definition.Direction == "LOWER" ? "Lower is better" : definition.Direction == "MILESTONE" ? "Milestone" : "Higher is better")</dd></div>
+            <div><dt>Definition</dt><dd>v@(definition.VersionNo) · @(definition.IsPublished ? "Published" : "Draft")</dd></div>
+        </dl>
+        @if (definition.Id != row.Version.Id)
+        {
+            <p>Progress uses published v@(definition.VersionNo). Draft v@(row.Version.VersionNo) is awaiting publication.</p>
+        }
+    </section>
+    <section aria-label="Ownership and delivery">
+        <h3>Ownership and delivery</h3>
+        <dl>
+            <div><dt>Owner</dt><dd>@row.Owner</dd></div>
+            <div><dt>Due</dt><dd>@definition.DueDate.ToString("dd MMM yyyy")</dd></div>
+            <div><dt>Cycle</dt><dd>@(cycle?.CycleName ?? "Recorded cycle")</dd></div>
+        </dl>
+        @if (!string.IsNullOrWhiteSpace(definition.Description)) { <p class="appraisal-preserve">@definition.Description</p> }
+    </section>
+    </div>
+    @await Html.PartialAsync("_CorporateKpiHistory", (page, row))
+    @await Html.PartialAsync("_CorporateKpiContributions", (page, row))
+    <footer class="corporate-kpi-drawer-actions">
+        @await Html.PartialAsync("_AppraisalObjectiveActions", (page, row))
+        <a class="dashboard-button company-cancel-button" href="@(page.Link("objective", row.Goal.Id))">@(canEdit ? "Edit KPI" : "View definition")</a>
+        @await Html.PartialAsync("_CorporateKpiArchive", (page, row))
+    </footer>
+</dialog>

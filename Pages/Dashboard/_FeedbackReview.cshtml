@@ -1,0 +1,31 @@
+@model HrmsLogin.Pages.Dashboard.FeedbackModel
+@using HrmsLogin.Services
+@using HrmsLogin.Pages.Dashboard
+@{
+    var task = Model.Current!;
+    var questions = FeedbackService.Read<string[]>(task.Round.QuestionsJson);
+    var readOnly = task.Assignment.SubmittedAt != null || task.Round.State != "OPEN" || !Model.Can("edit");
+    var answered = Model.Input.Answers.Count(a => a.Rating.HasValue);
+    string[] labels = ["Rarely", "Sometimes", "Usually", "Consistently", "Exceptionally"];
+}
+<a class="feedback-back" href="@Model.Link(tab: task.Assignment.SubmittedAt != null ? "submitted" : null)">Back to assigned reviews</a>
+<div class="feedback-notice"><strong>Confidential feedback</strong><span>Your answers are visible to authorized HR only. Colleagues receive an HR-written summary and grouped ratings, never reviewer names or raw comments.</span></div>
+<form method="post" asp-route-Review="@task.Assignment.Id" data-feedback-review data-feedback-readonly="@readOnly.ToString().ToLowerInvariant()">
+    <input asp-for="Input.Version" type="hidden" />
+    <div class="feedback-review-top"><div class="feedback-person"><span class="feedback-avatar" aria-hidden="true">@FeedbackModel.Initials(task.Employee)</span><div><span class="feedback-type">@(task.Round.Kind == "PEER" ? "Peer review" : "360° review") · @FeedbackModel.Label(task.Assignment.Perspective)</span><h2>@task.Employee</h2></div></div><div class="feedback-save-state"><strong data-feedback-progress>@answered of @questions.Length answered</strong><span>@(task.Assignment.SubmittedAt != null ? "Submitted " + Model.Local(task.Assignment.SubmittedAt.Value) : task.Assignment.SavedAt != null ? "Draft saved " + Model.Local(task.Assignment.SavedAt.Value) : "Draft not saved yet")</span></div></div>
+    @if (readOnly) { <div class="feedback-notice">This review is read-only. Submitted reviews are locked.</div> }
+    <div class="feedback-question-list">
+    @for (var i = 0; i < questions.Length; i++)
+    {
+        var answer = Model.Input.Answers.ElementAtOrDefault(i);
+        <fieldset class="feedback-card feedback-question" disabled="@readOnly"><legend><span class="feedback-question-number">@(i + 1)</span>@questions[i]</legend><span class="feedback-rating-label">Choose the rating that best reflects your experience</span><div class="feedback-rating-options">
+        @for (var rating = 1; rating <= 5; rating++) { <label><input type="radio" name="Input.Answers[@i].Rating" value="@rating" checked="@(answer?.Rating == rating)" /><span><strong>@rating</strong>@labels[rating - 1]</span></label> }
+        </div><label class="feedback-comment-label" for="feedback-comment-@i">Comment <span>Optional · constructive examples help HR</span></label><textarea id="feedback-comment-@i" name="Input.Answers[@i].Comment" rows="3" maxlength="4000" placeholder="What works well? What could improve?">@answer?.Comment</textarea></fieldset>
+    }
+    </div>
+    @if (!readOnly)
+    {
+        <footer class="feedback-review-bottom"><span data-feedback-dirty>Save a draft before leaving this page.</span><div><button class="button-secondary" type="submit" name="operation" value="save" data-feedback-save>Save draft</button><button class="button-primary" type="button" data-feedback-open="feedback-submit">Submit review</button></div></footer>
+        <dialog class="feedback-dialog feedback-confirm" id="feedback-submit" aria-labelledby="feedback-submit-title"><div class="feedback-dialog-body"><h2 id="feedback-submit-title">Submit your feedback?</h2><p>Answer all questions first. After submitting, your ratings and comments will be locked.</p></div><footer class="feedback-dialog-footer"><button class="button-secondary" type="button" data-feedback-close>Keep editing</button><button class="button-primary" type="submit" name="operation" value="submit">Confirm submit</button></footer></dialog>
+    }
+</form>

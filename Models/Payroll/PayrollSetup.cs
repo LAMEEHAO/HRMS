@@ -20,8 +20,9 @@ public class PayrollSetup
     [Key]
     public int Id { get; set; }
 
-    // Optional: Include if multi-tenant / multi-company scoping is used
+    // Retained for legacy data. Current company identifiers are bigint.
     public Guid? CompanyId { get; set; }
+    public long? SettingsCompanyId { get; set; }
 
     // 1. Incomplete month divisor basis (Payroll.IncompleteMonthBasis)
     [Required]

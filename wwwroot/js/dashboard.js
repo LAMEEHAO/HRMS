@@ -505,6 +505,20 @@
                         window.location.href);
                 }
 
+                if (!reduceMotion.matches) {
+                    const previousSegments = new Map([...pageContent.querySelectorAll("[data-cycle-segment]")]
+                        .map(segment => [segment.dataset.cycleSegment, segment]));
+                    for (const segment of nextContent.querySelectorAll("[data-cycle-segment]")) {
+                        const previous = previousSegments.get(segment.dataset.cycleSegment);
+                        if (!previous) continue;
+
+                        // Carry the rendered colors across the swap, including any fade still in progress.
+                        const colors = getComputedStyle(previous);
+                        segment.style.setProperty("--segment-from-background", colors.backgroundColor);
+                        segment.style.setProperty("--segment-from-color", colors.color);
+                    }
+                }
+
                 pageContent.replaceChildren(...[...nextContent.childNodes]
                     .map((node) => document.importNode(node, true)));
                 window.hrmsToast?.process(pageContent);
@@ -748,7 +762,7 @@
         setMobileOpen(false);
         if (url.href === window.location.href) return;
         navigateDashboard(url.href, {
-            useViewTransition: !link.closest(".sidebar-navigation")
+            useViewTransition: !link.closest('.sidebar-navigation, [data-page-transition="off"]')
         });
     });
 

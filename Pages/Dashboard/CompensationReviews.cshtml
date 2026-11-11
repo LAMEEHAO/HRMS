@@ -1,0 +1,39 @@
+@page "/Dashboard/{roleDashboard}/payroll/compensation-reviews"
+@model HrmsLogin.Pages.Dashboard.CompensationReviewsModel
+@{Layout="_DashboardLayout";ViewData["Title"]="Compensation Reviews";ViewData["DashboardDefinition"]=Model.Definition;ViewData["CurrentModule"]="compensation-reviews";}
+<link rel="stylesheet" href="~/css/compensation-reviews.css" asp-append-version="true" />
+<div class="company-page setup-page compensation-page">
+<header class="page-heading company-page-heading"><div><span class="page-kicker">Payroll · Performance &amp; learning</span><h1>Compensation Reviews</h1><p>Recommend a reward, obtain independent approval, then apply it to payroll.</p></div></header>
+<div asp-validation-summary="All" class="company-alert" role="alert"></div>
+@if(TempData["Success"] is string message){<div class="company-alert" role="status">@message</div>}
+@if(!Model.Ready){<section class="content-card compensation-panel"><h2>Setup required</h2><p>The compensation review migration has not been installed. Existing salaries and bonuses are unchanged.</p></section>}
+else{
+<details class="company-support-note setup-guidance"><summary><span class="setup-guidance-trigger">Read Guidance</span><span class="setup-guidance-heading"><strong>Review before rewarding</strong></span><span class="setup-guidance-action">Close X</span></summary><div class="setup-guidance-body"><p>Create a draft using a finalized appraisal or completed-course certificate. Submit it for a different authorized staff member to approve. Apply approved rewards before generating payroll. Salary increases start on a future month's first day.</p></div></details>
+@if(Model.Actor.Access.CanCreate){
+<section class="content-card compensation-panel"><h2>Recommend a reward</h2><p>Enter the new total basic salary, a one-time bonus, or both. Certificates do not automatically qualify for a reward.</p>
+<form method="post" class="compensation-form" data-compensation-create><input type="hidden" name="operation" value="create"/>
+<label>Employee<select asp-for="EmployeeId" required><option value="">Select employee</option>@foreach(var p in Model.People.Where(x=>x.IsActive)){<option value="@p.Id">@p.EmployeeNo · @p.FullName</option>}</select></label>
+<label>Finalized appraisal<select asp-for="AppraisalId"><option value="">None</option>@foreach(var s in Model.Sources.Where(x=>x.Kind=="Appraisal")){<option value="@s.Id" data-employee="@s.EmployeeId">@s.Label</option>}</select></label>
+<label>Current course certificate<select asp-for="CertificateId"><option value="">None</option>@foreach(var s in Model.Sources.Where(x=>x.Kind=="Certificate")){<option value="@s.Id" data-employee="@s.EmployeeId">@s.Label</option>}</select></label>
+<label>New basic salary (optional)<input asp-for="ProposedSalary" type="number" step="0.01" min="0.01"/></label>
+<label>One-time bonus<input asp-for="BonusAmount" type="number" step="0.01" min="0"/></label>
+<label>Salary effective date<input asp-for="EffectiveDate" type="date" required/></label>
+<label>Bonus payroll period<input asp-for="PayPeriod" type="month"/></label>
+<label class="compensation-wide">Justification<textarea asp-for="Reason" maxlength="1000" required rows="3"></textarea></label>
+<div class="compensation-wide"><button class="dashboard-button company-primary-button" type="submit">Save draft</button></div></form></section>}
+<section class="content-card compensation-panel"><h2>Review register</h2><p>Latest 100 reviews. Amounts are visible only to authorized compensation users.</p>
+@if(Model.Reviews.Count==0){<p>No compensation reviews yet.</p>}
+@foreach(var r in Model.Reviews){
+<article class="compensation-review"><header><div><h3>@Model.EmployeeName(r.EmployeeId)</h3><span>Review #@r.Id · @r.CreatedAt.ToString("dd MMM yyyy")</span></div><strong class="access-badge">@r.Status</strong></header>
+<div class="compensation-metrics"><div><small>Previous basic salary</small><strong>@r.PreviousSalary.ToString("N2")</strong></div><div><small>Proposed basic salary</small><strong>@(r.ProposedSalary?.ToString("N2")??"Unchanged")</strong></div><div><small>One-time bonus</small><strong>@r.BonusAmount.ToString("N2")</strong></div><div><small>Effective / payroll period</small><strong>@r.EffectiveDate.ToString("dd MMM yyyy") · @r.PayPeriod</strong></div></div>
+<p>@r.Reason</p><details><summary>Evidence and decision history</summary><pre>@r.Evidence</pre><p>Proposed by user #@r.CreatedBy · Decided by @(r.ApprovedBy?.ToString()??"Pending") · @r.DecisionReason</p><p>Bonus rewards still follow Payroll Setup’s bonus approval requirements. Salary history: @(r.AppliedSalaryId?.ToString()??"—") · Bonus record: @(r.AppliedBonusId?.ToString()??"—")</p></details>
+@if(r.Status=="Draft"&&Model.Actor.Access.CanEdit&&Model.Actor.UserId==r.CreatedBy){<details><summary>Edit draft amounts and dates</summary><form method="post" class="compensation-form"><input type="hidden" name="id" value="@r.Id"/><input type="hidden" name="version" value="@Convert.ToBase64String(r.RowVersion)"/><label>New basic salary<input type="number" name="ProposedSalary" value="@r.ProposedSalary" step="0.01"/></label><label>Bonus<input type="number" name="BonusAmount" value="@r.BonusAmount" step="0.01" min="0"/></label><label>Effective date<input type="date" name="EffectiveDate" value="@r.EffectiveDate.ToString("yyyy-MM-dd")" required/></label><label>Bonus payroll period<input type="month" name="PayPeriod" value="@r.PayPeriod"/></label><label class="compensation-wide">Reason<textarea name="Reason" required maxlength="1000">@r.Reason</textarea></label><div><button class="dashboard-button company-cancel-button" name="operation" value="edit">Save draft changes</button></div></form></details>}
+@if(r.Status=="Draft"&&Model.Actor.Access.CanEdit){<form method="post"><input type="hidden" name="id" value="@r.Id"/><input type="hidden" name="version" value="@Convert.ToBase64String(r.RowVersion)"/><button class="dashboard-button company-primary-button" name="operation" value="submit">Submit for approval</button></form>}
+@if(r.Status=="Submitted"&&Model.Actor.Access.CanApprove&&Model.Actor.UserId!=r.CreatedBy&&Model.Actor.EmployeeId!=r.ProposerEmployeeId&&Model.Actor.EmployeeId!=null&&Model.Actor.EmployeeId!=r.EmployeeId){<form method="post" class="compensation-decision"><input type="hidden" name="id" value="@r.Id"/><input type="hidden" name="version" value="@Convert.ToBase64String(r.RowVersion)"/><label>Decision reason<input name="decision" maxlength="1000" required/></label><button class="dashboard-button company-primary-button" name="operation" value="approve">Approve</button><button class="dashboard-button company-cancel-button" name="operation" value="reject">Reject</button></form>}
+@if(r.Status=="Approved"&&Model.Actor.Access.CanEdit&&Model.Actor.EmployeeId!=null&&Model.Actor.EmployeeId!=r.EmployeeId){<form method="post"><input type="hidden" name="id" value="@r.Id"/><input type="hidden" name="version" value="@Convert.ToBase64String(r.RowVersion)"/><button class="dashboard-button company-primary-button" name="operation" value="apply">Apply approved reward</button></form>}
+@if((r.Status=="Draft"&&Model.Actor.UserId==r.CreatedBy&&Model.Actor.Access.CanEdit)||((r.Status=="Submitted"||r.Status=="Approved")&&Model.Actor.Access.CanApprove&&Model.Actor.UserId!=r.CreatedBy&&Model.Actor.EmployeeId!=r.ProposerEmployeeId&&Model.Actor.EmployeeId!=null&&Model.Actor.EmployeeId!=r.EmployeeId)){<form method="post" class="compensation-decision"><input type="hidden" name="id" value="@r.Id"/><input type="hidden" name="version" value="@Convert.ToBase64String(r.RowVersion)"/><label>Cancellation reason<input name="decision" required maxlength="1000"/></label><button class="dashboard-button company-cancel-button" name="operation" value="cancel">Cancel review</button></form>}
+</article>}
+</section>}
+</div>
+
+@section Scripts{<script src="~/js/compensation-reviews.js" asp-append-version="true" defer></script>}

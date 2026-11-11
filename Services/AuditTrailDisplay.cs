@@ -153,6 +153,20 @@ public static class AuditTrailDisplay
         "newVersion",
         "versionId",
         "sourceVersionId",
+        "courseTitle",
+        "title",
+        "category",
+        "audience",
+        "targetAudience",
+        "score",
+        "passed",
+        "passingScore",
+        "certificateNumber",
+        "enrolledCount",
+        "modulesCount",
+        "isMandatory",
+        "isPublished",
+        "recipientName",
     };
 
     private static bool Permitted(string entity, string field)
@@ -277,6 +291,16 @@ public static class AuditTrailDisplay
                 ],
                 StringComparer.OrdinalIgnoreCase
             ),
+            "Course" or "CourseModule" or "CourseQuiz" or "CourseEnrollment" or "CourseCertificate" or "LearningNudge" => new HashSet<string>(
+                [
+                    "title", "courseTitle", "category", "audience", "targetAudience",
+                    "isMandatory", "isPublished", "autoEnroll", "dueDays",
+                    "modulesCount", "hasQuiz", "score", "passed", "passingScore",
+                    "certificateNumber", "enrolledCount", "recipientEmployeeId",
+                    "recipientName", "Status", "operation", "action", "companyId"
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
             _ => new HashSet<string>(
                 [
                     "Status",
@@ -385,6 +409,16 @@ public static class AuditTrailDisplay
                     {
                         "archive" => "Archived",
                         "restore" => "Restored",
+                        "create" => "Created",
+                        "edit" => "Updated Syllabus",
+                        "publish" => "Published",
+                        "unpublish" => "Unpublished to Draft",
+                        "assign" => "Audience Assigned",
+                        "enroll" => "Enrolled",
+                        "certificate_issued" => "Certificate Issued",
+                        "quiz_failed" => "Quiz Failed",
+                        "recertify" => "Recertification Activated",
+                        "nudge" => "Reminder Sent",
                         _ => action,
                     };
                 if (Get(root, "outcome") is { ValueKind: JsonValueKind.String } result)
@@ -398,6 +432,10 @@ public static class AuditTrailDisplay
                         "Queued" => "Queued (not confirmed delivered)",
                         _ => "Not recorded",
                     };
+                if (Get(root, "passed") is { ValueKind: JsonValueKind.True })
+                    outcome = "Passed";
+                else if (Get(root, "passed") is { ValueKind: JsonValueKind.False })
+                    outcome = "Failed";
                 if (sensitive)
                 {
                     if (Get(root, "changes") is { ValueKind: JsonValueKind.Array } list)

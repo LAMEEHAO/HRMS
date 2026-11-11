@@ -1,0 +1,60 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalObjectiveRow Row)
+@using HrmsLogin.Pages.Dashboard
+@{
+    var unit = (Model.Row.PublishedDefinition ?? Model.Row.Version).Unit;
+    var readings = Model.Page.KpiReadings?[Model.Row.Goal.Id].OrderByDescending(reading => reading.RecordedAt).ToList() ?? [];
+    var points = readings.Where(reading => reading.VersionId == Model.Row.Goal.PublishedVersionId && reading.Actual.HasValue)
+        .OrderBy(reading => reading.RecordedAt).ToList();
+    var maximum = points.Select(reading => Math.Max(reading.Actual!.Value, reading.Target)).DefaultIfEmpty(1).Max();
+    var first = points.FirstOrDefault()?.RecordedAt;
+    var duration = points.Count > 1 ? (points[^1].RecordedAt - points[0].RecordedAt).TotalSeconds : 0;
+    string Number(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    double X(DateTimeOffset at) => duration > 0 ? 15 + (at - first!.Value).TotalSeconds / duration * 310 : 170;
+    double Y(decimal value) => maximum > 0 ? 110 - (double)(value / maximum) * 95 : 110;
+}
+<section class="corporate-kpi-history">
+    <h3>Progress history</h3>
+    @if (points.Count > 1)
+    {
+        <svg class="corporate-kpi-chart" viewBox="0 0 340 125" role="group" aria-label="Actual results over time for the published version">
+            <line x1="15" x2="325" y1="@Number(Y(points[0].Target))" y2="@Number(Y(points[0].Target))" class="corporate-kpi-chart-target" />
+            <polyline points="@string.Join(" ", points.Select(point => $"{Number(X(point.RecordedAt))},{Number(Y(point.Actual!.Value))}"))" />
+            @foreach (var point in points)
+            {
+                var date = TimeZoneInfo.ConvertTime(point.RecordedAt, Model.Page.CompanyZone).ToString("dd MMM yyyy HH:mm");
+                var actualText = CorporateKpiDisplay.Value(point.Actual!.Value, unit);
+                var targetText = CorporateKpiDisplay.Value(point.Target, unit);
+                <circle cx="@Number(X(point.RecordedAt))" cy="@Number(Y(point.Actual!.Value))" r="5" tabindex="0" data-kpi-reading="@date · Actual @actualText · Target @targetText"
+                        aria-label="@date, actual @actualText, target @targetText">
+                    <title>@date · Actual @actualText · Target @targetText</title>
+                </circle>
+            }
+        </svg>
+        <p data-kpi-reading-output aria-live="polite">Target @CorporateKpiDisplay.Value(points[0].Target, unit) · Focus or hover on a point for details.</p>
+    }
+    else if (points.Count == 1)
+    {
+        var latest = points[0];
+        <p class="corporate-kpi-latest"><strong>Latest reading · @CorporateKpiDisplay.Value(latest.Actual!.Value, unit)</strong>
+            <small>@Model.Page.Local(latest.RecordedAt) · v@(latest.Version)</small></p>
+    }
+    else
+    {
+        <p>No dated actuals for this version yet.</p>
+    }
+    @if (readings.Count > 0)
+    {
+        <details class="corporate-kpi-readings">
+            <summary>Recent readings across versions</summary>
+            <ul>
+                @foreach (var reading in readings)
+                {
+                    <li>
+                        <span><time datetime="@reading.RecordedAt.ToString("O")">@Model.Page.Local(reading.RecordedAt)</time><small>Version @reading.Version</small></span>
+                        <strong>@(reading.Actual is decimal value ? (reading.VersionId == Model.Row.Goal.PublishedVersionId ? CorporateKpiDisplay.Value(value, unit) : CorporateKpiDisplay.Number(value)) : "Actual cleared")</strong>
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+</section>

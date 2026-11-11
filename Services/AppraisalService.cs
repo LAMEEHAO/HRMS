@@ -10,6 +10,9 @@ namespace HrmsLogin.Services;
 public sealed class AppraisalEdit
 {
     public long Id { get; set; }
+    public string RollupMode { get; set; } = "MANUAL";
+    public decimal? Numerator { get; set; }
+    public decimal? Denominator { get; set; }
     public string? Version { get; set; }
     public Guid OperationId { get; set; } = Guid.NewGuid();
     [StringLength(1000)] public string? Reason { get; set; }
@@ -76,7 +79,7 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
 {
     public bool Enabled => config.GetValue<bool>("KpiAppraisal:Enabled");
     public async Task<bool> ReadyAsync(CancellationToken ct = default) => await db.Database.SqlQueryRaw<int>(
-        "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
+        "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL OR OBJECT_ID('dbo.appraisal_kpi_measurements','U') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
     public Task<AppraisalActor> AccessAsync(string slug, CancellationToken ct = default) => authorization.DemandAsync(slug, ct);
     private async Task<long> Status(string code, CancellationToken ct) => await (from v in db.ReferenceValues
                                                                                  join t in db.ReferenceTypes on v.ReferenceTypeId equals t.Id
@@ -152,7 +155,7 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
                     "assign" => await Assign(actor, input, ct),
                     "assign-many" => await AssignMany(actor, input, ct),
                     "assign-finalizer" => await AssignFinalizer(actor,input,ct),
-                    "save-objective" or "publish-objective" or "objective-progress" => await Objective(actor, operation, input, ct),
+                    "save-objective" or "publish-objective" or "objective-progress" or "archive-objective" => await Objective(actor, operation, input, ct),
                     "save-goal" => await SaveGoal(actor, input, ct),
                     "remove-goal" => await RemoveGoal(actor, input, ct),
                     "save-inputs" => await SaveInputs(actor, input, ct),

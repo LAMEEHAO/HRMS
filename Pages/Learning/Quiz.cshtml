@@ -1,0 +1,238 @@
+@page "/Learning/Quiz"
+@model HrmsLogin.Pages.Learning.QuizModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.QuizData.Title;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "my-training";
+    ViewData["HelpModule"] = "course-quiz";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">My Training</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id">@Model.CourseData.Title</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">Assessment</strong>
+    </nav>
+
+    <div class="lms-quiz-container">
+        <!-- Top Action Bar -->
+        <div class="player-top-bar">
+            <div>
+                <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+                   class="dashboard-button secondary sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    Back to Course Modules
+                </a>
+            </div>
+            <div class="lms-course-row-meta">
+                <span class="lms-due-chip">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+                    Passing Score: <strong>@Model.QuizData.PassingScore%</strong>
+                </span>
+
+                @if (Model.RemainingSeconds > 0)
+                {
+                    <span id="quizTimer" class="lms-timer-chip" data-remaining="@Model.RemainingSeconds" role="timer" aria-live="polite">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        Time Left: <strong id="timerDisplay">@(Model.RemainingSeconds / 60):@((Model.RemainingSeconds % 60).ToString("D2"))</strong>
+                    </span>
+                }
+                else
+                {
+                    <span class="lms-due-chip">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        Limit: @Model.QuizData.DurationMinutes mins
+                    </span>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="lms-alert error" role="alert">
+                <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <div>@Model.ErrorMessage</div>
+            </div>
+        }
+
+        <!-- RESULT VIEW (When quiz is graded) -->
+        @if (Model.ShowResult)
+        {
+            var total = Model.QuizData.Questions.Count;
+            <section class="lms-quiz-result @(Model.ResultPassed ? "passed" : "failed")" aria-label="Assessment Results">
+                <div class="lms-result-icon @(Model.ResultPassed ? "passed" : "failed")" aria-hidden="true">
+                    @if (Model.ResultPassed)
+                    {
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    }
+                    else
+                    {
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    }
+                </div>
+
+                <h2>@(Model.ResultPassed ? "Congratulations! You Passed!" : "Assessment Incomplete — Retake Required")</h2>
+                <p class="lms-quiz-score-summary">
+                    You scored <strong>@Model.ResultScore%</strong> (@Model.ResultCorrectCount of @total questions answered correctly).
+                </p>
+                <p class="lms-quiz-result-desc">
+                    @(Model.ResultPassed
+                        ? "You have successfully demonstrated competence in this course and satisfied your training compliance requirement."
+                        : $"The passing requirement for this course is {Model.QuizData.PassingScore}%. Review the course materials in the player and retake the assessment when ready.")
+                </p>
+
+                <div class="lms-course-row-actions lms-actions-center">
+                    @if (Model.ResultPassed && Model.GeneratedCertificateId != null)
+                    {
+                        <a asp-page="/Learning/Certificate" asp-route-roleDashboard="@role" asp-route-certificateId="@Model.GeneratedCertificateId"
+                           class="dashboard-button primary">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                            View &amp; Print Certificate &rarr;
+                        </a>
+                    }
+                    @if (!Model.ResultPassed && !Model.MaxAttemptsReached && !Model.CooldownActive)
+                    {
+                        <a asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+                           class="dashboard-button primary">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                            Retake Assessment
+                        </a>
+                    }
+                    <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
+                        Back to My Training
+                    </a>
+                </div>
+            </section>
+
+            @if (!Model.ResultPassed && Model.QuestionFeedbacks.Count > 0)
+            {
+                <section class="lms-card" aria-label="Question Review Feedback">
+                    <header class="lms-card-header">
+                        <div>
+                            <h3>Question Feedback Summary</h3>
+                            <p>Review which questions were answered correctly. Correct answers are withheld to uphold testing standards.</p>
+                        </div>
+                    </header>
+                    <div class="lms-course-list">
+                        @for (var i = 0; i < Model.QuestionFeedbacks.Count; i++)
+                        {
+                            var fb = Model.QuestionFeedbacks[i];
+                            <article class="lms-course-row @(fb.IsCorrect ? "is-completed" : "is-action-required")">
+                                <div class="lms-course-row-main">
+                                    <div class="lms-course-row-meta">
+                                        <span class="lms-badge badge-company">Question @(i + 1)</span>
+                                        @if (fb.IsCorrect)
+                                        {
+                                            <span class="lms-status-pill completed">
+                                                <span class="lms-status-dot" aria-hidden="true"></span>
+                                                Correct
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lms-status-pill overdue">
+                                                <span class="lms-status-dot" aria-hidden="true"></span>
+                                                Incorrect
+                                            </span>
+                                        }
+                                    </div>
+                                    <h4 class="lms-course-row-title">@fb.QuestionText</h4>
+                                    <p class="lms-help-text">Your selected answer: <strong>@fb.SelectedOptionText</strong></p>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                </section>
+            }
+        }
+
+        <!-- ASSESSMENT HERO / DESCRIPTION -->
+        <header class="lms-card">
+            <span class="lms-header-kicker">Knowledge Verification Assessment</span>
+            <h1 class="lms-course-row-title">@Model.QuizData.Title</h1>
+            <p class="lms-empty-desc lms-m-0">
+                Answer all @Model.QuizData.Questions.Count questions below. You need at least @Model.QuizData.PassingScore% to pass and earn your digital completion certificate.
+            </p>
+        </header>
+
+        <!-- QUIZ FORM -->
+        @if (!Model.ShowResult && !Model.MaxAttemptsReached && !Model.CooldownActive)
+        {
+            <form id="quizSubmitForm" method="post" asp-page-handler="Submit" asp-route-courseId="@Model.CourseData.Id">
+                <input type="hidden" name="StartedAtTicks" value="@Model.StartedAtTicks" />
+
+                @for (var qIndex = 0; qIndex < Model.QuizData.Questions.Count; qIndex++)
+                {
+                    var question = Model.QuizData.Questions[qIndex];
+                    <article class="lms-quiz-card" aria-labelledby="qTitle-@question.Id">
+                        <div class="lms-course-row-meta">
+                            <span class="lms-badge badge-company">Question @(qIndex + 1) of @Model.QuizData.Questions.Count</span>
+                        </div>
+                        <h3 id="qTitle-@question.Id" class="lms-quiz-q-text">@question.QuestionText</h3>
+
+                        <div class="lms-quiz-options" role="radiogroup" aria-labelledby="qTitle-@question.Id">
+                            @foreach (var option in question.Options.OrderBy(o => o.OptionIndex))
+                            {
+                                <label class="lms-radio-card">
+                                    <input type="radio"
+                                           name="Answers[@question.Id]"
+                                           value="@option.OptionIndex"
+                                           required />
+                                    <span>@option.OptionText</span>
+                                </label>
+                            }
+                        </div>
+                    </article>
+                }
+
+                <div class="lms-quiz-submit-bar">
+                    <button type="submit" class="dashboard-button primary">
+                        Submit Assessment for Grading &rarr;
+                    </button>
+                </div>
+            </form>
+        }
+    </div>
+</div>
+
+<script>
+    (function () {
+        var timerEl = document.getElementById('quizTimer');
+        if (!timerEl) return;
+
+        var remaining = parseInt(timerEl.getAttribute('data-remaining'), 10);
+        if (isNaN(remaining) || remaining <= 0) return;
+
+        var display = document.getElementById('timerDisplay');
+        var form = document.getElementById('quizSubmitForm');
+
+        var interval = setInterval(function () {
+            remaining--;
+            if (remaining <= 60) {
+                timerEl.classList.add('is-warning');
+            }
+            if (remaining <= 0) {
+                clearInterval(interval);
+                display.textContent = '0:00 (Time Expired)';
+                if (form) {
+                    alert('Time limit reached for this assessment. Submitting your answers now.');
+                    form.submit();
+                }
+                return;
+            }
+
+            var mins = Math.floor(remaining / 60);
+            var secs = remaining % 60;
+            display.textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
+        }, 1000);
+    })();
+</script>

@@ -8,6 +8,7 @@ namespace HrmsLogin.Services;
 public sealed record AppraisalActor(long UserId, long? EmployeeId, long CompanyId, ModuleAccess Access);
 public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccessor http, ICompanyContextService companies, ICompanyTimeService time)
 {
+    public static readonly string[] FeedbackSlugs = ["appraisal-360", "assigned-peer-reviews", "assigned-360-reviews"];
     public static readonly string[] Slugs = ["appraisal-cycles", "corporate-kpi", "site-operational-kpi", "staff-scorecard", "my-scorecard", "team-scorecards", "my-appraisal", "self-assessment", "team-appraisals", "review-subordinates"];
     public static bool IsOwn(string slug) => slug is "my-scorecard" or "my-appraisal" or "self-assessment";
     public static bool IsTeam(string slug) => slug is "team-scorecards" or "team-appraisals" or "review-subordinates";
@@ -15,7 +16,7 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
     public async Task<AppraisalActor> DemandAsync(string slug, CancellationToken ct = default)
     {
         var user = http.HttpContext?.User ?? new ClaimsPrincipal();
-        if (!db.CompanyAuthorizationEnabled || user.Identity?.IsAuthenticated != true || !Slugs.Contains(slug)
+        if (!db.CompanyAuthorizationEnabled || user.Identity?.IsAuthenticated != true || (!Slugs.Contains(slug) && !FeedbackSlugs.Contains(slug) && slug != "compensation-reviews")
             || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) || user.GetCompanyId() is not long company)
             throw new UnauthorizedAccessException();
         var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct)

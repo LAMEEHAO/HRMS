@@ -11,6 +11,7 @@ public sealed class UserAccount
     public long? StatusId { get; set; }
     public int FailedLoginAttempts { get; set; }
     public DateTimeOffset? LockedAt { get; set; }
+    public DateTimeOffset? LoginFailureLockedUntil { get; set; }
     public long? LockReasonId { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
     public string? LastLoginIp { get; set; }

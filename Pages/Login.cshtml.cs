@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace HrmsLogin.Pages;
 
 [AllowAnonymous]
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("login")]
 public sealed class LoginModel(
     Services.IAuthenticationService authenticationService,
     IRoleDashboardResolver dashboardResolver,

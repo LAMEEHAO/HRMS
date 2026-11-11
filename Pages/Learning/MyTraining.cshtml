@@ -1,0 +1,549 @@
+@page "/Learning/MyTraining"
+@model HrmsLogin.Pages.Learning.MyTrainingModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "My Training";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "my-training";
+    var role = Model.Definition.Slug;
+
+    var recentInProgress = Model.InProgress.FirstOrDefault();
+    var recentHero = recentInProgress != null
+        ? new {
+            CourseId = recentInProgress.CourseId,
+            Title = recentInProgress.Title,
+            Category = recentInProgress.Category ?? "General",
+            Progress = recentInProgress.ProgressPercentage,
+            DueDate = recentInProgress.DueDate,
+            IsOverdue = recentInProgress.DueDate.HasValue && recentInProgress.DueDate.Value < DateTimeOffset.UtcNow,
+            ActionLabel = "Continue Learning",
+            IsActionRequired = false
+        }
+        : (Model.ActionRequired.Count > 0
+            ? new {
+                CourseId = Model.ActionRequired[0].CourseId,
+                Title = Model.ActionRequired[0].Title,
+                Category = "Compliance",
+                Progress = Model.ActionRequired[0].ProgressPercentage,
+                DueDate = Model.ActionRequired[0].DueDate,
+                IsOverdue = Model.ActionRequired[0].DueDate.HasValue && Model.ActionRequired[0].DueDate.Value < DateTimeOffset.UtcNow,
+                ActionLabel = Model.ActionRequired[0].IsRecertificationDue ? "Start Refresher" : "Start Course",
+                IsActionRequired = true
+            }
+            : null);
+
+    var expiringItems = Model.Completed
+        .Where(c => c.IsExpired || (c.DaysUntilExpiry.HasValue && c.DaysUntilExpiry.Value <= 30))
+        .ToList();
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
+        <strong class="lms-breadcrumb-current">My Training</strong>
+    </nav>
+
+    <!-- Page Header -->
+    <header class="lms-page-header">
+        <div class="lms-header-main">
+            <span class="lms-header-kicker">
+                <svg class="lms-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                Learner Portal
+            </span>
+            <h1>My Training &amp; Certifications</h1>
+            <p>Track your mandatory compliance assignments, ongoing courses, certificate validity, and annual refresher courses.</p>
+        </div>
+        <div class="lms-header-actions">
+            <a class="dashboard-button primary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                Explore Catalog
+            </a>
+            @if (Model.IsManager)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    Team Training
+                </a>
+            }
+            @if (Model.CanManage)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                    Course Management
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="lms-alert success" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <div>@Model.Message</div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="lms-alert error" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    <!-- LMS Secondary Navigation -->
+    <nav class="lms-tabs" aria-label="Learning Portal Sections">
+        <a class="lms-tab-link" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Course Catalogue
+        </a>
+        <a class="lms-tab-link active" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            My Training
+        </a>
+        @if (Model.IsManager)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Team Training
+            </a>
+        }
+        @if (Model.CanManage)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                Course Management
+            </a>
+            <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Training Records
+            </a>
+            <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Audit Trail
+            </a>
+        }
+    </nav>
+
+    <!-- "Continue Learning" Hero -->
+    @if (recentHero != null)
+    {
+        <section class="lms-hero" aria-labelledby="heroCourseTitle">
+            <div class="lms-hero-content">
+                <div class="lms-hero-badge">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    @(recentHero.IsActionRequired ? "Action Required" : "Resume Learning")
+                </div>
+                <h2 id="heroCourseTitle" class="lms-hero-title">@recentHero.Title</h2>
+                <div class="lms-hero-meta">
+                    <span class="lms-badge badge-company">@recentHero.Category</span>
+                    @if (recentHero.DueDate.HasValue)
+                    {
+                        <span class="lms-due-chip @(recentHero.IsOverdue ? "is-overdue" : "")">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            Due: @recentHero.DueDate.Value.ToString("dd MMM yyyy") @(recentHero.IsOverdue ? "(Overdue)" : "")
+                        </span>
+                    }
+                </div>
+                <div class="lms-hero-progress-wrap">
+                    <div class="lms-progress-bar lg" role="progressbar" aria-valuenow="@recentHero.Progress" aria-valuemin="0" aria-valuemax="100">
+                        <div class="lms-progress-fill" style="--lms-progress: @(recentHero.Progress)%;"></div>
+                    </div>
+                    <div class="lms-progress-meta">
+                        <span>Progress</span>
+                        <span>@(recentHero.Progress)% Complete</span>
+                    </div>
+                </div>
+            </div>
+            <div class="lms-hero-actions">
+                <a class="lms-hero-btn" asp-page="/Learning/Player" asp-route-courseId="@recentHero.CourseId">
+                    @recentHero.ActionLabel &rarr;
+                </a>
+            </div>
+        </section>
+    }
+
+    <!-- Learner KPI Metrics -->
+    <section class="learning-metrics-grid" aria-label="Training Overview Summary">
+        <article class="metric-card hoverable blue">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div>
+                <strong>@Model.InProgressCount</strong>
+                <span>Courses In Progress</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable amber">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <div>
+                <strong>@Model.ActionRequiredCount</strong>
+                <span>Action Required</span>
+            </div>
+        </article>
+        <article class="metric-card hoverable green">
+            <div class="metric-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+            </div>
+            <div>
+                <strong>@Model.CompletedCount</strong>
+                <span>Certificates Earned</span>
+            </div>
+        </article>
+    </section>
+
+    <!-- Learning Tabs: Required, In Progress, Completed, Expiring -->
+    <div class="lms-tabs" role="tablist" aria-label="Course Categories">
+        <button type="button" class="lms-tab-link active" role="tab" id="tab-required" aria-selected="true" aria-controls="panel-required" onclick="switchLmsTab('required')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/></svg>
+            Action Required
+            <span class="lms-tab-count @(Model.ActionRequiredCount > 0 ? "alert" : "")">@Model.ActionRequiredCount</span>
+        </button>
+        <button type="button" class="lms-tab-link" role="tab" id="tab-inprogress" aria-selected="false" aria-controls="panel-inprogress" onclick="switchLmsTab('inprogress')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            In Progress
+            <span class="lms-tab-count">@Model.InProgressCount</span>
+        </button>
+        <button type="button" class="lms-tab-link" role="tab" id="tab-completed" aria-selected="false" aria-controls="panel-completed" onclick="switchLmsTab('completed')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            Completed
+            <span class="lms-tab-count">@Model.CompletedCount</span>
+        </button>
+        <button type="button" class="lms-tab-link" role="tab" id="tab-expiring" aria-selected="false" aria-controls="panel-expiring" onclick="switchLmsTab('expiring')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Expiring &amp; Refresher Due
+            <span class="lms-tab-count @(expiringItems.Count > 0 ? "alert" : "")">@expiringItems.Count</span>
+        </button>
+    </div>
+
+    <!-- TAB 1: Action Required -->
+    <section id="panel-required" class="lms-tab-panel" role="tabpanel" aria-labelledby="tab-required">
+        @if (Model.ActionRequired.Count == 0)
+        {
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <h3 class="lms-empty-title">All Compliance Caught Up!</h3>
+                <p class="lms-empty-desc">You have no pending mandatory training assignments or recertification requirements.</p>
+                <a class="dashboard-button secondary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                    Browse Elective Catalog
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="lms-course-list">
+                @foreach (var item in Model.ActionRequired)
+                {
+                    var isOverdue = item.DueDate.HasValue && item.DueDate.Value < DateTimeOffset.UtcNow;
+                    <article class="lms-course-row is-action-required">
+                        <div class="lms-course-row-main">
+                            <div class="lms-course-row-meta">
+                                @if (item.IsRecertificationDue)
+                                {
+                                    <span class="lms-status-pill expiring">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        Annual Refresher Due
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-badge badge-required">Mandatory</span>
+                                }
+                                <span class="lms-due-chip">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                    @(item.DurationMinutes ?? 30) min
+                                </span>
+                                @if (item.DueDate.HasValue)
+                                {
+                                    <span class="lms-due-chip @(isOverdue ? "is-overdue" : "is-due-soon")">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                        Due: @item.DueDate.Value.ToString("dd MMM yyyy") @(isOverdue ? "(Overdue)" : "")
+                                    </span>
+                                }
+                            </div>
+                            <h3 class="lms-course-row-title">@item.Title</h3>
+                            <p class="lms-course-row-desc">
+                                @(item.IsRecertificationDue
+                                    ? "Your previous certificate has expired. Please complete the refresher module to renew your compliance certification."
+                                    : (item.Description ?? "Mandatory compliance module required for company personnel."))
+                            </p>
+                            @if (item.IsEnrolled)
+                            {
+                                <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@item.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="lms-progress-fill" style="--lms-progress: @(item.ProgressPercentage)%;"></div>
+                                </div>
+                            }
+                        </div>
+                        <div class="lms-course-row-actions">
+                            @if (item.IsRecertificationDue)
+                            {
+                                <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                    <button type="submit" class="dashboard-button primary">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                        Start Refresher &rarr;
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
+                                    Start Training &rarr;
+                                </a>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- TAB 2: In Progress -->
+    <section id="panel-inprogress" class="lms-tab-panel" role="tabpanel" aria-labelledby="tab-inprogress" hidden>
+        @if (Model.InProgress.Count == 0)
+        {
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </div>
+                <h3 class="lms-empty-title">No Courses Currently in Progress</h3>
+                <p class="lms-empty-desc">You are not actively taking any course modules. Explore our catalogue to build new skills!</p>
+                <a class="dashboard-button primary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                    Explore Course Catalogue
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="lms-course-list">
+                @foreach (var item in Model.InProgress)
+                {
+                    var isOverdue = item.DueDate.HasValue && item.DueDate.Value < DateTimeOffset.UtcNow;
+                    <article class="lms-course-row">
+                        <div class="lms-course-row-main">
+                            <div class="lms-course-row-meta">
+                                <span class="lms-badge badge-company">@(item.Category ?? "General")</span>
+                                <span class="lms-status-pill in-progress">
+                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                    In Progress
+                                </span>
+                                @if (item.DueDate.HasValue)
+                                {
+                                    <span class="lms-due-chip @(isOverdue ? "is-overdue" : "")">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                        Due: @item.DueDate.Value.ToString("dd MMM yyyy") @(isOverdue ? "(Overdue)" : "")
+                                    </span>
+                                }
+                                @if (item.QuizScore.HasValue)
+                                {
+                                    <span class="lms-badge @(item.QuizPassed == true ? "success" : "danger")">@(item.QuizPassed == true ? "Passed" : "Failed") (@item.QuizScore%)</span>
+                                }
+                            </div>
+                            <h3 class="lms-course-row-title">@item.Title</h3>
+                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@item.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                <div class="lms-progress-fill" style="--lms-progress: @(item.ProgressPercentage)%;"></div>
+                            </div>
+                            <div class="lms-progress-meta">
+                                <span>Progress</span>
+                                <span>@(item.ProgressPercentage)% Complete</span>
+                            </div>
+                        </div>
+                        <div class="lms-course-row-actions">
+                            <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
+                                Continue Learning &rarr;
+                            </a>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- TAB 3: Completed Courses & Certificates -->
+    <section id="panel-completed" class="lms-tab-panel" role="tabpanel" aria-labelledby="tab-completed" hidden>
+        @if (Model.Completed.Count == 0)
+        {
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+                </div>
+                <h3 class="lms-empty-title">No Completed Courses Yet</h3>
+                <p class="lms-empty-desc">Once you complete course modules and pass the final assessment, your verifiable certificates of completion will appear here.</p>
+                <a class="dashboard-button primary" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+                    Find Your First Course
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="lms-course-list">
+                @foreach (var item in Model.Completed)
+                {
+                    <article class="lms-course-row @(item.IsExpired ? "is-expired" : "is-completed")">
+                        <div class="lms-course-row-main">
+                            <div class="lms-course-row-meta">
+                                <span class="lms-badge badge-company">@(item.Category ?? "General")</span>
+                                @if (item.IsExpired)
+                                {
+                                    <span class="lms-status-pill overdue">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        Expired on @item.ExpiryDate?.ToString("dd MMM yyyy")
+                                    </span>
+                                }
+                                else if (item.DaysUntilExpiry.HasValue && item.DaysUntilExpiry.Value <= 30)
+                                {
+                                    <span class="lms-status-pill expiring">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        Expires in @item.DaysUntilExpiry days
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-status-pill completed">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        Completed on @(item.CompletedDate?.ToString("dd MMM yyyy") ?? "Completed")
+                                    </span>
+                                }
+
+                                @if (item.QuizScore.HasValue)
+                                {
+                                    <span class="lms-badge @(item.QuizPassed == true ? "success" : "danger")">@(item.QuizPassed == true ? "Passed" : "Failed") (@item.QuizScore%)</span>
+                                }
+                                @if (item.CertificateCode != null)
+                                {
+                                    <span class="lms-due-chip">ID: @item.CertificateCode</span>
+                                }
+                            </div>
+                            <h3 class="lms-course-row-title">@item.Title</h3>
+                            @if (item.ExpiryDate.HasValue && !item.IsExpired)
+                            {
+                                <p class="lms-help-text">Valid until: @item.ExpiryDate.Value.ToString("dd MMMM yyyy")</p>
+                            }
+                        </div>
+                        <div class="lms-course-row-actions">
+                            @if (item.IsExpired)
+                            {
+                                <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                    <button type="submit" class="dashboard-button primary sm">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                        Recertify Now
+                                    </button>
+                                </form>
+                            }
+                            else if (item.DaysUntilExpiry.HasValue && item.DaysUntilExpiry.Value <= 30)
+                            {
+                                <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                    <button type="submit" class="dashboard-button secondary sm">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                        Early Renewal
+                                    </button>
+                                </form>
+                            }
+
+                            @if (item.CertificateId.HasValue)
+                            {
+                                <a class="dashboard-button secondary sm" asp-page="/Learning/Certificate" asp-route-roleDashboard="@role" asp-route-certificateId="@item.CertificateId">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                    View Certificate
+                                </a>
+                            }
+                            <a class="dashboard-button ghost sm" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
+                                Review Content
+                            </a>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- TAB 4: Expiring & Refresher Due -->
+    <section id="panel-expiring" class="lms-tab-panel" role="tabpanel" aria-labelledby="tab-expiring" hidden>
+        @if (expiringItems.Count == 0 && !Model.ActionRequired.Any(a => a.IsRecertificationDue))
+        {
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <h3 class="lms-empty-title">All Certifications are Up to Date</h3>
+                <p class="lms-empty-desc">None of your certifications are expired or due for recertification within the next 30 days.</p>
+            </div>
+        }
+        else
+        {
+            <div class="lms-course-list">
+                @foreach (var item in expiringItems)
+                {
+                    <article class="lms-course-row @(item.IsExpired ? "is-expired" : "is-action-required")">
+                        <div class="lms-course-row-main">
+                            <div class="lms-course-row-meta">
+                                <span class="lms-badge badge-company">@(item.Category ?? "General")</span>
+                                @if (item.IsExpired)
+                                {
+                                    <span class="lms-status-pill overdue">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        Expired on @item.ExpiryDate?.ToString("dd MMM yyyy")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-status-pill expiring">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        Expires in @item.DaysUntilExpiry days
+                                    </span>
+                                }
+                            </div>
+                            <h3 class="lms-course-row-title">@item.Title</h3>
+                            <p class="lms-course-row-desc">
+                                @(item.IsExpired
+                                    ? "This compliance certificate is expired. Immediate recertification is required to remain compliant."
+                                    : "This certificate is approaching expiration. You may renew early to avoid compliance disruption.")
+                            </p>
+                        </div>
+                        <div class="lms-course-row-actions">
+                            <form method="post" asp-page-handler="Recertify" asp-route-courseId="@item.CourseId">
+                                <button type="submit" class="dashboard-button primary">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                    @(item.IsExpired ? "Recertify Now" : "Early Renewal") &rarr;
+                                </button>
+                            </form>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+</div>
+
+<script>
+    function switchLmsTab(tabId) {
+        var tabButtons = document.querySelectorAll('.lms-tabs button[role="tab"]');
+        var panels = document.querySelectorAll('.lms-tab-panel');
+
+        tabButtons.forEach(function (btn) {
+            btn.classList.remove('active');
+            btn.setAttribute('aria-selected', 'false');
+        });
+
+        panels.forEach(function (panel) {
+            panel.hidden = true;
+        });
+
+        var activeBtn = document.getElementById('tab-' + tabId);
+        var activePanel = document.getElementById('panel-' + tabId);
+
+        if (activeBtn) {
+            activeBtn.classList.add('active');
+            activeBtn.setAttribute('aria-selected', 'true');
+        }
+        if (activePanel) {
+            activePanel.hidden = false;
+        }
+    }
+</script>

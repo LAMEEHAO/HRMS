@@ -1106,13 +1106,46 @@ var nextSection=Model.Input.Status=="OFFER"?"job-offers":"interviews";
 @if(!string.IsNullOrWhiteSpace(Model.FillUpEmailError)){<div class="company-alert warning" data-toast="error"><p>@Model.FillUpEmailError</p></div>}
 @if(!Model.Access.CanViewSensitive){<div class="screening-stage-message"><strong>Sensitive-data access required</strong><p>You may view workflow status, but submitted candidate information requires sensitive-data permission.</p></div>}
 else{
+@if(Model.Input.TechnicalRatings is {} ratings && (ratings.Programming > 0 || ratings.DatabaseProgramming > 0 || ratings.OvertimeTolerance > 0)){
+<section class="fillup-inner-section" style="border-left:4px solid #2563eb; background:#f8fafc; padding:16px; border-radius:12px; margin-bottom:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0; font-size:1.1rem; color:#1e293b;">Pre-Interview Evaluation Questions (Scale 1 to 10)</h3>
+        <span class="badge-tag" style="background:#dbeafe; color:#1e40af; padding:3px 8px; border-radius:4px; font-size:0.75rem; font-weight:700;">Candidate Ratings</span>
+    </div>
+    <p style="margin:0 0 12px 0; color:#64748b; font-size:0.85rem;">Scale: 1 (Dislike) to 10 (Like) · Evaluated prior to interview arrangement</p>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:0.82rem; color:#64748b;">Interest in Programming</div>
+            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.Programming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
+        </div>
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:0.82rem; color:#64748b;">Database Programming</div>
+            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.DatabaseProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
+        </div>
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:0.82rem; color:#64748b;">Mobile App Programming</div>
+            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.MobileAppProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
+        </div>
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:0.82rem; color:#64748b;">Crystal Report Design</div>
+            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.CrystalReportDesign <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
+        </div>
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:0.82rem; color:#64748b;">Tolerance towards Overtime</div>
+            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.OvertimeTolerance <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
+        </div>
+    </div>
+</section>
+}
 @if(Model.Input.PreInterview is {} questionnaire){@await Html.PartialAsync("_PreInterviewReview",questionnaire)}
-<details class="fillup-legacy-disclosure"><summary>Application details already on file and preserved legacy information</summary>
+<details open class="fillup-legacy-disclosure"><summary>Application details &amp; submitted form records</summary>
 <div class="fillup-section-grid"><section><h3>Contact and address</h3><dl><dt>Preferred name</dt><dd>@(Model.Input.PreferredName??"Not provided")</dd><dt>Email</dt><dd>@Model.Input.PersonalEmail</dd><dt>Mobile</dt><dd>@Model.Input.MobileNo</dd><dt>Current address</dt><dd>@string.Join(", ",new[]{Model.Input.Address,Model.Input.AddressCity,Model.Input.AddressPostcode,Model.Input.AddressState,Model.Input.AddressCountry}.Where(x=>!string.IsNullOrWhiteSpace(x)))</dd><dt>Permanent address</dt><dd>@(Model.Input.PermanentAddress??"Not provided")</dd><dt>Availability</dt><dd>@(Model.Input.AvailabilityDate?.ToString("dd MMM yyyy")??"Not provided")</dd><dt>Notice</dt><dd>@(Model.Input.NoticePeriodDays?.ToString()??"Not provided") days</dd></dl></section>
 <section><h3>Emergency contacts</h3>@foreach(var item in Model.EmergencyContacts){<article><strong>@item.ContactName @(item.IsPrimary?"· Primary":"")</strong><p>@item.Relationship · @item.ContactNo<br/>@item.Email</p></article>}@if(Model.EmergencyContacts.Count==0){<p>Not provided.</p>}</section>
+@if(Model.Input.FamilyMembers.Count > 0){<section><h3>Family data</h3>@foreach(var fm in Model.Input.FamilyMembers.Where(f=>!string.IsNullOrWhiteSpace(f.Name))){<article><strong>@fm.MemberType: @fm.Name</strong><p>@fm.Occupation · @fm.Employer</p></article>}</section>}
 <section><h3>Education</h3>@foreach(var item in Model.Input.Education){<article><strong>@item.Institution</strong><p>@item.FieldOfStudy · @item.StartYear–@item.EndYear</p></article>}@if(Model.Input.Education.Count==0){<p>Not provided.</p>}</section>
 <section><h3>Employment history</h3>@foreach(var item in Model.Input.Employment){<article><strong>@item.CompanyName</strong><p>@item.Position · @item.StartDate?.ToString("dd MMM yyyy")–@item.EndDate?.ToString("dd MMM yyyy")</p></article>}@if(Model.Input.Employment.Count==0){<p>Not provided.</p>}</section>
-<section><h3>Skills and qualifications</h3><dl><dt>Skills</dt><dd class="preline">@(Model.Input.Skills??"Not provided")</dd><dt>Certifications</dt><dd class="preline">@(Model.Input.Certifications??"Not provided")</dd><dt>Qualifications</dt><dd class="preline">@(Model.Input.Qualifications??"Not provided")</dd><dt>Languages</dt><dd class="preline">@(Model.Input.Languages??"Not provided")</dd></dl></section>
+@if(Model.Input.LanguagesProficiency.Count > 0){<section><h3>Languages</h3>@foreach(var lang in Model.Input.LanguagesProficiency.Where(l=>!string.IsNullOrWhiteSpace(l.Language))){<article><strong>@lang.Language</strong><p>Written: @lang.WrittenRating / 5 · Spoken: @lang.SpokenRating / 5</p></article>}</section>}
+@if(!string.IsNullOrWhiteSpace(Model.Input.Health.StateOfHealth)){<section><h3>Health &amp; medical</h3><dl><dt>Health state</dt><dd>@Model.Input.Health.StateOfHealth</dd>@if(Model.Input.Health.HasMajorIllness){<dt>Major illness</dt><dd>@Model.Input.Health.MajorIllnessDetails</dd>}@if(!string.IsNullOrWhiteSpace(Model.Input.Health.SportsHobbies)){<dt>Sports / Hobbies</dt><dd>@Model.Input.Health.SportsHobbies</dd>}</dl></section>}
 <section><h3>Professional references</h3>@foreach(var item in Model.Input.References){<article><strong>@item.RefereeName</strong><p>@item.Relationship · @item.CompanyName<br/>@item.ContactNo · @item.Email</p></article>}@if(Model.Input.References.Count==0){<p>Not provided.</p>}</section></div>
 </details>
 <section class="fillup-inner-section"><h3>Documents</h3><div class="candidate-document-list">
@@ -1162,10 +1195,6 @@ else if(fillUp.Status=="FILLUP_SUBMITTED"){<label><span>Correction explanation</
            asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="form-fields" asp-route-FormTab="offer">
             Employment Offer Letter
         </a>
-        <a class="dashboard-button @(Model.FormTab == "prehire" ? "company-primary-button" : "company-cancel-button")"
-           asp-page="/Dashboard/Recruitment" asp-route-roleDashboard="@role" asp-route-section="form-fields" asp-route-FormTab="prehire">
-            Pre-Employment Details
-        </a>
     </nav>
 
     @if (Model.ActiveFormConfig is { } currentConfig)
@@ -1181,7 +1210,6 @@ else if(fillUp.Status=="FILLUP_SUBMITTED"){<label><span>Correction explanation</
                         "apply" => "Target: /Recruitment/Apply",
                         "fillup" => "Target: /Recruitment/Candidate?purpose=FILLUP",
                         "offer" => "Target: /Recruitment/Candidate?purpose=OFFER",
-                        "prehire" => "Target: /Recruitment/Candidate?purpose=PREHIRE",
                         _ => ""
                     })
                 </div>
@@ -1343,7 +1371,7 @@ else{<tr><th>Record</th><th>Description</th><th>Status</th><th>Actions</th></tr>
     <td>
         <strong>@row.Name</strong>
         <small>@row.Code</small>
-        @if((Model.Access.CanViewSensitive || Model.Access.CanDo("candidates.view_sensitive_contact")) && (!string.IsNullOrEmpty(row.Email) || !string.IsNullOrEmpty(row.Mobile))){
+        @if((Model.Access.CanViewSensitive) && (!string.IsNullOrEmpty(row.Email) || !string.IsNullOrEmpty(row.Mobile))){
             <small>@row.Email · @row.Mobile</small>
         }
     </td>
@@ -1416,7 +1444,7 @@ else{<tr><th>Record</th><th>Description</th><th>Status</th><th>Actions</th></tr>
     </td>
 </tr>
 }else{
-<tr><td><strong>@row.Code</strong><small>@row.Name</small>@if(Model.Section is "candidates-applicants" or "employee-fill-up-forms"&&(Model.Access.CanViewSensitive || Model.Access.CanDo("candidates.view_sensitive_contact"))){<small>@row.Email · @row.Mobile</small>}</td><td>@row.Detail@if(Model.Section=="candidates-applicants"){<small>@(row.SiteName??"Site not specified")</small>}else if(Model.Section=="employee-fill-up-forms"){<small>@(row.Recruiter??"Recruiter not assigned")</small>}else if(Model.Section=="job-vacancies"){<small>@(row.RequisitionNo!=null?$"Req: {row.RequisitionNo} · ":"")@row.Openings opening(s)</small>}</td>@if(Model.Section=="candidates-applicants"){<td>@(row.SourceName??"Not provided")<small>@row.ApplicationDateDisplay</small></td>}else if(Model.Section=="employee-fill-up-forms"){<td><strong>@row.ProgressPercent%</strong><small>Submitted: @(row.SubmittedAt?.ToString("dd MMM yyyy")??"—")</small><small>Reviewed: @(row.ReviewedAt?.ToString("dd MMM yyyy")??"—")</small><small>Link expiry: @(row.InvitationExpiry?.ToString("dd MMM yyyy")??"—")</small></td>}<td>@{var stCode=Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueCode;var stName=Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueName??"Not provided";}<span class="recruitment-status-badge @(stCode!=null?"status-"+stCode.ToLowerInvariant():"")">@(Model.Section=="employee-fill-up-forms"?row.WorkflowStatus?.Replace('_',' '):stName)</span>@if(row.DecisionNotice!=null){<small>@row.DecisionNotice</small>}</td>
+<tr><td><strong>@row.Code</strong><small>@row.Name</small>@if(Model.Section is "candidates-applicants" or "employee-fill-up-forms"&&(Model.Access.CanViewSensitive)){<small>@row.Email · @row.Mobile</small>}</td><td>@row.Detail@if(Model.Section=="candidates-applicants"){<small>@(row.SiteName??"Site not specified")</small>}else if(Model.Section=="employee-fill-up-forms"){<small>@(row.Recruiter??"Recruiter not assigned")</small>}else if(Model.Section=="job-vacancies"){<small>@(row.RequisitionNo!=null?$"Req: {row.RequisitionNo} · ":"")@row.Openings opening(s)</small>}</td>@if(Model.Section=="candidates-applicants"){<td>@(row.SourceName??"Not provided")<small>@row.ApplicationDateDisplay</small></td>}else if(Model.Section=="employee-fill-up-forms"){<td><strong>@row.ProgressPercent%</strong><small>Submitted: @(row.SubmittedAt?.ToString("dd MMM yyyy")??"—")</small><small>Reviewed: @(row.ReviewedAt?.ToString("dd MMM yyyy")??"—")</small><small>Link expiry: @(row.InvitationExpiry?.ToString("dd MMM yyyy")??"—")</small></td>}<td>@{var stCode=Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueCode;var stName=Model.References.FirstOrDefault(r=>r.Id==row.StatusId)?.ValueName??"Not provided";}<span class="recruitment-status-badge @(stCode!=null?"status-"+stCode.ToLowerInvariant():"")">@(Model.Section=="employee-fill-up-forms"?row.WorkflowStatus?.Replace('_',' '):stName)</span>@if(row.DecisionNotice!=null){<small>@row.DecisionNotice</small>}</td>
 <td><div class="recruitment-actions @(Model.Section=="job-vacancies"?"vacancy-row-actions":null)">
 @if((Model.Section!="candidates-applicants"||Model.Access.CanViewSensitive)){
 <a class="dashboard-button company-cancel-button recruitment-table-action" asp-route-section="@Model.Section" asp-route-roleDashboard="@role" asp-route-RecordView="@Model.RecordView" asp-route-mode="view" asp-route-id="@row.Id" title="View @row.Code" aria-label="View @row.Code"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="sr-only">View</span></a>

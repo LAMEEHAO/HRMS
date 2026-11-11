@@ -15,6 +15,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         string
     >(StringComparer.OrdinalIgnoreCase)
     {
+        ["/Dashboard/CompensationReviews"] = "compensation-reviews",
         ["/Dashboard/Company"] = "company",
         ["/Dashboard/CompanyDirectory"] = CompanyBrowseAccess.DirectorySlug,
         ["/Dashboard/MyCompanies"] = CompanyBrowseAccess.MineSlug,
@@ -58,9 +59,11 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
             : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["auditModule"]?.ToString()
-            : string.Equals(protectedPage, "/Dashboard/Appraisals", StringComparison.OrdinalIgnoreCase)
+            : (string.Equals(protectedPage, "/Dashboard/Appraisals", StringComparison.OrdinalIgnoreCase) || string.Equals(protectedPage, "/Dashboard/Feedback", StringComparison.OrdinalIgnoreCase))
                 ? context.Request.RouteValues["section"]?.ToString()
             : null;
+
+        if (string.Equals(moduleSlug, "360-appraisal", StringComparison.OrdinalIgnoreCase)) moduleSlug = "appraisal-360";
 
         if (context.RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()?.CompanyAuthorizationEnabled == true)
         {

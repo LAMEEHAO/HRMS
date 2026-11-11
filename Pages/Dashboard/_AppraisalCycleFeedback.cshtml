@@ -1,0 +1,10 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{ var cycle=Model.Cycles.FirstOrDefault(c=>c.Cycle.Id==Model.Id)?.Cycle; var rounds=Model.CycleFeedback.GroupBy(f=>f.RoundId).ToList(); }
+<section class="content-card appraisal-panel cycle-feedback-panel">
+<header class="cycle-feedback-heading"><div><h2>Feedback</h2><p>Supporting perspectives for this cycle. Official scores and feedback release stay separate.</p></div>
+@if(Model.CanCreateCycleFeedback && cycle?.WorkflowVersion==2 && cycle.IsActive && cycle.WorkflowState!="CLOSED") { <a class="dashboard-button company-primary-button" href="@Model.FeedbackLink(create:true)">Create feedback round</a> }</header>
+@if(rounds.Any(r=>r.First().State is "DRAFT" or "OPEN")) { <p class="cycle-feedback-warning" role="status">Feedback is unfinished. Closing the cycle does not finish or cancel these rounds. Check them before closing.</p> }
+@if(rounds.Count==0){<p class="appraisal-muted">No feedback rounds linked yet. Feedback is optional.</p>}
+<div class="cycle-feedback-list">@foreach(var group in rounds){var r=group.First();<article><div><h3>@r.Name</h3><span class="appraisal-badge">@AppraisalsModel.Label(r.State)</span><p>Due @r.Due.ToString("dd MMM yyyy") · @group.Sum(f=>f.Submitted) / @group.Sum(f=>f.Assigned) responses · @group.Count(f=>f.Released) / @group.Count() summaries released</p></div><a class="dashboard-button company-cancel-button" href="@Model.FeedbackLink(r.RoundId)">Open round</a></article>}</div>
+</section>

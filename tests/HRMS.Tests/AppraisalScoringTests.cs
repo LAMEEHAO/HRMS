@@ -14,6 +14,25 @@ public sealed class AppraisalScoringTests
     [InlineData("MILESTONE",1,1,100)]
     public void Numeric_and_milestone_rules_are_capped_and_zero_safe(string direction,decimal target,decimal actual,decimal expected)
         =>Assert.Equal(expected,AppraisalScoring.Normalize(new(1,100,actual,Direction:direction,Target:target)));
+    [Theory]
+    [InlineData(86, 95.56, 97.42)]
+    [InlineData(87, 96.67, 97.92)]
+    public void Corporate_row_and_summary_share_attainment_and_weighted_score(decimal actual, decimal attainment, decimal expectedScore)
+    {
+        var version = new HrmsLogin.Models.AppraisalGoalVersion { Target = 90, Direction = "HIGHER", Weight = 45 };
+        var row = new AppraisalObjectiveRow(new HrmsLogin.Models.AppraisalGoal { ProgressActual = actual }, version, "Owner", null)
+            { PublishedDefinition = version };
+        var shared = AppraisalScoring.KpiAttainment(actual, "HIGHER", 90);
+        Assert.Equal(shared, HrmsLogin.Pages.Dashboard.CorporateKpiDisplay.Attainment(row));
+        Assert.Equal(attainment, decimal.Round(shared!.Value, 2));
+        var summary = new CorporateKpiSummary([
+            new(1, "Service", 55, AppraisalScoring.KpiAttainment(94, "HIGHER", 95), true, false),
+            new(2, "Training", 45, shared, true, false)
+        ]);
+        Assert.Equal(expectedScore, summary.Score);
+        Assert.Null(AppraisalScoring.KpiAttainment(null, "HIGHER", 90));
+    }
+
     [Fact]
     public void Configurable_sections_match_approved_worked_example()
     {

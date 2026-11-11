@@ -40,6 +40,9 @@ public sealed class RecruitmentInput
     [StringLength(200)] public string? FullName { get; set; }
     [StringLength(200)] public string? PreferredName { get; set; }
     [StringLength(100)] public string? IdentityNumber { get; set; }
+    [StringLength(100)] public string? OldIdentityCardNo { get; set; }
+    [StringLength(100)] public string? PlaceOfBirth { get; set; }
+    public int? Age { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
     [StringLength(100)] public string? WorkPassType { get; set; }
     public DateOnly? WorkPassExpiryDate { get; set; }
@@ -51,13 +54,18 @@ public sealed class RecruitmentInput
     public long? MaritalStatusId { get; set; }
     [StringLength(500)] public string? Address { get; set; }
     [StringLength(500)] public string? PermanentAddress { get; set; }
+    [StringLength(500)] public string? CorrespondenceAddress { get; set; }
+    [StringLength(20)] public string? CorrespondencePostcode { get; set; }
     [StringLength(100)] public string? AddressCity { get; set; }
     [StringLength(20)] public string? AddressPostcode { get; set; }
     [StringLength(100)] public string? AddressState { get; set; }
     [StringLength(100)] public string? AddressCountry { get; set; } = "Malaysia";
     [EmailAddress, StringLength(320)] public string? PersonalEmail { get; set; }
     [Phone, StringLength(50)] public string? MobileNo { get; set; }
+    [Phone, StringLength(50)] public string? HomePhone { get; set; }
     public long? SourceId { get; set; }
+    [StringLength(100)] public string? VacancySource { get; set; }
+    [StringLength(200)] public string? VacancySourceOther { get; set; }
     public decimal? ExpectedSalary { get; set; }
     public int? NoticePeriodDays { get; set; }
     public DateOnly? AvailabilityDate { get; set; }
@@ -71,6 +79,7 @@ public sealed class RecruitmentInput
     [StringLength(100)] public string? EisNo { get; set; }
     [StringLength(100)] public string? IncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
+    [StringLength(100)] public string? BankName { get; set; }
     public long? BankId { get; set; }
     [StringLength(200)] public string? BankAccountHolderName { get; set; }
     [StringLength(60)] public string? BankAccountNumber { get; set; }
@@ -78,6 +87,16 @@ public sealed class RecruitmentInput
     public bool InformationDeclaration { get; set; }
     // Stored inside the existing protected draft/submission JSON, not new DB columns.
     public PreInterviewInput? PreInterview { get; set; }
+    public TechnicalRatingsInput TechnicalRatings { get; set; } = new();
+    public List<FamilyMemberInput> FamilyMembers { get; set; } = [];
+    public List<ProfessionalMembershipInput> ProfessionalMemberships { get; set; } = [];
+    public bool? CurrentlyPursuingCourse { get; set; }
+    [StringLength(1000)] public string? PursuingCourseDetails { get; set; }
+    [StringLength(2000)] public string? AcademicHonors { get; set; }
+    public CurrentEmploymentDetailInput CurrentEmployment { get; set; } = new();
+    public CandidateHealthInput Health { get; set; } = new();
+    public List<CandidateLanguageProficiencyInput> LanguagesProficiency { get; set; } = [];
+    public CandidateOtherInfoInput OtherInfo { get; set; } = new();
     [StringLength(50)] public string? PrivacyNoticeVersion { get; set; }
     public List<EducationInput> Education { get; set; } = [];
     public List<EmploymentInput> Employment { get; set; } = [];
@@ -200,6 +219,9 @@ public sealed class EmploymentInput
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public decimal? LastSalary { get; set; }
+    public decimal? CommencingSalary { get; set; }
+    [StringLength(50)] public string? JoinedMonthYear { get; set; }
+    [StringLength(50)] public string? LeftMonthYear { get; set; }
     [StringLength(500)] public string? ReasonForLeaving { get; set; }
 }
 public sealed class RefereeInput
@@ -210,7 +232,103 @@ public sealed class RefereeInput
     [Phone, StringLength(50)] public string? ContactNo { get; set; }
     [EmailAddress, StringLength(320)] public string? Email { get; set; }
     [StringLength(300)] public string? CompanyName { get; set; }
+    [StringLength(200)] public string? Occupation { get; set; }
+    public int? YearsKnown { get; set; }
     public bool ConsentObtained { get; set; }
+}
+
+public sealed class TechnicalRatingsInput
+{
+    [Range(1, 10)] public int? Programming { get; set; }
+    [Range(1, 10)] public int? DatabaseProgramming { get; set; }
+    [Range(1, 10)] public int? MobileAppProgramming { get; set; }
+    [Range(1, 10)] public int? CrystalReportDesign { get; set; }
+    [Range(1, 10)] public int? OvertimeTolerance { get; set; }
+}
+
+public sealed class FamilyMemberInput
+{
+    [StringLength(50)] public string MemberType { get; set; } = "";
+    [StringLength(200)] public string? Name { get; set; }
+    [StringLength(20)] public string? Gender { get; set; }
+    public int? Age { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
+    [StringLength(200)] public string? Occupation { get; set; }
+    [StringLength(200)] public string? Employer { get; set; }
+}
+
+public sealed class ProfessionalMembershipInput
+{
+    [StringLength(300)] public string? Institution { get; set; }
+    [StringLength(200)] public string? GradeOfMembership { get; set; }
+    [StringLength(50)] public string? DateJoined { get; set; }
+}
+
+public sealed class CurrentEmploymentDetailInput
+{
+    public DateOnly? FromDate { get; set; }
+    public DateOnly? ToDate { get; set; }
+    [StringLength(200)] public string? CurrentPosition { get; set; }
+    [StringLength(200)] public string? CommencingPosition { get; set; }
+    [StringLength(300)] public string? OrganizationName { get; set; }
+    public decimal? BasicSalary { get; set; }
+    public decimal? Allowance { get; set; }
+    [StringLength(50)] public string? LastBonusMonths { get; set; }
+    public bool IsPermanent { get; set; } = true;
+    public int? ContractDurationMonths { get; set; }
+    [StringLength(200)] public string? ReportingTo { get; set; }
+    public int? EmployeesSupervised { get; set; }
+    [StringLength(1000)] public string? ReasonForLeaving { get; set; }
+    [StringLength(2000)] public string? Responsibilities { get; set; }
+    public bool ObjectionToContactPresentEmployer { get; set; }
+    [StringLength(300)] public string? ContactPersonAndNo { get; set; }
+}
+
+public sealed class CandidateHealthInput
+{
+    [StringLength(50)] public string StateOfHealth { get; set; } = "Good";
+    public bool HasMajorIllness { get; set; }
+    [StringLength(1000)] public string? MajorIllnessDetails { get; set; }
+    public bool HasHospitalisation { get; set; }
+    [StringLength(1000)] public string? HospitalisationDetails { get; set; }
+    public bool HasPerpetualIllness { get; set; }
+    public bool IsPregnant { get; set; }
+    [StringLength(1000)] public string? SportsHobbies { get; set; }
+}
+
+public sealed class CandidateLanguageProficiencyInput
+{
+    [StringLength(100)] public string Language { get; set; } = "";
+    [Range(1, 5)] public int WrittenRating { get; set; } = 3;
+    [Range(1, 5)] public int SpokenRating { get; set; } = 3;
+}
+
+public sealed class CompanyRelativeInput
+{
+    [StringLength(200)] public string? Name { get; set; }
+    [StringLength(200)] public string? Designation { get; set; }
+    [StringLength(100)] public string? Relationship { get; set; }
+}
+
+public sealed class CompanyDirectorshipInput
+{
+    [StringLength(300)] public string? CompanyName { get; set; }
+    [StringLength(200)] public string? Occupation { get; set; }
+    [StringLength(50)] public string? DateOfAppointment { get; set; }
+    [StringLength(100)] public string? TotalSharesHeld { get; set; }
+    [StringLength(500)] public string? Remark { get; set; }
+}
+
+public sealed class CandidateOtherInfoInput
+{
+    public bool HasIrCases { get; set; }
+    [StringLength(1000)] public string? IrCaseDetails { get; set; }
+    public bool AppliedOrWorkedHereBefore { get; set; }
+    [StringLength(200)] public string? PreviousPosition { get; set; }
+    [StringLength(100)] public string? PreviousPeriodEmployed { get; set; }
+    public bool HasRelativesInCompany { get; set; }
+    public List<CompanyRelativeInput> Relatives { get; set; } = [];
+    public List<CompanyDirectorshipInput> Directorships { get; set; } = [];
 }
 
 public sealed class EmergencyContactInput

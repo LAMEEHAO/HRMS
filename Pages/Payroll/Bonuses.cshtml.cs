@@ -157,7 +157,7 @@ public sealed class BonusesModel : PageModel
 
         var companyId = _companyContext.RequireCompanyId();
 
-        var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+        var setup = await PayrollSettings.LoadAsync(_context, companyId);
 
         if (setup is null || !setup.BonusEnabled)
         {
@@ -309,7 +309,7 @@ public sealed class BonusesModel : PageModel
             return RedirectToPage();
         }
 
-        var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+        var setup = await PayrollSettings.LoadAsync(_context, companyId);
         var requireApproval = setup?.BonusRequireApproval ?? true;
         var followsFlow = false;
 

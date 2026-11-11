@@ -4,25 +4,30 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Payroll;
 
+[Authorize]
 public class PayrollSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
 
     private readonly IHrmsAuditWriter _audit;
+    private readonly INavigationPermissionService _navigation;
+    public bool CanEdit { get; private set; }
 
     // Divisor bases the payroll calculation understands (see PayrollCalculationService).
     private static readonly string[] DivisorBases = ["CalendarDays", "WorkingDays", "Fixed"];
 
-    public PayrollSetupModel(HrmsDbContext context, IHrmsAuditWriter audit)
+    public PayrollSetupModel(HrmsDbContext context, IHrmsAuditWriter audit, INavigationPermissionService navigation)
     {
         _context = context;
         _audit = audit;
+        _navigation = navigation;
     }
 
     // =========================================================
@@ -44,9 +49,13 @@ public class PayrollSetupModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(string? tab)
     {
+        if (User.Identity?.IsAuthenticated != true) return Challenge();
+        var access = await _navigation.GetModuleAccessAsync(User, "payroll-setup", HttpContext.RequestAborted);
+        if (access == null || User.GetCompanyId() is not long companyId || companyId <= 0) return Forbid();
+        CanEdit = access.CanEdit;
         ActiveTab = string.IsNullOrWhiteSpace(tab) ? "generalPayrollTab" : tab;
 
-        var setup = await _context.PayrollSetup.AsNoTracking().FirstOrDefaultAsync();
+        var setup = await PayrollSettings.LoadAsync(_context, companyId, HttpContext.RequestAborted);
 
         Input = setup == null ? new InputModel() : ToInput(setup);
 
@@ -126,6 +135,10 @@ public class PayrollSetupModel : PageModel
 
     public async Task<IActionResult> OnPostSaveAsync(string section)
     {
+        if (User.Identity?.IsAuthenticated != true) return Challenge();
+        var access = await _navigation.GetModuleAccessAsync(User, "payroll-setup", HttpContext.RequestAborted);
+        if (access?.CanEdit != true || User.GetCompanyId() is not long companyId || companyId <= 0) return Forbid();
+        CanEdit = true;
         if (!ModelState.IsValid)
         {
             ActiveTab = GetTabFromSection(section);
@@ -135,14 +148,18 @@ public class PayrollSetupModel : PageModel
             return Page();
         }
 
-        var setup = await _context.PayrollSetup.FirstOrDefaultAsync();
+        var setup = await _context.PayrollSetup.SingleOrDefaultAsync(x => x.SettingsCompanyId == companyId);
 
         var oldValues =
             setup == null ? new Dictionary<string, object?>() : CapturePayrollSetupValues(setup);
 
         if (setup == null)
         {
-            setup = new PayrollSetup();
+            var defaults = await PayrollSettings.LoadAsync(_context, companyId, HttpContext.RequestAborted);
+            setup = defaults == null ? new PayrollSetup() : (PayrollSetup)_context.Entry(defaults).CurrentValues.ToObject();
+            setup.Id = 0;
+            setup.CompanyId = null;
+            setup.SettingsCompanyId = companyId;
 
             _context.PayrollSetup.Add(setup);
         }

@@ -25,8 +25,10 @@ public sealed class MyProfileModel(
     IWebHostEnvironment environment,
     ICurrentCompanyContext companyContext,
     ICompanyTimeService companyTime,
-    PersonalDataProtector personalDataProtector) : PageModel
+    PersonalDataProtector personalDataProtector,
+    ISkillEarningService? skillEarningService = null) : PageModel
 {
+    private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public bool CanViewSensitiveCurrent { get; private set; }
     public bool SensitiveRevealed { get; private set; }
     public bool HasProtectedSection => Section is "personal" or "bank" or "statutory" or "dependants";
@@ -61,7 +63,8 @@ public sealed class MyProfileModel(
         ("bank", "Bank Information", "my-bank-information"),
         ("statutory", "Statutory Information", "my-statutory-information"),
         ("dependants", "Dependants", "my-dependants"),
-        ("documents", "Documents", "my-documents")
+        ("documents", "Documents", "my-documents"),
+        ("skills", "Skills & Competencies", "my-skills")
     ];
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
@@ -74,6 +77,8 @@ public sealed class MyProfileModel(
     public IReadOnlyList<EmployeeEmergencyContact> EmergencyContacts { get; private set; } = [];
     public IReadOnlyList<EmployeeDependent> Dependants { get; private set; } = [];
     public IReadOnlyList<EmployeeDocument> Documents { get; private set; } = [];
+    public IReadOnlyList<EarnedSkillView> EarnedSkills { get; private set; } = [];
+    public EnameCardView? EnameCard { get; private set; }
     public IReadOnlyList<MyProfileTab> Tabs { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> GenderOptions { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> RaceOptions { get; private set; } = [];
@@ -769,6 +774,43 @@ public sealed class MyProfileModel(
             .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
             .OrderByDescending(value => value.CreatedAt)
             .ToListAsync(cancellationToken);
+        EarnedSkills = await skillEarningService.GetEmployeeEarnedSkillsAsync(employeeId, cancellationToken);
+
+        if (Employee is not null)
+        {
+            var (themeDark, themeAccent) = CompanyCardThemes.Resolve(companyId);
+            var themeClass = CompanyCardThemes.ResolveClass(companyId);
+            var fullName = Employee.FullName ?? Account?.DisplayName ?? "Employee";
+            var jobTitle = Employee.Position?.PositionTitle ?? "Team Member";
+            var dept = Employee.Department?.DepartmentName ?? string.Empty;
+            var empNo = Employee.EmployeeNo ?? string.Empty;
+            var compName = Employee.Company?.CompanyName ?? "Company";
+            var compRegNo = Employee.Company?.RegistrationNumber;
+            var compLogo = HrmsLogin.Services.ProfileImageService.SafeSource(Employee.Company?.LogoUrl) ?? Employee.Company?.LogoUrl;
+            var compWeb = Employee.Company?.Website ?? string.Empty;
+            var email = Account?.Email ?? ContactDetail?.PersonalEmail ?? Employee.Company?.Email ?? string.Empty;
+            var phone = ContactDetail?.MobileNumber ?? Employee.Branch?.Phone ?? Employee.Company?.Phone ?? string.Empty;
+            var addr = Employee.Branch?.Address ?? Employee.Company?.Address ?? string.Empty;
+
+            var vCard = EnameCardView.BuildVCard(fullName, jobTitle, dept, compName, email, phone, addr, compWeb);
+
+            EnameCard = new EnameCardView(
+                FullName: fullName,
+                JobTitle: jobTitle,
+                Department: dept,
+                EmployeeNo: empNo,
+                CompanyName: compName,
+                CompanyRegNo: compRegNo,
+                CompanyLogoUrl: compLogo,
+                CompanyWebsite: compWeb,
+                WorkEmail: email,
+                MobilePhone: phone,
+                OfficeAddress: addr,
+                ThemeDark: themeDark,
+                ThemeAccent: themeAccent,
+                VCardText: vCard,
+                ThemeClass: themeClass);
+        }
 
         var typeCodes = new[] { "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "RELATIONSHIP", "BANK", "DOCUMENT_TYPE", "TAX_RESIDENCY" };
         var references = await db.ReferenceValues.AsNoTracking()

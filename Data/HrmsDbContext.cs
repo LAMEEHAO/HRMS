@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using Microsoft.EntityFrameworkCore;
@@ -114,9 +115,32 @@ public sealed partial class HrmsDbContext(
     public DbSet<AccStockDocumentLine> AccStockDocumentLines => Set<AccStockDocumentLine>();
     public DbSet<AccSerial> AccSerials => Set<AccSerial>();
 
+    // Learning (LMS)
+    public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
+    public DbSet<CourseAudienceCompany> CourseAudienceCompanies => Set<CourseAudienceCompany>();
+    public DbSet<CourseAudienceDepartment> CourseAudienceDepartments => Set<CourseAudienceDepartment>();
+    public DbSet<CourseModule> CourseModules => Set<CourseModule>();
+    public DbSet<CourseContentBlock> CourseContentBlocks => Set<CourseContentBlock>();
+    public DbSet<CourseQuiz> CourseQuizzes => Set<CourseQuiz>();
+    public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
+    public DbSet<QuizOption> QuizOptions => Set<QuizOption>();
+    public DbSet<CourseEnrollment> CourseEnrollments => Set<CourseEnrollment>();
+    public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
+    public DbSet<CourseTargetDepartment> CourseTargetDepartments => Set<CourseTargetDepartment>();
+    public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
+    public DbSet<CourseEnrollmentProgress> CourseEnrollmentProgress => Set<CourseEnrollmentProgress>();
+    public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
+    public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ConfigureAppraisals();
+        builder.Entity<PayrollSetup>().HasIndex(x => x.SettingsCompanyId).IsUnique().HasFilter(null);
+        builder.Entity<PayrollSetup>().HasOne<Company>().WithMany()
+            .HasForeignKey(x => x.SettingsCompanyId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CompensationReview>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.AppraisalId }).IsUnique().HasFilter("[ActiveEvidence]=1 AND [AppraisalId] IS NOT NULL");
+        builder.Entity<CompensationReview>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.CertificateId }).IsUnique().HasFilter("[ActiveEvidence]=1 AND [CertificateId] IS NOT NULL");
         builder.ConfigureEmployeeImports();
         builder.ConfigureAssets();
         builder.ConfigureEmailTemplates();
@@ -381,6 +405,111 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
         MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
 
+        MapLifecycleEntity<Course>(builder, "courses");
+        MapLifecycleEntity<CourseVersion>(builder, "course_versions");
+        MapLifecycleEntity<CourseAudienceCompany>(builder, "course_audience_companies");
+        MapLifecycleEntity<CourseAudienceDepartment>(builder, "course_audience_departments");
+        MapLifecycleEntity<CourseModule>(builder, "course_modules");
+        MapLifecycleEntity<CourseContentBlock>(builder, "course_content_blocks");
+        MapLifecycleEntity<CourseQuiz>(builder, "course_quizzes");
+        MapLifecycleEntity<QuizQuestion>(builder, "quiz_questions");
+        MapLifecycleEntity<QuizOption>(builder, "quiz_options");
+        MapLifecycleEntity<CourseEnrollment>(builder, "course_enrollments");
+        MapLifecycleEntity<CourseCertificate>(builder, "course_certificates");
+        MapLifecycleEntity<CourseTargetDepartment>(builder, "course_target_departments");
+        MapLifecycleEntity<CourseTargetEmployee>(builder, "course_target_employees");
+        MapLifecycleEntity<CourseEnrollmentProgress>(builder, "course_enrollment_progress");
+        MapLifecycleEntity<QuizAttempt>(builder, "quiz_attempts");
+        MapLifecycleEntity<EmployeeSkill>(builder, "employee_skills");
+
+        builder.Entity<EmployeeSkill>(entity =>
+        {
+            entity.HasOne(s => s.Company).WithMany().HasForeignKey(s => s.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.Employee).WithMany().HasForeignKey(s => s.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.Course).WithMany(c => c.AwardedSkills).HasForeignKey(s => s.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.Enrollment).WithMany(e => e.EarnedSkills).HasForeignKey(s => s.EnrollmentId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(s => new { s.EmployeeId, s.CourseId, s.SkillName });
+        });
+
+
+        builder.Entity<Course>(entity =>
+        {
+            entity.HasMany(c => c.Versions).WithOne(v => v.Course).HasForeignKey(v => v.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.AudienceCompanies).WithOne(ac => ac.Course).HasForeignKey(ac => ac.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.AudienceDepartments).WithOne(ad => ad.Course).HasForeignKey(ad => ad.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.CopiedFromCourse).WithMany().HasForeignKey(c => c.CopiedFromCourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.Modules).WithOne(m => m.Course).HasForeignKey(m => m.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.Quizzes).WithOne(q => q.Course).HasForeignKey(q => q.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.Enrollments).WithOne(e => e.Course).HasForeignKey(e => e.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.TargetDepartments).WithOne(td => td.Course).HasForeignKey(td => td.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(c => c.TargetEmployees).WithOne(te => te.Course).HasForeignKey(te => te.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(c => c.Company).WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseVersion>(entity =>
+        {
+            entity.HasMany(v => v.Modules).WithOne(m => m.Version).HasForeignKey(m => m.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.Quiz).WithOne(q => q.Version).HasForeignKey<CourseQuiz>(q => q.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(v => v.Enrollments).WithOne(e => e.Version).HasForeignKey(e => e.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.CreatedByUser).WithMany().HasForeignKey(v => v.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.SubmittedByUser).WithMany().HasForeignKey(v => v.SubmittedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.PublishedByUser).WithMany().HasForeignKey(v => v.PublishedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(v => v.RetiredByUser).WithMany().HasForeignKey(v => v.RetiredBy).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseAudienceCompany>(entity =>
+        {
+            entity.HasOne(ac => ac.Company).WithMany().HasForeignKey(ac => ac.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseAudienceDepartment>(entity =>
+        {
+            entity.HasOne(ad => ad.Company).WithMany().HasForeignKey(ad => ad.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(ad => ad.Department).WithMany().HasForeignKey(ad => ad.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseModule>(entity =>
+        {
+            entity.HasMany(m => m.Blocks).WithOne(b => b.Module).HasForeignKey(b => b.ModuleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CourseQuiz>(entity =>
+        {
+            entity.HasOne(q => q.Course).WithMany(c => c.Quizzes).HasForeignKey(q => q.CourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(q => q.Version).WithOne(v => v.Quiz).HasForeignKey<CourseQuiz>(q => q.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(q => q.Questions).WithOne(x => x.Quiz).HasForeignKey(x => x.QuizId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(q => q.Attempts).WithOne(a => a.Quiz).HasForeignKey(a => a.QuizId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(q => q.CourseVersionId).IsUnique().HasFilter("[course_version_id] IS NOT NULL AND [deleted_at] IS NULL");
+            entity.HasIndex(q => q.CourseId).IsUnique().HasFilter("[course_version_id] IS NULL AND [deleted_at] IS NULL");
+        });
+
+        builder.Entity<QuizQuestion>(entity =>
+        {
+            entity.HasMany(q => q.Options).WithOne(o => o.Question).HasForeignKey(o => o.QuestionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CourseEnrollment>(entity =>
+        {
+            entity.HasMany(e => e.Certificates).WithOne(c => c.Enrollment).HasForeignKey(c => c.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(e => e.Progress).WithOne(p => p.Enrollment).HasForeignKey(p => p.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(e => e.QuizAttempts).WithOne(a => a.Enrollment).HasForeignKey(a => a.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Employee).WithMany().HasForeignKey(e => e.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.AssignedByUser).WithMany().HasForeignKey(e => e.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseCertificate>(entity =>
+        {
+            entity.HasOne(c => c.Employee).WithMany().HasForeignKey(c => c.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.Course).WithMany().HasForeignKey(c => c.CourseId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourseEnrollmentProgress>(entity =>
+        {
+            entity.HasOne(p => p.Module).WithMany().HasForeignKey(p => p.ModuleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<EmployeeBonus>(entity =>
         {
             entity.HasKey(x => x.Id);
@@ -459,6 +588,7 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.StatusId).HasColumnName("status_id");
             entity.Property(x => x.FailedLoginAttempts).HasColumnName("failed_login_attempts");
             entity.Property(x => x.LockedAt).HasColumnName("locked_at");
+            entity.Property(x => x.LoginFailureLockedUntil).HasColumnName("login_failure_locked_until");
             entity.Property(x => x.LockReasonId).HasColumnName("lock_reason_id");
             entity.Property(x => x.LastLoginAt).HasColumnName("last_login_at");
             entity.Property(x => x.LastLoginIp).HasColumnName("last_login_ip").HasMaxLength(45);
@@ -1467,6 +1597,22 @@ public sealed partial class HrmsDbContext(
         });
     }
 
+    private static bool IsScalarPropertyType(Type type)
+    {
+        var unwrapped = Nullable.GetUnderlyingType(type) ?? type;
+        return unwrapped.IsPrimitive
+            || unwrapped.IsEnum
+            || unwrapped == typeof(string)
+            || unwrapped == typeof(decimal)
+            || unwrapped == typeof(DateTime)
+            || unwrapped == typeof(DateTimeOffset)
+            || unwrapped == typeof(DateOnly)
+            || unwrapped == typeof(TimeOnly)
+            || unwrapped == typeof(TimeSpan)
+            || unwrapped == typeof(Guid)
+            || unwrapped == typeof(byte[]);
+    }
+
     private static void MapLifecycleEntity<TEntity>(ModelBuilder builder, string table)
         where TEntity : class
     {
@@ -1475,6 +1621,11 @@ public sealed partial class HrmsDbContext(
         entity.HasKey("Id");
         foreach (var property in typeof(TEntity).GetProperties())
         {
+            if (property.GetCustomAttributes(typeof(NotMappedAttribute), true).Length > 0)
+                continue;
+
+            if (!IsScalarPropertyType(property.PropertyType))
+                continue;
             var name = System
                 .Text.RegularExpressions.Regex.Replace(property.Name, "([a-z0-9])([A-Z])", "$1_$2")
                 .ToLowerInvariant();

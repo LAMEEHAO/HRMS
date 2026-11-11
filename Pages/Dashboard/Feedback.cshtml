@@ -1,0 +1,58 @@
+@page "/Dashboard/{roleDashboard}/feedback/{section}"
+@model HrmsLogin.Pages.Dashboard.FeedbackModel
+@using HrmsLogin.Services
+@using HrmsLogin.Models
+@using HrmsLogin.Pages.Dashboard
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.Title;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = Model.IsHr ? "appraisal-360" : (Model.Definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == "assigned-peer-reviews") ? "assigned-peer-reviews" : "assigned-360-reviews");
+}
+<link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" />
+<div class="company-page setup-page kpi-appraisal-page feedback-page">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span aria-hidden="true">/</span><span>Feedback</span><strong>@Model.Title</strong></nav>
+    <header class="feedback-heading"><div><span class="page-kicker">Feedback &amp; development</span><h1>@Model.Title</h1><p>@(Model.IsHr ? "Gather different perspectives. Share a considered, confidential summary." : "Share helpful feedback with colleagues. Save a draft and finish when ready.")</p></div>
+        @if (Model.IsHr && Model.Id == null && Model.Ready && Model.Can("create")) { <button type="button" class="button-primary" data-feedback-open="feedback-create" data-feedback-auto="@(Model.Create ? "true" : null)">Create round</button> }
+    </header>
+    @if (Model.IsHr && Model.CycleFilter.HasValue) { <div class="feedback-notice"><strong>@Model.AllCycles.FirstOrDefault(c => c.Id == Model.CycleFilter)?.CycleName</strong><span>Feedback rounds for this cycle.</span><a href="@Url.Page("/Dashboard/Feedback", new { roleDashboard=Model.Definition.Slug, section=Model.Section })">All rounds</a></div> }
+    @if (Model.Message != null) { <div class="feedback-notice" role="status">@Model.Message</div> }
+    <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+    @if (!Model.Ready)
+    { <section class="feedback-empty"><h2>Feedback setup required</h2><p>The feedback database migration must be installed before rounds can be created. Existing appraisals are unchanged.</p></section> }
+    else if (Model.Current != null) { @await Html.PartialAsync("_FeedbackReview", Model) }
+    else if (Model.Round != null) { @await Html.PartialAsync("_FeedbackRound", Model) }
+    else if (Model.IsHr)
+    {
+        <section class="feedback-card">
+            <div class="feedback-section-head"><div><h2>Feedback rounds</h2><p>Prepare assignments, collect responses, then release a summary.</p></div><span class="feedback-count">@Model.Rounds.Count rounds</span></div>
+            @if (Model.Rounds.Count == 0) { <div class="feedback-empty"><span class="feedback-empty-mark" aria-hidden="true">360°</span><h3>Start a conversation about growth</h3><p>Create a peer or 360° round to gather useful perspectives.</p></div> }
+            else
+            {
+                <div class="feedback-table-wrap"><table class="feedback-table"><thead><tr><th>Round</th><th>Cycle</th><th>Status</th><th>Completion</th><th>Deadline</th><th aria-label="Open round"></th></tr></thead><tbody>
+                @foreach (var r in Model.Rounds) { <tr><td><a class="feedback-round-link" href="@Model.Link(r.Id)">@r.Name</a><small>Created @Model.Local(r.CreatedAt)</small></td><td>@(Model.AllCycles.FirstOrDefault(c => c.Id == r.CycleId)?.CycleName ?? "Historical cycle")<small>@(r.Kind == "PEER" ? "Peer feedback" : "360° feedback")</small></td><td><span class="feedback-pill" data-state="@r.State.ToLowerInvariant()">@FeedbackModel.Label(r.State)</span></td><td>@{ var count = Model.Counts.GetValueOrDefault(r.Id); }<div class="feedback-list-completion"><strong>@(count?.Submitted ?? 0) / @(count?.Total ?? 0)</strong><progress value="@(count?.Submitted ?? 0)" max="@Math.Max(1, count?.Total ?? 0)" aria-label="Reviews submitted"></progress></div></td><td class="feedback-numeric">@r.DueDate.ToString("dd MMM yyyy")</td><td><a class="button-secondary" href="@Model.Link(r.Id)">Open round</a></td></tr> }
+                </tbody></table></div><p class="feedback-table-hint">Swipe horizontally to see all columns.</p>
+            }
+        </section>
+        @if (Model.Can("create")) { @await Html.PartialAsync("_FeedbackCreate", Model) }
+    }
+    else
+    {
+        var submitted = Model.Tab == "submitted";
+        var filtered = Model.Tasks.Where(t => (t.Assignment.SubmittedAt != null) == submitted && (Model.Kind is not ("PEER" or "360") || t.Round.Kind == Model.Kind)).ToList();
+        <div class="feedback-inbox-toolbar"><nav class="feedback-tabs" aria-label="Review lists"><a class="@(!submitted ? "is-active" : null)" href="@Model.Link(kind: Model.Kind)">To complete <span>@Model.Tasks.Count(t => t.Assignment.SubmittedAt == null)</span></a><a class="@(submitted ? "is-active" : null)" href="@Model.Link(tab: "submitted", kind: Model.Kind)">Submitted <span>@Model.Tasks.Count(t => t.Assignment.SubmittedAt != null)</span></a></nav>
+            <form method="get" class="feedback-type-filter"><input type="hidden" name="Tab" value="@Model.Tab" /><label for="review-kind">Review type</label><select id="review-kind" name="Kind" data-feedback-filter><option value="">All</option><option value="PEER" selected="@(Model.Kind == "PEER")">Peer</option><option value="360" selected="@(Model.Kind == "360")">360°</option></select><button type="submit" class="button-secondary feedback-no-js">Apply</button></form>
+        </div>
+        <div class="feedback-assignment-grid">
+        @foreach (var task in filtered)
+        {
+            var state = FeedbackModel.State(task, Model.Today);
+            <article class="feedback-card feedback-assignment"><div class="feedback-person"><span class="feedback-avatar" aria-hidden="true">@FeedbackModel.Initials(task.Employee)</span><div><span class="feedback-type">@(task.Round.Kind == "PEER" ? "Peer feedback" : "360° feedback")</span><h2>@task.Employee</h2></div><span class="feedback-pill" data-state="@state.Replace(" ", "-").ToLowerInvariant()">@state</span></div>
+                <p>@task.Round.Name</p><div class="feedback-assignment-footer"><span class="feedback-due">Due @task.Round.DueDate.ToString("dd MMM yyyy")</span><a class="button-secondary" href="@Model.Link(review: task.Assignment.Id)">@(submitted || task.Round.State != "OPEN" || !Model.EditableKinds.Contains(task.Round.Kind) ? "View" : task.Assignment.SavedAt != null ? "Continue" : "Start")</a></div></article>
+        }
+        </div>
+        @if (filtered.Count == 0) { <section class="feedback-empty"><h2>@(submitted ? "No submitted reviews yet" : "You're up to date")</h2><p>@(submitted ? "Completed feedback will stay here for your reference." : "New review assignments will appear here. Check the review-type filter if needed.")</p></section> }
+    }
+</div>
+@section Scripts { <script src="~/js/feedback.js" asp-append-version="true" defer></script> }

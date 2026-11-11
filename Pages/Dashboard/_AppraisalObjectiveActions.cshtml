@@ -1,0 +1,35 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel PageModel, HrmsLogin.Services.AppraisalObjectiveRow Objective)
+@{
+    var row = Model.Objective;
+    var corporate = Model.PageModel.Section == "corporate-kpi";
+    var resetsActual = Model.PageModel.Section == "corporate-kpi" && row.Goal.ProgressActual.HasValue &&
+        row.PublishedDefinition is { } published && (published.Direction != row.Version.Direction || published.RollupMode != row.Version.RollupMode ||
+            !string.Equals(published.Unit?.Trim(), row.Version.Unit?.Trim(), StringComparison.OrdinalIgnoreCase));
+    var publishConfirmation = resetsActual
+        ? "Publish this definition and clear the recorded actual? Enter a new actual using the updated measurement."
+        : "Publish this objective definition? Employee goals will still need explicit assignment.";
+    var canManageCycle = row.Goal.ArchivedAt == null && (Model.PageModel.Section != "corporate-kpi" ||
+        Model.PageModel.Cycles.Any(c => c.Cycle.Id == row.Goal.CycleId && c.Cycle.WorkflowVersion == 2 && c.Cycle.WorkflowState != "CLOSED"));
+}
+@if(canManageCycle && !row.Version.IsPublished&&Model.PageModel.Can("approve","objective.publish")){<form method="post" class="appraisal-inline-form" data-confirm="@publishConfirmation"><input name="Input.Id" value="@row.Goal.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/><input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/><input name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId" type="hidden"/><input name="Input.BranchId" value="@row.Goal.BranchId" type="hidden"/><label><span class="visually-hidden">Publication reason</span><input name="Input.Reason" required maxlength="1000" placeholder="Publication reason"/></label><button class="dashboard-button company-primary-button" name="operation" value="publish-objective">Publish</button></form>}
+@if (canManageCycle && row.Goal.PublishedVersionId.HasValue && Model.PageModel.Can("edit") &&
+     (Model.PageModel.Section != "corporate-kpi" || row.PublishedDefinition?.RollupMode == "MANUAL"))
+{
+    <form method="post" class="appraisal-inline-form corporate-kpi-action">
+        <input name="Input.Id" value="@row.Goal.Id" type="hidden"/>
+        <input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/>
+        <input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/>
+        <input name="Input.EmployeeId" value="@row.Goal.OwnerEmployeeId" type="hidden"/>
+        <input name="Input.BranchId" value="@row.Goal.BranchId" type="hidden"/>
+        @if (row.IsRateContribution)
+        {
+            <label><span>Successful outcomes</span><input name="Input.Numerator" type="number" min="0" max="1000000000" step="0.000001" required /></label>
+            <label><span>Total measured</span><input name="Input.Denominator" type="number" min="0.000001" max="1000000000" step="0.000001" required /></label>
+        }
+        else
+        {
+            <label><span class="@(corporate ? null : "visually-hidden")">Actual progress</span><input name="Input.Actual" type="number" min="0" max="1000000000" step="0.000001" value="@HrmsLogin.Pages.Dashboard.CorporateKpiDisplay.Input(row.Goal.ProgressActual)" placeholder="Actual result"/></label>
+        }
+        <button name="operation" value="objective-progress" class="dashboard-button @(corporate ? "company-primary-button" : "company-cancel-button")">Update progress</button>
+    </form>
+}

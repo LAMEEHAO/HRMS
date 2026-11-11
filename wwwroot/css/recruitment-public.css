@@ -193,7 +193,11 @@ section {
   padding: 12px;
   margin-bottom: 24px;
   box-shadow: 0 8px 24px #20345a10;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.candidate-nav::-webkit-scrollbar {
+  display: none;
 }
 .candidate-nav a {
   flex: 1 0 auto;
@@ -268,3 +272,408 @@ select {
     scroll-behavior: auto;
   }
 }
+
+/* --- EMPLOYEE FILL-UP & OI APPLICATION FORM STYLES --- */
+.chip-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.choice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid #d1d9e6;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+.choice-pill:has(input:checked) {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+.choice-pill input[type="radio"] {
+  accent-color: #2563eb;
+  margin: 0;
+}
+
+/* Evaluation Questions Card */
+.evaluation-card {
+  border-left: 5px solid #2563eb;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
+.evaluation-header .badge-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: #dbeafe;
+  color: #1e40af;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.evaluation-header .intro-strong {
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 4px;
+}
+.evaluation-header .scale-guideline {
+  color: #2563eb;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+.rating-questions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.rating-block {
+  padding: 16px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.rating-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.q-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+.q-title {
+  font-weight: 650;
+  color: #1e293b;
+  font-size: 1rem;
+}
+.scale-selector {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.scale-label-start,
+.scale-label-end {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #475569;
+  text-align: center;
+  min-width: 50px;
+}
+.scale-label-start small,
+.scale-label-end small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: normal;
+  color: #64748b;
+}
+.scale-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.scale-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  user-select: none;
+}
+.scale-pill input[type="radio"] {
+  display: none;
+}
+.scale-pill:hover {
+  border-color: #3b82f6;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.scale-pill:has(input:checked) {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+  transform: scale(1.05);
+  box-shadow: 0 4px 10px rgba(37,99,235,0.3);
+}
+
+/* Table Responsive & Matrix Tables */
+.table-responsive {
+  overflow-x: auto;
+  margin-top: 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+.form-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  background: #ffffff;
+}
+.form-matrix-table th {
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 650;
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1.5px solid #cbd5e1;
+}
+.form-matrix-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: middle;
+}
+.form-matrix-table input,
+.form-matrix-table select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  font-family: inherit;
+}
+.form-matrix-table input:focus,
+.form-matrix-table select:focus {
+  border-color: #2563eb;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+}
+
+/* Button Links & Legal Boxes */
+.button-link {
+  background: #f8fafc;
+  border: 1.5px dashed #94a3b8;
+  color: #2563eb;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 10px;
+  transition: all 0.15s ease-in-out;
+}
+.button-link:hover {
+  background: #eff6ff;
+  border-color: #2563eb;
+}
+.declaration-legal-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  font-size: 0.92rem;
+  color: #334155;
+  line-height: 1.7;
+}
+.declaration-legal-box p {
+  margin: 0 0 10px 0;
+  color: #334155;
+}
+.declaration-legal-box p:last-child {
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
+   DYNAMIC FORM REPEATABLE ROWS & OPTICAL UI ENHANCEMENTS
+   ========================================================================== */
+
+/* 1. Optical Centering & Icon-Text Baseline Alignment */
+.btn-add-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+  padding: 9px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-top: 14px;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.06);
+  transition: all 0.15s ease-in-out;
+  user-select: none;
+}
+.btn-add-row:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.12);
+  transform: translateY(-0.5px);
+}
+.btn-add-row:active {
+  transform: translateY(0);
+}
+.btn-add-row svg {
+  display: block;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-0.5px); /* Optical baseline & cap-height balance */
+}
+
+/* Remove / Trash action button */
+.btn-remove-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+.btn-remove-row:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+  transform: scale(1.06);
+}
+.btn-remove-row svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  transform: translateY(-0.5px); /* Optical center of mass alignment */
+}
+
+/* Dynamic Card Items (e.g. Education, Employment) */
+.dynamic-card-item {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dynamic-card-item:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+.dynamic-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.dynamic-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: #1e293b;
+  line-height: 1;
+}
+.badge-sequence {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  padding-top: 1px; /* Optical numeric center */
+}
+.btn-card-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1;
+}
+.btn-card-remove:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+.btn-card-remove svg {
+  width: 13px;
+  height: 13px;
+  transform: translateY(-0.5px);
+}
+
+/* Empty states inside matrix tables and card sections */
+.empty-state-row td {
+  text-align: center;
+  color: #64748b;
+  padding: 18px 14px;
+  font-size: 0.875rem;
+  background: #f8fafc;
+  font-style: normal;
+}
+.empty-state-box {
+  padding: 24px 20px;
+  background: #f8fafc;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.875rem;
+  margin-bottom: 14px;
+}
+
+/* Table matrix styling refinements */
+.form-matrix-table th {
+  letter-spacing: 0.03em;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+}
+.form-matrix-table td.action-col {
+  width: 50px;
+  text-align: center;
+  padding: 4px 6px;
+}
+
+

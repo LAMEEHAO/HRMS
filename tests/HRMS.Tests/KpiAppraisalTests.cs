@@ -28,6 +28,10 @@ public sealed partial class CompanyScopedAuthorizationTests
         await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApproveAppraisalFinalizer',@value=1;");
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/147_AppraisalAssignedHr.sql")));
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/148_VerifyAppraisalAssignedHr.sql")));
+        await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApproveCorporateKpiStrategy',@value=1;");
+        var migration = Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Database");
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "175_CorporateKpiStrategy.sql")));
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "176_VerifyCorporateKpiStrategy.sql")));
     }
     private sealed record KpiScenario(long Company,long OtherCompany,long Role,long Employee,long Manager,long Hr,long EmployeeUser,long ManagerUser,long HrUser);
     private async Task<KpiScenario> KpiSeed()
@@ -70,8 +74,16 @@ public sealed partial class CompanyScopedAuthorizationTests
         var employee=KpiService(db,s.EmployeeUser,s.Company,out _);var draft=await KpiEdit(db,ids.Appraisal);var section=await db.Set<AppraisalFormSection>().SingleAsync(x=>x.FormVersionId==ids.Template&&x.Kind=="KPI");
         draft.Name="Resolve service requests";draft.SectionId=section.Id;draft.Direction="HIGHER";draft.Target=10;draft.Weight=100;draft.DueDate=Today.AddDays(20);
         await employee.ExecuteAsync("my-scorecard","save-goal",draft);
+        var scorecard = Assert.Single((await employee.ListAsync("my-scorecard",null,null,null,1)).Rows);
+        Assert.Equal(1,scorecard.GoalCount);Assert.Equal(100m,scorecard.GoalWeight);
+        Assert.Empty((await employee.ListAsync("self-assessment",null,null,null,1)).Rows);
+        var reviewerQueue = KpiService(db,s.ManagerUser,s.Company,out _);
+        Assert.Empty((await reviewerQueue.ListAsync("review-subordinates",null,null,null,1)).Rows);
         await employee.ExecuteAsync("my-scorecard","submit-goals",await KpiEdit(db,ids.Appraisal));
+        Assert.Single((await reviewerQueue.ListAsync("review-subordinates",null,null,null,1)).Rows);
         var manager=KpiService(db,s.ManagerUser,s.Company,out _);await manager.ExecuteAsync("team-appraisals","agree-goals",await KpiEdit(db,ids.Appraisal));
+        Assert.Empty((await reviewerQueue.ListAsync("review-subordinates",null,null,null,1)).Rows);
+        Assert.Single((await employee.ListAsync("self-assessment",null,null,null,1)).Rows);
         var goal=await db.Set<AppraisalGoalVersion>().SingleAsync(g=>g.GoalId==db.Set<AppraisalGoal>().Where(x=>x.AppraisalId==ids.Appraisal).Select(x=>x.Id).First());
         var criterion=await db.Set<AppraisalCriterion>().SingleAsync(c=>c.FormVersionId==ids.Template&&c.CriterionKind=="RATING");
         var self=await KpiEdit(db,ids.Appraisal);self.Inputs=[new(){GoalVersionId=goal.Id,Value=10},new(){CriterionId=criterion.Id,Value=5}];self.Comments="Employee reflection";

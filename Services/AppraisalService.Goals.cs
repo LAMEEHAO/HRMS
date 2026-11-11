@@ -8,15 +8,16 @@ public sealed partial class AppraisalService
     private async Task<long> Objective(AppraisalActor actor, string op, AppraisalEdit i, CancellationToken ct)
     {
         var kind = actor.Access.RouteSlug switch { "corporate-kpi" => "CORPORATE", "site-operational-kpi" => "SITE", _ => throw new UnauthorizedAccessException() };
-        AppraisalAuthorization.Operation(actor, op == "publish-objective" ? "approve" : i.Id == 0 ? "create" : "edit", op == "publish-objective" ? "objective.publish" : null);
+        AppraisalAuthorization.Operation(actor, op is "publish-objective" or "archive-objective" ? "approve" : i.Id == 0 ? "create" : "edit", op is "publish-objective" or "archive-objective" ? "objective.publish" : null);
         var cycle = await Cycle(i.CycleId, actor, ct);
         if (cycle.WorkflowVersion != 2 || cycle.WorkflowState == "CLOSED") throw new AppraisalRuleException("Use a draft or open workflow cycle.");
-        await ActiveStaff(i.EmployeeId, actor.CompanyId, ct);
+        if (kind == "SITE") await ActiveStaff(i.EmployeeId, actor.CompanyId, ct);
         if (kind == "SITE" && !await db.BranchSites.AnyAsync(b => b.Id == i.BranchId && b.CompanyId == actor.CompanyId && b.IsActive && b.DeletedAt == null, ct)) throw new AppraisalRuleException("Select an active branch in this company.");
         AppraisalGoal goal;
         if (i.Id == 0)
         {
             if (op != "save-objective") throw new AppraisalRuleException("Save a draft objective first.");
+            if (kind == "CORPORATE") await ActiveStaff(i.EmployeeId, actor.CompanyId, ct);
             goal = new() { CompanyId = actor.CompanyId, CycleId = cycle.Id, Kind = kind, OwnerEmployeeId = i.EmployeeId, BranchId = kind == "SITE" ? i.BranchId : null }; db.Add(goal); Stamp(goal, actor, true); await db.SaveChangesAsync(ct);
         }
         else
@@ -24,25 +25,107 @@ public sealed partial class AppraisalService
             goal = await db.Set<AppraisalGoal>().SingleOrDefaultAsync(g => g.Id == i.Id && g.CompanyId == actor.CompanyId && g.Kind == kind && g.DeletedAt == null, ct) ?? throw new KeyNotFoundException();
             CheckVersion(goal.RowVersion, i.Version); if (goal.CycleId != cycle.Id) throw new AppraisalRuleException("An objective cannot be moved to a different cycle."); Stamp(goal, actor);
         }
+        if (goal.ArchivedAt.HasValue) throw new AppraisalRuleException("Archived KPIs are read-only.");
+        if (op == "archive-objective")
+        {
+            if (kind != "CORPORATE") throw new UnauthorizedAccessException();
+            var reason = Required(i.Reason, "an archive reason");
+            goal.ArchivedAt = DateTimeOffset.UtcNow;
+            Audit("AppraisalGoal", goal.Id, "Archive corporate KPI", actor, after: new { reason, goal.ArchivedAt });
+            return goal.Id;
+        }
         if (op == "objective-progress")
         {
-            if (i.Actual is < 0 || i.Actual > 1000000000m) throw new AppraisalRuleException("Enter a non-negative actual result up to 1,000,000,000.");
             var published = await db.Set<AppraisalGoalVersion>().SingleOrDefaultAsync(v => v.Id == goal.PublishedVersionId, ct) ?? throw new AppraisalRuleException("Publish the objective before updating progress.");
             if (!published.IsPublished) throw new AppraisalRuleException("Publish this objective before updating progress.");
-            if (published.Direction == "MILESTONE" && i.Actual is not (null or 0 or 1)) throw new AppraisalRuleException("Milestone results use 0 or 1.");
-            var before = goal.ProgressActual; goal.ProgressActual = i.Actual; Audit("AppraisalGoal", goal.Id, "Objective progress", actor, new { actual = before }, new { actual = goal.ProgressActual }); return goal.Id;
+            if (published.RollupMode != "MANUAL") throw new AppraisalRuleException("Update the linked site KPIs to change this actual.");
+            var actual = i.Actual;
+            var parentMode = kind == "SITE" && published.ParentVersionId.HasValue
+                ? await db.Set<AppraisalGoalVersion>().Where(v => v.Id == published.ParentVersionId).Select(v => v.RollupMode).SingleAsync(ct)
+                : "MANUAL";
+            if (parentMode == "RATE")
+            {
+                if (i.Numerator is not decimal numerator || i.Denominator is not decimal denominator ||
+                    numerator < 0 || denominator <= 0 || numerator > denominator || denominator > 1000000000m ||
+                    decimal.Round(numerator, 6) != numerator || decimal.Round(denominator, 6) != denominator)
+                    throw new AppraisalRuleException("Enter a valid numerator and positive denominator, with up to six decimal places.");
+                actual = Math.Round(100 * numerator / denominator, 6);
+            }
+            else if (i.Numerator.HasValue || i.Denominator.HasValue)
+                throw new AppraisalRuleException("Counts are only accepted for a linked rate KPI.");
+            if (actual is < 0 or > 1000000000m) throw new AppraisalRuleException("Enter a non-negative actual result up to 1,000,000,000.");
+            if (published.Direction == "MILESTONE" && actual is not (null or 0 or 1)) throw new AppraisalRuleException("Milestone results use 0 or 1.");
+            var before = goal.ProgressActual;
+            goal.ProgressActual = actual;
+            RecordMeasurement(actor, published.Id, actual, i.Numerator, i.Denominator);
+            Audit("AppraisalGoal", goal.Id, "Objective progress", actor, new { actual = before }, new { actual, i.Numerator, i.Denominator });
+            if (kind == "SITE" && published.ParentVersionId is long parentId)
+            {
+                await db.SaveChangesAsync(ct);
+                await RefreshCorporateRollup(parentId, actor, ct);
+            }
+            return goal.Id;
         }
         var current = goal.CurrentVersionId.HasValue ? await db.Set<AppraisalGoalVersion>().SingleAsync(v => v.Id == goal.CurrentVersionId, ct) : null;
         if (op == "publish-objective")
         {
             if (current == null || current.IsPublished) throw new AppraisalRuleException("Save a new objective draft before publishing.");
-            current.IsPublished = true; Stamp(current, actor); await db.SaveChangesAsync(ct); goal.PublishedVersionId = current.Id; Audit("AppraisalGoal", goal.Id, "Publish objective", actor, after: new { versionId = current.Id, reason = Required(i.Reason, "a publication reason") }); return goal.Id;
+            var reason = Required(i.Reason, "a publication reason");
+            var previousVersionId = goal.PublishedVersionId;
+            var previousActual = goal.ProgressActual;
+            var previous = previousVersionId.HasValue
+                ? await db.Set<AppraisalGoalVersion>().SingleAsync(v => v.Id == previousVersionId, ct) : null;
+            if (previous != null && (!SameMeasurement(previous, current) ||
+                (kind == "SITE" && previous.ParentVersionId != current.ParentVersionId)))
+                goal.ProgressActual = null;
+            if (kind == "SITE" && previous != null && goal.ProgressActual.HasValue && current.ParentVersionId is long parentVersionId)
+            {
+                var parentMode = await db.Set<AppraisalGoalVersion>().Where(v => v.Id == parentVersionId)
+                    .Select(v => v.RollupMode).SingleAsync(ct);
+                if (parentMode != "MANUAL")
+                {
+                    var reading = await db.Set<AppraisalKpiMeasurement>().AsNoTracking()
+                        .Where(m => m.GoalVersionId == previous.Id).OrderByDescending(m => m.Id).FirstOrDefaultAsync(ct);
+                    if (reading?.Actual != null)
+                        db.Add(new AppraisalKpiMeasurement
+                        {
+                            GoalVersionId = current.Id, Actual = reading.Actual, Numerator = reading.Numerator,
+                            Denominator = reading.Denominator, RecordedAt = reading.RecordedAt, RecordedBy = reading.RecordedBy
+                        });
+                    else
+                        goal.ProgressActual = null;
+                }
+            }
+            current.IsPublished = true;
+            Stamp(current, actor);
+            goal.PublishedVersionId = current.Id;
+            if (kind == "CORPORATE" && current.RollupMode != "MANUAL" ||
+                kind == "SITE" && (current.ParentVersionId.HasValue || previous?.ParentVersionId != null))
+            {
+                await db.SaveChangesAsync(ct);
+                if (kind == "CORPORATE")
+                    await RefreshCorporateRollup(current.Id, actor, ct);
+                else
+                {
+                    if (previous?.ParentVersionId is long oldParent && oldParent != current.ParentVersionId)
+                        await RefreshCorporateRollup(oldParent, actor, ct);
+                    if (current.ParentVersionId is long newParent)
+                        await RefreshCorporateRollup(newParent, actor, ct);
+                }
+            }
+            Audit("AppraisalGoal", goal.Id, "Publish objective", actor,
+                before: new { versionId = previousVersionId, actual = previousActual },
+                after: new { versionId = current.Id, actual = goal.ProgressActual, reason });
+            return goal.Id;
         }
-        if (goal.PublishedVersionId.HasValue && (goal.OwnerEmployeeId != i.EmployeeId || (kind == "SITE" && goal.BranchId != i.BranchId)))
+        if (kind == "SITE" && goal.PublishedVersionId.HasValue && (goal.OwnerEmployeeId != i.EmployeeId || goal.BranchId != i.BranchId))
             throw new AppraisalRuleException("A published objective keeps its owner and site. Create a new objective to change that identity.");
+        var previousOwnerId = goal.OwnerEmployeeId;
+        if (kind == "CORPORATE" && previousOwnerId != i.EmployeeId)
+            await ActiveStaff(i.EmployeeId, actor.CompanyId, ct);
         var version = await WriteGoalVersion(goal, current, actor, i, null, cycle, ct); goal.CurrentVersionId = version.Id;
         goal.OwnerEmployeeId = i.EmployeeId; goal.BranchId = kind == "SITE" ? i.BranchId : null;
-        Audit("AppraisalGoal", goal.Id, "Save objective draft", actor, before: new { versionId = current?.Id, target = current?.Target }, after: new { versionId = version.Id, goal.Kind, target = version.Target }); return goal.Id;
+        Audit("AppraisalGoal", goal.Id, "Save objective draft", actor, before: new { versionId = current?.Id, target = current?.Target, ownerEmployeeId = previousOwnerId }, after: new { versionId = version.Id, goal.Kind, target = version.Target, ownerEmployeeId = goal.OwnerEmployeeId }); return goal.Id;
     }
     private async Task<AppraisalGoalVersion> WriteGoalVersion(AppraisalGoal goal, AppraisalGoalVersion? current, AppraisalActor actor, AppraisalEdit i, long? agreement, AppraisalCycle cycle, CancellationToken ct)
     {
@@ -51,14 +134,23 @@ public sealed partial class AppraisalService
         if (i.Description?.Length > 2000 || i.Unit?.Length > 50) throw new AppraisalRuleException("Check the goal description and unit lengths.");
         if (i.ParentVersionId.HasValue)
         {
-            var parent = await (from candidate in db.Set<AppraisalGoalVersion>() join g in db.Set<AppraisalGoal>() on candidate.GoalId equals g.Id where candidate.Id == i.ParentVersionId && candidate.IsPublished && g.CompanyId == actor.CompanyId && g.CycleId == goal.CycleId && g.DeletedAt == null select new { candidate.Id, g.Kind, g.BranchId, GoalId = g.Id }).SingleOrDefaultAsync(ct);
+            var parent = await (from candidate in db.Set<AppraisalGoalVersion>() join g in db.Set<AppraisalGoal>() on candidate.GoalId equals g.Id where candidate.Id == i.ParentVersionId && candidate.IsPublished && g.CompanyId == actor.CompanyId && g.CycleId == goal.CycleId && g.DeletedAt == null select new { candidate.Id, candidate.RollupMode, candidate.Unit, g.Kind, g.BranchId, g.ArchivedAt }).SingleOrDefaultAsync(ct);
             if (parent == null || parent.Id == current?.Id || parent.Kind == "EMPLOYEE" || (goal.Kind == "CORPORATE") || (goal.Kind == "SITE" && parent.Kind != "CORPORATE")) throw new AppraisalRuleException("Choose a published parent objective in this company/cycle with a valid objective hierarchy.");
+            if (parent.ArchivedAt.HasValue && current?.ParentVersionId != parent.Id)
+                throw new AppraisalRuleException("Choose an active parent KPI.");
+            if (goal.Kind == "SITE" && parent.RollupMode != "MANUAL" &&
+                (!string.Equals(i.Unit?.Trim(), parent.Unit.Trim(), StringComparison.OrdinalIgnoreCase) || i.Direction == "MILESTONE"))
+                throw new AppraisalRuleException("Use the corporate KPI unit and a numeric measurement for the site contribution.");
             if (goal.Kind == "EMPLOYEE" && parent.Kind == "SITE")
             {
                 var branch = await db.Employees.Where(e => e.Id == goal.OwnerEmployeeId).Select(e => e.BranchId).SingleAsync(ct);
                 if (branch != parent.BranchId) throw new AppraisalRuleException("The site objective belongs to a different employee branch.");
             }
         }
+        if (goal.Kind == "CORPORATE" && (i.RollupMode is not ("MANUAL" or "SUM" or "RATE") ||
+            i.RollupMode != "MANUAL" && i.Direction == "MILESTONE" || i.RollupMode == "RATE" && (i.Unit?.Trim() != "%" || i.Target > 100)))
+            throw new AppraisalRuleException("Use a numeric KPI for site rollups. Rate rollups require the % unit and a target up to 100.");
+
         var v = current;
         if (v == null || v.IsPublished || v.AgreementId != agreement)
         {
@@ -67,6 +159,7 @@ public sealed partial class AppraisalService
         }
         else Stamp(v, actor);
         v.Title = Required(i.Name, "a goal title", 200); v.Description = i.Description; v.Direction = i.Direction; v.Unit = i.Unit?.Trim()??""; v.Target = i.Direction == "MILESTONE" ? 1 : i.Target;
+        v.RollupMode = goal.Kind == "CORPORATE" ? i.RollupMode : "MANUAL";
         v.Weight = i.Weight; v.DueDate = i.DueDate; v.IsRequired = i.IsRequired; v.ParentVersionId = i.ParentVersionId; v.SectionId = goal.Kind == "EMPLOYEE" ? i.SectionId : null;
         await db.SaveChangesAsync(ct); return v;
     }

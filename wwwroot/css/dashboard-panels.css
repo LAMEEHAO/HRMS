@@ -39,3 +39,21 @@
 @keyframes header-panel-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .header-panel, .header-panel.is-closing { animation: none; transition: none; transform: none; } }
 @media (max-width: 600px) { .header-panel { position: fixed; top: 78px; right: 14px; max-height: calc(100dvh - 96px); } }
+
+.help-panel-content .help-guide-step {
+  padding: .65rem .8rem;
+  border: 1px solid var(--panel-border);
+  border-radius: .65rem;
+  background: var(--dash-surface);
+}
+.help-panel-content .help-guide-step strong {
+  display: block;
+  margin-bottom: .25rem;
+  color: var(--dash-ink);
+}
+.help-panel-content .help-guide-step ul {
+  margin: .35rem 0 0;
+  padding-inline-start: 1rem;
+  list-style: disc;
+}
+.help-panel-content .help-guide-step ul li + li { margin-top: .3rem; }

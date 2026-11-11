@@ -7,6 +7,23 @@ public static class AppraisalMapping
 {
     public static void ConfigureAppraisals(this ModelBuilder b)
     {
+        Map<FeedbackRound>(b, "feedback_rounds", false);
+        Map<FeedbackAssignment>(b, "feedback_assignments", false);
+        Map<FeedbackSummary>(b, "feedback_summaries", false);
+        b.Entity<FeedbackAssignment>().HasIndex(x => new { x.RoundId, x.EmployeeId, x.ReviewerId }).IsUnique();
+        b.Entity<FeedbackSummary>().HasIndex(x => new { x.RoundId, x.EmployeeId }).IsUnique();
+        b.Entity<FeedbackRound>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackRound>().HasOne<AppraisalCycle>().WithMany().HasForeignKey(x => x.CycleId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackRound>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackAssignment>().HasOne<FeedbackRound>().WithMany().HasForeignKey(x => x.RoundId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackAssignment>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackAssignment>().HasOne<Employee>().WithMany().HasForeignKey(x => x.ReviewerId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackAssignment>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.SubmittedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackSummary>().HasOne<FeedbackRound>().WithMany().HasForeignKey(x => x.RoundId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackSummary>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackSummary>().HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ReleasedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeedbackSummary>().Property(x => x.ReleasedAt).IsRequired();
+        b.Entity<FeedbackSummary>().Property(x => x.ReleasedBy).IsRequired();
         Map<AppraisalHrAction>(b, "appraisal_hr_actions", true);
         b.Entity<AppraisalHrAction>().Property(x => x.PreviousSalary).HasPrecision(14, 2);
         b.Entity<AppraisalHrAction>().Property(x => x.NewSalary).HasPrecision(14, 2);
@@ -22,6 +39,8 @@ public static class AppraisalMapping
         Map<AppraisalFormSection>(b, "appraisal_form_sections", false);
         Map<AppraisalGoal>(b, "appraisal_goals", false);
         Map<AppraisalGoalAgreement>(b, "appraisal_goal_agreements", false);
+        Map<AppraisalKpiMeasurement>(b, "appraisal_kpi_measurements", false);
+        b.Entity<AppraisalKpiMeasurement>().HasOne<AppraisalGoalVersion>().WithMany().HasForeignKey(x => x.GoalVersionId).OnDelete(DeleteBehavior.Restrict);
         Map<AppraisalGoalVersion>(b, "appraisal_goal_versions", false);
         Map<AppraisalReviewInput>(b, "appraisal_review_inputs", false);
         Map<AppraisalReviewVersion>(b, "appraisal_review_versions", false);

@@ -1,0 +1,32 @@
+@model HrmsLogin.Services.AppraisalObjectiveRow
+@using HrmsLogin.Pages.Dashboard
+@{
+    var definition = Model.PublishedDefinition ?? Model.Version;
+    var actual = Model.Goal.ProgressActual;
+    var targetLabel = $"Target {CorporateKpiDisplay.Value(definition.Target, definition.Unit)}";
+    var attainment = CorporateKpiDisplay.Attainment(Model);
+}
+<div class="corporate-kpi-progress">
+    <div class="corporate-kpi-progress-labels">
+        @if (actual is decimal value)
+        {
+            <strong>@CorporateKpiDisplay.Value(value, definition.Unit)</strong>
+        }
+        else
+        {
+            <span class="corporate-kpi-no-actual">No actual</span>
+        }
+        <span>@targetLabel</span>
+    </div>
+    <div class="corporate-kpi-track @(attainment.HasValue ? null : "corporate-kpi-progress-empty")">
+        @if (attainment is decimal score)
+        {
+            <progress max="100" value="@CorporateKpiDisplay.Input(score)" aria-label="Target attainment"></progress>
+            <span class="corporate-kpi-target-tick" title="@targetLabel" aria-hidden="true"></span>
+        }
+    </div>
+    @if (attainment is decimal measured)
+    {
+        <small>@CorporateKpiDisplay.Number(measured)% attained</small>
+    }
+</div>

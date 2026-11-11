@@ -102,7 +102,7 @@ public static class AuditTrailCatalog
         ),
         new(
             "appraisal-audit-trail", "APPRAISAL_AUDIT_TRAIL", "APPRAISAL", "KPI & Appraisal",
-            ["Appraisal", "AppraisalCycle", "AppraisalTemplate", "AppraisalGoal", "AppraisalAccessDenied"],
+            ["Appraisal", "AppraisalCycle", "AppraisalTemplate", "AppraisalGoal", "AppraisalAccessDenied", "FeedbackRound", "FeedbackAccessDenied"],
             "Records new KPI workflow operations. Existing appraisal status history is preserved; missing historical events are not reconstructed."
         ),
         new(
@@ -135,7 +135,7 @@ public static class AuditTrailCatalog
             "PAYROLL_AUDIT",
             "PAYROLL",
             "Payroll",
-            ["PayrollSetup", "EmployeeEpfSetting", "EmployeeTabungHajiSetting"],
+            ["PayrollSetup", "EmployeeEpfSetting", "EmployeeTabungHajiSetting", "CompensationReview"],
             "Audit capture is incomplete for payroll transactions. Legacy calculation rows lack recorded company and timezone attribution and are excluded from company views; existing records are preserved.",
             true
         ),

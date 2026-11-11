@@ -57,12 +57,12 @@ public sealed class AccStockService(HrmsDbContext db)
     // Holds the item rows until the transaction ends, so stock checks cannot race.
     private Task LockItemsAsync(IEnumerable<long> ids)
     {
-        var list = string.Join(",", ids.Distinct().OrderBy(x => x)); // numbers only
-        return list.Length == 0
-            ? Task.CompletedTask
-            : db.Database.ExecuteSqlRawAsync(
-                $"SELECT Id FROM dbo.AccItems WITH (UPDLOCK, HOLDLOCK) WHERE Id IN ({list})"
-            );
+        var itemIds = ids.Distinct().OrderBy(x => x).ToArray();
+        if (itemIds.Length == 0) return Task.CompletedTask;
+        var json=System.Text.Json.JsonSerializer.Serialize(itemIds);
+        return db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT Id FROM dbo.AccItems WITH (UPDLOCK, HOLDLOCK) WHERE Id IN (SELECT CONVERT(bigint,[value]) FROM OPENJSON({json}))");
+
     }
 
     // ------------------------------------------------------------ checks

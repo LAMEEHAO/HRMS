@@ -180,6 +180,7 @@ public sealed class AppraisalGoal
     public long? CurrentVersionId { get; set; }
     public long? PublishedVersionId { get; set; }
     public decimal? ProgressActual { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
@@ -219,6 +220,7 @@ public sealed class AppraisalGoalVersion
     [MaxLength(2000)] public string? Description { get; set; }
     [MaxLength(20)] public string Direction { get; set; } = "HIGHER";
     [MaxLength(50)] public string Unit { get; set; } = "";
+    [MaxLength(10)] public string RollupMode { get; set; } = "MANUAL";
     public decimal Target { get; set; }
     public decimal Weight { get; set; }
     public bool IsRequired { get; set; } = true;
@@ -289,4 +291,15 @@ public sealed class AppraisalHrAction
     public long? UpdatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset? DeletedAt { get; set; }
+}
+
+public sealed class AppraisalKpiMeasurement
+{
+    public long Id { get; set; }
+    public long GoalVersionId { get; set; }
+    public decimal? Actual { get; set; }
+    public decimal? Numerator { get; set; }
+    public decimal? Denominator { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+    public long RecordedBy { get; set; }
 }

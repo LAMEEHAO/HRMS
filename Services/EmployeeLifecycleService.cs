@@ -5,6 +5,7 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace HrmsLogin.Services;
 
@@ -30,7 +31,9 @@ public sealed class LifecycleInput
 /// <summary>Shared rules for directory hires, assignment changes, exits and offer conversion.</summary>
 public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter audit,
     IHttpContextAccessor http, ICurrentCompanyContext company, ISystemParameterService parameters,
-    ICompanyTimeService? companyTime = null)
+    ICompanyTimeService? companyTime = null,
+    ICourseAccessService? courseAccess = null,
+    ILogger<EmployeeLifecycleService>? logger = null)
 {
     // UTC fallback retained for standalone verification tools; production code calls TodayAsync.
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -336,32 +339,48 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         }
     }
 
-    public async Task ChangeAsync(LifecycleInput input, CancellationToken ct) => await TransactionAsync(async () =>
+    public async Task ChangeAsync(LifecycleInput input, CancellationToken ct)
     {
-        var e = await EmployeeAsync(input.EmployeeId, input.RowVersion, ct);
-        var today = await TodayAsync(ct);
-        if (!e.IsActive) throw new EmployeeRuleException("Reactivate the employee before changing their assignment.");
-        if (input.EffectiveDate > today || input.EffectiveDate < e.DateOfJoining) throw new EmployeeRuleException("Effective date must be between the hire date and today.");
-        var reason = await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
-        var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
-        var warning = await HeadcountWarningAsync(p.Id, e.Id, ct);
-        var hasReports = await db.Employees.AnyAsync(r => r.CompanyId == CompanyId && r.SuperiorId == e.Id && r.IsActive && r.DeletedAt == null, ct);
-        if (!input.AcknowledgeWarning && (warning != null || hasReports))
-            throw new EmployeeRuleException((warning ?? "This employee has subordinates, whose reporting relationship will be retained.") + " Confirm the warning to continue.");
-        if (e.BranchId == input.BranchId && e.PositionId == p.Id && e.SuperiorId == input.SuperiorId && e.JobGradeId == p.JobGradeId && e.DepartmentId == p.DepartmentId)
-            throw new EmployeeRuleException("Choose a different assignment before saving.");
-        var before = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId };
-        await CloseAssignmentAsync(e, input.EffectiveDate.AddDays(-1), ct);
-        e.BranchId = input.BranchId; e.PositionId = p.Id; e.DepartmentId = p.DepartmentId; e.JobGradeId = p.JobGradeId; e.SuperiorId = input.SuperiorId;
-        Touch(e); OpenAssignment(e, input.EffectiveDate, reason.Id, input.Remarks);
-        audit.Record("EmployeeAssignment", AuditAction.Update, e.Id, "Employee assignment changed.", new
+        var (employeeId, companyId, deptChanged) = await TransactionAsync(async () =>
         {
-            input.EffectiveDate, reason.Id, companyId = CompanyId,
-            before,
-            after = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId }
-        });
-        return true;
-    }, ct);
+            var e = await EmployeeAsync(input.EmployeeId, input.RowVersion, ct);
+            var today = await TodayAsync(ct);
+            if (!e.IsActive) throw new EmployeeRuleException("Reactivate the employee before changing their assignment.");
+            if (input.EffectiveDate > today || input.EffectiveDate < e.DateOfJoining) throw new EmployeeRuleException("Effective date must be between the hire date and today.");
+            var reason = await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
+            var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
+            var warning = await HeadcountWarningAsync(p.Id, e.Id, ct);
+            var hasReports = await db.Employees.AnyAsync(r => r.CompanyId == CompanyId && r.SuperiorId == e.Id && r.IsActive && r.DeletedAt == null, ct);
+            if (!input.AcknowledgeWarning && (warning != null || hasReports))
+                throw new EmployeeRuleException((warning ?? "This employee has subordinates, whose reporting relationship will be retained.") + " Confirm the warning to continue.");
+            if (e.BranchId == input.BranchId && e.PositionId == p.Id && e.SuperiorId == input.SuperiorId && e.JobGradeId == p.JobGradeId && e.DepartmentId == p.DepartmentId)
+                throw new EmployeeRuleException("Choose a different assignment before saving.");
+            var before = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId };
+            await CloseAssignmentAsync(e, input.EffectiveDate.AddDays(-1), ct);
+            e.BranchId = input.BranchId; e.PositionId = p.Id; e.DepartmentId = p.DepartmentId; e.JobGradeId = p.JobGradeId; e.SuperiorId = input.SuperiorId;
+            Touch(e); OpenAssignment(e, input.EffectiveDate, reason.Id, input.Remarks);
+            audit.Record("EmployeeAssignment", AuditAction.Update, e.Id, "Employee assignment changed.", new
+            {
+                input.EffectiveDate, reason.Id, companyId = CompanyId,
+                before,
+                after = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId }
+            });
+
+            return (e.Id, e.CompanyId, before.DepartmentId != e.DepartmentId);
+        }, ct);
+
+        if (courseAccess is not null && deptChanged)
+        {
+            try
+            {
+                await courseAccess.AutoEnrollEmployeeAsync(employeeId, companyId, ct);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Failed to auto-enrol employee {EmployeeId} in company {CompanyId} after assignment change.", employeeId, companyId);
+            }
+        }
+    }
 
     public async Task<List<string>> ExitDependenciesAsync(long id, CancellationToken ct)
     {
@@ -446,34 +465,50 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         return true;
     }, ct);
 
-    public async Task ReactivateAsync(LifecycleInput input, CancellationToken ct) => await TransactionAsync(async () =>
+    public async Task ReactivateAsync(LifecycleInput input, CancellationToken ct)
     {
-        var e = await EmployeeAsync(input.EmployeeId, input.RowVersion, ct);
-        var today = await TodayAsync(ct);
-        var status = await db.ReferenceValues.Where(r => r.Id == e.StatusId).Select(r => r.ValueCode).SingleOrDefaultAsync(ct);
-        if (e.IsActive && status != "NOTICE") throw new EmployeeRuleException("Only employees on notice or employees who left can be reactivated.");
-        if (input.EffectiveDate > today)
-            throw new EmployeeRuleException($"The reactivation date cannot be after today ({today:dd MMM yyyy}).");
-        if (input.EffectiveDate < e.DateOfJoining)
-            throw new EmployeeRuleException($"The reactivation date cannot be before the employee's hire date ({e.DateOfJoining:dd MMM yyyy}).");
-        if (!e.IsActive && e.LastWorkingDate.HasValue && input.EffectiveDate <= e.LastWorkingDate)
+        var (employeeId, companyId) = await TransactionAsync(async () =>
         {
-            var earliestReactivationDate = e.LastWorkingDate.Value.AddDays(1);
-            throw new EmployeeRuleException($"The reactivation date must be after the previous last working date ({e.LastWorkingDate:dd MMM yyyy}). The earliest valid date is {earliestReactivationDate:dd MMM yyyy}.");
+            var e = await EmployeeAsync(input.EmployeeId, input.RowVersion, ct);
+            var today = await TodayAsync(ct);
+            var status = await db.ReferenceValues.Where(r => r.Id == e.StatusId).Select(r => r.ValueCode).SingleOrDefaultAsync(ct);
+            if (e.IsActive && status != "NOTICE") throw new EmployeeRuleException("Only employees on notice or employees who left can be reactivated.");
+            if (input.EffectiveDate > today)
+                throw new EmployeeRuleException($"The reactivation date cannot be after today ({today:dd MMM yyyy}).");
+            if (input.EffectiveDate < e.DateOfJoining)
+                throw new EmployeeRuleException($"The reactivation date cannot be before the employee's hire date ({e.DateOfJoining:dd MMM yyyy}).");
+            if (!e.IsActive && e.LastWorkingDate.HasValue && input.EffectiveDate <= e.LastWorkingDate)
+            {
+                var earliestReactivationDate = e.LastWorkingDate.Value.AddDays(1);
+                throw new EmployeeRuleException($"The reactivation date must be after the previous last working date ({e.LastWorkingDate:dd MMM yyyy}). The earliest valid date is {earliestReactivationDate:dd MMM yyyy}.");
+            }
+            await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
+            var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
+            if (await HeadcountWarningAsync(p.Id, e.Id, ct) is { } warning && !input.AcknowledgeWarning)
+                throw new EmployeeRuleException(warning + " Confirm the warning to continue.");
+            await CloseAssignmentAsync(e, input.EffectiveDate.AddDays(-1), ct);
+            e.BranchId = input.BranchId; e.PositionId = p.Id; e.DepartmentId = p.DepartmentId; e.JobGradeId = p.JobGradeId; e.SuperiorId = input.SuperiorId;
+            e.StatusId = await ReferenceAsync("EMPLOYMENT_STATUS", e.ConfirmationDate.HasValue ? "CONFIRMED" : "PROBATION", ct);
+            e.IsActive = true; e.ResignationDate = null; e.LastWorkingDate = null; Touch(e);
+            OpenAssignment(e, input.EffectiveDate, input.ReasonId, input.Remarks);
+            foreach (var pending in await db.EmployeeExits.Where(x => x.EmployeeId == e.Id && x.CompletedAt == null && x.DeletedAt == null).ToListAsync(ct))
+            { pending.DeletedAt = DateTimeOffset.UtcNow; pending.UpdatedAt = DateTimeOffset.UtcNow; pending.UpdatedBy = Actor; }
+            // Login re-enablement stays an explicit account administration decision.
+            audit.Record("Employee", AuditAction.Update, e.Id, "Employee reactivated; account access must be reviewed separately.", new { input.EffectiveDate, input.ReasonId });
+
+            return (e.Id, e.CompanyId);
+        }, ct);
+
+        if (courseAccess is not null)
+        {
+            try
+            {
+                await courseAccess.AutoEnrollEmployeeAsync(employeeId, companyId, ct);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Failed to auto-enrol employee {EmployeeId} in company {CompanyId} after reactivation.", employeeId, companyId);
+            }
         }
-        await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
-        var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
-        if (await HeadcountWarningAsync(p.Id, e.Id, ct) is { } warning && !input.AcknowledgeWarning)
-            throw new EmployeeRuleException(warning + " Confirm the warning to continue.");
-        await CloseAssignmentAsync(e, input.EffectiveDate.AddDays(-1), ct);
-        e.BranchId = input.BranchId; e.PositionId = p.Id; e.DepartmentId = p.DepartmentId; e.JobGradeId = p.JobGradeId; e.SuperiorId = input.SuperiorId;
-        e.StatusId = await ReferenceAsync("EMPLOYMENT_STATUS", e.ConfirmationDate.HasValue ? "CONFIRMED" : "PROBATION", ct);
-        e.IsActive = true; e.ResignationDate = null; e.LastWorkingDate = null; Touch(e);
-        OpenAssignment(e, input.EffectiveDate, input.ReasonId, input.Remarks);
-        foreach (var pending in await db.EmployeeExits.Where(x => x.EmployeeId == e.Id && x.CompletedAt == null && x.DeletedAt == null).ToListAsync(ct))
-        { pending.DeletedAt = DateTimeOffset.UtcNow; pending.UpdatedAt = DateTimeOffset.UtcNow; pending.UpdatedBy = Actor; }
-        // Login re-enablement stays an explicit account administration decision.
-        audit.Record("Employee", AuditAction.Update, e.Id, "Employee reactivated; account access must be reviewed separately.", new { input.EffectiveDate, input.ReasonId });
-        return true;
-    }, ct);
+    }
 }

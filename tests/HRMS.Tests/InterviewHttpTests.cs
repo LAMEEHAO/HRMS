@@ -118,7 +118,7 @@ public sealed partial class InterviewWorkflowTests
             var schedulesHtml=await schedules.Content.ReadAsStringAsync();Assert.Equal(HttpStatusCode.OK,schedules.StatusCode);
             Assert.Contains("<h2>Interview schedule</h2>",schedulesHtml);Assert.Contains("My interviews",schedulesHtml);Assert.DoesNotContain("<h2>Candidate dossier</h2>",schedulesHtml);
             Assert.DoesNotContain("class=\"interview-stats\"",schedulesHtml);
-            var menu=Regex.Match(schedulesHtml,"<div class=\"nav-submenu\">(.*?)</div>",RegexOptions.Singleline).Value;
+            var menu=Regex.Match(schedulesHtml,"<details class=\"nav-group\"[^>]*>(.*?)</details>",RegexOptions.Singleline).Value;
             Assert.True(menu.IndexOf("Recruitment Management",StringComparison.Ordinal)<menu.IndexOf("Interview Schedules",StringComparison.Ordinal));
             Assert.True(menu.IndexOf("Interview Schedules",StringComparison.Ordinal)<menu.IndexOf("Recruitment Tools",StringComparison.Ordinal));
             Assert.Contains("href=\"/Dashboard/hr-manager/interviews\"",menu);

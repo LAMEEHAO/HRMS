@@ -23,6 +23,18 @@ public sealed class DashboardHelpTests
     [InlineData(RecruitmentModuleSlugs.Offers, "approvals")]
     [InlineData("system-audit-trail", "read-only")]
     [InlineData("notifications", "does not approve")]
+    [InlineData("course-catalogue", "category pills")]
+    [InlineData("my-training", "Continue Learning")]
+    [InlineData("course-player", "player view")]
+    [InlineData("course-quiz", "passing score")]
+    [InlineData("course-certificate", "certificate code")]
+    [InlineData("team-training", "direct reports")]
+    [InlineData("courses-training", "auto-enrollment")]
+    [InlineData("course-editor", "minimum passing percentage")]
+    [InlineData("training-records", "training register")]
+    [InlineData("learning-audit-trail", "immutable")]
+    [InlineData("shared-course-library", "operating companies")]
+    [InlineData("shared-course-editor", "multi-company")]
     public void Current_real_routes_receive_specific_guidance(string slug, string expected)
     {
         var result = DashboardHelpContent.Build(Menu(new DashboardNavItem("Page", slug)), slug, "Page", Config());
@@ -46,6 +58,28 @@ public sealed class DashboardHelpTests
     public void Malformed_or_injected_support_contacts_are_not_exposed(string email)
     {
         Assert.Empty(DashboardHelpContent.Build(Menu(), null, null, Config(("Help:HrEmail", email))).Contacts);
+    }
+    [Fact]
+    public void Lms_routes_produce_tailored_steps_and_first_step_descriptions_in_guides()
+    {
+        var lmsNav = new[]
+        {
+            new DashboardNavItem("Course Catalogue", "course-catalogue"),
+            new DashboardNavItem("My Training", "my-training"),
+            new DashboardNavItem("Team Training", "team-training"),
+            new DashboardNavItem("Course Management", "courses-training"),
+            new DashboardNavItem("Training Records", "training-records"),
+            new DashboardNavItem("Audit Trail", "learning-audit-trail"),
+            new DashboardNavItem("Shared Course Library", "shared-course-library")
+        };
+        var menu = Menu(lmsNav);
+        foreach (var item in lmsNav)
+        {
+            var result = DashboardHelpContent.Build(menu, item.Slug, item.Title, Config());
+            Assert.Equal(3, result.Steps.Count);
+            Assert.DoesNotContain("Available actions depend on your user group", result.Steps[1]);
+            Assert.Contains(result.Guides, g => g.Title == item.Title && g.Description == result.Steps[0]);
+        }
     }
     [Fact]
     public void Only_explicit_support_contacts_are_used_and_unsafe_slugs_never_become_links()

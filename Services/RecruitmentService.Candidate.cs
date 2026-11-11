@@ -447,7 +447,8 @@ public sealed partial class RecruitmentService
         var p = await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
         var v = await db.Set<JobVacancy>().AsNoTracking().SingleAsync(v => v.Id == app.VacancyId && v.CompanyId == app.AppliedCompanyId && v.DeletedAt == null, ct);
         var companyName = await db.Companies.Where(c => c.Id == app.AppliedCompanyId && c.DeletedAt == null).Select(c => c.CompanyName).SingleAsync(ct);
-        var input = inv.Purpose == "FILLUP" ? await BuildFillUpInputAsync(app, ct)
+        var input = inv.Purpose == "FILLUP"
+            ? new RecruitmentInput { PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1", Status = "NEW" }
             : new RecruitmentInput
             {
                 FullName = p.FullName,
@@ -463,7 +464,7 @@ public sealed partial class RecruitmentService
                 Status = "NEW",
                 PrivacyNoticeVersion = inv.Purpose == "PREHIRE" ? "RECRUITMENT_PREHIRE_V1" : "RECRUITMENT_V1"
             };
-        var applicationInput = inv.Purpose == "FILLUP" ? input : null;
+        var applicationInput = inv.Purpose == "FILLUP" ? await BuildFillUpInputAsync(app, ct) : null;
         if (inv.DraftCiphertext != null)
         {
             try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input; }
@@ -471,7 +472,26 @@ public sealed partial class RecruitmentService
             { throw new EmployeeRuleException("The saved draft cannot be opened safely. Contact HR to review the record and encryption keys; your saved information has not been overwritten."); }
         }
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
-        if (inv.Purpose == "FILLUP" && input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
+        if (inv.Purpose == "FILLUP")
+        {
+            input.PreInterview ??= new();
+            input.PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1";
+            if (input.EmergencyContacts.Count == 0) input.EmergencyContacts.Add(new EmergencyContactInput { IsPrimary = true });
+            if (input.Dependants.Count == 0) input.Dependants.Add(new DependantInput());
+            if (input.References.Count == 0) { input.References.Add(new RefereeInput()); input.References.Add(new RefereeInput()); }
+            if (input.FamilyMembers.Count == 0)
+            {
+                input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Father" });
+                input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Mother" });
+                input.FamilyMembers.Add(new FamilyMemberInput { MemberType = "Spouse" });
+            }
+            if (input.LanguagesProficiency.Count == 0)
+            {
+                input.LanguagesProficiency.Add(new() { Language = "Bahasa Malaysia", WrittenRating = 2, SpokenRating = 2 });
+                input.LanguagesProficiency.Add(new() { Language = "English Language", WrittenRating = 2, SpokenRating = 2 });
+                input.LanguagesProficiency.Add(new() { Language = "Other", WrittenRating = 3, SpokenRating = 3 });
+            }
+        }
         if (inv.Purpose == "PREHIRE")
         {
             if (input.EmergencyContacts.Count == 0)
@@ -535,21 +555,10 @@ public sealed partial class RecruitmentService
         {
             if (inv.Purpose == "FILLUP")
             {
-                if (operation is not ("draft" or "submit")) throw new EmployeeRuleException("Use Save draft or Submit to HR for this questionnaire. Your application details are already on file.");
-                var existing = await CandidateViewAsync(token, dataProtection, ct);
-                var answers = i.PreInterview; var confirmed = i.InformationDeclaration;
-                // Reuse the server-owned input, preserving legacy drafts and all
-                // application data. Posted copies of name/history/email are ignored.
-                i = existing.Input;
-                i.PreInterview = answers ?? new();
-                i.InformationDeclaration = confirmed;
-                i.PersonalEmail = existing.ApplicationInput!.PersonalEmail;
-                i.DataConsent = existing.ApplicationInput.DataConsent;
-                i.PrivacyNoticeVersion = PreInterviewQuestionnaire.Version;
-                var errors = PreInterviewQuestionnaire.Errors(i, operation == "submit");
-                if (errors.Count > 0) throw new RecruitmentFieldRuleException(errors.First().Key, errors.First().Value);
+                if (operation is not ("draft" or "submit")) throw new EmployeeRuleException("Use Save draft or Submit to HR for this application form.");
+                i.PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1";
             }
-            if (inv.Purpose is "APPLICATION" or "FILLUP")
+            if (inv.Purpose is "APPLICATION")
             {
                 var applicationEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
                 if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(applicationEmail))
@@ -557,19 +566,18 @@ public sealed partial class RecruitmentService
             }
             if (operation == "draft" && inv.Purpose != "OFFER")
             {
-                if (inv.Purpose is "APPLICATION" or "FILLUP") ClearPreHire(i);
+                if (inv.Purpose == "APPLICATION") ClearPreHire(i);
                 var json = JsonSerializer.SerializeToUtf8Bytes(i);
-                if (json.Length > 100000) throw new EmployeeRuleException("The draft is too large. Please shorten the text.");
+                if (json.Length > 250000) throw new EmployeeRuleException("The draft is too large. Please shorten the text.");
                 inv.DraftCiphertext = dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(json); inv.UpdatedAt = Now;
                 if (inv.Purpose == "FILLUP")
                 {
                     if (i.EmergencyContacts.Count > 10 || i.Education.Count > 30 || i.Employment.Count > 30 || i.References.Count > 20)
                         throw new EmployeeRuleException("The repeating-section limit has been reached.");
                     var form = await db.Set<ApplicantFillUpForm>().SingleAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null, ct);
-                    var hasDocument = await db.Set<ApplicantDocument>().AnyAsync(d => d.ApplicationId == a.Id && d.DeletedAt == null && d.Metadata != null && d.Metadata.Contains("CV"), ct);
                     form.Status = "FILLUP_IN_PROGRESS";
                     form.StartedAt ??= Now;
-                    form.ProgressPercent = FillUpProgress(i, hasDocument);
+                    form.ProgressPercent = FillUpProgress(i, true);
                     Stamp(form, false);
                     AddHistory(a.Id, null, "FILLUP_INVITED", "FILLUP_IN_PROGRESS", "Candidate saved the employee fill-up draft.");
                 }
@@ -613,8 +621,10 @@ public sealed partial class RecruitmentService
                 if (i.DateOfBirth >= today || i.DateOfBirth < new DateOnly(1900, 1, 1))
                     throw new RecruitmentFieldRuleException("Input.DateOfBirth", "Review your date of birth.");
 
-                if (!i.BankId.HasValue || i.BankId.Value <= 0)
-                    throw new RecruitmentFieldRuleException("Input.BankId", "Select your bank for salary disbursement.");
+                var resolvedBankId = await ResolveBankIdAsync(i.BankName, i.BankId, a.AppliedCompanyId, ct);
+                if (resolvedBankId <= 0)
+                    throw new RecruitmentFieldRuleException("Input.BankId", "Enter your bank for salary disbursement.");
+                i.BankId = resolvedBankId;
                 await ValidateRefAsync(i.BankId, "BANK", ct);
                 var rawBankNo = i.BankAccountNumber?.Trim() ?? "";
                 var bankDigits = string.Concat(rawBankNo.Where(char.IsDigit));

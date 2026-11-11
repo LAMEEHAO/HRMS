@@ -160,8 +160,6 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
             new(CompanyClaims.CompanyId, Company.ToString()), new("employee_id", employee.Value.ToString())], "permission-check"));
         var access = await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Requisitions, ct)
             ?? await navigation.GetModuleAccessAsync(principal, RecruitmentModuleSlugs.Canonical, ct);
-        if (access != null && access.CanDo("requisitions.hr_review") && access.DataScope is "COMPANY" or "ORGANIZATION")
-            return true;
         if (!await db.UserRoles.AnyAsync(r => r.UserId == id && r.Role.RoleCode == "HR_MANAGER" && r.Role.IsActive && r.Role.DeletedAt == null
             && r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct)) return false;
         return access is { CanApprove: true, CanEdit: true, CanViewSensitive: true } && access.DataScope is "COMPANY" or "ORGANIZATION";

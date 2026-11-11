@@ -24,6 +24,10 @@ public sealed class AuthenticationService(
     IOptions<AuthenticationOptions> options,
     ICompanyTimeService? companyTime = null) : IAuthenticationService
 {
+    private static readonly UserAccount DummyUser = new();
+    private static readonly string DummyHash = new PasswordHasher<UserAccount>()
+        .HashPassword(DummyUser, Guid.NewGuid().ToString("N"));
+
     public async Task<AuthenticationResult> AuthenticateAsync(
         string email,
         string password,
@@ -33,41 +37,58 @@ public sealed class AuthenticationService(
         var normalizedEmail = email.Trim();
         var now = DateTimeOffset.UtcNow;
 
-        var user = await db.Users
+        var user = await db.Users.AsNoTracking()
             .Include(x => x.UserRoles)
                 .ThenInclude(x => x.Role)
             .SingleOrDefaultAsync(x => x.Email == normalizedEmail, cancellationToken);
 
         // All account-state failures deliberately return the same result so callers
         // cannot use the login endpoint to enumerate users or account status.
-        if (user is null || user.DeletedAt is not null || !user.IsActive || user.LockedAt is not null)
+        if (user is null || user.DeletedAt is not null || !user.IsActive || user.LockedAt is not null
+            || user.LoginFailureLockedUntil > now)
         {
+            passwordHasher.VerifyHashedPassword(DummyUser, DummyHash, password);
             return new AuthenticationResult(false);
         }
 
+        var eligibleAccount = db.Users.Where(value => value.Id == user.Id && value.IsActive
+            && value.DeletedAt == null && value.LockedAt == null && value.PasswordHash == user.PasswordHash
+            && (value.LoginFailureLockedUntil == null || value.LoginFailureLockedUntil <= now));
         var verification = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
         if (verification == PasswordVerificationResult.Failed)
         {
             var maximum = Math.Max(1, options.Value.MaximumFailedAttempts);
-            await db.Users.Where(value => value.Id == user.Id && value.LockedAt == null)
+            var lockedUntil = now.AddMinutes(AuthenticationOptions.FailureLockMinutes);
+            await eligibleAccount
                 .ExecuteUpdateAsync(update => update
-                    .SetProperty(value => value.FailedLoginAttempts, value => value.FailedLoginAttempts + 1)
-                    .SetProperty(value => value.LockedAt,
-                        value => value.FailedLoginAttempts + 1 >= maximum ? now : value.LockedAt)
+                    .SetProperty(value => value.FailedLoginAttempts,
+                        value => value.LoginFailureLockedUntil == null ? value.FailedLoginAttempts + 1 : 1)
+                    .SetProperty(value => value.LoginFailureLockedUntil,
+                        value => (value.LoginFailureLockedUntil == null ? value.FailedLoginAttempts + 1 : 1) >= maximum
+                            ? lockedUntil : (DateTimeOffset?)null)
                     .SetProperty(value => value.UpdatedAt, now), cancellationToken);
             return new AuthenticationResult(false);
         }
 
-        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
-        {
-            user.PasswordHash = passwordHasher.HashPassword(user, password);
-        }
+        var passwordHash = verification == PasswordVerificationResult.SuccessRehashNeeded
+            ? passwordHasher.HashPassword(user, password) : user.PasswordHash;
+        var loginIp = string.IsNullOrWhiteSpace(ipAddress) ? null : ipAddress[..Math.Min(ipAddress.Length, 45)];
+        var updated = await eligibleAccount.ExecuteUpdateAsync(update => update
+            .SetProperty(value => value.PasswordHash, passwordHash)
+            .SetProperty(value => value.FailedLoginAttempts, 0)
+            .SetProperty(value => value.LoginFailureLockedUntil, (DateTimeOffset?)null)
+            .SetProperty(value => value.LastLoginAt, now)
+            .SetProperty(value => value.LastLoginIp, loginIp)
+            .SetProperty(value => value.UpdatedAt, now), cancellationToken);
+        if (updated != 1)
+            return new AuthenticationResult(false);
 
+        user.PasswordHash = passwordHash;
         user.FailedLoginAttempts = 0;
+        user.LoginFailureLockedUntil = null;
         user.LastLoginAt = now;
-        user.LastLoginIp = string.IsNullOrWhiteSpace(ipAddress) ? null : ipAddress[..Math.Min(ipAddress.Length, 45)];
+        user.LastLoginIp = loginIp;
         user.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
 
         var homeCompanyId = user.EmployeeId.HasValue
             ? await db.Employees.AsNoTracking().Where(value => value.Id == user.EmployeeId.Value && value.DeletedAt == null)

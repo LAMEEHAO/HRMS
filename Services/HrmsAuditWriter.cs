@@ -22,6 +22,17 @@ public interface IHrmsAuditWriter
         string description,
         object metadata);
 
+    void Record(
+        HrmsDbContext context,
+        string entityType,
+        AuditAction action,
+        long entityId,
+        string description,
+        object metadata)
+    {
+        Record(entityType, action, entityId, description, metadata);
+    }
+
     void RecordChanges(
         string entityType,
         AuditAction action,
@@ -47,22 +58,24 @@ public sealed class HrmsAuditWriter(
     private const long ActionDelete = 160;
 
     public void Record(
+        HrmsDbContext context,
         string entityType,
         AuditAction action,
         long entityId,
         string description,
         object metadata)
     {
-        var http = httpContextAccessor.HttpContext;
+        var http = httpContextAccessor?.HttpContext;
         var user = http?.User;
 
-        db.AuditLogs.Add(new AuditLog
+        context.AuditLogs.Add(new AuditLog
         {
             UserId = ParseLong(
                 user?.FindFirstValue(ClaimTypes.NameIdentifier)),
 
             CompanyId = ParseLong(
-                user?.FindFirstValue("company_id")),
+                user?.FindFirstValue("company_id"))
+                ?? TryGetCompanyIdFromMetadata(metadata),
 
             ActionTypeId = action switch
             {
@@ -98,6 +111,14 @@ public sealed class HrmsAuditWriter(
         });
     }
 
+    public void Record(
+        string entityType,
+        AuditAction action,
+        long entityId,
+        string description,
+        object metadata) =>
+        Record(db, entityType, action, entityId, description, metadata);
+
     public void RecordChanges(
         string entityType,
         AuditAction action,
@@ -119,6 +140,15 @@ public sealed class HrmsAuditWriter(
                 section,
                 changes
             });
+    }
+
+    private static long? TryGetCompanyIdFromMetadata(object? metadata)
+    {
+        if (metadata is null) return null;
+        var prop = metadata.GetType().GetProperty("companyId", System.Reflection.BindingFlags.IgnoreCase | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+        if (prop?.GetValue(metadata) is long l) return l;
+        if (prop?.GetValue(metadata) is int i) return i;
+        return null;
     }
 
     private static long? ParseLong(string? value) =>

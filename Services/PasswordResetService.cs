@@ -121,9 +121,7 @@ public sealed class PasswordResetService(
                 return false;
             }
 
-            // LockedAt and LockReasonId are deliberately untouched: a reset never lifts a lock an
-            // administrator (or the failed-attempt limit) imposed. The attempt counter is only
-            // reset on accounts that are not locked.
+            // Preserve permanent locks and clear only the temporary failed-attempt lock.
             var newHash = passwordHasher.HashPassword(new UserAccount { Id = candidate.UserId, Email = candidate.Email }, newPassword);
             var updated = await db.Users
                 .Where(x => x.Id == candidate.UserId && x.DeletedAt == null && x.IsActive)
@@ -131,6 +129,7 @@ public sealed class PasswordResetService(
                     .SetProperty(x => x.PasswordHash, newHash)
                     .SetProperty(x => x.PasswordChangedAt, now)
                     .SetProperty(x => x.MustChangePassword, false)
+                    .SetProperty(x => x.LoginFailureLockedUntil, (DateTimeOffset?)null)
                     .SetProperty(x => x.FailedLoginAttempts, x => x.LockedAt == null ? 0 : x.FailedLoginAttempts)
                     .SetProperty(x => x.UpdatedAt, now), cancellationToken);
             if (updated != 1)

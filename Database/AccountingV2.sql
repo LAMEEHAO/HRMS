@@ -278,6 +278,12 @@ IF NOT EXISTS (SELECT 1
         VALUES ('ACC_ITEMS', N'Items and Stock', 'acc-items', 1, 1, 1, 0, 1),
                ('ACC_DELIVERY_ORDERS', N'Delivery Orders', 'acc-delivery-orders', 2, 1, 1, 1, 1),
                ('ACC_GOODS_RECEIVED', N'Goods Received Notes', 'acc-goods-received', 3, 1, 1, 1, 0);
+        -- Reuse previously registered routes even when an older release used another code.
+        -- Keep their IDs and existing grants instead of inserting duplicate menu pages.
+        UPDATE m SET parent_module_id=@stock,sort_order=p.sort,module_name=p.name,
+          supports_create=p.can_create,supports_edit=p.can_edit,supports_delete=p.can_delete,supports_approve=p.can_approve
+        FROM dbo.modules m JOIN @pages p ON m.route_slug=p.slug
+        WHERE m.deleted_at IS NULL;
         INSERT dbo.modules (
             module_code,
             module_name,
@@ -317,52 +323,20 @@ IF NOT EXISTS (SELECT 1
         FROM   @pages AS p
         WHERE  NOT EXISTS (SELECT 1
                            FROM   dbo.modules AS m
-                           WHERE  m.module_code = p.code);
-        DECLARE @scopes TABLE (
-            company_id BIGINT NULL);
-        INSERT  @scopes
-        VALUES (NULL);
-        INSERT @scopes
-        SELECT id
-        FROM   dbo.companies
-        WHERE  deleted_at IS NULL;
-        INSERT dbo.role_module_permissions (
-            company_id,
-            role_id,
-            module_id,
-            can_view,
-            can_create,
-            can_edit,
-            can_delete,
-            can_approve,
-            can_export,
-            can_view_sensitive
-        )
-        SELECT s.company_id,
-               r.id,
-               m.id,
-               1,
-               m.supports_create,
-               m.supports_edit,
-               m.supports_delete,
-               m.supports_approve,
-               0,
-               0
-        FROM   @scopes AS s
-               CROSS JOIN dbo.roles AS r
-               CROSS JOIN dbo.modules AS m
-        WHERE  r.deleted_at IS NULL
-               AND m.deleted_at IS NULL
-               AND r.role_code IN ('HR_MANAGER', 'SUPER_ADMIN')
-               AND (m.id = @stock
-                    OR m.parent_module_id = @stock)
-               AND NOT EXISTS (SELECT 1
-                               FROM   dbo.role_module_permissions AS p
-                               WHERE  p.role_id = r.id
-                                      AND p.module_id = m.id
-                                      AND (p.company_id = s.company_id
-                                           OR (p.company_id IS NULL
-                                               AND s.company_id IS NULL)));
+                           WHERE  m.module_code = p.code OR m.route_slug=p.slug);
+        -- Seed only from an existing saved Purchase Orders grant in the same company.
+        -- Never give new accounting rights to every HR/admin role by role code alone.
+        INSERT dbo.role_module_permissions
+        (company_id,role_id,module_id,can_view,can_create,can_edit,can_delete,can_approve,can_export,can_view_sensitive)
+        SELECT src.company_id,src.role_id,m.id,src.can_view,
+          CAST(src.can_create & m.supports_create AS bit),CAST(src.can_edit & m.supports_edit AS bit),
+          CAST(src.can_delete & m.supports_delete AS bit),CAST(src.can_approve & m.supports_approve AS bit),0,0
+        FROM dbo.role_module_permissions src
+        JOIN dbo.modules source_module ON source_module.id=src.module_id AND source_module.module_code='ACC_PO'
+        JOIN dbo.modules m ON m.id=@stock OR m.parent_module_id=@stock
+        WHERE src.company_id IS NOT NULL AND src.can_view=1 AND m.deleted_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM dbo.role_module_permissions p
+          WHERE p.company_id=src.company_id AND p.role_id=src.role_id AND p.module_id=m.id);
         INSERT  dbo.hrms_setup_versions (
             version_key
         )

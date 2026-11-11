@@ -11,6 +11,9 @@ public sealed record AppraisalScoreResult(decimal Total, IReadOnlyList<Appraisal
 public static class AppraisalScoring
 {
     public const string Policy = "{\"engine\":2,\"official\":\"MANAGER\",\"cap\":100,\"rounding\":\"AwayFromZero\",\"precision\":2,\"optionalNa\":\"reweight-within-section\"}";
+    public static decimal? KpiAttainment(decimal? actual, string direction, decimal target) =>
+        actual.HasValue ? Normalize(new(0, 0, actual, Direction: direction, Target: target)) : null;
+
     public static decimal Normalize(AppraisalMeasure item)
     {
         if (item.NotApplicable)

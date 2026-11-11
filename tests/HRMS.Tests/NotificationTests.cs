@@ -351,6 +351,79 @@ public sealed partial class NotificationTests(SqlServerFixture fixture) : IClass
         Assert.False(await db.Set<RecruitmentEmail>().AnyAsync(x => x.ApplicationId == app.Id && x.DeduplicationKey == "received-hr:" + app.Id));
     }
 
+    [Fact]
+    public async Task CourseNotification_CanViewAndIsOpen_WhenCourseInProgress()
+    {
+        await using var db = fixture.NewContext(true);
+        var s = await Seed(db);
+        var (access, inbox, _, _, _) = Services(db);
+
+        var course = new Course
+        {
+            Id = Interlocked.Add(ref seed, 20),
+            CompanyId = s.Company,
+            Title = "Security Training",
+            Status = "Published",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Courses.Add(course);
+
+        var enrollment = new CourseEnrollment
+        {
+            Id = Interlocked.Add(ref seed, 20),
+            CompanyId = s.Company,
+            CourseId = course.Id,
+            EmployeeId = s.Employee,
+            UserId = s.Requester,
+            Status = "In Progress",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.CourseEnrollments.Add(enrollment);
+
+        var notifEvent = new NotificationEvent
+        {
+            OperationId = Guid.NewGuid(),
+            EntityType = "Course",
+            EntityId = course.Id,
+            State = "REMINDER",
+            CreatedAt = DateTimeOffset.UtcNow,
+            NextAttemptAt = DateTimeOffset.UtcNow
+        };
+        db.NotificationEvents.Add(notifEvent);
+        await db.SaveChangesAsync();
+
+        var notif = new NotificationRecipient
+        {
+            EventId = notifEvent.Id,
+            UserId = s.Requester,
+            CompanyId = s.Company,
+            Category = "LEARNING",
+            Kind = "REMINDER",
+            EntityType = "Course",
+            EntityId = course.Id,
+            State = "REMINDER",
+            DeduplicationKey = $"learning-{course.Id}-{s.Requester}",
+            Title = "Training Reminder",
+            Summary = "Please complete course",
+            ModuleSlug = "my-training",
+            RequiresAction = true,
+            InAppVisible = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.NotificationRecipients.Add(notif);
+        await db.SaveChangesAsync();
+
+        var canView = await access.CanViewAsync(notif, CancellationToken.None);
+        Assert.True(canView);
+
+        var isOpen = await access.IsOpenAsync(notif, CancellationToken.None);
+        Assert.True(isOpen);
+
+        var principal = User(s.Requester, s.Company);
+        var result = await inbox.ListAsync(principal, "EMPLOYEE", null, null, null, false, 1, 20, CancellationToken.None);
+        Assert.Contains(result.Items, i => i.Id == notif.Id);
+    }
+
     public sealed class TestNavigation : INavigationPermissionService
     {
         public RoleDashboardDefinition? Menu { get; set; }

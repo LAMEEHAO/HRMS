@@ -45,10 +45,10 @@
             </div>
         </header>
 
-        <form method="post" asp-page-handler="Save" asp-route-roleDashboard="@role" class="company-form" data-approval-form data-approval-users="@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))">
+        <form method="post" asp-page-handler="Save" asp-route-roleDashboard="@role" class="company-form" data-approval-form data-approval-users="@System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers)">
             <textarea id="all-users-json-data" style="display:none;" aria-hidden="true">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))</textarea>
             <textarea id="all-rules-json-data" style="display:none;" aria-hidden="true">@Html.Raw(Model.RulesJson)</textarea>
-            <div id="all-users-data" data-users="@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers))" style="display:none;" aria-hidden="true"></div>
+            <div id="all-users-data" data-users="@System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers)" style="display:none;" aria-hidden="true"></div>
             <input asp-for="OfferWorkflowInput.Id" type="hidden" id="offer-workflow-id" />
 
             <div class="company-form-grid">

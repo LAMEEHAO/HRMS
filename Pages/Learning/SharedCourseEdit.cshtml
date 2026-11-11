@@ -1,0 +1,2036 @@
+@page "/Learning/SharedCourseEdit"
+@model HrmsLogin.Pages.Learning.SharedCourseEditModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.IsNew ? "Create Shared Course" : $"Edit Shared Course v{Model.Input.VersionNo}";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "shared-course-library";
+    ViewData["HelpModule"] = "shared-course-editor";
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
+
+<div class="dashboard-enter lms-editor-container">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a class="lms-warn-unsaved" asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <span>›</span>
+        <span>Platform Administration</span>
+        <span>›</span>
+        <a class="lms-warn-unsaved" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">Shared Course Library</a>
+        <span>›</span>
+        <strong>@(Model.IsNew ? "Create Course" : $"Edit Course (v{Model.Input.VersionNo})")</strong>
+    </nav>
+
+    <header class="lms-page-header">
+        <div class="lms-page-header-content">
+            <span class="lms-page-kicker">Course Authoring</span>
+            <h1 class="lms-page-title">@(Model.IsNew ? "Create Shared Course Template" : $"Edit Shared Course: {Model.Input.Title}")</h1>
+            <p class="lms-page-description">Define group-wide learning content, modules, quiz assessments, audience eligibility, and enrolment rules.</p>
+        </div>
+        <div class="lms-page-header-actions">
+            <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
+                Back to Library
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="company-alert error" role="alert">
+            <span class="lms-alert-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+            </span>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    @if (Model.IsReadOnly)
+    {
+        <div class="lms-card lms-warning-alert" role="alert">
+            <div class="lms-warning-alert-header">
+                <div class="lms-warning-alert-left">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <div>
+                        <strong class="lms-warning-alert-title">Version @Model.Input.VersionNo is @Model.Input.VersionStatus (Read-Only).</strong>
+                        <div class="lms-help-text lms-warning-alert-desc">Published and Retired versions cannot be modified directly. Create a new draft to update syllabus, content, or quiz.</div>
+                    </div>
+                </div>
+                <form method="post" asp-page-handler="CreateDraft" asp-route-courseId="@Model.Input.CourseId" class="lms-m-0">
+                    <button type="submit" class="dashboard-button primary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>Create New Draft</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    }
+
+    <!-- Editor Notice Alert Banner -->
+    <div id="editorNotice" class="lms-alert error lms-hidden" role="alert">
+        <span class="lms-alert-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+        </span>
+        <span id="editorNoticeText"></span>
+    </div>
+
+    <!-- 5-Step Stepper Navigation -->
+    <nav class="lms-stepper" role="tablist" aria-label="Shared course configuration steps">
+        <button type="button" class="lms-step-item active" role="tab" id="step-tab-1" aria-controls="step-panel-1" aria-selected="true" onclick="goToStep(1)">
+            <span class="lms-step-num">1</span>
+            <span>Details</span>
+        </button>
+        <div class="lms-step-divider" id="step-divider-1"></div>
+        <button type="button" class="lms-step-item" role="tab" id="step-tab-2" aria-controls="step-panel-2" aria-selected="false" onclick="goToStep(2)">
+            <span class="lms-step-num">2</span>
+            <span>Content</span>
+        </button>
+        <div class="lms-step-divider" id="step-divider-2"></div>
+        <button type="button" class="lms-step-item" role="tab" id="step-tab-3" aria-controls="step-panel-3" aria-selected="false" onclick="goToStep(3)">
+            <span class="lms-step-num">3</span>
+            <span>Assessment</span>
+        </button>
+        <div class="lms-step-divider" id="step-divider-3"></div>
+        <button type="button" class="lms-step-item" role="tab" id="step-tab-4" aria-controls="step-panel-4" aria-selected="false" onclick="goToStep(4)">
+            <span class="lms-step-num">4</span>
+            <span>Audience</span>
+        </button>
+        <div class="lms-step-divider" id="step-divider-4"></div>
+        <button type="button" class="lms-step-item" role="tab" id="step-tab-5" aria-controls="step-panel-5" aria-selected="false" onclick="goToStep(5)">
+            <span class="lms-step-num">5</span>
+            <span>Review</span>
+        </button>
+    </nav>
+
+    <form method="post" class="course-edit-form" id="sharedCourseForm">
+        <input type="hidden" asp-for="Input.CourseId" />
+        <input type="hidden" asp-for="Input.VersionId" />
+        <input type="hidden" asp-for="Input.VersionNo" />
+        <input type="hidden" asp-for="Input.VersionStatus" />
+
+        <fieldset disabled="@(Model.IsReadOnly ? "disabled" : null)" class="lms-fieldset-reset">
+            <!-- ========================================== -->
+            <!-- STEP 1: DETAILS                            -->
+            <!-- ========================================== -->
+            <section class="lms-editor-step-panel" id="step-panel-1" role="tabpanel" aria-labelledby="step-tab-1">
+                <div class="lms-card">
+                    <header class="lms-card-header">
+                        <div>
+                            <h2 class="lms-card-title">1. Course Information &amp; Parameters</h2>
+                            <p class="lms-card-subtitle">Define course identification, subject category, estimated duration, and validity requirements.</p>
+                        </div>
+                        @if (!Model.IsNew)
+                        {
+                            <span class="lms-status-pill @(Model.Input.VersionStatus.ToLowerInvariant())">
+                                Version @Model.Input.VersionNo (@Model.Input.VersionStatus)
+                            </span>
+                        }
+                    </header>
+
+                    <div class="lms-form-grid">
+                        <div class="lms-form-group full-width">
+                            <label asp-for="Input.Title" class="lms-label">Course Title <span class="required">*</span></label>
+                            <input asp-for="Input.Title" class="lms-input" id="inputCourseTitle" placeholder="e.g. Code of Conduct & Anti-Bribery Compliance" required />
+                            <span asp-validation-for="Input.Title" class="lms-field-error"></span>
+                        </div>
+
+                        <div class="lms-form-group">
+                            <label asp-for="Input.Category" class="lms-label">Category</label>
+                            <input asp-for="Input.Category" class="lms-input" id="inputCourseCategory" placeholder="e.g. Compliance, Security, Leadership" />
+                            <span asp-validation-for="Input.Category" class="lms-field-error"></span>
+                        </div>
+
+                        <div class="lms-form-group">
+                            <label asp-for="Input.DurationMinutes" class="lms-label">Estimated Duration (Minutes)</label>
+                            <input asp-for="Input.DurationMinutes" type="number" min="1" max="1000" class="lms-input" id="inputDurationMins" />
+                        </div>
+
+                        <div class="lms-form-group">
+                            <label asp-for="Input.CertificateValidityMonths" class="lms-label">Certificate Validity (Months)</label>
+                            <input asp-for="Input.CertificateValidityMonths" type="number" min="1" max="120" class="lms-input" id="inputCertValidity" placeholder="e.g. 12 (Leave blank for no expiry)" />
+                        </div>
+
+                        <div class="lms-form-group">
+                            <label asp-for="Input.DueDays" class="lms-label">Due Period (Days after Enrolment)</label>
+                            <input asp-for="Input.DueDays" type="number" min="1" max="365" class="lms-input" id="inputDueDays" placeholder="e.g. 30 days" />
+                            <small class="lms-help-text">Mandatory if enrolment mode is set to REQUIRED.</small>
+                        </div>
+
+                        <div class="lms-form-group full-width">
+                            <label asp-for="Input.Description" class="lms-label">Course Description &amp; Objectives</label>
+                            <textarea asp-for="Input.Description" rows="3" class="lms-textarea" id="inputCourseDesc" placeholder="Provide a summary of learning objectives..."></textarea>
+                        </div>
+
+                        <div class="lms-form-group full-width">
+                            <label asp-for="Input.Skills" class="lms-label">Awarded Skills &amp; Competencies</label>
+                            <input asp-for="Input.Skills" class="lms-input" id="inputCourseSkills" placeholder="e.g. Cybersecurity, PDPA, Data Privacy, Risk Assessment" />
+                            <span class="lms-help-text">Enter comma-separated skills awarded upon completing this course (these will appear on the employee's profile).</span>
+                            <span asp-validation-for="Input.Skills" class="lms-field-error"></span>
+                        </div>
+                    </div>
+
+                    <div class="lms-step-actions">
+                        <span></span>
+                        <button type="button" class="dashboard-button primary" onclick="goToStep(2)">
+                            Next: Syllabus &amp; Modules →
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- STEP 2: CONTENT & SYLLABUS                 -->
+            <!-- ========================================== -->
+            <section class="lms-editor-step-panel lms-hidden" id="step-panel-2" role="tabpanel" aria-labelledby="step-tab-2">
+                <div class="lms-card">
+                    <header class="lms-card-header">
+                        <div>
+                            <h2 class="lms-card-title">2. Curriculum &amp; Modules (<span id="modulesCountBadge">@Model.Input.Modules.Count</span>)</h2>
+                            <p class="lms-card-subtitle">Add modules, multimedia links, PDF materials, and formatted lesson content.</p>
+                            <div class="lms-modules-meta-row">
+                                <span id="modulesTotalDuration" class="lms-modules-duration-chip">Total Duration: 0 mins</span>
+                                <div class="lms-collapse-expand-group" role="group" aria-label="Module expansion controls">
+                                    <button type="button" class="lms-compact-toggle-btn" onclick="toggleAllModules(false)" title="Collapse all modules">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="4 14 12 6 20 14"></polyline>
+                                        </svg>
+                                        <span>Collapse all</span>
+                                    </button>
+                                    <span class="lms-collapse-divider" aria-hidden="true"></span>
+                                    <button type="button" class="lms-compact-toggle-btn" onclick="toggleAllModules(true)" title="Expand all modules">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="4 10 12 18 20 10"></polyline>
+                                        </svg>
+                                        <span>Expand all</span>
+                                    </button>
+                                </div>
+                                <span id="modulesDurationWarning" class="lms-help-text lms-duration-mismatch lms-hidden">Note: Modules total (<span id="warnModDur"></span> mins) differs from Course Duration (<span id="warnCourseDur"></span> mins)</span>
+                            </div>
+                        </div>
+                        @if (!Model.IsReadOnly)
+                        {
+                            <button type="button" class="dashboard-button secondary" onclick="addModule()">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Add Module</span>
+                            </button>
+                        }
+                    </header>
+
+                    <div id="modulesContainer">
+                        @for (var i = 0; i < Model.Input.Modules.Count; i++)
+                        {
+                            <div class="lms-module-card" data-index="@i">
+                                <div class="lms-module-header">
+                                    <div class="lms-module-header-left">
+                                        @if (!Model.IsReadOnly)
+                                        {
+                                            <span class="lms-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="9" cy="5" r="1"></circle>
+                                                    <circle cx="9" cy="12" r="1"></circle>
+                                                    <circle cx="9" cy="19" r="1"></circle>
+                                                    <circle cx="15" cy="5" r="1"></circle>
+                                                    <circle cx="15" cy="12" r="1"></circle>
+                                                    <circle cx="15" cy="19" r="1"></circle>
+                                                </svg>
+                                            </span>
+                                        }
+                                        <button type="button" class="lms-icon-btn module-collapse-btn" onclick="toggleModuleCollapse(this)" aria-expanded="true" aria-label="Toggle module content">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="6 9 12 15 18 9"></polyline>
+                                            </svg>
+                                        </button>
+                                        <span class="lms-badge" id="module-badge-@i">Module @(i + 1)</span>
+                                        <strong class="module-title-heading">@(string.IsNullOrWhiteSpace(Model.Input.Modules[i].Title) ? "Untitled Module" : Model.Input.Modules[i].Title)</strong>
+                                        <span class="lms-module-duration-badge" id="module-duration-badge-@i">@(Model.Input.Modules[i].DurationMinutes)m</span>
+                                    </div>
+                                    <div class="lms-module-header-actions">
+                                        @if (!Model.IsReadOnly)
+                                        {
+                                            <button type="button" class="lms-icon-btn module-duplicate-btn" onclick="duplicateModule(this)" title="Duplicate module" aria-label="Duplicate module">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                                                </svg>
+                                            </button>
+                                            <button type="button" class="lms-icon-btn module-move-up-btn" onclick="moveModuleUp(this)" title="Move module up" aria-label="Move module up">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <polyline points="18 15 12 9 6 15"></polyline>
+                                                </svg>
+                                            </button>
+                                            <button type="button" class="lms-icon-btn module-move-down-btn" onclick="moveModuleDown(this)" title="Move module down" aria-label="Move module down">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                                </svg>
+                                            </button>
+                                        }
+                                        <button type="button" class="lms-module-preview-toggle" onclick="toggleModulePreview(this)">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                                <circle cx="12" cy="12" r="3"></circle>
+                                            </svg>
+                                            <span>Preview</span>
+                                        </button>
+                                        @if (!Model.IsReadOnly)
+                                        {
+                                            <button type="button" class="lms-icon-btn danger module-remove-btn" onclick="removeModule(this)" title="Remove module" aria-label="Remove module">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                                </svg>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+
+                                <input type="hidden" name="Input.Modules[@i].Id" value="@Model.Input.Modules[i].Id" class="module-id-input" />
+
+                                <div class="lms-form-grid">
+                                    <div class="lms-form-group">
+                                        <label class="lms-label">Module Title <span class="required">*</span></label>
+                                        <input name="Input.Modules[@i].Title" value="@Model.Input.Modules[i].Title" class="lms-input module-title-input" oninput="onModuleTitleChange(this)" placeholder="e.g. Chapter 1: Introduction" required />
+                                    </div>
+                                    <div class="lms-form-group">
+                                        <label class="lms-label">Duration (mins)</label>
+                                        <input type="number" name="Input.Modules[@i].DurationMinutes" value="@Model.Input.Modules[i].DurationMinutes" class="lms-input module-duration-input" min="1" oninput="onModuleDurationChange(this)" />
+                                    </div>
+                                    <div class="lms-form-group">
+                                        <label class="lms-label">Content Type</label>
+                                        <select name="Input.Modules[@i].BlockType" class="lms-select module-type-select" onchange="updateModulePreview(this)">
+                                            <option value="Markdown" selected="@(Model.Input.Modules[i].BlockType == "Markdown" ? "selected" : null)">Markdown / Text</option>
+                                            <option value="Video" selected="@(Model.Input.Modules[i].BlockType == "Video" ? "selected" : null)">Video URL (YouTube/Vimeo/MP4)</option>
+                                            <option value="Pdf" selected="@(Model.Input.Modules[i].BlockType == "Pdf" ? "selected" : null)">PDF Document Link</option>
+                                        </select>
+                                    </div>
+                                    <div class="lms-form-group">
+                                        <label class="lms-label">Content (Video URL / Markdown text / PDF link)</label>
+                                        <textarea name="Input.Modules[@i].Content" rows="3" class="lms-textarea module-content-textarea" oninput="updateModulePreview(this)" placeholder="Paste YouTube link or write markdown...">@Model.Input.Modules[i].Content</textarea>
+                                    </div>
+                                </div>
+
+                                <div class="lms-module-preview lms-hidden">
+                                    <div class="lms-preview-title">Live Preview</div>
+                                    <div class="lms-preview-content"></div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    @if (!Model.IsReadOnly)
+                    {
+                        <div class="lms-add-row">
+                            <button type="button" class="lms-add-btn" onclick="addModule()">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Add Module</span>
+                            </button>
+                        </div>
+                    }
+
+                    <div class="lms-step-actions">
+                        <button type="button" class="dashboard-button secondary" onclick="goToStep(1)">
+                            ← Back: Details
+                        </button>
+                        <button type="button" class="dashboard-button primary" onclick="goToStep(3)">
+                            Next: Assessment →
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- STEP 3: ASSESSMENT / QUIZ BUILDER          -->
+            <!-- ========================================== -->
+            <section class="lms-editor-step-panel lms-hidden" id="step-panel-3" role="tabpanel" aria-labelledby="step-tab-3">
+                <div class="lms-card">
+                    <header class="lms-card-header">
+                        <div>
+                            <h2 class="lms-card-title">3. Final Assessment Quiz</h2>
+                            <p class="lms-card-subtitle">Verify knowledge mastery before learners receive an official group certificate.</p>
+                        </div>
+                    </header>
+
+                    <div class="lms-scope-card lms-mb-lg">
+                        <input type="checkbox" asp-for="Input.EnableQuiz" id="enableQuizCheck" onchange="toggleQuizSection()" />
+                        <div>
+                            <strong>Enable Final Assessment Quiz</strong>
+                            <span class="lms-help-text">Passing score is required to fulfill mandatory compliance certifications.</span>
+                        </div>
+                    </div>
+
+                    <div id="quizSectionWrap" class="@(Model.Input.EnableQuiz ? "" : "lms-hidden")">
+                        <div class="lms-form-grid lms-mb-lg">
+                            <div class="lms-form-group">
+                                <label asp-for="Input.QuizTitle" class="lms-label">Quiz Title</label>
+                                <input asp-for="Input.QuizTitle" class="lms-input" id="inputQuizTitle" />
+                            </div>
+                            <div class="lms-form-group">
+                                <label asp-for="Input.QuizPassingScore" class="lms-label">Passing Score (%)</label>
+                                <input type="number" asp-for="Input.QuizPassingScore" class="lms-input" id="inputQuizPassingScore" min="1" max="100" />
+                            </div>
+                            <div class="lms-form-group">
+                                <label asp-for="Input.QuizDurationMinutes" class="lms-label">Timer Limit (mins)</label>
+                                <input type="number" asp-for="Input.QuizDurationMinutes" class="lms-input" id="inputQuizTimer" min="1" max="180" />
+                            </div>
+                            <div class="lms-form-group">
+                                <label asp-for="Input.QuizMaxAttempts" class="lms-label">Max Attempts (Optional)</label>
+                                <input type="number" asp-for="Input.QuizMaxAttempts" class="lms-input" id="inputQuizMaxAttempts" placeholder="Unlimited" min="1" max="100" />
+                            </div>
+                            <div class="lms-form-group full-width">
+                                <label asp-for="Input.QuizRetakeCooldownMinutes" class="lms-label">Cooldown Between Attempts (mins)</label>
+                                <input type="number" asp-for="Input.QuizRetakeCooldownMinutes" class="lms-input" id="inputQuizCooldown" placeholder="None" min="1" max="1440" />
+                            </div>
+                        </div>
+
+                        <div class="lms-toolbar lms-mb-md">
+                            <h3 class="lms-review-card-title">
+                                Questions (<span id="questionsCountBadge">@Model.Input.QuizQuestions.Count</span>)
+                            </h3>
+                            @if (!Model.IsReadOnly)
+                            {
+                                <div class="lms-toolbar-actions">
+                                    <button type="button" class="dashboard-button secondary" onclick="toggleImportQuestionsPanel()">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="17 8 12 3 7 8"></polyline>
+                                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                                        </svg>
+                                        <span>Import Questions</span>
+                                    </button>
+                                    <button type="button" class="dashboard-button secondary" onclick="addQuestion()">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                                        </svg>
+                                        <span>Add Question</span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        @if (!Model.IsReadOnly)
+                        {
+                            <!-- Client-side Import Panel -->
+                            <div id="importQuestionsPanel" class="lms-import-panel lms-hidden">
+                                <h4 class="lms-card-subtitle">Import Questions from CSV / Text</h4>
+                                <p class="lms-help-text">Columns: Question, Option 1, Option 2, Option 3, Option 4, Correct Option (1-4)</p>
+                                <textarea id="importQuestionsText" rows="4" class="lms-textarea lms-mb-sm" placeholder="e.g. What is Phishing?, Email scam, Phone call, Password, Antivirus, 1"></textarea>
+                                <div class="lms-toolbar lms-mb-sm">
+                                    <button type="button" class="dashboard-button secondary" onclick="parseImportQuestions()">Parse &amp; Preview</button>
+                                    <button type="button" class="lms-btn lms-btn-ghost" onclick="toggleImportQuestionsPanel(false)">Cancel</button>
+                                </div>
+                                <div id="importPreviewWrap" class="lms-import-preview lms-hidden">
+                                    <table class="lms-import-table">
+                                        <thead>
+                                            <tr>
+                                                <th>#</th>
+                                                <th>Question</th>
+                                                <th>Options</th>
+                                                <th>Correct</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="importPreviewTableBody"></tbody>
+                                    </table>
+                                    <div class="lms-toolbar lms-mt-sm">
+                                        <button type="button" id="confirmImportBtn" class="dashboard-button primary" onclick="confirmImportQuestions()" disabled>
+                                            Confirm Import (0 questions)
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+
+                        <div id="questionsEmpty" class="lms-empty-state @(Model.Input.QuizQuestions.Count == 0 ? "" : "lms-hidden")">
+                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                            <p>No questions yet</p>
+                            <span class="lms-help-text">Add your first assessment question using the button below.</span>
+                        </div>
+
+                        <div id="questionsContainer">
+                            @for (var q = 0; q < Model.Input.QuizQuestions.Count; q++)
+                            {
+                                <div class="lms-question-card" data-index="@q">
+                                    <div class="lms-question-header">
+                                        <div class="lms-module-header-left">
+                                            @if (!Model.IsReadOnly)
+                                            {
+                                                <span class="lms-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <circle cx="9" cy="5" r="1"></circle>
+                                                        <circle cx="9" cy="12" r="1"></circle>
+                                                        <circle cx="9" cy="19" r="1"></circle>
+                                                        <circle cx="15" cy="5" r="1"></circle>
+                                                        <circle cx="15" cy="12" r="1"></circle>
+                                                        <circle cx="15" cy="19" r="1"></circle>
+                                                    </svg>
+                                                </span>
+                                            }
+                                            <span class="lms-badge" id="question-badge-@q">Q@(q + 1)</span>
+                                            <strong class="question-title-heading">@(string.IsNullOrWhiteSpace(Model.Input.QuizQuestions[q].QuestionText) ? "Untitled Question" : Model.Input.QuizQuestions[q].QuestionText)</strong>
+                                        </div>
+                                        <div class="lms-module-header-actions">
+                                            @if (!Model.IsReadOnly)
+                                            {
+                                                <button type="button" class="lms-icon-btn question-duplicate-btn" onclick="duplicateQuestion(this)" title="Duplicate question" aria-label="Duplicate question">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                                                    </svg>
+                                                </button>
+                                                <button type="button" class="lms-icon-btn question-move-up-btn" onclick="moveQuestionUp(this)" title="Move question up" aria-label="Move question up">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <polyline points="18 15 12 9 6 15"></polyline>
+                                                    </svg>
+                                                </button>
+                                                <button type="button" class="lms-icon-btn question-move-down-btn" onclick="moveQuestionDown(this)" title="Move question down" aria-label="Move question down">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                                    </svg>
+                                                </button>
+                                                <button type="button" class="lms-icon-btn danger question-remove-btn" onclick="removeQuestion(this)" title="Remove question" aria-label="Remove question">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                                                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                                                    </svg>
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <input type="hidden" name="Input.QuizQuestions[@q].Id" value="@Model.Input.QuizQuestions[q].Id" class="question-id-input" />
+
+                                    <div class="lms-form-group lms-mb-md">
+                                        <label class="lms-label">Question Text <span class="required">*</span></label>
+                                        <input name="Input.QuizQuestions[@q].QuestionText" value="@Model.Input.QuizQuestions[q].QuestionText" class="lms-input question-text-input" oninput="onQuestionTextChange(this)" placeholder="e.g. Question text..." required />
+                                    </div>
+
+                                    <span class="lms-help-text lms-mb-xs lms-d-block">
+                                        Options (select radio button beside the correct answer):
+                                    </span>
+
+                                    <div class="lms-option-list">
+                                        <div class="lms-option-item">
+                                            <label class="lms-option-radio-label">
+                                                <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="0" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 0 ? "checked" : null)" class="question-correct-radio" aria-label="Option 1 is correct" />
+                                            </label>
+                                            <input name="Input.QuizQuestions[@q].Option0" value="@Model.Input.QuizQuestions[q].Option0" class="lms-input" placeholder="Option 1" required />
+                                        </div>
+                                        <div class="lms-option-item">
+                                            <label class="lms-option-radio-label">
+                                                <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="1" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 1 ? "checked" : null)" class="question-correct-radio" aria-label="Option 2 is correct" />
+                                            </label>
+                                            <input name="Input.QuizQuestions[@q].Option1" value="@Model.Input.QuizQuestions[q].Option1" class="lms-input" placeholder="Option 2" required />
+                                        </div>
+                                        <div class="lms-option-item">
+                                            <label class="lms-option-radio-label">
+                                                <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="2" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 2 ? "checked" : null)" class="question-correct-radio" aria-label="Option 3 is correct" />
+                                            </label>
+                                            <input name="Input.QuizQuestions[@q].Option2" value="@Model.Input.QuizQuestions[q].Option2" class="lms-input" placeholder="Option 3 (optional)" />
+                                        </div>
+                                        <div class="lms-option-item">
+                                            <label class="lms-option-radio-label">
+                                                <input type="radio" name="Input.QuizQuestions[@q].CorrectOptionIndex" value="3" checked="@(Model.Input.QuizQuestions[q].CorrectOptionIndex == 3 ? "checked" : null)" class="question-correct-radio" aria-label="Option 4 is correct" />
+                                            </label>
+                                            <input name="Input.QuizQuestions[@q].Option3" value="@Model.Input.QuizQuestions[q].Option3" class="lms-input" placeholder="Option 4 (optional)" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        @if (!Model.IsReadOnly)
+                        {
+                            <div class="lms-add-row">
+                                <button type="button" class="lms-add-btn" onclick="addQuestion()">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    </svg>
+                                    <span>Add Question</span>
+                                </button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="lms-step-actions">
+                        <button type="button" class="dashboard-button secondary" onclick="goToStep(2)">
+                            ← Back: Content
+                        </button>
+                        <button type="button" class="dashboard-button primary" onclick="goToStep(4)">
+                            Next: Governance &amp; Audience →
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- STEP 4: GOVERNANCE & AUDIENCE              -->
+            <!-- ========================================== -->
+            <section class="lms-editor-step-panel lms-hidden" id="step-panel-4" role="tabpanel" aria-labelledby="step-tab-4">
+                <div class="lms-card">
+                    <header class="lms-card-header">
+                        <div>
+                            <h2 class="lms-card-title">4. Enrolment Mode &amp; Group Audience</h2>
+                            <p class="lms-card-subtitle">Control whether the course is mandatory or voluntary, and choose which operating companies and departments are eligible.</p>
+                        </div>
+                    </header>
+
+                    <div class="lms-form-grid lms-mb-lg">
+                        <div class="lms-form-group">
+                            <label asp-for="Input.EnrolmentMode" class="lms-label">Enrolment Mode <span class="required">*</span></label>
+                            <select asp-for="Input.EnrolmentMode" class="lms-select" id="enrolmentModeSelect">
+                                <option value="SELF">SELF — Eligible staff may enrol voluntarily from the catalogue</option>
+                                <option value="REQUIRED">REQUIRED — Mandatory auto-enrolment across eligible staff</option>
+                                <option value="ASSIGNED_ONLY">ASSIGNED_ONLY — Dedicated assignment by operating company HR</option>
+                            </select>
+                            <small class="lms-help-text">
+                                For shared courses, individual company HR cannot override mandatory mode or modify group due dates.
+                            </small>
+                        </div>
+
+                        <div class="lms-form-group">
+                            <label asp-for="Input.AudienceScope" class="lms-label">Audience Scope <span class="required">*</span></label>
+                            <select asp-for="Input.AudienceScope" class="lms-select" id="audienceScopeSelect" onchange="toggleAudiencePicker()">
+                                <option value="ALL">ALL — All operating companies and all departments</option>
+                                <option value="SELECTED">SELECTED — Specific companies and departments</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Company & Department Picker Accordion -->
+                    <div id="audiencePickerPanel" class="lms-picker-panel @(Model.Input.AudienceScope == "ALL" ? "lms-hidden" : "")">
+                        <div class="lms-picker-toolbar">
+                            <strong>Select Operating Companies &amp; Departments</strong>
+                            <span class="lms-help-text">Choose which operating entities can distribute this shared curriculum.</span>
+                        </div>
+
+                        <div>
+                            @foreach (var comp in Model.AvailableCompanies)
+                            {
+                                var isCompanyChecked = Model.Input.SelectedCompanyIds.Contains(comp.CompanyId);
+                                var isAllDeptsChecked = Model.Input.AllDepartmentsCompanyIds.Contains(comp.CompanyId);
+
+                                <div class="lms-company-accordion-item">
+                                    <div class="lms-company-accordion-header">
+                                        <label class="lms-check-label">
+                                            <input type="checkbox" name="Input.SelectedCompanyIds" value="@comp.CompanyId"
+                                                   checked="@isCompanyChecked" onchange="toggleCompanyDepts(@comp.CompanyId, this.checked)" class="company-checkbox" />
+                                            <span><strong>@comp.CompanyName</strong> (@comp.CompanyCode)</span>
+                                        </label>
+                                        <label class="lms-check-label">
+                                            <input type="checkbox" name="Input.AllDepartmentsCompanyIds" value="@comp.CompanyId"
+                                                   id="allDepts_@comp.CompanyId" checked="@isAllDeptsChecked" class="all-depts-checkbox" />
+                                            <span>All Departments</span>
+                                        </label>
+                                    </div>
+
+                                    @if (comp.Departments.Count > 0)
+                                    {
+                                        <div id="deptList_@comp.CompanyId" class="lms-company-dept-list">
+                                            @foreach (var dept in comp.Departments)
+                                            {
+                                                var deptKey = $"{comp.CompanyId}_{dept.DepartmentId}";
+                                                var isDeptChecked = Model.Input.SelectedDepartmentKeys.Contains(deptKey);
+
+                                                <label class="lms-check-label">
+                                                    <input type="checkbox" name="Input.SelectedDepartmentKeys" value="@deptKey" checked="@isDeptChecked" class="dept-key-checkbox" />
+                                                    <span>@dept.DepartmentName (@dept.DepartmentCode)</span>
+                                                </label>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="lms-step-actions">
+                        <button type="button" class="dashboard-button secondary" onclick="goToStep(3)">
+                            ← Back: Assessment
+                        </button>
+                        <button type="button" class="dashboard-button primary" onclick="goToStep(5)">
+                            Next: Review &amp; Submit →
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- STEP 5: REVIEW & REVISION HISTORY          -->
+            <!-- ========================================== -->
+            <section class="lms-editor-step-panel lms-hidden" id="step-panel-5" role="tabpanel" aria-labelledby="step-tab-5">
+                <div class="lms-card">
+                    <header class="lms-card-header">
+                        <div>
+                            <h2 class="lms-card-title">5. Summary Review &amp; Version Notes</h2>
+                            <p class="lms-card-subtitle">Review template configuration and record a summary changelog note for version audit trails.</p>
+                        </div>
+                        <span class="lms-status-pill @(Model.Input.VersionStatus.ToLowerInvariant())" id="reviewStatusPill">
+                            Version @Model.Input.VersionNo (@Model.Input.VersionStatus)
+                        </span>
+                    </header>
+
+                    <!-- Validation Status Card -->
+                    <div class="lms-validation-card valid" id="reviewValidationCard">
+                        <div class="lms-val-status-row">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="reviewValidationIcon">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                            </svg>
+                            <div>
+                                <strong id="reviewValidationTitle">Ready to Save</strong>
+                                <div class="lms-help-text" id="reviewValidationText">All shared course requirements and settings are verified.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Change Note Form Group -->
+                    <div class="lms-form-group full-width lms-mb-lg">
+                        <label asp-for="Input.ChangeNote" class="lms-label">Version Change Note (Audit Log)</label>
+                        <textarea asp-for="Input.ChangeNote" rows="2" class="lms-textarea" id="inputChangeNote" placeholder="Describe revisions in this version (e.g. Annual regulatory updates, updated policy links)..."></textarea>
+                    </div>
+
+                    <!-- Summary Grid -->
+                    <div class="lms-review-grid">
+                        <!-- 1. Metadata -->
+                        <div class="lms-review-card">
+                            <div class="lms-review-card-header">
+                                <span class="lms-review-card-title">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                        <polyline points="14 2 14 8 20 8"></polyline>
+                                    </svg>
+                                    <span>Course Metadata</span>
+                                </span>
+                                <button type="button" class="lms-btn lms-btn-ghost" onclick="goToStep(1)">Edit</button>
+                            </div>
+                            <div class="lms-review-list">
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Title</span>
+                                    <span class="lms-review-val" id="revTitle">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Category</span>
+                                    <span class="lms-review-val" id="revCategory">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Duration</span>
+                                    <span class="lms-review-val" id="revDuration">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Validity</span>
+                                    <span class="lms-review-val" id="revValidity">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Due Period</span>
+                                    <span class="lms-review-val" id="revDue">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Awarded Skills</span>
+                                    <span class="lms-review-val" id="revSkills">—</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. Governance -->
+                        <div class="lms-review-card">
+                            <div class="lms-review-card-header">
+                                <span class="lms-review-card-title">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    </svg>
+                                    <span>Enrolment &amp; Scope</span>
+                                </span>
+                                <button type="button" class="lms-btn lms-btn-ghost" onclick="goToStep(4)">Edit</button>
+                            </div>
+                            <div class="lms-review-list">
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Enrolment Mode</span>
+                                    <span class="lms-review-val" id="revMode">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Audience Scope</span>
+                                    <span class="lms-review-val" id="revAudience">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Version</span>
+                                    <span class="lms-review-val">v@Model.Input.VersionNo (@Model.Input.VersionStatus)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Curriculum -->
+                        <div class="lms-review-card">
+                            <div class="lms-review-card-header">
+                                <span class="lms-review-card-title">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                                    </svg>
+                                    <span>Modules Curriculum</span>
+                                </span>
+                                <button type="button" class="lms-btn lms-btn-ghost" onclick="goToStep(2)">Edit</button>
+                            </div>
+                            <div class="lms-review-list">
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Total Modules</span>
+                                    <span class="lms-review-val" id="revModulesCount">0</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Modules List</span>
+                                    <span class="lms-review-val" id="revModulesList">—</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. Assessment -->
+                        <div class="lms-review-card">
+                            <div class="lms-review-card-header">
+                                <span class="lms-review-card-title">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                    </svg>
+                                    <span>Quiz Assessment</span>
+                                </span>
+                                <button type="button" class="lms-btn lms-btn-ghost" onclick="goToStep(3)">Edit</button>
+                            </div>
+                            <div class="lms-review-list">
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Assessment</span>
+                                    <span class="lms-review-val" id="revQuizEnabled">—</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Questions Count</span>
+                                    <span class="lms-review-val" id="revQuizQuestions">0</span>
+                                </div>
+                                <div class="lms-review-row">
+                                    <span class="lms-review-key">Passing Score</span>
+                                    <span class="lms-review-val" id="revQuizPassing">—</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lms-step-actions">
+                        <button type="button" class="dashboard-button secondary" onclick="goToStep(4)">
+                            ← Back: Audience
+                        </button>
+                        <span></span>
+                    </div>
+                </div>
+            </section>
+        </fieldset>
+
+        <!-- ========================================== -->
+        <!-- PERSISTENT STICKY ACTION FOOTER            -->
+        <!-- ========================================== -->
+        <footer class="lms-sticky-footer">
+            <div class="lms-footer-indicator">
+                <strong id="footerStepIndicator">Step 1 of 5: Details</strong>
+                <span id="unsavedIndicator" class="lms-unsaved-badge lms-hidden"><span class="lms-unsaved-dot"></span> Unsaved changes</span>
+            </div>
+            <a class="dashboard-button secondary lms-warn-unsaved" id="cancelBtn" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
+                Cancel
+            </a>
+            <button type="button" class="dashboard-button secondary" id="footerPrevBtn" onclick="prevStep()" disabled>
+                Previous
+            </button>
+            <button type="button" class="dashboard-button secondary" id="footerNextBtn" onclick="nextStep()">
+                Next
+            </button>
+            @if (!Model.IsReadOnly)
+            {
+                <button type="submit" class="dashboard-button primary" id="footerSaveBtn">
+                    Save Course
+                </button>
+            }
+        </footer>
+    </form>
+</div>
+
+<script>
+    const isReadOnly = @(Model.IsReadOnly ? "true" : "false");
+    let currentStep = 1;
+    const totalSteps = 5;
+    const stepNames = ["Details", "Content & Syllabus", "Assessment", "Governance & Audience", "Review & Revision"];
+    let isFormDirty = false;
+
+    function setDirty(val = true) {
+        if (isReadOnly) return;
+        isFormDirty = val;
+        const badge = document.getElementById('unsavedIndicator');
+        if (badge) {
+            badge.classList.toggle('lms-hidden', !isFormDirty);
+        }
+    }
+
+    function showEditorNotice(msg) {
+        const banner = document.getElementById('editorNotice');
+        const text = document.getElementById('editorNoticeText') || banner;
+        if (banner) {
+            text.textContent = msg;
+            banner.classList.remove('lms-hidden');
+            banner.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    function hideEditorNotice() {
+        const banner = document.getElementById('editorNotice');
+        if (banner) {
+            banner.classList.add('lms-hidden');
+        }
+    }
+
+    function goToStep(step, updateHash = true) {
+        if (step < 1 || step > totalSteps) return;
+        currentStep = step;
+        hideEditorNotice();
+
+        if (updateHash && window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', '#step-' + step);
+        }
+
+        for (let i = 1; i <= totalSteps; i++) {
+            const panel = document.getElementById('step-panel-' + i);
+            const tab = document.getElementById('step-tab-' + i);
+            const divider = document.getElementById('step-divider-' + (i - 1));
+
+            if (panel) {
+                if (i === step) {
+                    panel.classList.remove('lms-hidden');
+                } else {
+                    panel.classList.add('lms-hidden');
+                }
+            }
+
+            if (tab) {
+                if (i === step) {
+                    tab.classList.add('active');
+                    tab.setAttribute('aria-selected', 'true');
+                } else {
+                    tab.classList.remove('active');
+                    tab.setAttribute('aria-selected', 'false');
+                }
+                if (i < step) {
+                    tab.classList.add('completed');
+                } else {
+                    tab.classList.remove('completed');
+                }
+            }
+
+            if (divider) {
+                if (i <= step) {
+                    divider.classList.add('active');
+                } else {
+                    divider.classList.remove('active');
+                }
+            }
+        }
+
+        const footerStep = document.getElementById('footerStepIndicator');
+        if (footerStep) {
+            footerStep.textContent = `Step ${step} of ${totalSteps}: ${stepNames[step - 1]}`;
+        }
+
+        const prevBtn = document.getElementById('footerPrevBtn');
+        const nextBtn = document.getElementById('footerNextBtn');
+        if (prevBtn) prevBtn.disabled = (step === 1);
+        if (nextBtn) {
+            nextBtn.disabled = (step === totalSteps);
+            nextBtn.textContent = step === totalSteps ? 'Finished' : 'Next';
+        }
+
+        if (step === 5) {
+            populateReviewSummary();
+        }
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function prevStep() {
+        if (currentStep > 1) goToStep(currentStep - 1);
+    }
+
+    function nextStep() {
+        if (currentStep < totalSteps) goToStep(currentStep + 1);
+    }
+
+    function toggleAudiencePicker() {
+        const scope = document.getElementById('audienceScopeSelect')?.value;
+        const panel = document.getElementById('audiencePickerPanel');
+        if (panel) {
+            if (scope === 'SELECTED') panel.classList.remove('lms-hidden');
+            else panel.classList.add('lms-hidden');
+        }
+    }
+
+    function toggleCompanyDepts(companyId, isChecked) {
+        const allDeptsCb = document.getElementById('allDepts_' + companyId);
+        if (allDeptsCb && isChecked && !allDeptsCb.checked) {
+            allDeptsCb.checked = true;
+        }
+        setDirty(true);
+    }
+
+    /* D1: Collapsible Module Cards */
+    function toggleModuleCollapse(btn) {
+        const card = btn.closest('.lms-module-card');
+        if (!card) return;
+        const isCollapsed = card.classList.toggle('is-collapsed');
+        btn.setAttribute('aria-expanded', String(!isCollapsed));
+    }
+
+    function toggleAllModules(expand) {
+        const cards = document.querySelectorAll('#modulesContainer .lms-module-card');
+        cards.forEach(card => {
+            card.classList.toggle('is-collapsed', !expand);
+            const btn = card.querySelector('.module-collapse-btn');
+            if (btn) btn.setAttribute('aria-expanded', String(expand));
+        });
+    }
+
+    function onModuleDurationChange(input) {
+        const card = input.closest('.lms-module-card');
+        const badge = card ? card.querySelector('.lms-module-duration-badge') : null;
+        if (badge) {
+            badge.textContent = (input.value || '0') + 'm';
+        }
+        updateModulesDurationSummary();
+        setDirty(true);
+    }
+
+    function updateModulesDurationSummary() {
+        const inputs = document.querySelectorAll('#modulesContainer .module-duration-input');
+        let total = 0;
+        inputs.forEach(inp => {
+            const val = parseInt(inp.value, 10);
+            if (!isNaN(val) && val > 0) total += val;
+        });
+
+        const totalBadge = document.getElementById('modulesTotalDuration');
+        if (totalBadge) totalBadge.textContent = `Total Duration: ${total} mins`;
+
+        const courseDurInput = document.getElementById('inputDurationMins');
+        const courseDur = courseDurInput ? parseInt(courseDurInput.value, 10) : 0;
+        const warnSpan = document.getElementById('modulesDurationWarning');
+        const warnMod = document.getElementById('warnModDur');
+        const warnCourse = document.getElementById('warnCourseDur');
+
+        if (warnSpan && warnMod && warnCourse) {
+            if (!isNaN(courseDur) && courseDur > 0 && Math.abs(total - courseDur) > 10) {
+                warnMod.textContent = String(total);
+                warnCourse.textContent = String(courseDur);
+                warnSpan.classList.remove('lms-hidden');
+            } else {
+                warnSpan.classList.add('lms-hidden');
+            }
+        }
+    }
+
+    /* Quiz Toggle */
+    function toggleQuizSection() {
+        hideEditorNotice();
+        const check = document.getElementById('enableQuizCheck');
+        const wrap = document.getElementById('quizSectionWrap');
+        if (wrap && check) {
+            const isEnabled = check.checked;
+            if (isEnabled) {
+                wrap.classList.remove('lms-hidden');
+            } else {
+                wrap.classList.add('lms-hidden');
+            }
+
+            const controls = wrap.querySelectorAll('input, select, textarea, button');
+            controls.forEach(ctrl => {
+                ctrl.disabled = isReadOnly || !isEnabled;
+            });
+
+            if (isEnabled) {
+                reindexQuestions();
+            }
+        }
+    }
+
+    /* Module Live Preview */
+    function toggleModulePreview(btn) {
+        const card = btn.closest('.lms-module-card');
+        const preview = card ? card.querySelector('.lms-module-preview') : null;
+        if (preview) {
+            preview.classList.toggle('lms-hidden');
+            if (!preview.classList.contains('lms-hidden')) {
+                updateModulePreview(btn);
+            }
+        }
+    }
+
+    function updateModulePreview(elem) {
+        const card = elem.closest('.lms-module-card');
+        if (!card) return;
+        const preview = card.querySelector('.lms-module-preview');
+        const contentBox = card.querySelector('.lms-preview-content');
+        if (!preview || preview.classList.contains('lms-hidden') || !contentBox) return;
+
+        const typeSelect = card.querySelector('.module-type-select');
+        const textContent = card.querySelector('.module-content-textarea');
+        const type = typeSelect ? typeSelect.value : 'Markdown';
+        const val = textContent ? textContent.value.trim() : '';
+
+        contentBox.replaceChildren();
+
+        if (!val) {
+            const emptySpan = document.createElement('span');
+            emptySpan.className = 'lms-help-text';
+            emptySpan.textContent = 'No content entered yet.';
+            contentBox.appendChild(emptySpan);
+            return;
+        }
+
+        const safeUrlRegex = /^(https?:\/\/|\/(?!\/))/i;
+
+        if (type === 'Video' || type === 'Pdf') {
+            const wrapDiv = document.createElement('div');
+            const strong = document.createElement('strong');
+            strong.textContent = type === 'Video' ? 'Video Link: ' : 'PDF Document: ';
+            wrapDiv.appendChild(strong);
+
+            if (safeUrlRegex.test(val)) {
+                const a = document.createElement('a');
+                a.href = val;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.textContent = val;
+                wrapDiv.appendChild(a);
+            } else {
+                const span = document.createElement('span');
+                span.textContent = val + ' (not a valid link)';
+                wrapDiv.appendChild(span);
+            }
+            contentBox.appendChild(wrapDiv);
+        } else {
+            const mdDiv = document.createElement('div');
+            mdDiv.className = 'lms-preview-markdown';
+            mdDiv.textContent = val;
+            contentBox.appendChild(mdDiv);
+        }
+    }
+
+    function onModuleTitleChange(input) {
+        const card = input.closest('.lms-module-card');
+        const heading = card ? card.querySelector('.module-title-heading') : null;
+        if (heading) {
+            heading.textContent = input.value.trim() || 'Untitled Module';
+        }
+        setDirty(true);
+    }
+
+    function onQuestionTextChange(input) {
+        const card = input.closest('.lms-question-card');
+        const heading = card ? card.querySelector('.question-title-heading') : null;
+        if (heading) {
+            heading.textContent = input.value.trim() || 'Untitled Question';
+        }
+        setDirty(true);
+    }
+
+    /* Modules Management: Add, Duplicate, Remove, Move */
+    function reindexModules() {
+        const container = document.getElementById('modulesContainer');
+        if (!container) return;
+        const cards = container.querySelectorAll('.lms-module-card');
+        const countBadge = document.getElementById('modulesCountBadge');
+        if (countBadge) countBadge.textContent = cards.length;
+
+        cards.forEach((card, idx) => {
+            card.setAttribute('data-index', idx);
+            const badge = card.querySelector(`[id^="module-badge-"]`);
+            if (badge) {
+                badge.id = 'module-badge-' + idx;
+                badge.textContent = 'Module ' + (idx + 1);
+            }
+            const durBadge = card.querySelector(`[id^="module-duration-badge-"]`);
+            const durInput = card.querySelector('.module-duration-input');
+            if (durBadge) {
+                durBadge.id = 'module-duration-badge-' + idx;
+                durBadge.textContent = (durInput?.value || '10') + 'm';
+            }
+
+            const idInput = card.querySelector('.module-id-input');
+            if (idInput) idInput.name = `Input.Modules[${idx}].Id`;
+
+            const titleInput = card.querySelector('.module-title-input');
+            if (titleInput) titleInput.name = `Input.Modules[${idx}].Title`;
+
+            if (durInput) durInput.name = `Input.Modules[${idx}].DurationMinutes`;
+
+            const typeSelect = card.querySelector('.module-type-select');
+            if (typeSelect) typeSelect.name = `Input.Modules[${idx}].BlockType`;
+
+            const contentText = card.querySelector('.module-content-textarea');
+            if (contentText) contentText.name = `Input.Modules[${idx}].Content`;
+
+            const upBtn = card.querySelector('.module-move-up-btn');
+            if (upBtn) upBtn.disabled = isReadOnly || (idx === 0);
+
+            const downBtn = card.querySelector('.module-move-down-btn');
+            if (downBtn) downBtn.disabled = isReadOnly || (idx === cards.length - 1);
+
+            const removeBtn = card.querySelector('.module-remove-btn');
+            if (removeBtn) removeBtn.disabled = isReadOnly || (cards.length <= 1);
+        });
+
+        updateModulesDurationSummary();
+    }
+
+    function addModule() {
+        if (isReadOnly) return;
+        const container = document.getElementById('modulesContainer');
+        if (!container) return;
+        const idx = container.querySelectorAll('.lms-module-card').length;
+        const div = document.createElement('div');
+        div.className = 'lms-module-card';
+        div.setAttribute('data-index', idx);
+        div.innerHTML = `
+            <div class="lms-module-header">
+                <div class="lms-module-header-left">
+                    <span class="lms-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="9" cy="5" r="1"></circle>
+                            <circle cx="9" cy="12" r="1"></circle>
+                            <circle cx="9" cy="19" r="1"></circle>
+                            <circle cx="15" cy="5" r="1"></circle>
+                            <circle cx="15" cy="12" r="1"></circle>
+                            <circle cx="15" cy="19" r="1"></circle>
+                        </svg>
+                    </span>
+                    <button type="button" class="lms-icon-btn module-collapse-btn" onclick="toggleModuleCollapse(this)" aria-expanded="true" aria-label="Toggle module content">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <span class="lms-badge" id="module-badge-${idx}">Module ${idx + 1}</span>
+                    <strong class="module-title-heading">New Module</strong>
+                    <span class="lms-module-duration-badge" id="module-duration-badge-${idx}">10m</span>
+                </div>
+                <div class="lms-module-header-actions">
+                    <button type="button" class="lms-icon-btn module-duplicate-btn" onclick="duplicateModule(this)" title="Duplicate module" aria-label="Duplicate module">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                    </button>
+                    <button type="button" class="lms-icon-btn module-move-up-btn" onclick="moveModuleUp(this)" title="Move module up" aria-label="Move module up">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="18 15 12 9 6 15"></polyline>
+                        </svg>
+                    </button>
+                    <button type="button" class="lms-icon-btn module-move-down-btn" onclick="moveModuleDown(this)" title="Move module down" aria-label="Move module down">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <button type="button" class="lms-module-preview-toggle" onclick="toggleModulePreview(this)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <span>Preview</span>
+                    </button>
+                    <button type="button" class="lms-icon-btn danger module-remove-btn" onclick="removeModule(this)" title="Remove module" aria-label="Remove module">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <input type="hidden" name="Input.Modules[${idx}].Id" value="" class="module-id-input" />
+            <div class="lms-form-grid">
+                <div class="lms-form-group">
+                    <label class="lms-label">Module Title <span class="required">*</span></label>
+                    <input name="Input.Modules[${idx}].Title" class="lms-input module-title-input" oninput="onModuleTitleChange(this)" placeholder="e.g. Chapter 1: Introduction" required />
+                </div>
+                <div class="lms-form-group">
+                    <label class="lms-label">Duration (mins)</label>
+                    <input type="number" name="Input.Modules[${idx}].DurationMinutes" value="10" class="lms-input module-duration-input" min="1" oninput="onModuleDurationChange(this)" />
+                </div>
+                <div class="lms-form-group">
+                    <label class="lms-label">Content Type</label>
+                    <select name="Input.Modules[${idx}].BlockType" class="lms-select module-type-select" onchange="updateModulePreview(this)">
+                        <option value="Markdown">Markdown / Text</option>
+                        <option value="Video">Video URL (YouTube/Vimeo/MP4)</option>
+                        <option value="Pdf">PDF Document Link</option>
+                    </select>
+                </div>
+                <div class="lms-form-group">
+                    <label class="lms-label">Content (Video URL / Markdown text / PDF link)</label>
+                    <textarea name="Input.Modules[${idx}].Content" rows="3" class="lms-textarea module-content-textarea" oninput="updateModulePreview(this)" placeholder="Paste YouTube link or write markdown..."></textarea>
+                </div>
+            </div>
+            <div class="lms-module-preview lms-hidden">
+                <div class="lms-preview-title">Live Preview</div>
+                <div class="lms-preview-content"></div>
+            </div>
+        `;
+        container.appendChild(div);
+        reindexModules();
+        div.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const titleInput = div.querySelector('.module-title-input');
+        if (titleInput) titleInput.focus();
+        setDirty(true);
+    }
+
+    function duplicateModule(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-module-card');
+        if (!card) return;
+        const clone = card.cloneNode(true);
+        const idInput = clone.querySelector('.module-id-input');
+        if (idInput) idInput.value = '';
+
+        clone.classList.remove('is-collapsed');
+        const collapseBtn = clone.querySelector('.module-collapse-btn');
+        if (collapseBtn) collapseBtn.setAttribute('aria-expanded', 'true');
+
+        card.after(clone);
+        reindexModules();
+        clone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const titleInput = clone.querySelector('.module-title-input');
+        if (titleInput) titleInput.focus();
+        setDirty(true);
+    }
+
+    function removeModule(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-module-card');
+        if (!card) return;
+        const title = (card.querySelector('.module-title-input')?.value || '').trim();
+        const content = (card.querySelector('.module-content-textarea')?.value || '').trim();
+        if (title || content) {
+            if (!window.confirm('Are you sure you want to remove this module? Any entered content will be deleted.')) {
+                return;
+            }
+        }
+        card.remove();
+        reindexModules();
+        setDirty(true);
+    }
+
+    function moveModuleUp(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-module-card');
+        const prev = card ? card.previousElementSibling : null;
+        if (prev && prev.classList.contains('.lms-module-card')) {
+            card.parentNode.insertBefore(card, prev);
+            reindexModules();
+            setDirty(true);
+        }
+    }
+
+    function moveModuleDown(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-module-card');
+        const next = card ? card.nextElementSibling : null;
+        if (next && next.classList.contains('.lms-module-card')) {
+            card.parentNode.insertBefore(next, card);
+            reindexModules();
+            setDirty(true);
+        }
+    }
+
+    /* Questions Management: Add, Duplicate, Import, Remove, Move */
+    function reindexQuestions() {
+        const container = document.getElementById('questionsContainer');
+        if (!container) return;
+        const cards = container.querySelectorAll('.lms-question-card');
+        const countBadge = document.getElementById('questionsCountBadge');
+        if (countBadge) countBadge.textContent = cards.length;
+
+        // B5: Record each card's ticked radio index BEFORE renaming
+        const selectedIndices = [];
+        cards.forEach(card => {
+            let selected = 0;
+            const radios = card.querySelectorAll('.question-correct-radio');
+            radios.forEach((r, idx) => {
+                if (r.checked) selected = idx;
+            });
+            selectedIndices.push(selected);
+        });
+
+        cards.forEach((card, qIdx) => {
+            card.setAttribute('data-index', qIdx);
+            const badge = card.querySelector(`[id^="question-badge-"]`);
+            if (badge) {
+                badge.id = 'question-badge-' + qIdx;
+                badge.textContent = 'Q' + (qIdx + 1);
+            }
+            const idInput = card.querySelector('.question-id-input');
+            if (idInput) idInput.name = `Input.QuizQuestions[${qIdx}].Id`;
+
+            const textInput = card.querySelector('.question-text-input');
+            if (textInput) textInput.name = `Input.QuizQuestions[${qIdx}].QuestionText`;
+
+            const radios = card.querySelectorAll('.question-correct-radio');
+            radios.forEach((r, optIdx) => {
+                r.name = `Input.QuizQuestions[${qIdx}].CorrectOptionIndex`;
+                r.value = optIdx;
+                r.checked = (optIdx === selectedIndices[qIdx]);
+            });
+
+            for (let opt = 0; opt < 4; opt++) {
+                const optInput = card.querySelector(`input[name*="Option${opt}"]`);
+                if (optInput) optInput.name = `Input.QuizQuestions[${qIdx}].Option${opt}`;
+            }
+
+            const upBtn = card.querySelector('.question-move-up-btn');
+            if (upBtn) upBtn.disabled = isReadOnly || (qIdx === 0);
+
+            const downBtn = card.querySelector('.question-move-down-btn');
+            if (downBtn) downBtn.disabled = isReadOnly || (qIdx === cards.length - 1);
+
+            // B2: Questions are always removable
+            const removeBtn = card.querySelector('.question-remove-btn');
+            if (removeBtn) removeBtn.disabled = isReadOnly;
+        });
+
+        // Part A.3: Toggle empty state
+        const emptyState = document.getElementById('questionsEmpty');
+        if (emptyState) {
+            if (cards.length === 0) emptyState.classList.remove('lms-hidden');
+            else emptyState.classList.add('lms-hidden');
+        }
+    }
+
+    function addQuestion() {
+        if (isReadOnly) return;
+        hideEditorNotice();
+        const container = document.getElementById('questionsContainer');
+        if (!container) return;
+        const qIdx = container.querySelectorAll('.lms-question-card').length;
+        const div = document.createElement('div');
+        div.className = 'lms-question-card';
+        div.setAttribute('data-index', qIdx);
+        div.innerHTML = `
+            <div class="lms-question-header">
+                <div class="lms-module-header-left">
+                    <span class="lms-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="9" cy="5" r="1"></circle>
+                            <circle cx="9" cy="12" r="1"></circle>
+                            <circle cx="9" cy="19" r="1"></circle>
+                            <circle cx="15" cy="5" r="1"></circle>
+                            <circle cx="15" cy="12" r="1"></circle>
+                            <circle cx="15" cy="19" r="1"></circle>
+                        </svg>
+                    </span>
+                    <span class="lms-badge" id="question-badge-${qIdx}">Q${qIdx + 1}</span>
+                    <strong class="question-title-heading">New Question</strong>
+                </div>
+                <div class="lms-module-header-actions">
+                    <button type="button" class="lms-icon-btn question-duplicate-btn" onclick="duplicateQuestion(this)" title="Duplicate question" aria-label="Duplicate question">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                    </button>
+                    <button type="button" class="lms-icon-btn question-move-up-btn" onclick="moveQuestionUp(this)" title="Move question up" aria-label="Move question up">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="18 15 12 9 6 15"></polyline>
+                        </svg>
+                    </button>
+                    <button type="button" class="lms-icon-btn question-move-down-btn" onclick="moveQuestionDown(this)" title="Move question down" aria-label="Move question down">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <button type="button" class="lms-icon-btn danger question-remove-btn" onclick="removeQuestion(this)" title="Remove question" aria-label="Remove question">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <input type="hidden" name="Input.QuizQuestions[${qIdx}].Id" value="" class="question-id-input" />
+            <div class="lms-form-group lms-mb-md">
+                <label class="lms-label">Question Text <span class="required">*</span></label>
+                <input name="Input.QuizQuestions[${qIdx}].QuestionText" class="lms-input question-text-input" oninput="onQuestionTextChange(this)" placeholder="e.g. Question text..." required />
+            </div>
+            <span class="lms-help-text lms-mb-xs lms-d-block">
+                Options (select radio button beside the correct answer):
+            </span>
+            <div class="lms-option-list">
+                <div class="lms-option-item">
+                    <label class="lms-option-radio-label">
+                        <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="0" checked class="question-correct-radio" aria-label="Option 1 is correct" />
+                    </label>
+                    <input name="Input.QuizQuestions[${qIdx}].Option0" class="lms-input" placeholder="Option 1" required />
+                </div>
+                <div class="lms-option-item">
+                    <label class="lms-option-radio-label">
+                        <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="1" class="question-correct-radio" aria-label="Option 2 is correct" />
+                    </label>
+                    <input name="Input.QuizQuestions[${qIdx}].Option1" class="lms-input" placeholder="Option 2" required />
+                </div>
+                <div class="lms-option-item">
+                    <label class="lms-option-radio-label">
+                        <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="2" class="question-correct-radio" aria-label="Option 3 is correct" />
+                    </label>
+                    <input name="Input.QuizQuestions[${qIdx}].Option2" class="lms-input" placeholder="Option 3 (optional)" />
+                </div>
+                <div class="lms-option-item">
+                    <label class="lms-option-radio-label">
+                        <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="3" class="question-correct-radio" aria-label="Option 4 is correct" />
+                    </label>
+                    <input name="Input.QuizQuestions[${qIdx}].Option3" class="lms-input" placeholder="Option 4 (optional)" />
+                </div>
+            </div>
+        `;
+        container.appendChild(div);
+        reindexQuestions();
+        div.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const textInput = div.querySelector('.question-text-input');
+        if (textInput) textInput.focus();
+        setDirty(true);
+    }
+
+    function duplicateQuestion(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-question-card');
+        if (!card) return;
+        const clone = card.cloneNode(true);
+        const idInput = clone.querySelector('.question-id-input');
+        if (idInput) idInput.value = '';
+
+        card.after(clone);
+        reindexQuestions();
+        clone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const textInput = clone.querySelector('.question-text-input');
+        if (textInput) textInput.focus();
+        setDirty(true);
+    }
+
+    function removeQuestion(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-question-card');
+        if (!card) return;
+        const text = (card.querySelector('.question-text-input')?.value || '').trim();
+        const opt0 = (card.querySelector('input[name*="Option0"]')?.value || '').trim();
+        const opt1 = (card.querySelector('input[name*="Option1"]')?.value || '').trim();
+        if (text || opt0 || opt1) {
+            if (!window.confirm('Are you sure you want to remove this question?')) {
+                return;
+            }
+        }
+        card.remove();
+        reindexQuestions();
+        setDirty(true);
+    }
+
+    function moveQuestionUp(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-question-card');
+        const prev = card ? card.previousElementSibling : null;
+        if (prev && prev.classList.contains('.lms-question-card')) {
+            card.parentNode.insertBefore(card, prev);
+            reindexQuestions();
+            setDirty(true);
+        }
+    }
+
+    function moveQuestionDown(btn) {
+        if (isReadOnly) return;
+        const card = btn.closest('.lms-question-card');
+        const next = card ? card.nextElementSibling : null;
+        if (next && next.classList.contains('.lms-question-card')) {
+            card.parentNode.insertBefore(next, card);
+            reindexQuestions();
+            setDirty(true);
+        }
+    }
+
+    /* D5: Import Questions (client-side) */
+    function toggleImportQuestionsPanel(show) {
+        if (isReadOnly) return;
+        const panel = document.getElementById('importQuestionsPanel');
+        if (!panel) return;
+        if (typeof show === 'boolean') {
+            panel.classList.toggle('lms-hidden', !show);
+        } else {
+            panel.classList.toggle('lms-hidden');
+        }
+    }
+
+    let parsedImportQuestions = [];
+
+    function parseImportQuestions() {
+        const text = (document.getElementById('importQuestionsText')?.value || '').trim();
+        const previewWrap = document.getElementById('importPreviewWrap');
+        const tbody = document.getElementById('importPreviewTableBody');
+        const confirmBtn = document.getElementById('confirmImportBtn');
+        if (!text || !previewWrap || !tbody) return;
+
+        previewWrap.classList.remove('lms-hidden');
+        tbody.replaceChildren();
+        parsedImportQuestions = [];
+
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+        let validCount = 0;
+
+        lines.forEach((line, idx) => {
+            const sep = line.includes('\t') ? '\t' : ',';
+            const cols = line.split(sep).map(c => c.trim().replace(/^["']|["']$/g, ''));
+
+            const tr = document.createElement('tr');
+            const numTd = document.createElement('td');
+            numTd.textContent = String(idx + 1);
+            tr.appendChild(numTd);
+
+            const qTextTd = document.createElement('td');
+            qTextTd.textContent = cols[0] || '(Empty)';
+            tr.appendChild(qTextTd);
+
+            const optionsTd = document.createElement('td');
+            const opts = cols.slice(1, 5);
+            optionsTd.textContent = opts.filter(Boolean).join(' | ') || '(No options)';
+            tr.appendChild(optionsTd);
+
+            const correctTd = document.createElement('td');
+            const rawCorrect = parseInt(cols[5], 10);
+            correctTd.textContent = !isNaN(rawCorrect) ? `Option ${rawCorrect}` : (cols[5] || '—');
+            tr.appendChild(correctTd);
+
+            const statusTd = document.createElement('td');
+            let error = '';
+            if (!cols[0]) {
+                error = 'Missing question text';
+            } else if (opts.length < 2 || !opts[0] || !opts[1]) {
+                error = 'Needs at least 2 options';
+            } else if (isNaN(rawCorrect) || rawCorrect < 1 || rawCorrect > 4) {
+                error = 'Correct answer must be 1 to 4';
+            } else if (rawCorrect > opts.filter(Boolean).length) {
+                error = `Option ${rawCorrect} has no text`;
+            }
+
+            if (error) {
+                statusTd.className = 'lms-import-status-error';
+                statusTd.textContent = error;
+            } else {
+                statusTd.className = 'lms-import-status-valid';
+                statusTd.textContent = 'Valid';
+                validCount++;
+                parsedImportQuestions.push({
+                    text: cols[0],
+                    opt0: opts[0] || '',
+                    opt1: opts[1] || '',
+                    opt2: opts[2] || '',
+                    opt3: opts[3] || '',
+                    correctIndex: rawCorrect - 1
+                });
+            }
+            tr.appendChild(statusTd);
+            tbody.appendChild(tr);
+        });
+
+        if (confirmBtn) {
+            confirmBtn.disabled = validCount === 0;
+            confirmBtn.textContent = `Confirm Import (${validCount} question${validCount === 1 ? '' : 's'})`;
+        }
+    }
+
+    function confirmImportQuestions() {
+        if (isReadOnly || parsedImportQuestions.length === 0) return;
+        const container = document.getElementById('questionsContainer');
+        if (!container) return;
+
+        parsedImportQuestions.forEach(q => {
+            const qIdx = container.querySelectorAll('.lms-question-card').length;
+            const div = document.createElement('div');
+            div.className = 'lms-question-card';
+            div.setAttribute('data-index', qIdx);
+            div.innerHTML = `
+                <div class="lms-question-header">
+                    <div class="lms-module-header-left">
+                        <span class="lms-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="9" cy="5" r="1"></circle>
+                                <circle cx="9" cy="12" r="1"></circle>
+                                <circle cx="9" cy="19" r="1"></circle>
+                                <circle cx="15" cy="5" r="1"></circle>
+                                <circle cx="15" cy="12" r="1"></circle>
+                                <circle cx="15" cy="19" r="1"></circle>
+                            </svg>
+                        </span>
+                        <span class="lms-badge" id="question-badge-${qIdx}">Q${qIdx + 1}</span>
+                        <strong class="question-title-heading"></strong>
+                    </div>
+                    <div class="lms-module-header-actions">
+                        <button type="button" class="lms-icon-btn question-duplicate-btn" onclick="duplicateQuestion(this)" title="Duplicate question" aria-label="Duplicate question">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                        </button>
+                        <button type="button" class="lms-icon-btn question-move-up-btn" onclick="moveQuestionUp(this)" title="Move question up" aria-label="Move question up">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="18 15 12 9 6 15"></polyline>
+                            </svg>
+                        </button>
+                        <button type="button" class="lms-icon-btn question-move-down-btn" onclick="moveQuestionDown(this)" title="Move question down" aria-label="Move question down">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        <button type="button" class="lms-icon-btn danger question-remove-btn" onclick="removeQuestion(this)" title="Remove question" aria-label="Remove question">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <input type="hidden" name="Input.QuizQuestions[${qIdx}].Id" value="" class="question-id-input" />
+                <div class="lms-form-group lms-mb-md">
+                    <label class="lms-label">Question Text <span class="required">*</span></label>
+                    <input name="Input.QuizQuestions[${qIdx}].QuestionText" class="lms-input question-text-input" oninput="onQuestionTextChange(this)" placeholder="e.g. Question text..." required />
+                </div>
+                <span class="lms-help-text lms-mb-xs lms-d-block">
+                    Options (select radio button beside the correct answer):
+                </span>
+                <div class="lms-option-list">
+                    <div class="lms-option-item">
+                        <label class="lms-option-radio-label">
+                            <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="0" class="question-correct-radio" aria-label="Option 1 is correct" />
+                        </label>
+                        <input name="Input.QuizQuestions[${qIdx}].Option0" class="lms-input" placeholder="Option 1" required />
+                    </div>
+                    <div class="lms-option-item">
+                        <label class="lms-option-radio-label">
+                            <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="1" class="question-correct-radio" aria-label="Option 2 is correct" />
+                        </label>
+                        <input name="Input.QuizQuestions[${qIdx}].Option1" class="lms-input" placeholder="Option 2" required />
+                    </div>
+                    <div class="lms-option-item">
+                        <label class="lms-option-radio-label">
+                            <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="2" class="question-correct-radio" aria-label="Option 3 is correct" />
+                        </label>
+                        <input name="Input.QuizQuestions[${qIdx}].Option2" class="lms-input" placeholder="Option 3 (optional)" />
+                    </div>
+                    <div class="lms-option-item">
+                        <label class="lms-option-radio-label">
+                            <input type="radio" name="Input.QuizQuestions[${qIdx}].CorrectOptionIndex" value="3" class="question-correct-radio" aria-label="Option 4 is correct" />
+                        </label>
+                        <input name="Input.QuizQuestions[${qIdx}].Option3" class="lms-input" placeholder="Option 4 (optional)" />
+                    </div>
+                </div>
+            `;
+            div.querySelector('.question-title-heading').textContent = q.text;
+            div.querySelector('.question-text-input').value = q.text;
+            div.querySelector('input[name$=".Option0"]').value = q.opt0;
+            div.querySelector('input[name$=".Option1"]').value = q.opt1;
+            div.querySelector('input[name$=".Option2"]').value = q.opt2;
+            div.querySelector('input[name$=".Option3"]').value = q.opt3;
+            const radios = div.querySelectorAll('.question-correct-radio');
+            if (radios[q.correctIndex]) radios[q.correctIndex].checked = true;
+
+            container.appendChild(div);
+        });
+
+        reindexQuestions();
+        toggleImportQuestionsPanel(false);
+        parsedImportQuestions = [];
+        const textarea = document.getElementById('importQuestionsText');
+        if (textarea) textarea.value = '';
+        const preview = document.getElementById('importPreviewWrap');
+        if (preview) preview.classList.add('lms-hidden');
+        setDirty(true);
+    }
+
+    /* D2: Native Drag-to-Reorder */
+    let draggedCard = null;
+
+    function setupDragAndDrop(containerId, itemSelector, onReorder) {
+        if (isReadOnly) return;
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        container.addEventListener('dragstart', function(e) {
+            const card = e.target.closest(itemSelector);
+            if (!card) return;
+            draggedCard = card;
+            card.classList.add('is-dragging');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                try {
+                    e.dataTransfer.setData('text/plain', '');
+                } catch (_) {}
+            }
+        });
+
+        container.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            if (!draggedCard) return;
+
+            const targetCard = e.target.closest(itemSelector);
+            if (targetCard && targetCard !== draggedCard && targetCard.parentNode === container) {
+                const rect = targetCard.getBoundingClientRect();
+                const after = (e.clientY - rect.top) / (rect.bottom - rect.top) > 0.5;
+                container.insertBefore(draggedCard, after ? targetCard.nextSibling : targetCard);
+            }
+        });
+
+        container.addEventListener('dragend', function() {
+            if (draggedCard) {
+                draggedCard.classList.remove('is-dragging');
+                draggedCard = null;
+                if (typeof onReorder === 'function') {
+                    onReorder();
+                }
+                setDirty(true);
+            }
+        });
+    }
+
+    /* Populate Step 5 Review */
+    function populateReviewSummary() {
+        const title = (document.getElementById('inputCourseTitle')?.value || '').trim();
+        const category = (document.getElementById('inputCourseCategory')?.value || '').trim() || 'General';
+        const duration = (document.getElementById('inputDurationMins')?.value || '30') + ' mins';
+        const validity = (document.getElementById('inputCertValidity')?.value || '') ? (document.getElementById('inputCertValidity')?.value + ' months') : 'No expiry';
+        const due = (document.getElementById('inputDueDays')?.value || '') ? (document.getElementById('inputDueDays')?.value + ' days') : 'None';
+        const skills = (document.getElementById('inputCourseSkills')?.value || '').trim();
+
+        document.getElementById('revTitle').textContent = title || '(Not specified)';
+        document.getElementById('revCategory').textContent = category;
+        document.getElementById('revDuration').textContent = duration;
+        document.getElementById('revValidity').textContent = validity;
+        document.getElementById('revDue').textContent = due;
+        const revSkillsElem = document.getElementById('revSkills');
+        if (revSkillsElem) revSkillsElem.textContent = skills || 'None';
+
+        const modeSelect = document.getElementById('enrolmentModeSelect');
+        const modeVal = modeSelect ? modeSelect.value : 'SELF';
+        const modeMap = {
+            'SELF': 'SELF (Voluntary self-enrolment)',
+            'REQUIRED': 'REQUIRED (Mandatory across eligible staff)',
+            'ASSIGNED_ONLY': 'ASSIGNED_ONLY (Company HR assigns staff)'
+        };
+        document.getElementById('revMode').textContent = modeMap[modeVal] || modeVal;
+
+        const scopeSelect = document.getElementById('audienceScopeSelect');
+        const scopeVal = scopeSelect ? scopeSelect.value : 'ALL';
+        if (scopeVal === 'ALL') {
+            document.getElementById('revAudience').textContent = 'ALL Operating Companies & Departments';
+        } else {
+            const compCount = document.querySelectorAll('.company-checkbox:checked').length;
+            const deptCount = document.querySelectorAll('.dept-key-checkbox:checked').length;
+            document.getElementById('revAudience').textContent = `SELECTED (${compCount} Companies, ${deptCount} Departments)`;
+        }
+
+        /* Modules */
+        const moduleCards = document.querySelectorAll('#modulesContainer .lms-module-card');
+        document.getElementById('revModulesCount').textContent = moduleCards.length;
+        const titles = [];
+        moduleCards.forEach(c => {
+            const val = (c.querySelector('.module-title-input')?.value || '').trim();
+            if (val) titles.push(val);
+        });
+        document.getElementById('revModulesList').textContent = titles.length > 0 ? titles.join(', ') : '(No modules added)';
+
+        /* Quiz */
+        const quizEnabled = document.getElementById('enableQuizCheck')?.checked;
+        document.getElementById('revQuizEnabled').textContent = quizEnabled ? 'Enabled' : 'Disabled';
+        const questionCards = document.querySelectorAll('#questionsContainer .lms-question-card');
+        document.getElementById('revQuizQuestions').textContent = quizEnabled ? questionCards.length : 'N/A';
+        const passing = document.getElementById('inputQuizPassingScore')?.value || '80';
+        document.getElementById('revQuizPassing').textContent = quizEnabled ? (passing + '%') : 'N/A';
+
+        /* Validation Check */
+        const valCard = document.getElementById('reviewValidationCard');
+        const valTitle = document.getElementById('reviewValidationTitle');
+        const valText = document.getElementById('reviewValidationText');
+        const warnings = [];
+
+        if (!title) warnings.push("Course title is missing.");
+        if (moduleCards.length === 0) warnings.push("At least one module is required to publish.");
+        if (quizEnabled && questionCards.length === 0) warnings.push("Quiz is enabled but no questions have been added.");
+        if (modeVal === 'REQUIRED' && (!document.getElementById('inputDueDays')?.value || parseInt(document.getElementById('inputDueDays')?.value) <= 0)) {
+            warnings.push("Due days must be greater than 0 for REQUIRED enrolment mode.");
+        }
+
+        if (warnings.length > 0) {
+            valCard.className = 'lms-validation-card has-warnings';
+            valTitle.textContent = 'Attention Recommended Before Publishing';
+            valText.textContent = warnings.join(' ');
+        } else {
+            valCard.className = 'lms-validation-card valid';
+            valTitle.textContent = 'Ready to Save / Submit';
+            valText.textContent = 'All shared course requirements and settings are verified.';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.querySelector('form.course-edit-form');
+        if (form) {
+            // Track dirty form
+            form.addEventListener('input', () => setDirty(true));
+            form.addEventListener('change', () => setDirty(true));
+
+            // B6 & D1: Jump to hidden step on invalid input and auto-expand collapsed module card
+            form.addEventListener('invalid', function(e) {
+                const invalidElem = e.target;
+                const collapsedCard = invalidElem.closest('.lms-module-card.is-collapsed');
+                if (collapsedCard) {
+                    collapsedCard.classList.remove('is-collapsed');
+                    const collapseBtn = collapsedCard.querySelector('.module-collapse-btn');
+                    if (collapseBtn) collapseBtn.setAttribute('aria-expanded', 'true');
+                }
+
+                const stepPanel = invalidElem.closest('.lms-editor-step-panel');
+                if (stepPanel && stepPanel.classList.contains('lms-hidden')) {
+                    const match = stepPanel.id.match(/step-panel-(\d+)/);
+                    if (match) {
+                        const stepNum = parseInt(match[1], 10);
+                        goToStep(stepNum);
+                        setTimeout(() => {
+                            invalidElem.focus();
+                        }, 50);
+                    }
+                }
+            }, true);
+
+            // B7: Prevent Enter in text input from submitting form
+            form.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    const target = e.target;
+                    if (target.tagName === 'INPUT') {
+                        const type = (target.type || '').toLowerCase();
+                        if (type !== 'submit' && type !== 'button' && type !== 'checkbox' && type !== 'radio') {
+                            e.preventDefault();
+                        }
+                    }
+                }
+            });
+
+            // B8: Form submit validations
+            form.addEventListener('submit', function(e) {
+                const quizCheck = document.getElementById('enableQuizCheck');
+                if (quizCheck && quizCheck.checked) {
+                    const qCards = document.querySelectorAll('#questionsContainer .lms-question-card');
+                    if (qCards.length === 0) {
+                        e.preventDefault();
+                        goToStep(3);
+                        showEditorNotice('Final assessment quiz is enabled, but no questions have been added. Please add at least one question or disable the quiz.');
+                        return;
+                    }
+                }
+
+                isFormDirty = false;
+            });
+        }
+
+        if (!isReadOnly) {
+            // D2: Enable drag on mousedown of drag handle
+            document.addEventListener('mousedown', function(e) {
+                const handle = e.target.closest('.lms-drag-handle');
+                if (handle) {
+                    const card = handle.closest('.lms-module-card, .lms-question-card');
+                    if (card) card.draggable = true;
+                }
+            });
+
+            document.addEventListener('mouseup', function() {
+                document.querySelectorAll('.lms-module-card[draggable="true"], .lms-question-card[draggable="true"]').forEach(c => {
+                    c.draggable = false;
+                });
+            });
+
+            setupDragAndDrop('modulesContainer', '.lms-module-card', reindexModules);
+            setupDragAndDrop('questionsContainer', '.lms-question-card', reindexQuestions);
+        }
+
+        // D3: Beforeunload warning and link confirmation
+        window.addEventListener('beforeunload', function(e) {
+            if (isFormDirty) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+
+        document.querySelectorAll('.breadcrumb a, #cancelBtn, .lms-warn-unsaved').forEach(link => {
+            link.addEventListener('click', function(e) {
+                if (isFormDirty) {
+                    if (!window.confirm('You have unsaved changes. Are you sure you want to leave this page?')) {
+                        e.preventDefault();
+                    }
+                }
+            });
+        });
+
+        const courseDurInput = document.getElementById('inputDurationMins');
+        if (courseDurInput) {
+            courseDurInput.addEventListener('input', function() {
+                updateModulesDurationSummary();
+                setDirty(true);
+            });
+        }
+
+        toggleAudiencePicker();
+        toggleQuizSection();
+        reindexModules();
+        reindexQuestions();
+
+        // D1: Auto-collapse if more than 5 modules on load
+        const initialModules = document.querySelectorAll('#modulesContainer .lms-module-card');
+        if (initialModules.length > 5) {
+            toggleAllModules(false);
+        }
+
+        // D6: Step restoration from URL hash or server validation error
+        let initialStep = 1;
+        const firstError = document.querySelector('.input-validation-error, .field-validation-error');
+        if (firstError) {
+            const stepPanel = firstError.closest('.lms-editor-step-panel');
+            if (stepPanel) {
+                const match = stepPanel.id.match(/step-panel-(\d+)/);
+                if (match) initialStep = parseInt(match[1], 10);
+            }
+        } else if (window.location.hash) {
+            const hashMatch = window.location.hash.match(/step-([1-5])/);
+            if (hashMatch) initialStep = parseInt(hashMatch[1], 10);
+        }
+
+        goToStep(initialStep, false);
+    });
+</script>

@@ -14,6 +14,25 @@ public sealed partial class CompanyScopedAuthorizationTests
         var manager=KpiService(db,s.ManagerUser,s.Company,out _);await manager.ExecuteAsync("team-appraisals","agree-goals",await KpiEdit(db,ids.Appraisal));return ids;
     }
     [Fact]
+    public async Task Kpi_due_today_status_matches_cycle_summary_for_missing_and_below_target_results()
+    {
+        var scenario = await KpiSeed(); var ids = await KpiAssign(scenario);
+        await using var db = fixture.NewScopedContext(scenario.Company);
+        var service = KpiService(db, scenario.HrUser, scenario.Company, out _);
+        var id = await service.ExecuteAsync("corporate-kpi", "save-objective", new() { CycleId = ids.Cycle, EmployeeId = scenario.Hr, Name = "Due today", Target = 100, Weight = 100, DueDate = Today });
+        var row = await service.ObjectiveDetailAsync("corporate-kpi", id, default);
+        await service.ExecuteAsync("corporate-kpi", "publish-objective", new() { Id = id, CycleId = ids.Cycle, Version = Convert.ToBase64String(row.Goal.RowVersion), Reason = "Publish due-today KPI" });
+        foreach (decimal? actual in new decimal?[] { null, 80, 100 })
+        {
+            row = await service.ObjectiveDetailAsync("corporate-kpi", id, default);
+            await service.ExecuteAsync("corporate-kpi", "objective-progress", new() { Id = id, CycleId = ids.Cycle, Version = Convert.ToBase64String(row.Goal.RowVersion), Actual = actual });
+            row = await service.ObjectiveDetailAsync("corporate-kpi", id, default);
+            var summary = Assert.Single((await service.CorporateSummaryAsync(ids.Cycle, Today, default)).Rows);
+            Assert.Equal(actual is not 100, summary.Overdue);
+            Assert.Equal(summary.Overdue, HrmsLogin.Pages.Dashboard.CorporateKpiDisplay.Status(row, Today).Code == "overdue");
+        }
+    }
+    [Fact]
     public async Task Kpi_goal_returns_reassignment_and_revision_keep_old_agreements_and_lock_submissions()
     {
         var s=await KpiSeed();var ids=await KpiAgreed(s);await using var db=fixture.NewScopedContext(s.Company);var hr=KpiService(db,s.HrUser,s.Company,out _);var employee=KpiService(db,s.EmployeeUser,s.Company,out _);
@@ -62,12 +81,123 @@ public sealed partial class CompanyScopedAuthorizationTests
     public async Task Kpi_company_objective_versions_are_explicit_and_parent_versions_stay_pinned()
     {
         var s=await KpiSeed();var ids=await KpiAssign(s);await using var db=fixture.NewScopedContext(s.Company);var hr=KpiService(db,s.HrUser,s.Company,out _);
-        var id=await hr.ExecuteAsync("corporate-kpi","save-objective",new(){CycleId=ids.Cycle,EmployeeId=s.Hr,Name="Synthetic company objective",Direction="HIGHER",Target=100,Weight=100,DueDate=Today.AddDays(20)});
+        var id=await hr.ExecuteAsync("corporate-kpi","save-objective",new(){CycleId=ids.Cycle,EmployeeId=s.Employee,Name="Synthetic company objective",Direction="HIGHER",Target=100,Weight=100,DueDate=Today.AddDays(20)});
         var goal=await db.Set<AppraisalGoal>().AsNoTracking().SingleAsync(g=>g.Id==id);var v1=goal.CurrentVersionId;
         await hr.ExecuteAsync("corporate-kpi","publish-objective",new(){Id=id,Version=Convert.ToBase64String(goal.RowVersion),CycleId=ids.Cycle,EmployeeId=s.Hr,Reason="Publish synthetic company objective"});
+        goal = await db.Set<AppraisalGoal>().AsNoTracking().SingleAsync(g => g.Id == id);
+        await db.Employees.Where(e => e.Id == s.Employee).ExecuteUpdateAsync(update => update.SetProperty(e => e.IsActive, false));
+        await hr.ExecuteAsync("corporate-kpi", "objective-progress", new()
+        {
+            Id = id, Version = Convert.ToBase64String(goal.RowVersion), CycleId = ids.Cycle, Actual = 80
+        });
         goal=await db.Set<AppraisalGoal>().AsNoTracking().SingleAsync(g=>g.Id==id);
-        await hr.ExecuteAsync("corporate-kpi","save-objective",new(){Id=id,Version=Convert.ToBase64String(goal.RowVersion),CycleId=ids.Cycle,EmployeeId=s.Hr,Name="Changed objective draft",Direction="HIGHER",Target=200,Weight=100,DueDate=Today.AddDays(20)});
+        await hr.ExecuteAsync("corporate-kpi","save-objective",new(){Id=id,Version=Convert.ToBase64String(goal.RowVersion),CycleId=ids.Cycle,EmployeeId=s.Manager,Name="Changed objective draft",Direction="LOWER",Target=200,Weight=100,DueDate=Today.AddDays(20)});
         var parents=await hr.ObjectivesAsync("corporate-kpi",ids.Cycle,allPublished:true);Assert.Contains(parents,p=>p.Goal.Id==id&&p.Version.Id==v1&&p.Version.Target==100);
-        Assert.Equal(2,await db.Set<AppraisalGoalVersion>().CountAsync(v=>v.GoalId==id));Assert.Equal(v1,(await db.Set<AppraisalGoal>().AsNoTracking().SingleAsync(g=>g.Id==id)).PublishedVersionId);
+        Assert.Equal(2, await db.Set<AppraisalGoalVersion>().CountAsync(v => v.GoalId == id));
+        var detail = await hr.ObjectiveDetailAsync("corporate-kpi", id, default);
+        Assert.Equal(s.Manager, detail.Goal.OwnerEmployeeId);
+        Assert.Equal(v1, detail.Goal.PublishedVersionId);
+        Assert.Equal(80m, detail.Goal.ProgressActual);
+        await hr.ExecuteAsync("corporate-kpi", "publish-objective", new()
+        {
+            Id = id, Version = Convert.ToBase64String(detail.Goal.RowVersion), CycleId = ids.Cycle,
+            Reason = "Publish revised measurement"
+        });
+        var published = await hr.ObjectiveDetailAsync("corporate-kpi", id, default);
+        Assert.Null(published.Goal.ProgressActual);
+        Assert.Equal("LOWER", published.PublishedDefinition!.Direction);
     }
+
+    [Fact]
+    public async Task Kpi_rate_rollup_scores_the_cycle_and_preserves_history_on_archive()
+    {
+        var scenario = await KpiSeed();
+        var setup = await KpiAssign(scenario);
+        await using var db = fixture.NewScopedContext(scenario.Company);
+        var service = KpiService(db, scenario.HrUser, scenario.Company, out _);
+
+        async Task<AppraisalObjectiveRow> Publish(string slug, AppraisalEdit edit)
+        {
+            var id = await service.ExecuteAsync(slug, "save-objective", edit);
+            var draft = await service.ObjectiveDetailAsync(slug, id, default);
+            edit.Id = id;
+            edit.Version = Convert.ToBase64String(draft.Goal.RowVersion);
+            edit.Reason = "Approved test definition";
+            await service.ExecuteAsync(slug, "publish-objective", edit);
+            return await service.ObjectiveDetailAsync(slug, id, default);
+        }
+
+        var company = await Publish("corporate-kpi", new()
+        {
+            CycleId = setup.Cycle, EmployeeId = scenario.Hr, Name = "Response rate", RollupMode = "RATE",
+            Unit = "%", Weight = 100, Target = 100, DueDate = Today.AddDays(20)
+        });
+        for (var number = 1; number <= 2; number++)
+        {
+            var site = new BranchSite { CompanyId = scenario.Company, SiteCode = $"SITE{number}", SiteName = $"Site {number}", IsActive = true };
+            db.Add(site);
+            await db.SaveChangesAsync();
+            var row = await Publish("site-operational-kpi", new()
+            {
+                CycleId = setup.Cycle, EmployeeId = scenario.Hr, BranchId = site.Id, ParentVersionId = company.Version.Id,
+                Name = $"Response rate at Site {number}", Unit = "%", Weight = 100, Target = 100, DueDate = Today.AddDays(20)
+            });
+            Assert.Null((await service.CorporateSummaryAsync(setup.Cycle, Today, default)).Score);
+            await service.ExecuteAsync("site-operational-kpi", "objective-progress", new()
+            {
+                Id = row.Goal.Id, Version = Convert.ToBase64String(row.Goal.RowVersion), CycleId = setup.Cycle,
+                EmployeeId = scenario.Hr, BranchId = site.Id,
+                Numerator = number == 1 ? 90 : 380, Denominator = number == 1 ? 100 : 400
+            });
+        }
+
+        var current = await service.ObjectiveDetailAsync("corporate-kpi", company.Goal.Id, default);
+        Assert.Equal(94m, current.Goal.ProgressActual);
+        Assert.Equal(94m, (await service.CorporateSummaryAsync(setup.Cycle, Today, default)).Score);
+        var sum = await Publish("corporate-kpi", new()
+        {
+            CycleId = setup.Cycle, EmployeeId = scenario.Hr, Name = "Completed jobs", RollupMode = "SUM",
+            Unit = "jobs", Weight = 40, Target = 100, DueDate = Today.AddDays(20)
+        });
+        Assert.Null((await service.CorporateSummaryAsync(setup.Cycle, Today, default)).Score);
+        var branchId = await db.BranchSites.Where(site => site.CompanyId == scenario.Company && site.SiteCode == "SITE1")
+            .Select(site => site.Id).SingleAsync();
+        var sumSite = await Publish("site-operational-kpi", new()
+        {
+            CycleId = setup.Cycle, EmployeeId = scenario.Hr, BranchId = branchId, ParentVersionId = sum.Version.Id,
+            Name = "Completed jobs at Site 1", Unit = "jobs", Weight = 100, Target = 100, DueDate = Today.AddDays(20)
+        });
+        await service.ExecuteAsync("site-operational-kpi", "objective-progress", new()
+        {
+            Id = sumSite.Goal.Id, Version = Convert.ToBase64String(sumSite.Goal.RowVersion), CycleId = setup.Cycle,
+            EmployeeId = scenario.Hr, BranchId = branchId, Actual = 80
+        });
+        Assert.Equal(80m, (await service.ObjectiveDetailAsync("corporate-kpi", sum.Goal.Id, default)).Goal.ProgressActual);
+        var revised = await service.ExecuteAsync("corporate-kpi", "save-objective", new()
+        {
+            Id = current.Goal.Id, Version = Convert.ToBase64String(current.Goal.RowVersion),
+            CycleId = setup.Cycle, EmployeeId = scenario.Hr, Name = "Response rate", RollupMode = "RATE",
+            Unit = "%", Weight = 60, Target = 100, DueDate = Today.AddDays(20)
+        });
+        current = await service.ObjectiveDetailAsync("corporate-kpi", revised, default);
+        await service.ExecuteAsync("corporate-kpi", "publish-objective", new()
+        {
+            Id = revised, Version = Convert.ToBase64String(current.Goal.RowVersion), CycleId = setup.Cycle,
+            Reason = "Rebalance test weights"
+        });
+        Assert.Equal(88.4m, (await service.CorporateSummaryAsync(setup.Cycle, Today, default)).Score);
+        current = await service.ObjectiveDetailAsync("corporate-kpi", revised, default);
+        await service.ExecuteAsync("corporate-kpi", "archive-objective", new()
+        {
+            Id = current.Goal.Id, Version = Convert.ToBase64String(current.Goal.RowVersion), CycleId = setup.Cycle,
+            Reason = "Retire synthetic KPI"
+        });
+        var remaining = await service.CorporateSummaryAsync(setup.Cycle, Today, default);
+        Assert.Equal(sum.Goal.Id, Assert.Single(remaining.Rows).Id);
+        Assert.Null(remaining.Score);
+        Assert.Single((await service.ObjectiveRegisterAsync("corporate-kpi", setup.Cycle, null, 1, archived: true)).Rows);
+        var history = await service.CorporateMeasurementsAsync([company.Goal.Id], default);
+        Assert.Contains(history[company.Goal.Id], reading => reading.Actual == 94m);
+    }
+
 }

@@ -432,7 +432,7 @@ public sealed class NavigationPermissionService(
                 x.WorkspaceScope, x.DataScope,
                 x.SupportsCreate, x.SupportsEdit, x.SupportsDelete, x.SupportsApprove, x.SupportsExport, x.IsSensitive))
             .ToListAsync(cancellationToken);
-        if (!db.CompanyAuthorizationEnabled) modules.RemoveAll(m=>m.ModuleCode=="EMAIL_TEMPLATES_COMPANY");
+        if (!db.CompanyAuthorizationEnabled) modules.RemoveAll(m=>m.ModuleCode is "EMAIL_TEMPLATES_COMPANY" or "COMPENSATION_REVIEWS");
         if (!hasEmployeeProfile)
         {
             // A technical or administrative account can operate without a fake
@@ -581,6 +581,28 @@ public sealed class NavigationPermissionService(
             var items = new List<DashboardNavItem>();
             Flatten(group, items, group.ModuleName, childrenOf, rights, access, allowedActionsByModule, depth: 0);
 
+            // Appraisal task modules remain separate authorization boundaries inside workspace tabs.
+            foreach (var (workspaceSlug, taskSlug, title) in new[]
+            {
+                ("my-appraisal", "self-assessment", "My Appraisal"),
+                ("team-appraisals", "review-subordinates", "Team Appraisals"),
+                ("assigned-peer-reviews", "assigned-360-reviews", "Assigned Reviews")
+            })
+            {
+                var taskIndex = items.FindIndex(item => !item.IsSection && item.Slug == taskSlug);
+                if (taskIndex < 0) continue;
+                if (items.Any(item => !item.IsSection && item.Slug == workspaceSlug)) items.RemoveAt(taskIndex);
+                else items[taskIndex] = items[taskIndex] with { Title = title };
+            }
+
+            // Feedback stays a single workspace; source grants remain independent.
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                if (item.IsSection && item.Title.StartsWith("Peer & 360", StringComparison.OrdinalIgnoreCase)) items[index] = item with { Title = "Feedback" };
+                else if (item.Slug is "assigned-peer-reviews" or "assigned-360-reviews") items[index] = item with { Title = "Assigned Reviews" };
+            }
+
             // Groups are containers only. Do not manufacture an Overview page for
             // them; an empty group stays out of navigation until it has a visible page.
             if (!items.Any(x => !x.IsSection)) continue;
@@ -709,9 +731,10 @@ public sealed class NavigationPermissionService(
     // Retain effective rights for permission administration, but do not advertise a creation-only
     // destination that the same account cannot open. Other View-capable pages remain visible.
     private static bool CanOpenMenuPage(ModuleAccess access) =>
-        !access.RouteSlug.Equals(AddEmployeeAccessService.ModuleSlug, StringComparison.OrdinalIgnoreCase)
+        (access.RouteSlug != "appraisal-360" || access.CanViewSensitive && access.DataScope == "COMPANY") &&
+        (!access.RouteSlug.Equals(AddEmployeeAccessService.ModuleSlug, StringComparison.OrdinalIgnoreCase)
         || access.IsSystemAccount
-        || AddEmployeeAccess.FromModule(access).Allowed;
+        || AddEmployeeAccess.FromModule(access).Allowed);
 
     private static ModuleAccess BuildAccess(
         ModuleRow module,

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -10,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Leave.LeaveSetup;
 
+[Authorize]
 public class LeaveSetupModel : PageModel
 {
     private readonly HrmsDbContext _context;
@@ -51,6 +53,8 @@ public class LeaveSetupModel : PageModel
     // failing that the Leave Setup right.
     public bool CanViewBalances { get; private set; }
     public bool CanEditBalances { get; private set; }
+    public bool CanViewTypes { get; private set; }
+    public bool CanEditTypes { get; private set; }
 
     [BindProperty(SupportsGet = true, Name = "rules")]
     public int? RulesForId { get; set; }
@@ -65,17 +69,20 @@ public class LeaveSetupModel : PageModel
     {
         if (_navigation?.IsDatabaseDriven != true)
         {
-            CanViewBalances = CanEditBalances =
+            CanViewTypes = CanEditTypes = CanViewBalances = CanEditBalances =
                 User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
         }
         else
         {
             var ct = HttpContext.RequestAborted;
-            var access =
+            var typesAccess = await _navigation.GetModuleAccessAsync(User, "leave-setup", ct);
+            var balanceAccess =
                 await _navigation.GetModuleAccessAsync(User, "employee-leave-balances", ct)
-                ?? await _navigation.GetModuleAccessAsync(User, "leave-setup", ct);
-            CanViewBalances = access != null;
-            CanEditBalances = access != null && (access.IsSystemAccount || access.CanEdit);
+                ?? typesAccess;
+            CanViewTypes = typesAccess != null;
+            CanEditTypes = typesAccess?.CanEdit == true;
+            CanViewBalances = balanceAccess != null;
+            CanEditBalances = balanceAccess?.CanEdit == true;
         }
 
         await next();
@@ -147,8 +154,11 @@ public class LeaveSetupModel : PageModel
         return _currentCompanyContext.RequireCompanyId();
     }
 
-    public async Task OnGetAsync()
+    public async Task<IActionResult> OnGetAsync()
     {
+        if (ActiveTab == "balances" ? !CanViewBalances : !CanViewTypes)
+            return Forbid();
+
         var companyId = GetCompanyId();
 
         CurrentCompanyName =
@@ -157,6 +167,12 @@ public class LeaveSetupModel : PageModel
                 .Select(c => c.CompanyName)
                 .FirstOrDefaultAsync()
             ?? "Current Company";
+
+        if (ActiveTab == "balances")
+        {
+            await LoadBalancesAsync(companyId);
+            return Page();
+        }
 
         LeaveTypes = await _context
             .LeaveTypes.Where(x => x.CompanyId == companyId)
@@ -192,6 +208,7 @@ public class LeaveSetupModel : PageModel
             .Where(r => typeIds.Contains(r.LeaveTypeID))
             .GroupBy(r => r.LeaveTypeID)
             .ToDictionaryAsync(g => g.Key, g => g.Count());
+        return Page();
     }
 
     // =========================================================
@@ -490,6 +507,9 @@ public class LeaveSetupModel : PageModel
     // CREATE OR UPDATE
     public async Task<IActionResult> OnPostSaveAsync()
     {
+        if (!CanEditTypes)
+            return Forbid();
+
         var companyId = GetCompanyId();
         var trimmedName = Input.Name?.Trim() ?? string.Empty;
 
@@ -727,6 +747,9 @@ public class LeaveSetupModel : PageModel
     // DEACTIVATE & REACTIVATE
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
+        if (!CanEditTypes)
+            return Forbid();
+
         var companyId = GetCompanyId();
 
         // Only find leave types belonging to the current company.
@@ -784,6 +807,8 @@ public class LeaveSetupModel : PageModel
         bool isActive
     )
     {
+        if (!CanEditTypes)
+            return Forbid();
         var companyId = GetCompanyId();
         var type = await _context
             .LeaveTypes.AsNoTracking()
@@ -859,6 +884,8 @@ public class LeaveSetupModel : PageModel
 
     public async Task<IActionResult> OnPostDeleteRuleAsync(int leaveTypeId, int ruleId)
     {
+        if (!CanEditTypes)
+            return Forbid();
         var companyId = GetCompanyId();
         var rule = await _context.LeaveEntitlementRules.FirstOrDefaultAsync(r =>
             r.Id == ruleId
@@ -1024,6 +1051,9 @@ public class LeaveSetupModel : PageModel
     // HR's yearly "Generate balances" button
     public async Task<IActionResult> OnPostGenerateAsync(int year)
     {
+        if (!CanEditBalances)
+            return Forbid();
+
         if (year < 2000 || year > 2100)
         {
             IsSuccess = false;

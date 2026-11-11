@@ -32,7 +32,7 @@ public static class ModuleCatalogPolicy
         moduleCode is not null
         && !InternalSelfServiceCodes.Contains(moduleCode);
     public static bool IsVisibleInSetup(string? moduleCode,bool companyAuthorizationEnabled) =>
-        IsVisibleInSetup(moduleCode) && (companyAuthorizationEnabled || moduleCode!="EMAIL_TEMPLATES_COMPANY");
+        IsVisibleInSetup(moduleCode) && (companyAuthorizationEnabled || (moduleCode!="EMAIL_TEMPLATES_COMPANY" && moduleCode!="COMPENSATION_REVIEWS"));
 
     /// <summary>
     /// Ids of the modules a group's "module count" may include: not deleted, visible

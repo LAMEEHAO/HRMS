@@ -1,0 +1,2 @@
+@model (string Code, string Label, string Icon)
+<span class="appraisal-badge corporate-kpi-status" data-kpi-status="@Model.Code">@await Html.PartialAsync("_CorporateKpiIcon", Model.Code) @Model.Label</span>

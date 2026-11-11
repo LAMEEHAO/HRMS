@@ -95,10 +95,10 @@
             <!-- View Mode Switcher -->
             <div style="display: flex; gap: 10px; margin-bottom: 24px; border-bottom: 1px solid var(--dash-border, #e1e6f0); padding-bottom: 12px;">
                 <button type="button" id="tab-btn-config" class="filter-chip active" onclick="switchSetupView('config')" style="font-size: 0.875rem;">
-                    <span>⚙️ Field Configuration</span>
+                    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>Field Configuration</span>
                 </button>
                 <button type="button" id="tab-btn-preview" class="filter-chip" onclick="switchSetupView('preview')" style="font-size: 0.875rem;">
-                    <span>👁️ Live Form Preview</span>
+                    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>Live Form Preview</span>
                 </button>
             </div>
 
@@ -290,10 +290,10 @@
             <div id="panel-preview" style="display: none;">
                 <!-- Watermark / Banner -->
                 <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 5px solid #f59e0b; padding: 14px 18px; border-radius: 10px; margin-bottom: 24px; display: flex; align-items: center; gap: 12px;">
-                    <span style="font-size: 1.5rem;">⚠️</span>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
                     <div>
                         <strong style="color: #92400e; font-size: 0.95rem; letter-spacing: 0.02em;">PREVIEW MODE</strong>
-                        <span style="color: #b45309; font-size: 0.9rem;"> — Changes shown here are unsaved. Candidate submissions are not accepted from this view.</span>
+                        <span style="color: #b45309; font-size: 0.9rem;"> &mdash; Changes shown here are unsaved. Candidate submissions are not accepted from this view.</span>
                         <p style="margin: 3px 0 0; font-size: 0.825rem; color: #78350f;">
                             This preview renders the candidate form using current configuration values without submitting or modifying records.
                         </p>
@@ -322,11 +322,11 @@
                         <div id="apply-preview-part1">
                             <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 24px;">
                                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                                    <span class="status-pill status-pill-info" style="font-size: 0.75rem;">Part 1 · Public Vacancy Landing Page</span>
+                                    <span class="status-pill status-pill-info" style="font-size: 0.75rem;">Part 1 &middot; Public Vacancy Landing Page</span>
                                     <span style="font-size: 0.775rem; color: var(--dash-muted, #677287); font-family: monospace;">/Recruitment/Apply</span>
                                 </div>
                                 <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Senior Software Engineer</h3>
-                                <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Sample Vacancy · Engineering · Full-time</p>
+                                <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Sample Vacancy &middot; Engineering &middot; Full-time</p>
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;">
@@ -374,7 +374,7 @@
                             <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                                 <span style="font-size: 0.825rem; color: var(--dash-muted, #677287);">Candidate submits Part 1 to generate private continuation token.</span>
                                 <button type="button" onclick="switchApplyPreviewPart('part2')" class="dashboard-button primary" style="display: inline-flex; align-items: center; gap: 6px;">
-                                    Continue application (Proceed to Part 2) →
+                                    Continue application (Proceed to Part 2) &rarr;
                                 </button>
                             </div>
                         </div>
@@ -383,7 +383,7 @@
                         <div id="apply-preview-divider" style="display: none; margin: 34px 0; text-align: center; position: relative;">
                             <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 0;" />
                             <span style="position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: #ffffff; padding: 4px 18px; border-radius: 20px; border: 1px solid #cbd5e1; font-size: 0.8rem; font-weight: 700; color: #475569; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);">
-                                ⬇ Candidate clicks "Continue application" ➔ Redirects to Part 2 Profile ⬇
+                                &darr; Candidate clicks "Continue application" &rarr; Redirects to Part 2 Profile &darr;
                             </span>
                         </div>
 
@@ -391,10 +391,10 @@
                         <div id="apply-preview-part2" style="display: none;">
                             <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 20px;">
                                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                                    <span class="status-pill status-pill-success" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.75rem;">Part 2 · Comprehensive Candidate Profile</span>
+                                    <span class="status-pill status-pill-success" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.75rem;">Part 2 &middot; Comprehensive Candidate Profile</span>
                                     <span style="font-size: 0.775rem; color: var(--dash-muted, #677287); font-family: monospace;">/Recruitment/Candidate?purpose=APPLICATION</span>
                                 </div>
-                                <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Your Application · Senior Software Engineer</h3>
+                                <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Your Application &middot; Senior Software Engineer</h3>
                                 <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Complete your full profile, background information, history, and document uploads.</p>
                             </div>
 
@@ -448,9 +448,9 @@
                                     </div>
                                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
                                         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; font-size: 0.85rem;">
-                                            <div><strong style="color: #1b2533;">University of Malaya</strong> · Bachelor of Computer Science</div>
+                                            <div><strong style="color: #1b2533;">University of Malaya</strong> &middot; Bachelor of Computer Science</div>
                                             <div>CGPA: <strong>3.85 / 4.00</strong></div>
-                                            <div style="color: #64748b; text-align: right;">2018 – 2022</div>
+                                            <div style="color: #64748b; text-align: right;">2018 &ndash; 2022</div>
                                         </div>
                                     </div>
                                 </div>
@@ -466,9 +466,9 @@
                                     </div>
                                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
                                         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; font-size: 0.85rem;">
-                                            <div><strong style="color: #1b2533;">Tech Solutions Sdn Bhd</strong> · Software Engineer</div>
+                                            <div><strong style="color: #1b2533;">Tech Solutions Sdn Bhd</strong> &middot; Software Engineer</div>
                                             <div>Last Salary: <strong>RM 4,500.00</strong></div>
-                                            <div style="color: #64748b; text-align: right;">Jan 2022 – Present</div>
+                                            <div style="color: #64748b; text-align: right;">Jan 2022 &ndash; Present</div>
                                         </div>
                                     </div>
                                 </div>
@@ -484,9 +484,9 @@
                                     </div>
                                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
                                         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; font-size: 0.85rem;">
-                                            <div><strong style="color: #1b2533;">John Doe</strong> · Engineering Manager (Tech Solutions)</div>
+                                            <div><strong style="color: #1b2533;">John Doe</strong> &middot; Engineering Manager (Tech Solutions)</div>
                                             <div>+60 12-345 6789</div>
-                                            <div style="color: #059669; text-align: right;">✓ Consent obtained</div>
+                                            <div style="color: #059669; text-align: right;">&#10003; Consent obtained</div>
                                         </div>
                                     </div>
                                 </div>
@@ -497,7 +497,7 @@
                                     <p style="font-size: 0.8rem; color: #64748b; margin: 0 0 12px;">PDF, DOC, DOCX, JPG and PNG accepted. Maximum 5 MB per file. 1 of 5 documents uploaded.</p>
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center;">
                                         <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 14px; text-align: center;">
-                                            <span style="font-size: 0.85rem; color: #64748b;">📄 <strong>resume_john_doe.pdf</strong> (Uploaded · 1.2 MB)</span>
+                                            <span style="font-size: 0.85rem; color: #64748b;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg><strong>resume_john_doe.pdf</strong> (Uploaded &middot; 1.2 MB)</span>
                                         </div>
                                         <div>
                                             <input type="file" disabled style="font-size: 0.85rem; color: #64748b; width: 100%; cursor: not-allowed;" />
@@ -519,7 +519,7 @@
                             <!-- Part 2 Actions -->
                             <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                                 <button type="button" onclick="switchApplyPreviewPart('part1')" class="dashboard-button secondary" style="display: inline-flex; align-items: center; gap: 6px;">
-                                    ← Back to Part 1
+                                    &larr; Back to Part 1
                                 </button>
                                 <div style="display: flex; gap: 10px;">
                                     <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.6; cursor: not-allowed;">Save draft</button>
@@ -530,55 +530,26 @@
                     }
                     else if (Model.FormTab == "fillup")
                     {
-                        <!-- FILLUP PREVIEW -->
-                        <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 24px;">
-                            <span class="status-pill status-pill-info" style="margin-bottom: 8px;">Pre-Interview Questionnaire</span>
-                            <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Candidate Fill-Up Questionnaire</h3>
-                            <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Please answer these background questions prior to your interview scheduling.</p>
-                        </div>
-
-                        <div style="display: flex; flex-direction: column; gap: 20px;">
-                            @foreach (var field in Model.FormFieldsInput)
-                            {
-                                <div data-preview-field="@field.Key" style="@(field.IsVisible ? "" : "display:none;")">
-                                    @if (field.Key == "InformationDeclaration")
-                                    {
-                                        <div style="background: #fafbfe; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 8px;">
-                                            <label style="display: flex; gap: 10px; align-items: flex-start; cursor: not-allowed;">
-                                                <input type="checkbox" disabled checked style="margin-top: 3px;" />
-                                                <span style="font-size: 0.85rem; color: var(--dash-ink, #334155); line-height: 1.4;">
-                                                    <span data-preview-label="@field.Key">@field.DisplayLabel</span>
-                                                    <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
-                                                </span>
-                                            </label>
-                                            <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 6px 0 0 24px; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
-                                        </div>
-                                    }
-                                    else if (field.Key == "PortfolioUrl")
-                                    {
-                                        <label style="display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: var(--dash-ink, #1b2533);">
-                                            <span data-preview-label="@field.Key">@field.DisplayLabel</span>
-                                            <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
-                                        </label>
-                                        <input type="text" disabled placeholder="https://..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
-                                        <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
-                                    }
-                                    else
-                                    {
-                                        <label style="display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: var(--dash-ink, #1b2533);">
-                                            <span data-preview-label="@field.Key">@field.DisplayLabel</span>
-                                            <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
-                                        </label>
-                                        <textarea disabled rows="3" placeholder="Your answer here..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
-                                        <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
-                                    }
+                        <!-- EXACT CANDIDATE FORM EMBEDDED LIVE PREVIEW -->
+                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05); margin-bottom: 20px;">
+                            <div style="background: #ffffff; padding: 12px 18px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <span class="status-pill status-pill-success" style="font-size: 0.75rem; font-weight: 700; padding: 3px 10px;">Exact Candidate Form</span>
+                                    <span style="font-size: 0.825rem; color: #475569; font-weight: 600;">Candidate Fill-Up &amp; Pre-Interview Application Form</span>
+                                    <span style="font-size: 0.75rem; color: #64748b; font-family: monospace;">/Recruitment/Candidate?mode=preview</span>
                                 </div>
-                            }
-                        </div>
-
-                        <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 12px;">
-                            <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.55; cursor: not-allowed;">Save Draft</button>
-                            <button type="button" disabled class="dashboard-button primary" style="opacity: 0.55; cursor: not-allowed;">Submit to HR (Preview Only)</button>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <button type="button" class="dashboard-button secondary small" onclick="var ifr = document.getElementById('fillup-live-iframe'); if (ifr) ifr.src = '/Recruitment/Candidate?mode=preview&t=' + Date.now();" style="display: inline-flex; align-items: center; gap: 5px;">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                                        Reload Form
+                                    </button>
+                                    <a href="/Recruitment/Candidate?mode=preview" target="_blank" class="dashboard-button secondary small" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 600;">
+                                        <span>Open in New Tab</span>
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                                    </a>
+                                </div>
+                            </div>
+                            <iframe id="fillup-live-iframe" src="/Recruitment/Candidate?mode=preview" style="width: 100%; height: 1200px; border: none; display: block; background: #ffffff;" title="Exact Candidate Form Preview"></iframe>
                         </div>
                     }
                     else if (Model.FormTab == "offer")
@@ -645,77 +616,6 @@
                         <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 12px;">
                             <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.55; cursor: not-allowed;">Decline Offer</button>
                             <button type="button" disabled class="dashboard-button primary" style="opacity: 0.55; cursor: not-allowed;">Accept & Sign Offer</button>
-                        </div>
-                    }
-                    else if (Model.FormTab == "prehire")
-                    {
-                        <!-- PREHIRE PREVIEW -->
-                        <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 24px;">
-                            <span class="status-pill status-pill-success" style="margin-bottom: 8px;">Pre-Employment Onboarding</span>
-                            <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Pre-Employment Details Submission</h3>
-                            <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Submit statutory numbers, personal particulars, and bank details for salary disbursement.</p>
-                        </div>
-
-                        var prehireSections = Model.FormFieldsInput
-                            .GroupBy(f => f.Section ?? "General Information")
-                            .ToList();
-
-                        @foreach (var pSection in prehireSections)
-                        {
-                            <div style="margin-bottom: 22px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fafbfe;">
-                                <h4 style="margin: 0 0 14px; font-size: 0.925rem; font-weight: 700; color: var(--dash-ink, #1b2533); border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">@pSection.Key</h4>
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
-                                    @foreach (var field in pSection)
-                                    {
-                                        var isFullWidth = field.Key is "DataConsent" or "EmergencyContacts";
-                                        var gridStyle = isFullWidth ? "grid-column: 1 / -1;" : "";
-
-                                        <div data-preview-field="@field.Key" style="@gridStyle @(field.IsVisible ? "" : "display:none;")">
-                                            @if (field.Key == "DataConsent")
-                                            {
-                                                <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 6px;">
-                                                    <label style="display: flex; gap: 10px; align-items: flex-start; cursor: not-allowed;">
-                                                        <input type="checkbox" disabled checked style="margin-top: 3px;" />
-                                                        <span style="font-size: 0.85rem; color: var(--dash-ink, #334155); line-height: 1.4;">
-                                                            <span data-preview-label="@field.Key">@field.DisplayLabel</span>
-                                                            <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
-                                                        </span>
-                                                    </label>
-                                                    <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 6px 0 0 24px; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
-                                                </div>
-                                            }
-                                            else if (field.Key == "EmergencyContacts")
-                                            {
-                                                <label style="display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: var(--dash-ink, #1b2533);">
-                                                    <span data-preview-label="@field.Key">@field.DisplayLabel</span>
-                                                    <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
-                                                </label>
-                                                <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
-                                                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
-                                                        <input type="text" disabled placeholder="Contact Name" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 0.825rem;" />
-                                                        <select disabled style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 0.825rem;"><option>Spouse / Parent / Sibling</option></select>
-                                                        <input type="text" disabled placeholder="Phone Number" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 0.825rem;" />
-                                                    </div>
-                                                </div>
-                                                <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
-                                            }
-                                            else
-                                            {
-                                                <label style="display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: var(--dash-ink, #1b2533);">
-                                                    <span data-preview-label="@field.Key">@field.DisplayLabel</span>
-                                                    <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
-                                                </label>
-                                                <input type="text" disabled placeholder="@field.DisplayLabel" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
-                                                <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
-                                            }
-                                        </div>
-                                    }
-                                </div>
-                            </div>
-                        }
-
-                        <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end;">
-                            <button type="button" disabled class="dashboard-button primary" style="opacity: 0.55; cursor: not-allowed;">Submit Pre-Employment Details (Preview Only)</button>
                         </div>
                     }
                 </div>

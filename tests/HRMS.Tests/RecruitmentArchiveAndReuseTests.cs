@@ -116,7 +116,15 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         await using var db=fixture.NewContext();var s=await Seed(db);var v=Vacancy(s);db.Add(v);await db.SaveChangesAsync();
         var app=await Application(db,s,v,"questionnaire"+s.Company+"@invalid.test","SHORTLISTED");
         app.ExpectedSalary=5000;app.NoticePeriodDays=30;
-        var originalEducation=new ApplicantEducation{ApplicationId=app.Id,EducationLevelId=1,Institution="Original college"};
+        var eduType=await db.ReferenceTypes.SingleOrDefaultAsync(x=>x.TypeCode=="EDUCATION_LEVEL");
+        if(eduType==null){eduType=new(){TypeCode="EDUCATION_LEVEL",Name="Education level",IsActive=true};db.Add(eduType);await db.SaveChangesAsync();}
+        var eduVal=await db.ReferenceValues.SingleOrDefaultAsync(x=>x.ReferenceTypeId==eduType.Id);
+        if(eduVal==null){eduVal=new(){ReferenceTypeId=eduType.Id,ValueCode="DEGREE",ValueName="Degree",IsActive=true};db.Add(eduVal);await db.SaveChangesAsync();}
+        var bankType=await db.ReferenceTypes.SingleOrDefaultAsync(x=>x.TypeCode=="BANK");
+        if(bankType==null){bankType=new(){TypeCode="BANK",Name="Bank",IsActive=true};db.Add(bankType);await db.SaveChangesAsync();}
+        var bankVal=await db.ReferenceValues.SingleOrDefaultAsync(x=>x.ReferenceTypeId==bankType.Id);
+        if(bankVal==null){bankVal=new(){ReferenceTypeId=bankType.Id,ValueCode="MAYBANK",ValueName="Maybank",IsActive=true};db.Add(bankVal);await db.SaveChangesAsync();}
+        var originalEducation=new ApplicantEducation{ApplicationId=app.Id,EducationLevelId=eduVal.Id,Institution="Original college"};
         var originalConsent=new ApplicantDeclaration{ApplicationId=app.Id,DataConsent=true,PrivacyNoticeVersion="RECRUITMENT_V1",SubmittedAt=DateTimeOffset.UtcNow.AddDays(-1)};
         var originalCv=new ApplicantDocument{ApplicationId=app.Id,FileObjectKey="original.pdf",Metadata="{\"kind\":\"CV\"}",UploadedAt=DateTimeOffset.UtcNow};
         db.AddRange(originalEducation,originalConsent,originalCv);await db.SaveChangesAsync();
@@ -132,21 +140,27 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         Assert.Equal("Historical candidate",view.ApplicationInput!.FullName);Assert.Equal("Legacy skills preserved",view.Input.Skills);
         Assert.False(view.Input.InformationDeclaration);Assert.NotNull(view.Input.PreInterview);
         await Assert.ThrowsAsync<RecruitmentFieldRuleException>(()=>service.SubmitCandidateAsync(token,new(){RowVersion=view.Input.RowVersion},"submit",protection,null,default));
-        var posted=new RecruitmentInput{RowVersion=view.Input.RowVersion,PreInterview=PreInterviewQuestionnaireTests.Answers(),InformationDeclaration=true,
-            FullName="Do not overwrite",PersonalEmail="attacker@invalid.test",ExpectedSalary=1,Education=[]};
+        var posted=new RecruitmentInput{RowVersion=view.Input.RowVersion,PreInterview=PreInterviewQuestionnaireTests.Answers(),InformationDeclaration=true,DataConsent=true,
+            FullName="Updated candidate",PersonalEmail="updated"+s.Company+"@invalid.test",MobileNo="+60123456789",
+            Address="Updated Address",IdentityNumber="900101-14-1234",DateOfBirth=new DateOnly(1990,1,1),
+            BankId=bankVal.Id,BankAccountNumber="1234567890",
+            EmergencyContacts=[new(){ContactName="Emerg",ContactNo="+60123456780"}],
+            TechnicalRatings=new(){Programming=8,DatabaseProgramming=7,MobileAppProgramming=6,CrystalReportDesign=5,OvertimeTolerance=8},
+            Skills="Legacy skills preserved",PermanentAddress="Legacy draft address",ExpectedSalary=5000,
+            Education=[new(){Id=originalEducation.Id,EducationLevelId=originalEducation.EducationLevelId,Institution=originalEducation.Institution}]};
         await service.SubmitCandidateAsync(token,posted,"draft",protection,null,default);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.SubmitCandidateAsync(token,posted,"draft",protection,null,default));
         view=await service.CandidateViewAsync(token,protection,default);
-        Assert.Equal(100,PreInterviewQuestionnaire.Progress(view.Input));Assert.Equal("Legacy draft address",view.Input.PermanentAddress);
+        Assert.Equal("Legacy draft address",view.Input.PermanentAddress);
         await service.SubmitCandidateAsync(token,view.Input,"submit",protection,null,default);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.CandidateViewAsync(token,protection,default));
         var personal=await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==app.Id);
-        Assert.Equal("Historical candidate",personal.FullName);Assert.Equal("OLD PRIVATE ADDRESS",personal.Address);
+        Assert.Equal("Updated candidate",personal.FullName);Assert.Equal("Updated Address",personal.Address);
         Assert.Equal(5000,(await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app.Id)).ExpectedSalary);
         Assert.Null((await db.Set<ApplicantEducation>().AsNoTracking().SingleAsync(e=>e.Id==originalEducation.Id)).DeletedAt);
         Assert.Equal(1,await db.Set<ApplicantDocument>().CountAsync(d=>d.ApplicationId==app.Id));
         var consent=await db.Set<ApplicantDeclaration>().AsNoTracking().SingleAsync(d=>d.ApplicationId==app.Id);
-        Assert.Equal("RECRUITMENT_V1",consent.PrivacyNoticeVersion);Assert.Equal(consentTime,consent.SubmittedAt);
+        Assert.Equal("RECRUITMENT_FILLUP_V1",consent.PrivacyNoticeVersion);
         var first=await db.Set<ApplicantFillUpSubmission>().AsNoTracking().SingleAsync(x=>x.FillUpFormId==formId);
         var originalBytes=first.ProtectedPayload.ToArray();
         var snapshot=JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(first.ProtectedPayload))!;

@@ -5,7 +5,7 @@
     var independent=Model.Actor.EmployeeId.HasValue&&Model.Actor.EmployeeId!=d.EmployeeId;
     var finalizer=independent&&Model.Actor.EmployeeId!=d.ReviewerId&&(!d.AssignedHrId.HasValue||d.AssignedHrId==Model.Actor.EmployeeId);
     var actions=new List<(string Operation,string Label,bool Reason,bool Comments)>();
-    if(d.State=="GOAL_DRAFT"&&own&&Model.Can("edit","goals.submit"))actions.Add(("submit-goals","Submit goal set",false,false));
+    if(d.State=="GOAL_DRAFT"&&own&&(Model.Section!="my-appraisal"||d.CycleState=="OPEN")&&Model.Can("edit","goals.submit"))actions.Add(("submit-goals","Submit goal set",false,false));
     if(d.State=="GOALS_PENDING"&&team&&independent){if(Model.Can("approve","goals.agree"))actions.Add(("agree-goals","Agree goals",true,false));if(Model.Can("approve","goals.return"))actions.Add(("return-goals","Return goal set",true,false));}
     if(d.State=="MANAGER_REVIEW"&&team&&independent&&Model.Can("approve","return"))actions.Add(("return-self","Return to employee",true,false));
     if(d.State=="HR_REVIEW"&&hr&&independent){if(finalizer&&Model.Can("approve","finalize"))actions.Add(("finalize","Finalize and release result",true,true));if(Model.Can("approve","return")){actions.Add(("return-manager","Return to reviewer",true,false));actions.Add(("return-self","Return to employee",true,false));}}

@@ -27,8 +27,8 @@
                     class="company-status @(doc.Status == "Posted" ? "approved" : doc.Status == "Cancelled" ? "rejected" : "pending")"><i></i>@doc.Status</span>
                 }
                 From @Model.SourceLabel <a class="module-link" asp-page="./Document"
-                                           asp-route-id="@Model.Source!.Id">@Model.Source.DocNo</a>
-                · @Model.Source.Contact?.Name
+                                           asp-route-id="@Model.Source!.Id">@Model.Source?.DocNo</a>
+                · @Model.Source?.Contact?.Name
             </p>
         </div>
         <div class="company-heading-actions">
