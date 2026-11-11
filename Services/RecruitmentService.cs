@@ -63,6 +63,20 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             && (r.ValueName.ToLower() == trimmed.ToLower() || r.ValueCode.ToLower() == trimmed.ToLower()), ct);
         if (existing != null) return existing.Id;
 
+        var systemWide = await db.ReferenceValues.FirstOrDefaultAsync(r =>
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive && r.CompanyId == null
+            && (r.ValueName.ToLower() == trimmed.ToLower() || r.ValueCode.ToLower() == trimmed.ToLower()), ct);
+        if (systemWide != null) return systemWide.Id;
+
+        var normalizedTrimmed = System.Text.RegularExpressions.Regex.Replace(trimmed.ToLowerInvariant(), "[^a-z0-9]", "");
+        var candidates = await db.ReferenceValues.Where(r =>
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive
+            && (r.CompanyId == null || r.CompanyId == targetCompany)).ToListAsync(ct);
+        var fuzzyMatch = candidates.FirstOrDefault(r =>
+            System.Text.RegularExpressions.Regex.Replace(r.ValueName.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedTrimmed
+            || System.Text.RegularExpressions.Regex.Replace(r.ValueCode.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedTrimmed);
+        if (fuzzyMatch != null) return fuzzyMatch.Id;
+
         var baseCode = System.Text.RegularExpressions.Regex.Replace(trimmed.ToUpperInvariant(), "[^A-Z0-9]", "_");
         if (baseCode.Length > 25) baseCode = baseCode[..25];
         if (string.IsNullOrWhiteSpace(baseCode)) baseCode = "BANK";

@@ -452,13 +452,7 @@
         <!-- Bank Details -->
         <div>
             <label asp-for="Input.BankName">@(cfg?.Label("BankId", "Bank (for Salary Disbursement)") ?? "Bank (for Salary Disbursement)") *</label>
-            <input asp-for="Input.BankName" list="malaysia-banks-list" placeholder="e.g. Maybank, CIMB Bank, Public Bank" required autocomplete="off" />
-            <datalist id="malaysia-banks-list">
-                @foreach (var b in Model.Ref("BANK"))
-                {
-                    <option value="@b.ValueName">@b.ValueName</option>
-                }
-            </datalist>
+            <input type="text" asp-for="Input.BankName" placeholder="e.g. Maybank, CIMB Bank, Public Bank" required autocomplete="off" />
             <span asp-validation-for="Input.BankName"></span>
             <span asp-validation-for="Input.BankId"></span>
         </div>

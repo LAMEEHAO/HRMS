@@ -95,7 +95,8 @@ public sealed partial class InterviewWorkflowTests
             Assert.Contains("Add Additional Referee", previewModeHtml);
             Assert.Contains("Add Emergency Contact", previewModeHtml);
             Assert.Contains("name=\"Input.BankName\"", previewModeHtml);
-            Assert.Contains("list=\"malaysia-banks-list\"", previewModeHtml);
+            Assert.DoesNotContain("list=\"malaysia-banks-list\"", previewModeHtml);
+            Assert.Contains("id=\"Input_BankName\"", previewModeHtml);
 
             // Test that preview mode correctly forbids submissions and drafts
             var previewDraftPost = await client.PostAsync("/Recruitment/Candidate?mode=preview", new FormUrlEncodedContent(new Dictionary<string, string>

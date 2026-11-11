@@ -36,8 +36,9 @@ public sealed partial class RecruitmentService
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == formId && f.DeletedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)
             ?? throw new EmployeeRuleException("Employee fill-up form is unavailable in this company.");
-        var expiry = DateTimeOffset.UtcNow.AddDays(7);
+        var expiry = DateTimeOffset.UtcNow.AddDays(1);
         var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds()));
+        audit.Record("ApplicantFillUpForm", AuditAction.Create, form.Id, $"Generated fill-up preview token for application #{form.ApplicationId}", new { formId = form.Id, applicationId = form.ApplicationId, companyId = Company, expiresAt = expiry });
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
@@ -51,8 +52,9 @@ public sealed partial class RecruitmentService
         var app = await db.Set<JobApplication>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == applicationId && a.AppliedCompanyId == Company && a.DeletedAt == null && a.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("This application is unavailable in this company.");
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == applicationId && f.DeletedAt == null, ct);
-        var expiry = DateTimeOffset.UtcNow.AddDays(7);
+        var expiry = DateTimeOffset.UtcNow.AddDays(1);
         var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds()));
+        audit.Record("JobApplication", AuditAction.Create, app.Id, $"Generated fill-up preview token for application #{app.Id}", new { applicationId = app.Id, companyId = Company, expiresAt = expiry });
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
@@ -421,6 +423,20 @@ public sealed partial class RecruitmentService
         }
         input.RowVersion = form != null ? Convert.ToBase64String(form.RowVersion) : "";
         if (input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
+
+        static string? MaskTrailing4(string? val)
+        {
+            if (string.IsNullOrWhiteSpace(val)) return val;
+            var t = val.Trim();
+            return t.Length > 4 ? new string('*', t.Length - 4) + t[^4..] : new string('*', t.Length);
+        }
+        input.IdentityNumber = MaskTrailing4(input.IdentityNumber);
+        input.BankAccountNumber = MaskTrailing4(input.BankAccountNumber);
+        input.EpfNo = MaskTrailing4(input.EpfNo);
+        input.SocsoNo = MaskTrailing4(input.SocsoNo);
+        input.IncomeTaxNo = MaskTrailing4(input.IncomeTaxNo);
+        input.EisNo = MaskTrailing4(input.EisNo);
+
         var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
         var documentCount = await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct);
         return new("FILLUP", p.FullName, v.Title, companyName, input, null, null, null,
