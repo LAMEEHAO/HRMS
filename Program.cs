@@ -96,7 +96,7 @@ builder.Services.Configure<CompanyAuthorizationOptions>(
     builder.Configuration.GetSection(CompanyAuthorizationOptions.SectionName));
 builder.Services.AddHostedService<CompanyAuthorizationReadiness>();
 
-builder
+var dataProtection = builder
     .Services.AddDataProtection()
     .SetApplicationName("HQHRMS")
     .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
@@ -107,6 +107,11 @@ builder
             Path.Combine(builder.Environment.ContentRootPath, ".data-protection")
         );
     });
+
+if (OperatingSystem.IsWindows())
+{
+    dataProtection.ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
 
 builder
     .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

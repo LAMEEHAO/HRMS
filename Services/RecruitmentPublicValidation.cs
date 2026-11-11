@@ -117,10 +117,13 @@ public static class RecruitmentPublicValidation
     }
 
     public static void ValidateSubmission(RecruitmentInput input, bool fillUp, ModelStateDictionary state)
+        => ValidateSubmission(input, fillUp, null, state);
+
+    public static void ValidateSubmission(RecruitmentInput input, bool fillUp, FormConfigSchema? formConfig, ModelStateDictionary state)
     {
         if (fillUp)
         {
-            ValidateFillUpSubmission(input, state);
+            ValidateFillUpSubmission(input, formConfig, state);
             return;
         }
         ValidateContact(input, state);
@@ -146,13 +149,37 @@ public static class RecruitmentPublicValidation
     }
 
     public static void ValidateFillUpSubmission(RecruitmentInput input, ModelStateDictionary state)
+        => ValidateFillUpSubmission(input, null, state);
+
+    public static void ValidateFillUpSubmission(RecruitmentInput input, FormConfigSchema? formConfig, ModelStateDictionary state)
     {
         // 1. Technical & Overtime Evaluation Ratings (1 to 10)
-        Require(state, "Input.TechnicalRatings.Programming", input.TechnicalRatings.Programming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards programming.");
-        Require(state, "Input.TechnicalRatings.DatabaseProgramming", input.TechnicalRatings.DatabaseProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards database programming.");
-        Require(state, "Input.TechnicalRatings.MobileAppProgramming", input.TechnicalRatings.MobileAppProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards mobile application programming.");
-        Require(state, "Input.TechnicalRatings.CrystalReportDesign", input.TechnicalRatings.CrystalReportDesign is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards Crystal Report Design.");
-        Require(state, "Input.TechnicalRatings.OvertimeTolerance", input.TechnicalRatings.OvertimeTolerance is >= 1 and <= 10, "Select a rating from 1 to 10 for tolerance level towards overtime.");
+        // If formConfig is provided, only enforce required if the question is configured as visible and required.
+        // If not required but a rating was supplied, validate range 1 to 10.
+        if (formConfig == null || (formConfig.IsVisible("EvaluationProgramming", true) && formConfig.IsRequired("EvaluationProgramming")))
+            Require(state, "Input.TechnicalRatings.Programming", input.TechnicalRatings.Programming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards programming.");
+        else if (input.TechnicalRatings.Programming.HasValue && input.TechnicalRatings.Programming.Value > 0)
+            Require(state, "Input.TechnicalRatings.Programming", input.TechnicalRatings.Programming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards programming.");
+
+        if (formConfig == null || (formConfig.IsVisible("EvaluationDatabaseProgramming", true) && formConfig.IsRequired("EvaluationDatabaseProgramming")))
+            Require(state, "Input.TechnicalRatings.DatabaseProgramming", input.TechnicalRatings.DatabaseProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards database programming.");
+        else if (input.TechnicalRatings.DatabaseProgramming.HasValue && input.TechnicalRatings.DatabaseProgramming.Value > 0)
+            Require(state, "Input.TechnicalRatings.DatabaseProgramming", input.TechnicalRatings.DatabaseProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards database programming.");
+
+        if (formConfig == null || (formConfig.IsVisible("EvaluationMobileAppProgramming", true) && formConfig.IsRequired("EvaluationMobileAppProgramming")))
+            Require(state, "Input.TechnicalRatings.MobileAppProgramming", input.TechnicalRatings.MobileAppProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards mobile application programming.");
+        else if (input.TechnicalRatings.MobileAppProgramming.HasValue && input.TechnicalRatings.MobileAppProgramming.Value > 0)
+            Require(state, "Input.TechnicalRatings.MobileAppProgramming", input.TechnicalRatings.MobileAppProgramming is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards mobile application programming.");
+
+        if (formConfig == null || (formConfig.IsVisible("EvaluationCrystalReportDesign", true) && formConfig.IsRequired("EvaluationCrystalReportDesign")))
+            Require(state, "Input.TechnicalRatings.CrystalReportDesign", input.TechnicalRatings.CrystalReportDesign is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards Crystal Report Design.");
+        else if (input.TechnicalRatings.CrystalReportDesign.HasValue && input.TechnicalRatings.CrystalReportDesign.Value > 0)
+            Require(state, "Input.TechnicalRatings.CrystalReportDesign", input.TechnicalRatings.CrystalReportDesign is >= 1 and <= 10, "Select a rating from 1 to 10 for interest towards Crystal Report Design.");
+
+        if (formConfig == null || (formConfig.IsVisible("EvaluationOvertimeTolerance", true) && formConfig.IsRequired("EvaluationOvertimeTolerance")))
+            Require(state, "Input.TechnicalRatings.OvertimeTolerance", input.TechnicalRatings.OvertimeTolerance is >= 1 and <= 10, "Select a rating from 1 to 10 for tolerance level towards overtime.");
+        else if (input.TechnicalRatings.OvertimeTolerance.HasValue && input.TechnicalRatings.OvertimeTolerance.Value > 0)
+            Require(state, "Input.TechnicalRatings.OvertimeTolerance", input.TechnicalRatings.OvertimeTolerance is >= 1 and <= 10, "Select a rating from 1 to 10 for tolerance level towards overtime.");
 
         // 2. Personal Data
         Require(state, "Input.FullName", !string.IsNullOrWhiteSpace(input.FullName), "Full name as per NRIC is required.");
@@ -162,16 +189,40 @@ public static class RecruitmentPublicValidation
         Require(state, "Input.IdentityNumber", !string.IsNullOrWhiteSpace(input.IdentityNumber) && Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"), "Identity card (New) / passport number (5–30 characters) is required.");
         Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < DateOnly.FromDateTime(DateTime.UtcNow) && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1), "A valid date of birth is required.");
 
+        // Additional customizable personal fields
+        if (formConfig != null)
+        {
+            if (formConfig.IsVisible("GenderId", true) && formConfig.IsRequired("GenderId"))
+                Require(state, "Input.GenderId", input.GenderId.HasValue && input.GenderId > 0, "Select your gender.");
+            if (formConfig.IsVisible("NationalityId", true) && formConfig.IsRequired("NationalityId"))
+                Require(state, "Input.NationalityId", input.NationalityId.HasValue && input.NationalityId > 0, "Select your nationality.");
+            if (formConfig.IsVisible("RaceId", true) && formConfig.IsRequired("RaceId"))
+                Require(state, "Input.RaceId", input.RaceId.HasValue && input.RaceId > 0, "Select your race.");
+            if (formConfig.IsVisible("ReligionId", true) && formConfig.IsRequired("ReligionId"))
+                Require(state, "Input.ReligionId", input.ReligionId.HasValue && input.ReligionId > 0, "Select your religion.");
+            if (formConfig.IsVisible("MaritalStatusId", true) && formConfig.IsRequired("MaritalStatusId"))
+                Require(state, "Input.MaritalStatusId", input.MaritalStatusId.HasValue && input.MaritalStatusId > 0, "Select your marital status.");
+        }
+
         // 3. Bank Account Details (required for onboarding & conversion)
         var hasBank = !string.IsNullOrWhiteSpace(input.BankName) || (input.BankId.HasValue && input.BankId.Value > 0);
         Require(state, "Input.BankId", hasBank, "Enter your bank for salary disbursement.");
         var rawBank = input.BankAccountNumber?.Trim() ?? "";
         var bankDigits = string.Concat(rawBank.Where(char.IsDigit));
-        Require(state, "Input.BankAccountNumber", !string.IsNullOrWhiteSpace(rawBank) && bankDigits.Length is >= 4 and <= 40, "Enter a valid bank account number (4–40 digits).");
+        var validBankChars = string.IsNullOrWhiteSpace(rawBank) || Regex.IsMatch(rawBank, @"^[\d\s-]+$");
+        Require(state, "Input.BankAccountNumber", !string.IsNullOrWhiteSpace(rawBank) && validBankChars && bankDigits.Length is >= 4 and <= 40, "Enter a valid bank account number (4–40 digits, numbers and hyphens only).");
 
         // 4. Emergency Contacts (at least one contact)
         var validEmergency = input.EmergencyContacts.Any(x => !string.IsNullOrWhiteSpace(x.ContactName) && ValidPhone(x.ContactNo));
-        Require(state, "Input.EmergencyContacts", validEmergency, "Add at least one emergency contact with a name and phone number.");
+        Require(state, "Input.EmergencyContacts", validEmergency, "Add at least one emergency contact with a name and valid phone number.");
+
+        for (var n = 0; n < input.EmergencyContacts.Count; n++)
+        {
+            var ec = input.EmergencyContacts[n];
+            if (string.IsNullOrWhiteSpace(ec.ContactName) && string.IsNullOrWhiteSpace(ec.ContactNo) && !ec.RelationshipId.HasValue) continue;
+            Require(state, $"Input.EmergencyContacts[{n}].ContactName", !string.IsNullOrWhiteSpace(ec.ContactName), "Emergency contact name is required.");
+            Require(state, $"Input.EmergencyContacts[{n}].ContactNo", ValidPhone(ec.ContactNo), "Valid emergency contact phone number is required.");
+        }
 
         // 5. Declaration & Consent
         Require(state, "Input.InformationDeclaration", input.InformationDeclaration, "Confirm that all particulars given in this application form are true and correct.");

@@ -216,6 +216,7 @@ public sealed partial class RecruitmentService
         var resolvedBankId = await ResolveBankIdAsync(input.BankName, input.BankId, application.AppliedCompanyId, ct);
         if (resolvedBankId <= 0)
             throw new RecruitmentFieldRuleException("Input.BankId", "Enter a bank for salary disbursement.");
+        await ValidateRefAsync(resolvedBankId, "BANK", ct);
         var rawBankNo = input.BankAccountNumber?.Trim() ?? "";
         var bankDigits = string.Concat(rawBankNo.Where(char.IsDigit));
         if (string.IsNullOrWhiteSpace(rawBankNo) || bankDigits.Length is < 4 or > 40)
@@ -236,7 +237,10 @@ public sealed partial class RecruitmentService
         personal.AddressPostcode = input.AddressPostcode?.Trim();
         personal.AddressState = input.AddressState?.Trim();
         personal.AddressCountry = input.AddressCountry?.Trim() ?? "Malaysia";
-        personal.PermanentAddress = string.IsNullOrWhiteSpace(input.PermanentAddress) ? personal.Address : input.PermanentAddress.Trim();
+        var currentCombined = string.Join(", ", new[] { personal.Address, personal.AddressCity, personal.AddressPostcode, personal.AddressState, personal.AddressCountry }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        personal.PermanentAddress = string.IsNullOrWhiteSpace(input.PermanentAddress) || input.PermanentAddress.Trim() == personal.Address.Trim() || input.PermanentAddress.Trim() == currentCombined
+            ? currentCombined
+            : input.PermanentAddress.Trim();
         personal.EncryptedNricOrPassport = protector.Encrypt(input.IdentityNumber.Trim().ToUpperInvariant());
         personal.NricOrPassportBlindIndex = protector.BlindIndex(input.IdentityNumber.Trim().ToUpperInvariant());
         personal.DateOfBirth = input.DateOfBirth;
@@ -290,6 +294,11 @@ public sealed partial class RecruitmentService
                     ?? throw new EmployeeRuleException("An emergency contact entry is unavailable.")
                 : new ApplicantEmergencyContact { ApplicationId = application.Id };
             if (!row.Id.HasValue) db.Add(entity);
+            if (!row.RelationshipId.HasValue || row.RelationshipId.Value <= 0)
+            {
+                var defaultRel = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == application.AppliedCompanyId)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+                row.RelationshipId = defaultRel;
+            }
             if (row.RelationshipId.HasValue) await ValidateRefAsync(row.RelationshipId, "RELATIONSHIP", ct);
             entity.ContactName = row.ContactName!.Trim();
             entity.RelationshipId = row.RelationshipId;

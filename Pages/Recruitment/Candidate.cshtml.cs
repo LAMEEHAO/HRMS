@@ -61,6 +61,12 @@ public sealed class CandidateModel(
                 var requestedPurpose = Request.Query["purpose"].ToString().ToUpperInvariant();
                 var purpose = string.IsNullOrWhiteSpace(requestedPurpose) ? "FILLUP" : requestedPurpose;
 
+                long previewCompanyId = 1;
+                if (Request.Query.TryGetValue("companyId", out var cidVal) && long.TryParse(cidVal, out var parsedCid) && parsedCid > 0)
+                {
+                    previewCompanyId = parsedCid;
+                }
+
                 Invitation = new CandidateInvitationView(
                     purpose,
                     "Candidate Preview",
@@ -77,17 +83,17 @@ public sealed class CandidateModel(
                     DateTimeOffset.UtcNow.AddDays(7),
                     1,
                     new(),
-                    CompanyId: 1,
+                    CompanyId: previewCompanyId,
                     IsPreview: false);
                 Input = Invitation.Input;
                 References = db != null
                     ? await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)
-                        .Where(r => r.DeletedAt == null && r.IsActive && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode))
+                        .Where(r => r.DeletedAt == null && r.IsActive && (r.CompanyId == null || r.CompanyId == previewCompanyId) && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode))
                         .OrderBy(r => r.SortOrder).ToListAsync(ct)
                     : [];
                 var formCode = purpose == "OFFER" ? "offer" : purpose == "PREHIRE" ? "prehire" : "fillup";
                 FormConfig = formConfigService != null
-                    ? await formConfigService.GetFormConfigAsync(1, formCode, ct)
+                    ? await formConfigService.GetFormConfigAsync(previewCompanyId, formCode, ct)
                     : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             }
             else
@@ -284,7 +290,7 @@ public sealed class CandidateModel(
             {
                 if (Invitation.Purpose is "APPLICATION" or "FILLUP")
                 {
-                    if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", ModelState);
+                    if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", FormConfig, ModelState);
                 }
                 else if (Invitation.Purpose == "PREHIRE" && operation == "submit")
                 {

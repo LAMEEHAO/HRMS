@@ -71,7 +71,7 @@ public sealed class RecruitmentFormConfigService(
     private const string SettingPrefix = "recruitment_form_config_";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
 
-    public static readonly IReadOnlyList<string> FormCodes = ["apply", "fillup", "offer"];
+    public static readonly IReadOnlyList<string> FormCodes = ["apply", "fillup", "prehire", "offer"];
 
     public async Task<FormConfigSchema> GetFormConfigAsync(long companyId, string formCode, CancellationToken ct = default)
     {
@@ -487,12 +487,12 @@ public sealed class RecruitmentFormConfigService(
             Description = "Configure fields, personal particulars, and pre-interview evaluation criteria in the candidate fill-up form (/Recruitment/Candidate?purpose=FILLUP).",
             Fields =
             [
-                // Pre-Interview Evaluation Questions (Scale 1 to 10)
-                new() { Key = "EvaluationProgramming", DefaultLabel = "Interest towards Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationDatabaseProgramming", DefaultLabel = "Interest towards Database Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationMobileAppProgramming", DefaultLabel = "Interest towards Mobile App Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationCrystalReportDesign", DefaultLabel = "Interest towards Crystal Report Design (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationOvertimeTolerance", DefaultLabel = "Tolerance level towards Overtime (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
+                // Pre-Interview Evaluation Questions (Scale 1 to 10) - Unlocked so HR can configure or omit for non-technical vacancies
+                new() { Key = "EvaluationProgramming", DefaultLabel = "Interest towards Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationDatabaseProgramming", DefaultLabel = "Interest towards Database Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationMobileAppProgramming", DefaultLabel = "Interest towards Mobile App Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationCrystalReportDesign", DefaultLabel = "Interest towards Crystal Report Design (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationOvertimeTolerance", DefaultLabel = "Tolerance level towards Overtime (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
 
                 // Vacancy Discovery
                 new() { Key = "VacancySource", DefaultLabel = "How did you come to know of this vacancy?", Section = "Vacancy Discovery", IsVisible = true, IsRequired = false },
@@ -509,7 +509,7 @@ public sealed class RecruitmentFormConfigService(
                 new() { Key = "DateOfBirth", DefaultLabel = "Date of Birth", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required statutory age verification" },
                 new() { Key = "PlaceOfBirth", DefaultLabel = "Place of Birth", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "Age", DefaultLabel = "Age", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
-                new() { Key = "GenderId", DefaultLabel = "Gender", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockReason = "Required demographic profile" },
+                new() { Key = "GenderId", DefaultLabel = "Gender", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "NationalityId", DefaultLabel = "Nationality", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "RaceId", DefaultLabel = "Race", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "ReligionId", DefaultLabel = "Religion", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
@@ -569,6 +569,42 @@ public sealed class RecruitmentFormConfigService(
                 // Section 10: Applicant's Declaration
                 new() { Key = "InformationDeclaration", DefaultLabel = "Declaration of accuracy and truth of particulars", Section = "Section 10: Applicant Declaration", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required accuracy confirmation" },
                 new() { Key = "DataConsent", DefaultLabel = "Consent to personal data processing under PDPA", Section = "Section 10: Applicant Declaration", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required PDPA consent" }
+            ]
+        },
+        "prehire" => new FormConfigSchema
+        {
+            FormCode = "prehire",
+            Title = "Pre-Employment Details",
+            Description = "Configure statutory, demographic and banking fields requested from offered candidates before day one (/Recruitment/Candidate?purpose=PREHIRE).",
+            Fields =
+            [
+                new() { Key = "FullName", DefaultLabel = "Full Name", Section = "Personal Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required candidate identification" },
+                new() { Key = "MobileNo", DefaultLabel = "Mobile Number", Section = "Personal Details", IsVisible = true, IsRequired = true, LockVisible = true, LockReason = "Required contact number" },
+                new() { Key = "Address", DefaultLabel = "Current Residential Address", Section = "Address Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required residential address" },
+                new() { Key = "AddressCity", DefaultLabel = "City", Section = "Address Details", IsVisible = true, IsRequired = false },
+                new() { Key = "AddressState", DefaultLabel = "State", Section = "Address Details", IsVisible = true, IsRequired = false },
+                new() { Key = "AddressPostcode", DefaultLabel = "Postcode", Section = "Address Details", IsVisible = true, IsRequired = false },
+                new() { Key = "AddressCountry", DefaultLabel = "Country", Section = "Address Details", IsVisible = true, IsRequired = false },
+                new() { Key = "IdentityNumber", DefaultLabel = "NRIC / Passport Number", Section = "Identity & Statutory Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required statutory identification" },
+                new() { Key = "DateOfBirth", DefaultLabel = "Date of Birth", Section = "Identity & Statutory Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required statutory age verification" },
+                new() { Key = "TaxResidencyId", DefaultLabel = "Tax Residency Status", Section = "Identity & Statutory Details", IsVisible = true, IsRequired = false },
+                new() { Key = "GenderId", DefaultLabel = "Gender", Section = "Demographics", IsVisible = true, IsRequired = false },
+                new() { Key = "RaceId", DefaultLabel = "Race", Section = "Demographics", IsVisible = true, IsRequired = false },
+                new() { Key = "ReligionId", DefaultLabel = "Religion", Section = "Demographics", IsVisible = true, IsRequired = false },
+                new() { Key = "NationalityId", DefaultLabel = "Nationality", Section = "Demographics", IsVisible = true, IsRequired = false },
+                new() { Key = "MaritalStatusId", DefaultLabel = "Marital Status", Section = "Demographics", IsVisible = true, IsRequired = false },
+                new() { Key = "PassportExpiryDate", DefaultLabel = "Passport Expiry Date", Section = "Work Pass & Travel Documents", IsVisible = true, IsRequired = false },
+                new() { Key = "WorkPassType", DefaultLabel = "Work Pass Type", Section = "Work Pass & Travel Documents", IsVisible = true, IsRequired = false },
+                new() { Key = "WorkPassExpiryDate", DefaultLabel = "Work Pass Expiry Date", Section = "Work Pass & Travel Documents", IsVisible = true, IsRequired = false },
+                new() { Key = "BankId", DefaultLabel = "Bank (for Salary Disbursement)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required for payroll disbursement" },
+                new() { Key = "BankAccountNumber", DefaultLabel = "Bank Account Number", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required for payroll disbursement" },
+                new() { Key = "BankAccountHolderName", DefaultLabel = "Bank Account Holder Name", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required for payroll disbursement" },
+                new() { Key = "EpfNo", DefaultLabel = "EPF No. (KWSP)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
+                new() { Key = "SocsoNo", DefaultLabel = "SOCSO No. (PERKESO)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
+                new() { Key = "IncomeTaxNo", DefaultLabel = "Income Tax No. (LHDN)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
+                new() { Key = "EisNo", DefaultLabel = "EIS No. (SIP)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
+                new() { Key = "EmergencyContacts", DefaultLabel = "Emergency Contacts", Section = "Emergency Contacts", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required emergency contact details" },
+                new() { Key = "DataConsent", DefaultLabel = "Consent to Personal Data Processing", Section = "Declaration & Consent", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required PDPA consent" }
             ]
         },
         "offer" => new FormConfigSchema

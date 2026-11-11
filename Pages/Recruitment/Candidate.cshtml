@@ -48,7 +48,8 @@
             <fieldset disabled="@(invitation.IsPreview ? "disabled" : null)" class="public-form-fields">
             @if (isFillUp)
             {
-                <nav class="candidate-nav" aria-label="Form sections"><a href="#evaluation-criteria">Evaluation</a><a href="#personal-data">Personal</a><a href="#family-data">Family</a><a href="#education">Education</a><a href="#employment">Employment</a><a href="#health">Health</a><a href="#languages">Languages</a><a href="#other-info">Other info</a><a href="#referees">Referees</a><a href="#emergency">Emergency</a><a href="#availability">Availability</a><a href="#declaration">Declaration</a></nav>
+                var hasEval = Model.FormConfig == null || Model.FormConfig.IsVisible("EvaluationProgramming", true) || Model.FormConfig.IsVisible("EvaluationDatabaseProgramming", true) || Model.FormConfig.IsVisible("EvaluationMobileAppProgramming", true) || Model.FormConfig.IsVisible("EvaluationCrystalReportDesign", true) || Model.FormConfig.IsVisible("EvaluationOvertimeTolerance", true);
+                <nav class="candidate-nav" aria-label="Form sections">@if (hasEval) { <a href="#evaluation-criteria">Evaluation</a> }<a href="#personal-data">Personal</a><a href="#family-data">Family</a><a href="#education">Education</a><a href="#employment">Employment</a><a href="#health">Health</a><a href="#languages">Languages</a><a href="#other-info">Other info</a><a href="#referees">Referees</a><a href="#emergency">Emergency</a><a href="#availability">Availability</a><a href="#declaration">Declaration</a></nav>
             }
             else if (isBackgroundForm)
             {

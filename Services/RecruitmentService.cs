@@ -26,14 +26,15 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
     }
     private async Task ValidateRefAsync(long? id, string type, CancellationToken ct)
     {
+        if (!id.HasValue) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
+        var hasAnyTypeValues = await db.ReferenceValues.AnyAsync(r => r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null, ct);
+        if (!hasAnyTypeValues) return;
         if (!await db.ReferenceValues.AnyAsync(r => r.Id == id && r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null
             && (r.CompanyId == null || r.CompanyId == Company), ct)) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
     }
     private async Task<long> ResolveBankIdAsync(string? bankName, long? bankId, long? companyId, CancellationToken ct)
     {
-        if (bankId.HasValue && bankId.Value > 0) return bankId.Value;
-        if (string.IsNullOrWhiteSpace(bankName)) return 0;
-        var trimmed = bankName.Trim();
+        var targetCompany = companyId ?? Company;
         var bankType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "BANK", ct);
         if (bankType == null)
         {
@@ -41,19 +42,36 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             db.Add(bankType);
             await db.SaveChangesAsync(ct);
         }
+
+        if (bankId.HasValue && bankId.Value > 0)
+        {
+            var valid = await db.ReferenceValues.AnyAsync(r =>
+                r.Id == bankId.Value && r.ReferenceTypeId == bankType.Id && r.IsActive && r.DeletedAt == null
+                && (r.CompanyId == null || r.CompanyId == targetCompany), ct);
+            if (valid) return bankId.Value;
+
+            var hasAnyBankValues = await db.ReferenceValues.AnyAsync(r => r.ReferenceTypeId == bankType.Id && r.IsActive && r.DeletedAt == null, ct);
+            if (!hasAnyBankValues) return bankId.Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(bankName)) return 0;
+        var trimmed = bankName.Trim();
+
         var existing = await db.ReferenceValues.FirstOrDefaultAsync(r =>
-            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive
+            && (r.CompanyId == null || r.CompanyId == targetCompany)
             && (r.ValueName.ToLower() == trimmed.ToLower() || r.ValueCode.ToLower() == trimmed.ToLower()), ct);
         if (existing != null) return existing.Id;
 
-        var code = System.Text.RegularExpressions.Regex.Replace(trimmed.ToUpperInvariant(), "[^A-Z0-9]", "_");
-        if (code.Length > 40) code = code[..40];
-        if (string.IsNullOrWhiteSpace(code)) code = "BANK_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var baseCode = System.Text.RegularExpressions.Regex.Replace(trimmed.ToUpperInvariant(), "[^A-Z0-9]", "_");
+        if (baseCode.Length > 25) baseCode = baseCode[..25];
+        if (string.IsNullOrWhiteSpace(baseCode)) baseCode = "BANK";
+        var code = $"{baseCode}_{Guid.NewGuid():N}"[..Math.Min(40, baseCode.Length + 9)].ToUpperInvariant();
 
         var newBank = new ReferenceValue
         {
             ReferenceTypeId = bankType.Id,
-            CompanyId = companyId ?? Company,
+            CompanyId = targetCompany,
             ValueCode = code,
             ValueName = trimmed,
             IsActive = true,
@@ -615,6 +633,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         if (emergency.Count == 0)
             throw new EmployeeRuleException("The candidate must have at least one emergency contact recorded before conversion to employee.");
+        var defaultRelId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
         var creationInput = new EmployeeCreationInput
         {
             Employment = new NewEmployeeEmployment
@@ -634,9 +653,9 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             {
                 PersonalEmail = personal.PersonalEmail, MobileNumber = personal.MobileNo, CurrentAddress = address,
                 PermanentAddress = personal.PermanentAddress ?? address,
-                PermanentSameAsCurrent = string.IsNullOrWhiteSpace(personal.PermanentAddress) || personal.PermanentAddress == address
+                PermanentSameAsCurrent = string.IsNullOrWhiteSpace(personal.PermanentAddress) || personal.PermanentAddress == address || personal.PermanentAddress == personal.Address
             },
-            EmergencyContacts = emergency.Select(value => new NewEmployeeEmergencyContact { ContactName = value.ContactName, RelationshipId = value.RelationshipId, ContactNumber = value.ContactNo, Email = value.Email }).ToList(),
+            EmergencyContacts = emergency.Select(value => new NewEmployeeEmergencyContact { ContactName = value.ContactName, RelationshipId = value.RelationshipId ?? defaultRelId, ContactNumber = value.ContactNo, Email = value.Email }).ToList(),
             PrimaryEmergencyContact = emergency.FindIndex(value => value.IsPrimary) is var primary && primary >= 0 ? primary : 0,
             Education = education.Select(value => new NewEmployeeEducation { SourceApplicantEducationId = value.Id, EducationLevelId = value.EducationLevelId, Institution = value.Institution, FieldOfStudy = value.FieldOfStudy, GradeOrCgpa = value.GradeOrCgpa, StartYear = value.StartYear, EndYear = value.EndYear }).ToList(),
             EmploymentHistory = employment.Select(value => new NewEmployeePreviousEmployment { SourceApplicantEmploymentHistoryId = value.Id, CompanyName = value.CompanyName, Position = value.Position, StartDate = value.StartDate, EndDate = value.EndDate, LastSalary = value.LastSalary, ReasonForLeaving = value.ReasonForLeaving }).ToList(),
