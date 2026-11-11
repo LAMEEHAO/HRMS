@@ -43,7 +43,7 @@
         var isPreviewForm = string.IsNullOrWhiteSpace(Model.Token) || Model.Token == "preview" || invitation.IsPreview;
         if (isFillUp && !string.IsNullOrWhiteSpace(invitation.CorrectionReason))
         { <div class="notice correction-notice" role="alert"><strong>Correction requested by HR</strong><p>@invitation.CorrectionReason</p></div> }
-        <form method="post" enctype="multipart/form-data" onsubmit="@(isPreviewForm ? "return false;" : null)">
+        <form method="post" enctype="multipart/form-data" data-preview-form="@(isPreviewForm ? "true" : "false")">
             <input type="hidden" asp-for="Token" /><input type="hidden" asp-for="Input.RowVersion" />
             <fieldset disabled="@(invitation.IsPreview ? "disabled" : null)" class="public-form-fields">
             @if (isFillUp)
@@ -307,5 +307,13 @@
     <footer>This is a private invitation. Please do not share the link.</footer>
 </main>
 <script nonce="@Model.CspNonce" src="~/js/recruitment-public-validation.js" asp-append-version="true"></script>
+<script nonce="@Model.CspNonce">
+document.addEventListener('submit', function(e) {
+    if (e.target && e.target.getAttribute('data-preview-form') === 'true') {
+        e.preventDefault();
+        return false;
+    }
+});
+</script>
 </body>
 </html>

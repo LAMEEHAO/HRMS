@@ -17,7 +17,7 @@ public static class RecruitmentConversionReadiness
             && p.NricOrPassportBlindIndex != null && p.DateOfBirth != null && p.MobileNo != null && p.MobileNo.Trim() != ""
             && s.BankId != null && s.EncryptedBankAccountNo != null && s.BankAccountNoLast4 != null && s.BankAccountNoLast4.Trim() != ""
             && db.Set<ApplicantDeclaration>().Any(d => d.ApplicationId == p.ApplicationId && d.DeletedAt == null && d.DataConsent)
-            && db.Set<ApplicantEmergencyContact>().Any(e => e.ApplicationId == p.ApplicationId && e.DeletedAt == null && e.RelationshipId != null)
+            && db.Set<ApplicantEmergencyContact>().Any(e => e.ApplicationId == p.ApplicationId && e.DeletedAt == null)
         select p.ApplicationId;
 
     public static IQueryable<long> ReadyOfferIds(HrmsDbContext db) =>
@@ -33,7 +33,7 @@ public static class RecruitmentConversionReadiness
     public static async Task RequireAsync(HrmsDbContext db,long applicationId,CancellationToken ct)
     {
         if (!await ReadyApplicationIds(db).ContainsAsync(applicationId,ct))
-            throw new EmployeeRuleException("Before conversion, complete identity number, date of birth, mobile number, privacy consent, valid bank details and at least one emergency contact with a relationship in the employee fill-up form.");
+            throw new EmployeeRuleException("Before conversion, complete identity number, date of birth, mobile number, privacy consent, valid bank details and at least one emergency contact in the employee fill-up form.");
     }
 
     public static async Task<bool> CanConvertAsync(INavigationPermissionService navigation,ClaimsPrincipal user,CancellationToken ct)

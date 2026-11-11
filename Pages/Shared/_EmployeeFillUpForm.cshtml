@@ -503,7 +503,7 @@
                             <td class="action-col">
                                 @if (!preview && !isFixed)
                                 {
-                                    <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Sibling">
+                                    <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Sibling">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                     </button>
                                 }
@@ -516,7 +516,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addSiblingRow()">
+        <button type="button" class="btn-add-row" data-action="add-sibling">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Sibling</span>
         </button>
@@ -564,7 +564,7 @@
                             <td class="action-col">
                                 @if (!preview)
                                 {
-                                    <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Child">
+                                    <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Child">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                     </button>
                                 }
@@ -577,7 +577,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addChildRow()">
+        <button type="button" class="btn-add-row" data-action="add-child">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Child</span>
         </button>
@@ -601,7 +601,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEducationCard(this)" title="Remove qualification" style="@(input.Education.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-education" title="Remove qualification" style="@(input.Education.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -645,7 +645,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEducationCard()">
+        <button type="button" class="btn-add-row" data-action="add-education">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Academic Education</span>
         </button>
@@ -675,7 +675,7 @@
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'membership-row', '#empty-membership-placeholder', 'Input.ProfessionalMemberships')" title="Remove membership">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="Remove membership">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -687,7 +687,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addMembershipRow()">
+        <button type="button" class="btn-add-row" data-action="add-membership">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Professional Membership</span>
         </button>
@@ -796,7 +796,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEmploymentCard(this)" title="Remove employment record" style="@(input.Employment.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-employment" title="Remove employment record" style="@(input.Employment.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -836,7 +836,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEmploymentCard()">
+        <button type="button" class="btn-add-row" data-action="add-employment">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Past Employment</span>
         </button>
@@ -947,7 +947,7 @@
                         <td class="action-col">
                             @if (!preview && !isFixed)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'language-row', null, 'Input.LanguagesProficiency')" title="Remove language">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="language-row" data-prefix="Input.LanguagesProficiency" title="Remove language">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -959,7 +959,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addLanguageRow()">
+        <button type="button" class="btn-add-row" data-action="add-language">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Another Language / Dialect</span>
         </button>
@@ -1019,7 +1019,7 @@
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'relative-row', '#empty-relatives-placeholder', 'Input.OtherInfo.Relatives')" title="Remove">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="Remove">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -1031,7 +1031,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addRelativeRow()">
+        <button type="button" class="btn-add-row" data-action="add-relative">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Relative in Company</span>
         </button>
@@ -1058,7 +1058,7 @@
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'directorship-row', '#empty-directorships-placeholder', 'Input.OtherInfo.Directorships')" title="Remove">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="directorship-row" data-placeholder="#empty-directorships-placeholder" data-prefix="Input.OtherInfo.Directorships" title="Remove">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -1070,7 +1070,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addDirectorshipRow()">
+        <button type="button" class="btn-add-row" data-action="add-directorship">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Directorship / Shareholding</span>
         </button>
@@ -1092,7 +1092,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeRefereeCard(this)" title="Remove referee" style="@(input.References.Count <= 2 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-referee" title="Remove referee" style="@(input.References.Count <= 2 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -1138,7 +1138,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addRefereeCard()">
+        <button type="button" class="btn-add-row" data-action="add-referee">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Additional Referee</span>
         </button>
@@ -1160,7 +1160,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEmergencyCard(this)" title="Remove contact" style="@(input.EmergencyContacts.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-emergency" title="Remove contact" style="@(input.EmergencyContacts.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -1205,7 +1205,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEmergencyCard()">
+        <button type="button" class="btn-add-row" data-action="add-emergency">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Emergency Contact</span>
         </button>
@@ -1296,7 +1296,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Qualification #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEducationCard(this)" title="Remove qualification">
+            <button type="button" class="btn-card-remove" data-action="remove-education" title="Remove qualification">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1342,7 +1342,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Past Employer #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEmploymentCard(this)" title="Remove employment record">
+            <button type="button" class="btn-card-remove" data-action="remove-employment" title="Remove employment record">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1385,7 +1385,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Emergency Contact #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEmergencyCard(this)" title="Remove contact">
+            <button type="button" class="btn-card-remove" data-action="remove-emergency" title="Remove contact">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1430,7 +1430,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Referee #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeRefereeCard(this)" title="Remove referee">
+            <button type="button" class="btn-card-remove" data-action="remove-referee" title="Remove referee">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1525,7 +1525,7 @@
             <td><input name="Input.FamilyMembers[999].Occupation" placeholder="Occupation" /></td>
             <td><input name="Input.FamilyMembers[999].Employer" placeholder="Employer" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Sibling">
+                <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Sibling">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1545,7 +1545,7 @@
             <td><input name="Input.FamilyMembers[999].Occupation" placeholder="Occupation / School" /></td>
             <td><input name="Input.FamilyMembers[999].Employer" placeholder="Employer / Institution" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Child">
+                <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Child">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1587,7 +1587,7 @@
             <td><input name="Input.ProfessionalMemberships[999].GradeOfMembership" placeholder="e.g. Member, Fellow, Graduate" /></td>
             <td><input name="Input.ProfessionalMemberships[999].DateJoined" placeholder="MM/YYYY" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'membership-row', '#empty-membership-placeholder', 'Input.ProfessionalMemberships')" title="Remove membership">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="Remove membership">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1639,7 +1639,7 @@
                 </select>
             </td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'language-row', null, 'Input.LanguagesProficiency')" title="Remove language">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="language-row" data-prefix="Input.LanguagesProficiency" title="Remove language">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1657,7 +1657,7 @@
             <td><input name="Input.OtherInfo.Relatives[999].Designation" placeholder="Designation" /></td>
             <td><input name="Input.OtherInfo.Relatives[999].Relationship" placeholder="Relationship" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'relative-row', '#empty-relatives-placeholder', 'Input.OtherInfo.Relatives')" title="Remove">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="Remove">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1679,7 +1679,7 @@
             <td><input name="Input.OtherInfo.Directorships[999].TotalSharesHeld" placeholder="e.g. 10%" /></td>
             <td><input name="Input.OtherInfo.Directorships[999].Remark" placeholder="Remark" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'directorship-row', '#empty-directorships-placeholder', 'Input.OtherInfo.Directorships')" title="Remove">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="directorship-row" data-placeholder="#empty-directorships-placeholder" data-prefix="Input.OtherInfo.Directorships" title="Remove">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1733,6 +1733,66 @@
         }
         if (prefix) window.renumberListItems(tbody, '.' + rowClass, prefix);
     };
+
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        if (!action) return;
+
+        if (action === 'add-sibling') {
+            e.preventDefault();
+            window.addSiblingRow();
+        } else if (action === 'add-child') {
+            e.preventDefault();
+            window.addChildRow();
+        } else if (action === 'remove-family') {
+            e.preventDefault();
+            window.removeDynamicFamilyRow(btn);
+        } else if (action === 'add-education') {
+            e.preventDefault();
+            window.addEducationCard();
+        } else if (action === 'remove-education') {
+            e.preventDefault();
+            window.removeEducationCard(btn);
+        } else if (action === 'add-employment') {
+            e.preventDefault();
+            window.addEmploymentCard();
+        } else if (action === 'remove-employment') {
+            e.preventDefault();
+            window.removeEmploymentCard(btn);
+        } else if (action === 'add-emergency') {
+            e.preventDefault();
+            window.addEmergencyCard();
+        } else if (action === 'remove-emergency') {
+            e.preventDefault();
+            window.removeEmergencyCard(btn);
+        } else if (action === 'add-referee') {
+            e.preventDefault();
+            window.addRefereeCard();
+        } else if (action === 'remove-referee') {
+            e.preventDefault();
+            window.removeRefereeCard(btn);
+        } else if (action === 'add-membership') {
+            e.preventDefault();
+            window.addMembershipRow();
+        } else if (action === 'add-language') {
+            e.preventDefault();
+            window.addLanguageRow();
+        } else if (action === 'add-relative') {
+            e.preventDefault();
+            window.addRelativeRow();
+        } else if (action === 'add-directorship') {
+            e.preventDefault();
+            window.addDirectorshipRow();
+        } else if (action === 'remove-table-row') {
+            e.preventDefault();
+            const rowClass = btn.getAttribute('data-row-class');
+            const placeholder = btn.getAttribute('data-placeholder');
+            const prefix = btn.getAttribute('data-prefix');
+            window.removeDynamicTableRow(btn, rowClass, placeholder, prefix);
+        }
+    });
 })();
 </script>
 }

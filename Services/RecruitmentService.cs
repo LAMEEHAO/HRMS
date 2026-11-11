@@ -9,7 +9,8 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
     PersonalDataProtector protector, EmployeeCreationService employeeCreation,
     RecruitmentSecurity? security = null, RecruitmentMessaging? messaging = null, RecruitmentSettings? settings = null,
     ICompanyTimeService? companyTime = null,
-    IRecruitmentFormConfigService? formConfigService = null)
+    IRecruitmentFormConfigService? formConfigService = null,
+    IRecruitmentFileStorage? fileStorage = null)
 {
     private long? publicCompany;
     private long Company => publicCompany ?? lifecycle.CompanyId;
@@ -640,7 +641,12 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         if (emergency.Count == 0)
             throw new EmployeeRuleException("The candidate must have at least one emergency contact recorded before conversion to employee.");
-        var defaultRelId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var defaultRelId = await db.ReferenceValues
+            .Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company))
+            .OrderByDescending(r => r.ValueCode == "OTHER" || r.ValueCode == "OTHERS" || r.ValueName == "Other" || r.ValueName == "Others")
+            .ThenByDescending(r => r.CompanyId)
+            .Select(r => (long?)r.Id)
+            .FirstOrDefaultAsync(ct);
         RecruitmentInput? submissionInput = null;
         var latestSubmission = await db.Set<ApplicantFillUpSubmission>().Where(s => s.ApplicationId == application.Id).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
         if (latestSubmission?.ProtectedPayload != null)
@@ -740,16 +746,63 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             }
         }
 
-        // Transfer Applicant Documents (CV, certificates, supporting docs) to Employee Documents
+        // Transfer Applicant Documents (CV, certificates, supporting docs) to Employee Documents with file isolation
         var applicantDocs = await db.Set<ApplicantDocument>().Where(d => d.ApplicationId == application.Id && d.DeletedAt == null).ToListAsync(ct);
+        var cvDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "CV" || r.ValueName == "Cv" || r.ValueName == "CV") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var certDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "CERTIFICATE" || r.ValueName == "Certificate") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var suppDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "SUPPORTING" || r.ValueName == "Supporting") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+
         foreach (var doc in applicantDocs)
         {
-            if (!await db.EmployeeDocuments.AnyAsync(ed => ed.EmployeeId == result.EmployeeId && ed.FileObjectKey == doc.FileObjectKey && ed.DeletedAt == null, ct))
+            var extension = System.IO.Path.GetExtension(doc.FileObjectKey).ToLowerInvariant();
+            var newKey = Guid.NewGuid().ToString("N") + extension;
+
+            // Duplicate stored file in database if it exists to isolate employee document from candidate retention purges
+            var existingStoredFile = await db.Set<RecruitmentStoredFile>().FirstOrDefaultAsync(f => f.FileKey == doc.FileObjectKey, ct);
+            if (existingStoredFile != null)
+            {
+                db.Set<RecruitmentStoredFile>().Add(new RecruitmentStoredFile
+                {
+                    FileKey = newKey,
+                    FileData = existingStoredFile.FileData,
+                    ContentType = existingStoredFile.ContentType,
+                    FileName = existingStoredFile.FileName,
+                    Checksum = existingStoredFile.Checksum,
+                    CreatedAt = Now
+                });
+            }
+
+            // Determine target DocumentTypeId
+            var targetDocTypeId = doc.DocumentTypeId;
+            if (!targetDocTypeId.HasValue)
+            {
+                var isCv = false;
+                var isCert = false;
+                if (!string.IsNullOrWhiteSpace(doc.Metadata))
+                {
+                    try
+                    {
+                        using var docMeta = JsonDocument.Parse(doc.Metadata);
+                        if (docMeta.RootElement.TryGetProperty("kind", out var kindProp))
+                        {
+                            var kind = kindProp.GetString()?.ToUpperInvariant();
+                            isCv = kind == "CV";
+                            isCert = kind == "CERTIFICATE";
+                        }
+                    }
+                    catch { }
+                }
+                targetDocTypeId = isCv ? cvDocTypeId : isCert ? certDocTypeId : (suppDocTypeId ?? cvDocTypeId);
+            }
+
+            var finalKey = existingStoredFile != null ? newKey : doc.FileObjectKey;
+            if (!await db.EmployeeDocuments.AnyAsync(ed => ed.EmployeeId == result.EmployeeId && ed.FileObjectKey == finalKey && ed.DeletedAt == null, ct))
             {
                 db.EmployeeDocuments.Add(new EmployeeDocument
                 {
                     EmployeeId = result.EmployeeId,
-                    FileObjectKey = doc.FileObjectKey,
+                    DocumentTypeId = targetDocTypeId,
+                    FileObjectKey = finalKey,
                     Metadata = doc.Metadata,
                     Checksum = doc.Checksum,
                     CreatedAt = Now,

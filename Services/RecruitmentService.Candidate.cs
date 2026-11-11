@@ -23,7 +23,7 @@ public sealed class CandidateSubmitResult
 
 public sealed partial class RecruitmentService
 {
-    private sealed record PublicFillUpPreviewToken(long CompanyId, long FormId, long ApplicationId, long ExpiresAtUnix);
+    private sealed record PublicFillUpPreviewToken(long CompanyId, long FormId, long ApplicationId, long ExpiresAtUnix, long? CreatedByUserId = null);
     private const string PublicFillUpPreviewPurpose = "Recruitment.FillUpPreview.v1";
 
     public async Task<string> CreateFillUpPreviewTokenAsync(long formId, IDataProtectionProvider protection, CancellationToken ct)
@@ -37,8 +37,8 @@ public sealed partial class RecruitmentService
             && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)
             ?? throw new EmployeeRuleException("Employee fill-up form is unavailable in this company.");
         var expiry = DateTimeOffset.UtcNow.AddDays(1);
-        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds()));
-        audit.Record("ApplicantFillUpForm", AuditAction.Create, form.Id, $"Generated fill-up preview token for application #{form.ApplicationId}", new { formId = form.Id, applicationId = form.ApplicationId, companyId = Company, expiresAt = expiry });
+        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds(), Actor));
+        audit.Record("ApplicantFillUpForm", AuditAction.Create, form.Id, $"Generated fill-up preview token for application #{form.ApplicationId}", new { formId = form.Id, applicationId = form.ApplicationId, companyId = Company, expiresAt = expiry, createdByUserId = Actor });
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
@@ -53,8 +53,8 @@ public sealed partial class RecruitmentService
             ?? throw new EmployeeRuleException("This application is unavailable in this company.");
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == applicationId && f.DeletedAt == null, ct);
         var expiry = DateTimeOffset.UtcNow.AddDays(1);
-        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds()));
-        audit.Record("JobApplication", AuditAction.Create, app.Id, $"Generated fill-up preview token for application #{app.Id}", new { applicationId = app.Id, companyId = Company, expiresAt = expiry });
+        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds(), Actor));
+        audit.Record("JobApplication", AuditAction.Create, app.Id, $"Generated fill-up preview token for application #{app.Id}", new { applicationId = app.Id, companyId = Company, expiresAt = expiry, createdByUserId = Actor });
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
@@ -415,7 +415,7 @@ public sealed partial class RecruitmentService
         if (form?.LatestInvitationId.HasValue == true)
         {
             var latestInv = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(i => i.Id == form.LatestInvitationId.Value && i.DeletedAt == null, ct);
-            if (latestInv == null || latestInv.RevokedAt != null)
+            if (latestInv == null || (latestInv.RevokedAt != null && form?.Status is not ("READY_FOR_INTERVIEW" or "FILLUP_READY")))
                 throw new EmployeeRuleException("This preview link has been revoked or expired.");
             if (latestInv.DraftCiphertext != null)
             {
@@ -423,7 +423,7 @@ public sealed partial class RecruitmentService
                 catch { }
             }
         }
-        audit.Record("ApplicantFillUpForm", AuditAction.Update, form?.Id ?? app.Id, $"Viewed fill-up preview for application #{app.Id}", new { applicationId = app.Id, formId = form?.Id });
+        audit.Record("ApplicantFillUpForm", AuditAction.Update, form?.Id ?? app.Id, $"Viewed fill-up preview for application #{app.Id}", new { applicationId = app.Id, formId = form?.Id, createdByUserId = preview.CreatedByUserId });
         input.RowVersion = form != null ? Convert.ToBase64String(form.RowVersion) : "";
         if (input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
 
@@ -490,6 +490,10 @@ public sealed partial class RecruitmentService
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException)
             { throw new EmployeeRuleException("The saved draft cannot be opened safely. Contact HR to review the record and encryption keys; your saved information has not been overwritten."); }
         }
+        else if (inv.Purpose == "FILLUP" && applicationInput != null)
+        {
+            input = applicationInput;
+        }
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
         if (inv.Purpose == "FILLUP")
         {
@@ -513,6 +517,47 @@ public sealed partial class RecruitmentService
         }
         if (inv.Purpose == "PREHIRE")
         {
+            if (!input.DateOfBirth.HasValue) input.DateOfBirth = p.DateOfBirth;
+            if (!input.PassportExpiryDate.HasValue) input.PassportExpiryDate = p.PassportExpiryDate;
+            if (string.IsNullOrWhiteSpace(input.WorkPassType)) input.WorkPassType = p.WorkPassType;
+            if (!input.WorkPassExpiryDate.HasValue) input.WorkPassExpiryDate = p.WorkPassExpiryDate;
+            if (!input.GenderId.HasValue) input.GenderId = p.GenderId;
+            if (!input.RaceId.HasValue) input.RaceId = p.RaceId;
+            if (!input.ReligionId.HasValue) input.ReligionId = p.ReligionId;
+            if (!input.NationalityId.HasValue) input.NationalityId = p.NationalityId;
+            if (!input.MaritalStatusId.HasValue) input.MaritalStatusId = p.MaritalStatusId;
+
+            static string? CleanDecrypted(string? val) =>
+                string.IsNullOrWhiteSpace(val) || val == "Not provided" || val.StartsWith("Protected value unavailable", StringComparison.Ordinal)
+                    ? null
+                    : val;
+
+            if (string.IsNullOrWhiteSpace(input.IdentityNumber) && p.EncryptedNricOrPassport != null)
+            {
+                input.IdentityNumber = CleanDecrypted(protector.DecryptForAuthorizedView(p.EncryptedNricOrPassport));
+            }
+
+            var statutory = await db.Set<ApplicantStatutoryInfo>().AsNoTracking()
+                .SingleOrDefaultAsync(s => s.ApplicationId == app.Id && s.DeletedAt == null, ct);
+            if (statutory != null)
+            {
+                if (!input.TaxResidencyId.HasValue) input.TaxResidencyId = statutory.TaxResidencyId;
+                if (string.IsNullOrWhiteSpace(input.BankAccountHolderName)) input.BankAccountHolderName = statutory.AccountHolderName ?? p.FullName;
+                if (string.IsNullOrWhiteSpace(input.EpfNo) && statutory.EncryptedEpfNo != null) input.EpfNo = CleanDecrypted(protector.DecryptForAuthorizedView(statutory.EncryptedEpfNo));
+                if (string.IsNullOrWhiteSpace(input.SocsoNo) && statutory.EncryptedSocsoNo != null) input.SocsoNo = CleanDecrypted(protector.DecryptForAuthorizedView(statutory.EncryptedSocsoNo));
+                if (string.IsNullOrWhiteSpace(input.EisNo) && statutory.EncryptedEisNo != null) input.EisNo = CleanDecrypted(protector.DecryptForAuthorizedView(statutory.EncryptedEisNo));
+                if (string.IsNullOrWhiteSpace(input.IncomeTaxNo) && statutory.EncryptedIncomeTaxNo != null) input.IncomeTaxNo = CleanDecrypted(protector.DecryptForAuthorizedView(statutory.EncryptedIncomeTaxNo));
+                if (!input.BankId.HasValue && statutory.BankId.HasValue)
+                {
+                    input.BankId = statutory.BankId;
+                    input.BankName = await db.ReferenceValues.Where(r => r.Id == statutory.BankId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct);
+                }
+                if (string.IsNullOrWhiteSpace(input.BankAccountNumber) && statutory.EncryptedBankAccountNo != null)
+                {
+                    input.BankAccountNumber = CleanDecrypted(protector.DecryptForAuthorizedView(statutory.EncryptedBankAccountNo));
+                }
+            }
+
             if (input.EmergencyContacts.Count == 0)
             {
                 var emergency = await db.Set<ApplicantEmergencyContact>().AsNoTracking()

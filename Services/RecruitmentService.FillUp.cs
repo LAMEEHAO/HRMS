@@ -119,7 +119,28 @@ public sealed partial class RecruitmentService
         var priorDraft = await db.Set<ApplicationInvitation>().AsNoTracking().Where(i => i.ApplicationId == application.Id && i.Purpose == "FILLUP"
             && i.Id != invitation.Id && i.DeletedAt == null && i.DraftCiphertext != null).OrderByDescending(i => i.Id)
             .Select(i => i.DraftCiphertext).FirstOrDefaultAsync(ct);
-        if(priorDraft!=null)invitation.DraftCiphertext=priorDraft;
+        if (priorDraft != null)
+        {
+            invitation.DraftCiphertext = priorDraft;
+        }
+        else
+        {
+            var latestSubmission = await db.Set<ApplicantFillUpSubmission>().AsNoTracking()
+                .Where(s => s.ApplicationId == application.Id && s.DeletedAt == null)
+                .OrderByDescending(s => s.VersionNo)
+                .FirstOrDefaultAsync(ct);
+            if (latestSubmission != null && latestSubmission.ProtectedPayload.Length > 0)
+            {
+                try
+                {
+                    var payloadBytes = protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload);
+                    invitation.DraftCiphertext = protector.CreateProtector("Recruitment.CandidateDraft.v1").Protect(payloadBytes);
+                }
+                catch
+                {
+                }
+            }
+        }
         form.LatestInvitationId = invitation.Id;
         form.InvitedAt = Now;
         Stamp(form, false);
@@ -146,6 +167,11 @@ public sealed partial class RecruitmentService
         var personal = await db.Set<ApplicantPersonalDetail>().AsNoTracking()
             .SingleAsync(p => p.ApplicationId == application.Id && p.DeletedAt == null, ct);
         var declaration = await db.Set<ApplicantDeclaration>().AsNoTracking().SingleOrDefaultAsync(d => d.ApplicationId == application.Id && d.DeletedAt == null, ct);
+        string? sourceName = null;
+        if (application.SourceId.HasValue)
+        {
+            sourceName = await db.ReferenceValues.Where(r => r.Id == application.SourceId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct);
+        }
         return new RecruitmentInput
         {
             FullName = personal.FullName,
@@ -161,6 +187,8 @@ public sealed partial class RecruitmentService
             ExpectedSalary = application.ExpectedSalary,
             NoticePeriodDays = application.NoticePeriodDays,
             CoverNote = application.CoverNote,
+            SourceId = application.SourceId,
+            VacancySource = sourceName,
             DataConsent = declaration?.DataConsent ?? false,
             PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1",
             Education = await db.Set<ApplicantEducation>().AsNoTracking().Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
@@ -261,10 +289,36 @@ public sealed partial class RecruitmentService
         personal.MaritalStatusId = input.MaritalStatusId;
         Stamp(personal, false);
 
+        var oldExpectedSalary = application.ExpectedSalary;
+        var oldNoticeDays = application.NoticePeriodDays;
         application.ExpectedSalary = input.ExpectedSalary;
         application.NoticePeriodDays = input.NoticePeriodDays;
         application.CoverNote = input.CoverNote;
+        if (!string.IsNullOrWhiteSpace(input.VacancySource))
+        {
+            var matchedSource = await db.ReferenceValues
+                .Where(r => r.ReferenceType.TypeCode == "APPLICATION_SOURCE" && r.IsActive && r.DeletedAt == null
+                    && (r.CompanyId == null || r.CompanyId == application.AppliedCompanyId))
+                .Where(r => r.ValueName == input.VacancySource || r.ValueCode == input.VacancySource
+                    || (input.VacancySource == "Others" && (r.ValueCode == "OTHER" || r.ValueCode == "OTHERS" || r.ValueName == "Other" || r.ValueName == "Others")))
+                .OrderByDescending(r => r.CompanyId)
+                .Select(r => (long?)r.Id)
+                .FirstOrDefaultAsync(ct);
+            if (matchedSource.HasValue)
+            {
+                application.SourceId = matchedSource.Value;
+            }
+        }
         Stamp(application, false);
+        if (oldExpectedSalary != input.ExpectedSalary || oldNoticeDays != input.NoticePeriodDays)
+        {
+            var changes = new List<string>();
+            if (oldExpectedSalary != input.ExpectedSalary)
+                changes.Add($"Expected salary updated from {(oldExpectedSalary.HasValue ? $"RM {oldExpectedSalary.Value:N2}" : "not set")} to {(input.ExpectedSalary.HasValue ? $"RM {input.ExpectedSalary.Value:N2}" : "not set")}");
+            if (oldNoticeDays != input.NoticePeriodDays)
+                changes.Add($"Notice period updated from {(oldNoticeDays.HasValue ? $"{oldNoticeDays.Value} days" : "not set")} to {(input.NoticePeriodDays.HasValue ? $"{input.NoticePeriodDays.Value} days" : "not set")}");
+            AddHistory(application.Id, null, "FILLUP", "FILLUP", string.Join("; ", changes));
+        }
 
         // 3. Statutory & Bank Details
         var statutory = await db.Set<ApplicantStatutoryInfo>().SingleOrDefaultAsync(s => s.ApplicationId == application.Id && s.DeletedAt == null, ct);
@@ -389,15 +443,16 @@ public sealed partial class RecruitmentService
             CreatedBy = null
         });
 
-        // Prune older submission versions beyond the latest 3 for retention bounding
+        // Prune older submission versions beyond the latest 3 for retention bounding (soft-delete to preserve audit trail)
         var oldSubmissions = await db.Set<ApplicantFillUpSubmission>()
-            .Where(s => s.ApplicationId == application.Id)
+            .Where(s => s.ApplicationId == application.Id && s.DeletedAt == null)
             .OrderByDescending(s => s.VersionNo)
             .Skip(2)
             .ToListAsync(ct);
-        if (oldSubmissions.Count > 0)
+        foreach (var oldSub in oldSubmissions)
         {
-            db.RemoveRange(oldSubmissions);
+            oldSub.DeletedAt = Now;
+            Stamp(oldSub, false);
         }
 
         // Clear active draft ciphertext once submitted
