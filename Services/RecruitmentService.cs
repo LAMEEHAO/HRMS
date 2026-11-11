@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace HrmsLogin.Services;
 
@@ -77,23 +78,16 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             || System.Text.RegularExpressions.Regex.Replace(r.ValueCode.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedTrimmed);
         if (fuzzyMatch != null) return fuzzyMatch.Id;
 
-        var baseCode = System.Text.RegularExpressions.Regex.Replace(trimmed.ToUpperInvariant(), "[^A-Z0-9]", "_");
-        if (baseCode.Length > 25) baseCode = baseCode[..25];
-        if (string.IsNullOrWhiteSpace(baseCode)) baseCode = "BANK";
-        var code = $"{baseCode}_{Guid.NewGuid():N}"[..Math.Min(40, baseCode.Length + 9)].ToUpperInvariant();
+        // Resolve to existing "OTHER" / "OTHERS" or first active bank instead of creating new row from anonymous input
+        var otherBank = candidates.FirstOrDefault(r =>
+            string.Equals(r.ValueCode, "OTHER", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueCode, "OTHERS", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueName, "Other", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueName, "Others", StringComparison.OrdinalIgnoreCase));
+        if (otherBank != null) return otherBank.Id;
 
-        var newBank = new ReferenceValue
-        {
-            ReferenceTypeId = bankType.Id,
-            CompanyId = targetCompany,
-            ValueCode = code,
-            ValueName = trimmed,
-            IsActive = true,
-            SortOrder = 999
-        };
-        db.Add(newBank);
-        await db.SaveChangesAsync(ct);
-        return newBank.Id;
+        if (candidates.Count > 0) return candidates[0].Id;
+        return 0;
     }
 private DateTimeOffset Now => DateTimeOffset.UtcNow;
     private void Stamp<T>(T entity, bool create) where T : class
@@ -648,6 +642,18 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (emergency.Count == 0)
             throw new EmployeeRuleException("The candidate must have at least one emergency contact recorded before conversion to employee.");
         var defaultRelId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        RecruitmentInput? submissionInput = null;
+        var latestSubmission = await db.Set<ApplicantFillUpSubmission>().Where(s => s.ApplicationId == application.Id).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
+        if (latestSubmission?.ProtectedPayload != null)
+        {
+            try { submissionInput = JsonSerializer.Deserialize<RecruitmentInput>(protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload)); }
+            catch { }
+        }
+
+        var isPermSame = string.IsNullOrWhiteSpace(personal.PermanentAddress)
+            || personal.PermanentAddress.Trim() == address.Trim()
+            || personal.PermanentAddress.Trim() == personal.Address?.Trim();
+
         var creationInput = new EmployeeCreationInput
         {
             Employment = new NewEmployeeEmployment
@@ -665,9 +671,11 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             },
             Contact = new NewEmployeeContact
             {
-                PersonalEmail = personal.PersonalEmail, MobileNumber = personal.MobileNo, CurrentAddress = address,
-                PermanentAddress = personal.PermanentAddress ?? address,
-                PermanentSameAsCurrent = string.IsNullOrWhiteSpace(personal.PermanentAddress) || personal.PermanentAddress == address || personal.PermanentAddress == personal.Address
+                PersonalEmail = personal.PersonalEmail, MobileNumber = personal.MobileNo,
+                HomePhone = !string.IsNullOrWhiteSpace(i.HomePhone) ? i.HomePhone : submissionInput?.HomePhone,
+                CurrentAddress = address,
+                PermanentAddress = isPermSame ? address : personal.PermanentAddress.Trim(),
+                PermanentSameAsCurrent = isPermSame
             },
             EmergencyContacts = emergency.Select(value => new NewEmployeeEmergencyContact { ContactName = value.ContactName, RelationshipId = value.RelationshipId ?? defaultRelId, ContactNumber = value.ContactNo, Email = value.Email }).ToList(),
             PrimaryEmergencyContact = emergency.FindIndex(value => value.IsPrimary) is var primary && primary >= 0 ? primary : 0,
@@ -707,11 +715,12 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             foreach (var dep in applicantDependants)
             {
+                var depRelId = dep.RelationshipId ?? defaultRelId;
                 db.EmployeeDependents.Add(new EmployeeDependent
                 {
                     EmployeeId = result.EmployeeId,
                     FullName = dep.FullName,
-                    RelationshipId = dep.RelationshipId,
+                    RelationshipId = depRelId,
                     DateOfBirth = dep.DateOfBirth,
                     EncryptedIcOrPassport = dep.EncryptedIcOrPassport,
                     CreatedAt = Now,

@@ -42,6 +42,7 @@ public sealed class CandidateModel(
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self';";
     }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -49,11 +50,20 @@ public sealed class CandidateModel(
         Headers();
         try
         {
-            var isPreviewMode = string.IsNullOrWhiteSpace(Token)
-                || string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
+            var isExplicitPreview = string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
-                || Request.Query.ContainsKey("preview")
-                || string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase);
+                || Request.Query.ContainsKey("preview");
+
+            // A truncated or malformed candidate token must not silently fall back to an interactive preview.
+            if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                return Page();
+            }
+
+            var isPreviewMode = isExplicitPreview
+                || (string.IsNullOrWhiteSpace(Token) && (string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase) || Request.Query.ContainsKey("mode")));
 
             if (isPreviewMode && (string.IsNullOrWhiteSpace(Token) || Token.Length < 32))
             {
@@ -62,9 +72,22 @@ public sealed class CandidateModel(
                 var purpose = string.IsNullOrWhiteSpace(requestedPurpose) ? "FILLUP" : requestedPurpose;
 
                 long previewCompanyId = 1;
+                // Authenticated HR users can preview their company's form configuration; unauthenticated callers cannot enumerate company IDs.
+                var userCompany = User.GetCompanyId();
                 if (Request.Query.TryGetValue("companyId", out var cidVal) && long.TryParse(cidVal, out var parsedCid) && parsedCid > 0)
                 {
-                    previewCompanyId = parsedCid;
+                    if (User.Identity?.IsAuthenticated == true && userCompany.HasValue)
+                    {
+                        previewCompanyId = userCompany.Value;
+                    }
+                    else
+                    {
+                        previewCompanyId = 1;
+                    }
+                }
+                else if (User.Identity?.IsAuthenticated == true && userCompany.HasValue)
+                {
+                    previewCompanyId = userCompany.Value;
                 }
 
                 Invitation = new CandidateInvitationView(
@@ -157,11 +180,20 @@ public sealed class CandidateModel(
         Headers();
         try
         {
-            var isPreviewMode = string.IsNullOrWhiteSpace(Token)
-                || string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
+            var isExplicitPreview = string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
-                || Request.Query.ContainsKey("preview")
-                || string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase);
+                || Request.Query.ContainsKey("preview");
+
+            if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                ModelState.AddModelError(string.Empty, "Invalid or expired invitation link.");
+                return Page();
+            }
+
+            var isPreviewMode = isExplicitPreview
+                || (string.IsNullOrWhiteSpace(Token) && (string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase) || Request.Query.ContainsKey("mode")));
 
             if (isPreviewMode && (string.IsNullOrWhiteSpace(Token) || Token.Length < 32))
             {

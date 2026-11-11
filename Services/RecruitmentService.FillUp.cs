@@ -238,9 +238,14 @@ public sealed partial class RecruitmentService
         personal.AddressState = input.AddressState?.Trim();
         personal.AddressCountry = input.AddressCountry?.Trim() ?? "Malaysia";
         var currentCombined = string.Join(", ", new[] { personal.Address, personal.AddressCity, personal.AddressPostcode, personal.AddressState, personal.AddressCountry }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        personal.PermanentAddress = string.IsNullOrWhiteSpace(input.PermanentAddress) || input.PermanentAddress.Trim() == personal.Address.Trim() || input.PermanentAddress.Trim() == currentCombined
+        var permRaw = input.PermanentAddress?.Trim();
+        var permPostcode = input.CorrespondencePostcode?.Trim();
+        var permCombined = !string.IsNullOrWhiteSpace(permRaw)
+            ? (!string.IsNullOrWhiteSpace(permPostcode) && !permRaw.Contains(permPostcode) ? $"{permRaw}, {permPostcode}" : permRaw)
+            : currentCombined;
+        personal.PermanentAddress = string.IsNullOrWhiteSpace(permRaw) || permRaw == personal.Address.Trim() || permRaw == currentCombined
             ? currentCombined
-            : input.PermanentAddress.Trim();
+            : permCombined;
         personal.EncryptedNricOrPassport = protector.Encrypt(input.IdentityNumber.Trim().ToUpperInvariant());
         personal.NricOrPassportBlindIndex = protector.BlindIndex(input.IdentityNumber.Trim().ToUpperInvariant());
         personal.DateOfBirth = input.DateOfBirth;
@@ -322,12 +327,17 @@ public sealed partial class RecruitmentService
 
         // 6. Dependants / Family
         var validDependantRows = input.Dependants.Where(x => !string.IsNullOrWhiteSpace(x.FullName)).ToList();
+        var childRelId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && (r.ValueCode == "CHILD" || r.ValueName == "Child" || r.ValueName == "Son" || r.ValueName == "Daughter") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == application.AppliedCompanyId)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var spouseRelId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && (r.ValueCode == "SPOUSE" || r.ValueName == "Spouse" || r.ValueName == "Husband" || r.ValueName == "Wife") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == application.AppliedCompanyId)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+
         // Also include any family members of type Child or Spouse if not in Dependants
-        foreach (var fm in input.FamilyMembers.Where(f => !string.IsNullOrWhiteSpace(f.Name) && f.MemberType is "Child" or "Spouse"))
+        foreach (var fm in input.FamilyMembers.Where(f => !string.IsNullOrWhiteSpace(f.Name) && f.MemberType is "Child" or "Spouse" or "Son" or "Daughter" or "Husband" or "Wife"))
         {
             if (!validDependantRows.Any(d => string.Equals(d.FullName, fm.Name, StringComparison.OrdinalIgnoreCase)))
             {
-                validDependantRows.Add(new DependantInput { FullName = fm.Name, DateOfBirth = fm.DateOfBirth });
+                var relId = fm.MemberType is "Child" or "Son" or "Daughter" ? childRelId : spouseRelId;
+                var dob = fm.DateOfBirth ?? (fm.Age.HasValue && fm.Age.Value > 0 ? DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-fm.Age.Value)) : null);
+                validDependantRows.Add(new DependantInput { FullName = fm.Name, RelationshipId = relId, DateOfBirth = dob });
             }
         }
         var retainedDeps = validDependantRows.Where(x => x.Id.HasValue).Select(x => x.Id!.Value).ToArray();
@@ -356,6 +366,13 @@ public sealed partial class RecruitmentService
         declaration ??= new ApplicantDeclaration { ApplicationId = application.Id };
         if (newDeclaration) db.Add(declaration);
         declaration.DataConsent = input.DataConsent;
+        declaration.CriminalRecordDeclaration = input.OtherInfo?.HasIrCases == true;
+        declaration.MedicalCheckupDeclaration = input.Health?.HasMajorIllness != true && input.Health?.HasPerpetualIllness != true;
+        declaration.HealthNotes = input.Health != null
+            ? $"State: {input.Health.StateOfHealth}" +
+              (!string.IsNullOrWhiteSpace(input.Health.MajorIllnessDetails) ? $"; Illness: {input.Health.MajorIllnessDetails}" : "") +
+              (!string.IsNullOrWhiteSpace(input.Health.HospitalisationDetails) ? $"; Hospital: {input.Health.HospitalisationDetails}" : "")
+            : null;
         declaration.PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1";
         declaration.SubmittedIpAddress = string.IsNullOrWhiteSpace(ip) ? null : ip[..Math.Min(ip.Length, 45)];
         declaration.SubmittedAt = Now;

@@ -74,6 +74,23 @@ public sealed partial class InterviewWorkflowTests
             // Test interactive preview mode GET
             var previewModeGet = await client.GetAsync("/Recruitment/Candidate?mode=preview");
             Assert.Equal(HttpStatusCode.OK, previewModeGet.StatusCode);
+            Assert.True(previewModeGet.Headers.Contains("Content-Security-Policy"));
+
+            // Test truncated or malformed tokens return 400 Bad Request instead of opening preview
+            var truncatedGet = await client.GetAsync("/Recruitment/Candidate?token=shorttoken123");
+            Assert.Equal(HttpStatusCode.BadRequest, truncatedGet.StatusCode);
+            var truncatedPost = await client.PostAsync("/Recruitment/Candidate", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                { "Token", "shorttoken123" },
+                { "operation", "submit" }
+            }));
+            Assert.Equal(HttpStatusCode.BadRequest, truncatedPost.StatusCode);
+
+            // Test unauthenticated preview company isolation: companyId=999 defaults to company 1
+            var previewCompanyGet = await client.GetAsync("/Recruitment/Candidate?mode=preview&companyId=999");
+            Assert.Equal(HttpStatusCode.OK, previewCompanyGet.StatusCode);
+            Assert.True(previewCompanyGet.Headers.Contains("Content-Security-Policy"));
+
             var previewModeHtml = await previewModeGet.Content.ReadAsStringAsync();
             Assert.Contains("Section 1 : Personal Data", previewModeHtml);
             Assert.Contains("Section 2 : Family Data", previewModeHtml);
