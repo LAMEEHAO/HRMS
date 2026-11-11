@@ -215,7 +215,7 @@ public sealed partial class RecruitmentService
             throw new RecruitmentFieldRuleException("Input.DateOfBirth", "Enter a valid date of birth.");
         var resolvedBankId = await ResolveBankIdAsync(input.BankName, input.BankId, application.AppliedCompanyId, ct);
         if (resolvedBankId <= 0)
-            throw new RecruitmentFieldRuleException("Input.BankId", "Enter a bank for salary disbursement.");
+            throw new RecruitmentFieldRuleException("Input.BankName", "The entered bank name is not recognized. Please select or enter a valid bank name.");
         await ValidateRefAsync(resolvedBankId, "BANK", ct);
         var rawBankNo = input.BankAccountNumber?.Trim() ?? "";
         var bankDigits = string.Concat(rawBankNo.Where(char.IsDigit));
@@ -336,7 +336,7 @@ public sealed partial class RecruitmentService
             if (!validDependantRows.Any(d => string.Equals(d.FullName, fm.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 var relId = fm.MemberType is "Child" or "Son" or "Daughter" ? childRelId : spouseRelId;
-                var dob = fm.DateOfBirth ?? (fm.Age.HasValue && fm.Age.Value > 0 ? DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-fm.Age.Value)) : null);
+                var dob = fm.DateOfBirth; // Leave DOB null if not provided; do not invent estimated dates
                 validDependantRows.Add(new DependantInput { FullName = fm.Name, RelationshipId = relId, DateOfBirth = dob });
             }
         }
@@ -366,19 +366,15 @@ public sealed partial class RecruitmentService
         declaration ??= new ApplicantDeclaration { ApplicationId = application.Id };
         if (newDeclaration) db.Add(declaration);
         declaration.DataConsent = input.DataConsent;
-        declaration.CriminalRecordDeclaration = input.OtherInfo?.HasIrCases == true;
-        declaration.MedicalCheckupDeclaration = input.Health?.HasMajorIllness != true && input.Health?.HasPerpetualIllness != true;
-        declaration.HealthNotes = input.Health != null
-            ? $"State: {input.Health.StateOfHealth}" +
-              (!string.IsNullOrWhiteSpace(input.Health.MajorIllnessDetails) ? $"; Illness: {input.Health.MajorIllnessDetails}" : "") +
-              (!string.IsNullOrWhiteSpace(input.Health.HospitalisationDetails) ? $"; Hospital: {input.Health.HospitalisationDetails}" : "")
-            : null;
+        declaration.CriminalRecordDeclaration = false;
+        declaration.MedicalCheckupDeclaration = false;
+        declaration.HealthNotes = null; // Sensitive health details are preserved encrypted inside ApplicantFillUpSubmission.ProtectedPayload
         declaration.PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1";
         declaration.SubmittedIpAddress = string.IsNullOrWhiteSpace(ip) ? null : ip[..Math.Min(ip.Length, 45)];
         declaration.SubmittedAt = Now;
         Stamp(declaration, newDeclaration);
 
-        // 8. Encrypted Submission Payload
+        // 8. Encrypted Submission Payload & Retention Policy
         var payload = JsonSerializer.SerializeToUtf8Bytes(input);
         if (payload.Length > 250_000) throw new EmployeeRuleException("The submitted form is too large. Shorten long text entries.");
         var nextVersion = form.CurrentSubmissionVersion + 1;
@@ -392,6 +388,29 @@ public sealed partial class RecruitmentService
             CreatedAt = Now,
             CreatedBy = null
         });
+
+        // Prune older submission versions beyond the latest 3 for retention bounding
+        var oldSubmissions = await db.Set<ApplicantFillUpSubmission>()
+            .Where(s => s.ApplicationId == application.Id)
+            .OrderByDescending(s => s.VersionNo)
+            .Skip(2)
+            .ToListAsync(ct);
+        if (oldSubmissions.Count > 0)
+        {
+            db.RemoveRange(oldSubmissions);
+        }
+
+        // Clear active draft ciphertext once submitted
+        if (form.LatestInvitationId.HasValue)
+        {
+            var inv = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(i => i.Id == form.LatestInvitationId.Value && i.DeletedAt == null, ct);
+            if (inv != null)
+            {
+                inv.DraftCiphertext = null;
+                Stamp(inv, false);
+            }
+        }
+
         form.CurrentSubmissionVersion = nextVersion;
         form.Status = "FILLUP_SUBMITTED";
         form.ProgressPercent = 100;

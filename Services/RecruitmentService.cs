@@ -78,7 +78,7 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             || System.Text.RegularExpressions.Regex.Replace(r.ValueCode.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedTrimmed);
         if (fuzzyMatch != null) return fuzzyMatch.Id;
 
-        // Resolve to existing "OTHER" / "OTHERS" or first active bank instead of creating new row from anonymous input
+        // Resolve to existing "OTHER" / "OTHERS" or return 0 instead of assigning an arbitrary bank
         var otherBank = candidates.FirstOrDefault(r =>
             string.Equals(r.ValueCode, "OTHER", StringComparison.OrdinalIgnoreCase)
             || string.Equals(r.ValueCode, "OTHERS", StringComparison.OrdinalIgnoreCase)
@@ -86,7 +86,6 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             || string.Equals(r.ValueName, "Others", StringComparison.OrdinalIgnoreCase));
         if (otherBank != null) return otherBank.Id;
 
-        if (candidates.Count > 0) return candidates[0].Id;
         return 0;
     }
 private DateTimeOffset Now => DateTimeOffset.UtcNow;
@@ -646,8 +645,15 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         var latestSubmission = await db.Set<ApplicantFillUpSubmission>().Where(s => s.ApplicationId == application.Id).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
         if (latestSubmission?.ProtectedPayload != null)
         {
-            try { submissionInput = JsonSerializer.Deserialize<RecruitmentInput>(protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload)); }
-            catch { }
+            try
+            {
+                var payloadJson = protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload);
+                submissionInput = JsonSerializer.Deserialize<RecruitmentInput>(payloadJson);
+            }
+            catch (Exception ex)
+            {
+                audit.Record("ApplicantFillUpSubmission", AuditAction.Update, latestSubmission.Id, $"Warning: FillUp submission payload could not be decrypted during conversion: {ex.Message}", new { applicationId = application.Id, submissionId = latestSubmission.Id });
+            }
         }
 
         var isPermSame = string.IsNullOrWhiteSpace(personal.PermanentAddress)
@@ -731,6 +737,24 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             if (empPersonal != null)
             {
                 empPersonal.DependentsCount = applicantDependants.Count;
+            }
+        }
+
+        // Transfer Applicant Documents (CV, certificates, supporting docs) to Employee Documents
+        var applicantDocs = await db.Set<ApplicantDocument>().Where(d => d.ApplicationId == application.Id && d.DeletedAt == null).ToListAsync(ct);
+        foreach (var doc in applicantDocs)
+        {
+            if (!await db.EmployeeDocuments.AnyAsync(ed => ed.EmployeeId == result.EmployeeId && ed.FileObjectKey == doc.FileObjectKey && ed.DeletedAt == null, ct))
+            {
+                db.EmployeeDocuments.Add(new EmployeeDocument
+                {
+                    EmployeeId = result.EmployeeId,
+                    FileObjectKey = doc.FileObjectKey,
+                    Metadata = doc.Metadata,
+                    Checksum = doc.Checksum,
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor
+                });
             }
         }
         await db.SaveChangesAsync(ct);

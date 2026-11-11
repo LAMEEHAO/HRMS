@@ -306,6 +306,6 @@
     }
     <footer>This is a private invitation. Please do not share the link.</footer>
 </main>
-<script src="~/js/recruitment-public-validation.js" asp-append-version="true"></script>
+<script nonce="@Model.CspNonce" src="~/js/recruitment-public-validation.js" asp-append-version="true"></script>
 </body>
 </html>

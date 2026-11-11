@@ -1470,7 +1470,7 @@
     </div>
 </template>
 
-<script>
+<script nonce="@(ViewContext.HttpContext.Items["CspNonce"] as string ?? (Model as HrmsLogin.Pages.Recruitment.CandidateModel)?.CspNonce)">
 (function() {
     window.renumberListItems = function(containerSelector, itemSelector, prefix) {
         const container = typeof containerSelector === 'string'

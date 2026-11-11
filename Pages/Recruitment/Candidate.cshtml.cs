@@ -32,6 +32,8 @@ public sealed class CandidateModel(
     public FormConfigSchema? FormConfig { get; private set; }
     public string? Message { get; set; }
     public bool Finished { get; set; }
+    public string CspNonce { get; private set; } = "";
+
     public List<HrmsLogin.Models.ReferenceValue> References { get; set; } = [];
 
     public IEnumerable<HrmsLogin.Models.ReferenceValue> Ref(string type) =>
@@ -39,10 +41,12 @@ public sealed class CandidateModel(
 
     private void Headers()
     {
+        CspNonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        HttpContext.Items["CspNonce"] = CspNonce;
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
-        Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self';";
+        Response.Headers["Content-Security-Policy"] = $"default-src 'self'; script-src 'self' 'nonce-{CspNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self';";
     }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -54,7 +58,14 @@ public sealed class CandidateModel(
                 || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
                 || Request.Query.ContainsKey("preview");
 
-            // A truncated or malformed candidate token must not silently fall back to an interactive preview.
+            // Empty, missing, truncated or malformed candidate token must not throw 500 or fall back to interactive preview.
+            if (string.IsNullOrWhiteSpace(Token) && !isExplicitPreview && !Request.Query.ContainsKey("mode") && !string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase))
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                return Page();
+            }
+
             if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
             {
                 Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -183,6 +194,15 @@ public sealed class CandidateModel(
             var isExplicitPreview = string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
                 || Request.Query.ContainsKey("preview");
+
+            // Empty, missing, truncated or malformed candidate token must not throw 500 or fall back to interactive preview.
+            if (string.IsNullOrWhiteSpace(Token) && !isExplicitPreview && !Request.Query.ContainsKey("mode") && !string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase))
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                ModelState.AddModelError(string.Empty, "Invalid or expired invitation link.");
+                return Page();
+            }
 
             if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
             {

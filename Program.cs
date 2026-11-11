@@ -111,6 +111,8 @@ var dataProtection = builder
 var dpCertThumbprint = builder.Configuration["DataProtection:CertificateThumbprint"];
 var dpCertPath = builder.Configuration["DataProtection:CertificatePath"];
 
+dataProtection.UnprotectKeysWithAnyCertificate();
+
 if (!string.IsNullOrWhiteSpace(dpCertThumbprint))
 {
     using var store = new System.Security.Cryptography.X509Certificates.X509Store(
@@ -122,9 +124,17 @@ if (!string.IsNullOrWhiteSpace(dpCertThumbprint))
     {
         dataProtection.ProtectKeysWithCertificate(certs[0]);
     }
+    else
+    {
+        throw new InvalidOperationException($"Data protection certificate with thumbprint '{dpCertThumbprint}' was not found in the LocalMachine store.");
+    }
 }
-else if (!string.IsNullOrWhiteSpace(dpCertPath) && File.Exists(dpCertPath))
+else if (!string.IsNullOrWhiteSpace(dpCertPath))
 {
+    if (!File.Exists(dpCertPath))
+    {
+        throw new FileNotFoundException($"Data protection certificate file not found at '{dpCertPath}'.", dpCertPath);
+    }
     var certPass = builder.Configuration["DataProtection:CertificatePassword"];
     var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(dpCertPath, certPass);
     dataProtection.ProtectKeysWithCertificate(cert);

@@ -75,6 +75,19 @@ public sealed partial class InterviewWorkflowTests
             var previewModeGet = await client.GetAsync("/Recruitment/Candidate?mode=preview");
             Assert.Equal(HttpStatusCode.OK, previewModeGet.StatusCode);
             Assert.True(previewModeGet.Headers.Contains("Content-Security-Policy"));
+            var cspHeader = previewModeGet.Headers.GetValues("Content-Security-Policy").FirstOrDefault() ?? "";
+            Assert.Contains("script-src 'self' 'nonce-", cspHeader);
+            Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", cspHeader);
+
+            // Test empty token (?token=) returns 400 Bad Request instead of 500
+            var emptyTokenGet = await client.GetAsync("/Recruitment/Candidate?token=");
+            Assert.Equal(HttpStatusCode.BadRequest, emptyTokenGet.StatusCode);
+            var emptyTokenPost = await client.PostAsync("/Recruitment/Candidate", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                { "Token", "" },
+                { "operation", "submit" }
+            }));
+            Assert.Equal(HttpStatusCode.BadRequest, emptyTokenPost.StatusCode);
 
             // Test truncated or malformed tokens return 400 Bad Request instead of opening preview
             var truncatedGet = await client.GetAsync("/Recruitment/Candidate?token=shorttoken123");

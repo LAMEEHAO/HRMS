@@ -415,12 +415,15 @@ public sealed partial class RecruitmentService
         if (form?.LatestInvitationId.HasValue == true)
         {
             var latestInv = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(i => i.Id == form.LatestInvitationId.Value && i.DeletedAt == null, ct);
-            if (latestInv?.DraftCiphertext != null)
+            if (latestInv == null || latestInv.RevokedAt != null)
+                throw new EmployeeRuleException("This preview link has been revoked or expired.");
+            if (latestInv.DraftCiphertext != null)
             {
                 try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(latestInv.DraftCiphertext)) ?? input; }
                 catch { }
             }
         }
+        audit.Record("ApplicantFillUpForm", AuditAction.Update, form?.Id ?? app.Id, $"Viewed fill-up preview for application #{app.Id}", new { applicationId = app.Id, formId = form?.Id });
         input.RowVersion = form != null ? Convert.ToBase64String(form.RowVersion) : "";
         if (input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
 
