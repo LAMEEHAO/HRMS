@@ -555,17 +555,38 @@
                                                 }
                                                 else
                                                 {
-                                                    <form method="post" asp-page-handler="AssignShift" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-id="@employee.Id" class="employee-shift-form">
-                                                        <label for="shift-@employee.Id"><small>Assign shift</small></label>
-                                                        <select id="shift-@employee.Id" name="shiftId">
-                                                            <option value="">No assigned shift</option>
-                                                            @foreach (var option in Model.AssignableShifts)
-                                                            {
-                                                                <option value="@option.Id" selected="@(currentShift?.ShiftId == option.Id)">@option.Name</option>
-                                                            }
-                                                        </select>
-                                                        <button type="submit">Save shift</button>
-                                                    </form>
+                                                    <details class="employee-shift-dropdown">
+                                                        <summary>
+                                                            <span>Assign Shift</span>
+                                                            <span class="shift-dropdown-arrow">⌄</span>
+                                                        </summary>
+
+                                                        <form method="post"
+                                                            asp-page-handler="AssignShift"
+                                                            asp-route-roleDashboard="@roleDashboard"
+                                                            asp-route-scope="@scope"
+                                                            asp-route-id="@employee.Id"
+                                                            class="employee-shift-form">
+
+                                                            <label for="shift-@employee.Id">
+                                                                Select Shift
+                                                            </label>
+
+                                                            <select id="shift-@employee.Id" name="shiftId">
+                                                                <option value="">No assigned shift</option>
+
+                                                                @foreach (var option in Model.AssignableShifts)
+                                                                {
+                                                                    <option value="@option.Id"
+                                                                            selected="@(currentShift?.ShiftId == option.Id)">
+                                                                        @option.Name
+                                                                    </option>
+                                                                }
+                                                            </select>
+
+                                                            <button type="submit">Save Shift</button>
+                                                        </form>
+                                                    </details>
                                                 }
                                             }
                                         </div>
