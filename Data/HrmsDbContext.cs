@@ -34,6 +34,11 @@ public sealed partial class HrmsDbContext(
     public DbSet<EmployeeStatutoryProfile> EmployeeStatutoryProfiles =>
         Set<EmployeeStatutoryProfile>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
+    public DbSet<EmployeeLanguage> EmployeeLanguages => Set<EmployeeLanguage>();
+    public DbSet<EmployeeProfessionalMembership> EmployeeProfessionalMemberships =>
+        Set<EmployeeProfessionalMembership>();
+    public DbSet<EmployeeConflictOfInterest> EmployeeConflictsOfInterest =>
+        Set<EmployeeConflictOfInterest>();
     public DbSet<EmployeeAssignmentHistory> EmployeeAssignmentHistories =>
         Set<EmployeeAssignmentHistory>();
     public DbSet<EmployeeChangeHistory> EmployeeChangeHistories => Set<EmployeeChangeHistory>();
@@ -401,6 +406,9 @@ public sealed partial class HrmsDbContext(
         builder.ConfigureRecruitmentArchive();
         MapLifecycleEntity<EmployeeEducation>(builder, "employee_education");
         MapLifecycleEntity<EmployeeEmploymentHistory>(builder, "employee_employment_history");
+        MapLifecycleEntity<EmployeeLanguage>(builder, "employee_languages");
+        MapLifecycleEntity<EmployeeProfessionalMembership>(builder, "employee_professional_memberships");
+        MapLifecycleEntity<EmployeeConflictOfInterest>(builder, "employee_conflicts_of_interest");
         MapLifecycleEntity<EmployeeSalaryHistory>(builder, "employee_salary_history");
         MapLifecycleEntity<EmployeeChangeHistory>(builder, "employee_change_history");
         MapLifecycleEntity<EmployeeExit>(builder, "employee_exits");
@@ -753,6 +761,7 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.WorkPassType).HasColumnName("work_pass_type").HasMaxLength(100);
             entity.Property(x => x.WorkPassExpiryDate).HasColumnName("work_pass_expiry_date");
             entity.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
+            entity.Property(x => x.PlaceOfBirth).HasColumnName("place_of_birth").HasMaxLength(100);
             entity.Property(x => x.GenderId).HasColumnName("gender_id");
             entity.Property(x => x.RaceId).HasColumnName("race_id");
             entity.Property(x => x.ReligionId).HasColumnName("religion_id");

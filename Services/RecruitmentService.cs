@@ -232,12 +232,12 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             await MoveApplicationAsync(a, i.Status, i.Reason, ct, i.Reopen);
         }
         if(!publicCompany.HasValue)a.SourceId=i.SourceId;
-        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;a.CoverNote=i.CoverNote;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
+        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;a.AvailabilityDate=i.AvailabilityDate;a.CoverNote=i.CoverNote;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
         if (!i.Id.HasValue) AddHistory(a.Id, null, "", "NEW", null);
         var p=await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p=>p.ApplicationId==a.Id,ct);
         if(p==null){p=new(){ApplicationId=a.Id};db.Add(p);Stamp(p,true);} else Stamp(p,false);
         foreach(var pair in new[]{(i.GenderId,"GENDER"),(i.RaceId,"RACE"),(i.ReligionId,"RELIGION"),(i.NationalityId,"NATIONALITY"),(i.MaritalStatusId,"MARITAL_STATUS"),(i.TaxResidencyId,"TAX_RESIDENCY")}) await OptionalReference(pair.Item1,pair.Item2,ct);
-        p.FullName=i.FullName.Trim();p.DateOfBirth=i.DateOfBirth;p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
+        p.FullName=i.FullName.Trim();p.DateOfBirth=i.DateOfBirth;p.PlaceOfBirth=i.PlaceOfBirth?.Trim();p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
         p.PassportExpiryDate=i.PassportExpiryDate;p.WorkPassType=i.WorkPassType;p.WorkPassExpiryDate=i.WorkPassExpiryDate;
         p.Address=i.Address;p.AddressCity=i.AddressCity;p.AddressPostcode=i.AddressPostcode;p.AddressState=i.AddressState;p.AddressCountry=i.AddressCountry;p.PersonalEmail=i.PersonalEmail;p.MobileNo=i.MobileNo;
         if(!string.IsNullOrWhiteSpace(i.IdentityNumber)){p.EncryptedNricOrPassport=protector.Encrypt(i.IdentityNumber);p.NricOrPassportBlindIndex=protector.BlindIndex(i.IdentityNumber);}
@@ -264,7 +264,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             await ValidateRefAsync(row.EducationLevelId,"EDUCATION_LEVEL",ct);
             if(row.StartYear is <1900 || row.EndYear<row.StartYear || row.EndYear>(await TodayAsync(ct)).Year+10)throw new EmployeeRuleException("Review education years.");
             var e=row.Id.HasValue?await db.Set<ApplicantEducation>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Education entry is unavailable."):new ApplicantEducation{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;e.HonorsAwards=!string.IsNullOrWhiteSpace(row.HonorsAwards)?row.HonorsAwards:i.AcademicHonors;
         }
         var retainedEducation = i.Education.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.Institution)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEducation>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEducation.Contains(row.Id)).ToListAsync(ct))
@@ -273,7 +273,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             if(string.IsNullOrWhiteSpace(row.Position)||row.EndDate<row.StartDate||row.LastSalary<0)throw new EmployeeRuleException("Review employment position, dates and salary.");
             var e=row.Id.HasValue?await db.Set<ApplicantEmploymentHistory>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Employment entry is unavailable."):new ApplicantEmploymentHistory{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.CompanyName=row.CompanyName!.Trim();e.Position=row.Position!;e.StartDate=row.StartDate;e.EndDate=row.EndDate;e.LastSalary=row.LastSalary;e.ReasonForLeaving=row.ReasonForLeaving;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.CompanyName=row.CompanyName!.Trim();e.Position=row.Position!;e.StartDate=row.StartDate;e.EndDate=row.EndDate;e.CommencingSalary=row.CommencingSalary;e.LastSalary=row.LastSalary;e.ReasonForLeaving=row.ReasonForLeaving;
         }
         var retainedEmployment = i.Employment.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.CompanyName)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEmploymentHistory>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEmployment.Contains(row.Id)).ToListAsync(ct))
@@ -282,7 +282,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             if(!row.ConsentObtained)throw new EmployeeRuleException("Confirm the referee's consent before storing their contact details.");
             var e=row.Id.HasValue?await db.Set<ApplicantReference>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Reference is unavailable."):new ApplicantReference{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.RefereeName=row.RefereeName!.Trim();e.Relationship=row.Relationship;e.ContactNo=row.ContactNo;e.Email=row.Email;e.CompanyName=row.CompanyName;e.ConsentObtained=row.ConsentObtained;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.RefereeName=row.RefereeName!.Trim();e.Relationship=row.Relationship;e.ContactNo=row.ContactNo;e.Email=row.Email;e.CompanyName=row.CompanyName;e.Occupation=row.Occupation?.Trim();e.YearsKnown=row.YearsKnown;e.ConsentObtained=row.ConsentObtained;
         }
         var retainedReferences = i.References.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.RefereeName)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantReference>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedReferences.Contains(row.Id)).ToListAsync(ct))
@@ -678,7 +678,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             Personal = new NewEmployeePersonal
             {
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType, WorkPassExpiryDate = personal.WorkPassExpiryDate,
-                DateOfBirth = personal.DateOfBirth, GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
+                DateOfBirth = personal.DateOfBirth, PlaceOfBirth = personal.PlaceOfBirth, GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
                 NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId
             },
             Contact = new NewEmployeeContact
@@ -686,13 +686,33 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
                 PersonalEmail = personal.PersonalEmail, MobileNumber = personal.MobileNo,
                 HomePhone = !string.IsNullOrWhiteSpace(i.HomePhone) ? i.HomePhone : submissionInput?.HomePhone,
                 CurrentAddress = address,
-                PermanentAddress = isPermSame ? address : personal.PermanentAddress.Trim(),
+                PermanentAddress = isPermSame ? address : (personal.PermanentAddress?.Trim() ?? address),
                 PermanentSameAsCurrent = isPermSame
             },
             EmergencyContacts = emergency.Select(value => new NewEmployeeEmergencyContact { ContactName = value.ContactName, RelationshipId = value.RelationshipId ?? defaultRelId, ContactNumber = value.ContactNo, Email = value.Email }).ToList(),
             PrimaryEmergencyContact = emergency.FindIndex(value => value.IsPrimary) is var primary && primary >= 0 ? primary : 0,
-            Education = education.Select(value => new NewEmployeeEducation { SourceApplicantEducationId = value.Id, EducationLevelId = value.EducationLevelId, Institution = value.Institution, FieldOfStudy = value.FieldOfStudy, GradeOrCgpa = value.GradeOrCgpa, StartYear = value.StartYear, EndYear = value.EndYear }).ToList(),
-            EmploymentHistory = employment.Select(value => new NewEmployeePreviousEmployment { SourceApplicantEmploymentHistoryId = value.Id, CompanyName = value.CompanyName, Position = value.Position, StartDate = value.StartDate, EndDate = value.EndDate, LastSalary = value.LastSalary, ReasonForLeaving = value.ReasonForLeaving }).ToList(),
+            Education = education.Select((value, idx) => new NewEmployeeEducation
+            {
+                SourceApplicantEducationId = value.Id,
+                EducationLevelId = value.EducationLevelId,
+                Institution = value.Institution,
+                FieldOfStudy = value.FieldOfStudy,
+                GradeOrCgpa = value.GradeOrCgpa,
+                StartYear = value.StartYear,
+                EndYear = value.EndYear,
+                HonorsAwards = !string.IsNullOrWhiteSpace(value.HonorsAwards) ? value.HonorsAwards : (idx == 0 ? submissionInput?.AcademicHonors : null)
+            }).ToList(),
+            EmploymentHistory = employment.Select(value => new NewEmployeePreviousEmployment
+            {
+                SourceApplicantEmploymentHistoryId = value.Id,
+                CompanyName = value.CompanyName,
+                Position = value.Position,
+                StartDate = value.StartDate,
+                EndDate = value.EndDate,
+                CommencingSalary = value.CommencingSalary,
+                LastSalary = value.LastSalary,
+                ReasonForLeaving = value.ReasonForLeaving
+            }).ToList(),
             AcknowledgeDuplicate = i.AcknowledgeDuplicate, DuplicateAcknowledgementToken = i.DuplicateAcknowledgementToken,
             LoginAccount = new NewEmployeeLoginAccount { CreateLogin = true, LoginEmail = i.LoginEmail, UserGroupId = i.UserGroupId }
         };
@@ -743,6 +763,82 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             if (empPersonal != null)
             {
                 empPersonal.DependentsCount = applicantDependants.Count;
+            }
+        }
+
+        // Transfer Languages Proficiency from FillUp submission
+        if (submissionInput?.LanguagesProficiency != null)
+        {
+            foreach (var lang in submissionInput.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language)))
+            {
+                db.EmployeeLanguages.Add(new EmployeeLanguage
+                {
+                    EmployeeId = result.EmployeeId,
+                    Language = lang.Language.Trim(),
+                    WrittenRating = lang.WrittenRating is >= 1 and <= 5 ? lang.WrittenRating : 3,
+                    SpokenRating = lang.SpokenRating is >= 1 and <= 5 ? lang.SpokenRating : 3,
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor
+                });
+            }
+        }
+
+        // Transfer Professional Memberships from FillUp submission
+        if (submissionInput?.ProfessionalMemberships != null)
+        {
+            foreach (var mem in submissionInput.ProfessionalMemberships.Where(m => !string.IsNullOrWhiteSpace(m.Institution)))
+            {
+                db.EmployeeProfessionalMemberships.Add(new EmployeeProfessionalMembership
+                {
+                    EmployeeId = result.EmployeeId,
+                    Institution = mem.Institution!.Trim(),
+                    GradeOfMembership = mem.GradeOfMembership?.Trim(),
+                    DateJoined = mem.DateJoined?.Trim(),
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor
+                });
+            }
+        }
+
+        // Transfer Conflicts of Interest (Company Relatives & Directorships) from FillUp submission
+        if (submissionInput?.OtherInfo != null)
+        {
+            if (submissionInput.OtherInfo.Relatives != null)
+            {
+                foreach (var rel in submissionInput.OtherInfo.Relatives.Where(r => !string.IsNullOrWhiteSpace(r.Name)))
+                {
+                    db.EmployeeConflictsOfInterest.Add(new EmployeeConflictOfInterest
+                    {
+                        EmployeeId = result.EmployeeId,
+                        DeclarationType = "RELATIVE_IN_COMPANY",
+                        PersonOrEntityName = rel.Name!.Trim(),
+                        RelationshipOrPosition = rel.Relationship?.Trim(),
+                        Details = rel.Designation?.Trim(),
+                        CreatedAt = Now,
+                        CreatedBy = lifecycle.Actor
+                    });
+                }
+            }
+
+            if (submissionInput.OtherInfo.Directorships != null)
+            {
+                foreach (var dir in submissionInput.OtherInfo.Directorships.Where(d => !string.IsNullOrWhiteSpace(d.CompanyName)))
+                {
+                    var parts = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(dir.DateOfAppointment)) parts.Add($"Appointed: {dir.DateOfAppointment.Trim()}");
+                    if (!string.IsNullOrWhiteSpace(dir.TotalSharesHeld)) parts.Add($"Shares: {dir.TotalSharesHeld.Trim()}");
+                    if (!string.IsNullOrWhiteSpace(dir.Remark)) parts.Add($"Remark: {dir.Remark.Trim()}");
+                    db.EmployeeConflictsOfInterest.Add(new EmployeeConflictOfInterest
+                    {
+                        EmployeeId = result.EmployeeId,
+                        DeclarationType = "DIRECTORSHIP",
+                        PersonOrEntityName = dir.CompanyName!.Trim(),
+                        RelationshipOrPosition = dir.Occupation?.Trim(),
+                        Details = parts.Count > 0 ? string.Join("; ", parts) : null,
+                        CreatedAt = Now,
+                        CreatedBy = lifecycle.Actor
+                    });
+                }
             }
         }
 

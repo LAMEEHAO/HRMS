@@ -431,6 +431,10 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 Input.RoundNo=await service.GetNextValidRoundAsync(application.Id,ct);
                 if(Section=="job-offers")
                 {
+                    if (application.AvailabilityDate.HasValue)
+                    {
+                        Input.ProposedStartDate = application.AvailabilityDate.Value;
+                    }
                     OfferContext=await service.GetOfferContextSummaryAsync(application.Id,application.AppliedPositionId,ct);
                     if(OfferContext!=null)
                     {

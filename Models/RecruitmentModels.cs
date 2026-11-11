@@ -50,6 +50,7 @@ public sealed partial class JobApplication
     public long? SourceId { get; set; }
     public decimal? ExpectedSalary { get; set; }
     public int? NoticePeriodDays { get; set; }
+    public DateOnly? AvailabilityDate { get; set; }
     public int? FormConfigVersion { get; set; }
     public long? ConvertedEmployeeId { get; set; }
     public DateTimeOffset? ConvertedAt { get; set; }
@@ -250,6 +251,7 @@ public sealed class ApplicantPersonalDetail
     public string? WorkPassType { get; set; }
     public DateOnly? WorkPassExpiryDate { get; set; }
     public DateOnly? DateOfBirth { get; set; }
+    public string? PlaceOfBirth { get; set; }
     public long? GenderId { get; set; }
     public long? RaceId { get; set; }
     public long? ReligionId { get; set; }
@@ -395,6 +397,7 @@ public sealed class ApplicantEducation
     public string? GradeOrCgpa { get; set; }
     public int? StartYear { get; set; }
     public int? EndYear { get; set; }
+    public string? HonorsAwards { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
@@ -411,6 +414,7 @@ public sealed class ApplicantEmploymentHistory
     public string Position { get; set; } = "";
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
+    public decimal? CommencingSalary { get; set; }
     public decimal? LastSalary { get; set; }
     public string? ReasonForLeaving { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -430,6 +434,8 @@ public sealed class ApplicantReference
     public string? ContactNo { get; set; }
     public string? Email { get; set; }
     public string? CompanyName { get; set; }
+    public string? Occupation { get; set; }
+    public int? YearsKnown { get; set; }
     public bool ConsentObtained { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
@@ -473,6 +479,7 @@ public sealed class EmployeeEducation
     public string? GradeOrCgpa { get; set; }
     public int? StartYear { get; set; }
     public int? EndYear { get; set; }
+    public string? HonorsAwards { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }
@@ -490,6 +497,7 @@ public sealed class EmployeeEmploymentHistory
     public string Position { get; set; } = "";
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
+    public decimal? CommencingSalary { get; set; }
     public decimal? LastSalary { get; set; }
     public string? ReasonForLeaving { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

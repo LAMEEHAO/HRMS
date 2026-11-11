@@ -111,6 +111,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 EmployeeId = e.Id, EncryptedNricOrPassport = ciphertext, NricOrPassportBlindIndex = blindIndex,
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType,
                 WorkPassExpiryDate = personal.WorkPassExpiryDate, DateOfBirth = personal.DateOfBirth,
+                PlaceOfBirth = personal.PlaceOfBirth,
                 GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
                 NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId,
                 DependentsCount = plan.Dependants.Count, CreatedAt = Now, CreatedBy = lifecycle.Actor
@@ -179,6 +180,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                     EmployeeId = e.Id, SourceApplicantEducationId = row.SourceApplicantEducationId,
                     EducationLevelId = row.EducationLevelId!.Value, Institution = row.Institution!,
                     FieldOfStudy = row.FieldOfStudy, GradeOrCgpa = row.GradeOrCgpa, StartYear = row.StartYear, EndYear = row.EndYear,
+                    HonorsAwards = row.HonorsAwards,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
             }
@@ -188,7 +190,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 {
                     EmployeeId = e.Id, SourceApplicantEmploymentHistoryId = row.SourceApplicantEmploymentHistoryId,
                     CompanyName = row.CompanyName!, Position = row.Position!, StartDate = row.StartDate,
-                    EndDate = row.EndDate, LastSalary = row.LastSalary, ReasonForLeaving = row.ReasonForLeaving,
+                    EndDate = row.EndDate, CommencingSalary = row.CommencingSalary, LastSalary = row.LastSalary, ReasonForLeaving = row.ReasonForLeaving,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
 

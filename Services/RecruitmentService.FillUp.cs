@@ -176,6 +176,7 @@ public sealed partial class RecruitmentService
         {
             FullName = personal.FullName,
             PreferredName = personal.PreferredName,
+            PlaceOfBirth = personal.PlaceOfBirth,
             PersonalEmail = personal.PersonalEmail,
             MobileNo = personal.MobileNo,
             Address = personal.Address,
@@ -186,6 +187,7 @@ public sealed partial class RecruitmentService
             PermanentAddress = personal.PermanentAddress,
             ExpectedSalary = application.ExpectedSalary,
             NoticePeriodDays = application.NoticePeriodDays,
+            AvailabilityDate = application.AvailabilityDate,
             CoverNote = application.CoverNote,
             SourceId = application.SourceId,
             VacancySource = sourceName,
@@ -193,13 +195,13 @@ public sealed partial class RecruitmentService
             PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1",
             Education = await db.Set<ApplicantEducation>().AsNoTracking().Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
                 .Select(e => new EducationInput { Id=e.Id, EducationLevelId=e.EducationLevelId, Institution=e.Institution,
-                    FieldOfStudy=e.FieldOfStudy, GradeOrCgpa=e.GradeOrCgpa, StartYear=e.StartYear, EndYear=e.EndYear }).ToListAsync(ct),
+                    FieldOfStudy=e.FieldOfStudy, GradeOrCgpa=e.GradeOrCgpa, StartYear=e.StartYear, EndYear=e.EndYear, HonorsAwards=e.HonorsAwards }).ToListAsync(ct),
             Employment = await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
                 .Select(e => new EmploymentInput { Id=e.Id, CompanyName=e.CompanyName, Position=e.Position, StartDate=e.StartDate,
-                    EndDate=e.EndDate, LastSalary=e.LastSalary, ReasonForLeaving=e.ReasonForLeaving }).ToListAsync(ct),
+                    EndDate=e.EndDate, CommencingSalary=e.CommencingSalary, LastSalary=e.LastSalary, ReasonForLeaving=e.ReasonForLeaving }).ToListAsync(ct),
             References = await db.Set<ApplicantReference>().AsNoTracking().Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
                 .Select(e => new RefereeInput { Id=e.Id, RefereeName=e.RefereeName, Relationship=e.Relationship, ContactNo=e.ContactNo,
-                    Email=e.Email, CompanyName=e.CompanyName, ConsentObtained=e.ConsentObtained }).ToListAsync(ct),
+                    Email=e.Email, CompanyName=e.CompanyName, Occupation=e.Occupation, YearsKnown=e.YearsKnown, ConsentObtained=e.ConsentObtained }).ToListAsync(ct),
             EmergencyContacts = await db.Set<ApplicantEmergencyContact>().AsNoTracking().Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
                 .Select(e => new EmergencyContactInput { Id=e.Id, ContactName=e.ContactName, Relationship=e.Relationship,
                     RelationshipId=e.RelationshipId, ContactNo=e.ContactNo, Email=e.Email, IsPrimary=e.IsPrimary }).ToListAsync(ct)
@@ -258,6 +260,7 @@ public sealed partial class RecruitmentService
         var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == application.Id && p.DeletedAt == null, ct);
         personal.FullName = input.FullName.Trim();
         personal.PreferredName = input.PreferredName?.Trim();
+        personal.PlaceOfBirth = input.PlaceOfBirth?.Trim();
         personal.PersonalEmail = input.PersonalEmail.Trim();
         personal.MobileNo = input.MobileNo.Trim();
         personal.Address = input.Address.Trim();
@@ -293,6 +296,7 @@ public sealed partial class RecruitmentService
         var oldNoticeDays = application.NoticePeriodDays;
         application.ExpectedSalary = input.ExpectedSalary;
         application.NoticePeriodDays = input.NoticePeriodDays;
+        application.AvailabilityDate = input.AvailabilityDate;
         application.CoverNote = input.CoverNote;
         if (!string.IsNullOrWhiteSpace(input.VacancySource))
         {
