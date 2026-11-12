@@ -70,7 +70,9 @@
         // Searching opens every matching group. That is a view of the results,
         // not a choice about the menu, so it is not remembered.
         if (search?.value.trim()) return;
-        const open = [...shell.querySelectorAll(".nav-group[open]")].map(navGroupName).filter(Boolean);
+        const open = [...shell.querySelectorAll(".nav-group")].filter(group =>
+            group.querySelector(".sb-submenu-motion") ? group.classList.contains("sb-expanded") : group.open
+        ).map(navGroupName).filter(Boolean);
         writeTabState(navGroupsKey, JSON.stringify(open));
     };
 
