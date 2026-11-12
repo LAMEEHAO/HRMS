@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Avoid stale shared-compiler Razor state during repeated local/watch builds. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
     <RootNamespace>HrmsLogin</RootNamespace>
     <UserSecretsId>hqhrms-local-development</UserSecretsId>
     <!-- Ignore a repository cloned inside this project directory. -->

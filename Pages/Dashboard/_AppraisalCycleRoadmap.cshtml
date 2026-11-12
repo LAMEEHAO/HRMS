@@ -20,17 +20,17 @@
     var showToday = Model.Today >= firstMonth && Model.Today <= lastDay;
     string[] phaseNames = ["Goal agreement", "Self-assessment", "Manager review", "HR finalization"];
 }
-<section class="content-card appraisal-roadmap" aria-labelledby="cycle-roadmap-title">
+<section data-today="@Model.Today.ToString("yyyy-MM-dd")" class="content-card appraisal-roadmap" aria-labelledby="cycle-roadmap-title">
     <header class="appraisal-roadmap-heading">
         <div>
-            <span class="page-kicker">Review planning</span>
+
             <h2 id="cycle-roadmap-title">Cycle roadmap</h2>
             <p>Select a cycle to see deadlines, progress and available actions.</p>
         </div>
-        <span class="appraisal-badge">@Model.Total @(Model.Total == 1 ? "cycle" : "cycles")</span>
+        <span class="appraisal-badge">@Model.Total records</span>
     </header>
     <form method="get" class="appraisal-filters">
-        <label><span>Search cycles</span><input name="Search" value="@Model.Search" maxlength="150" placeholder="Cycle name or code" /></label>
+        <label><span>Search cycles</span><span class="timeline-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input name="Search" value="@Model.Search" maxlength="150" placeholder="Cycle name or code" /></span></label>
         <label><span>Stage</span><select name="State">
             <option value="">All stages</option>
             @foreach (var state in new[] { "DRAFT", "OPEN", "CLOSED", "LEGACY" })
@@ -39,7 +39,6 @@
             }
         </select></label>
         <div class="appraisal-actions">
-            <button class="dashboard-button company-primary-button">Search</button>
             @if (filtered)
             {
                 <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section })">Clear</a>
@@ -76,12 +75,12 @@
                     var showPhases = !legacy && deadlines.All(date => date.HasValue);
                     var end = showPhases && cycle.FinalizationDue > cycle.PeriodEnd
                         ? cycle.FinalizationDue.Value : cycle.PeriodEnd;
-                    <div class="appraisal-roadmap-cycle">
+                    <div class="appraisal-roadmap-cycle" title="@cycle.CycleName">
                         <a href="@detailsLink" data-cycle-drawer="@drawerId">@cycle.CycleName</a>
                         <small>@cycle.CycleCode</small>
                         <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? "Historical" : AppraisalsModel.Label(stage))</span>
                     </div>
-                    <div class="appraisal-roadmap-lane">
+                    <div class="appraisal-roadmap-lane" data-start="@cycle.PeriodStart.ToString("yyyy-MM-dd")" data-end="@end.ToString("yyyy-MM-dd")" data-historical="@(legacy ? "true" : "false")">
                         @foreach (var date in ticks.Skip(1))
                         {
                             <span aria-hidden="true" class="appraisal-roadmap-gridline" style="--roadmap-start:@Position(date)"></span>
@@ -99,7 +98,7 @@
                                 @for (var i = 0; i < deadlines.Length; i++)
                                 {
                                     var next = Math.Clamp(deadlines[i]!.Value.DayNumber + 1, cursor, end.DayNumber + 1);
-                                    <span class="appraisal-roadmap-phase phase-@i" style="flex-grow:@(next - cursor)" aria-hidden="true"></span>
+                                    <span class="appraisal-roadmap-phase phase-@i" data-start="@DateOnly.FromDayNumber(cursor).ToString("yyyy-MM-dd")" data-end="@DateOnly.FromDayNumber(next).ToString("yyyy-MM-dd")" data-label="@phaseNames[i]" style="flex-grow:@(next - cursor)" aria-hidden="true">@phaseNames[i]</span>
                                     cursor = next;
                                 }
                             }
@@ -125,5 +124,5 @@
             }
         </ul>
     }
-    @await Html.PartialAsync("_AppraisalPagination", Model)
+    @if (Model.Pages > 1) { @await Html.PartialAsync("_AppraisalPagination", Model) }
 </section>

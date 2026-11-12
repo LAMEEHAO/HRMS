@@ -8,11 +8,20 @@
     const search = shell.querySelector("[data-dashboard-search]");
     const storageKey = "hq-hrms-sidebar-collapsed";
 
-    const setCollapsed = (collapsed) => {
+    let collapseTimer;
+    const setCollapsed = (collapsed, animate = false) => {
+        clearTimeout(collapseTimer);
+        shell.classList.remove("sb-precollapse");
+        collapseButton?.setAttribute("aria-expanded", (!collapsed).toString());
+        if (animate && collapsed && window.innerWidth > 920 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            shell.classList.add("sb-precollapse");
+            collapseTimer = setTimeout(() => setCollapsed(true), 120);
+            return;
+        }
         shell.querySelector(".sidebar-profile-menu")?.removeAttribute("open");
         shell.classList.toggle("sidebar-collapsed", collapsed);
         collapseButton?.setAttribute("aria-expanded", (!collapsed).toString());
-        const label = collapsed ? "Expand navigation" : "Collapse navigation";
+        const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
         collapseButton?.setAttribute("aria-label", label);
         collapseButton?.setAttribute("title", label);
         try { window.localStorage.setItem(storageKey, collapsed ? "true" : "false"); } catch { }
@@ -25,35 +34,7 @@
     } catch { }
 
     collapseButton?.addEventListener("click", () => {
-        setCollapsed(!shell.classList.contains("sidebar-collapsed"));
-    });
-
-    shell.querySelectorAll(".nav-group-summary").forEach((summary) => {
-        summary.addEventListener("click", (event) => {
-            if (!shell.classList.contains("sidebar-collapsed") || window.innerWidth <= 920) return;
-
-            // In icon-only mode, a group icon is a shortcut to that group's
-            // first available page. Expanding first also persists the full
-            // sidebar state while the destination page is loading.
-            event.preventDefault();
-            setCollapsed(false);
-            const group = summary.closest(".nav-group");
-            if (!group) return;
-
-            shell.querySelectorAll(".nav-group[open]").forEach((openGroup) => {
-                if (openGroup !== group) openGroup.removeAttribute("open");
-            });
-            group.open = true;
-
-            const firstPage = group.querySelector(".nav-submenu a[href]");
-            if (firstPage) navigateDashboard(firstPage.href);
-        });
-    });
-
-    shell.querySelector(".sidebar-dashboard-link")?.addEventListener("click", () => {
-        if (shell.classList.contains("sidebar-collapsed") && window.innerWidth > 920) {
-            setCollapsed(false);
-        }
+        setCollapsed(collapseButton.getAttribute("aria-expanded") !== "false", true);
     });
 
     const setMobileOpen = (open) => {

@@ -1,0 +1,70 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var rows = Model.Objectives;
+    var groups = rows.GroupBy(r => r.Goal.BranchId).OrderBy(g => g.First().Branch).ToList();
+    var counts = rows.ToLookup(r => CorporateKpiDisplay.Status(r, Model.Today).Code);
+    var measured = groups.Select(g => g.Where(r => r.Goal.ArchivedAt == null).Select(CorporateKpiDisplay.Attainment).Where(a => a.HasValue).Select(a => a!.Value).ToList()).Where(a => a.Count > 0).Select(a => a.Average()).ToList();
+    var average = measured.Count > 0 ? measured.Average() : (decimal?)null;
+    string N(decimal n) => CorporateKpiDisplay.Input(n);
+}
+<div class="site-workspace" data-site-workspace>
+    <div class="site-tiles" aria-label="Objectives on this page">
+        @foreach(var tile in new[]{("all", "Total objectives", rows.Count, "all"), ("met", "Target met", counts["met"].Count(), "met"), ("behind", "Below target", counts["behind"].Count(), "behind"), ("unrecorded", "Overdue / no actual", counts["overdue"].Count()+counts["missing"].Count(), "missing")})
+        {
+            <div class="site-tile"><span class="site-tile-icon" data-kpi-status="@tile.Item4">@await Html.PartialAsync("_CorporateKpiIcon", tile.Item4)</span><span><strong>@tile.Item3</strong><small>@tile.Item2</small></span></div>
+        }
+    </div>
+    <section class="site-hero content-card" aria-label="Site attainment on this page">
+            <div class="site-gauge" role="img" aria-label="Average site attainment" data-site-score="@(average.HasValue ? N(average.Value) : "")">
+                <svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="64" class="site-gauge-track"/><circle cx="70" cy="70" r="64" class="site-gauge-arc" data-site-gauge /></svg>
+                <div><strong><span data-site-score-number>@(average.HasValue ? CorporateKpiDisplay.Number(average.Value) : "—")</span><span class="site-score-unit" hidden="@(!average.HasValue)">%</span></strong><small>Attainment</small></div>
+            </div>
+        <div class="site-score-summary"><h2>Site performance <button type="button" class="site-info" aria-label="How site performance is calculated" title="Published, recorded results on this page. Missing actuals are excluded.">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button></h2><p>Average of site averages</p><span class="site-sample">@measured.Count of @groups.Count @(groups.Count == 1 ? "site" : "sites") measured</span></div>
+        <div class="site-leaderboard"><h3>Compare sites <small>Click a site to focus</small></h3>
+            @foreach(var g in groups.OrderByDescending(g => g.Select(CorporateKpiDisplay.Attainment).Average()))
+            {
+                var scores = g.Where(r=>r.Goal.ArchivedAt==null).Select(CorporateKpiDisplay.Attainment).Where(a=>a.HasValue).Select(a=>a!.Value).ToList();
+                decimal? score = scores.Count > 0 ? scores.Average() : null;
+                var code = score is >=100 ? "met" : score.HasValue ? "behind" : "missing";
+                <button type="button" class="site-rank" data-site-select="@(g.Key?.ToString() ?? "none")" aria-pressed="false"><span>@(g.First().Branch ?? "No site assigned")<small>@g.Count() @(g.Count()==1?"objective":"objectives") · @scores.Count measured</small></span><span class="site-rank-progress"><span class="site-track" data-kpi-status="@code"><span data-site-fill="@(score.HasValue?N(score.Value):"0")"></span></span></span><strong class="site-rank-value">@(score.HasValue?CorporateKpiDisplay.Number(score.Value)+"%":"—")</strong><span class="appraisal-badge corporate-kpi-status" data-kpi-status="@code">@await Html.PartialAsync("_CorporateKpiIcon",code) @(score is >=100?"Target met":score.HasValue?"Below target":"No actual yet")</span></button>
+            }
+            @if(groups.Count==0){<p class="site-empty">No site results available yet.</p>}
+        </div>
+    </section>
+    <div class="site-filter-bar" data-site-sticky>
+        <form method="get" class="site-filters" data-site-filters>
+            <div class="site-search"><label for="site-search" class="visually-hidden">Search objectives on this page</label>@await Html.PartialAsync("_CorporateKpiIcon","search")<input id="site-search" name="Search" value="@Model.Search" placeholder="Title or owner" maxlength="150" /></div>
+            <label class="visually-hidden" for="site-cycle">Review cycle</label><select id="site-cycle" name="CycleFilter"><option value="">All review cycles</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(c.Cycle.Id==Model.CycleFilter)">@c.Cycle.CycleName</option>}</select>
+            <div class="site-view-switch" role="group" aria-label="Objective view"><button type="button" data-site-view="cards" aria-pressed="true">Cards</button><button type="button" data-site-view="table" aria-pressed="false">Table</button></div>
+            @if(Model.Can("create")){<a class="dashboard-button company-primary-button" href="@Model.Link("objective")">@await Html.PartialAsync("_CorporateKpiIcon","plus") Add objective</a>}
+            <noscript><button class="dashboard-button company-cancel-button">Apply filters</button></noscript>
+        </form>
+        <div class="site-filter-status-row">
+        <div class="site-chip-scroll" role="group" aria-label="Status filters">
+            <button type="button" data-site-status="all" aria-pressed="true">@await Html.PartialAsync("_CorporateKpiIcon","all") All <span data-site-count="all">@rows.Count</span></button>
+            @foreach(var status in CorporateKpiDisplay.Legend.Where(s=>s.Code!="archived")){
+                <button type="button" data-site-status="@status.Code" data-kpi-status="@status.Code" data-empty="@(counts[status.Code].Count()==0?"true":"false")" aria-pressed="false">@await Html.PartialAsync("_CorporateKpiIcon",status.Code) @status.Label <span data-site-count="@status.Code">@counts[status.Code].Count()</span></button>
+            }
+        </div>
+        <button type="button" class="site-info" popovertarget="site-status-guide" aria-label="Status guide">@await Html.PartialAsync("_CorporateKpiIcon","info")</button>
+        </div>
+        <div id="site-status-guide" popover class="my-review-popover"><h2>Status guide</h2>@foreach(var status in CorporateKpiDisplay.Legend.Where(s=>s.Code!="archived")){<p>@await Html.PartialAsync("_CorporateKpiStatus",(status.Code,status.Label,status.Icon))<small>@status.Meaning</small></p>}</div>
+        <p class="site-filter-note"><span data-site-results role="status">@rows.Count @(rows.Count == 1 ? "objective" : "objectives") on this page</span><button type="button" data-site-clear hidden>Clear filters</button></p>
+    </div>
+    <div data-site-list="cards" class="site-groups">
+        @foreach(var group in groups){
+            var scores = group.Select(CorporateKpiDisplay.Attainment).Where(a=>a.HasValue).Select(a=>a!.Value).ToList();
+            <details class="site-group" open data-site-group="@(group.Key?.ToString()??"none")"><summary aria-expanded="true"><span>@await Html.PartialAsync("_CorporateKpiIcon","chevron-down") @(group.First().Branch??"No site assigned")</span><span><span data-site-group-count>@group.Count()</span> objectives <small>@(scores.Count>0?CorporateKpiDisplay.Number(scores.Average())+"% attained":"No actuals yet")</small></span></summary><div class="site-group-body">
+                @foreach(var row in group){@await Html.PartialAsync("_SiteKpiRow",(Model,row,false))}
+            </div></details>
+        }
+    </div>
+    <div data-site-list="table" class="site-table-wrap" hidden><table class="site-table"><thead><tr><th>Objective</th><th class="site-optional">Site</th><th>Progress</th><th class="site-optional">Due</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+        @foreach(var row in rows){@await Html.PartialAsync("_SiteKpiRow",(Model,row,true))}
+    </tbody></table></div>
+    <div class="site-empty" data-site-empty hidden>@await Html.PartialAsync("_CorporateKpiIcon","search")<h3>No matching objectives</h3><p>Choose another site or clear the filters.</p><button type="button" class="dashboard-button company-cancel-button" data-site-clear>Clear filters</button>@if(Model.Can("create")){<a class="dashboard-button company-cancel-button" href="@Model.Link("objective")">Add objective</a>}</div>
+    @foreach(var row in rows){@await Html.PartialAsync("_SiteKpiDrawer",(Model,row))}
+    <div class="site-loading" hidden aria-live="polite"><span></span><span></span><span></span><p>Loading review cycle…</p></div>
+    <div class="site-load-error" hidden role="alert"><p>The page is taking longer than expected.</p><button type="button" class="dashboard-button company-cancel-button" data-site-retry>Try again</button></div>
+</div>

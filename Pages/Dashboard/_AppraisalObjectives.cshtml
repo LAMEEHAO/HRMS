@@ -8,7 +8,7 @@
 {
     @await Html.PartialAsync("_CorporateKpiStrategy", Model)
 }
-@if (!corporate)
+@if (!corporate && Model.Mode == "objective")
 {
 <div class="appraisal-toolbar"><p>Objectives are assigned to employee goals explicitly; publishing does not assign them automatically.</p>@if(Model.Can("create")){<a class="dashboard-button company-primary-button" href="@Model.Link("objective")">Add objective</a>}</div>
 }
@@ -57,15 +57,8 @@
         @await Html.PartialAsync("_CorporateKpiArchive", (Model, selected))
     </section>
 }
-@if (!corporate)
+@if (!corporate && Model.Mode != "objective")
 {
-<section class="content-card appraisal-register">@if (!corporate) { <form method="get" class="appraisal-filters"><label><span>Search objectives</span><input name="Search" value="@Model.Search" maxlength="150" placeholder="Objective title or owner"/></label><label><span>Review cycle</span><select name="CycleFilter"><option value="">All cycles</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(c.Cycle.Id==Model.CycleFilter)">@c.Cycle.CycleName</option>}</select></label><button class="dashboard-button company-primary-button">Filter</button></form> }<div class="company-table-wrap"><table class="company-table"><thead><tr><th>Objective</th><th>Owner / site</th><th>Target / actual</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-@foreach(var row in Model.Objectives)
-{ var measured = row.PublishedDefinition ?? row.Version; <tr><td><strong>@row.Version.Title</strong><small>@row.Version.Description</small></td><td>@row.Owner<small>@row.Branch</small></td><td>@measured.Target.ToString("0.######") @measured.Unit<small>Actual @(row.Goal.ProgressActual?.ToString("0.######")??"not recorded") @if(row.PublishedDefinition is { } published && published.Id != row.Version.Id){<span> · measured against v@published.VersionNo</span>}</small></td><td>@measured.DueDate.ToString("dd MMM yyyy")</td><td><span class="appraisal-badge">@(row.Goal.ArchivedAt.HasValue ? "Archived" : row.Version.IsPublished ? "Published" : "Draft") · v@(row.Version.VersionNo)</span></td><td><div class="appraisal-actions"><a class="dashboard-button company-cancel-button" href="@Model.Link("objective",row.Goal.Id)">Details</a></div>
-@await Html.PartialAsync("_AppraisalObjectiveActions", (Model, row))
-</td></tr>}
-@if(Model.Objectives.Count==0){<tr><td colspan="6" class="appraisal-empty"><strong>No objectives in this view</strong><p>Create a measurable objective or choose another cycle.</p></td></tr>}
-</tbody></table></div></section>
-
+    @await Html.PartialAsync("_SiteKpiWorkspace", Model)
 }
 @if(Model.Mode!="objective"){@await Html.PartialAsync("_AppraisalPagination",Model)}

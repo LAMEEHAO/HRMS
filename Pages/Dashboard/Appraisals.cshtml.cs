@@ -56,6 +56,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlyList<AppraisalObjectiveRow> Objectives { get; private set; } = [];
     public IReadOnlyList<LinkedSiteKpi>? LinkedSiteKpis { get; private set; }
     public IReadOnlyList<AppraisalGoalVersion> ObjectiveHistory { get; private set; } = [];
+    public IReadOnlyDictionary<long, string> SiteParentTitles { get; private set; } = new Dictionary<long, string>();
+    public IReadOnlyDictionary<long, long> SiteParentGoalIds { get; private set; } = new Dictionary<long, long>();
     public IReadOnlyList<AppraisalObjectiveRow> ParentObjectives { get; private set; } = [];
     public IReadOnlyList<BranchSite> Branches { get; private set; } = [];
     public IReadOnlyList<AppraisalListRow> Participants { get; private set; } = [];
@@ -144,14 +146,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             if (Section == "corporate-kpi" && Mode != "objective")
             {
-                // A blank or zero filter is an explicit All cycles selection.
-                if (!Request.Query.ContainsKey(nameof(CycleFilter)) && !Archived)
-                    CycleFilter = Cycles.Where(row => row.Cycle.WorkflowVersion == 2 && row.Cycle.WorkflowState is "OPEN" or "DRAFT")
-                        .OrderByDescending(row => row.Cycle.WorkflowState == "OPEN" && row.Cycle.PeriodStart <= Today && row.Cycle.PeriodEnd >= Today)
-                        .ThenByDescending(row => row.Cycle.WorkflowState == "OPEN")
-                        .ThenByDescending(row => row.Cycle.PeriodStart).ThenByDescending(row => row.Cycle.Id)
-                        .FirstOrDefault()?.Cycle.Id;
-                else if (CycleFilter == 0)
+                // All cycles is the default; zero is the select's explicit All value.
+                if (CycleFilter == 0)
                     CycleFilter = null;
             }
 
@@ -163,6 +159,28 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             {
                 var pinned = Objectives.SingleOrDefault()?.Version.ParentVersionId;
                 ParentObjectives = await service.ObjectivesAsync(Section, Objectives.SingleOrDefault()?.Goal.CycleId ?? CycleFilter, ct, true, pinned);
+            }
+            if (Section == "site-operational-kpi")
+            {
+                // Presentation data only: preserve the existing register, scope and write handlers.
+                var parentIds = Objectives.SelectMany(o => new[] { o.Version.ParentVersionId, o.PublishedDefinition?.ParentVersionId })
+                    .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
+                var parents = await (from v in db.Set<AppraisalGoalVersion>().AsNoTracking()
+                    join g in db.Set<AppraisalGoal>().AsNoTracking() on v.GoalId equals g.Id
+                    where parentIds.Contains(v.Id) && g.CompanyId == Actor.CompanyId && g.Kind == "CORPORATE" && g.DeletedAt == null
+                    select new { v.Id, v.Title, v.GoalId }).ToListAsync(ct);
+                SiteParentTitles = parents.ToDictionary(p => p.Id, p => p.Title);
+                SiteParentGoalIds = parents.ToDictionary(p => p.Id, p => p.GoalId);
+                var siteIds = Objectives.Select(o => o.Goal.Id).ToArray();
+                var readings = await (from g in db.Set<AppraisalGoal>().AsNoTracking()
+                    where siteIds.Contains(g.Id) && g.CompanyId == Actor.CompanyId && g.Kind == "SITE" && g.DeletedAt == null
+                    from reading in (from v in db.Set<AppraisalGoalVersion>().AsNoTracking()
+                        join m in db.Set<AppraisalKpiMeasurement>().AsNoTracking() on v.Id equals m.GoalVersionId
+                        where v.GoalId == g.Id && v.IsPublished
+                        orderby m.Id descending
+                        select new { v, m }).Take(30)
+                    select new CorporateKpiReading(g.Id, reading.v.Id, reading.v.VersionNo, reading.v.Target, reading.m.Actual, reading.m.RecordedAt)).ToListAsync(ct);
+                KpiReadings = readings.ToLookup(r => r.GoalId);
             }
             if (Section == "corporate-kpi")
             {

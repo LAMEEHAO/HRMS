@@ -11,6 +11,8 @@
     var arcLength = (score ?? 0) / 100 * circumference;
     var scoreLabel = score.HasValue ? CorporateKpiDisplay.Number(score.Value) + "%" : "Incomplete";
     var scoreStatus = score is >= 100 ? "met" : score.HasValue ? "behind" : "missing";
+    @if (summary.Rows.Count > 0)
+    {
     <div class="corporate-kpi-metrics" aria-label="Published KPI counts for the selected cycle">
         <div><span class="corporate-kpi-stat-icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "all")</span><strong>@summary.Rows.Count</strong><span>Published</span>
             @if (summary.TotalCount > summary.Rows.Count) { <small>of @summary.TotalCount total</small> }
@@ -19,7 +21,26 @@
         <div><span class="corporate-kpi-stat-icon" data-kpi-status="behind" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "behind")</span><strong>@below.Count</strong><span>Below target</span></div>
         <div><span class="corporate-kpi-stat-icon" data-kpi-status="missing" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "missing")</span><strong>@summary.Rows.Count(row => !row.Attainment.HasValue)</strong><span>No actual yet</span></div>
     </div>
+    }
     <section class="content-card corporate-kpi-summary" aria-labelledby="corporate-score-title">
+        @if (summary.Rows.Count == 0)
+        {
+            <div class="corporate-kpi-score-empty">
+                <div class="corporate-kpi-empty-ring" role="img" aria-label="No score yet">
+                    <svg viewBox="0 0 150 150" aria-hidden="true"><circle cx="75" cy="75" r="65" /></svg>
+                    <div>@await Html.PartialAsync("_CorporateKpiIcon", "target")<span>No score yet</span></div>
+                </div>
+                <div class="corporate-kpi-empty-content">
+                    <h2 id="corporate-score-title">Company score</h2>
+                    <p class="corporate-kpi-score-cycle">@Model.Cycles.FirstOrDefault(row => row.Cycle.Id == Model.CycleFilter)?.Cycle.CycleName</p>
+                    <span class="corporate-kpi-score-state" data-kpi-status="missing">@await Html.PartialAsync("_CorporateKpiIcon", "missing") Awaiting results</span>
+                    <p>No published KPIs in this cycle yet.</p>
+                    <ol class="corporate-kpi-empty-steps" aria-label="Getting started"><li aria-current="step"><span>1</span> Add KPI</li><li><span>2</span> Publish</li><li><span>3</span> Record actuals</li></ol>
+                </div>
+            </div>
+        }
+        else
+        {
         <div class="corporate-kpi-score-hero">
             <div class="corporate-kpi-score-main">
                 <h2 id="corporate-score-title">Company score</h2>
@@ -36,7 +57,7 @@
                     <strong class="corporate-kpi-gauge-value @(score.HasValue ? null : "corporate-kpi-gauge-incomplete")" aria-hidden="true">
                         @if (score.HasValue)
                         {
-                            <span>@CorporateKpiDisplay.Number(score.Value)</span><small>%</small>
+                            <span data-kpi-score-number="@CorporateKpiDisplay.Input(score.Value)">@score.Value.ToString("F2")</span><small>%</small>
                         }
                         else
                         {
@@ -140,6 +161,7 @@
                     </table>
                 </div>
             </div>
+        }
         }
     </section>
 }
