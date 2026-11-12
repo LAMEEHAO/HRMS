@@ -42,12 +42,12 @@ public class SendPurchaseOrderModel : AccountingPageModel
     /// <summary>Quotations of this supplier that can still become a PO (not linked to a live PO).</summary>
     private IQueryable<AccDocument> OpenQuotations(long supplierId)
     {
-        var allowed = AccountingWorkflow.FindConversion("RFQ")?.FromStatuses.ToArray();
+        var allowed = AccountingWorkflow.FindConversion("SQ")?.FromStatuses.ToArray();
         var company = CompanyId;
 
         var query = Db.AccDocuments.Where(d =>
             d.CompanyId == company
-            && d.DocType == "RFQ"
+            && d.DocType == "SQ"
             && d.ContactId == supplierId
             && !Db.AccDocuments.Any(p =>
                 p.SourceDocumentId == d.Id && p.DocType == "PO" && p.Status != "Cancelled"
@@ -136,7 +136,7 @@ public class SendPurchaseOrderModel : AccountingPageModel
         if (chosen.Count == 0)
             return Back("Select at least one item to order.");
 
-        var conversion = AccountingWorkflow.FindConversion("RFQ");
+        var conversion = AccountingWorkflow.FindConversion("SQ");
         var po = new AccDocument
         {
             CompanyId = CompanyId,

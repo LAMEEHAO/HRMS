@@ -47,7 +47,7 @@
             </p>
         </div>
         <div class="company-heading-actions">
-            <a class="dashboard-button company-cancel-button" asp-page="./Documents" asp-route-type="@info.Code">
+            <a class="dashboard-button company-cancel-button" asp-page="@Model.ListPage" asp-route-type="@info.Code">
                 Back to list
             </a>
             @if (doc != null && doc.Status == "Draft" && Model.CanDelete)
@@ -206,6 +206,20 @@
                         @if (info.Code == "RFQ")
                         {
                             <p>
+                                List the items and quantities you want quoted. Prices are not needed on a request for quotation.
+                            </p>
+                        }
+                        @if (info.Code == "SQ")
+                        {
+                            <p>
+                                Enter the items and prices exactly as the supplier quoted them. A confirmed quotation can be
+                                used
+                                to create a purchase order.
+                            </p>
+                        }
+                        @if (info.Code == "RFQ")
+                        {
+                            <p>
                                 Enter the quantities you need. Put the supplier's prices in once their quotation arrives (the
                                 status can be Sent while you do).
                             </p>
@@ -318,7 +332,7 @@
                     </div>
 
                     <footer>
-                        <a class="dashboard-button company-cancel-button" asp-page="./Documents"
+                        <a class="dashboard-button company-cancel-button" asp-page="@Model.ListPage"
                            asp-route-type="@info.Code">Cancel</a>
                         <button type="submit" class="dashboard-button company-primary-button">
                             @(doc == null ? "Create " + info.Label.ToLower() : "Save changes")
@@ -473,47 +487,49 @@
                             <p class="module-muted">No further status changes are available.</p>
                         }
                     </div>
-                    
-                    <!-- PDF AND EMAIL -->
-                    <div class="module-panel-section">
-                        <h3>Print and send</h3>
-                        <div class="acc-action-list">
-                            <a class="ms-mini-button primary acc-action-button" asp-page-handler="Pdf"
-                               asp-route-id="@doc.Id">Download PDF</a>
-                        </div>
+                    @if (info.Code != "SQ")
+                    {
+                        <!-- PDF AND EMAIL -->
+                        <div class="module-panel-section">
+                            <h3>Print and send</h3>
+                            <div class="acc-action-list">
+                                <a class="ms-mini-button primary acc-action-button" asp-page-handler="Pdf"
+                                   asp-route-id="@doc.Id">Download PDF</a>
+                            </div>
 
-                        @if (Model.CanEdit && doc.Status != "Draft" && doc.Status != "Cancelled")
-                        {
-                            <form method="post" asp-page-handler="Email" asp-route-id="@doc.Id" class="acc-payment-form">
-                                <div class="company-form-grid">
-                                    <div class="module-field span-two">
-                                        <label for="mailTo">Send to</label>
-                                        <input type="email" id="mailTo" name="to" maxlength="200" required
-                                               value="@doc.Contact?.Email" />
-                                    </div>
-                                    <div class="module-field span-two">
-                                        <label for="mailSubject">Subject</label>
-                                        <input type="text" id="mailSubject" name="subject" maxlength="200"
-                                               value="@info.Label @doc.DocNo" />
-                                    </div>
-                                    <div class="module-field span-two">
-                                        <label for="mailBody">Message</label>
-                                        <textarea id="mailBody" name="body" rows="4" maxlength="4000">
+                            @if (Model.CanEdit && doc.Status != "Cancelled" && (doc.Status != "Draft" || info.Code == "RFQ"))
+                            {
+                                <form method="post" asp-page-handler="Email" asp-route-id="@doc.Id" class="acc-payment-form">
+                                    <div class="company-form-grid">
+                                        <div class="module-field span-two">
+                                            <label for="mailTo">Send to</label>
+                                            <input type="email" id="mailTo" name="to" maxlength="200" required
+                                                   value="@doc.Contact?.Email" />
+                                        </div>
+                                        <div class="module-field span-two">
+                                            <label for="mailSubject">Subject</label>
+                                            <input type="text" id="mailSubject" name="subject" maxlength="200"
+                                                   value="@info.Label @doc.DocNo" />
+                                        </div>
+                                        <div class="module-field span-two">
+                                            <label for="mailBody">Message</label>
+                                            <textarea id="mailBody" name="body" rows="4" maxlength="4000">
                                                 Dear @(doc.Contact?.ContactPerson ?? doc.Contact?.Name), Please find attached @info.Label.ToLower() @doc.DocNo. Regards
                                                 </textarea>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="module-actions end">
-                                    <button type="submit" class="ms-mini-button primary">Email PDF</button>
-                                </div>
-                            </form>
-                        }
-                        else if (doc.Status == "Draft")
-                        {
-                            <p class="module-muted">Issue this document to enable emailing. The PDF is marked DRAFT until then.
-                            </p>
-                        }
-                    </div>
+                                    <div class="module-actions end">
+                                        <button type="submit" class="ms-mini-button primary">Email PDF</button>
+                                    </div>
+                                </form>
+                            }
+                            else if (doc.Status == "Draft" && info.Code != "RFQ")
+                            {
+                                <p class="module-muted">Issue this document to enable emailing. The PDF is marked DRAFT until then.
+                                </p>
+                            }
+                        </div>
+                    }
 
                     <!-- ATTACHED FILES -->
                     <div class="module-panel-section">

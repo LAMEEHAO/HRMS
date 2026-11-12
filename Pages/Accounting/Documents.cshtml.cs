@@ -41,7 +41,7 @@ public class DocumentsModel : AccountingPageModel
     public Dictionary<long, List<AccDocument>> Linked { get; private set; } = new();
     public AccDocTypeInfo? LinkTarget { get; private set; }
     public List<AccContact> ImportContacts { get; private set; } = new();
-    public bool CanImportPdf => Info.Code is "RFQ" or "VBILL" or "SORDER";
+    public bool CanImportPdf => Info.Code is "VBILL" or "SORDER";
 
     [BindProperty(SupportsGet = true, Name = "type")]
     public string? TypeCode { get; set; }
@@ -86,6 +86,9 @@ public class DocumentsModel : AccountingPageModel
             return NotFound();
 
         Info = info;
+
+        if (info.Code is AccDocTypes.Rfq or AccDocTypes.SupplierQuote)
+            return RedirectToPage("./SupplierQuotations");
 
         if (!await ResolveAccessAsync(info.Slug))
             return Forbid();
@@ -185,11 +188,13 @@ public class DocumentsModel : AccountingPageModel
 
     public async Task<IActionResult> OnPostImportPdfAsync(
         long importContactId,
-        Microsoft.AspNetCore.Http.IFormFile? importFile
+        IFormFile? importFile
     )
     {
         var info = AccDocTypes.Find(TypeCode);
-        if (info == null || info.Code is not ("RFQ" or "VBILL" or "SORDER"))
+
+        // guard: allow SQ, VBILL, SORDER
+        if (info == null || info.Code is not ("SQ" or "VBILL" or "SORDER"))
             return NotFound();
         Info = info;
         if (!await ResolveAccessAsync(info.Slug))
@@ -201,7 +206,9 @@ public class DocumentsModel : AccountingPageModel
         {
             IsSuccess = ok;
             Message = msg;
-            return RedirectToPage(new { type = info.Code });
+            return info.Code == "SQ"
+                ? RedirectToPage("./SupplierQuotations")
+                : RedirectToPage(new { type = info.Code });
         }
 
         var contact = await Db.AccContacts.FirstOrDefaultAsync(c =>
@@ -294,6 +301,34 @@ public class DocumentsModel : AccountingPageModel
             : n == 0
                 ? $"{doc.DocNo} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand."
             : $"{doc.DocNo} created from the PDF: {n} line(s) found. Review every field before using it.";
+
+        string? duplicateNote = null;
+        if (info.Code == "SQ" && !string.IsNullOrWhiteSpace(extracted.Number))
+        {
+            var dup = await Db
+                .AccDocuments.AsNoTracking()
+                .Where(d =>
+                    d.CompanyId == CompanyId
+                    && d.DocType == "SQ"
+                    && d.ContactId == contact.Id
+                    && d.Id != doc.Id
+                    && d.Status != "Cancelled"
+                    && d.ReferenceNo == extracted.Number
+                )
+                .Select(d => d.DocNo)
+                .FirstOrDefaultAsync();
+            if (dup != null)
+                duplicateNote =
+                    $" Note: this supplier already has a quotation numbered {extracted.Number} ({dup}).";
+        }
+
+        Message +=
+            (
+                info.Code == "SQ"
+                    ? " Confirm it once it is correct so it can be used for a purchase order."
+                    : ""
+            ) + duplicateNote;
+
         return RedirectToPage("./Document", new { id = doc.Id });
     }
 }
