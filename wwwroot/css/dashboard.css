@@ -15785,3 +15785,167 @@ body.ename-modal-open {
 /* Pending feedback tasks use live, individually scoped assignments. */
 .feedback-nav-count { padding: 2px 7px; border-radius: 999px; background: rgb(255 255 255 / .18); font-size: 11px; margin-left: auto; font-variant-numeric: tabular-nums; }
 .feedback-nav-soon { font-size: 11px; margin-left: auto; opacity: .75; }
+
+/* Employee List - Shift Assignment Dropdown */
+.employee-shift-dropdown {
+    width: auto;
+    min-width: 0;
+    margin: 8px 0;
+    font-family: inherit;
+}
+
+/* Dropdown trigger */
+.employee-shift-dropdown > summary {
+    min-height: 40px;
+    min-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    list-style: none;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 760;
+    line-height: 1.4;
+    cursor: pointer;
+    border: 1px solid var(--dash-accent-border);
+    border-radius: 9px;
+    transition:
+        color .16s ease,
+        background .16s ease,
+        border-color .16s ease;
+}
+
+.employee-shift-dropdown > summary::-webkit-details-marker {
+    display: none;
+}
+
+.employee-shift-dropdown > summary:hover {
+    color: var(--dash-blue-dark);
+    background: var(--dash-blue-soft);
+    border-color: var(--dash-accent-border);
+}
+
+.shift-dropdown-arrow {
+    color: var(--dash-muted);
+    font-size: 14px;
+    transition: transform .18s ease;
+}
+
+.employee-shift-dropdown[open] > summary {
+    border-radius: 9px 9px 0 0;
+}
+
+.employee-shift-dropdown[open] .shift-dropdown-arrow {
+    transform: rotate(180deg);
+}
+
+/* Expanded form */
+.employee-shift-form {
+    display: grid;
+    gap: 10px;
+    padding: 10px;
+    margin: 0;
+    font-family: inherit;
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-border);
+    border-top: 0;
+    border-radius: 0 0 9px 9px;
+}
+
+/* Field label */
+.employee-shift-form label {
+    display: block;
+    margin: 0;
+    color: #3c4653;
+    text-transform: uppercase;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 720;
+    line-height: 1.4;
+}
+
+.employee-shift-form label small {
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+/* Shift selection */
+.employee-shift-form select {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 11px;
+    color: var(--dash-ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    background: var(--dash-surface);
+    border: 1px solid #dfe3ea;
+    border-radius: 9px;
+    outline: none;
+    cursor: pointer;
+    transition:
+        border-color .15s ease,
+        box-shadow .15s ease;
+}
+
+.employee-shift-form select:hover {
+    border-color: var(--dash-accent-border);
+}
+
+.employee-shift-form select:focus {
+    border-color: var(--dash-blue);
+    box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb), .09);
+}
+
+/* Save Shift button */
+.employee-shift-form button {
+    min-height: 34px;
+    width: fit-content;
+    min-width: 90px;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 12px;
+
+    color: #fff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+
+    cursor: pointer;
+    background: linear-gradient(
+        135deg,
+        var(--dash-blue),
+        var(--dash-blue-dark)
+    );
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 5px 12px rgba(var(--dash-accent-rgb), .16);
+    transition: background .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.employee-shift-form button::before {
+    content: "✓";
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.employee-shift-form button:hover {
+    background: var(--dash-blue-dark);
+    box-shadow: 0 7px 15px rgba(var(--dash-accent-rgb), .22);
+    transform: translateY(-1px);
+}
+
+.employee-shift-form button:active {
+    transform: translateY(0);
+}
+
+.employee-shift-form button:focus-visible {
+    outline: 2px solid var(--dash-blue);
+    outline-offset: 3px;
+}
