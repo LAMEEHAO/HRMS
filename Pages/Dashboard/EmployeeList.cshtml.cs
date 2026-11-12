@@ -99,6 +99,9 @@ public sealed class EmployeeListModel(
     public bool CanResendSetupLink => !IsTeamScope && (CanManageLoginAccounts || CanEdit);
     public IReadOnlyList<EmployeeEducation> Education { get; private set; } = [];
     public IReadOnlyList<EmployeeEmploymentHistory> PreviousEmployment { get; private set; } = [];
+    public IReadOnlyList<EmployeeLanguage> Languages { get; private set; } = [];
+    public IReadOnlyList<EmployeeProfessionalMembership> ProfessionalMemberships { get; private set; } = [];
+    public IReadOnlyList<EmployeeConflictOfInterest> ConflictsOfInterest { get; private set; } = [];
     public IReadOnlyList<EarnedSkillView> EarnedSkills { get; private set; } = [];
 
     // ---- Full profile shown in details mode (replaces the retired Employee Profile pages) ----
@@ -281,6 +284,9 @@ public sealed class EmployeeListModel(
             {
                 Education=await db.Set<EmployeeEducation>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndYear).ToListAsync(cancellationToken);
                 PreviousEmployment=await db.Set<EmployeeEmploymentHistory>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndDate).ToListAsync(cancellationToken);
+                Languages=await db.Set<EmployeeLanguage>().AsNoTracking().Where(l=>l.EmployeeId==id&&l.DeletedAt==null).OrderBy(l=>l.Language).ToListAsync(cancellationToken);
+                ProfessionalMemberships=await db.Set<EmployeeProfessionalMembership>().AsNoTracking().Where(m=>m.EmployeeId==id&&m.DeletedAt==null).OrderBy(m=>m.Institution).ToListAsync(cancellationToken);
+                ConflictsOfInterest=await db.Set<EmployeeConflictOfInterest>().AsNoTracking().Where(c=>c.EmployeeId==id&&c.DeletedAt==null).OrderBy(c=>c.DeclarationType).ThenBy(c=>c.PersonOrEntityName).ToListAsync(cancellationToken);
                 EarnedSkills=id.HasValue ? await this.skillEarningService.GetEmployeeEarnedSkillsAsync(id.Value, cancellationToken) : [];
                 if (SelectedMode == "details")
                 {
@@ -883,6 +889,12 @@ public sealed class EmployeeListModel(
                 .Where(s => s.EmployeeId == id && s.DeletedAt == null).OrderByDescending(s => s.Id).FirstOrDefaultAsync(cancellationToken);
             salary = await db.Set<EmployeeSalaryHistory>().AsNoTracking()
                 .Where(s => s.EmployeeId == id).OrderByDescending(s => s.EffectiveFrom).ToListAsync(cancellationToken);
+            Languages = await db.Set<EmployeeLanguage>().AsNoTracking()
+                .Where(l => l.EmployeeId == id && l.DeletedAt == null).OrderBy(l => l.Language).ToListAsync(cancellationToken);
+            ProfessionalMemberships = await db.Set<EmployeeProfessionalMembership>().AsNoTracking()
+                .Where(m => m.EmployeeId == id && m.DeletedAt == null).OrderBy(m => m.Institution).ToListAsync(cancellationToken);
+            ConflictsOfInterest = await db.Set<EmployeeConflictOfInterest>().AsNoTracking()
+                .Where(c => c.EmployeeId == id && c.DeletedAt == null).OrderBy(c => c.DeclarationType).ThenBy(c => c.PersonOrEntityName).ToListAsync(cancellationToken);
         }
 
         // One lookup for every reference value used by the cards, limited to global and

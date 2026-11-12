@@ -327,6 +327,7 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
             MobileNo = "01122334455",
             Address = "456 Main St, Penang",
             PlaceOfBirth = "Georgetown, Penang",
+            AcademicHonors = "National Scholarship Award 2011",
             EncryptedNricOrPassport = protector.Encrypt("920615-07-5555"),
             NricOrPassportBlindIndex = protector.BlindIndex("920615-07-5555"),
             DateOfBirth = new DateOnly(1992, 6, 15),
@@ -401,6 +402,7 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
         var submissionInput = new RecruitmentInput
         {
             ApplicationId = app.Id,
+            AcademicHonors = "National Scholarship Award 2011",
             LanguagesProficiency =
             [
                 new CandidateLanguageProficiencyInput { Language = "English", WrittenRating = 5, SpokenRating = 5 },
@@ -466,6 +468,7 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
         // Verify Stage 1 Employee data
         var empProfile = await db.EmployeePersonalProfiles.SingleAsync(p => p.EmployeeId == result.EmployeeId);
         Assert.Equal("Georgetown, Penang", empProfile.PlaceOfBirth);
+        Assert.Equal("National Scholarship Award 2011", empProfile.AcademicHonors);
 
         var empEdu = await db.Set<EmployeeEducation>().SingleAsync(e => e.EmployeeId == result.EmployeeId);
         Assert.Equal("Top Graduate Award 2015", empEdu.HonorsAwards);
@@ -500,5 +503,236 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
         Assert.Contains("Appointed: 2018-05-01", directorship.Details);
         Assert.Contains("Shares: 1000", directorship.Details);
         Assert.Contains("Remark: Family business", directorship.Details);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_ThrowsWhenPayloadCannotBeDecrypted()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s.CompanyId, s.UserId);
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyId,
+            PositionId = s.PositionId,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Senior Dev",
+            Openings = 1,
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            EmploymentTypeId = s.Ref["EMPLOYMENT_TYPE:PERMANENT"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyId,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
+        db.Add(new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Corrupt Payload Candidate",
+            PersonalEmail = $"corrupt.{Guid.NewGuid():N}@test.co",
+            MobileNo = "01122334455",
+            Address = "123 Main St",
+            DateOfBirth = new DateOnly(1992, 6, 15),
+            EncryptedNricOrPassport = protector.Encrypt("920615-07-5555"),
+            NricOrPassportBlindIndex = protector.BlindIndex("920615-07-5555"),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        db.Add(new ApplicantDeclaration { ApplicationId = app.Id, DataConsent = true, CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantStatutoryInfo { ApplicationId = app.Id, BankId = s.Ref["BANK:MAYBANK"], EncryptedBankAccountNo = protector.Encrypt("123456"), BankAccountNoLast4 = "3456", CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantEmergencyContact { ApplicationId = app.Id, ContactName = "Contact", ContactNo = "0199988776", IsPrimary = true, CreatedAt = DateTimeOffset.UtcNow });
+
+        var fillUpForm = new ApplicantFillUpForm
+        {
+            ApplicationId = app.Id,
+            Status = "FILLUP_SUBMITTED",
+            CurrentSubmissionVersion = 1,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(fillUpForm);
+        await db.SaveChangesAsync();
+
+        // Add a submission with un-decryptable bytes
+        db.Add(new ApplicantFillUpSubmission
+        {
+            FillUpFormId = fillUpForm.Id,
+            ApplicationId = app.Id,
+            VersionNo = 1,
+            ProtectedPayload = [0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04],
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+
+        var offer = new JobOffer
+        {
+            ApplicationId = app.Id,
+            StatusId = s.Ref["OFFER_STATUS:ACCEPTED"],
+            AcceptedAt = DateTimeOffset.UtcNow,
+            PositionId = s.PositionId,
+            ProposedStartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)),
+            BasicSalary = 5000m,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var convertInput = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Convert.ToBase64String(offer.RowVersion),
+            LoginEmail = $"corrupt.{Guid.NewGuid():N}@sync.company.test",
+            BranchId = s.BranchId,
+            SuperiorId = s.UserId,
+            UserGroupId = s.RoleId
+        };
+
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(convertInput, default));
+        Assert.Contains("Unable to decrypt candidate fill-up submission", ex.Message);
+    }
+
+    [Fact]
+    public async Task Migration_181_And_182_AreIdempotent()
+    {
+        await using var db = fixture.NewContext();
+        await ExecuteSqlScriptAsync(db, "181_RecruitmentFillUpSyncExtensions.sql");
+        await ExecuteSqlScriptAsync(db, "181_RecruitmentFillUpSyncExtensions.sql");
+        await ExecuteSqlScriptAsync(db, "182_VerifyRecruitmentFillUpSyncExtensions.sql");
+    }
+
+    [Fact]
+    public async Task CorrectionLink_PrefersLatestSubmissionDraft_OverPriorDraft()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s.CompanyId, s.UserId);
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyId,
+            PositionId = s.PositionId,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Dev",
+            Openings = 1,
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            EmploymentTypeId = s.Ref["EMPLOYMENT_TYPE:PERMANENT"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyId,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:READY_FOR_INTERVIEW"],
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
+        db.Add(new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Correction Candidate",
+            PersonalEmail = $"correction.{Guid.NewGuid():N}@test.co",
+            MobileNo = "01122334455",
+            Address = "123 Main St",
+            EncryptedNricOrPassport = protector.Encrypt("920615-07-5555"),
+            NricOrPassportBlindIndex = protector.BlindIndex("920615-07-5555"),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        // 1. Initial old invitation with old draft
+        var oldDraftBytes = JsonSerializer.SerializeToUtf8Bytes(new RecruitmentInput { FullName = "Old Draft Name" });
+        var oldDraftCipher = _protection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(oldDraftBytes);
+        var oldInvitation = new ApplicationInvitation
+        {
+            ApplicationId = app.Id,
+            Purpose = "FILLUP",
+            TokenHash = [1, 2, 3],
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
+            DraftCiphertext = oldDraftCipher,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(oldInvitation);
+
+        // 2. Form in submitted state
+        var form = new ApplicantFillUpForm
+        {
+            ApplicationId = app.Id,
+            Status = "FILLUP_SUBMITTED",
+            CurrentSubmissionVersion = 1,
+            LatestInvitationId = oldInvitation.Id,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(form);
+        await db.SaveChangesAsync();
+
+        // 3. Latest submission with submitted name
+        var submittedBytes = JsonSerializer.SerializeToUtf8Bytes(new RecruitmentInput { FullName = "Latest Submitted Name" });
+        var submittedCipher = _protection.CreateProtector("Recruitment.FillUpSubmission.v1").Protect(submittedBytes);
+        db.Add(new ApplicantFillUpSubmission
+        {
+            FillUpFormId = form.Id,
+            ApplicationId = app.Id,
+            VersionNo = 1,
+            ProtectedPayload = submittedCipher,
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        // 4. Request correction
+        var updated = await svc.UpdateFillUpAsync(new FillUpActionInput
+        {
+            FormId = form.Id,
+            Action = "CORRECTION",
+            Reason = "Please correct IC document",
+            RowVersion = Convert.ToBase64String(form.RowVersion)
+        }, default);
+        Assert.True(updated);
+
+        // 5. Verify the new invitation draft contains "Latest Submitted Name", NOT "Old Draft Name"
+        var newInvitation = await db.Set<ApplicationInvitation>()
+            .Where(i => i.ApplicationId == app.Id && i.Id != oldInvitation.Id)
+            .OrderByDescending(i => i.Id)
+            .FirstAsync();
+        Assert.NotNull(newInvitation.DraftCiphertext);
+
+        var decryptedBytes = _protection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(newInvitation.DraftCiphertext);
+        var decryptedDraft = JsonSerializer.Deserialize<RecruitmentInput>(decryptedBytes);
+        Assert.NotNull(decryptedDraft);
+        Assert.Equal("Latest Submitted Name", decryptedDraft.FullName);
+    }
+
+    private static async Task ExecuteSqlScriptAsync(HrmsDbContext db, string name)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "HRMS.Login.csproj"))) root = root.Parent;
+        var sql = await File.ReadAllTextAsync(Path.Combine(root!.FullName, "Database", name));
+        foreach (var batch in System.Text.RegularExpressions.Regex.Split(sql, @"^\s*GO\s*(?:--.*)?$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(batch))
+            {
+                await db.Database.ExecuteSqlRawAsync(batch);
+            }
+        }
     }
 }

@@ -19,7 +19,18 @@ Branch: `Main_New_UI`. Uses the existing HRMS database and existing employee cre
 
 ## Database
 
-New paired migration/verification scripts: **055–080**. In addition to the earlier recruitment foundation and Phase 1 requisition-to-vacancy workflow, 079/080 add `Shortlisted` and `On Hold`, cover-note/shortlist fields, append-only structured screening assessments and company-workspace indexes.
+New paired migration/verification scripts: **055–080**, **133–134**, **181–182**, and **183–184**.
+- **055–080**: Earlier recruitment foundation and Phase 1 requisition-to-vacancy workflow, `Shortlisted` and `On Hold`, cover-note/shortlist fields, append-only structured screening assessments, and company-workspace indexes.
+- **133–134**: Candidate form versioning and configuration snapshot.
+- **181–182**: Fill-up data sync extensions: adds `availability_date` to `job_applications`, `occupation` and `years_known` to `applicant_references`, `commencing_salary` to applicant and employee employment histories, `place_of_birth` and `academic_honors` to applicant personal details and employee personal profiles, `honors_awards` to applicant and employee education, and creates new tables `employee_languages`, `employee_professional_memberships`, and `employee_conflicts_of_interest`.
+- **183–184**: Restore vacancy approval capability: restores `supports_approve = 1` on `RECRUITMENT_VACANCIES` (which had been inadvertently cleared during earlier access cleanup) so headcount limit override approvals function properly, and grants approve rights to Super Admin and System Developer.
+
+### Data Sync & Privacy Decisions
+- **Health & IR Records**: Medical illness/hospitalization details and Industrial Relations (IR) screening flags remain encrypted exclusively inside `ApplicantFillUpSubmission.ProtectedPayload` (PDPA 2010 compliance and sensitive data minimization). They are visible to HR in the application review but are never copied into unencrypted employee tables.
+- **Academic Honors vs Degree Honors**: Specific honors/awards for individual qualifications are recorded on each education record (`HonorsAwards`), while broad scholarships, honorary societies, and extracurricular activities are stored globally on the personal profile (`AcademicHonors`).
+- **Referee Details**: Referee occupation and years known persist on `applicant_references` for recruitment auditing. There is no employee referee table.
+- **Payload Decryption Guard**: During conversion (`ConvertAsync`), if an applicant fill-up submission exists and cannot be decrypted, conversion is blocked with an explicit error to prevent silent data omission.
+- **Correction Link Prefill**: When HR re-opens a form for correction, the invitation draft is seeded with the decrypted latest submission payload, preserving the candidate's existing inputs.
 
 The user authorized applying verified scripts to the shared HRMS database. Each set was rehearsed in a transaction and rolled back before application. Scripts are repeatable, do not hard-delete recruitment records, and do not overwrite existing role grants. The combined `MANAGER_SUPERVISOR` default is handled by 067. Administrator-deleted modules are not resurrected.
 

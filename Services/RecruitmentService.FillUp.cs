@@ -116,29 +116,29 @@ public sealed partial class RecruitmentService
         await db.SaveChangesAsync(ct);
         var invitation = await db.Set<ApplicationInvitation>().Where(i => i.ApplicationId == application.Id && i.Purpose == "FILLUP"
             && i.DeletedAt == null && i.RevokedAt == null && i.ConsumedAt == null).OrderByDescending(i => i.Id).FirstAsync(ct);
-        var priorDraft = await db.Set<ApplicationInvitation>().AsNoTracking().Where(i => i.ApplicationId == application.Id && i.Purpose == "FILLUP"
-            && i.Id != invitation.Id && i.DeletedAt == null && i.DraftCiphertext != null).OrderByDescending(i => i.Id)
-            .Select(i => i.DraftCiphertext).FirstOrDefaultAsync(ct);
-        if (priorDraft != null)
+        var latestSubmission = await db.Set<ApplicantFillUpSubmission>().AsNoTracking()
+            .Where(s => s.ApplicationId == application.Id && s.DeletedAt == null)
+            .OrderByDescending(s => s.VersionNo)
+            .FirstOrDefaultAsync(ct);
+        if (latestSubmission != null && latestSubmission.ProtectedPayload.Length > 0)
         {
-            invitation.DraftCiphertext = priorDraft;
-        }
-        else
-        {
-            var latestSubmission = await db.Set<ApplicantFillUpSubmission>().AsNoTracking()
-                .Where(s => s.ApplicationId == application.Id && s.DeletedAt == null)
-                .OrderByDescending(s => s.VersionNo)
-                .FirstOrDefaultAsync(ct);
-            if (latestSubmission != null && latestSubmission.ProtectedPayload.Length > 0)
+            try
             {
-                try
-                {
-                    var payloadBytes = protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload);
-                    invitation.DraftCiphertext = protector.CreateProtector("Recruitment.CandidateDraft.v1").Protect(payloadBytes);
-                }
-                catch
-                {
-                }
+                var payloadBytes = protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload);
+                invitation.DraftCiphertext = protector.CreateProtector("Recruitment.CandidateDraft.v1").Protect(payloadBytes);
+            }
+            catch
+            {
+            }
+        }
+        if (invitation.DraftCiphertext == null)
+        {
+            var priorDraft = await db.Set<ApplicationInvitation>().AsNoTracking().Where(i => i.ApplicationId == application.Id && i.Purpose == "FILLUP"
+                && i.Id != invitation.Id && i.DeletedAt == null && i.DraftCiphertext != null).OrderByDescending(i => i.Id)
+                .Select(i => i.DraftCiphertext).FirstOrDefaultAsync(ct);
+            if (priorDraft != null)
+            {
+                invitation.DraftCiphertext = priorDraft;
             }
         }
         form.LatestInvitationId = invitation.Id;
@@ -177,6 +177,7 @@ public sealed partial class RecruitmentService
             FullName = personal.FullName,
             PreferredName = personal.PreferredName,
             PlaceOfBirth = personal.PlaceOfBirth,
+            AcademicHonors = personal.AcademicHonors,
             PersonalEmail = personal.PersonalEmail,
             MobileNo = personal.MobileNo,
             Address = personal.Address,
@@ -261,6 +262,7 @@ public sealed partial class RecruitmentService
         personal.FullName = input.FullName.Trim();
         personal.PreferredName = input.PreferredName?.Trim();
         personal.PlaceOfBirth = input.PlaceOfBirth?.Trim();
+        personal.AcademicHonors = input.AcademicHonors?.Trim();
         personal.PersonalEmail = input.PersonalEmail.Trim();
         personal.MobileNo = input.MobileNo.Trim();
         personal.Address = input.Address.Trim();
@@ -494,5 +496,240 @@ public sealed partial class RecruitmentService
         Stamp(form, false); Stamp(application, false);
         // Do not rewrite personal details, salary, CV, history or the original consent.
         return Task.CompletedTask;
+    }
+
+    /// <summary>Loads full candidate form review data from normalized application records and any encrypted fill-up submission snapshot, redacting sensitive PII when unauthorized.</summary>
+    public async Task<CandidateReviewLoadResult> LoadCandidateReviewAsync(
+        JobApplication application,
+        IReadOnlyList<ReferenceValue> references,
+        bool includeSensitive,
+        IDataProtectionProvider protection,
+        CancellationToken ct)
+    {
+        string? RefName(long? id) => id.HasValue && id.Value > 0 ? references.FirstOrDefault(r => r.Id == id.Value)?.ValueName : null;
+        string? UnprotectPersonal(byte[]? ciphertext)
+        {
+            if (ciphertext == null) return null;
+            try { return System.Text.Encoding.UTF8.GetString(protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(ciphertext)); }
+            catch (System.Security.Cryptography.CryptographicException) { return null; }
+        }
+
+        var personal = await db.Set<ApplicantPersonalDetail>().AsNoTracking()
+            .SingleAsync(p => p.ApplicationId == application.Id && p.DeletedAt == null, ct);
+        var declaration = await db.Set<ApplicantDeclaration>().AsNoTracking()
+            .SingleOrDefaultAsync(d => d.ApplicationId == application.Id && d.DeletedAt == null, ct);
+
+        var input = new RecruitmentInput
+        {
+            FullName = personal.FullName,
+            PreferredName = personal.PreferredName,
+            PlaceOfBirth = personal.PlaceOfBirth,
+            AcademicHonors = personal.AcademicHonors,
+            GenderId = personal.GenderId,
+            NationalityId = personal.NationalityId,
+            RaceId = personal.RaceId,
+            ReligionId = personal.ReligionId,
+            MaritalStatusId = personal.MaritalStatusId,
+            NoticePeriodDays = application.NoticePeriodDays,
+            AvailabilityDate = application.AvailabilityDate,
+            CoverNote = application.CoverNote,
+            SourceId = application.SourceId,
+            VacancySource = RefName(application.SourceId),
+            DataConsent = declaration?.DataConsent ?? false,
+            InformationDeclaration = declaration?.SubmittedAt != null,
+            Education = await db.Set<ApplicantEducation>().AsNoTracking()
+                .Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
+                .Select(e => new EducationInput
+                {
+                    Id = e.Id,
+                    Institution = e.Institution,
+                    EducationLevelId = e.EducationLevelId,
+                    FieldOfStudy = e.FieldOfStudy,
+                    GradeOrCgpa = e.GradeOrCgpa,
+                    StartYear = e.StartYear,
+                    EndYear = e.EndYear,
+                    HonorsAwards = e.HonorsAwards
+                }).ToListAsync(ct),
+            Employment = await db.Set<ApplicantEmploymentHistory>().AsNoTracking()
+                .Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
+                .Select(e => new EmploymentInput
+                {
+                    Id = e.Id,
+                    CompanyName = e.CompanyName,
+                    Position = e.Position,
+                    StartDate = e.StartDate,
+                    EndDate = e.EndDate,
+                    CommencingSalary = includeSensitive ? e.CommencingSalary : null,
+                    LastSalary = includeSensitive ? e.LastSalary : null,
+                    ReasonForLeaving = e.ReasonForLeaving
+                }).ToListAsync(ct),
+            References = await db.Set<ApplicantReference>().AsNoTracking()
+                .Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
+                .Select(e => new RefereeInput
+                {
+                    Id = e.Id,
+                    RefereeName = e.RefereeName,
+                    Relationship = e.Relationship,
+                    ContactNo = includeSensitive ? e.ContactNo : null,
+                    Email = includeSensitive ? e.Email : null,
+                    CompanyName = e.CompanyName,
+                    Occupation = e.Occupation,
+                    YearsKnown = e.YearsKnown,
+                    ConsentObtained = e.ConsentObtained
+                }).ToListAsync(ct)
+        };
+
+        var rawEmergencyContacts = await db.Set<ApplicantEmergencyContact>().AsNoTracking()
+            .Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
+            .OrderByDescending(e => e.IsPrimary)
+            .ToListAsync(ct);
+
+        var emergencyContacts = includeSensitive
+            ? rawEmergencyContacts
+            : rawEmergencyContacts.Select(e => new ApplicantEmergencyContact
+            {
+                Id = e.Id,
+                ApplicationId = e.ApplicationId,
+                ContactName = e.ContactName,
+                Relationship = e.Relationship,
+                RelationshipId = e.RelationshipId,
+                ContactNo = string.Empty,
+                Email = null,
+                IsPrimary = e.IsPrimary
+            }).ToList();
+
+        var documents = await db.Set<ApplicantDocument>().AsNoTracking()
+            .Where(d => d.ApplicationId == application.Id && d.DeletedAt == null)
+            .OrderByDescending(d => d.UploadedAt)
+            .ToListAsync(ct);
+        var currentCvDocumentId = documents.FirstOrDefault(d => d.Metadata != null && d.Metadata.Contains("\"kind\":\"CV\""))?.Id;
+
+        var fillUpForm = await db.Set<ApplicantFillUpForm>().AsNoTracking()
+            .SingleOrDefaultAsync(f => f.ApplicationId == application.Id && f.DeletedAt == null, ct);
+        var submissions = await db.Set<ApplicantFillUpSubmission>().AsNoTracking()
+            .Where(s => s.ApplicationId == application.Id && s.DeletedAt == null)
+            .OrderByDescending(s => s.VersionNo)
+            .ToListAsync(ct);
+
+        if (includeSensitive)
+        {
+            input.PersonalEmail = personal.PersonalEmail;
+            input.MobileNo = personal.MobileNo;
+            input.IdentityNumber = UnprotectPersonal(personal.EncryptedNricOrPassport);
+            input.DateOfBirth = personal.DateOfBirth;
+            input.Address = personal.Address;
+            input.AddressCity = personal.AddressCity;
+            input.AddressPostcode = personal.AddressPostcode;
+            input.AddressState = personal.AddressState;
+            input.AddressCountry = personal.AddressCountry;
+            input.PermanentAddress = personal.PermanentAddress;
+            input.ExpectedSalary = application.ExpectedSalary;
+
+            var statutory = await db.Set<ApplicantStatutoryInfo>().AsNoTracking()
+                .SingleOrDefaultAsync(s => s.ApplicationId == application.Id && s.DeletedAt == null, ct);
+            if (statutory != null)
+            {
+                input.BankId = statutory.BankId;
+                input.BankName = RefName(statutory.BankId);
+                input.BankAccountHolderName = statutory.AccountHolderName;
+                input.BankAccountNumber = UnprotectPersonal(statutory.EncryptedBankAccountNo) ?? statutory.BankAccountNoLast4;
+                input.EpfNo = UnprotectPersonal(statutory.EncryptedEpfNo);
+                input.SocsoNo = UnprotectPersonal(statutory.EncryptedSocsoNo);
+                input.EisNo = UnprotectPersonal(statutory.EncryptedEisNo);
+                input.IncomeTaxNo = UnprotectPersonal(statutory.EncryptedIncomeTaxNo);
+                input.TaxResidencyId = statutory.TaxResidencyId;
+            }
+        }
+
+        string? decryptionError = null;
+        var latest = submissions.FirstOrDefault();
+        if (latest != null)
+        {
+            try
+            {
+                var snapshot = JsonSerializer.Deserialize<RecruitmentInput>(
+                    protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latest.ProtectedPayload));
+                if (snapshot != null)
+                {
+                    input.PreferredName = snapshot.PreferredName ?? input.PreferredName;
+                    input.PlaceOfBirth = snapshot.PlaceOfBirth ?? input.PlaceOfBirth;
+                    input.GenderId = snapshot.GenderId ?? input.GenderId;
+                    input.NationalityId = snapshot.NationalityId ?? input.NationalityId;
+                    input.RaceId = snapshot.RaceId ?? input.RaceId;
+                    input.ReligionId = snapshot.ReligionId ?? input.ReligionId;
+                    input.MaritalStatusId = snapshot.MaritalStatusId ?? input.MaritalStatusId;
+                    input.NoticePeriodDays = snapshot.NoticePeriodDays ?? input.NoticePeriodDays;
+                    input.AvailabilityDate = snapshot.AvailabilityDate ?? input.AvailabilityDate;
+                    input.PreInterview = snapshot.PreInterview;
+                    input.TechnicalRatings = snapshot.TechnicalRatings;
+                    input.FamilyMembers = snapshot.FamilyMembers;
+                    input.ProfessionalMemberships = snapshot.ProfessionalMemberships;
+                    input.CurrentlyPursuingCourse = snapshot.CurrentlyPursuingCourse;
+                    input.PursuingCourseDetails = snapshot.PursuingCourseDetails;
+                    input.AcademicHonors = snapshot.AcademicHonors ?? input.AcademicHonors;
+                    input.CurrentEmployment = snapshot.CurrentEmployment;
+                    input.Health = snapshot.Health;
+                    input.LanguagesProficiency = snapshot.LanguagesProficiency;
+                    input.OtherInfo = snapshot.OtherInfo;
+                    input.VacancySource = snapshot.VacancySource ?? input.VacancySource;
+                    input.VacancySourceOther = snapshot.VacancySourceOther;
+                    input.Skills = snapshot.Skills;
+                    input.Certifications = snapshot.Certifications;
+                    input.Qualifications = snapshot.Qualifications;
+                    input.Languages = snapshot.Languages;
+                    input.InformationDeclaration = snapshot.InformationDeclaration;
+                    input.DataConsent = snapshot.DataConsent;
+
+                    if (includeSensitive)
+                    {
+                        input.FullName = snapshot.FullName ?? input.FullName;
+                        input.PersonalEmail = snapshot.PersonalEmail ?? input.PersonalEmail;
+                        input.MobileNo = snapshot.MobileNo ?? input.MobileNo;
+                        input.HomePhone = snapshot.HomePhone;
+                        input.IdentityNumber = snapshot.IdentityNumber ?? input.IdentityNumber;
+                        input.OldIdentityCardNo = snapshot.OldIdentityCardNo;
+                        input.DateOfBirth = snapshot.DateOfBirth ?? input.DateOfBirth;
+                        input.Age = snapshot.Age;
+                        input.Address = snapshot.Address ?? input.Address;
+                        input.AddressPostcode = snapshot.AddressPostcode ?? input.AddressPostcode;
+                        input.AddressCity = snapshot.AddressCity ?? input.AddressCity;
+                        input.AddressState = snapshot.AddressState ?? input.AddressState;
+                        input.AddressCountry = snapshot.AddressCountry ?? input.AddressCountry;
+                        input.PermanentAddress = snapshot.PermanentAddress ?? input.PermanentAddress;
+                        input.CorrespondencePostcode = snapshot.CorrespondencePostcode;
+                        input.EpfNo = snapshot.EpfNo ?? input.EpfNo;
+                        input.SocsoNo = snapshot.SocsoNo ?? input.SocsoNo;
+                        input.IncomeTaxNo = snapshot.IncomeTaxNo ?? input.IncomeTaxNo;
+                        input.EisNo = snapshot.EisNo ?? input.EisNo;
+                        input.BankId = snapshot.BankId ?? input.BankId;
+                        input.BankName = snapshot.BankName ?? input.BankName;
+                        input.BankAccountNumber = snapshot.BankAccountNumber ?? input.BankAccountNumber;
+                        input.BankAccountHolderName = snapshot.BankAccountHolderName ?? input.BankAccountHolderName;
+                        input.ExpectedSalary = snapshot.ExpectedSalary ?? input.ExpectedSalary;
+                    }
+                    else if (input.CurrentEmployment != null)
+                    {
+                        input.CurrentEmployment.BasicSalary = null;
+                        input.CurrentEmployment.Allowance = null;
+                        input.CurrentEmployment.ContactPersonAndNo = null;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or JsonException)
+            {
+                decryptionError = "The latest protected submission could not be opened. Check the shared Data Protection keys.";
+            }
+        }
+
+        return new CandidateReviewLoadResult
+        {
+            Input = input,
+            EmergencyContacts = emergencyContacts,
+            Documents = documents,
+            CurrentCvDocumentId = currentCvDocumentId,
+            FillUpForm = fillUpForm,
+            Submissions = submissions,
+            DecryptionError = decryptionError
+        };
     }
 }

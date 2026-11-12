@@ -13,6 +13,7 @@
 }
 <link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true"/>
+<link rel="stylesheet" href="~/css/recruitment-workflow.css" asp-append-version="true"/>
 <div class="recruitment-page interview-page">
 <header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div></header>
 @if(Model.Message != null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
@@ -308,74 +309,35 @@
 </header>
 <div class="company-form">
 @if(Model.ContactEmail != null){<p>@Model.ContactEmail · @Model.ContactPhone</p>}
-<h3>CV</h3>
-@foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">Download CV</a>
-@if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
-<details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>Preview CV</summary><p data-cv-status role="status">Open to load the protected document.</p><div data-cv-content></div></details>
-}else{<p class="interview-muted">Preview is unavailable for this file type. Use Download CV.</p>}</article>}
-@if(Model.Documents.Count==0){<p>No CV is on file.</p>}
-<div class="company-form-grid" style="margin-top:0.75rem;">
-<details open><summary>Education</summary>@foreach(var e in Model.Education){<p><strong>@e.Institution</strong><br/>@e.FieldOfStudy · @e.StartYear–@e.EndYear</p>}@if(Model.Education.Count==0){<p>No education entries provided.</p>}</details>
-<details open><summary>Employment</summary>@foreach(var e in Model.Employment){<p><strong>@e.Position · @e.Company</strong><br/>@e.Start–@e.End</p>}@if(Model.Employment.Count==0){<p>No employment entries provided.</p>}</details>
-</div>
+<section class="fillup-inner-section" style="margin-top:0;">
+    <h3>CV</h3>
+    @foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">Download CV</a>
+    @if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
+    <details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>Preview CV</summary><p data-cv-status role="status">Open to load the protected document.</p><div data-cv-content></div></details>
+    }else{<p class="interview-muted">Preview is unavailable for this file type. Use Download CV.</p>}</article>}
+    @if(Model.Documents.Count==0){<p class="fillup-empty-box">No CV is on file.</p>}
+</section>
 @if(Model.FillUpData != null){
-    var ratings = Model.FillUpData.TechnicalRatings;
-    <details open style="margin-top:1rem;">
-        <summary>Pre-Interview Evaluation Questions (Scale 1 to 10)</summary>
-        <div style="padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; margin-top:8px;">
-            <p style="margin:0 0 10px 0; font-size:0.85rem; color:#475569;">Scale: 1 (Dislike) to 10 (Like) · Submitted by candidate prior to interview</p>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.Programming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Database Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.DatabaseProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Mobile App Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.MobileAppProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Crystal Report Design</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.CrystalReportDesign <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Tolerance: Overtime</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.OvertimeTolerance <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-            </div>
-        </div>
-    </details>
-
-    @if(Model.FillUpData.LanguagesProficiency.Count > 0){
-        <details style="margin-top:0.75rem;">
-            <summary>Language Proficiency (1=Excellent to 5=Poor)</summary>
-            <div style="padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-top:6px;">
-                @foreach(var lang in Model.FillUpData.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language))){
-                    <p style="margin:4px 0;"><strong>@lang.Language:</strong> Written @lang.WrittenRating / 5 · Spoken @lang.SpokenRating / 5</p>
-                }
-            </div>
-        </details>
-    }
-
-    @if(!string.IsNullOrWhiteSpace(Model.FillUpData.Health.StateOfHealth)){
-        <details style="margin-top:0.75rem;">
-            <summary>Health &amp; Medical Declaration</summary>
-            <div style="padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-top:6px;">
-                <p style="margin:4px 0;"><strong>State of Health:</strong> @Model.FillUpData.Health.StateOfHealth</p>
-                @if(Model.FillUpData.Health.HasMajorIllness){ <p style="margin:4px 0; color:#b91c1c;"><strong>Major Illness:</strong> @Model.FillUpData.Health.MajorIllnessDetails</p> }
-                @if(Model.FillUpData.Health.HasHospitalisation){ <p style="margin:4px 0;"><strong>Hospitalisation:</strong> @Model.FillUpData.Health.HospitalisationDetails</p> }
-                @if(!string.IsNullOrWhiteSpace(Model.FillUpData.Health.SportsHobbies)){ <p style="margin:4px 0;"><strong>Sports / Hobbies:</strong> @Model.FillUpData.Health.SportsHobbies</p> }
-            </div>
-        </details>
-    }
+    var supportingDocs = Model.AllDocuments.Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind != "CV").ToList();
+    @await Html.PartialAsync("_CandidateFormReview", new CandidateFormReviewViewModel
+    {
+        Input = Model.FillUpData,
+        EmergencyContacts = Model.EmergencyContacts,
+        Documents = supportingDocs,
+        CurrentCvDocumentId = Model.CurrentCvDocumentId,
+        ResolveReferenceName = Model.ResolveRefName,
+        ResolveDocumentDisplay = Model.GetDocument,
+        ShowSensitiveDetails = Model.CanViewSensitiveDossier,
+        ShowDocumentsSection = supportingDocs.Count > 0,
+        CanOpenNonCvDocuments = Model.CanOpenAllDocuments,
+        ShowPreInterviewQuestionnaire = true,
+        AlwaysShowRatings = Model.HasSubmittedFillUp,
+        DocumentsHeading = "Other uploaded documents"
+    })
 }
-@if(Model.Questionnaire!=null){<details open><summary>Pre-interview questionnaire</summary>@await Html.PartialAsync("_PreInterviewReview",Model.Questionnaire)</details>}
-else if(Model.FillUpData == null){<p>No submitted employment application form or questionnaire is available.</p>}
+else{<p>No submitted employment application form or questionnaire is available.</p>}
 @if(Model.QuestionnaireIssue!=null){<p class="field-validation-error">@Model.QuestionnaireIssue</p>}
-<details class="recruitment-history-disclosure"><summary>Round schedule history</summary>
+<details class="recruitment-history-disclosure" style="margin-top:20px;"><summary>Round schedule history</summary>
 @await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.RoundHistory.Select(r=>new RecruitmentHistoryEntry($"Round {r.RoundNo}",Model.Local(r.ScheduledStart)){OccurredAt=r.ScheduledStart,ToStatus=Model.Code(r.StatusId)}).ToList())
 </details>
 <div class="company-form-actions" style="margin-top:1.25rem; display:flex; justify-content:flex-end;">

@@ -23,6 +23,12 @@ IF COL_LENGTH('dbo.applicant_personal_details', 'place_of_birth') IS NULL
 IF COL_LENGTH('dbo.employee_personal_profiles', 'place_of_birth') IS NULL
     THROW 55476, 'employee_personal_profiles.place_of_birth is missing.', 1;
 
+IF COL_LENGTH('dbo.applicant_personal_details', 'academic_honors') IS NULL
+    THROW 55482, 'applicant_personal_details.academic_honors is missing.', 1;
+
+IF COL_LENGTH('dbo.employee_personal_profiles', 'academic_honors') IS NULL
+    THROW 55483, 'employee_personal_profiles.academic_honors is missing.', 1;
+
 IF COL_LENGTH('dbo.applicant_education', 'honors_awards') IS NULL
     THROW 55477, 'applicant_education.honors_awards is missing.', 1;
 

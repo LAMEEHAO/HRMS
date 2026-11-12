@@ -1,0 +1,451 @@
+@model HrmsLogin.Models.CandidateFormReviewViewModel
+@using HrmsLogin.Models
+@using HrmsLogin.Pages.Dashboard
+@using HrmsLogin.Services
+@{
+    var input = Model.Input;
+    var ratings = input.TechnicalRatings;
+    var hasAnyRating = ratings != null && (ratings.Programming > 0 || ratings.DatabaseProgramming > 0 || ratings.MobileAppProgramming > 0 || ratings.CrystalReportDesign > 0 || ratings.OvertimeTolerance > 0);
+
+    static string ShowText(string? value) => string.IsNullOrWhiteSpace(value) ? "Not provided" : value;
+    static string ValClass(string? value) => string.IsNullOrWhiteSpace(value) ? "fillup-empty" : string.Empty;
+    static string MoneyClass(decimal? value) => value.HasValue ? string.Empty : "fillup-empty";
+    static string DateClass(DateOnly? value) => value.HasValue ? string.Empty : "fillup-empty";
+    static string ShowYesNo(bool value) => value ? "Yes" : "No";
+    static string ShowYesNoNullable(bool? value) => value.HasValue ? (value.Value ? "Yes" : "No") : "Not provided";
+    static string ShowMoney(decimal? value) => value.HasValue ? $"RM {value.Value:N2}" : "Not provided";
+    static string ShowDate(DateOnly? value) => value.HasValue ? value.Value.ToString("dd MMM yyyy") : "Not provided";
+    static string ProfLabel(int rating) => rating switch { 1 => "1 - Excellent", 2 => "2 - Above Average", 3 => "3 - Average", 4 => "4 - Fair", 5 => "5 - Poor", _ => $"{rating} / 5" };
+    static string HealthPillClass(string? value) => value?.Trim().ToLowerInvariant() switch { "good" => "fillup-pill is-yes", "fair" => "fillup-pill is-neutral", "poor" => "fillup-pill is-warn", _ => string.IsNullOrWhiteSpace(value) ? "fillup-empty" : "fillup-pill is-neutral" };
+
+    string ShowSensitiveText(string? value) => Model.ShowSensitiveDetails ? ShowText(value) : "Restricted (requires sensitive access)";
+    string SensitiveClass(string? value) => Model.ShowSensitiveDetails ? ValClass(value) : "fillup-empty";
+    string ShowSensitiveDate(DateOnly? value) => Model.ShowSensitiveDetails ? ShowDate(value) : "Restricted (requires sensitive access)";
+    string SensitiveDateClass(DateOnly? value) => Model.ShowSensitiveDetails ? DateClass(value) : "fillup-empty";
+    string ShowSensitiveMoney(decimal? value) => Model.ShowSensitiveDetails ? ShowMoney(value) : "Restricted (requires sensitive access)";
+    string SensitiveMoneyClass(decimal? value) => Model.ShowSensitiveDetails ? MoneyClass(value) : "fillup-empty";
+
+    var residentialFull = string.Join(", ", new[] { input.Address, input.AddressCity, input.AddressPostcode, input.AddressState, input.AddressCountry }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    var filledFamily = input.FamilyMembers.Where(f => !string.IsNullOrWhiteSpace(f.Name) || !string.IsNullOrWhiteSpace(f.Occupation) || !string.IsNullOrWhiteSpace(f.Employer)).ToList();
+    var filledMemberships = input.ProfessionalMemberships.Where(m => !string.IsNullOrWhiteSpace(m.Institution) || !string.IsNullOrWhiteSpace(m.GradeOfMembership) || !string.IsNullOrWhiteSpace(m.DateJoined)).ToList();
+    var filledLanguages = input.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language)).ToList();
+    var filledRelatives = input.OtherInfo.Relatives.Where(r => !string.IsNullOrWhiteSpace(r.Name) || !string.IsNullOrWhiteSpace(r.Designation) || !string.IsNullOrWhiteSpace(r.Relationship)).ToList();
+    var filledDirectorships = input.OtherInfo.Directorships.Where(d => !string.IsNullOrWhiteSpace(d.CompanyName) || !string.IsNullOrWhiteSpace(d.Occupation) || !string.IsNullOrWhiteSpace(d.DateOfAppointment) || !string.IsNullOrWhiteSpace(d.TotalSharesHeld) || !string.IsNullOrWhiteSpace(d.Remark)).ToList();
+    var ce = input.CurrentEmployment;
+    var hasCurrentEmployment = !string.IsNullOrWhiteSpace(ce.OrganizationName) || !string.IsNullOrWhiteSpace(ce.CurrentPosition) || !string.IsNullOrWhiteSpace(ce.CommencingPosition) || ce.FromDate.HasValue || ce.ToDate.HasValue || ce.BasicSalary.HasValue || ce.Allowance.HasValue || !string.IsNullOrWhiteSpace(ce.LastBonusMonths) || !string.IsNullOrWhiteSpace(ce.ReportingTo) || ce.EmployeesSupervised.HasValue || !string.IsNullOrWhiteSpace(ce.Responsibilities) || !string.IsNullOrWhiteSpace(ce.ReasonForLeaving) || ce.ObjectionToContactPresentEmployer || !string.IsNullOrWhiteSpace(ce.ContactPersonAndNo);
+}
+@if(ratings is {} && (hasAnyRating || Model.AlwaysShowRatings)){
+    var evalCriteria = new (string Label, int? Score)[] {
+        ("Interest in Programming", ratings.Programming),
+        ("Database Programming", ratings.DatabaseProgramming),
+        ("Mobile App Programming", ratings.MobileAppProgramming),
+        ("Crystal Report Design", ratings.CrystalReportDesign),
+        ("Tolerance towards Overtime", ratings.OvertimeTolerance)
+    };
+    var answeredRatingsCount = evalCriteria.Count(c => c.Score.HasValue && c.Score.Value > 0);
+<section class="fillup-eval-card">
+    <div class="fillup-eval-head">
+        <h3>Pre-Interview Evaluation Questions (Scale 1 to 10)</h3>
+        <span class="fillup-pill @(answeredRatingsCount > 0 ? "is-accent" : "is-neutral")">@(answeredRatingsCount > 0 ? $"Candidate Ratings · {answeredRatingsCount}/5 answered" : "Candidate Ratings · Not answered")</span>
+    </div>
+    <p class="fillup-eval-sub">Scale: 1 (Dislike) to 10 (Like) · Evaluated prior to interview arrangement</p>
+    <div class="fillup-eval-grid">
+        @foreach(var item in evalCriteria)
+        {
+            var isRated = item.Score.HasValue && item.Score.Value > 0;
+            var fillPct = isRated ? Math.Clamp(item.Score!.Value * 10, 0, 100) : 0;
+            <div class="fillup-eval-item @(isRated ? "" : "is-unrated")">
+                <div class="fillup-eval-label">@item.Label</div>
+                <div class="fillup-eval-score-row">
+                    <div class="fillup-eval-score">@(item.Score.HasValue ? item.Score.Value.ToString() : "—") <small>/ 10</small></div>
+                    @if(!isRated){<span class="fillup-pill is-neutral">Not selected</span>}
+                </div>
+                <div class="fillup-eval-track" aria-hidden="true"><div class="fillup-eval-fill" style="width:@fillPct%"></div></div>
+            </div>
+        }
+    </div>
+</section>
+}
+@if(Model.ShowPreInterviewQuestionnaire && input.PreInterview is {} questionnaire){@await Html.PartialAsync("_PreInterviewReview", questionnaire)}
+<div class="fillup-section-grid">
+    <section>
+        <div class="fillup-card-header">
+            <h3>Personal data &amp; contact</h3>
+            <span class="fillup-card-tag">Identity</span>
+        </div>
+        <div class="fillup-card-body">
+            <dl>
+                <dt>Full name (NRIC / Passport)</dt><dd class="@ValClass(input.FullName)">@ShowText(input.FullName)</dd>
+                <dt>Preferred name</dt><dd class="@ValClass(input.PreferredName)">@ShowText(input.PreferredName)</dd>
+                <dt>Email</dt><dd class="@SensitiveClass(input.PersonalEmail)">@ShowSensitiveText(input.PersonalEmail)</dd>
+                <dt>Mobile</dt><dd class="@SensitiveClass(input.MobileNo)">@ShowSensitiveText(input.MobileNo)</dd>
+                <dt>Home contact no.</dt><dd class="@SensitiveClass(input.HomePhone)">@ShowSensitiveText(input.HomePhone)</dd>
+                <dt>NRIC (New) / Passport</dt><dd class="@SensitiveClass(input.IdentityNumber)">@ShowSensitiveText(input.IdentityNumber)</dd>
+                <dt>Old IC no.</dt><dd class="@SensitiveClass(input.OldIdentityCardNo)">@ShowSensitiveText(input.OldIdentityCardNo)</dd>
+                <dt>Date of birth</dt><dd class="@SensitiveDateClass(input.DateOfBirth)">@ShowSensitiveDate(input.DateOfBirth)</dd>
+                <dt>Place of birth</dt><dd class="@ValClass(input.PlaceOfBirth)">@ShowText(input.PlaceOfBirth)</dd>
+                <dt>Age</dt><dd class="@(Model.ShowSensitiveDetails && input.Age.HasValue ? "" : "fillup-empty")">@(Model.ShowSensitiveDetails ? (input.Age?.ToString() ?? "Not provided") : "Restricted (requires sensitive access)")</dd>
+                <dt>Gender</dt><dd class="@ValClass(Model.ResolveReferenceName(input.GenderId))">@ShowText(Model.ResolveReferenceName(input.GenderId))</dd>
+                <dt>Nationality</dt><dd class="@ValClass(Model.ResolveReferenceName(input.NationalityId))">@ShowText(Model.ResolveReferenceName(input.NationalityId))</dd>
+                <dt>Race</dt><dd class="@ValClass(Model.ResolveReferenceName(input.RaceId))">@ShowText(Model.ResolveReferenceName(input.RaceId))</dd>
+                <dt>Religion</dt><dd class="@ValClass(Model.ResolveReferenceName(input.ReligionId))">@ShowText(Model.ResolveReferenceName(input.ReligionId))</dd>
+                <dt>Marital status</dt><dd class="@ValClass(Model.ResolveReferenceName(input.MaritalStatusId))">@ShowText(Model.ResolveReferenceName(input.MaritalStatusId))</dd>
+            </dl>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Address, bank &amp; statutory details</h3>
+            <span class="fillup-card-tag">Statutory &amp; Payroll</span>
+        </div>
+        <div class="fillup-card-body">
+            <dl>
+                <dt>Residential address</dt><dd class="preline @SensitiveClass(residentialFull)">@ShowSensitiveText(residentialFull)</dd>
+                <dt>Correspondence / Permanent address</dt><dd class="preline @SensitiveClass(input.PermanentAddress)">@ShowSensitiveText(input.PermanentAddress)</dd>
+                <dt>Correspondence postcode</dt><dd class="@SensitiveClass(input.CorrespondencePostcode)">@ShowSensitiveText(input.CorrespondencePostcode)</dd>
+                <dt>EPF no. (KWSP)</dt><dd class="@SensitiveClass(input.EpfNo)">@ShowSensitiveText(input.EpfNo)</dd>
+                <dt>SOCSO no. (PERKESO)</dt><dd class="@SensitiveClass(input.SocsoNo)">@ShowSensitiveText(input.SocsoNo)</dd>
+                <dt>Income tax no. (LHDN)</dt><dd class="@SensitiveClass(input.IncomeTaxNo)">@ShowSensitiveText(input.IncomeTaxNo)</dd>
+                <dt>EIS no. (SIP)</dt><dd class="@SensitiveClass(input.EisNo)">@ShowSensitiveText(input.EisNo)</dd>
+                <dt>Bank</dt><dd class="@SensitiveClass(input.BankName ?? Model.ResolveReferenceName(input.BankId))">@ShowSensitiveText(input.BankName ?? Model.ResolveReferenceName(input.BankId))</dd>
+                <dt>Bank account number</dt><dd class="@SensitiveClass(input.BankAccountNumber)">@ShowSensitiveText(input.BankAccountNumber)</dd>
+                <dt>Account holder name</dt><dd class="@SensitiveClass(input.BankAccountHolderName)">@ShowSensitiveText(input.BankAccountHolderName)</dd>
+            </dl>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Vacancy discovery, availability &amp; salary</h3>
+            <span class="fillup-card-tag">Compensation</span>
+        </div>
+        <div class="fillup-card-body">
+            <dl>
+                <dt>Vacancy discovery</dt><dd class="@ValClass(input.VacancySource)">@ShowText(input.VacancySource)</dd>
+                <dt>Discovery details (Others)</dt><dd class="@ValClass(input.VacancySourceOther)">@ShowText(input.VacancySourceOther)</dd>
+                <dt>Notice period</dt><dd class="@(input.NoticePeriodDays.HasValue ? "" : "fillup-empty")">@(input.NoticePeriodDays.HasValue ? $"{input.NoticePeriodDays.Value} days" : "Not provided")</dd>
+                <dt>Earliest start date</dt><dd class="@DateClass(input.AvailabilityDate)">@ShowDate(input.AvailabilityDate)</dd>
+                <dt>Present basic salary</dt><dd class="@SensitiveMoneyClass(ce.BasicSalary)">@ShowSensitiveMoney(ce.BasicSalary)</dd>
+                <dt>Present allowances</dt><dd class="@SensitiveMoneyClass(ce.Allowance)">@ShowSensitiveMoney(ce.Allowance)</dd>
+                <dt>Expected minimum salary</dt><dd class="@SensitiveMoneyClass(input.ExpectedSalary)">@ShowSensitiveMoney(input.ExpectedSalary)</dd>
+                @if(!string.IsNullOrWhiteSpace(input.CoverNote)){<dt>Candidate cover note</dt><dd class="preline">@input.CoverNote</dd>}
+            </dl>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Family data</h3>
+            <span class="fillup-card-tag">@(filledFamily.Count == 1 ? "1 member" : $"{filledFamily.Count} members")</span>
+        </div>
+        <div class="fillup-card-body">
+            @if(filledFamily.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
+            else
+            {
+                @foreach(var fm in filledFamily)
+                {
+                    <article class="fillup-subcard">
+                        <div class="fillup-subcard-head">
+                            <strong>@fm.MemberType: @ShowText(fm.Name)</strong>
+                            <span class="fillup-pill is-accent">@fm.MemberType</span>
+                        </div>
+                        <dl>
+                            @if(fm.MemberType == "Child")
+                            {
+                                <dt>Gender</dt><dd class="@ValClass(fm.Gender)">@ShowText(fm.Gender)</dd>
+                                <dt>Age</dt><dd class="@(fm.Age.HasValue ? "" : "fillup-empty")">@(fm.Age?.ToString() ?? "Not provided")</dd>
+                            }
+                            <dt>Occupation</dt><dd class="@ValClass(fm.Occupation)">@ShowText(fm.Occupation)</dd>
+                            <dt>Employer</dt><dd class="@ValClass(fm.Employer)">@ShowText(fm.Employer)</dd>
+                        </dl>
+                    </article>
+                }
+            }
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Education &amp; professional qualifications</h3>
+            <span class="fillup-card-tag">@(input.Education.Count == 1 ? "1 qualification" : $"{input.Education.Count} qualifications")</span>
+        </div>
+        <div class="fillup-card-body">
+            @if(input.Education.Count == 0){<p class="fillup-empty-box">No academic education provided.</p>}
+            else
+            {
+                @foreach(var item in input.Education)
+                {
+                    <article class="fillup-subcard">
+                        <div class="fillup-subcard-head">
+                            <strong>@ShowText(item.Institution)</strong>
+                            <span class="fillup-pill is-neutral">@(item.StartYear?.ToString() ?? "—") – @(item.EndYear?.ToString() ?? "—")</span>
+                        </div>
+                        <dl>
+                            <dt>Education level</dt><dd class="@ValClass(Model.ResolveReferenceName(item.EducationLevelId))">@ShowText(Model.ResolveReferenceName(item.EducationLevelId))</dd>
+                            <dt>Qualification / Field of study</dt><dd class="@ValClass(item.FieldOfStudy)">@ShowText(item.FieldOfStudy)</dd>
+                            <dt>Result / CGPA</dt><dd class="@ValClass(item.GradeOrCgpa)">@ShowText(item.GradeOrCgpa)</dd>
+                            <dt>Honors / Awards</dt><dd class="@ValClass(item.HonorsAwards)">@ShowText(item.HonorsAwards)</dd>
+                            <dt>Years</dt><dd>@(item.StartYear?.ToString() ?? "—") – @(item.EndYear?.ToString() ?? "—")</dd>
+                        </dl>
+                    </article>
+                }
+            }
+            <article class="fillup-subcard">
+                <div class="fillup-subcard-head">
+                    <strong>Professional memberships</strong>
+                    <span class="fillup-pill is-neutral">@filledMemberships.Count</span>
+                </div>
+                @if(filledMemberships.Count == 0){<p class="fillup-empty" style="margin:0;">None provided.</p>}
+                else
+                {
+                    <ul class="fillup-subcard-list">
+                        @foreach(var m in filledMemberships)
+                        {
+                            <li><strong>@ShowText(m.Institution)</strong> · @ShowText(m.GradeOfMembership) · Joined: @ShowText(m.DateJoined)</li>
+                        }
+                    </ul>
+                }
+            </article>
+            <article class="fillup-subcard">
+                <dl>
+                    <dt>Presently pursuing course</dt><dd>@if(input.CurrentlyPursuingCourse.HasValue){<span class="fillup-pill @(input.CurrentlyPursuingCourse.Value ? "is-accent" : "is-neutral")">@ShowYesNoNullable(input.CurrentlyPursuingCourse)</span>}else{<span class="fillup-empty">Not provided</span>}</dd>
+                    <dt>Course details</dt><dd class="preline @ValClass(input.PursuingCourseDetails)">@ShowText(input.PursuingCourseDetails)</dd>
+                    <dt>Academic honors / Extracurricular</dt><dd class="preline @ValClass(input.AcademicHonors)">@ShowText(input.AcademicHonors)</dd>
+                </dl>
+            </article>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Current employment</h3>
+            <span class="fillup-card-tag">@(hasCurrentEmployment ? (ce.IsPermanent ? "Permanent" : "Contract") : "Not provided")</span>
+        </div>
+        <div class="fillup-card-body">
+            <dl>
+                <dt>Organization</dt><dd class="@ValClass(ce.OrganizationName)">@ShowText(ce.OrganizationName)</dd>
+                <dt>Current position</dt><dd class="@ValClass(ce.CurrentPosition)">@ShowText(ce.CurrentPosition)</dd>
+                <dt>Commencing position</dt><dd class="@ValClass(ce.CommencingPosition)">@ShowText(ce.CommencingPosition)</dd>
+                <dt>Employment dates</dt><dd class="@(ce.FromDate.HasValue || ce.ToDate.HasValue ? "" : "fillup-empty")">@(ce.FromDate.HasValue || ce.ToDate.HasValue ? $"{(ce.FromDate.HasValue ? ce.FromDate.Value.ToString("dd MMM yyyy") : "—")} – {(ce.ToDate.HasValue ? ce.ToDate.Value.ToString("dd MMM yyyy") : "Present")}" : "Not provided")</dd>
+                <dt>Basic salary</dt><dd class="@SensitiveMoneyClass(ce.BasicSalary)">@ShowSensitiveMoney(ce.BasicSalary)</dd>
+                <dt>Allowance</dt><dd class="@SensitiveMoneyClass(ce.Allowance)">@ShowSensitiveMoney(ce.Allowance)</dd>
+                <dt>Last bonus (months)</dt><dd class="@ValClass(ce.LastBonusMonths)">@ShowText(ce.LastBonusMonths)</dd>
+                <dt>Employment terms</dt><dd>@if(hasCurrentEmployment){<span class="fillup-pill @(ce.IsPermanent ? "is-yes" : "is-neutral")">@(ce.IsPermanent ? "Permanent" : "Contract")</span>}else{<span class="fillup-empty">Not provided</span>}</dd>
+                <dt>Reporting to</dt><dd class="@ValClass(ce.ReportingTo)">@ShowText(ce.ReportingTo)</dd>
+                <dt>Employees supervised</dt><dd class="@(ce.EmployeesSupervised.HasValue ? "" : "fillup-empty")">@(ce.EmployeesSupervised?.ToString() ?? "Not provided")</dd>
+                <dt>Key responsibilities</dt><dd class="preline @ValClass(ce.Responsibilities)">@ShowText(ce.Responsibilities)</dd>
+                <dt>Reason/s for leaving</dt><dd class="preline @ValClass(ce.ReasonForLeaving)">@ShowText(ce.ReasonForLeaving)</dd>
+                <dt>Objection to contact employer</dt><dd><span class="fillup-pill @(ce.ObjectionToContactPresentEmployer ? "is-warn" : "is-yes")">@(ce.ObjectionToContactPresentEmployer ? "Yes, may contact at a later date" : "No")</span></dd>
+                <dt>Employer contact person &amp; no.</dt><dd class="@SensitiveClass(ce.ContactPersonAndNo)">@ShowSensitiveText(ce.ContactPersonAndNo)</dd>
+            </dl>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Past employment history</h3>
+            <span class="fillup-card-tag">@(input.Employment.Count == 1 ? "1 employer" : $"{input.Employment.Count} employers")</span>
+        </div>
+        <div class="fillup-card-body">
+            @if(input.Employment.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
+            else
+            {
+                @foreach(var item in input.Employment)
+                {
+                    <article class="fillup-subcard">
+                        <div class="fillup-subcard-head">
+                            <strong>@ShowText(item.CompanyName)</strong>
+                            <span class="fillup-pill is-neutral">@ShowText(item.Position)</span>
+                        </div>
+                        <dl>
+                            <dt>Last position held</dt><dd class="@ValClass(item.Position)">@ShowText(item.Position)</dd>
+                            <dt>Dates</dt><dd class="@(item.StartDate.HasValue || item.EndDate.HasValue ? "" : "fillup-empty")">@(item.StartDate.HasValue || item.EndDate.HasValue ? $"{(item.StartDate.HasValue ? item.StartDate.Value.ToString("dd MMM yyyy") : "—")} – {(item.EndDate.HasValue ? item.EndDate.Value.ToString("dd MMM yyyy") : "—")}" : "Not provided")</dd>
+                            <dt>Commencing salary</dt><dd class="@SensitiveMoneyClass(item.CommencingSalary)">@ShowSensitiveMoney(item.CommencingSalary)</dd>
+                            <dt>Last drawn salary</dt><dd class="@SensitiveMoneyClass(item.LastSalary)">@ShowSensitiveMoney(item.LastSalary)</dd>
+                            <dt>Reason/s for leaving</dt><dd class="preline @ValClass(item.ReasonForLeaving)">@ShowText(item.ReasonForLeaving)</dd>
+                        </dl>
+                    </article>
+                }
+            }
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Health &amp; medical</h3>
+            <span class="fillup-card-tag">Declaration</span>
+        </div>
+        <div class="fillup-card-body">
+            <dl>
+                <dt>Present state of health</dt><dd><span class="@HealthPillClass(input.Health.StateOfHealth)">@ShowText(input.Health.StateOfHealth)</span></dd>
+                <dt>Major illness / disability</dt><dd><span class="fillup-pill @(input.Health.HasMajorIllness ? "is-warn" : "is-neutral")">@ShowYesNo(input.Health.HasMajorIllness)</span></dd>
+                <dt>Major illness details</dt><dd class="preline @ValClass(input.Health.MajorIllnessDetails)">@ShowText(input.Health.MajorIllnessDetails)</dd>
+                <dt>Hospitalised for operation / other</dt><dd><span class="fillup-pill @(input.Health.HasHospitalisation ? "is-warn" : "is-neutral")">@ShowYesNo(input.Health.HasHospitalisation)</span></dd>
+                <dt>Hospitalisation details</dt><dd class="preline @ValClass(input.Health.HospitalisationDetails)">@ShowText(input.Health.HospitalisationDetails)</dd>
+                <dt>Perpetual illness</dt><dd><span class="fillup-pill @(input.Health.HasPerpetualIllness ? "is-warn" : "is-neutral")">@ShowYesNo(input.Health.HasPerpetualIllness)</span></dd>
+                <dt>Pregnant now</dt><dd><span class="fillup-pill @(input.Health.IsPregnant ? "is-accent" : "is-neutral")">@ShowYesNo(input.Health.IsPregnant)</span></dd>
+                <dt>Sports / Hobbies / Interests</dt><dd class="preline @ValClass(input.Health.SportsHobbies)">@ShowText(input.Health.SportsHobbies)</dd>
+            </dl>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Languages / Dialects</h3>
+            <span class="fillup-card-tag">@(filledLanguages.Count == 1 ? "1 language" : $"{filledLanguages.Count} languages")</span>
+        </div>
+        <div class="fillup-card-body">
+            @if(filledLanguages.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
+            else
+            {
+                <div class="fillup-lang-grid">
+                    @foreach(var lang in filledLanguages)
+                    {
+                        <article class="fillup-lang-row">
+                            <strong>@lang.Language</strong>
+                            <div class="fillup-lang-badges">
+                                <span class="fillup-pill is-accent">Written: @ProfLabel(lang.WrittenRating)</span>
+                                <span class="fillup-pill is-neutral">Spoken: @ProfLabel(lang.SpokenRating)</span>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Other information</h3>
+            <span class="fillup-card-tag">Disclosures</span>
+        </div>
+        <div class="fillup-card-body">
+            <dl>
+                <dt>Involved in any IR cases</dt><dd><span class="fillup-pill @(input.OtherInfo.HasIrCases ? "is-warn" : "is-neutral")">@ShowYesNo(input.OtherInfo.HasIrCases)</span></dd>
+                <dt>IR case details</dt><dd class="preline @ValClass(input.OtherInfo.IrCaseDetails)">@ShowText(input.OtherInfo.IrCaseDetails)</dd>
+                <dt>Applied / worked here before</dt><dd><span class="fillup-pill @(input.OtherInfo.AppliedOrWorkedHereBefore ? "is-accent" : "is-neutral")">@ShowYesNo(input.OtherInfo.AppliedOrWorkedHereBefore)</span></dd>
+                <dt>Previous position</dt><dd class="@ValClass(input.OtherInfo.PreviousPosition)">@ShowText(input.OtherInfo.PreviousPosition)</dd>
+                <dt>Previous period employed</dt><dd class="@ValClass(input.OtherInfo.PreviousPeriodEmployed)">@ShowText(input.OtherInfo.PreviousPeriodEmployed)</dd>
+                <dt>Relatives / friends in company</dt><dd><span class="fillup-pill @(input.OtherInfo.HasRelativesInCompany ? "is-accent" : "is-neutral")">@ShowYesNo(input.OtherInfo.HasRelativesInCompany)</span></dd>
+            </dl>
+            <article class="fillup-subcard" style="margin-top:12px;">
+                <div class="fillup-subcard-head">
+                    <strong>Relatives or friends in company</strong>
+                    <span class="fillup-pill is-neutral">@filledRelatives.Count</span>
+                </div>
+                @if(filledRelatives.Count == 0){<p class="fillup-empty" style="margin:0;">None listed.</p>}
+                else
+                {
+                    <ul class="fillup-subcard-list">
+                        @foreach(var rel in filledRelatives)
+                        {
+                            <li><strong>@ShowText(rel.Name)</strong> · @ShowText(rel.Designation) · @ShowText(rel.Relationship)</li>
+                        }
+                    </ul>
+                }
+            </article>
+            <article class="fillup-subcard">
+                <div class="fillup-subcard-head">
+                    <strong>Other directorship / shareholdings / employment</strong>
+                    <span class="fillup-pill is-neutral">@filledDirectorships.Count</span>
+                </div>
+                @if(filledDirectorships.Count == 0){<p class="fillup-empty" style="margin:0;">None listed.</p>}
+                else
+                {
+                    <ul class="fillup-subcard-list">
+                        @foreach(var dir in filledDirectorships)
+                        {
+                            <li><strong>@ShowText(dir.CompanyName)</strong> · @ShowText(dir.Occupation) · Appointed: @ShowText(dir.DateOfAppointment) · Shares: @ShowText(dir.TotalSharesHeld) · Remark: @ShowText(dir.Remark)</li>
+                        }
+                    </ul>
+                }
+            </article>
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Professional references</h3>
+            <span class="fillup-card-tag">@(input.References.Count == 1 ? "1 referee" : $"{input.References.Count} referees")</span>
+        </div>
+        <div class="fillup-card-body">
+            @if(input.References.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
+            else
+            {
+                @foreach(var item in input.References)
+                {
+                    <article class="fillup-subcard">
+                        <div class="fillup-subcard-head">
+                            <strong>@ShowText(item.RefereeName)</strong>
+                            <span class="fillup-pill @(item.ConsentObtained ? "is-yes" : "is-warn")">@(item.ConsentObtained ? "Confirmed" : "Not confirmed")</span>
+                        </div>
+                        <dl>
+                            <dt>Occupation / Designation</dt><dd class="@ValClass(item.Occupation)">@ShowText(item.Occupation)</dd>
+                            @if(!string.IsNullOrWhiteSpace(item.Relationship)){<dt>Relationship</dt><dd>@item.Relationship</dd>}
+                            <dt>Company / Organisation</dt><dd class="@ValClass(item.CompanyName)">@ShowText(item.CompanyName)</dd>
+                            <dt>Contact phone</dt><dd class="@SensitiveClass(item.ContactNo)">@ShowSensitiveText(item.ContactNo)</dd>
+                            <dt>Email</dt><dd class="@SensitiveClass(item.Email)">@ShowSensitiveText(item.Email)</dd>
+                            <dt>Years known</dt><dd class="@(item.YearsKnown.HasValue ? "" : "fillup-empty")">@(item.YearsKnown?.ToString() ?? "Not provided")</dd>
+                            <dt>Consent obtained</dt><dd><span class="fillup-pill @(item.ConsentObtained ? "is-yes" : "is-warn")">@(item.ConsentObtained ? "Confirmed" : "Not confirmed")</span></dd>
+                        </dl>
+                    </article>
+                }
+            }
+        </div>
+    </section>
+
+    <section>
+        <div class="fillup-card-header">
+            <h3>Emergency contacts</h3>
+            <span class="fillup-card-tag">@(Model.EmergencyContacts.Count == 1 ? "1 contact" : $"{Model.EmergencyContacts.Count} contacts")</span>
+        </div>
+        <div class="fillup-card-body">
+            @if(Model.EmergencyContacts.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
+            else
+            {
+                @foreach(var item in Model.EmergencyContacts)
+                {
+                    <article class="fillup-subcard">
+                        <div class="fillup-subcard-head">
+                            <strong>@item.ContactName</strong>
+                            @if(item.IsPrimary){<span class="fillup-pill is-accent">Primary</span>}
+                        </div>
+                        <dl>
+                            <dt>Relationship</dt><dd class="@ValClass(item.Relationship)">@ShowText(item.Relationship)</dd>
+                            <dt>Contact phone</dt><dd class="@SensitiveClass(item.ContactNo)">@ShowSensitiveText(item.ContactNo)</dd>
+                            <dt>Email</dt><dd class="@SensitiveClass(item.Email)">@ShowSensitiveText(item.Email)</dd>
+                        </dl>
+                    </article>
+                }
+            }
+        </div>
+    </section>
+</div>
+@if(Model.ShowDocumentsSection){
+<section class="fillup-inner-section"><h3>@Model.DocumentsHeading</h3><div class="candidate-document-list">
+@foreach(var document in Model.Documents){
+    var docDisplay = Model.ResolveDocumentDisplay != null ? Model.ResolveDocumentDisplay(document) : RecruitmentModel.GetDocumentDisplay(document);
+    @if(docDisplay.Kind == "CV" || Model.CanOpenNonCvDocuments){
+        @await Html.PartialAsync("_RecruitmentDocumentCard", docDisplay, new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData){{"CurrentCv", document.Id == Model.CurrentCvDocumentId}})
+    }else{
+        <article class="candidate-document-card">
+            <div class="candidate-document-content">
+                <strong>@docDisplay.FileName</strong>
+                <div class="candidate-document-metadata">
+                    <span class="candidate-detail-badge">@docDisplay.Kind</span>
+                    <span class="fillup-pill is-neutral">Restricted during blind evaluation</span>
+                </div>
+            </div>
+        </article>
+    }
+}
+@if(Model.Documents.Count==0){<p class="candidate-empty-state">No documents uploaded.</p>}
+</div></section>
+}
+<section class="fillup-inner-section"><h3>Declaration and consent</h3>
+    <div class="fillup-consent-grid">
+        <div class="fillup-consent-item"><span>Information declaration</span><span class="fillup-pill @(input.InformationDeclaration ? "is-yes" : "is-warn")">@(input.InformationDeclaration ? "Confirmed" : "Not confirmed")</span></div>
+        <div class="fillup-consent-item"><span>Recruitment privacy consent</span><span class="fillup-pill @(input.DataConsent ? "is-yes" : "is-warn")">@(input.DataConsent ? "Confirmed" : "Not confirmed")</span></div>
+    </div>
+</section>

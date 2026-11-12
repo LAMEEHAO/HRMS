@@ -116,15 +116,13 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         }
         else
         {
-            subject = purpose == "PREHIRE" ? "Complete your pre-employment details"
-                : purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application";
+            subject = purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application";
             body = $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
         }
         await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail, subject, body,TemplateValues:fields), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
-    public async Task<string> PreHireAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => await InviteAsync(company, a, "PREHIRE", o, ct);
 
     public async Task FillUpSubmittedAsync(long company, JobApplication app, int version, CancellationToken ct)
     {

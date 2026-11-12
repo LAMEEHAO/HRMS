@@ -125,7 +125,7 @@ public sealed class CandidateModel(
                         .Where(r => r.DeletedAt == null && r.IsActive && (r.CompanyId == null || r.CompanyId == previewCompanyId) && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode))
                         .OrderBy(r => r.SortOrder).ToListAsync(ct)
                     : [];
-                var formCode = purpose == "OFFER" ? "offer" : purpose == "PREHIRE" ? "prehire" : "fillup";
+                var formCode = (purpose == "OFFER") ? "offer" : (purpose == "APPLICATION") ? "apply" : "fillup";
                 FormConfig = formConfigService != null
                     ? await formConfigService.GetFormConfigAsync(previewCompanyId, formCode, ct)
                     : RecruitmentFormConfigService.GetDefaultSchema(formCode);
@@ -135,13 +135,13 @@ public sealed class CandidateModel(
                 Invitation = await service.CandidateViewAsync(Token, protection, ct);
                 Input = Invitation.Input;
                 References = await service.CandidateReferencesAsync(Token, protection, ct);
-                var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+                var formCode = (Invitation.Purpose == "OFFER") ? "offer" : (Invitation.Purpose == "APPLICATION") ? "apply" : "fillup";
                 FormConfig = formConfigService != null
                     ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
                     : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             }
 
-            if (Invitation.Purpose is "PREHIRE" or "FILLUP")
+            if (Invitation.Purpose is "FILLUP")
             {
                 if (Input.EmergencyContacts.Count == 0)
                     Input.EmergencyContacts.Add(new EmergencyContactInput { IsPrimary = true });
@@ -236,7 +236,7 @@ public sealed class CandidateModel(
             }
 
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+            var formCode = (Invitation.Purpose == "OFFER") ? "offer" : (Invitation.Purpose == "APPLICATION") ? "apply" : "fillup";
             FormConfig = formConfigService != null
                 ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
                 : RecruitmentFormConfigService.GetDefaultSchema(formCode);
@@ -255,10 +255,10 @@ public sealed class CandidateModel(
                 foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Input.TechnicalRatings", StringComparison.Ordinal)).ToArray())
                     ModelState.Remove(key);
             }
-            if (Invitation.Purpose is "APPLICATION" or "FILLUP" or "PREHIRE") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
+            if (Invitation.Purpose is "APPLICATION" or "FILLUP") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
             if (operation is "education" or "employment" or "referee" or "emergency" or "dependant" or "sibling" or "child" or "membership" or "relative" or "directorship")
             {
-                if (Invitation.Purpose is not ("APPLICATION" or "FILLUP" or "PREHIRE"))
+                if (Invitation.Purpose is not ("APPLICATION" or "FILLUP"))
                     throw new EmployeeRuleException("This action is unavailable.");
                 var atLimit = operation switch
                 {
@@ -344,10 +344,6 @@ public sealed class CandidateModel(
                 {
                     if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", FormConfig, ModelState);
                 }
-                else if (Invitation.Purpose == "PREHIRE" && operation == "submit")
-                {
-                    RecruitmentPublicValidation.ValidatePreHireSubmission(Input, FormConfig, ModelState);
-                }
                 else if (Invitation.Purpose == "OFFER" && operation == "decline" && string.IsNullOrWhiteSpace(Input.Reason))
                 {
                     ModelState.AddModelError("Input.Reason", "Enter a reason for declining the offer.");
@@ -365,8 +361,6 @@ public sealed class CandidateModel(
                         ? "Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview."
                         : Invitation.Purpose == "OFFER"
                         ? "Thank you for accepting the employment offer! Your response has been recorded. HR will proceed with your employee onboarding."
-                        : Invitation.Purpose == "PREHIRE"
-                        ? "Thank you! Your pre-employment details have been submitted to HR."
                         : "Thank you. Your response has been recorded. You may close this page.")
                     : "Draft saved. You can return using this private link before it expires.";
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}

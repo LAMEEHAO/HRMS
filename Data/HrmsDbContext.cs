@@ -762,6 +762,7 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.WorkPassExpiryDate).HasColumnName("work_pass_expiry_date");
             entity.Property(x => x.DateOfBirth).HasColumnName("date_of_birth");
             entity.Property(x => x.PlaceOfBirth).HasColumnName("place_of_birth").HasMaxLength(100);
+            entity.Property(x => x.AcademicHonors).HasColumnName("academic_honors").HasMaxLength(2000);
             entity.Property(x => x.GenderId).HasColumnName("gender_id");
             entity.Property(x => x.RaceId).HasColumnName("race_id");
             entity.Property(x => x.ReligionId).HasColumnName("religion_id");

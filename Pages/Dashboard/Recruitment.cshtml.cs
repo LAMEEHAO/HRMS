@@ -147,6 +147,13 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public CandidatePreHireSummary? PreHireSummary { get; private set; }
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
+    public string? RefName(long? id) => id.HasValue && id.Value > 0 ? References.FirstOrDefault(r => r.Id == id.Value)?.ValueName : null;
+    private string? UnprotectPersonal(byte[]? ciphertext)
+    {
+        if (ciphertext == null) return null;
+        try { return System.Text.Encoding.UTF8.GetString(protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(ciphertext)); }
+        catch (System.Security.Cryptography.CryptographicException) { return null; }
+    }
     public string StatusDisplay(string status) => References.FirstOrDefault(r=>r.ReferenceType?.TypeCode=="APPLICATION_STATUS"&&r.ValueCode==status)?.ValueName??(status=="NEW"?"Unprocessed":status.Replace('_',' '));
     public string[] Statuses => Section switch { "job-vacancies" when !Input.Id.HasValue=>["DRAFT","OPEN"], "job-vacancies"=>Input.Status switch { "DRAFT"=>["DRAFT","OPEN","CANCELLED"],"OPEN"=>["OPEN","CLOSED","CANCELLED"],"CLOSED"=>["CLOSED"],"CANCELLED"=>["CANCELLED"],_=>["DRAFT"] },"candidates-applicants"=>["INVITED","NEW","SCREENING","SHORTLISTED","ON_HOLD","READY_FOR_INTERVIEW","INTERVIEW","OFFER","HIRED","REJECTED","WITHDRAWN"],"employee-fill-up-forms"=>["FILLUP_INVITED","FILLUP_IN_PROGRESS","FILLUP_SUBMITTED","FILLUP_CORRECTION_REQUIRED","READY_FOR_INTERVIEW"],"interviews"=>["PENDING_SLOT_SELECTION","SCHEDULED","COMPLETED","CANCELLED","NO_SHOW"],"job-offers"=>["DRAFT","PENDING_APPROVAL","RETURNED_FOR_REVISION","APPROVED","SENT","ACCEPTED","DECLINED","REJECTED","EXPIRED"],_=>[] };
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
@@ -419,9 +426,8 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 Input.SalaryFrequency="MONTHLY";
                 Input.ProbationMonths=3;
                 Input.OfferTemplateCode="STANDARD_PERMANENT";
-                Input.ProposedStartDate=today.AddDays(14);
-                Input.ExpiryDate=today.AddDays(7);
-                Input.EmploymentTypeId=Ref("EMPLOYMENT_TYPE").FirstOrDefault()?.Id??0;
+                Input.ExpiryDate ??= today.AddDays(7);
+                Input.EmploymentTypeId = Input.EmploymentTypeId != 0 ? Input.EmploymentTypeId : (Ref("EMPLOYMENT_TYPE").FirstOrDefault()?.Id ?? 0);
             }
             if(applicationId.HasValue&&Mode=="add"&&Section is "interviews" or "job-offers")
             {
@@ -431,18 +437,22 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 Input.RoundNo=await service.GetNextValidRoundAsync(application.Id,ct);
                 if(Section=="job-offers")
                 {
-                    if (application.AvailabilityDate.HasValue)
+                    if (Input.ProposedStartDate == null && application.AvailabilityDate.HasValue && application.AvailabilityDate.Value >= today)
                     {
                         Input.ProposedStartDate = application.AvailabilityDate.Value;
                     }
                     OfferContext=await service.GetOfferContextSummaryAsync(application.Id,application.AppliedPositionId,ct);
                     if(OfferContext!=null)
                     {
-                        if(OfferContext.EmploymentTypeId.HasValue)Input.EmploymentTypeId=OfferContext.EmploymentTypeId.Value;
+                        if(OfferContext.EmploymentTypeId.HasValue&&Input.EmploymentTypeId==0)Input.EmploymentTypeId=OfferContext.EmploymentTypeId.Value;
                         if(Input.BasicSalary<=0)Input.BasicSalary=OfferContext.ExpectedSalary??OfferContext.GradeMinSalary??4000m;
                         SelectedDepartmentName=OfferContext.DepartmentName;
                     }
                 }
+            }
+            if(Section=="job-offers"&&Mode=="add")
+            {
+                Input.ProposedStartDate ??= today.AddDays(14);
             }
             if(requisitionId.HasValue&&Section=="job-vacancies"&&Mode=="add")
             {
@@ -1515,50 +1525,16 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         {
             FillUpForm=(ApplicantFillUpForm)entity;
             var application=await Apps.SingleAsync(a=>a.Id==FillUpForm.ApplicationId,ct);
-            var personal=await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==application.Id&&p.DeletedAt==null,ct);
-            Copy(personal);Input.Id=id;Input.Status=FillUpForm.Status;
-            Input.ExpectedSalary=application.ExpectedSalary;Input.NoticePeriodDays=application.NoticePeriodDays;Input.CoverNote=application.CoverNote;
-            Input.Education=await db.Set<ApplicantEducation>().AsNoTracking().Where(e=>e.ApplicationId==application.Id&&e.DeletedAt==null).Select(e=>new EducationInput{Id=e.Id,Institution=e.Institution,EducationLevelId=e.EducationLevelId,FieldOfStudy=e.FieldOfStudy,GradeOrCgpa=e.GradeOrCgpa,StartYear=e.StartYear,EndYear=e.EndYear}).ToListAsync(ct);
-            Input.Employment=await db.Set<ApplicantEmploymentHistory>().AsNoTracking().Where(e=>e.ApplicationId==application.Id&&e.DeletedAt==null).Select(e=>new EmploymentInput{Id=e.Id,CompanyName=e.CompanyName,Position=e.Position,StartDate=e.StartDate,EndDate=e.EndDate,LastSalary=e.LastSalary,ReasonForLeaving=e.ReasonForLeaving}).ToListAsync(ct);
-            Input.References=await db.Set<ApplicantReference>().AsNoTracking().Where(e=>e.ApplicationId==application.Id&&e.DeletedAt==null).Select(e=>new RefereeInput{Id=e.Id,RefereeName=e.RefereeName,Relationship=e.Relationship,ContactNo=e.ContactNo,Email=e.Email,CompanyName=e.CompanyName,ConsentObtained=e.ConsentObtained}).ToListAsync(ct);
-            EmergencyContacts=await db.Set<ApplicantEmergencyContact>().AsNoTracking().Where(e=>e.ApplicationId==application.Id&&e.DeletedAt==null).OrderByDescending(e=>e.IsPrimary).ToListAsync(ct);
-            Documents=await db.Set<ApplicantDocument>().AsNoTracking().Where(d=>d.ApplicationId==application.Id&&d.DeletedAt==null).OrderByDescending(d=>d.UploadedAt).ToListAsync(ct);
-            CurrentCvDocumentId=Documents.FirstOrDefault(d=>d.Metadata!=null&&d.Metadata.Contains("\"kind\":\"CV\""))?.Id;
+            var review=await service.LoadCandidateReviewAsync(application,References,Access.CanViewSensitive,protection,ct);
+            Input=review.Input;
+            Input.Id=id;
+            Input.Status=FillUpForm.Status;
+            EmergencyContacts=review.EmergencyContacts;
+            Documents=review.Documents;
+            CurrentCvDocumentId=review.CurrentCvDocumentId;
+            FillUpSubmissions=review.Submissions;
             History=await db.Set<RecruitmentStatusHistory>().AsNoTracking().Where(h=>h.ApplicationId==application.Id&&h.DeletedAt==null).OrderByDescending(h=>h.CreatedAt).ToListAsync(ct);
-            FillUpSubmissions=await db.Set<ApplicantFillUpSubmission>().AsNoTracking().Where(s=>s.FillUpFormId==id&&s.DeletedAt==null).OrderByDescending(s=>s.VersionNo).ToListAsync(ct);
-            var latest=FillUpSubmissions.FirstOrDefault();
-            if(latest!=null)
-            {
-                try
-                {
-                    var snapshot=JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latest.ProtectedPayload));
-                    if(snapshot!=null)
-                    {
-                        Input.PreInterview=snapshot.PreInterview;
-                        Input.TechnicalRatings=snapshot.TechnicalRatings;
-                        Input.FamilyMembers=snapshot.FamilyMembers;
-                        Input.ProfessionalMemberships=snapshot.ProfessionalMemberships;
-                        Input.CurrentlyPursuingCourse=snapshot.CurrentlyPursuingCourse;
-                        Input.PursuingCourseDetails=snapshot.PursuingCourseDetails;
-                        Input.AcademicHonors=snapshot.AcademicHonors;
-                        Input.CurrentEmployment=snapshot.CurrentEmployment;
-                        Input.Health=snapshot.Health;
-                        Input.LanguagesProficiency=snapshot.LanguagesProficiency;
-                        Input.OtherInfo=snapshot.OtherInfo;
-                        Input.VacancySource=snapshot.VacancySource;
-                        Input.VacancySourceOther=snapshot.VacancySourceOther;
-                        Input.Skills=snapshot.Skills;
-                        Input.Certifications=snapshot.Certifications;
-                        Input.Qualifications=snapshot.Qualifications;
-                        Input.Languages=snapshot.Languages;
-                        Input.AvailabilityDate=snapshot.AvailabilityDate;
-                        Input.InformationDeclaration=snapshot.InformationDeclaration;
-                        Input.DataConsent=snapshot.DataConsent;
-                    }
-                }
-                catch(Exception ex) when(ex is System.Security.Cryptography.CryptographicException or JsonException)
-                { ModelState.AddModelError("","The latest protected submission could not be opened. Check the shared Data Protection keys."); }
-            }
+            if(review.DecryptionError!=null)ModelState.AddModelError("",review.DecryptionError);
             FillUpInvitationExpiry=await db.Set<ApplicationInvitation>().Where(i=>i.Id==FillUpForm.LatestInvitationId&&i.DeletedAt==null).Select(i=>(DateTimeOffset?)i.ExpiresAt).SingleOrDefaultAsync(ct);
             FillUpRecruiter=await db.Users.Where(u=>u.Id==FillUpForm.AssignedRecruiterUserId&&u.DeletedAt==null).Select(u=>u.Email).SingleOrDefaultAsync(ct);
             var delivery=await db.Set<RecruitmentEmail>().AsNoTracking().Where(m=>m.ApplicationId==application.Id&&m.TemplateCode=="FILLUP"&&m.DeletedAt==null)

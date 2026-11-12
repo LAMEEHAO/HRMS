@@ -112,6 +112,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType,
                 WorkPassExpiryDate = personal.WorkPassExpiryDate, DateOfBirth = personal.DateOfBirth,
                 PlaceOfBirth = personal.PlaceOfBirth,
+                AcademicHonors = personal.AcademicHonors,
                 GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
                 NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId,
                 DependentsCount = plan.Dependants.Count, CreatedAt = Now, CreatedBy = lifecycle.Actor

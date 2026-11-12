@@ -29,6 +29,12 @@ IF COL_LENGTH('dbo.applicant_personal_details', 'place_of_birth') IS NULL
 IF COL_LENGTH('dbo.employee_personal_profiles', 'place_of_birth') IS NULL
     ALTER TABLE dbo.employee_personal_profiles ADD place_of_birth nvarchar(100) NULL;
 
+-- Stage 2: Add academic_honors to applicant_personal_details and employee_personal_profiles
+IF COL_LENGTH('dbo.applicant_personal_details', 'academic_honors') IS NULL
+    ALTER TABLE dbo.applicant_personal_details ADD academic_honors nvarchar(2000) NULL;
+IF COL_LENGTH('dbo.employee_personal_profiles', 'academic_honors') IS NULL
+    ALTER TABLE dbo.employee_personal_profiles ADD academic_honors nvarchar(2000) NULL;
+
 -- Stage 2: Add honors_awards to applicant_education and employee_education
 IF COL_LENGTH('dbo.applicant_education', 'honors_awards') IS NULL
     ALTER TABLE dbo.applicant_education ADD honors_awards nvarchar(2000) NULL;

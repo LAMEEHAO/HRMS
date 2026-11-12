@@ -633,6 +633,10 @@
                         <input asp-for="Input.Education[n].GradeOrCgpa" placeholder="e.g. 3.75, First Class" />
                     </div>
                     <div>
+                        <label>Honors / Awards</label>
+                        <input asp-for="Input.Education[n].HonorsAwards" placeholder="e.g. Dean's List, First Class" />
+                    </div>
+                    <div>
                         <label>Start &amp; End Year</label>
                         <div style="display:flex;gap:8px;">
                             <input asp-for="Input.Education[n].StartYear" type="number" placeholder="Start" style="width:50%;" />
@@ -1323,6 +1327,10 @@
             <div>
                 <label>Result / CGPA</label>
                 <input name="Input.Education[999].GradeOrCgpa" placeholder="e.g. 3.75, First Class" />
+            </div>
+            <div>
+                <label>Honors / Awards</label>
+                <input name="Input.Education[999].HonorsAwards" placeholder="e.g. Dean's List, First Class" />
             </div>
             <div>
                 <label>Start &amp; End Year</label>

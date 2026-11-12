@@ -252,6 +252,7 @@ public sealed class ApplicantPersonalDetail
     public DateOnly? WorkPassExpiryDate { get; set; }
     public DateOnly? DateOfBirth { get; set; }
     public string? PlaceOfBirth { get; set; }
+    public string? AcademicHonors { get; set; }
     public long? GenderId { get; set; }
     public long? RaceId { get; set; }
     public long? ReligionId { get; set; }

@@ -264,7 +264,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             await ValidateRefAsync(row.EducationLevelId,"EDUCATION_LEVEL",ct);
             if(row.StartYear is <1900 || row.EndYear<row.StartYear || row.EndYear>(await TodayAsync(ct)).Year+10)throw new EmployeeRuleException("Review education years.");
             var e=row.Id.HasValue?await db.Set<ApplicantEducation>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Education entry is unavailable."):new ApplicantEducation{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;e.HonorsAwards=!string.IsNullOrWhiteSpace(row.HonorsAwards)?row.HonorsAwards:i.AcademicHonors;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;e.HonorsAwards=row.HonorsAwards?.Trim();
         }
         var retainedEducation = i.Education.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.Institution)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEducation>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEducation.Contains(row.Id)).ToListAsync(ct))
@@ -649,7 +649,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             .FirstOrDefaultAsync(ct);
         RecruitmentInput? submissionInput = null;
         var latestSubmission = await db.Set<ApplicantFillUpSubmission>().Where(s => s.ApplicationId == application.Id).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
-        if (latestSubmission?.ProtectedPayload != null)
+        if (latestSubmission?.ProtectedPayload != null && latestSubmission.ProtectedPayload.Length > 0)
         {
             try
             {
@@ -658,7 +658,8 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             }
             catch (Exception ex)
             {
-                audit.Record("ApplicantFillUpSubmission", AuditAction.Update, latestSubmission.Id, $"Warning: FillUp submission payload could not be decrypted during conversion: {ex.Message}", new { applicationId = application.Id, submissionId = latestSubmission.Id });
+                audit.Record("ApplicantFillUpSubmission", AuditAction.Update, latestSubmission.Id, $"Error: FillUp submission payload could not be decrypted during conversion: {ex.Message}", new { applicationId = application.Id, submissionId = latestSubmission.Id });
+                throw new EmployeeRuleException($"Unable to decrypt candidate fill-up submission (version {latestSubmission.VersionNo}). Conversion cannot proceed without candidate declarations and background data: {ex.Message}");
             }
         }
 
@@ -678,7 +679,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             Personal = new NewEmployeePersonal
             {
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType, WorkPassExpiryDate = personal.WorkPassExpiryDate,
-                DateOfBirth = personal.DateOfBirth, PlaceOfBirth = personal.PlaceOfBirth, GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
+                DateOfBirth = personal.DateOfBirth, PlaceOfBirth = personal.PlaceOfBirth, AcademicHonors = personal.AcademicHonors ?? submissionInput?.AcademicHonors, GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
                 NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId
             },
             Contact = new NewEmployeeContact
@@ -700,7 +701,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
                 GradeOrCgpa = value.GradeOrCgpa,
                 StartYear = value.StartYear,
                 EndYear = value.EndYear,
-                HonorsAwards = !string.IsNullOrWhiteSpace(value.HonorsAwards) ? value.HonorsAwards : (idx == 0 ? submissionInput?.AcademicHonors : null)
+                HonorsAwards = value.HonorsAwards?.Trim()
             }).ToList(),
             EmploymentHistory = employment.Select(value => new NewEmployeePreviousEmployment
             {

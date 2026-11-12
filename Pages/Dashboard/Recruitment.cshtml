@@ -104,7 +104,7 @@
                     <div class="prehire-badge-row">
                         <span class="prehire-status-pill">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"/></svg>
-                            Pre-Employment Form Received
+                            Employee Fill-Up Form Received
                         </span>
                     </div>
                     <h3>@Model.PreHireSummary.FullName — Candidate Submitted Details</h3>
@@ -355,13 +355,13 @@ else
         </div>
         <div>
             <h4 style="margin: 0 0 4px 0; font-size: 1rem; font-weight: 700; color: #92400e;">
-                Pre-Employment Details Pending Candidate Submission
+                Employee Fill-Up Form Pending Candidate Submission
             </h4>
             <p style="margin: 0 0 6px 0; font-size: 0.88rem; color: #b45309; line-height: 1.45;">
-                The candidate has accepted the employment offer, but has <strong>not yet submitted</strong> their pre-employment information (NRIC/Passport, date of birth, bank account, statutory numbers, and emergency contacts).
+                The candidate has accepted the employment offer, but has <strong>not yet submitted</strong> their employee fill-up form (identity, bank account, statutory numbers, emergency contacts, and declarations).
             </p>
             <p style="margin: 0; font-size: 0.82rem; color: #92400e;">
-                <em>Employee conversion is disabled until the candidate submits their pre-employment form.</em>
+                <em>Employee conversion is disabled until the candidate submits their employee fill-up form.</em>
             </p>
         </div>
     </section>
@@ -466,7 +466,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <label><span>Work-pass type (foreign hires)</span><input asp-for="Input.WorkPassType" type="text"/><span asp-validation-for="Input.WorkPassType"></span></label><label><span>Work-pass expiry</span><input asp-for="Input.WorkPassExpiryDate" type="date"/><span asp-validation-for="Input.WorkPassExpiryDate"></span></label><label><span>Date of birth</span><input asp-for="Input.DateOfBirth" type="date"/><span asp-validation-for="Input.DateOfBirth"></span></label>
 <label><span>Gender</span><select asp-for="Input.GenderId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("GENDER")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Race</span><select asp-for="Input.RaceId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("RACE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Religion</span><select asp-for="Input.ReligionId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("RELIGION")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Nationality</span><select asp-for="Input.NationalityId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("NATIONALITY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Marital status</span><select asp-for="Input.MaritalStatusId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("MARITAL_STATUS")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
 <h3 class="span-two">Address</h3>
-}else{<p class="span-two">Identity, demographic and statutory information is collected after offer acceptance.</p>}
+}else{<p class="span-two">Identity, demographic and statutory information is collected via the employee fill-up form.</p>}
 <label><span>Street address</span><input asp-for="Input.Address" type="text"/><span asp-validation-for="Input.Address"></span></label><label><span>City</span><input asp-for="Input.AddressCity" type="text"/><span asp-validation-for="Input.AddressCity"></span></label><label><span>Postcode</span><input asp-for="Input.AddressPostcode" type="text"/><span asp-validation-for="Input.AddressPostcode"></span></label><label><span>State</span><input asp-for="Input.AddressState" type="text"/><span asp-validation-for="Input.AddressState"></span></label><label><span>Country</span><input asp-for="Input.AddressCountry" type="text"/><span asp-validation-for="Input.AddressCountry"></span></label>
 @if(Model.PreHireAllowed){
 <h3 class="span-two">Statutory information</h3>
@@ -1106,53 +1106,20 @@ var nextSection=Model.Input.Status=="OFFER"?"job-offers":"interviews";
 @if(!string.IsNullOrWhiteSpace(Model.FillUpEmailError)){<div class="company-alert warning" data-toast="error"><p>@Model.FillUpEmailError</p></div>}
 @if(!Model.Access.CanViewSensitive){<div class="screening-stage-message"><strong>Sensitive-data access required</strong><p>You may view workflow status, but submitted candidate information requires sensitive-data permission.</p></div>}
 else{
-@if(Model.Input.TechnicalRatings is {} ratings && (ratings.Programming > 0 || ratings.DatabaseProgramming > 0 || ratings.OvertimeTolerance > 0)){
-<section class="fillup-inner-section" style="border-left:4px solid #2563eb; background:#f8fafc; padding:16px; border-radius:12px; margin-bottom:16px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3 style="margin:0; font-size:1.1rem; color:#1e293b;">Pre-Interview Evaluation Questions (Scale 1 to 10)</h3>
-        <span class="badge-tag" style="background:#dbeafe; color:#1e40af; padding:3px 8px; border-radius:4px; font-size:0.75rem; font-weight:700;">Candidate Ratings</span>
-    </div>
-    <p style="margin:0 0 12px 0; color:#64748b; font-size:0.85rem;">Scale: 1 (Dislike) to 10 (Like) · Evaluated prior to interview arrangement</p>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Interest in Programming</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.Programming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Database Programming</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.DatabaseProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Mobile App Programming</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.MobileAppProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Crystal Report Design</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.CrystalReportDesign <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Tolerance towards Overtime</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.OvertimeTolerance <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-    </div>
-</section>
-}
-@if(Model.Input.PreInterview is {} questionnaire){@await Html.PartialAsync("_PreInterviewReview",questionnaire)}
-<details open class="fillup-legacy-disclosure"><summary>Application details &amp; submitted form records</summary>
-<div class="fillup-section-grid"><section><h3>Contact and address</h3><dl><dt>Preferred name</dt><dd>@(Model.Input.PreferredName??"Not provided")</dd>@if(!string.IsNullOrWhiteSpace(Model.Input.OldIdentityCardNo)){<dt>Old IC no.</dt><dd>@Model.Input.OldIdentityCardNo</dd>}@if(!string.IsNullOrWhiteSpace(Model.Input.PlaceOfBirth)){<dt>Place of birth</dt><dd>@Model.Input.PlaceOfBirth</dd>}<dt>Email</dt><dd>@Model.Input.PersonalEmail</dd><dt>Mobile</dt><dd>@Model.Input.MobileNo</dd><dt>Current address</dt><dd>@string.Join(", ",new[]{Model.Input.Address,Model.Input.AddressCity,Model.Input.AddressPostcode,Model.Input.AddressState,Model.Input.AddressCountry}.Where(x=>!string.IsNullOrWhiteSpace(x)))</dd><dt>Permanent address</dt><dd>@(Model.Input.PermanentAddress??"Not provided")</dd>@if(!string.IsNullOrWhiteSpace(Model.Input.CorrespondencePostcode)){<dt>Correspondence postcode</dt><dd>@Model.Input.CorrespondencePostcode</dd>}<dt>Availability</dt><dd>@(Model.Input.AvailabilityDate?.ToString("dd MMM yyyy")??"Not provided")</dd><dt>Notice</dt><dd>@(Model.Input.NoticePeriodDays?.ToString()??"Not provided") days</dd></dl></section>
-<section><h3>Emergency contacts</h3>@foreach(var item in Model.EmergencyContacts){<article><strong>@item.ContactName @(item.IsPrimary?"· Primary":"")</strong><p>@item.Relationship · @item.ContactNo<br/>@item.Email</p></article>}@if(Model.EmergencyContacts.Count==0){<p>Not provided.</p>}</section>
-@if(Model.Input.FamilyMembers.Count > 0){<section><h3>Family data</h3>@foreach(var fm in Model.Input.FamilyMembers.Where(f=>!string.IsNullOrWhiteSpace(f.Name))){<article><strong>@fm.MemberType: @fm.Name</strong><p>@fm.Occupation · @fm.Employer</p></article>}</section>}
-<section><h3>Education</h3>@foreach(var item in Model.Input.Education){<article><strong>@item.Institution</strong><p>@item.FieldOfStudy · @item.StartYear–@item.EndYear</p></article>}@if(Model.Input.Education.Count==0){<p>Not provided.</p>}</section>
-<section><h3>Employment history</h3>@foreach(var item in Model.Input.Employment){<article><strong>@item.CompanyName</strong><p>@item.Position · @item.StartDate?.ToString("dd MMM yyyy")–@item.EndDate?.ToString("dd MMM yyyy")</p></article>}@if(Model.Input.Employment.Count==0){<p>Not provided.</p>}</section>
-@if(Model.Input.LanguagesProficiency.Count > 0){<section><h3>Languages</h3>@foreach(var lang in Model.Input.LanguagesProficiency.Where(l=>!string.IsNullOrWhiteSpace(l.Language))){<article><strong>@lang.Language</strong><p>Written: @lang.WrittenRating / 5 · Spoken: @lang.SpokenRating / 5</p></article>}</section>}
-@if(!string.IsNullOrWhiteSpace(Model.Input.Health.StateOfHealth)){<section><h3>Health &amp; medical</h3><dl><dt>Health state</dt><dd>@Model.Input.Health.StateOfHealth</dd>@if(Model.Input.Health.HasMajorIllness){<dt>Major illness</dt><dd>@Model.Input.Health.MajorIllnessDetails</dd>}@if(!string.IsNullOrWhiteSpace(Model.Input.Health.SportsHobbies)){<dt>Sports / Hobbies</dt><dd>@Model.Input.Health.SportsHobbies</dd>}</dl></section>}
-<section><h3>Professional references</h3>@foreach(var item in Model.Input.References){<article><strong>@item.RefereeName</strong><p>@item.Relationship · @item.CompanyName<br/>@item.ContactNo · @item.Email</p></article>}@if(Model.Input.References.Count==0){<p>Not provided.</p>}</section></div>
-</details>
-<section class="fillup-inner-section"><h3>Documents</h3><div class="candidate-document-list">
-@foreach(var document in Model.Documents){@await Html.PartialAsync("_RecruitmentDocumentCard",Model.GetDocument(document),new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData){{"CurrentCv",document.Id==Model.CurrentCvDocumentId}})}
-@if(Model.Documents.Count==0){<p class="candidate-empty-state">No documents uploaded.</p>}
-</div></section>
-<section class="fillup-inner-section"><h3>Declaration and consent</h3><p>Information declaration: <strong>@(Model.Input.InformationDeclaration?"Confirmed":"Not confirmed")</strong> · Recruitment privacy consent: <strong>@(Model.Input.DataConsent?"Confirmed":"Not confirmed")</strong></p></section>
+@await Html.PartialAsync("_CandidateFormReview", new CandidateFormReviewViewModel
+{
+    Input = Model.Input,
+    EmergencyContacts = Model.EmergencyContacts,
+    Documents = Model.Documents,
+    CurrentCvDocumentId = Model.CurrentCvDocumentId,
+    ResolveReferenceName = Model.RefName,
+    ResolveDocumentDisplay = Model.GetDocument,
+    ShowSensitiveDetails = true,
+    ShowDocumentsSection = true,
+    CanOpenNonCvDocuments = true,
+    ShowPreInterviewQuestionnaire = true,
+    AlwaysShowRatings = fillUp.SubmittedAt.HasValue
+})
 }
 @if(Model.SelectedArchivedAt==null&&Model.Access.CanEdit&&Model.Access.CanViewSensitive){<form method="post" asp-page-handler="FillUp" class="company-form fillup-actions"><input asp-for="FillUpAction.FormId" type="hidden"/><input asp-for="FillUpAction.RowVersion" type="hidden"/>
 @if(fillUp.Status is "FILLUP_INVITED" or "FILLUP_IN_PROGRESS" or "FILLUP_CORRECTION_REQUIRED"){<p>The private link can be reissued or revoked. Reissuing invalidates every older unused link.</p><footer>@if(!string.IsNullOrWhiteSpace(Model.FillUpPreviewUrl)){<a class="dashboard-button company-cancel-button" href="@Model.FillUpPreviewUrl" target="_blank" rel="noopener noreferrer">Preview form</a>}<button name="FillUpAction.Action" value="REVOKE" class="dashboard-button company-cancel-button">Revoke link</button><button name="FillUpAction.Action" value="RESEND" class="dashboard-button company-primary-button">Resend invitation</button></footer>}
@@ -1177,7 +1144,7 @@ else if(fillUp.Status=="FILLUP_SUBMITTED"){<label><span>Correction explanation</
             <span>Recruitment Portal &amp; Forms Configuration</span>
             <h2>Form Fields Setup</h2>
             <p style="margin-top:4px;color:var(--color-muted,#64748b);font-size:0.9rem;">
-                Customize field display labels, visibility toggles, and mandatory requirements for public candidate application links, employee fill-up questionnaires, offer letter terms, and pre-employment statutory forms.
+                Customize field display labels, visibility toggles, and mandatory requirements for public candidate application links, employee fill-up questionnaires, and employment offer letters.
             </p>
         </div>
     </header>

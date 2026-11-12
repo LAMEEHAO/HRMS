@@ -59,6 +59,7 @@ public sealed class NewEmployeePersonal
     public DateOnly? WorkPassExpiryDate { get; set; }
     public DateOnly? DateOfBirth { get; set; }
     [StringLength(100)] public string? PlaceOfBirth { get; set; }
+    [StringLength(2000)] public string? AcademicHonors { get; set; }
     public long? GenderId { get; set; }
     public long? RaceId { get; set; }
     public long? ReligionId { get; set; }

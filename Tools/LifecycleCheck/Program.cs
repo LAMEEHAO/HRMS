@@ -214,6 +214,9 @@ foreach (
         typeof(EmployeeBankAccount),
         typeof(EmployeeEmergencyContact),
         typeof(EmployeeDependent),
+        typeof(EmployeeLanguage),
+        typeof(EmployeeProfessionalMembership),
+        typeof(EmployeeConflictOfInterest),
     }
 )
 {
