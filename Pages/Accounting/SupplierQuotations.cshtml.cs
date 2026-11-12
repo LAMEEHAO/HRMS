@@ -37,6 +37,9 @@ public class SupplierQuotationsModel : AccountingPageModel
     [BindProperty(SupportsGet = true)]
     public int SqPage { get; set; } = 1;
 
+    [BindProperty(SupportsGet = true)]
+    public string Tab { get; set; } = "rfq";
+
     [TempData]
     public string Message { get; set; } = string.Empty;
 
@@ -126,6 +129,8 @@ public class SupplierQuotationsModel : AccountingPageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
+        Tab = string.Equals(Tab, "sq", StringComparison.OrdinalIgnoreCase) ? "sq" : "rfq";
+        
         if (!await ResolveAccessAsync(RfqInfo.Slug))
             return Forbid();
 

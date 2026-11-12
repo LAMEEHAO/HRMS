@@ -1116,3 +1116,79 @@ body.th-modal-open {
   font-style: italic;
   color: #6b7280;
 }
+/* RFQ / Supplier Quotation subpage tabs */
+.acc-page .acc-subpage-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  margin: 22px 0 18px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.acc-page .acc-subpage-tabs a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 20px;
+  margin-bottom: -1px;
+  color: #64748b;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.acc-page .acc-subpage-tabs a:hover {
+  color: #4338ca;
+  background: #f8fafc;
+}
+
+.acc-page .acc-subpage-tabs a.active {
+  color: #4f46e5;
+  background: #fff;
+  border-color: #e2e8f0;
+  border-bottom-color: #4f46e5;
+}
+
+.acc-page .acc-subpage-tabs a small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 21px;
+  padding: 0 6px;
+  color: #64748b;
+  background: #f1f5f9;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.acc-page .acc-subpage-tabs a.active small {
+  color: #4338ca;
+  background: #eef2ff;
+}
+
+@media (max-width: 600px) {
+  .acc-page .acc-subpage-tabs {
+    gap: 2px;
+  }
+
+  .acc-page .acc-subpage-tabs a {
+    flex: 1;
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
