@@ -68,6 +68,76 @@
         link.addEventListener("click", () => setMobileOpen(false));
     });
 
+    // ---- keep the menu where it was ----
+    // A sidebar click that stays under /Dashboard swaps only the page content, so
+    // the menu is never rebuilt and stays put. Leave and Payroll modules are not
+    // under /Dashboard: the module URL redirects to /Leave/... or /Payroll/..., and
+    // navigateDashboard opens those with a full page load. The server then renders
+    // the menu again - scrolled to the top, with only the active group open - and
+    // the item that was just clicked can be out of sight. The scroll position and
+    // the open groups are kept per tab in sessionStorage and put back on load; a
+    // new tab starts fresh and just reveals the current page.
+    const navScroller = shell.querySelector("[data-sidebar-navigation]");
+    const navScrollKey = "hq-hrms-sidebar-scroll";
+    const navGroupsKey = "hq-hrms-sidebar-groups";
+    const readTabState = (key) => { try { return window.sessionStorage.getItem(key); } catch { return null; } };
+    const writeTabState = (key, value) => { try { window.sessionStorage.setItem(key, value); } catch { } };
+    const navGroupName = (group) =>
+        group.querySelector(":scope > .nav-group-summary .nav-label")?.textContent.trim() ?? "";
+
+    const saveNavGroups = () => {
+        // Searching opens every matching group. That is a view of the results,
+        // not a choice about the menu, so it is not remembered.
+        if (search?.value.trim()) return;
+        const open = [...shell.querySelectorAll(".nav-group[open]")].map(navGroupName).filter(Boolean);
+        writeTabState(navGroupsKey, JSON.stringify(open));
+    };
+
+    const saveNavScroll = () => {
+        if (navScroller) writeTabState(navScrollKey, String(Math.round(navScroller.scrollTop)));
+    };
+
+    // Brings the current page's menu item into view, and does nothing when it is
+    // already visible - the usual case, because it was just clicked.
+    const revealActiveNavLink = () => {
+        const active = navScroller?.querySelector("a.active");
+        if (!active) return;
+        const link = active.getBoundingClientRect();
+        if (link.height === 0) return; // not rendered: icon-only sidebar, filtered out
+        const box = navScroller.getBoundingClientRect();
+        const margin = 12;
+        if (link.bottom > box.bottom - margin) navScroller.scrollTop += link.bottom - box.bottom + margin;
+        else if (link.top < box.top + margin) navScroller.scrollTop -= box.top - link.top + margin;
+    };
+
+    // Groups first: the saved offset was measured with them open. Groups are only
+    // ever opened here, never closed, so the server's active group stays open.
+    try {
+        const savedGroups = JSON.parse(readTabState(navGroupsKey) || "[]");
+        if (Array.isArray(savedGroups)) {
+            shell.querySelectorAll(".nav-group").forEach((group) => {
+                if (savedGroups.includes(navGroupName(group))) group.open = true;
+            });
+        }
+    } catch { }
+    const savedNavScroll = Number.parseInt(readTabState(navScrollKey) ?? "", 10);
+    if (navScroller && Number.isFinite(savedNavScroll) && savedNavScroll > 0) navScroller.scrollTop = savedNavScroll;
+    revealActiveNavLink();
+
+    // Listeners go on after the restore above: a <details> that is open in the
+    // server's markup fires "toggle" once on load, and hearing that first would
+    // overwrite the saved groups with the server's one.
+    shell.addEventListener("toggle", (event) => {
+        if (event.target instanceof HTMLElement && event.target.matches(".nav-group")) saveNavGroups();
+    }, true);
+    let navScrollSaveQueued = false;
+    navScroller?.addEventListener("scroll", () => {
+        if (navScrollSaveQueued) return;
+        navScrollSaveQueued = true;
+        window.requestAnimationFrame(() => { navScrollSaveQueued = false; saveNavScroll(); });
+    }, { passive: true });
+    window.addEventListener("pagehide", saveNavScroll);
+
     const normalize = (value) => value.toLocaleLowerCase().trim();
     const filterNavigation = (query) => {
         shell.querySelectorAll(".nav-group").forEach((group) => {
@@ -367,6 +437,9 @@
             activeGroup.open = true;
             activeGroup.querySelector(":scope > .nav-group-summary")?.classList.add("active");
         }
+        // Back/Forward and links inside a page can land on an item that is
+        // scrolled out of the menu; a click on a visible item moves nothing.
+        revealActiveNavLink();
     };
 
     const collectPageScripts = (nextDocument) => [...nextDocument.scripts]
