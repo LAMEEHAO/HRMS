@@ -32,7 +32,7 @@
         @if (!string.IsNullOrEmpty(Model.Message))
         {
             <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status"><span>@(Model.IsSuccess ? "✓" :
-                                                                                                                                                                                                                                                                                                                                                                                                                            "!")</span>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            "!")</span>
                 <p>@Model.Message</p>
             </div>
         }
@@ -45,6 +45,19 @@
                     }
                 </ul>
             </div>
+        </div>
+    }
+
+    <!-- Banner for drafts that haven’t moved stock yet -->
+    @if (Model.DraftStockDocs > 0)
+    {
+        <div class="company-support-note" role="status">
+            <span aria-hidden="true">i</span>
+            <p>@Model.DraftStockDocs delivery order(s) or goods received note(s) are drafts. Stock only moves when each one
+                is confirmed.
+                <a class="module-link" asp-page="./StockDocuments" asp-route-kind="DO">Delivery orders</a> ·
+                <a class="module-link" asp-page="./StockDocuments" asp-route-kind="GRN">Goods received</a>
+            </p>
         </div>
     }
 
@@ -289,8 +302,67 @@
 
             @if (sel.TracksSerial)
             {
-                <h3 class="pad">In stock by serial number (@Model.Serials.Count@(Model.Serials.Count == 200 ? "+" : ""))</h3>
-                <p class="module-note">@(Model.Serials.Any() ? string.Join(" · ", Model.Serials.Select(s => s.SerialNo)) : "No serial numbers in stock.")</p>
+                <h3 class="pad">In stock (@Model.InStock.Count@(Model.InStock.Count == 200 ? "+" : ""))</h3>
+                <div class="company-table-wrap">
+                    <table class="company-table compact">
+                        <thead>
+                            <tr>
+                                <th>Serial no.</th>
+                                <th>Received</th>
+                                <th>Goods received note</th>
+                                <th>From</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.InStock)
+                            {
+                                <tr>
+                                    <td>@s.SerialNo</td>
+                                    <td class="nowrap">@s.Date?.ToString("dd MMM yyyy")</td>
+                                    <td>@s.DocNo</td>
+                                    <td class="module-muted">@s.Party</td>
+                                </tr>
+                            }
+                            @if (!Model.InStock.Any())
+                            {
+                                <tr>
+                                    <td colspan="4" class="module-muted">No serial numbers in stock.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <h3 class="pad">Sold (@Model.Sold.Count@(Model.Sold.Count == 200 ? "+" : ""))</h3>
+                <div class="company-table-wrap">
+                    <table class="company-table compact">
+                        <thead>
+                            <tr>
+                                <th>Serial no.</th>
+                                <th>Sold on</th>
+                                <th>Delivery order</th>
+                                <th>Customer</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.Sold)
+                            {
+                                <tr>
+                                    <td>@s.SerialNo</td>
+                                    <td class="nowrap">@s.Date?.ToString("dd MMM yyyy")</td>
+                                    <td>@s.DocNo</td>
+                                    <td class="module-muted">@s.Party</td>
+                                </tr>
+                            }
+                            @if (!Model.Sold.Any())
+                            {
+                                <tr>
+                                    <td colspan="4" class="module-muted">Nothing sold yet.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
 
             <h3 class="pad">Recent movements</h3>

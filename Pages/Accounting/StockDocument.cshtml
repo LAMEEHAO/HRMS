@@ -44,9 +44,11 @@
 
             @if (!string.IsNullOrEmpty(Model.Message))
             {
-                <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status"><span>@(Model.IsSuccess ? "✓" :
-                                            "!")</span>
-                    <p>@Model.Message</p>
+                <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
+                    <span>
+                        @(Model.IsSuccess ? "✓" : "!")
+                    </span>
+                    <p>@Model.Message Open an issued or confirmed document and use the stock action there</p>
                 </div>
             }
 
@@ -171,7 +173,7 @@
 
                                         <footer>
                                             <button type="submit" class="dashboard-button company-primary-button">@(doc == null ? "Save draft" :
-                                                                                                        "Save changes")</button>
+                                                                                                                                                        "Save changes")</button>
                                             </footer>
                                         </form>
                                     }
@@ -233,7 +235,7 @@
                                                                 <td><strong>@it?.Code</strong><small>@l.Description</small></td>
                                                                 <td class="num">@l.Quantity.ToString("0.####") @l.Unit</td>
                                                                 <td class="module-muted">@string.Join(", ",
-                                                                                                                                                                HrmsLogin.Services.AccStockService.ParseSerials(l.SerialText))</td>
+                                                                                                                                                                                                                                    HrmsLogin.Services.AccStockService.ParseSerials(l.SerialText))</td>
                                                                 </tr>
                                                             }
                                                         </tbody>

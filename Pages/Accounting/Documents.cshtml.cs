@@ -79,6 +79,52 @@ public class DocumentsModel : AccountingPageModel
     public int OverdueCount { get; private set; }
     public int OpenCount { get; private set; }
 
+    protected static string? StockKindFor(string docType) =>
+        docType switch
+        {
+            "SINV" or "SORDER" => "DO",
+            "VBILL" or "PO" => "GRN",
+            _ => null,
+        };
+
+    protected static bool StockStatusOk(string docType, string status) =>
+        docType switch
+        {
+            "SINV" => status is "Issued" or "PartiallyPaid" or "Paid",
+            "SORDER" => status is "Confirmed" or "Invoiced",
+            "VBILL" => status is "Posted" or "PartiallyPaid" or "Paid",
+            "PO" => status is "Issued" or "Received" or "Billed",
+            _ => false,
+        };
+
+    /// <summary>The number of a stock document on the previous or next document of the same goods, if any.</summary>
+    protected async Task<string?> StockBlockerAsync(AccDocument source, string kind)
+    {
+        var related = new List<long>();
+        if (source.SourceDocumentId.HasValue)
+            related.Add(source.SourceDocumentId.Value);
+        related.AddRange(
+            await Db
+                .AccDocuments.AsNoTracking()
+                .Where(d => d.CompanyId == CompanyId && d.SourceDocumentId == source.Id)
+                .Select(d => d.Id)
+                .ToListAsync()
+        );
+        if (related.Count == 0)
+            return null;
+
+        return await Db
+            .AccStockDocuments.AsNoTracking()
+            .Where(s =>
+                s.CompanyId == CompanyId
+                && s.Kind == kind
+                && s.Status != "Cancelled"
+                && related.Contains(s.SourceDocumentId)
+            )
+            .Select(s => s.DocNo)
+            .FirstOrDefaultAsync();
+    }
+
     public async Task<IActionResult> OnGetAsync()
     {
         var info = AccDocTypes.Find(TypeCode);
