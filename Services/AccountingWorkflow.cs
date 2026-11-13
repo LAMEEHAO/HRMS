@@ -42,19 +42,28 @@ public sealed record AccConversion(
 
 public static class AccDocTypes
 {
+    //Procurement
     public const string Rfq = "RFQ";
+    public const string SupplierQuote = "SQ";
     public const string PurchaseOrder = "PO";
     public const string VendorBill = "VBILL";
+
+    //Sales
     public const string SalesQuote = "SQUOTE";
     public const string SalesOrder = "SORDER";
     public const string SalesInvoice = "SINV";
 
     public static readonly IReadOnlyList<AccDocTypeInfo> All =
     [
+        // Procurement
         new(Rfq, "Request for Quotation", "Requests for Quotation", "Purchase", "purchase-rfq",
-            true, "Supplier", "Supplier quotation no.", "RFQ date", "Reply needed by",
-            ["Draft", "Sent", "Quoted", "Accepted", "Converted", "Rejected", "Cancelled"],
+            true, "Supplier", "Our reference", "RFQ date", "Reply needed by",
+            ["Draft", "Sent", "Quoted", "Cancelled"],
             ["Draft", "Sent"], false, ""),
+        new(SupplierQuote, "Supplier Quotation", "Supplier Quotations", "Purchase", "purchase-rfq",
+            true, "Supplier", "Supplier quotation no.", "Quotation date", "Valid until",
+            ["Draft", "Received", "Converted", "Rejected", "Expired", "Cancelled"],
+            ["Draft"], false, ""),
         new(PurchaseOrder, "Purchase Order", "Purchase Orders", "Purchase", "purchase-orders",
             true, "Supplier", "Supplier quotation no.", "Order date", "Expected delivery",
             ["Draft", "Issued", "Received", "Billed", "Cancelled"],
@@ -63,6 +72,8 @@ public static class AccDocTypes
             true, "Supplier", "Supplier invoice no.", "Bill date", "Payment due",
             ["Draft", "Posted", "PartiallyPaid", "Paid", "Cancelled"],
             ["Draft"], true, "Posted"),
+        
+        // Sales
         new(SalesQuote, "Sales Quotation", "Sales Quotations", "Sales", "sales-quotations",
             false, "Customer", "Customer enquiry no.", "Quotation date", "Valid until",
             ["Draft", "Sent", "Accepted", "Converted", "Rejected", "Expired", "Cancelled"],
@@ -86,18 +97,22 @@ public static class AccDocTypes
 
 public static class AccountingWorkflow
 {
-    private static readonly string[] BeforeClose = ["Draft", "Sent", "Quoted", "Accepted"];
-
     public static readonly IReadOnlyDictionary<string, AccTransition[]> Transitions =
         new Dictionary<string, AccTransition[]>
         {
+            // Procurement
             [AccDocTypes.Rfq] =
             [
                 new("send", "Mark as sent to supplier", ["Draft"], "Sent"),
-                new("quoted", "Supplier quotation received", ["Sent"], "Quoted"),
-                new("accept", "Accept quotation", ["Quoted"], "Accepted"),
-                new("reject", "Reject quotation", ["Quoted"], "Rejected", Danger: true),
-                new("cancel", "Cancel RFQ", BeforeClose, "Cancelled", Danger: true),
+                new("cancel", "Cancel RFQ", ["Draft", "Sent"], "Cancelled", Danger: true),
+            ],
+            [AccDocTypes.SupplierQuote] =
+            [
+                new("confirm", "Confirm quotation", ["Draft"], "Received"),
+                new("reopen", "Reopen for editing", ["Received"], "Draft"),
+                new("reject", "Mark as rejected", ["Received"], "Rejected", Danger: true),
+                new("expire", "Mark as expired", ["Received"], "Expired", Danger: true),
+                new("cancel", "Cancel quotation", ["Draft", "Received"], "Cancelled", Danger: true),
             ],
             [AccDocTypes.PurchaseOrder] =
             [
@@ -110,6 +125,8 @@ public static class AccountingWorkflow
                 new("post", "Post bill", ["Draft"], "Posted", NeedsApprove: true),
                 new("cancel", "Cancel bill", ["Draft", "Posted"], "Cancelled", Danger: true),
             ],
+
+            // Sales
             [AccDocTypes.SalesQuote] =
             [
                 new("send", "Mark as sent to customer", ["Draft"], "Sent"),
@@ -132,7 +149,8 @@ public static class AccountingWorkflow
 
     public static readonly IReadOnlyList<AccConversion> Conversions =
     [
-        new(AccDocTypes.Rfq, ["Accepted"], AccDocTypes.PurchaseOrder, "Converted", "Create purchase order", null),
+        new(AccDocTypes.Rfq, ["Sent"], AccDocTypes.SupplierQuote, "Quoted", "Record supplier quotation", null),
+        new(AccDocTypes.SupplierQuote, ["Received"], AccDocTypes.PurchaseOrder, "Converted", "Create purchase order", null),        
         new(AccDocTypes.PurchaseOrder, ["Issued", "Received"], AccDocTypes.VendorBill, "Billed",
             "Create purchase invoice", "Supplier invoice number"),
         new(AccDocTypes.SalesQuote, ["Accepted"], AccDocTypes.SalesOrder, "Converted",
@@ -248,6 +266,12 @@ public static class AccountingRoutes
         if (string.Equals(slug, "acc-customers", StringComparison.OrdinalIgnoreCase))
         {
             target = ("/Accounting/Contacts", new() { ["kind"] = "customer" });
+            return true;
+        }
+
+        if (string.Equals(slug, "purchase-rfq", StringComparison.OrdinalIgnoreCase))
+        {
+            target = ("/Accounting/SupplierQuotations", new());
             return true;
         }
 

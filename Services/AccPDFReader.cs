@@ -41,6 +41,14 @@ public static class AccPdfReader
         "d MMMM yyyy",
     };
 
+    private static readonly Regex LabelledDateRx = new(
+        @"(?<!due\s)(?<!valid\s)(?<!expiry\s)(?:quotation\s+date|quote\s+date|invoice\s+date|bill\s+date|order\s+date|date)\s*[:.]?\s*(?<d>"
+            + DateToken
+            + ")",
+        RegexOptions.IgnoreCase,
+        T
+    );
+
     private static readonly Regex NumberRx = new(
         @"(?:quotation|quote|invoice|inv|bill|purchase\s+order|p\.?o\.?|order|ref(?:erence)?)\s*(?:no\.?|number|num|#)\s*[:#.]?\s*([A-Z0-9][A-Z0-9\-/]{2,30})",
         RegexOptions.IgnoreCase,
@@ -152,18 +160,23 @@ public static class AccPdfReader
             if (dm.Success)
                 due = ParseDate(dm.Groups["d"].Value);
 
-            foreach (Match m in AnyDateRx.Matches(text))
-            {
-                var d = ParseDate(m.Value);
-                if (d != null)
+            // quotation date: a labelled date first, otherwise the first date in the document
+            var ld = LabelledDateRx.Match(text);
+            if (ld.Success)
+                date = ParseDate(ld.Groups["d"].Value);
+
+            if (date == null)
+                foreach (Match m in AnyDateRx.Matches(text))
                 {
-                    date = d;
-                    break;
+                    var d = ParseDate(m.Value);
+                    if (d != null)
+                    {
+                        date = d;
+                        break;
+                    }
                 }
-            }
         }
         catch (RegexMatchTimeoutException) { }
-
         return new(number, date, due, items, true);
     }
 

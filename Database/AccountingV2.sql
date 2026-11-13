@@ -23,7 +23,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    DECLARE @prefix AS VARCHAR (10) = CASE @DocType WHEN 'RFQ' THEN 'RFQ' WHEN 'PO' THEN 'PO' WHEN 'VBILL' THEN 'BILL' WHEN 'SQUOTE' THEN 'QT' WHEN 'SORDER' THEN 'SO' WHEN 'SINV' THEN 'INV' WHEN 'DO' THEN 'DO' WHEN 'GRN' THEN 'GRN' ELSE NULL END;
+    DECLARE @prefix AS VARCHAR (10) = CASE @DocType WHEN 'RFQ' THEN 'RFQ' WHEN 'SQ' THEN 'SQ' WHEN 'PO' THEN 'PO' WHEN 'VBILL' THEN 'BILL' WHEN 'SQUOTE' THEN 'QT' WHEN 'SORDER' THEN 'SO' WHEN 'SINV' THEN 'INV' WHEN 'DO' THEN 'DO' WHEN 'GRN' THEN 'GRN' ELSE NULL END;
     IF @prefix IS NULL
         THROW 55310, 'Unsupported accounting document type.', 1;
     DECLARE @year AS SMALLINT = YEAR(@DocDate);
@@ -280,10 +280,19 @@ IF NOT EXISTS (SELECT 1
                ('ACC_GOODS_RECEIVED', N'Goods Received Notes', 'acc-goods-received', 3, 1, 1, 1, 0);
         -- Reuse previously registered routes even when an older release used another code.
         -- Keep their IDs and existing grants instead of inserting duplicate menu pages.
-        UPDATE m SET parent_module_id=@stock,sort_order=p.sort,module_name=p.name,
-          supports_create=p.can_create,supports_edit=p.can_edit,supports_delete=p.can_delete,supports_approve=p.can_approve
-        FROM dbo.modules m JOIN @pages p ON m.route_slug=p.slug
-        WHERE m.deleted_at IS NULL;
+        UPDATE m
+        SET    parent_module_id = @stock,
+               sort_order       = p.sort,
+               module_name      = p.name,
+               supports_create  = p.can_create,
+               supports_edit    = p.can_edit,
+               supports_delete  = p.can_delete,
+               supports_approve = p.can_approve
+        FROM   dbo.modules AS m
+               INNER JOIN
+               @pages AS p
+               ON m.route_slug = p.slug
+        WHERE  m.deleted_at IS NULL;
         INSERT dbo.modules (
             module_code,
             module_name,
@@ -323,20 +332,49 @@ IF NOT EXISTS (SELECT 1
         FROM   @pages AS p
         WHERE  NOT EXISTS (SELECT 1
                            FROM   dbo.modules AS m
-                           WHERE  m.module_code = p.code OR m.route_slug=p.slug);
+                           WHERE  m.module_code = p.code
+                                  OR m.route_slug = p.slug);
         -- Seed only from an existing saved Purchase Orders grant in the same company.
         -- Never give new accounting rights to every HR/admin role by role code alone.
-        INSERT dbo.role_module_permissions
-        (company_id,role_id,module_id,can_view,can_create,can_edit,can_delete,can_approve,can_export,can_view_sensitive)
-        SELECT src.company_id,src.role_id,m.id,src.can_view,
-          CAST(src.can_create & m.supports_create AS bit),CAST(src.can_edit & m.supports_edit AS bit),
-          CAST(src.can_delete & m.supports_delete AS bit),CAST(src.can_approve & m.supports_approve AS bit),0,0
-        FROM dbo.role_module_permissions src
-        JOIN dbo.modules source_module ON source_module.id=src.module_id AND source_module.module_code='ACC_PO'
-        JOIN dbo.modules m ON m.id=@stock OR m.parent_module_id=@stock
-        WHERE src.company_id IS NOT NULL AND src.can_view=1 AND m.deleted_at IS NULL
-        AND NOT EXISTS(SELECT 1 FROM dbo.role_module_permissions p
-          WHERE p.company_id=src.company_id AND p.role_id=src.role_id AND p.module_id=m.id);
+        INSERT dbo.role_module_permissions (
+            company_id,
+            role_id,
+            module_id,
+            can_view,
+            can_create,
+            can_edit,
+            can_delete,
+            can_approve,
+            can_export,
+            can_view_sensitive
+        )
+        SELECT src.company_id,
+               src.role_id,
+               m.id,
+               src.can_view,
+               CAST (src.can_create & m.supports_create AS BIT),
+               CAST (src.can_edit & m.supports_edit AS BIT),
+               CAST (src.can_delete & m.supports_delete AS BIT),
+               CAST (src.can_approve & m.supports_approve AS BIT),
+               0,
+               0
+        FROM   dbo.role_module_permissions AS src
+               INNER JOIN
+               dbo.modules AS source_module
+               ON source_module.id = src.module_id
+                  AND source_module.module_code = 'ACC_PO'
+               INNER JOIN
+               dbo.modules AS m
+               ON m.id = @stock
+                  OR m.parent_module_id = @stock
+        WHERE  src.company_id IS NOT NULL
+               AND src.can_view = 1
+               AND m.deleted_at IS NULL
+               AND NOT EXISTS (SELECT 1
+                               FROM   dbo.role_module_permissions AS p
+                               WHERE  p.company_id = src.company_id
+                                      AND p.role_id = src.role_id
+                                      AND p.module_id = m.id);
         INSERT  dbo.hrms_setup_versions (
             version_key
         )

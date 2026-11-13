@@ -18,6 +18,7 @@ public static class AccDocumentPdf
         var lines = doc.Lines.OrderBy(l => l.LineNumber).ToList();
         string D(DateTime d) => d.ToString("dd MMM yyyy");
         string M(decimal v) => $"{doc.Currency} {v:N2}";
+        var prices = doc.DocType != AccDocTypes.Rfq;
 
         return Document
             .Create(container =>
@@ -145,10 +146,14 @@ public static class AccDocumentPdf
                                         c.RelativeColumn(4);
                                         c.ConstantColumn(40);
                                         c.ConstantColumn(36);
-                                        c.ConstantColumn(62);
-                                        c.ConstantColumn(36);
-                                        c.ConstantColumn(36);
-                                        c.ConstantColumn(70);
+
+                                        if (prices)
+                                        {
+                                            c.ConstantColumn(62);
+                                            c.ConstantColumn(36);
+                                            c.ConstantColumn(36);
+                                            c.ConstantColumn(70);
+                                        }
                                     });
 
                                     IContainer Head(IContainer x) =>
@@ -161,81 +166,108 @@ public static class AccDocumentPdf
                                         h.Cell().Element(Head).Text("Description").Bold();
                                         h.Cell().Element(Head).AlignRight().Text("Qty").Bold();
                                         h.Cell().Element(Head).Text("Unit").Bold();
-                                        h.Cell()
-                                            .Element(Head)
-                                            .AlignRight()
-                                            .Text("Unit price")
-                                            .Bold();
-                                        h.Cell().Element(Head).AlignRight().Text("Disc %").Bold();
-                                        h.Cell().Element(Head).AlignRight().Text("Tax %").Bold();
-                                        h.Cell().Element(Head).AlignRight().Text("Amount").Bold();
+                                        if (prices)
+                                        {
+                                            h.Cell()
+                                                .Element(Head)
+                                                .AlignRight()
+                                                .Text("Unit price")
+                                                .Bold();
+                                            h.Cell()
+                                                .Element(Head)
+                                                .AlignRight()
+                                                .Text("Disc %")
+                                                .Bold();
+                                            h.Cell()
+                                                .Element(Head)
+                                                .AlignRight()
+                                                .Text("Tax %")
+                                                .Bold();
+                                            h.Cell()
+                                                .Element(Head)
+                                                .AlignRight()
+                                                .Text("Amount")
+                                                .Bold();
+                                        }
                                     });
 
                                     foreach (var l in lines)
                                     {
                                         table.Cell().Element(Body).Text(l.LineNumber.ToString());
+
                                         table.Cell().Element(Body).Text(l.Description);
+
                                         table
                                             .Cell()
                                             .Element(Body)
                                             .AlignRight()
                                             .Text(l.Quantity.ToString("0.####"));
+
                                         table.Cell().Element(Body).Text(l.Unit ?? "");
-                                        table
-                                            .Cell()
-                                            .Element(Body)
-                                            .AlignRight()
-                                            .Text(l.UnitPrice.ToString("N2"));
-                                        table
-                                            .Cell()
-                                            .Element(Body)
-                                            .AlignRight()
-                                            .Text(l.DiscountPercent.ToString("0.##"));
-                                        table
-                                            .Cell()
-                                            .Element(Body)
-                                            .AlignRight()
-                                            .Text(l.TaxPercent.ToString("0.##"));
-                                        table
-                                            .Cell()
-                                            .Element(Body)
-                                            .AlignRight()
-                                            .Text(l.LineTotal.ToString("N2"));
+
+                                        if (prices)
+                                        {
+                                            table
+                                                .Cell()
+                                                .Element(Body)
+                                                .AlignRight()
+                                                .Text(l.UnitPrice.ToString("N2"));
+
+                                            table
+                                                .Cell()
+                                                .Element(Body)
+                                                .AlignRight()
+                                                .Text(l.DiscountPercent.ToString("0.##"));
+
+                                            table
+                                                .Cell()
+                                                .Element(Body)
+                                                .AlignRight()
+                                                .Text(l.TaxPercent.ToString("0.##"));
+
+                                            table
+                                                .Cell()
+                                                .Element(Body)
+                                                .AlignRight()
+                                                .Text(l.LineTotal.ToString("N2"));
+                                        }
                                     }
                                 });
-
-                            col.Item()
-                                .PaddingTop(8)
-                                .Row(row =>
-                                {
-                                    row.RelativeItem();
-                                    row.ConstantItem(220)
-                                        .Column(c =>
-                                        {
-                                            void Total(
-                                                string label,
-                                                decimal v,
-                                                bool bold = false
-                                            ) =>
-                                                c.Item()
-                                                    .Row(r =>
-                                                    {
-                                                        var a = r.RelativeItem().Text(label);
-                                                        var b = r.ConstantItem(120)
-                                                            .AlignRight()
-                                                            .Text(M(v));
-                                                        if (bold)
+                            if (prices)
+                            {
+                                col.Item()
+                                    .PaddingTop(8)
+                                    .Row(row =>
+                                    {
+                                        row.RelativeItem();
+                                        row.ConstantItem(220)
+                                            .Column(c =>
+                                            {
+                                                void Total(
+                                                    string label,
+                                                    decimal v,
+                                                    bool bold = false
+                                                ) =>
+                                                    c.Item()
+                                                        .Row(r =>
                                                         {
-                                                            a.Bold();
-                                                            b.Bold();
-                                                        }
-                                                    });
-                                            Total("Subtotal", doc.Subtotal);
-                                            Total("Discount", doc.DiscountTotal);
-                                            Total("Tax", doc.TaxTotal);
-                                            Total("Total", doc.Total, true);
-                                        });
-                                });
+                                                            var a = r.RelativeItem().Text(label);
+                                                            var b = r.ConstantItem(120)
+                                                                .AlignRight()
+                                                                .Text(M(v));
+                                                            if (bold)
+                                                            {
+                                                                a.Bold();
+                                                                b.Bold();
+                                                            }
+                                                        });
+                                                Total("Subtotal", doc.Subtotal);
+                                                Total("Discount", doc.DiscountTotal);
+                                                Total("Tax", doc.TaxTotal);
+                                                Total("Total", doc.Total, true);
+                                            });
+                                    });
+                            }
 
                             if (!string.IsNullOrWhiteSpace(doc.Notes))
                             {

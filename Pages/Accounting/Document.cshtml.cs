@@ -88,6 +88,11 @@ public class DocumentModel : AccountingPageModel
         && CanEdit
         && Doc.Status is "Posted" or "Issued" or "PartiallyPaid";
 
+    public string ListPage =>
+        Info.Code is AccDocTypes.Rfq or AccDocTypes.SupplierQuote
+            ? "./SupplierQuotations"
+            : "./Documents";
+
     // =========================================================
     // LOAD
     // =========================================================
@@ -499,13 +504,14 @@ public class DocumentModel : AccountingPageModel
         if (transition.NeedsApprove ? !CanApprove : !CanEdit)
             return Forbid();
 
+        var needsPrice = Info.IsPayable || Doc.DocType == AccDocTypes.SupplierQuote;
         if (
-            transition.Action is "issue" or "post"
-            && (Doc.Lines.Count == 0 || (Info.IsPayable && Doc.Total <= 0m))
+            transition.Action is "issue" or "post" or "confirm"
+            && (Doc.Lines.Count == 0 || (needsPrice && Doc.Total <= 0m))
         )
             return Fail(
-                Info.IsPayable
-                    ? "Add at least one priced line before posting. The total must be more than zero."
+                needsPrice
+                    ? "Add at least one priced line first. The total must be more than zero."
                     : "Add at least one line before issuing.",
                 Doc.Id
             );
@@ -515,6 +521,9 @@ public class DocumentModel : AccountingPageModel
         Doc.UpdatedBy = CurrentUserName;
         Doc.UpdatedAt = DateTime.UtcNow;
         AddHistory(Doc, transition.Label, from, transition.To, Clean(note, 500));
+
+        if (transition.Action == "cancel")
+            await ReleaseSourceAsync(Doc);
 
         if (!await TrySaveAsync())
             return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
@@ -574,7 +583,8 @@ public class DocumentModel : AccountingPageModel
             Status = "Draft",
             IssueDate = today,
             DueDate = target.IsPayable ? today.AddDays(contact.PaymentTermsDays) : null,
-            ReferenceNo = enteredReference ?? Doc.ReferenceNo,
+            ReferenceNo =
+                enteredReference ?? (Doc.DocType == AccDocTypes.Rfq ? null : Doc.ReferenceNo),
             Currency = Doc.Currency,
             SourceDocumentId = Doc.Id,
             Notes = Doc.Notes,
@@ -762,12 +772,53 @@ public class DocumentModel : AccountingPageModel
             );
 
         var number = Doc.DocNo;
+
+        await ReleaseSourceAsync(Doc);
         Db.AccDocuments.Remove(Doc);
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
         Message = $"{number} deleted.";
-        return RedirectToPage("./Documents", new { type = Info.Code });
+        return RedirectToPage(ListPage, new { type = Info.Code });
+    }
+
+    // =========================================================
+    // CANCEL POs FREES QUOTATION, CANCEL QUOTATION FREES RFQ
+    // =========================================================
+
+    private async Task ReleaseSourceAsync(AccDocument child)
+    {
+        if (child.SourceDocumentId == null)
+            return;
+
+        var (parentType, usedStatus, backStatus) = child.DocType switch
+        {
+            AccDocTypes.PurchaseOrder => (AccDocTypes.SupplierQuote, "Converted", "Received"),
+            AccDocTypes.SupplierQuote => (AccDocTypes.Rfq, "Quoted", "Sent"),
+            _ => ((string?)null, "", ""),
+        };
+        if (parentType == null)
+            return;
+
+        var parent = await Db.AccDocuments.FirstOrDefaultAsync(d =>
+            d.Id == child.SourceDocumentId && d.CompanyId == CompanyId && d.DocType == parentType
+        );
+        if (parent == null || parent.Status != usedStatus)
+            return;
+
+        var stillLinked = await Db.AccDocuments.AnyAsync(d =>
+            d.SourceDocumentId == parent.Id
+            && d.DocType == child.DocType
+            && d.Id != child.Id
+            && d.Status != "Cancelled"
+        );
+        if (stillLinked)
+            return;
+
+        parent.Status = backStatus;
+        parent.UpdatedBy = CurrentUserName;
+        parent.UpdatedAt = DateTime.UtcNow;
+        AddHistory(parent, $"{child.DocNo} gone: available again", usedStatus, backStatus, null);
     }
 
     // =========================================================
@@ -780,7 +831,7 @@ public class DocumentModel : AccountingPageModel
         Message = message;
         return id.HasValue
             ? RedirectToPage(new { id })
-            : RedirectToPage("./Documents", new { type = Info.Code });
+            : RedirectToPage(ListPage, new { type = Info.Code });
     }
 
     private async Task<bool> TrySaveAsync()
@@ -823,8 +874,13 @@ public class DocumentModel : AccountingPageModel
         if (!CanEdit)
             return Forbid();
 
+        if (Doc.DocType == AccDocTypes.SupplierQuote)
+            return Fail(
+                "A supplier quotation is a received document and cannot be emailed.",
+                Doc.Id
+            );
         // A draft has not been approved or issued yet, so it must not leave the building.
-        if (Doc.Status is "Draft" or "Cancelled")
+        if (Doc.Status == "Cancelled" || (Doc.Status == "Draft" && Doc.DocType != AccDocTypes.Rfq))
             return Fail(
                 "Issue the document before emailing it. A draft or cancelled document cannot be sent.",
                 Doc.Id
@@ -861,7 +917,12 @@ public class DocumentModel : AccountingPageModel
             );
         }
 
-        AddHistory(Doc, "Emailed", Doc.Status, Doc.Status, $"To {address.Address}");
+        var before = Doc.Status;
+        if (Doc.DocType == AccDocTypes.Rfq && Doc.Status == "Draft")
+            Doc.Status = "Sent";
+        Doc.UpdatedBy = CurrentUserName;
+        Doc.UpdatedAt = DateTime.UtcNow;
+        AddHistory(Doc, "Emailed", before, Doc.Status, $"To {address.Address}");
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
