@@ -71,14 +71,22 @@ public static class DashboardHelpContent
         "corporate-kpi" =>
         [
             "Track company performance\nCompare company targets with actual results.\nUse Map to see linked sites, or Table for a compact list.",
-            "Find a KPI\nChoose a cycle, active or archived records, and search by title or owner.\nApply filters, then use the status chips to narrow results. The info icon explains each status.",
+            "Find a KPI\nChoose a cycle, active or archived records, and search by title or owner.\nFilters update automatically. Use status chips to narrow results. The info icon explains each status.",
             "Create and publish\nUse Add KPI to set its owner, target, unit, deadline and score weight.\nSave a draft, then publish when ready. Editing a published KPI creates a new draft version.",
             "Choose how results are calculated\nManual entry — enter the actual yourself.\nSum — add site results, such as 90 + 40 = 130 jobs.\nRate — combine site counts, such as 130 completed / 150 total = 86.67%. Use % as the unit.",
             "Review progress and linked sites\nClick a KPI to open its details and reading history. Update progress for manual KPIs.\nExpand the linked-site chip to compare sites; use the arrow to open a site KPI. Automatic results need compatible, complete site readings.",
             "Check the company score\nSelect a cycle to see its weighted score, weight distribution and Needs attention.\nSet the scoring weights to total 100%. Required KPIs need an actual result for a complete score.",
             "Manage records\nArchive a KPI with a reason to remove it from active scoring while keeping its history.\nAvailable changes depend on your permissions and the cycle stage. Linking a KPI does not automatically assign employee goals."
         ],
-        "site-operational-kpi" => ["Create a measurable company or site objective with an owner, target and due date.", "Publish its definition, then update actual progress. Changing published wording creates a new draft version.", "Employee goals reference objectives through explicit assignment; parent changes do not rewrite agreed employee goals."],
+        "site-operational-kpi" =>
+        [
+            "What this page does\nTrack each site's targets, actual results and progress.",
+            "Find an objective\nChoose a cycle, search, or select a status chip. Results update automatically.\nClick a site to focus its objectives; click again to show all. Switch Cards or Table for another view.",
+            "Create and publish\nAdd objective → set site, owner, target and due date → save draft → publish.\nEditing a published objective creates a new draft version.",
+            "Record progress\nOpen an objective to update its actual result and view reading history.\nUpdates need a published definition, an open cycle and permission.",
+            "Understand the summary\nSite performance averages recorded, published results on this page. Missing results are excluded.\nContributes to opens the linked Corporate KPI. Only configured site rollups affect its actual result.",
+            "Keep assignments separate\nPublishing does not assign employee goals. Assign them explicitly.\nSite archiving is not available yet."
+        ],
         "notifications" => ["Use filters to find unread updates or tasks that need action.", "Open a notification to view the record, subject to your current permissions.", "Mark read only changes your inbox. It does not approve, reject or complete the task."],
         "course-catalogue" or "courses-catalogue" or "catalogue" => ["Browse available courses or use the search box and category pills to find training.", "Open a course card to review its syllabus, estimated duration and completion requirements.", "Click Enroll to begin elective courses, or launch Required courses directly to fulfill compliance."],
         "my-training" or "my-training-progress" or "my-training-history" or "my-learning" => ["Track your required compliance courses, in-progress modules and completion deadlines.", "Click Continue Learning to resume your latest lesson or start an assigned training course.", "Complete all syllabus modules and pass the final quiz to earn verifiable certificates."],

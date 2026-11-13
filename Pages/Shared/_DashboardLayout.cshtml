@@ -112,6 +112,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/picture-editor.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/profile-settings.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/sidebar-polish.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/leave-record.css" />
     <link rel="stylesheet" href="~/css/approval.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
@@ -125,7 +126,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
             <div class="sidebar-head">
                 <div class="sidebar-profile">
                     <details class="profile-menu sidebar-profile-menu">
-                        <summary aria-label="Open profile menu" title="@roleName">
+                        <summary role="button" aria-haspopup="menu" aria-expanded="false" aria-label="Open profile menu" title="@roleName">
                             <span class="profile-avatar @(avatarUrl != null ? "has-image" : "")"
                                   data-picture-owner="employee-@avatarRecord?.Id">@if(avatarUrl != null){
                                 <img src="@avatarUrl" alt="" referrerpolicy="no-referrer" />
@@ -139,22 +140,23 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                 <small>@roleName</small>
                             }
                         </span>
-                        <span class="sidebar-profile-chevron" aria-hidden="true">⌄</span>
+                        <svg class="sb-profile-selector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
                     </summary>
                     @await Html.PartialAsync("_DashboardProfileDropdown", profile)
                 </details>
+
+                </div>
                 <button type="button" class="sidebar-collapse" data-sidebar-collapse
-                        aria-label="Collapse navigation" title="Collapse navigation" aria-expanded="true"
+                        aria-label="Collapse sidebar" title="Collapse sidebar" aria-expanded="true"
                         aria-controls="hrms-sidebar-navigation">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="3" y="4" width="18" height="16" rx="3" />
-                        <path class="sidebar-toggle-collapse" d="M8 4v16" />
-                        <path class="sidebar-toggle-expand" d="M8 8v8" />
+                        <path d="M9 4v16" /><path class="sidebar-toggle-collapse" d="m16 9-3 3 3 3" />
+                        <path class="sidebar-toggle-expand" d="m14 9 3 3-3 3" />
                     </svg>
                 </button>
             </div>
             <button class="sidebar-close" type="button" data-sidebar-close aria-label="Close navigation">×</button>
-        </div>
 
         <nav id="hrms-sidebar-navigation" class="sidebar-navigation" data-sidebar-navigation>
             @if (definition is not null)
@@ -192,7 +194,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         <summary class="nav-group-summary @(groupActive ? "active" : "")">
                             <span class="nav-icon">@await Html.PartialAsync("_DashboardIcon", group.Icon)</span>
                             <span class="nav-label">@group.Title</span>
-                            <span class="nav-chevron">⌄</span>
+                            <span class="nav-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
                         </summary>
                         <div class="nav-submenu">
                             @foreach (var item in group.Items)
@@ -243,6 +245,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
         </nav>
 
     </aside>
+    @await Html.PartialAsync("_SidebarSignOut", profile)
 
     <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Close navigation"></button>
 
@@ -463,6 +466,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     <script src="~/vendor/signalr/signalr.min.js" asp-append-version="true"></script>
                     <script src="~/js/notifications.js" asp-append-version="true"></script>
                     @await RenderSectionAsync("Scripts", required: false)
-                </body>
+                <script src="~/js/sidebar-polish.js" asp-append-version="true"></script>
+</body>
 
             </html>

@@ -17,14 +17,14 @@
         _ => ("", "")
     };
 }
-<dialog class="appraisal-cycle-drawer" id="@Model.DrawerId" aria-labelledby="@titleId">
+<dialog class="appraisal-cycle-drawer appraisal-cycle-modal" id="@Model.DrawerId" aria-labelledby="@titleId">
     <header>
         <div>
-            <span class="page-kicker">@cycle.CycleCode</span>
+            <span class="cycle-modal-code">@cycle.CycleCode</span>
             <h2 id="@titleId" tabindex="-1">@cycle.CycleName</h2>
             <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? "Historical" : AppraisalsModel.Label(stage))</span>
         </div>
-        <button class="dashboard-button company-cancel-button" type="button" data-close-cycle-drawer aria-label="Close cycle summary">Close</button>
+        <button class="cycle-modal-close" type="button" data-close-cycle-drawer aria-label="Close cycle summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
     </header>
     <section aria-label="Cycle schedule">
         <h3>Schedule</h3>

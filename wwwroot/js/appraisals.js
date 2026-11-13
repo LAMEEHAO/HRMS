@@ -68,10 +68,84 @@
             const status = button.dataset.kpiFilter;
             buttons.forEach(chip => chip.setAttribute('aria-pressed', String(chip === button)));
             records.forEach(record => { record.hidden = status !== 'all' && record.dataset.kpiRecord !== status; });
-            const count = records.filter(record => !record.hidden).length;
+            const visibleView = page.querySelector('[data-corporate-view]:not([hidden])');
+            const count = records.filter(record => !record.hidden && (!visibleView || visibleView.contains(record))).length;
             empty.hidden = status === 'all' || count > 0;
             announcement.textContent = `${count} KPIs shown on this page`;
+
         });
+    }
+
+    const viewLinks = [...page.querySelectorAll('[data-corporate-view-select]')];
+    viewLinks.forEach(link => link.addEventListener('click', event => {
+        if(event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); event.stopPropagation();
+        const target = link.dataset.corporateViewSelect;
+        const current = page.querySelector('[data-corporate-view]:not([hidden])');
+        if(current?.dataset.corporateView === target) return;
+        viewLinks.forEach(item => { if(item === link) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current'); });
+        page.querySelectorAll('[data-corporate-view]').forEach(panel => {
+            panel.hidden = panel.dataset.corporateView !== target;
+            if(!panel.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+                panel.animate([{opacity:.65},{opacity:1}], {duration:150, easing:'ease-out'});
+        });
+        const url = new URL(location.href);
+        if(target === 'table') url.searchParams.set('Mode','table'); else url.searchParams.delete('Mode');
+        history.replaceState(history.state,'',url);
+        const filters = page.querySelector('.corporate-kpi-filters');
+        let mode = filters?.querySelector('input[name="Mode"]');
+        if(target === 'table' && filters && !mode){mode=document.createElement('input');mode.type='hidden';mode.name='Mode';filters.append(mode);}
+        if(mode){mode.value=target==='table'?'table':'';mode.disabled=target!=='table';}
+        page.querySelectorAll('.appraisal-page-controls a').forEach(item => {
+            const next=new URL(item.href);if(target==='table')next.searchParams.set('Mode','table');else next.searchParams.delete('Mode');item.href=next.href;
+        });
+    }));
+
+    const chipWindow = page.querySelector('.corporate-kpi-chip-window');
+    if (chipWindow && statusChips) {
+        const updateChipEdges = () => {
+            chipWindow.classList.toggle('has-left', statusChips.scrollLeft > 2);
+            chipWindow.classList.toggle('has-right', statusChips.scrollLeft + statusChips.clientWidth < statusChips.scrollWidth - 2);
+        };
+        statusChips.addEventListener('scroll', updateChipEdges, { passive: true });
+        new ResizeObserver(updateChipEdges).observe(statusChips);
+        updateChipEdges();
+        const viewToggle = page.querySelector('.corporate-kpi-status-actions .corporate-kpi-views');
+        const actions = page.querySelector('.corporate-kpi-status-actions');
+        const header = page.querySelector('.corporate-kpi-strip');
+        const mobile = matchMedia('(max-width: 639px)');
+        const moveViewToggle = () => {
+            if (!viewToggle || !header || !actions) return;
+            if (mobile.matches) header.append(viewToggle);
+            else actions.prepend(viewToggle);
+        };
+        mobile.addEventListener('change', moveViewToggle);
+        moveViewToggle();
+    }
+
+    const stickyBar = page.querySelector('.corporate-kpi-status-bar');
+    if (stickyBar) {
+        const scroller = page.closest('.dashboard-main');
+        const navbar = document.querySelector('.dashboard-topbar');
+        const sentinel = stickyBar.previousElementSibling;
+        let scheduled = false;
+        const updateSticky = () => {
+            scheduled = false;
+            if (!stickyBar.isConnected) { scroller?.removeEventListener('scroll', schedule); return; }
+            const height = navbar?.getBoundingClientRect().height || 80;
+            page.style.setProperty('--topbar-h', `${height}px`);
+            const top = navbar?.getBoundingClientRect().bottom || height;
+            stickyBar.classList.toggle('is-stuck', sentinel.getBoundingClientRect().top < top);
+        };
+        const schedule = () => { if (!scheduled) { scheduled = true; requestAnimationFrame(updateSticky); } };
+        scroller?.addEventListener('scroll', schedule, {passive:true});
+        if (navbar && typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(() => {
+                if (!stickyBar.isConnected) observer.disconnect(); else schedule();
+            });
+            observer.observe(navbar);
+        }
+        updateSticky();
     }
 
     const statusGuide = page.querySelector('#corporate-kpi-status-guide');
@@ -82,15 +156,49 @@
         });
     }
 
+    const kpiFilters = page.querySelector('[data-auto-kpi-filters]');
+    let kpiSearchTimer;
+    const applyKpiFilters = () => {
+        clearTimeout(kpiSearchTimer);
+        kpiFilters?.requestSubmit();
+    };
+    kpiFilters?.querySelectorAll('select').forEach(select =>
+        select.addEventListener('change', applyKpiFilters));
+    kpiFilters?.addEventListener('submit', () => clearTimeout(kpiSearchTimer));
+
     const kpiSearch = page.querySelector('#corporate-kpi-search');
     const clearKpiSearch = page.querySelector('[data-kpi-clear-search]');
+    const resetKpi = page.querySelector('[data-kpi-reset]');
+    const syncKpiReset = () => {
+        if (!resetKpi || !kpiFilters) return;
+        resetKpi.hidden = kpiFilters.elements.CycleFilter.value === kpiFilters.dataset.defaultCycle
+            && kpiFilters.elements.Archived.value === 'false' && !kpiSearch.value.trim();
+    };
+    kpiFilters?.addEventListener('input', syncKpiReset);
+    kpiFilters?.addEventListener('change', syncKpiReset);
+    resetKpi?.addEventListener('click', () => {
+        clearTimeout(kpiSearchTimer);
+        sessionStorage.setItem('kpi-reset-focus', location.pathname);
+        location.assign(resetKpi.dataset.resetUrl);
+    });
+    if (kpiSearch && sessionStorage.getItem('kpi-reset-focus') === location.pathname) {
+        sessionStorage.removeItem('kpi-reset-focus');
+        kpiSearch.focus({ preventScroll: true });
+    }
+    syncKpiReset();
+
     if (kpiSearch && clearKpiSearch) {
         const sync = () => { clearKpiSearch.hidden = !kpiSearch.value; };
-        kpiSearch.addEventListener('input', sync);
+        kpiSearch.addEventListener('input', event => {
+            sync();
+            clearTimeout(kpiSearchTimer);
+            if (!event.isComposing) kpiSearchTimer = setTimeout(applyKpiFilters, 400);
+        });
         clearKpiSearch.addEventListener('click', () => {
             kpiSearch.value = '';
             sync();
             kpiSearch.focus();
+            applyKpiFilters();
         });
         sync();
     }
@@ -269,4 +377,118 @@
         document.documentElement.dataset.appraisalPageshowBound='true';
         window.addEventListener('pageshow',()=>document.querySelectorAll('.kpi-appraisal-page form[data-sending]').forEach(form=>{delete form.dataset.sending;form.removeAttribute('aria-busy');}));
     }
+})();
+
+// Presentation only: server-rendered values remain the source of truth.
+(() => {
+    'use strict';
+    const clamp = value => Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+    const offset = (value, radius = 69) => 2 * Math.PI * radius * (1 - clamp(value) / 100);
+    const ease = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports.kpiMotion = { clamp, offset, ease };
+    }
+    if (typeof document === 'undefined') return;
+    if (window.hrmsKpiMotion) { window.hrmsKpiMotion.init(); return; }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let lastCycle = null, finishPrevious = () => {};
+    const init = () => {
+        const page = document.querySelector('.corporate-kpi-page:not(.site-kpi-page)');
+        if (!page) { lastCycle = null; finishPrevious(); return; }
+        if (page.dataset.kpiMotionReady) return;
+        page.dataset.kpiMotionReady = 'true';
+        finishPrevious();
+        const cycle = page.querySelector('#corporate-kpi-cycle')?.value || 'all';
+        const replay = cycle !== lastCycle;
+        lastCycle = cycle;
+        const arc = page.querySelector('.corporate-kpi-gauge-fill');
+        const number = page.querySelector('[data-kpi-score-number]');
+        const score = number ? Number(number.dataset.kpiScoreNumber) : null;
+        const finalText = score === null ? '' : score.toFixed(2);
+        const circumference = 2 * Math.PI * 69;
+        if (arc) {
+            arc.style.strokeDasharray = `${circumference} ${circumference}`;
+            arc.style.strokeDashoffset = String(offset(score));
+        }
+        if (number) number.textContent = finalText;
+        const bars = [...page.querySelectorAll('.corporate-kpi-track progress, .corporate-kpi-summary progress')]
+            .filter(bar => !bar.closest('.corporate-kpi-drawer'));
+        // Native progress pseudo-elements do not reliably transition in Chromium.
+        // Keep the semantic progress element and animate an ordinary visual fill.
+        const fills = bars.map(bar => {
+            const track = document.createElement('span');
+            track.className = 'kpi-motion-track';
+            if (bar.closest('[data-missing="true"]')) track.classList.add('kpi-motion-empty');
+            track.setAttribute('aria-hidden', 'true');
+            const fill = document.createElement('span');
+            fill.className = 'kpi-motion-fill';
+            fill.style.width = `${clamp(bar.value / (bar.max || 100) * 100)}%`;
+            bar.before(track); track.append(fill);
+            track.style.height = `${bar.getBoundingClientRect().height || 10}px`;
+            // A sibling overlay leaves the accessible progress node in place.
+            bar.classList.add('kpi-motion-native');
+            return fill;
+        });
+        let frame = 0, startFrame = 0, cancelled = false;
+        const labels = [], animations = [];
+        const finish = () => {
+            cancelled = true;
+            animations.forEach(animation => animation.cancel());
+            fills.forEach(fill => { fill.style.transform = 'scaleX(1)'; });
+            cancelAnimationFrame(frame); cancelAnimationFrame(startFrame);
+            if (arc) { arc.style.transition = 'none'; arc.style.strokeDashoffset = String(offset(score)); }
+            if (number) number.textContent = finalText;
+            bars.forEach(bar => { bar.style.setProperty('--kpi-motion-scale', '1'); bar.style.setProperty('--kpi-motion-delay', '0ms'); });
+            labels.forEach(label => { label.style.opacity = '1'; label.style.transition = 'none'; });
+        };
+        finishPrevious = finish;
+        if (!replay || reduced.matches) { finish(); return; }
+        if (arc && score > 0) { arc.style.transition = 'none'; arc.style.strokeDashoffset = String(circumference); }
+        if (number && score > 0) number.textContent = '0.00';
+        bars.forEach((bar, index) => {
+            if (!(bar.value > 0)) return;
+            fills[index].style.transform = 'scaleX(0)';
+            bar.classList.add('kpi-motion-bar');
+            bar.style.setProperty('--kpi-motion-scale', '0');
+            bar.style.setProperty('--kpi-motion-delay', `${Math.min(index * 80, 400)}ms`);
+            const label = bar.closest('.corporate-kpi-progress')?.querySelector('small')
+                || bar.closest('.corporate-kpi-issue-progress')?.querySelector('span');
+            if (label) {
+                labels.push(label); label.style.opacity = '0';
+                label.style.transition = `opacity 150ms ease-out ${800 + Math.min(index * 80, 400)}ms`;
+            }
+        });
+        // Two frames ensure the empty state is painted before starting CSS transitions.
+        startFrame = requestAnimationFrame(() => {
+            startFrame = requestAnimationFrame(() => {
+                if (cancelled || !page.isConnected) return;
+                if (arc && score > 0) {
+                    arc.style.transition = 'stroke-dashoffset 1000ms cubic-bezier(0.22, 1, 0.36, 1)';
+                    arc.style.strokeDashoffset = String(offset(score));
+                }
+                bars.forEach((bar, index) => {
+                    bar.style.setProperty('--kpi-motion-scale', '1');
+                    fills[index].style.transform = 'scaleX(1)';
+                    if (bar.value > 0) animations.push(fills[index].animate(
+                        [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+                        { duration: 800, delay: Math.min(index * 80, 400),
+                          easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }));
+                });
+                labels.forEach(label => { label.style.opacity = '1'; });
+                if (!(score > 0) || !number) return;
+                const started = performance.now();
+                const tick = now => {
+                    if (cancelled || !page.isConnected) return;
+                    const t = Math.min(1, (now - started) / 1000);
+                    number.textContent = t === 1 ? finalText : (score * ease(t)).toFixed(2);
+                    if (t < 1) frame = requestAnimationFrame(tick);
+                };
+                frame = requestAnimationFrame(tick);
+            });
+        });
+    };
+    window.hrmsKpiMotion = { init };
+    document.addEventListener('hrms:page-ready', init);
+    reduced.addEventListener('change', () => { if (reduced.matches) finishPrevious(); });
+    init();
 })();
