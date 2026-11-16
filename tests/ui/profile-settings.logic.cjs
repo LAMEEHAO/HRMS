@@ -42,7 +42,7 @@ test('soft navigation and script reload do not duplicate handlers or keep a deta
 test('My Profile is an overview with a labelled pencil; settings keeps independent self-service forms and bottom return navigation', () => {
     const overview = read('Pages/Dashboard/MyProfile.cshtml'), settings = read('Pages/Dashboard/ProfileSettings.cshtml'), menu = read('Pages/Shared/_DashboardProfileDropdown.cshtml');
     assert.match(overview, /Edit profile/); assert.match(overview, /asp-page="\/Dashboard\/ProfileSettings"/); assert.doesNotMatch(overview, /_PictureEditor|Save display name|name="displayName"/);
-    assert.match(overview, /_ProfilePhoto/); assert.match(settings, /_PictureEditor/); assert.match(settings, /data-settings-save="name"/); assert.match(settings, /data-settings-save="password"/); assert.match(settings, /profile-settings-bottom/); assert.match(menu, /Profile settings/);
+    assert.match(overview, /_ProfilePhoto/); assert.match(settings, /_PictureEditor/); assert.match(settings, /data-settings-save="name"/); assert.match(settings, /data-settings-save="password"/); assert.match(settings, /profile-settings-bottom/); assert.match(menu, /asp-page="\/Dashboard\/ProfileSettings"/); assert.match(menu, />Settings /);
     for (const name of ['currentPassword', 'newPassword', 'confirmPassword']) assert.match(settings, new RegExp('type="password" name="' + name + '"'));
     assert.doesNotMatch(settings, /asp-for=".*Password"|value="@.*Password|name="userId"|name="employeeId"/);
 });
