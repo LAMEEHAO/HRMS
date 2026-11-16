@@ -22,6 +22,8 @@ public sealed class EmployeePersonalProfile : IEmployeeDetailAudit
     public DateOnly? WorkPassExpiryDate { get; set; }
 
     public DateOnly? DateOfBirth { get; set; }
+    public string? PlaceOfBirth { get; set; }
+    public string? AcademicHonors { get; set; }
     public long? GenderId { get; set; }
     public long? RaceId { get; set; }
     public long? ReligionId { get; set; }
@@ -132,6 +134,52 @@ public sealed class EmployeeDocument : IEmployeeDetailAudit
     public DateOnly? IssueDate { get; set; }
     public DateOnly? ExpiryDate { get; set; }
     public long? VerificationStatusId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+public sealed class EmployeeLanguage : IEmployeeDetailAudit
+{
+    public long Id { get; set; }
+    public long EmployeeId { get; set; }
+    public string Language { get; set; } = string.Empty;
+    public int WrittenRating { get; set; } = 3;
+    public int SpokenRating { get; set; } = 3;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+public sealed class EmployeeProfessionalMembership : IEmployeeDetailAudit
+{
+    public long Id { get; set; }
+    public long EmployeeId { get; set; }
+    public string Institution { get; set; } = string.Empty;
+    public string? GradeOfMembership { get; set; }
+    public string? DateJoined { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public long? UpdatedBy { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+public sealed class EmployeeConflictOfInterest : IEmployeeDetailAudit
+{
+    public long Id { get; set; }
+    public long EmployeeId { get; set; }
+    public string DeclarationType { get; set; } = string.Empty;
+    public string PersonOrEntityName { get; set; } = string.Empty;
+    public string? RelationshipOrPosition { get; set; }
+    public string? Details { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public long? CreatedBy { get; set; }

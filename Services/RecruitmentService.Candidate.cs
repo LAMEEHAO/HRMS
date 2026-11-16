@@ -23,7 +23,7 @@ public sealed class CandidateSubmitResult
 
 public sealed partial class RecruitmentService
 {
-    private sealed record PublicFillUpPreviewToken(long CompanyId, long FormId, long ApplicationId, long ExpiresAtUnix);
+    private sealed record PublicFillUpPreviewToken(long CompanyId, long FormId, long ApplicationId, long ExpiresAtUnix, long? CreatedByUserId = null);
     private const string PublicFillUpPreviewPurpose = "Recruitment.FillUpPreview.v1";
 
     public async Task<string> CreateFillUpPreviewTokenAsync(long formId, IDataProtectionProvider protection, CancellationToken ct)
@@ -36,8 +36,9 @@ public sealed partial class RecruitmentService
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == formId && f.DeletedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)
             ?? throw new EmployeeRuleException("Employee fill-up form is unavailable in this company.");
-        var expiry = DateTimeOffset.UtcNow.AddDays(7);
-        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds()));
+        var expiry = DateTimeOffset.UtcNow.AddDays(1);
+        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds(), Actor));
+        audit.Record("ApplicantFillUpForm", AuditAction.Create, form.Id, $"Generated fill-up preview token for application #{form.ApplicationId}", new { formId = form.Id, applicationId = form.ApplicationId, companyId = Company, expiresAt = expiry, createdByUserId = Actor });
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
@@ -51,8 +52,9 @@ public sealed partial class RecruitmentService
         var app = await db.Set<JobApplication>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == applicationId && a.AppliedCompanyId == Company && a.DeletedAt == null && a.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("This application is unavailable in this company.");
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == applicationId && f.DeletedAt == null, ct);
-        var expiry = DateTimeOffset.UtcNow.AddDays(7);
-        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds()));
+        var expiry = DateTimeOffset.UtcNow.AddDays(1);
+        var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds(), Actor));
+        audit.Record("JobApplication", AuditAction.Create, app.Id, $"Generated fill-up preview token for application #{app.Id}", new { applicationId = app.Id, companyId = Company, expiresAt = expiry, createdByUserId = Actor });
         return WebEncoders.Base64UrlEncode(protection.CreateProtector(PublicFillUpPreviewPurpose).Protect(Encoding.UTF8.GetBytes(payload)));
     }
 
@@ -368,7 +370,7 @@ public sealed partial class RecruitmentService
         var now=DateTimeOffset.UtcNow;
         var invitation = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(x => x.TokenHash == hash && x.DeletedAt == null && x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt > now, ct)
             ?? throw new EmployeeRuleException("This link is invalid, expired or already submitted. Please contact HR for help.");
-        if (invitation.Purpose is not ("APPLICATION" or "FILLUP" or "OFFER" or "PREHIRE"))
+        if (invitation.Purpose is not ("APPLICATION" or "FILLUP" or "OFFER"))
             throw new EmployeeRuleException("This link does not permit access to candidate details or document changes.");
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == invitation.ApplicationId && a.DeletedAt == null && a.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException("This application is unavailable.");
@@ -384,10 +386,10 @@ public sealed partial class RecruitmentService
             if(!vacancy.IsActive||vacancyStatus!="OPEN"||vacancy.ClosingDate<today)
                 throw new EmployeeRuleException("This vacancy is closed and is no longer accepting applications. Please contact HR.");
         }
-        if (invitation.Purpose is "OFFER" or "PREHIRE")
+        if (invitation.Purpose is "OFFER")
         {
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);
-            if (offer == null || offer.ArchivedAt != null || await CodeAsync(offer.StatusId, ct) != (invitation.Purpose == "OFFER" ? "SENT" : "ACCEPTED")) throw new EmployeeRuleException("This invitation is no longer available.");
+            if (offer == null || offer.ArchivedAt != null || await CodeAsync(offer.StatusId, ct) != "SENT") throw new EmployeeRuleException("This invitation is no longer available.");
         }
         if (invitation.Purpose == "FILLUP")
         {
@@ -413,14 +415,31 @@ public sealed partial class RecruitmentService
         if (form?.LatestInvitationId.HasValue == true)
         {
             var latestInv = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(i => i.Id == form.LatestInvitationId.Value && i.DeletedAt == null, ct);
-            if (latestInv?.DraftCiphertext != null)
+            if (latestInv == null || (latestInv.RevokedAt != null && form?.Status is not ("READY_FOR_INTERVIEW" or "FILLUP_READY")))
+                throw new EmployeeRuleException("This preview link has been revoked or expired.");
+            if (latestInv.DraftCiphertext != null)
             {
                 try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(latestInv.DraftCiphertext)) ?? input; }
                 catch { }
             }
         }
+        audit.Record("ApplicantFillUpForm", AuditAction.Update, form?.Id ?? app.Id, $"Viewed fill-up preview for application #{app.Id}", new { applicationId = app.Id, formId = form?.Id, createdByUserId = preview.CreatedByUserId });
         input.RowVersion = form != null ? Convert.ToBase64String(form.RowVersion) : "";
         if (input.PreInterview == null) { input.PreInterview = new(); input.InformationDeclaration = false; }
+
+        static string? MaskTrailing4(string? val)
+        {
+            if (string.IsNullOrWhiteSpace(val)) return val;
+            var t = val.Trim();
+            return t.Length > 4 ? new string('*', t.Length - 4) + t[^4..] : new string('*', t.Length);
+        }
+        input.IdentityNumber = MaskTrailing4(input.IdentityNumber);
+        input.BankAccountNumber = MaskTrailing4(input.BankAccountNumber);
+        input.EpfNo = MaskTrailing4(input.EpfNo);
+        input.SocsoNo = MaskTrailing4(input.SocsoNo);
+        input.IncomeTaxNo = MaskTrailing4(input.IncomeTaxNo);
+        input.EisNo = MaskTrailing4(input.EisNo);
+
         var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
         var documentCount = await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct);
         return new("FILLUP", p.FullName, v.Title, companyName, input, null, null, null,
@@ -462,7 +481,7 @@ public sealed partial class RecruitmentService
                 AddressCountry = p.AddressCountry ?? "Malaysia",
                 PermanentAddress = p.PermanentAddress,
                 Status = "NEW",
-                PrivacyNoticeVersion = inv.Purpose == "PREHIRE" ? "RECRUITMENT_PREHIRE_V1" : "RECRUITMENT_V1"
+                PrivacyNoticeVersion = "RECRUITMENT_V1"
             };
         var applicationInput = inv.Purpose == "FILLUP" ? await BuildFillUpInputAsync(app, ct) : null;
         if (inv.DraftCiphertext != null)
@@ -470,6 +489,10 @@ public sealed partial class RecruitmentService
             try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input; }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException)
             { throw new EmployeeRuleException("The saved draft cannot be opened safely. Contact HR to review the record and encryption keys; your saved information has not been overwritten."); }
+        }
+        else if (inv.Purpose == "FILLUP" && applicationInput != null)
+        {
+            input = applicationInput;
         }
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
         if (inv.Purpose == "FILLUP")
@@ -490,29 +513,6 @@ public sealed partial class RecruitmentService
                 input.LanguagesProficiency.Add(new() { Language = "Bahasa Malaysia", WrittenRating = 2, SpokenRating = 2 });
                 input.LanguagesProficiency.Add(new() { Language = "English Language", WrittenRating = 2, SpokenRating = 2 });
                 input.LanguagesProficiency.Add(new() { Language = "Other", WrittenRating = 3, SpokenRating = 3 });
-            }
-        }
-        if (inv.Purpose == "PREHIRE")
-        {
-            if (input.EmergencyContacts.Count == 0)
-            {
-                var emergency = await db.Set<ApplicantEmergencyContact>().AsNoTracking()
-                    .Where(e => e.ApplicationId == app.Id && e.DeletedAt == null)
-                    .Select(e => new EmergencyContactInput { Id = e.Id, ContactName = e.ContactName, Relationship = e.Relationship, RelationshipId = e.RelationshipId, ContactNo = e.ContactNo, Email = e.Email, IsPrimary = e.IsPrimary })
-                    .ToListAsync(ct);
-                input.EmergencyContacts = emergency.Count > 0 ? emergency : [new EmergencyContactInput { IsPrimary = true }];
-            }
-            if (input.Dependants.Count == 0)
-            {
-                var deps = await db.Set<ApplicantDependent>().AsNoTracking()
-                    .Where(d => d.ApplicationId == app.Id && d.DeletedAt == null)
-                    .Select(d => new DependantInput { Id = d.Id, FullName = d.FullName, RelationshipId = d.RelationshipId, DateOfBirth = d.DateOfBirth })
-                    .ToListAsync(ct);
-                input.Dependants = deps.Count > 0 ? deps : [new DependantInput()];
-            }
-            if (string.IsNullOrWhiteSpace(input.BankAccountHolderName))
-            {
-                input.BankAccountHolderName = p.FullName;
             }
         }
         var offer = inv.OfferId.HasValue ? await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == app.Id, ct) : null;
@@ -605,160 +605,6 @@ public sealed partial class RecruitmentService
                 var preHireToken = await DecideOfferAsync(a, o, offerOutcome, i.Reason, ct);
                 AddHistory(a.Id, o.Id, "SENT", offerOutcome, i.Reason);
                 nextToken = preHireToken;
-            }
-            else if (inv.Purpose == "PREHIRE")
-            {
-                if (operation != "submit" || !i.DataConsent || string.IsNullOrWhiteSpace(i.IdentityNumber) || !i.DateOfBirth.HasValue)
-                    throw new EmployeeRuleException("Identity, date of birth and consent are required to submit pre-employment details.");
-                if (string.IsNullOrWhiteSpace(i.FullName) || string.IsNullOrWhiteSpace(i.MobileNo) || string.IsNullOrWhiteSpace(i.Address))
-                    throw new EmployeeRuleException("Full name, mobile number, and current address are required.");
-                if (!System.Text.RegularExpressions.Regex.IsMatch(i.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"))
-                    throw new RecruitmentFieldRuleException("Input.IdentityNumber", "Use 5–30 letters, numbers or hyphens for your identity number.");
-                var p = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == a.Id && p.DeletedAt == null, ct);
-                i.Id = a.Id; i.VacancyId = a.VacancyId; i.PersonalEmail = p.PersonalEmail;
-                await ValidateDuplicatesAsync(i, ct);
-                var today = await TodayAsync(ct);
-                if (i.DateOfBirth >= today || i.DateOfBirth < new DateOnly(1900, 1, 1))
-                    throw new RecruitmentFieldRuleException("Input.DateOfBirth", "Review your date of birth.");
-
-                var resolvedBankId = await ResolveBankIdAsync(i.BankName, i.BankId, a.AppliedCompanyId, ct);
-                if (resolvedBankId <= 0)
-                    throw new RecruitmentFieldRuleException("Input.BankId", "Enter your bank for salary disbursement.");
-                i.BankId = resolvedBankId;
-                await ValidateRefAsync(i.BankId, "BANK", ct);
-                var rawBankNo = i.BankAccountNumber?.Trim() ?? "";
-                var bankDigits = string.Concat(rawBankNo.Where(char.IsDigit));
-                if (string.IsNullOrWhiteSpace(rawBankNo) || !System.Text.RegularExpressions.Regex.IsMatch(rawBankNo, "^[0-9 -]+$") || bankDigits.Length is < 4 or > 40)
-                    throw new RecruitmentFieldRuleException("Input.BankAccountNumber", "Enter a valid bank account number (4–40 digits, spaces or hyphens).");
-
-                var validEmergencyRows = i.EmergencyContacts.Where(x => !string.IsNullOrWhiteSpace(x.ContactName)).ToList();
-                if (validEmergencyRows.Count == 0)
-                    throw new RecruitmentFieldRuleException("Input.EmergencyContacts", "Add at least one emergency contact with a name, relationship, and valid phone number.");
-                foreach (var row in validEmergencyRows)
-                {
-                    if (!row.RelationshipId.HasValue || row.RelationshipId.Value <= 0
-                        || string.IsNullOrWhiteSpace(row.ContactNo)
-                        || !System.Text.RegularExpressions.Regex.IsMatch(row.ContactNo.Trim(), @"^[0-9+()\- ]{6,50}$")
-                        || row.ContactNo.Count(char.IsDigit) < 6)
-                        throw new RecruitmentFieldRuleException("Input.EmergencyContacts", "Complete each emergency contact with a name, relationship and valid phone number.");
-                    await ValidateRefAsync(row.RelationshipId, "RELATIONSHIP", ct);
-                }
-
-                var validDependantRows = i.Dependants.Where(x => !string.IsNullOrWhiteSpace(x.FullName)).ToList();
-                foreach (var dep in validDependantRows)
-                {
-                    if (!dep.RelationshipId.HasValue || dep.RelationshipId.Value <= 0 || !dep.DateOfBirth.HasValue || dep.DateOfBirth.Value > today)
-                        throw new EmployeeRuleException("Complete each dependant entry with a name, relationship, and valid date of birth.");
-                    await ValidateRefAsync(dep.RelationshipId, "RELATIONSHIP", ct);
-                    if (!string.IsNullOrWhiteSpace(dep.IcOrPassport) && !System.Text.RegularExpressions.Regex.IsMatch(dep.IcOrPassport.Trim(), "^[A-Za-z0-9-]{5,30}$"))
-                        throw new EmployeeRuleException("A dependant's NRIC or passport number must be 5–30 letters, digits or hyphens.");
-                }
-
-                p.FullName = i.FullName.Trim();
-                p.PreferredName = string.IsNullOrWhiteSpace(i.PreferredName) ? null : i.PreferredName.Trim();
-                p.MobileNo = i.MobileNo.Trim();
-                p.Address = i.Address.Trim();
-                p.AddressCity = i.AddressCity?.Trim();
-                p.AddressPostcode = i.AddressPostcode?.Trim();
-                p.AddressState = i.AddressState?.Trim();
-                p.AddressCountry = i.AddressCountry?.Trim();
-                p.PermanentAddress = string.IsNullOrWhiteSpace(i.PermanentAddress) ? p.Address : i.PermanentAddress.Trim();
-                p.EncryptedNricOrPassport = protector.Encrypt(i.IdentityNumber.Trim().ToUpperInvariant());
-                p.NricOrPassportBlindIndex = protector.BlindIndex(i.IdentityNumber.Trim().ToUpperInvariant());
-                p.DateOfBirth = i.DateOfBirth;
-                p.PassportExpiryDate = i.PassportExpiryDate;
-                p.WorkPassType = i.WorkPassType?.Trim();
-                p.WorkPassExpiryDate = i.WorkPassExpiryDate;
-                foreach (var pair in new[] { (i.GenderId, "GENDER"), (i.RaceId, "RACE"), (i.ReligionId, "RELIGION"), (i.NationalityId, "NATIONALITY"), (i.MaritalStatusId, "MARITAL_STATUS"), (i.TaxResidencyId, "TAX_RESIDENCY") })
-                    await OptionalReference(pair.Item1, pair.Item2, ct);
-                p.GenderId = i.GenderId; p.RaceId = i.RaceId; p.ReligionId = i.ReligionId; p.NationalityId = i.NationalityId; p.MaritalStatusId = i.MaritalStatusId;
-                p.DependentsCount = validDependantRows.Count;
-                Stamp(p, false);
-
-                var s = await db.Set<ApplicantStatutoryInfo>().SingleOrDefaultAsync(s => s.ApplicationId == a.Id && s.DeletedAt == null, ct);
-                var create = s == null; s ??= new ApplicantStatutoryInfo { ApplicationId = a.Id }; if (create) db.Add(s);
-                if (!string.IsNullOrWhiteSpace(i.EpfNo)) s.EncryptedEpfNo = protector.Encrypt(i.EpfNo.Trim());
-                if (!string.IsNullOrWhiteSpace(i.SocsoNo)) s.EncryptedSocsoNo = protector.Encrypt(i.SocsoNo.Trim());
-                if (!string.IsNullOrWhiteSpace(i.EisNo)) s.EncryptedEisNo = protector.Encrypt(i.EisNo.Trim());
-                if (!string.IsNullOrWhiteSpace(i.IncomeTaxNo)) s.EncryptedIncomeTaxNo = protector.Encrypt(i.IncomeTaxNo.Trim());
-                s.TaxResidencyId = i.TaxResidencyId;
-                s.BankId = i.BankId;
-                s.AccountHolderName = string.IsNullOrWhiteSpace(i.BankAccountHolderName) ? p.FullName : i.BankAccountHolderName.Trim();
-                s.EncryptedBankAccountNo = protector.Encrypt(bankDigits);
-                s.BankAccountNoLast4 = bankDigits[^4..];
-                s.PrehireSubmittedAt = Now;
-                Stamp(s, create);
-
-                var declaration = await db.Set<ApplicantDeclaration>().SingleOrDefaultAsync(d => d.ApplicationId == a.Id && d.DeletedAt == null, ct);
-                var newDec = declaration == null;
-                declaration ??= new ApplicantDeclaration { ApplicationId = a.Id };
-                if (newDec) db.Add(declaration);
-                declaration.DataConsent = i.DataConsent;
-                declaration.PrivacyNoticeVersion = "RECRUITMENT_PREHIRE_V1";
-                declaration.SubmittedIpAddress = string.IsNullOrWhiteSpace(ip) ? null : ip[..Math.Min(ip.Length, 45)];
-                declaration.SubmittedAt = Now;
-                Stamp(declaration, newDec);
-
-                var retainedEmergency = validEmergencyRows.Where(x => x.Id.HasValue).Select(x => x.Id!.Value).ToArray();
-                foreach (var removed in await db.Set<ApplicantEmergencyContact>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null && !retainedEmergency.Contains(x.Id)).ToListAsync(ct))
-                {
-                    removed.DeletedAt = Now;
-                    Stamp(removed, false);
-                }
-                var primarySet = false;
-                foreach (var row in validEmergencyRows)
-                {
-                    var entity = row.Id.HasValue
-                        ? await db.Set<ApplicantEmergencyContact>().SingleOrDefaultAsync(x => x.Id == row.Id && x.ApplicationId == a.Id && x.DeletedAt == null, ct)
-                            ?? throw new EmployeeRuleException("An emergency contact entry is unavailable.")
-                        : new ApplicantEmergencyContact { ApplicationId = a.Id };
-                    if (!row.Id.HasValue) db.Add(entity);
-                    entity.ContactName = row.ContactName!.Trim();
-                    entity.RelationshipId = row.RelationshipId;
-                    entity.Relationship = await db.ReferenceValues.Where(r => r.Id == row.RelationshipId).Select(r => r.ValueName).SingleAsync(ct);
-                    entity.ContactNo = row.ContactNo!.Trim();
-                    entity.Email = row.Email?.Trim();
-                    entity.IsPrimary = row.IsPrimary && !primarySet;
-                    primarySet |= entity.IsPrimary;
-                    Stamp(entity, !row.Id.HasValue);
-                }
-                if (!primarySet)
-                {
-                    var first = db.ChangeTracker.Entries<ApplicantEmergencyContact>().Select(e => e.Entity)
-                        .FirstOrDefault(e => e.ApplicationId == a.Id && e.DeletedAt == null)
-                        ?? await db.Set<ApplicantEmergencyContact>().FirstAsync(e => e.ApplicationId == a.Id && e.DeletedAt == null, ct);
-                    first.IsPrimary = true;
-                }
-
-                // Save Family / Dependants into dbo.applicant_dependents
-                var retainedDeps = validDependantRows.Where(x => x.Id.HasValue).Select(x => x.Id!.Value).ToArray();
-                foreach (var removedDep in await db.Set<ApplicantDependent>().Where(x => x.ApplicationId == a.Id && x.DeletedAt == null && !retainedDeps.Contains(x.Id)).ToListAsync(ct))
-                {
-                    removedDep.DeletedAt = Now;
-                    Stamp(removedDep, false);
-                }
-                foreach (var dep in validDependantRows)
-                {
-                    var depEntity = dep.Id.HasValue
-                        ? await db.Set<ApplicantDependent>().SingleOrDefaultAsync(x => x.Id == dep.Id && x.ApplicationId == a.Id && x.DeletedAt == null, ct)
-                            ?? throw new EmployeeRuleException("A dependant entry is unavailable.")
-                        : new ApplicantDependent { ApplicationId = a.Id };
-                    if (!dep.Id.HasValue) db.Add(depEntity);
-                    depEntity.FullName = dep.FullName!.Trim();
-                    depEntity.RelationshipId = dep.RelationshipId;
-                    depEntity.DateOfBirth = dep.DateOfBirth;
-                    if (!string.IsNullOrWhiteSpace(dep.IcOrPassport))
-                        depEntity.EncryptedIcOrPassport = protector.Encrypt(dep.IcOrPassport.Trim().ToUpperInvariant());
-                    Stamp(depEntity, !dep.Id.HasValue);
-                }
-
-                await db.SaveChangesAsync(ct);
-                AddHistory(a.Id, inv.OfferId, "ACCEPTED", "ACCEPTED", "Candidate submitted pre-employment details (ready for HR account creation and conversion).");
-                if (messaging != null)
-                {
-                    await messaging.RecruiterNoticeAsync(a.AppliedCompanyId, a, "PREHIRE_SUBMITTED", $"prehire-submitted:{a.Id}:{inv.OfferId}",
-                        $"Candidate {p.FullName} ({a.ApplicationNo}) has submitted their Pre-Employment Information Form (personal, address, bank, statutory, emergency contacts, and family/dependants). Open Job Offers -> Convert to employee to create their company email and HRMS account.", ct,new Dictionary<string,string>{{"CandidateName",p.FullName},{"ReviewInstructions","Open Job Offers → Convert to employee to create their company email and HRMS account."}});
-                }
             }
             else if (inv.Purpose == "FILLUP")
             {

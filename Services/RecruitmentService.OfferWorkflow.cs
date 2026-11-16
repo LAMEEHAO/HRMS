@@ -903,56 +903,68 @@ public sealed partial class RecruitmentService
     public Task<JobOfferDocumentVersion> RetrySendOfferAsync(long offerId, string? rowVersion, CancellationToken ct)
         => SendApprovedOfferAsync(offerId, rowVersion, ct);
 
-    public async Task<(string Subject, string Html, string SnapshotJson)> RenderOfferLetterAsync(JobApplication app, JobOffer offer, CancellationToken ct)
+    public static string BuildOfferLetterHtml(
+        string candidateName,
+        string positionTitle,
+        string companyName,
+        string departmentName,
+        string branchName,
+        string managerName,
+        string employmentTypeName,
+        string offerNo,
+        DateOnly offerDate,
+        decimal basicSalary,
+        string salaryFrequency,
+        DateOnly? proposedStartDate,
+        int probationMonths,
+        DateOnly? contractEndDate,
+        DateOnly? expiryDate,
+        string? templateCode,
+        string? specialTerms)
     {
-        var summary = await GetOfferContextSummaryAsync(app.Id, offer.PositionId, ct);
-        var candidateName = WebUtility.HtmlEncode(summary?.CandidateName ?? "Candidate");
-        var positionTitle = WebUtility.HtmlEncode(summary?.PositionTitle ?? "Position");
-        var companyName = WebUtility.HtmlEncode(summary?.CompanyName ?? "Company");
-        var departmentName = WebUtility.HtmlEncode(summary?.DepartmentName ?? "Department");
-        var branchName = WebUtility.HtmlEncode(summary?.BranchName ?? "Head Office");
-        var managerName = WebUtility.HtmlEncode(summary?.HiringManagerName ?? "Department Head");
+        var encodedCandidate = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(candidateName) ? "Candidate" : candidateName);
+        var encodedPosition = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(positionTitle) ? "Position" : positionTitle);
+        var encodedCompany = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(companyName) ? "Company" : companyName);
+        var encodedDept = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(departmentName) ? "Department" : departmentName);
+        var encodedBranch = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(branchName) ? "Head Office" : branchName);
+        var encodedManager = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(managerName) ? "Department Head" : managerName);
+        var encodedEmpType = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(employmentTypeName) ? "Permanent" : employmentTypeName);
 
-        var empTypeId = offer.EmploymentTypeId ?? summary?.EmploymentTypeId;
-        var empTypeName = empTypeId.HasValue
-            ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == empTypeId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) ?? "Permanent"
-            : (summary?.EmploymentTypeName ?? "Permanent");
-        var encodedEmpType = WebUtility.HtmlEncode(empTypeName);
-
-        var startDateText = offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
-        var expiryDateText = offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
-        var contractEndText = offer.ContractEndDate?.ToString("dd MMM yyyy");
-        var salaryText = $"RM {offer.BasicSalary:N2} ({offer.SalaryFrequency.ToLowerInvariant()})";
-        var probationText = offer.ProbationMonths == 0 ? "No probation period" : $"{offer.ProbationMonths} month(s)";
-        var templateTitle = WebUtility.HtmlEncode(RecruitmentRules.OfferTemplateTitle(offer.OfferTemplateCode));
-        var specialTermsHtml = string.IsNullOrWhiteSpace(offer.SpecialTerms)
+        var startDateText = proposedStartDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
+        var expiryDateText = expiryDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
+        var contractEndText = contractEndDate?.ToString("dd MMM yyyy");
+        var normalizedFrequency = string.IsNullOrWhiteSpace(salaryFrequency) ? "monthly" : salaryFrequency.ToLowerInvariant();
+        var salaryText = $"RM {basicSalary:N2} ({normalizedFrequency})";
+        var probationText = probationMonths == 0 ? "No probation period" : $"{probationMonths} month(s)";
+        var templateTitle = WebUtility.HtmlEncode(RecruitmentRules.OfferTemplateTitle(templateCode));
+        var specialTermsHtml = string.IsNullOrWhiteSpace(specialTerms)
             ? "<p><em>Standard company terms and benefits apply as stated in the Employee Handbook.</em></p>"
-            : $"<p>{WebUtility.HtmlEncode(offer.SpecialTerms).Replace("\n", "<br/>")}</p>";
+            : $"<p>{WebUtility.HtmlEncode(specialTerms).Replace("\n", "<br/>")}</p>";
 
         var contractRowHtml = !string.IsNullOrWhiteSpace(contractEndText)
             ? $"<tr><th style=\"text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;\">Contract End Date</th><td style=\"padding:8px 12px;border-bottom:1px solid #e2e8f0;\">{WebUtility.HtmlEncode(contractEndText)}</td></tr>"
             : "";
 
-        var html = $"""
+        return $"""
             <div class="offer-letter-document" style="font-family:Inter,system-ui,sans-serif;color:#0f172a;line-height:1.6;max-width:760px;">
                 <header style="border-bottom:2px solid #1e293b;padding-bottom:14px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-start;">
                     <div>
-                        <p style="margin:0;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:700;">{companyName}</p>
+                        <p style="margin:0;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:700;">{encodedCompany}</p>
                         <h2 style="margin:4px 0 0;font-size:1.35rem;color:#0f172a;">{templateTitle}</h2>
                     </div>
                     <div style="text-align:right;font-size:0.85rem;color:#475569;">
-                        <strong>Ref: {WebUtility.HtmlEncode(offer.OfferNo)}</strong><br/>
-                        <span>Date: {offer.OfferDate:dd MMM yyyy}</span>
+                        <strong>Ref: {WebUtility.HtmlEncode(offerNo)}</strong><br/>
+                        <span>Date: {offerDate:dd MMM yyyy}</span>
                     </div>
                 </header>
-                <p>Dear <strong>{candidateName}</strong>,</p>
-                <p>We are pleased to offer you employment with <strong>{companyName}</strong> for the position of <strong>{positionTitle}</strong> in the <strong>{departmentName}</strong> department. Below is a summary of your principal employment terms:</p>
+                <p>Dear <strong>{encodedCandidate}</strong>,</p>
+                <p>We are pleased to offer you employment with <strong>{encodedCompany}</strong> for the position of <strong>{encodedPosition}</strong> in the <strong>{encodedDept}</strong> department. Below is a summary of your principal employment terms:</p>
                 <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:0.92rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
                     <tbody>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;width:38%;">Candidate</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;"><strong>{candidateName}</strong></td></tr>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Position &amp; Department</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{positionTitle} · {departmentName}</td></tr>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Employing Company &amp; Location</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{companyName} ({branchName})</td></tr>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Reporting / Hiring Manager</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{managerName}</td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;width:38%;">Candidate</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;"><strong>{encodedCandidate}</strong></td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Position &amp; Department</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedPosition} · {encodedDept}</td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Employing Company &amp; Location</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedCompany} ({encodedBranch})</td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Reporting / Hiring Manager</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedManager}</td></tr>
                         <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Employment Type</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedEmpType}</td></tr>
                         <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Basic Salary</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;"><strong>{WebUtility.HtmlEncode(salaryText)}</strong></td></tr>
                         <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Proposed Start Date</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{WebUtility.HtmlEncode(startDateText)}</td></tr>
@@ -966,6 +978,35 @@ public sealed partial class RecruitmentService
                 <p style="margin-top:16px;font-size:0.88rem;color:#475569;">Please confirm your acceptance or decline of this offer on or before <strong>{WebUtility.HtmlEncode(expiryDateText)}</strong>.</p>
             </div>
             """;
+    }
+
+    public async Task<(string Subject, string Html, string SnapshotJson)> RenderOfferLetterAsync(JobApplication app, JobOffer offer, CancellationToken ct)
+    {
+        var summary = await GetOfferContextSummaryAsync(app.Id, offer.PositionId, ct);
+
+        var empTypeId = offer.EmploymentTypeId ?? summary?.EmploymentTypeId;
+        var empTypeName = empTypeId.HasValue
+            ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == empTypeId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) ?? "Permanent"
+            : (summary?.EmploymentTypeName ?? "Permanent");
+
+        var html = BuildOfferLetterHtml(
+            summary?.CandidateName ?? "Candidate",
+            summary?.PositionTitle ?? "Position",
+            summary?.CompanyName ?? "Company",
+            summary?.DepartmentName ?? "Department",
+            summary?.BranchName ?? "Head Office",
+            summary?.HiringManagerName ?? "Department Head",
+            empTypeName,
+            offer.OfferNo,
+            offer.OfferDate,
+            offer.BasicSalary,
+            offer.SalaryFrequency,
+            offer.ProposedStartDate,
+            offer.ProbationMonths,
+            offer.ContractEndDate,
+            offer.ExpiryDate,
+            offer.OfferTemplateCode,
+            offer.SpecialTerms);
 
         var snapshotJson = JsonSerializer.Serialize(new
         {

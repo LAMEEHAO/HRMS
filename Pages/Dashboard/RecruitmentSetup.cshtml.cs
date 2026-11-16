@@ -20,7 +20,8 @@ public sealed class RecruitmentSetupModel(
         string Slug,
         string Url,
         bool IsAllowed,
-        string? Icon = null);
+        string? Icon = null,
+        string ButtonLabel = "Configure");
 
     public List<SetupCard> Cards { get; private set; } = [];
 
@@ -40,6 +41,8 @@ public sealed class RecruitmentSetupModel(
         var formFields = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.FormFields, ct);
         var reqApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RequisitionApprovalSetup, ct);
         var offApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferApprovalSetup, ct);
+        var offerTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferLetterTemplates, ct);
+        var userGroupsSetup = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentUserGroupsSetup, ct);
         var intApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewApprovalSetup, ct);
         var intTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
         var refLists = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentReferenceLists, ct);
@@ -69,6 +72,21 @@ public sealed class RecruitmentSetupModel(
                 RecruitmentModuleSlugs.OfferApprovalSetup,
                 Url.Page("/Dashboard/OfferApprovalSetup", new { roleDashboard = Definition.Slug })!,
                 offApproval != null),
+            new SetupCard(
+                "OFFER_TEMPLATES",
+                "Offer letter templates",
+                "Preview all 3 built-in employment offer letter templates (Standard, Fixed-Term Contract, Executive).",
+                RecruitmentModuleSlugs.OfferLetterTemplates,
+                Url.Page("/Dashboard/OfferLetterTemplates", new { roleDashboard = Definition.Slug })!,
+                offerTemplates != null,
+                ButtonLabel: "Preview templates"),
+            new SetupCard(
+                "ONBOARDING_USER_GROUPS",
+                "Onboarding user groups setup",
+                "Configure which HRMS user groups are assignable or restricted when converting a candidate to an employee.",
+                RecruitmentModuleSlugs.RecruitmentUserGroupsSetup,
+                Url.Page("/Dashboard/RecruitmentUserGroupsSetup", new { roleDashboard = Definition.Slug })!,
+                userGroupsSetup != null),
             new SetupCard(
                 "INTERVIEW_APPROVAL",
                 "Interview decision approval flow",

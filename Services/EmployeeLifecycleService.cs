@@ -118,7 +118,7 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         return seen.ToList();
     }
 
-    public async Task<Position> ValidateAssignmentAsync(long? employeeId, AssignmentChoice choice, bool active, CancellationToken ct)
+    public async Task<Position> ValidateAssignmentAsync(long? employeeId, AssignmentChoice choice, bool active, CancellationToken ct, bool allowReplaceCompanyLeader = false)
     {
         var position = await db.Positions.Include(p => p.Department).Include(p => p.JobGrade)
             .SingleOrDefaultAsync(p => p.Id == choice.PositionId && p.CompanyId == CompanyId && p.DeletedAt == null && p.IsActive, ct);
@@ -149,8 +149,20 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
                 && !await db.Employees.AnyAsync(e => e.CompanyId == CompanyId && e.Id != employeeId && e.SuperiorId == null && e.IsActive && e.DeletedAt == null, ct))
                 throw new EmployeeRuleException("The company leader requires a successor. Use the exit workflow or retain the top-level assignment.");
         }
-        else if (active && await db.Employees.AnyAsync(e => e.CompanyId == CompanyId && e.Id != employeeId && e.SuperiorId == null && e.IsActive && e.DeletedAt == null, ct))
-            throw new EmployeeRuleException("This company already has a top-level employee. Select a supervisor.");
+        else if (active)
+        {
+            var existingLeaders = await db.Employees.AsNoTracking()
+                .Include(e => e.JobGrade)
+                .Where(e => e.CompanyId == CompanyId && e.Id != employeeId && e.SuperiorId == null && e.IsActive && e.DeletedAt == null)
+                .ToListAsync(ct);
+            if (existingLeaders.Count > 0)
+            {
+                if (!allowReplaceCompanyLeader)
+                    throw new EmployeeRuleException("This company already has a top-level employee. Select a supervisor.");
+                if (existingLeaders.Any(l => l.JobGrade.GradeLevel > position.JobGrade.GradeLevel))
+                    throw new EmployeeRuleException("Select a supervisor, or offer a position whose job grade is at least as senior as the current company leader.");
+            }
+        }
         return position;
     }
 

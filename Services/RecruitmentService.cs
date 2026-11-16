@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace HrmsLogin.Services;
 
@@ -8,7 +9,8 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
     PersonalDataProtector protector, EmployeeCreationService employeeCreation,
     RecruitmentSecurity? security = null, RecruitmentMessaging? messaging = null, RecruitmentSettings? settings = null,
     ICompanyTimeService? companyTime = null,
-    IRecruitmentFormConfigService? formConfigService = null)
+    IRecruitmentFormConfigService? formConfigService = null,
+    IRecruitmentFileStorage? fileStorage = null)
 {
     private long? publicCompany;
     private long Company => publicCompany ?? lifecycle.CompanyId;
@@ -26,14 +28,15 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
     }
     private async Task ValidateRefAsync(long? id, string type, CancellationToken ct)
     {
+        if (!id.HasValue) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
+        var hasAnyTypeValues = await db.ReferenceValues.AnyAsync(r => r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null, ct);
+        if (!hasAnyTypeValues) return;
         if (!await db.ReferenceValues.AnyAsync(r => r.Id == id && r.ReferenceType.TypeCode == type && r.IsActive && r.DeletedAt == null
             && (r.CompanyId == null || r.CompanyId == Company), ct)) throw new EmployeeRuleException($"Select a valid {type.Replace('_', ' ').ToLowerInvariant()}.");
     }
     private async Task<long> ResolveBankIdAsync(string? bankName, long? bankId, long? companyId, CancellationToken ct)
     {
-        if (bankId.HasValue && bankId.Value > 0) return bankId.Value;
-        if (string.IsNullOrWhiteSpace(bankName)) return 0;
-        var trimmed = bankName.Trim();
+        var targetCompany = companyId ?? Company;
         var bankType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "BANK", ct);
         if (bankType == null)
         {
@@ -41,27 +44,50 @@ public sealed partial class RecruitmentService(HrmsDbContext db, EmployeeLifecyc
             db.Add(bankType);
             await db.SaveChangesAsync(ct);
         }
+
+        if (bankId.HasValue && bankId.Value > 0)
+        {
+            var valid = await db.ReferenceValues.AnyAsync(r =>
+                r.Id == bankId.Value && r.ReferenceTypeId == bankType.Id && r.IsActive && r.DeletedAt == null
+                && (r.CompanyId == null || r.CompanyId == targetCompany), ct);
+            if (valid) return bankId.Value;
+
+            var hasAnyBankValues = await db.ReferenceValues.AnyAsync(r => r.ReferenceTypeId == bankType.Id && r.IsActive && r.DeletedAt == null, ct);
+            if (!hasAnyBankValues) return bankId.Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(bankName)) return 0;
+        var trimmed = bankName.Trim();
+
         var existing = await db.ReferenceValues.FirstOrDefaultAsync(r =>
-            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive
+            && (r.CompanyId == null || r.CompanyId == targetCompany)
             && (r.ValueName.ToLower() == trimmed.ToLower() || r.ValueCode.ToLower() == trimmed.ToLower()), ct);
         if (existing != null) return existing.Id;
 
-        var code = System.Text.RegularExpressions.Regex.Replace(trimmed.ToUpperInvariant(), "[^A-Z0-9]", "_");
-        if (code.Length > 40) code = code[..40];
-        if (string.IsNullOrWhiteSpace(code)) code = "BANK_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var systemWide = await db.ReferenceValues.FirstOrDefaultAsync(r =>
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive && r.CompanyId == null
+            && (r.ValueName.ToLower() == trimmed.ToLower() || r.ValueCode.ToLower() == trimmed.ToLower()), ct);
+        if (systemWide != null) return systemWide.Id;
 
-        var newBank = new ReferenceValue
-        {
-            ReferenceTypeId = bankType.Id,
-            CompanyId = companyId ?? Company,
-            ValueCode = code,
-            ValueName = trimmed,
-            IsActive = true,
-            SortOrder = 999
-        };
-        db.Add(newBank);
-        await db.SaveChangesAsync(ct);
-        return newBank.Id;
+        var normalizedTrimmed = System.Text.RegularExpressions.Regex.Replace(trimmed.ToLowerInvariant(), "[^a-z0-9]", "");
+        var candidates = await db.ReferenceValues.Where(r =>
+            r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive
+            && (r.CompanyId == null || r.CompanyId == targetCompany)).ToListAsync(ct);
+        var fuzzyMatch = candidates.FirstOrDefault(r =>
+            System.Text.RegularExpressions.Regex.Replace(r.ValueName.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedTrimmed
+            || System.Text.RegularExpressions.Regex.Replace(r.ValueCode.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedTrimmed);
+        if (fuzzyMatch != null) return fuzzyMatch.Id;
+
+        // Resolve to existing "OTHER" / "OTHERS" or return 0 instead of assigning an arbitrary bank
+        var otherBank = candidates.FirstOrDefault(r =>
+            string.Equals(r.ValueCode, "OTHER", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueCode, "OTHERS", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueName, "Other", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueName, "Others", StringComparison.OrdinalIgnoreCase));
+        if (otherBank != null) return otherBank.Id;
+
+        return 0;
     }
 private DateTimeOffset Now => DateTimeOffset.UtcNow;
     private void Stamp<T>(T entity, bool create) where T : class
@@ -206,12 +232,12 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             await MoveApplicationAsync(a, i.Status, i.Reason, ct, i.Reopen);
         }
         if(!publicCompany.HasValue)a.SourceId=i.SourceId;
-        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;a.CoverNote=i.CoverNote;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
+        a.ExpectedSalary=i.ExpectedSalary;a.NoticePeriodDays=i.NoticePeriodDays;a.AvailabilityDate=i.AvailabilityDate;a.CoverNote=i.CoverNote;Stamp(a,!i.Id.HasValue);await db.SaveChangesAsync(ct);
         if (!i.Id.HasValue) AddHistory(a.Id, null, "", "NEW", null);
         var p=await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p=>p.ApplicationId==a.Id,ct);
         if(p==null){p=new(){ApplicationId=a.Id};db.Add(p);Stamp(p,true);} else Stamp(p,false);
         foreach(var pair in new[]{(i.GenderId,"GENDER"),(i.RaceId,"RACE"),(i.ReligionId,"RELIGION"),(i.NationalityId,"NATIONALITY"),(i.MaritalStatusId,"MARITAL_STATUS"),(i.TaxResidencyId,"TAX_RESIDENCY")}) await OptionalReference(pair.Item1,pair.Item2,ct);
-        p.FullName=i.FullName.Trim();p.DateOfBirth=i.DateOfBirth;p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
+        p.FullName=i.FullName.Trim();p.DateOfBirth=i.DateOfBirth;p.PlaceOfBirth=i.PlaceOfBirth?.Trim();p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
         p.PassportExpiryDate=i.PassportExpiryDate;p.WorkPassType=i.WorkPassType;p.WorkPassExpiryDate=i.WorkPassExpiryDate;
         p.Address=i.Address;p.AddressCity=i.AddressCity;p.AddressPostcode=i.AddressPostcode;p.AddressState=i.AddressState;p.AddressCountry=i.AddressCountry;p.PersonalEmail=i.PersonalEmail;p.MobileNo=i.MobileNo;
         if(!string.IsNullOrWhiteSpace(i.IdentityNumber)){p.EncryptedNricOrPassport=protector.Encrypt(i.IdentityNumber);p.NricOrPassportBlindIndex=protector.BlindIndex(i.IdentityNumber);}
@@ -238,7 +264,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             await ValidateRefAsync(row.EducationLevelId,"EDUCATION_LEVEL",ct);
             if(row.StartYear is <1900 || row.EndYear<row.StartYear || row.EndYear>(await TodayAsync(ct)).Year+10)throw new EmployeeRuleException("Review education years.");
             var e=row.Id.HasValue?await db.Set<ApplicantEducation>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Education entry is unavailable."):new ApplicantEducation{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;e.HonorsAwards=row.HonorsAwards?.Trim();
         }
         var retainedEducation = i.Education.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.Institution)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEducation>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEducation.Contains(row.Id)).ToListAsync(ct))
@@ -247,7 +273,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             if(string.IsNullOrWhiteSpace(row.Position)||row.EndDate<row.StartDate||row.LastSalary<0)throw new EmployeeRuleException("Review employment position, dates and salary.");
             var e=row.Id.HasValue?await db.Set<ApplicantEmploymentHistory>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Employment entry is unavailable."):new ApplicantEmploymentHistory{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.CompanyName=row.CompanyName!.Trim();e.Position=row.Position!;e.StartDate=row.StartDate;e.EndDate=row.EndDate;e.LastSalary=row.LastSalary;e.ReasonForLeaving=row.ReasonForLeaving;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.CompanyName=row.CompanyName!.Trim();e.Position=row.Position!;e.StartDate=row.StartDate;e.EndDate=row.EndDate;e.CommencingSalary=row.CommencingSalary;e.LastSalary=row.LastSalary;e.ReasonForLeaving=row.ReasonForLeaving;
         }
         var retainedEmployment = i.Employment.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.CompanyName)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEmploymentHistory>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEmployment.Contains(row.Id)).ToListAsync(ct))
@@ -256,7 +282,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             if(!row.ConsentObtained)throw new EmployeeRuleException("Confirm the referee's consent before storing their contact details.");
             var e=row.Id.HasValue?await db.Set<ApplicantReference>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException("Reference is unavailable."):new ApplicantReference{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.RefereeName=row.RefereeName!.Trim();e.Relationship=row.Relationship;e.ContactNo=row.ContactNo;e.Email=row.Email;e.CompanyName=row.CompanyName;e.ConsentObtained=row.ConsentObtained;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.RefereeName=row.RefereeName!.Trim();e.Relationship=row.Relationship;e.ContactNo=row.ContactNo;e.Email=row.Email;e.CompanyName=row.CompanyName;e.Occupation=row.Occupation?.Trim();e.YearsKnown=row.YearsKnown;e.ConsentObtained=row.ConsentObtained;
         }
         var retainedReferences = i.References.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.RefereeName)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantReference>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedReferences.Contains(row.Id)).ToListAsync(ct))
@@ -615,6 +641,32 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         if (emergency.Count == 0)
             throw new EmployeeRuleException("The candidate must have at least one emergency contact recorded before conversion to employee.");
+        var defaultRelId = await db.ReferenceValues
+            .Where(r => r.ReferenceType.TypeCode == "RELATIONSHIP" && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company))
+            .OrderByDescending(r => r.ValueCode == "OTHER" || r.ValueCode == "OTHERS" || r.ValueName == "Other" || r.ValueName == "Others")
+            .ThenByDescending(r => r.CompanyId)
+            .Select(r => (long?)r.Id)
+            .FirstOrDefaultAsync(ct);
+        RecruitmentInput? submissionInput = null;
+        var latestSubmission = await db.Set<ApplicantFillUpSubmission>().Where(s => s.ApplicationId == application.Id).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
+        if (latestSubmission?.ProtectedPayload != null && latestSubmission.ProtectedPayload.Length > 0)
+        {
+            try
+            {
+                var payloadJson = protector.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(latestSubmission.ProtectedPayload);
+                submissionInput = JsonSerializer.Deserialize<RecruitmentInput>(payloadJson);
+            }
+            catch (Exception ex)
+            {
+                audit.Record("ApplicantFillUpSubmission", AuditAction.Update, latestSubmission.Id, $"Error: FillUp submission payload could not be decrypted during conversion: {ex.Message}", new { applicationId = application.Id, submissionId = latestSubmission.Id });
+                throw new EmployeeRuleException($"Unable to decrypt candidate fill-up submission (version {latestSubmission.VersionNo}). Conversion cannot proceed without candidate declarations and background data: {ex.Message}");
+            }
+        }
+
+        var isPermSame = string.IsNullOrWhiteSpace(personal.PermanentAddress)
+            || personal.PermanentAddress.Trim() == address.Trim()
+            || personal.PermanentAddress.Trim() == personal.Address?.Trim();
+
         var creationInput = new EmployeeCreationInput
         {
             Employment = new NewEmployeeEmployment
@@ -627,19 +679,41 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             Personal = new NewEmployeePersonal
             {
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType, WorkPassExpiryDate = personal.WorkPassExpiryDate,
-                DateOfBirth = personal.DateOfBirth, GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
+                DateOfBirth = personal.DateOfBirth, PlaceOfBirth = personal.PlaceOfBirth, AcademicHonors = personal.AcademicHonors ?? submissionInput?.AcademicHonors, GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
                 NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId
             },
             Contact = new NewEmployeeContact
             {
-                PersonalEmail = personal.PersonalEmail, MobileNumber = personal.MobileNo, CurrentAddress = address,
-                PermanentAddress = personal.PermanentAddress ?? address,
-                PermanentSameAsCurrent = string.IsNullOrWhiteSpace(personal.PermanentAddress) || personal.PermanentAddress == address
+                PersonalEmail = personal.PersonalEmail, MobileNumber = personal.MobileNo,
+                HomePhone = !string.IsNullOrWhiteSpace(i.HomePhone) ? i.HomePhone : submissionInput?.HomePhone,
+                CurrentAddress = address,
+                PermanentAddress = isPermSame ? address : (personal.PermanentAddress?.Trim() ?? address),
+                PermanentSameAsCurrent = isPermSame
             },
-            EmergencyContacts = emergency.Select(value => new NewEmployeeEmergencyContact { ContactName = value.ContactName, RelationshipId = value.RelationshipId, ContactNumber = value.ContactNo, Email = value.Email }).ToList(),
+            EmergencyContacts = emergency.Select(value => new NewEmployeeEmergencyContact { ContactName = value.ContactName, RelationshipId = value.RelationshipId ?? defaultRelId, ContactNumber = value.ContactNo, Email = value.Email }).ToList(),
             PrimaryEmergencyContact = emergency.FindIndex(value => value.IsPrimary) is var primary && primary >= 0 ? primary : 0,
-            Education = education.Select(value => new NewEmployeeEducation { SourceApplicantEducationId = value.Id, EducationLevelId = value.EducationLevelId, Institution = value.Institution, FieldOfStudy = value.FieldOfStudy, GradeOrCgpa = value.GradeOrCgpa, StartYear = value.StartYear, EndYear = value.EndYear }).ToList(),
-            EmploymentHistory = employment.Select(value => new NewEmployeePreviousEmployment { SourceApplicantEmploymentHistoryId = value.Id, CompanyName = value.CompanyName, Position = value.Position, StartDate = value.StartDate, EndDate = value.EndDate, LastSalary = value.LastSalary, ReasonForLeaving = value.ReasonForLeaving }).ToList(),
+            Education = education.Select((value, idx) => new NewEmployeeEducation
+            {
+                SourceApplicantEducationId = value.Id,
+                EducationLevelId = value.EducationLevelId,
+                Institution = value.Institution,
+                FieldOfStudy = value.FieldOfStudy,
+                GradeOrCgpa = value.GradeOrCgpa,
+                StartYear = value.StartYear,
+                EndYear = value.EndYear,
+                HonorsAwards = value.HonorsAwards?.Trim()
+            }).ToList(),
+            EmploymentHistory = employment.Select(value => new NewEmployeePreviousEmployment
+            {
+                SourceApplicantEmploymentHistoryId = value.Id,
+                CompanyName = value.CompanyName,
+                Position = value.Position,
+                StartDate = value.StartDate,
+                EndDate = value.EndDate,
+                CommencingSalary = value.CommencingSalary,
+                LastSalary = value.LastSalary,
+                ReasonForLeaving = value.ReasonForLeaving
+            }).ToList(),
             AcknowledgeDuplicate = i.AcknowledgeDuplicate, DuplicateAcknowledgementToken = i.DuplicateAcknowledgementToken,
             LoginAccount = new NewEmployeeLoginAccount { CreateLogin = true, LoginEmail = i.LoginEmail, UserGroupId = i.UserGroupId }
         };
@@ -674,11 +748,12 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             foreach (var dep in applicantDependants)
             {
+                var depRelId = dep.RelationshipId ?? defaultRelId;
                 db.EmployeeDependents.Add(new EmployeeDependent
                 {
                     EmployeeId = result.EmployeeId,
                     FullName = dep.FullName,
-                    RelationshipId = dep.RelationshipId,
+                    RelationshipId = depRelId,
                     DateOfBirth = dep.DateOfBirth,
                     EncryptedIcOrPassport = dep.EncryptedIcOrPassport,
                     CreatedAt = Now,
@@ -689,6 +764,147 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             if (empPersonal != null)
             {
                 empPersonal.DependentsCount = applicantDependants.Count;
+            }
+        }
+
+        // Transfer Languages Proficiency from FillUp submission
+        if (submissionInput?.LanguagesProficiency != null)
+        {
+            foreach (var lang in submissionInput.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language)))
+            {
+                db.EmployeeLanguages.Add(new EmployeeLanguage
+                {
+                    EmployeeId = result.EmployeeId,
+                    Language = lang.Language.Trim(),
+                    WrittenRating = lang.WrittenRating is >= 1 and <= 5 ? lang.WrittenRating : 3,
+                    SpokenRating = lang.SpokenRating is >= 1 and <= 5 ? lang.SpokenRating : 3,
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor
+                });
+            }
+        }
+
+        // Transfer Professional Memberships from FillUp submission
+        if (submissionInput?.ProfessionalMemberships != null)
+        {
+            foreach (var mem in submissionInput.ProfessionalMemberships.Where(m => !string.IsNullOrWhiteSpace(m.Institution)))
+            {
+                db.EmployeeProfessionalMemberships.Add(new EmployeeProfessionalMembership
+                {
+                    EmployeeId = result.EmployeeId,
+                    Institution = mem.Institution!.Trim(),
+                    GradeOfMembership = mem.GradeOfMembership?.Trim(),
+                    DateJoined = mem.DateJoined?.Trim(),
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor
+                });
+            }
+        }
+
+        // Transfer Conflicts of Interest (Company Relatives & Directorships) from FillUp submission
+        if (submissionInput?.OtherInfo != null)
+        {
+            if (submissionInput.OtherInfo.Relatives != null)
+            {
+                foreach (var rel in submissionInput.OtherInfo.Relatives.Where(r => !string.IsNullOrWhiteSpace(r.Name)))
+                {
+                    db.EmployeeConflictsOfInterest.Add(new EmployeeConflictOfInterest
+                    {
+                        EmployeeId = result.EmployeeId,
+                        DeclarationType = "RELATIVE_IN_COMPANY",
+                        PersonOrEntityName = rel.Name!.Trim(),
+                        RelationshipOrPosition = rel.Relationship?.Trim(),
+                        Details = rel.Designation?.Trim(),
+                        CreatedAt = Now,
+                        CreatedBy = lifecycle.Actor
+                    });
+                }
+            }
+
+            if (submissionInput.OtherInfo.Directorships != null)
+            {
+                foreach (var dir in submissionInput.OtherInfo.Directorships.Where(d => !string.IsNullOrWhiteSpace(d.CompanyName)))
+                {
+                    var parts = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(dir.DateOfAppointment)) parts.Add($"Appointed: {dir.DateOfAppointment.Trim()}");
+                    if (!string.IsNullOrWhiteSpace(dir.TotalSharesHeld)) parts.Add($"Shares: {dir.TotalSharesHeld.Trim()}");
+                    if (!string.IsNullOrWhiteSpace(dir.Remark)) parts.Add($"Remark: {dir.Remark.Trim()}");
+                    db.EmployeeConflictsOfInterest.Add(new EmployeeConflictOfInterest
+                    {
+                        EmployeeId = result.EmployeeId,
+                        DeclarationType = "DIRECTORSHIP",
+                        PersonOrEntityName = dir.CompanyName!.Trim(),
+                        RelationshipOrPosition = dir.Occupation?.Trim(),
+                        Details = parts.Count > 0 ? string.Join("; ", parts) : null,
+                        CreatedAt = Now,
+                        CreatedBy = lifecycle.Actor
+                    });
+                }
+            }
+        }
+
+        // Transfer Applicant Documents (CV, certificates, supporting docs) to Employee Documents with file isolation
+        var applicantDocs = await db.Set<ApplicantDocument>().Where(d => d.ApplicationId == application.Id && d.DeletedAt == null).ToListAsync(ct);
+        var cvDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "CV" || r.ValueName == "Cv" || r.ValueName == "CV") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var certDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "CERTIFICATE" || r.ValueName == "Certificate") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var suppDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "SUPPORTING" || r.ValueName == "Supporting") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+
+        foreach (var doc in applicantDocs)
+        {
+            var extension = System.IO.Path.GetExtension(doc.FileObjectKey).ToLowerInvariant();
+            var newKey = Guid.NewGuid().ToString("N") + extension;
+
+            // Duplicate stored file in database if it exists to isolate employee document from candidate retention purges
+            var existingStoredFile = await db.Set<RecruitmentStoredFile>().FirstOrDefaultAsync(f => f.FileKey == doc.FileObjectKey, ct);
+            if (existingStoredFile != null)
+            {
+                db.Set<RecruitmentStoredFile>().Add(new RecruitmentStoredFile
+                {
+                    FileKey = newKey,
+                    FileData = existingStoredFile.FileData,
+                    ContentType = existingStoredFile.ContentType,
+                    FileName = existingStoredFile.FileName,
+                    Checksum = existingStoredFile.Checksum,
+                    CreatedAt = Now
+                });
+            }
+
+            // Determine target DocumentTypeId
+            var targetDocTypeId = doc.DocumentTypeId;
+            if (!targetDocTypeId.HasValue)
+            {
+                var isCv = false;
+                var isCert = false;
+                if (!string.IsNullOrWhiteSpace(doc.Metadata))
+                {
+                    try
+                    {
+                        using var docMeta = JsonDocument.Parse(doc.Metadata);
+                        if (docMeta.RootElement.TryGetProperty("kind", out var kindProp))
+                        {
+                            var kind = kindProp.GetString()?.ToUpperInvariant();
+                            isCv = kind == "CV";
+                            isCert = kind == "CERTIFICATE";
+                        }
+                    }
+                    catch { }
+                }
+                targetDocTypeId = isCv ? cvDocTypeId : isCert ? certDocTypeId : (suppDocTypeId ?? cvDocTypeId);
+            }
+
+            var finalKey = existingStoredFile != null ? newKey : doc.FileObjectKey;
+            if (!await db.EmployeeDocuments.AnyAsync(ed => ed.EmployeeId == result.EmployeeId && ed.FileObjectKey == finalKey && ed.DeletedAt == null, ct))
+            {
+                db.EmployeeDocuments.Add(new EmployeeDocument
+                {
+                    EmployeeId = result.EmployeeId,
+                    DocumentTypeId = targetDocTypeId,
+                    FileObjectKey = finalKey,
+                    Metadata = doc.Metadata,
+                    Checksum = doc.Checksum,
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor
+                });
             }
         }
         await db.SaveChangesAsync(ct);
@@ -702,9 +918,16 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         if (messaging != null && result.UserId.HasValue)
         {
+            var issuedLoginEmail = (result.LoginEmail ?? i.LoginEmail ?? string.Empty).Trim();
+            var candidatePersonalEmail = (personal.PersonalEmail ?? string.Empty).Trim();
             // 1. Send Company Email account & login instructions to Candidate's PERSONAL email
-            await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, personal.PersonalEmail, result.LoginEmail ?? i.LoginEmail!, ct: ct);
-            // 2. Send HRMS Account setup link to Candidate's new COMPANY email
+            //    only when it is a different inbox from the login email receiving the WELCOME setup link.
+            if (!string.IsNullOrWhiteSpace(candidatePersonalEmail) &&
+                !string.Equals(candidatePersonalEmail, issuedLoginEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, candidatePersonalEmail, issuedLoginEmail, ct: ct);
+            }
+            // 2. Send HRMS Account setup link (with login email & password setup CTA) to Candidate's login email
             await messaging.WelcomeAsync(Company, application.Id, result.UserId.Value, personal.PersonalEmail, ct);
         }
 

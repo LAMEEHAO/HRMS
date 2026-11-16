@@ -188,6 +188,77 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         await search.OnGetAsync("hr-manager","company",default);Assert.Empty(search.Rows);
     }
 
+    [Fact]
+    public async Task Lifecycle_supervisor_groups_are_grouped_by_position_and_exclude_self_and_subordinates()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);
+        var key=Guid.NewGuid().ToString("N")[..8];var now=DateTimeOffset.UtcNow;
+        var ceoGrade=new JobGrade{GradeCode="SM"+key,GradeName="Senior Management",GradeLevel=10,IsActive=true,CreatedAt=now};
+        var mgrGrade=new JobGrade{GradeCode="M2"+key,GradeName="Manager",GradeLevel=5,IsActive=true,CreatedAt=now};
+        var execGrade=new JobGrade{GradeCode="E3"+key,GradeName="Executive",GradeLevel=2,IsActive=true,CreatedAt=now};
+        db.AddRange(ceoGrade,mgrGrade,execGrade);await db.SaveChangesAsync();
+
+        var deptId=s.Current.DepartmentId;var branchId=s.Current.BranchId;
+        var ceoPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=ceoGrade.Id,PositionCode="CEO"+key,PositionTitle="Chief Executive Officer",IsActive=true,CreatedAt=now};
+        var mgrPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=mgrGrade.Id,PositionCode="MGR"+key,PositionTitle="Finance Manager",IsActive=true,CreatedAt=now};
+        var execPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=execGrade.Id,PositionCode="EXC"+key,PositionTitle="Finance Executive",IsActive=true,CreatedAt=now};
+        db.AddRange(ceoPos,mgrPos,execPos);await db.SaveChangesAsync();
+
+        // Assign distinct positions/grades and build a 3-level chain: Current (CEO, leader) -> Probation (Manager) -> Notice (Executive), plus MissingStatus (Manager peer)
+        s.Current.PositionId=ceoPos.Id;s.Current.JobGradeId=ceoGrade.Id;s.Current.SuperiorId=null;
+        s.Probation.PositionId=mgrPos.Id;s.Probation.JobGradeId=mgrGrade.Id;s.Probation.SuperiorId=s.Current.Id;
+        s.Notice.PositionId=execPos.Id;s.Notice.JobGradeId=execGrade.Id;s.Notice.SuperiorId=s.Probation.Id;
+        s.MissingStatus.PositionId=mgrPos.Id;s.MissingStatus.JobGradeId=mgrGrade.Id;s.MissingStatus.SuperiorId=s.Current.Id;
+        // Inactive/terminated/foreign/deleted must also not appear.
+        s.Terminated.PositionId=ceoPos.Id;s.Terminated.JobGradeId=ceoGrade.Id;s.Terminated.IsActive=false;
+        await db.SaveChangesAsync();
+
+        var module=await db.Modules.SingleOrDefaultAsync(m=>m.RouteSlug==RetiredModuleSlugs.EmploymentManagementSlug&&m.DeletedAt==null);
+        if(module==null)
+        {
+            module=new Module{ModuleCode="EMPLOYMENT_MANAGEMENT",ModuleName="Employment Management",RouteSlug=RetiredModuleSlugs.EmploymentManagementSlug,WorkspaceScope="COMPANY",DataScope="COMPANY",SupportsEdit=true,IsActive=true,CreatedAt=now};
+            db.Add(module);await db.SaveChangesAsync();
+        }
+        else if(module.DataScope!="COMPANY")
+        {
+            module.DataScope="COMPANY";await db.SaveChangesAsync();
+        }
+
+        var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())],"Test"))}};
+        var company=new CurrentCompanyContext(http);var audit=new HrmsAuditWriter(db,http);var parameters=new SystemParameterService(db,company);var time=new CompanyTimeService(db,company);
+        var nav=new LifecycleNavigation(module.Id);
+        var lifecycle=new EmployeeLifecycleService(db,audit,http,company,parameters,time);
+        var model=new EmployeeLifecycleModel(db,lifecycle,nav){PageContext=new PageContext{HttpContext=http.HttpContext},Action="assignment"};
+
+        Assert.IsType<PageResult>(await model.OnGetAsync("hr-manager",s.Probation.Id,default));
+        Assert.True(model.HasOtherCompanyLeader);
+        Assert.Equal(10,model.CurrentLeaderGradeLevel);
+
+        var ids=model.SupervisorGroups.SelectMany(g=>g.Supervisors).Select(x=>x.Id).ToList();
+        Assert.Contains(s.Current.Id,ids); // CEO leader
+        Assert.Contains(s.MissingStatus.Id,ids); // Peer manager
+        Assert.DoesNotContain(s.Probation.Id,ids); // Self excluded
+        Assert.DoesNotContain(s.Notice.Id,ids); // Direct subordinate excluded
+        Assert.DoesNotContain(s.Terminated.Id,ids);
+        Assert.DoesNotContain(s.Foreign.Id,ids);
+
+        // Groups are ordered highest grade level first: CEO (10) before Finance Manager (5)
+        Assert.True(model.SupervisorGroups.Count>=2);
+        Assert.Equal(ceoPos.Id,model.SupervisorGroups[0].PositionId);
+        Assert.Equal("Chief Executive Officer",model.SupervisorGroups[0].PositionTitle);
+        Assert.Equal("Senior Management",model.SupervisorGroups[0].GradeName);
+    }
+
+    private sealed class LifecycleNavigation(long moduleId):INavigationPermissionService
+    {
+        public bool IsDatabaseDriven=>true;public IReadOnlyList<string> SystemRoleCodes=>[];
+        public bool IsSystemRoleCode(string? code)=>false;
+        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(false);
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(slug==RetiredModuleSlugs.EmploymentManagementSlug?new(moduleId,"EMPLOYMENT_MANAGEMENT","Employee Management",slug,"Employment Management",true,true,true,false,false,false,"COMPANY"):null);
+        public Task<IReadOnlyDictionary<long,ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult<IReadOnlyDictionary<long,ModuleAccess>?>(null);
+    }
+
     private static EmployeeListModel Page(HrmsDbContext db,Scenario s,bool export=true,bool view=true)
     {
         var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())},"Test"))}};

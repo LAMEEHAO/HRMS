@@ -26,10 +26,6 @@
         <form method="post" enctype="multipart/form-data" asp-page-handler="Upload" asp-route-roleDashboard="@role" class="import-upload-form">
             <label for="Workbook">Excel workbook <span>.xlsx · up to 2 MB · 100 employees</span></label>
             <input asp-for="Workbook" type="file" accept=".xlsx" required />
-            <details class="import-sheet-options"><summary>Worksheet &amp; header options</summary>
-                <label asp-for="WorksheetName">Worksheet name (optional)</label><input asp-for="WorksheetName" maxlength="100" placeholder="Employees sheet, otherwise the first sheet" />
-                <label asp-for="HeaderRow">Header row number</label><input asp-for="HeaderRow" type="number" min="1" max="100" />
-            </details>
             <p>Uploading creates a private preview only. Employee, salary and login records are added after you confirm.</p>
             <button class="dashboard-button company-primary-button" type="submit">Upload &amp; preview</button>
         </form>

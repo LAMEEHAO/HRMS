@@ -47,7 +47,7 @@
                     @if (card.IsAllowed)
                     {
                         <a class="dashboard-button primary" href="@card.Url" style="width: 100%; text-align: center;">
-                            Configure
+                            @card.ButtonLabel
                         </a>
                     }
                     else

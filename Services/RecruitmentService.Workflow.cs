@@ -51,9 +51,9 @@ public sealed partial class RecruitmentService
         Version(offer,version);var app=await ApplicationAsync(offer.ApplicationId,ct);
         if(app.ConvertedEmployeeId.HasValue)throw new EmployeeRuleException("This applicant is already an employee.");
         var status=await CodeAsync(offer.StatusId,ct);
-        if(status is not ("SENT" or "ACCEPTED"))throw new EmployeeRuleException("Only sent or accepted offers have candidate links.");
-        if(status=="SENT"&&offer.ExpiryDate<await TodayAsync(ct))throw new EmployeeRuleException("The offer has expired. Review its status before sending another link.");
-        await messaging!.InviteAsync(Company,app,status=="SENT"?"OFFER":"PREHIRE",offer,ct);Stamp(offer,false);
+        if(status != "SENT")throw new EmployeeRuleException("Only pending sent offers can have their offer link reissued.");
+        if(offer.ExpiryDate<await TodayAsync(ct))throw new EmployeeRuleException("The offer has expired. Review its status before sending another link.");
+        await messaging!.InviteAsync(Company,app,"OFFER",offer,ct);Stamp(offer,false);
         audit.Record("Recruitment offer",AuditAction.Update,offer.Id,"Candidate link reissued",new{companyId=Company,status});return true;
     },ct);
     public Task<bool> RetryEmailAsync(RecruitmentWorkflowInput i, CancellationToken ct, string module = RecruitmentModuleSlugs.RecruitmentEmailDelivery) => lifecycle.TransactionAsync(async () =>

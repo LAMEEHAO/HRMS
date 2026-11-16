@@ -134,11 +134,21 @@
         <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded.</p></div>
     }
 
-    <section class="company-metric-grid employee-metric-grid" aria-label="Employee summary">
-        <article><span class="company-metric-icon total">ALL</span><div><strong>@Model.TotalEmployees</strong><small>@(Model.IsTeamScope ? "Direct reports" : "Total employees")</small></div></article>
-        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.CurrentEmployeeCount</strong><small>Current employees</small></div></article>
-        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.FormerEmployeeCount</strong><small>Former / inactive</small></div></article>
-        <article><span class="company-metric-icon new-joiner">30</span><div><strong>@Model.NewJoiners</strong><small>Joined in last 30 days</small></div></article>
+    <section class="company-metric-grid employee-metric-grid" aria-label="Employee directory views">
+        @foreach (var view in new[] {
+            (Key: "all", Label: Model.IsTeamScope ? "Direct reports" : "Total employees", Count: Model.TotalEmployees, Icon: "ALL", Style: "total"),
+            (Key: "current", Label: "Current employees", Count: Model.CurrentEmployeeCount, Icon: "✓", Style: "active"),
+            (Key: "former", Label: "Former / inactive", Count: Model.FormerEmployeeCount, Icon: "–", Style: "inactive"),
+            (Key: "new-joiners", Label: "Joined in last 30 days", Count: Model.NewJoiners, Icon: "30", Style: "new-joiner") })
+        {
+            <article class="employee-summary-card @(Model.DirectoryView == view.Key ? "is-current" : string.Empty)">
+                <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(view.Key, 1)"
+                   aria-current="@(Model.DirectoryView == view.Key ? "page" : null)" aria-label="@view.Label: @view.Count">
+                    <span class="company-metric-icon @view.Style" aria-hidden="true">@view.Icon</span>
+                    <div><strong>@view.Count</strong><small>@view.Label</small></div>
+                </a>
+            </article>
+        }
     </section>
 
     @if (detailsOpen)
@@ -165,7 +175,7 @@
                     @if (Model.ShowSensitiveCards) { <a href="#employee-bank">Bank</a><a href="#employee-statutory">Statutory</a> }
                     <a href="#employee-dependants">Dependants</a>
                     <a href="#employee-documents">Documents</a><a href="#employee-skills">Skills (@Model.EarnedSkills.Count)</a>
-                    @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a> }
+                    @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a><a href="#employee-languages">Languages</a><a href="#employee-memberships">Memberships</a><a href="#employee-conflicts">Conflicts</a> }
                 }
             </nav>
             <footer class="employee-profile-actions">
@@ -320,6 +330,7 @@
                                     <div class="span-two"><dt>NRIC / passport no.</dt><dd><span data-sensitive-mask="@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(personal.EncryptedNricOrPassport)</span> <small>Encrypted at rest; authorized reveal only</small></dd></div>
                                 }
                                 <div><dt>Date of birth</dt><dd>@Model.DateOrDefault(personal.DateOfBirth)</dd></div>
+                                <div><dt>Place of birth</dt><dd>@(personal.PlaceOfBirth ?? "Not provided")</dd></div>
                                 <div><dt>Gender</dt><dd>@Model.ReferenceName(personal.GenderId)</dd></div>
                                 <div><dt>Nationality</dt><dd>@Model.ReferenceName(personal.NationalityId)</dd></div>
                                 <div><dt>Marital status</dt><dd>@Model.ReferenceName(personal.MaritalStatusId)</dd></div>
@@ -329,6 +340,10 @@
                                 <div><dt>Work pass</dt><dd>@(personal.WorkPassType ?? "Not provided")@if (personal.WorkPassExpiryDate.HasValue){<small>Expires @Model.DateOrDefault(personal.WorkPassExpiryDate)</small>}</dd></div>
                                 <div><dt>Disability / OKU</dt><dd>@(personal.DisabilityStatus ? "Declared" : "No")</dd></div>
                                 <div><dt>Dependants (count)</dt><dd>@personal.DependentsCount</dd></div>
+                                @if (!string.IsNullOrWhiteSpace(personal.AcademicHonors))
+                                {
+                                    <div class="span-two"><dt>Academic honors &amp; awards</dt><dd>@personal.AcademicHonors</dd></div>
+                                }
                             </dl>
                         }
                         else
@@ -422,7 +437,7 @@
                                 @if (Model.Education.Count == 0) { <div class="my-profile-empty"><strong>No education recorded</strong></div> }
                                 @foreach (var e in Model.Education)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">ED</span><p><strong>@e.Institution</strong><small>@(e.FieldOfStudy ?? "Field not provided")@(string.IsNullOrWhiteSpace(e.GradeOrCgpa) ? "" : " · " + e.GradeOrCgpa) · @(e.StartYear?.ToString() ?? "?") – @(e.EndYear?.ToString() ?? "?")</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">ED</span><p><strong>@e.Institution</strong><small>@(e.FieldOfStudy ?? "Field not provided")@(string.IsNullOrWhiteSpace(e.GradeOrCgpa) ? "" : " · " + e.GradeOrCgpa)@(string.IsNullOrWhiteSpace(e.HonorsAwards) ? "" : " · " + e.HonorsAwards) · @(e.StartYear?.ToString() ?? "?") – @(e.EndYear?.ToString() ?? "?")</small></p></div></article>
                                 }
                             </div>
                         </article>
@@ -444,7 +459,40 @@
                                 @if (Model.PreviousEmployment.Count == 0) { <div class="my-profile-empty"><strong>No previous employment recorded</strong></div> }
                                 @foreach (var e in Model.PreviousEmployment)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PE</span><p><strong>@e.Position · @e.CompanyName</strong><small>@Model.DateOrDefault(e.StartDate, "?") – @Model.DateOrDefault(e.EndDate, "?")@(string.IsNullOrWhiteSpace(e.ReasonForLeaving) ? "" : " · " + e.ReasonForLeaving)</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PE</span><p><strong>@e.Position · @e.CompanyName</strong><small>@Model.DateOrDefault(e.StartDate, "?") – @Model.DateOrDefault(e.EndDate, "?")@(e.CommencingSalary.HasValue ? " · Start: RM " + e.CommencingSalary.Value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) : "")@(e.LastSalary.HasValue ? " · Last: RM " + e.LastSalary.Value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) : "")@(string.IsNullOrWhiteSpace(e.ReasonForLeaving) ? "" : " · " + e.ReasonForLeaving)</small></p></div></article>
+                                }
+                            </div>
+                        </article>
+
+                        <article class="content-card employee-profile-card" id="employee-languages">
+                            <header class="company-card-header"><div><span>Background</span><h2>Languages</h2></div><small>@Model.Languages.Count</small></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.Languages.Count == 0) { <div class="my-profile-empty"><strong>No languages recorded</strong></div> }
+                                @foreach (var l in Model.Languages)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">LN</span><p><strong>@l.Language</strong><small>Spoken rating: @l.SpokenRating/5 · Written rating: @l.WrittenRating/5</small></p></div></article>
+                                }
+                            </div>
+                        </article>
+
+                        <article class="content-card employee-profile-card" id="employee-memberships">
+                            <header class="company-card-header"><div><span>Background</span><h2>Professional memberships</h2></div><small>@Model.ProfessionalMemberships.Count</small></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.ProfessionalMemberships.Count == 0) { <div class="my-profile-empty"><strong>No professional memberships recorded</strong></div> }
+                                @foreach (var m in Model.ProfessionalMemberships)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PM</span><p><strong>@m.Institution</strong><small>@(m.GradeOfMembership ?? "Member")@(string.IsNullOrWhiteSpace(m.DateJoined) ? "" : " · Joined " + m.DateJoined)</small></p></div></article>
+                                }
+                            </div>
+                        </article>
+
+                        <article class="content-card employee-profile-card" id="employee-conflicts">
+                            <header class="company-card-header"><div><span>Background</span><h2>Conflicts of interest &amp; directorships</h2></div><small>@Model.ConflictsOfInterest.Count</small></header>
+                            <div class="my-profile-record-list">
+                                @if (Model.ConflictsOfInterest.Count == 0) { <div class="my-profile-empty"><strong>No conflicts of interest recorded</strong></div> }
+                                @foreach (var c in Model.ConflictsOfInterest)
+                                {
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">CI</span><p><strong>@c.PersonOrEntityName</strong><small>@c.DeclarationType@(string.IsNullOrWhiteSpace(c.RelationshipOrPosition) ? "" : " · " + c.RelationshipOrPosition)@(string.IsNullOrWhiteSpace(c.Details) ? "" : " · " + c.Details)</small></p></div></article>
                                 }
                             </div>
                         </article>
@@ -461,15 +509,6 @@
                 <div><span>@(Model.IsTeamScope ? "Team directory" : "Company directory")</span><h2>@Model.DirectoryViewLabel</h2></div>
                 <small>@Model.FilteredCount @(Model.FilteredCount == 1 ? "result" : "results")</small>
             </header>
-
-            <nav class="employee-directory-views" aria-label="Employee directory views">
-                @foreach (var view in new[] { (Key: "current", Label: "Current employees", Count: Model.CurrentEmployeeCount), (Key: "former", Label: "Former employees", Count: Model.FormerEmployeeCount), (Key: "all", Label: "All employees", Count: Model.TotalEmployees) })
-                {
-                    <a class="employee-directory-view @(Model.DirectoryView == view.Key ? "is-current" : string.Empty)"
-                       asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(view.Key, 1)"
-                       aria-current="@(Model.DirectoryView == view.Key ? "page" : null)"><span>@view.Label</span><small>@view.Count</small></a>
-                }
-            </nav>
 
             <form method="get" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
                   class="employee-directory-filters">

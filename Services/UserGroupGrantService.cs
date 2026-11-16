@@ -38,6 +38,7 @@ public sealed class UserGroupGrantService(
     public const string SelectGroupMessage = "Select a user group for the login account.";
     public const string SystemGroupMessage = "The System Developer and Super Admin groups cannot be given to an employee login.";
     public const string ForbiddenGroupMessage = "You cannot give this user group: it has rights you do not hold yourself. Choose another group.";
+    public const string RestrictedRecruitmentGroupMessage = "This user group is restricted from candidate onboarding in this company. Choose an assignable user group.";
 
     private sealed record Candidate(long Id, string Code, string Name);
     private sealed record ModuleRow(long Id, long? ParentId, string Type, string WorkspaceScope,
@@ -51,6 +52,65 @@ public sealed class UserGroupGrantService(
         var candidates = (await CandidatesAsync(null, ct)).Where(c => !navigation.IsSystemRoleCode(c.Code)).ToList();
         var allowed = await FilterAsync(actor, companyId, candidates, ct);
         return allowed.Select(c => new GrantableUserGroup(c.Id, c.Code, c.Name)).ToList();
+    }
+
+    /// <summary>Ensures the company-scoped recruitment blocklist table exists before querying it.</summary>
+    public async Task EnsureRecruitmentRestrictedTableAsync(CancellationToken ct = default)
+    {
+        if (!db.Database.IsSqlServer()) return;
+        const string sql = """
+            IF OBJECT_ID(N'dbo.seq_recruitment_restricted_roles', N'SO') IS NULL
+                EXEC(N'CREATE SEQUENCE [dbo].[seq_recruitment_restricted_roles] AS bigint START WITH 1 INCREMENT BY 1');
+            IF OBJECT_ID(N'dbo.recruitment_restricted_roles', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[recruitment_restricted_roles]
+                (
+                    [id] bigint NOT NULL CONSTRAINT [DF_recruitment_restricted_roles_id] DEFAULT (NEXT VALUE FOR [dbo].[seq_recruitment_restricted_roles]) PRIMARY KEY,
+                    [company_id] bigint NOT NULL,
+                    [role_id] bigint NOT NULL,
+                    [created_at] datetimeoffset(7) NOT NULL,
+                    [created_by] bigint NULL,
+                    CONSTRAINT [UQ_recruitment_restricted_roles_company_role] UNIQUE ([company_id], [role_id])
+                );
+            END;
+            """;
+        await db.Database.ExecuteSqlRawAsync(sql, ct);
+    }
+
+    /// <summary>
+    /// Active user groups assignable during Recruitment candidate conversion (opt-out blocklist per company).
+    /// Any newly created active user group is assignable automatically unless explicitly restricted.
+    /// </summary>
+    public async Task<IReadOnlyList<GrantableUserGroup>> GetRecruitmentAssignableAsync(CancellationToken ct)
+    {
+        var actor = httpContextAccessor.HttpContext?.User;
+        if (actor?.GetCompanyId() is not { } companyId) return [];
+        await EnsureRecruitmentRestrictedTableAsync(ct);
+        var restrictedIds = await db.RecruitmentRestrictedRoles.AsNoTracking()
+            .Where(r => r.CompanyId == companyId)
+            .Select(r => r.RoleId)
+            .ToListAsync(ct);
+        var restrictedSet = restrictedIds.ToHashSet();
+        var candidates = await CandidatesAsync(null, ct);
+        return candidates
+            .Where(c => !restrictedSet.Contains(c.Id))
+            .Select(c => new GrantableUserGroup(c.Id, c.Code, c.Name))
+            .ToList();
+    }
+
+    /// <summary>Validates a posted group id for Recruitment conversion against dbo.recruitment_restricted_roles.</summary>
+    public async Task<GrantableUserGroup> RequireRecruitmentAssignableAsync(long? roleId, CancellationToken ct)
+    {
+        if (roleId is not > 0) throw new EmployeeRuleException(SelectGroupMessage);
+        var actor = httpContextAccessor.HttpContext?.User;
+        if (actor?.GetCompanyId() is not { } companyId) throw new EmployeeRuleException(ForbiddenGroupMessage);
+        await EnsureRecruitmentRestrictedTableAsync(ct);
+        var candidate = (await CandidatesAsync(roleId, ct)).SingleOrDefault()
+            ?? throw new EmployeeRuleException(SelectGroupMessage);
+        var isRestricted = await db.RecruitmentRestrictedRoles.AsNoTracking()
+            .AnyAsync(r => r.CompanyId == companyId && r.RoleId == candidate.Id, ct);
+        if (isRestricted) throw new EmployeeRuleException(RestrictedRecruitmentGroupMessage);
+        return new GrantableUserGroup(candidate.Id, candidate.Code, candidate.Name);
     }
 
     /// <summary>Validates a posted group id; throws <see cref="EmployeeRuleException"/> when it cannot be given.</summary>

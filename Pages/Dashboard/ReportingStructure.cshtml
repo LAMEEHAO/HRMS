@@ -10,6 +10,19 @@
 <div class="company-page setup-page reporting-page">
     <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span>›</span><span>Employee Management</span><span>›</span><strong>Reporting Structure</strong></nav>
     <header class="page-heading company-page-heading"><div><span class="page-kicker">Employee Management</span><h1>Reporting Structure</h1><p>@(Model.TeamOnly?"Your reporting hierarchy, including direct and indirect reports.":"See who reports to whom in your current company.")</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">@(Model.TeamOnly?"Back to My Team":"Back to Employee List")</a></header>
+    @if(Model.CanExport && Model.Rows.Count > 0){
+        <div class="reporting-export-actions">
+            <button type="button" class="dashboard-button company-cancel-button" data-reporting-print>Download PDF</button>
+            <span>Downloads the current @(Model.View=="hierarchy"?"expanded hierarchy":"filtered list").</span>
+            <span role="status" data-reporting-print-status></span>
+        </div>
+    }
+    <template data-reporting-print-brand>
+        <header class="reporting-print-brand">
+            @if(!string.IsNullOrEmpty(Model.CompanyLogoUrl)){<img src="@Url.Page("/Dashboard/ReportingStructure", "ExportLogo", new { roleDashboard=Model.Definition.Slug, scope=Model.Scope })" alt="@Model.CompanyName logo" />}
+            <div><strong>@Model.CompanyName</strong><h1>Reporting Structure</h1><p>@(Model.TeamOnly?"My Team":"Company hierarchy") · <span data-reporting-print-count></span> employees shown</p></div>
+        </header>
+    </template>
     <div class="reporting-metrics"><section class="content-card"><span>Employees in scope</span><strong>@Model.Total</strong></section><section class="content-card"><span>Reporting links to review</span><strong>@Model.Issues</strong></section></div>
     <section class="content-card reporting-register">
         <form method="get" class="reporting-filters">
@@ -45,4 +58,4 @@
         <footer class="reporting-note">Read-only view of employee reporting links. Authorized HR users can correct relationships through the existing employee assignment workflow. This page does not change records.</footer>
     </section>
 </div>
-@section Scripts {<script src="~/js/reporting-structure.js" asp-append-version="true" defer></script>}
+@section Scripts {<script src="~/vendor/html2canvas/html2canvas-1.4.1.min.js" asp-append-version="true" defer></script><script src="~/js/reporting-pdf.js" asp-append-version="true" defer></script><script src="~/js/reporting-structure-print.js" asp-append-version="true" defer></script><script src="~/js/reporting-structure.js" asp-append-version="true" defer></script>}

@@ -88,7 +88,7 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
         var current = new CurrentCompanyContext(http); var audit = overrideAudit ?? new HrmsAuditWriter(db, http); var parameters = new SystemParameterService(db, current); var time = new CompanyTimeService(db, current);
         var lifecycle = new EmployeeLifecycleService(db, audit, http, current, parameters, time); nav ??= new(); var effectiveNavigation = actualNavigation ?? nav; var groups = new UserGroupGrantService(db, effectiveNavigation, http);
         var protector = PersonalDataProtector.CreateForStandaloneVerifier(protection, environment);
-        var creation = new EmployeeCreationService(db, lifecycle, audit, protector, parameters, SqlServerFixture.Hasher, groups);
+        var creation = new EmployeeCreationService(db, lifecycle, audit, protector, parameters, SqlServerFixture.Hasher, groups, courseAccess: new CourseAccessService(db, effectiveNavigation, current, audit));
         var sender = new RecordingEmailSender();
         var reset = new PasswordResetService(db, SqlServerFixture.Hasher, Options.Create(new AuthenticationOptions()));
         var settings = new RecruitmentSettings(db, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Recruitment:PublicBaseUrl"] = "https://fictional.example.invalid" }).Build());
@@ -107,7 +107,10 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
         var id = await Upload(b, rows); var preview = await b.Service.PreviewAsync(id, default); Assert.True(preview.CanConfirm); Assert.Equal(2, preview.Rows.Count);
         Assert.Equal(count, await db.Employees.CountAsync()); Assert.Equal(salaries, await db.Set<EmployeeSalaryHistory>().CountAsync()); Assert.Equal(users, await db.Users.CountAsync()); Assert.Empty(b.Sender.Messages);
         Assert.DoesNotContain(rows[0][11], Encoding.UTF8.GetString(preview.Batch.ProtectedPayload!));
+        var course = new Course { CompanyId = s.Company, Title = "Import onboarding", Status = "Published", AutoEnroll = true, TargetAudienceType = "ALL", CreatedAt = DateTimeOffset.UtcNow };
+        db.Courses.Add(course); await db.SaveChangesAsync();
         var results = await b.Service.ConfirmAsync(id, Version(preview), true, default); Assert.Equal(2, results.Count);
+        Assert.Equal(2, await db.CourseEnrollments.CountAsync(x => x.CourseId == course.Id));
         Assert.Equal(count + 2, await db.Employees.CountAsync()); Assert.Equal(salaries + 2, await db.Set<EmployeeSalaryHistory>().CountAsync()); Assert.Equal(users, await db.Users.CountAsync());
         foreach (var result in results)
         {
@@ -118,6 +121,7 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
         }
         var done = await b.Service.PreviewAsync(id, default); Assert.Equal("Completed", done.Batch.Status); Assert.Null(done.Batch.ProtectedPayload);
         var replay = await b.Service.ConfirmAsync(id, Version(preview), true, default); Assert.Equal(results.Select(x => x.EmployeeId), replay.Select(x => x.EmployeeId)); Assert.Equal(count + 2, await db.Employees.CountAsync());
+        Assert.Equal(2, await db.CourseEnrollments.CountAsync(x => x.CourseId == course.Id));
         var logs = string.Join(" ", await db.AuditLogs.Where(x => x.CompanyId == s.Company).Select(x => x.MetadataJson).ToArrayAsync()); Assert.DoesNotContain(rows[0][11], logs); Assert.DoesNotContain(rows[0][13], logs);
     }
     [Fact]
@@ -186,8 +190,11 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
     public async Task A_late_row_failure_rolls_back_all_employee_salary_assignment_login_and_success_audit_rows()
     {
         await using var db = fixture.NewContext(); var s = await SeedAsync(db); var http = new Http { HttpContext = new DefaultHttpContext() }; var audit = new FailSecondEmployeeAudit(new HrmsAuditWriter(db, http)); var b = Services(db, s, overrideAudit: audit); http.HttpContext = b.Http.HttpContext;
+        var course = new Course { CompanyId = s.Company, Title = "Rollback onboarding", Status = "Published", AutoEnroll = true, TargetAudienceType = "ALL", CreatedAt = DateTimeOffset.UtcNow };
+        db.Courses.Add(course); await db.SaveChangesAsync();
         var before = await db.Employees.CountAsync(); var salaryBefore = await db.Set<EmployeeSalaryHistory>().CountAsync(); var id = await Upload(b, Row(s), Row(s, "B")); var p = await b.Service.PreviewAsync(id, default); Assert.True(p.CanConfirm);
         await Assert.ThrowsAsync<EmployeeRuleException>(() => b.Service.ConfirmAsync(id, Version(p), true, default)); Assert.Equal(2, audit.EmployeeWrites); Assert.Equal(before, await db.Employees.CountAsync()); Assert.Equal(salaryBefore, await db.Set<EmployeeSalaryHistory>().CountAsync()); Assert.Empty(b.Sender.Messages);
+        Assert.Empty(await db.CourseEnrollments.Where(x => x.CourseId == course.Id).ToListAsync());
         Assert.Empty(await db.AuditLogs.Where(x => x.CompanyId == s.Company && x.EntityType == "Employee").ToListAsync()); Assert.Equal("Preview", (await b.Service.PreviewAsync(id, default)).Batch.Status); Assert.Contains(await db.AuditLogs.Where(x => x.CompanyId == s.Company).ToListAsync(), x => x.ActionDescription!.Contains("rejected"));
     }
     private sealed class FailSecondEmployeeAudit(IHrmsAuditWriter writer) : IHrmsAuditWriter

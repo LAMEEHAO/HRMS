@@ -76,6 +76,9 @@ public sealed class CompanyAccessInitialization(HrmsDbContext db, INavigationPer
                 where p.CompanyId == sourceId && companyModules.Contains(a.ModuleId) select p).ToListAsync(ct);
             foreach (var p in actions) db.RoleModuleActionPermissions.Add(new RoleModuleActionPermission { RoleId = p.RoleId, ModuleActionId = p.ModuleActionId,
                 CompanyId = company.Id, IsAllowed = p.IsAllowed, CreatedAt = DateTimeOffset.UtcNow, CreatedBy = userId });
+            var restrictedRoles = await db.RecruitmentRestrictedRoles.AsNoTracking().Where(r => r.CompanyId == sourceId).ToListAsync(ct);
+            foreach (var rr in restrictedRoles)
+                db.RecruitmentRestrictedRoles.Add(new RecruitmentRestrictedRole { CompanyId = company.Id, RoleId = rr.RoleId, CreatedAt = DateTimeOffset.UtcNow, CreatedBy = userId });
         }
         var previous = db.AuthorizationCompanyId;
         try

@@ -52,9 +52,44 @@
                     <div class="company-form-grid">
                         @if(Model.Action is "assignment" or "reactivate")
                         {
+                            var selectedPos = Model.Positions.FirstOrDefault(p => p.Id == Model.Input.PositionId) ?? Model.Positions.FirstOrDefault();
+                            var selectedPosGrade = selectedPos?.JobGrade?.GradeLevel ?? 0;
+                            var selectedReportsToPosId = selectedPos?.ReportsToPositionId;
+                            var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g => g.PositionId == selectedReportsToPosId.Value);
+                            var canBeCompanyLeader = !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
                             <label><span>Branch / Site</span><select asp-for="Input.BranchId">@foreach(var b in Model.Branches){<option value="@b.Id">@b.SiteName</option>}</select></label>
-                            <label><span>Position → Department / Grade</span><select asp-for="Input.PositionId">@foreach(var p in Model.Positions){<option value="@p.Id">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>Department and grade are set from this position.</small></label>
-                            <label><span>Supervisor</span><select asp-for="Input.SuperiorId"><option value="">Company leader (one per company)</option>@foreach(var e in Model.Employees.Where(e => e.IsActive && e.Id != employee.Id)){<option value="@e.Id">@e.FullName (@e.EmployeeNo)</option>}</select></label>
+                            <label><span>Position → Department / Grade</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>Department and grade are set from this position.</small></label>
+                            <label>
+                                <span data-lifecycle-supervisor-label>@(canBeCompanyLeader ? "Supervisor (blank only for the company leader)" : "Supervisor *")</span>
+                                <select asp-for="Input.SuperiorId"
+                                        data-lifecycle-supervisor
+                                        data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
+                                        data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
+                                        required="@(!canBeCompanyLeader)">
+                                    <option value="" data-company-leader-option>@(canBeCompanyLeader ? "Company leader (one per company)" : "Select supervisor…")</option>
+                                    @foreach(var group in Model.SupervisorGroups)
+                                    {
+                                        var groupEligible = hasReportsToMatch
+                                            ? group.PositionId == selectedReportsToPosId!.Value
+                                            : group.GradeLevel >= selectedPosGrade;
+                                        <optgroup label="@group.PositionTitle (@group.GradeName)"
+                                                  data-position-id="@group.PositionId"
+                                                  data-grade-level="@group.GradeLevel"
+                                                  hidden="@(!groupEligible)"
+                                                  disabled="@(!groupEligible)">
+                                            @foreach(var sup in group.Supervisors)
+                                            {
+                                                <option value="@sup.Id"
+                                                        data-position-id="@sup.PositionId"
+                                                        data-grade-level="@sup.GradeLevel"
+                                                        hidden="@(!groupEligible)"
+                                                        disabled="@(!groupEligible)">@sup.Label</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                                <small>Grouped by position. Only supervisors with an equal or higher grade level (excluding subordinates) are listed.</small>
+                            </label>
                             @if (Model.Action == "reactivate")
                             {
                                 <label><span>Effective date</span><input asp-for="Input.EffectiveDate" type="date" min="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))" max="@today.ToString("yyyy-MM-dd")" data-reactivation-effective-date/><small>Must be after the previous last working date and cannot be later than today.</small></label>

@@ -539,17 +539,17 @@
                                     <span style="font-size: 0.75rem; color: #64748b; font-family: monospace;">/Recruitment/Candidate?mode=preview</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 8px;">
-                                    <button type="button" class="dashboard-button secondary small" onclick="var ifr = document.getElementById('fillup-live-iframe'); if (ifr) ifr.src = '/Recruitment/Candidate?mode=preview&t=' + Date.now();" style="display: inline-flex; align-items: center; gap: 5px;">
+                                    <button type="button" class="dashboard-button secondary small" onclick="var ifr = document.getElementById('fillup-live-iframe'); if (ifr) ifr.src = '/Recruitment/Candidate?mode=preview&companyId=@Model.CompanyId&t=' + Date.now();" style="display: inline-flex; align-items: center; gap: 5px;">
                                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
                                         Reload Form
                                     </button>
-                                    <a href="/Recruitment/Candidate?mode=preview" target="_blank" class="dashboard-button secondary small" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 600;">
+                                    <a href="/Recruitment/Candidate?mode=preview&companyId=@Model.CompanyId" target="_blank" class="dashboard-button secondary small" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 600;">
                                         <span>Open in New Tab</span>
                                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                                     </a>
                                 </div>
                             </div>
-                            <iframe id="fillup-live-iframe" src="/Recruitment/Candidate?mode=preview" style="width: 100%; height: 1200px; border: none; display: block; background: #ffffff;" title="Exact Candidate Form Preview"></iframe>
+                            <iframe id="fillup-live-iframe" src="/Recruitment/Candidate?mode=preview&companyId=@Model.CompanyId" style="width: 100%; height: 1200px; border: none; display: block; background: #ffffff;" title="Exact Candidate Form Preview"></iframe>
                         </div>
                     }
                     else if (Model.FormTab == "offer")

@@ -32,6 +32,8 @@ public sealed class CandidateModel(
     public FormConfigSchema? FormConfig { get; private set; }
     public string? Message { get; set; }
     public bool Finished { get; set; }
+    public string CspNonce { get; private set; } = "";
+
     public List<HrmsLogin.Models.ReferenceValue> References { get; set; } = [];
 
     public IEnumerable<HrmsLogin.Models.ReferenceValue> Ref(string type) =>
@@ -39,9 +41,12 @@ public sealed class CandidateModel(
 
     private void Headers()
     {
+        CspNonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        HttpContext.Items["CspNonce"] = CspNonce;
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        Response.Headers["Content-Security-Policy"] = $"default-src 'self'; script-src 'self' 'nonce-{CspNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self';";
     }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -49,17 +54,52 @@ public sealed class CandidateModel(
         Headers();
         try
         {
-            var isPreviewMode = string.IsNullOrWhiteSpace(Token)
-                || string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
+            var isExplicitPreview = string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
-                || Request.Query.ContainsKey("preview")
-                || string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase);
+                || Request.Query.ContainsKey("preview");
+
+            // Empty, missing, truncated or malformed candidate token must not throw 500 or fall back to interactive preview.
+            if (string.IsNullOrWhiteSpace(Token) && !isExplicitPreview && !Request.Query.ContainsKey("mode") && !string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase))
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                return Page();
+            }
+
+            if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                return Page();
+            }
+
+            var isPreviewMode = isExplicitPreview
+                || (string.IsNullOrWhiteSpace(Token) && (string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase) || Request.Query.ContainsKey("mode")));
 
             if (isPreviewMode && (string.IsNullOrWhiteSpace(Token) || Token.Length < 32))
             {
                 ModelState.Clear();
                 var requestedPurpose = Request.Query["purpose"].ToString().ToUpperInvariant();
                 var purpose = string.IsNullOrWhiteSpace(requestedPurpose) ? "FILLUP" : requestedPurpose;
+
+                long previewCompanyId = 1;
+                // Authenticated HR users can preview their company's form configuration; unauthenticated callers cannot enumerate company IDs.
+                var userCompany = User.GetCompanyId();
+                if (Request.Query.TryGetValue("companyId", out var cidVal) && long.TryParse(cidVal, out var parsedCid) && parsedCid > 0)
+                {
+                    if (User.Identity?.IsAuthenticated == true && userCompany.HasValue)
+                    {
+                        previewCompanyId = userCompany.Value;
+                    }
+                    else
+                    {
+                        previewCompanyId = 1;
+                    }
+                }
+                else if (User.Identity?.IsAuthenticated == true && userCompany.HasValue)
+                {
+                    previewCompanyId = userCompany.Value;
+                }
 
                 Invitation = new CandidateInvitationView(
                     purpose,
@@ -77,17 +117,17 @@ public sealed class CandidateModel(
                     DateTimeOffset.UtcNow.AddDays(7),
                     1,
                     new(),
-                    CompanyId: 1,
+                    CompanyId: previewCompanyId,
                     IsPreview: false);
                 Input = Invitation.Input;
                 References = db != null
                     ? await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)
-                        .Where(r => r.DeletedAt == null && r.IsActive && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode))
+                        .Where(r => r.DeletedAt == null && r.IsActive && (r.CompanyId == null || r.CompanyId == previewCompanyId) && new[] { "EDUCATION_LEVEL", "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "TAX_RESIDENCY", "RELATIONSHIP", "BANK" }.Contains(r.ReferenceType.TypeCode))
                         .OrderBy(r => r.SortOrder).ToListAsync(ct)
                     : [];
-                var formCode = purpose == "OFFER" ? "offer" : purpose == "PREHIRE" ? "prehire" : "fillup";
+                var formCode = (purpose == "OFFER") ? "offer" : (purpose == "APPLICATION") ? "apply" : "fillup";
                 FormConfig = formConfigService != null
-                    ? await formConfigService.GetFormConfigAsync(1, formCode, ct)
+                    ? await formConfigService.GetFormConfigAsync(previewCompanyId, formCode, ct)
                     : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             }
             else
@@ -95,13 +135,13 @@ public sealed class CandidateModel(
                 Invitation = await service.CandidateViewAsync(Token, protection, ct);
                 Input = Invitation.Input;
                 References = await service.CandidateReferencesAsync(Token, protection, ct);
-                var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+                var formCode = (Invitation.Purpose == "OFFER") ? "offer" : (Invitation.Purpose == "APPLICATION") ? "apply" : "fillup";
                 FormConfig = formConfigService != null
                     ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
                     : RecruitmentFormConfigService.GetDefaultSchema(formCode);
             }
 
-            if (Invitation.Purpose is "PREHIRE" or "FILLUP")
+            if (Invitation.Purpose is "FILLUP")
             {
                 if (Input.EmergencyContacts.Count == 0)
                     Input.EmergencyContacts.Add(new EmergencyContactInput { IsPrimary = true });
@@ -151,11 +191,29 @@ public sealed class CandidateModel(
         Headers();
         try
         {
-            var isPreviewMode = string.IsNullOrWhiteSpace(Token)
-                || string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
+            var isExplicitPreview = string.Equals(Token, "preview", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(Request.Query["mode"], "preview", StringComparison.OrdinalIgnoreCase)
-                || Request.Query.ContainsKey("preview")
-                || string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase);
+                || Request.Query.ContainsKey("preview");
+
+            // Empty, missing, truncated or malformed candidate token must not throw 500 or fall back to interactive preview.
+            if (string.IsNullOrWhiteSpace(Token) && !isExplicitPreview && !Request.Query.ContainsKey("mode") && !string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase))
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                ModelState.AddModelError(string.Empty, "Invalid or expired invitation link.");
+                return Page();
+            }
+
+            if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                ModelState.AddModelError(string.Empty, "Invalid or expired invitation link.");
+                return Page();
+            }
+
+            var isPreviewMode = isExplicitPreview
+                || (string.IsNullOrWhiteSpace(Token) && (string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase) || Request.Query.ContainsKey("mode")));
 
             if (isPreviewMode && (string.IsNullOrWhiteSpace(Token) || Token.Length < 32))
             {
@@ -178,7 +236,7 @@ public sealed class CandidateModel(
             }
 
             Invitation = await service.CandidateViewAsync(Token, protection, ct);
-            var formCode = Invitation.Purpose == "OFFER" ? "offer" : Invitation.Purpose == "PREHIRE" ? "prehire" : "fillup";
+            var formCode = (Invitation.Purpose == "OFFER") ? "offer" : (Invitation.Purpose == "APPLICATION") ? "apply" : "fillup";
             FormConfig = formConfigService != null
                 ? await formConfigService.GetFormConfigAsync(Invitation.CompanyId, formCode, ct)
                 : RecruitmentFormConfigService.GetDefaultSchema(formCode);
@@ -197,10 +255,10 @@ public sealed class CandidateModel(
                 foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Input.TechnicalRatings", StringComparison.Ordinal)).ToArray())
                     ModelState.Remove(key);
             }
-            if (Invitation.Purpose is "APPLICATION" or "FILLUP" or "PREHIRE") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
+            if (Invitation.Purpose is "APPLICATION" or "FILLUP") RecruitmentPublicValidation.IgnoreUnusedRows(Input, ModelState);
             if (operation is "education" or "employment" or "referee" or "emergency" or "dependant" or "sibling" or "child" or "membership" or "relative" or "directorship")
             {
-                if (Invitation.Purpose is not ("APPLICATION" or "FILLUP" or "PREHIRE"))
+                if (Invitation.Purpose is not ("APPLICATION" or "FILLUP"))
                     throw new EmployeeRuleException("This action is unavailable.");
                 var atLimit = operation switch
                 {
@@ -284,11 +342,7 @@ public sealed class CandidateModel(
             {
                 if (Invitation.Purpose is "APPLICATION" or "FILLUP")
                 {
-                    if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", ModelState);
-                }
-                else if (Invitation.Purpose == "PREHIRE" && operation == "submit")
-                {
-                    RecruitmentPublicValidation.ValidatePreHireSubmission(Input, FormConfig, ModelState);
+                    if (operation == "submit") RecruitmentPublicValidation.ValidateSubmission(Input, Invitation.Purpose == "FILLUP", FormConfig, ModelState);
                 }
                 else if (Invitation.Purpose == "OFFER" && operation == "decline" && string.IsNullOrWhiteSpace(Input.Reason))
                 {
@@ -306,9 +360,9 @@ public sealed class CandidateModel(
                     ? (Invitation.Purpose == "FILLUP"
                         ? "Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview."
                         : Invitation.Purpose == "OFFER"
-                        ? "Thank you for accepting the employment offer! Your response has been recorded. HR will proceed with your employee onboarding."
-                        : Invitation.Purpose == "PREHIRE"
-                        ? "Thank you! Your pre-employment details have been submitted to HR."
+                        ? (operation == "decline"
+                            ? "Thank you. Your offer response has been recorded. You may close this page."
+                            : "Thank you for accepting the employment offer! Your response has been recorded, and a confirmation email outlining the next onboarding steps has been sent to your personal email address. HR will proceed with your employee onboarding.")
                         : "Thank you. Your response has been recorded. You may close this page.")
                     : "Draft saved. You can return using this private link before it expires.";
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}

@@ -1027,50 +1027,328 @@
 }
 .recruitment-page .fillup-meta {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 20px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 22px;
 }
 .recruitment-page .fillup-meta p {
   margin: 0;
-  padding: 16px;
+  padding: 14px 16px;
   border: 1px solid var(--dash-border, #e1e6f0);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fafbfe 0%, #f4f6fb 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--dash-ink, #18222d);
+}
+.recruitment-page .fillup-meta p strong {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dash-muted, #68717e);
+}
+.recruitment-page .fillup-meta p br {
+  display: none;
+}
+.recruitment-page .fillup-eval-card {
+  margin-top: 20px;
+  margin-bottom: 20px;
+  border: 1px solid #dbe4ff;
+  border-left: 4px solid var(--dash-accent, #4354e8);
   border-radius: 16px;
-  background: var(--dash-surface-soft, #f8f9fc);
+  background: linear-gradient(180deg, #f8faff 0%, #ffffff 100%);
+  padding: 18px 20px;
+  box-shadow: 0 2px 10px rgba(67, 84, 232, 0.05);
+}
+.recruitment-page .fillup-eval-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.recruitment-page .fillup-eval-head h3 {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 750;
+  color: var(--dash-ink, #18222d);
+}
+.recruitment-page .fillup-eval-sub {
+  margin: 0 0 14px 0;
+  color: var(--dash-muted, #68717e);
+  font-size: 0.84rem;
+}
+.recruitment-page .fillup-eval-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 12px;
+}
+.recruitment-page .fillup-eval-item {
+  background: #ffffff;
+  border: 1px solid var(--dash-border, #e1e6f0);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.recruitment-page .fillup-eval-item.is-unrated {
+  background: #f8fafc;
+}
+.recruitment-page .fillup-eval-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.3;
+  min-height: 2.1em;
+}
+.recruitment-page .fillup-eval-score-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.recruitment-page .fillup-eval-score {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--dash-accent, #4354e8);
+  line-height: 1;
+}
+.recruitment-page .fillup-eval-item.is-unrated .fillup-eval-score {
+  color: #94a3b8;
+}
+.recruitment-page .fillup-eval-score small {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  font-weight: 600;
+  margin-left: 2px;
+}
+.recruitment-page .fillup-eval-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e9eef6;
+  overflow: hidden;
+}
+.recruitment-page .fillup-eval-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4f64f5 0%, #2563eb 100%);
 }
 .recruitment-page .fillup-section-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: 20px;
+  margin-top: 20px;
 }
-.recruitment-page .fillup-section-grid > section,
-.recruitment-page .fillup-inner-section {
+.recruitment-page .fillup-section-grid > section {
   margin: 0;
-  padding: 22px;
+  padding: 0;
   border: 1px solid var(--dash-border, #e1e6f0);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--dash-surface, #fff);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.recruitment-page .fillup-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px;
+  background: linear-gradient(180deg, #f9fafd 0%, #f3f6fc 100%);
+  border-bottom: 1px solid var(--dash-border, #e1e6f0);
+}
+.recruitment-page .fillup-card-header h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 750;
+  color: var(--dash-ink, #18222d);
+}
+.recruitment-page .fillup-card-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #eef1ff;
+  color: #4354e8;
+  white-space: nowrap;
+}
+.recruitment-page .fillup-card-body {
+  padding: 16px 20px 18px;
+}
+.recruitment-page .fillup-inner-section {
+  margin: 20px 0 0;
+  padding: 20px;
+  border: 1px solid var(--dash-border, #e1e6f0);
+  border-radius: 16px;
+  background: var(--dash-surface, #fff);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
 }
 .recruitment-page .fillup-section-grid h3,
 .recruitment-page .fillup-inner-section h3 {
   margin-top: 0;
 }
 .recruitment-page .fillup-section-grid dl {
+  margin: 0;
   display: grid;
-  grid-template-columns: minmax(120px, 0.65fr) 1.35fr;
-  gap: 10px 16px;
+  grid-template-columns: minmax(145px, 0.85fr) minmax(0, 1.35fr);
+  gap: 0;
+  align-items: start;
+}
+.recruitment-page .fillup-section-grid dt {
+  margin: 0;
+  padding: 9px 14px 9px 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #64748b;
+  border-bottom: 1px solid #f1f5f9;
 }
 .recruitment-page .fillup-section-grid dd {
   margin: 0;
+  padding: 9px 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #0f172a;
   overflow-wrap: anywhere;
+  border-bottom: 1px solid #f1f5f9;
 }
+.recruitment-page .fillup-section-grid dl > dt:last-of-type,
+.recruitment-page .fillup-section-grid dl > dd:last-of-type {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+.recruitment-page .fillup-empty {
+  color: #94a3b8;
+  font-style: italic;
+  font-weight: 400;
+}
+.recruitment-page .fillup-empty-box {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+.recruitment-page .fillup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.recruitment-page .fillup-pill.is-yes {
+  background: #e7f7ef;
+  color: #167a4a;
+}
+.recruitment-page .fillup-pill.is-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+.recruitment-page .fillup-pill.is-no,
+.recruitment-page .fillup-pill.is-neutral {
+  background: #f1f5f9;
+  color: #475569;
+}
+.recruitment-page .fillup-pill.is-accent {
+  background: #eef1ff;
+  color: #4354e8;
+}
+.recruitment-page .fillup-subcard {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 13px 15px;
+}
+.recruitment-page .fillup-subcard + .fillup-subcard,
 .recruitment-page .fillup-section-grid article + article {
-  border-top: 1px solid var(--dash-border, #e1e6f0);
-  padding-top: 14px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
-.recruitment-page .fillup-inner-section {
-  margin-top: 22px;
+.recruitment-page .fillup-subcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.recruitment-page .fillup-subcard-head strong {
+  font-size: 0.92rem;
+  color: #0f172a;
+}
+.recruitment-page .fillup-subcard dl > dt,
+.recruitment-page .fillup-subcard dl > dd {
+  border-bottom-color: #e9eef5;
+}
+.recruitment-page .fillup-subcard-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.recruitment-page .fillup-subcard-list li {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.87rem;
+  color: #1e293b;
+}
+.recruitment-page .fillup-lang-grid {
+  display: grid;
+  gap: 10px;
+}
+.recruitment-page .fillup-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 11px 14px;
+}
+.recruitment-page .fillup-lang-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.recruitment-page .fillup-consent-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.recruitment-page .fillup-consent-item {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--dash-border, #e1e6f0);
+  background: #f8fafc;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--dash-ink, #18222d);
 }
 .recruitment-page .fillup-actions {
   margin-top: 22px;
@@ -1080,8 +1358,12 @@
 .recruitment-page .preline {
   white-space: pre-line;
 }
+@media (max-width: 1100px) {
+  .recruitment-page .fillup-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 900px) {
-  .recruitment-page .fillup-meta,
   .recruitment-page .fillup-section-grid {
     grid-template-columns: 1fr;
   }
@@ -1089,10 +1371,18 @@
     grid-template-columns: 1fr;
   }
   .recruitment-page .fillup-section-grid dt {
-    font-weight: 750;
+    font-weight: 700;
+    padding-bottom: 2px;
+    border-bottom: none;
   }
   .recruitment-page .fillup-section-grid dd {
-    margin-bottom: 8px;
+    padding-top: 0;
+    padding-bottom: 10px;
+  }
+}
+@media (max-width: 600px) {
+  .recruitment-page .fillup-meta {
+    grid-template-columns: 1fr;
   }
 }
 .recruitment-document-row {

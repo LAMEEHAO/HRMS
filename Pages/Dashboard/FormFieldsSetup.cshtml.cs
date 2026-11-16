@@ -15,6 +15,7 @@ public sealed class FormFieldsSetupModel(
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
+    public long? CompanyId => security.Company;
 
     [BindProperty(SupportsGet = true), ValidateNever]
     public string FormTab { get; set; } = "apply";

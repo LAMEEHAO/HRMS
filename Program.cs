@@ -96,7 +96,7 @@ builder.Services.Configure<CompanyAuthorizationOptions>(
     builder.Configuration.GetSection(CompanyAuthorizationOptions.SectionName));
 builder.Services.AddHostedService<CompanyAuthorizationReadiness>();
 
-builder
+var dataProtection = builder
     .Services.AddDataProtection()
     .SetApplicationName("HQHRMS")
     .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
@@ -107,6 +107,46 @@ builder
             Path.Combine(builder.Environment.ContentRootPath, ".data-protection")
         );
     });
+
+var dpCertThumbprint = builder.Configuration["DataProtection:CertificateThumbprint"];
+var dpCertPath = builder.Configuration["DataProtection:CertificatePath"];
+
+dataProtection.UnprotectKeysWithAnyCertificate();
+
+if (!string.IsNullOrWhiteSpace(dpCertThumbprint))
+{
+    using var store = new System.Security.Cryptography.X509Certificates.X509Store(
+        System.Security.Cryptography.X509Certificates.StoreName.My,
+        System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine);
+    store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+    var certs = store.Certificates.Find(System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint, dpCertThumbprint, false);
+    if (certs.Count > 0)
+    {
+        dataProtection.ProtectKeysWithCertificate(certs[0]);
+    }
+    else
+    {
+        throw new InvalidOperationException($"Data protection certificate with thumbprint '{dpCertThumbprint}' was not found in the LocalMachine store.");
+    }
+}
+else if (!string.IsNullOrWhiteSpace(dpCertPath))
+{
+    if (!File.Exists(dpCertPath))
+    {
+        throw new FileNotFoundException($"Data protection certificate file not found at '{dpCertPath}'.", dpCertPath);
+    }
+    var certPass = builder.Configuration["DataProtection:CertificatePassword"];
+    var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(dpCertPath, certPass);
+    dataProtection.ProtectKeysWithCertificate(cert);
+}
+else if (OperatingSystem.IsWindows())
+{
+    dataProtection.ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
+else if (!builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("Data protection keys are stored in SQL without an at-rest key protector. Configure DataProtection:CertificateThumbprint or DataProtection:CertificatePath for non-Development deployments.");
+}
 
 builder
     .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

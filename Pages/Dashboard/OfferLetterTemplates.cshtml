@@ -1,0 +1,217 @@
+@page "/Dashboard/{roleDashboard}/offer-letter-templates"
+@model HrmsLogin.Pages.Dashboard.OfferLetterTemplatesModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Offer Letter Templates";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = RecruitmentModuleSlugs.OfferLetterTemplates;
+    var role = Model.Definition.Slug;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
+
+<style>
+    .offer-tpl-selector-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    .offer-tpl-tab {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 16px 18px;
+        border-radius: 14px;
+        border: 1px solid var(--dash-border, #e1e6f0);
+        background: var(--dash-surface, #ffffff);
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+        font: inherit;
+        color: inherit;
+    }
+
+    .offer-tpl-tab:hover {
+        border-color: #93c5fd;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+
+    .offer-tpl-tab.is-active {
+        border-color: #2563eb;
+        background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
+    }
+
+    .offer-tpl-code {
+        display: inline-flex;
+        align-self: flex-start;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+    }
+
+    .offer-tpl-tab.is-active .offer-tpl-code {
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+
+    .offer-tpl-tab strong {
+        font-size: 1rem;
+        color: #0f172a;
+    }
+
+    .offer-tpl-tab small {
+        font-size: 0.82rem;
+        line-height: 1.45;
+        color: var(--dash-muted, #64748b);
+    }
+
+    .offer-tpl-panel {
+        display: none;
+    }
+
+    .offer-tpl-panel.is-active {
+        display: block;
+    }
+
+    .offer-tpl-sheet-wrap {
+        background: #f8fafc;
+        border: 1px solid var(--dash-border, #e1e6f0);
+        border-radius: 16px;
+        padding: 28px;
+        display: flex;
+        justify-content: center;
+    }
+
+    .offer-tpl-sheet {
+        width: 100%;
+        max-width: 820px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 14px;
+        padding: 36px 40px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+    }
+
+    .offer-tpl-sheet .offer-letter-document {
+        max-width: none !important;
+    }
+
+    @@media (max-width: 900px) {
+        .offer-tpl-selector-grid {
+            grid-template-columns: 1fr;
+        }
+        .offer-tpl-sheet-wrap {
+            padding: 14px;
+        }
+        .offer-tpl-sheet {
+            padding: 20px;
+        }
+    }
+</style>
+
+<div class="dashboard-enter recruitment-page">
+    <header class="page-heading">
+        <div>
+            <span class="page-kicker">Recruitment Setup · @Model.CompanyName</span>
+            <h1>Offer Letter Templates</h1>
+            <p>Preview the 3 built-in formal employment offer letter formats with sample candidate and compensation data before preparing an offer.</p>
+        </div>
+        <div class="header-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+            @if (Model.CanOpenEmailTemplates)
+            {
+                <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/CompanyEmailTemplates", new { roleDashboard = role, Code = "OFFER_LETTER" })">
+                    Email Notification Wording (OFFER_LETTER)
+                </a>
+            }
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
+                Job Offers
+            </a>
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to Recruitment Setup
+            </a>
+        </div>
+    </header>
+
+    <div class="offer-tpl-selector-grid" role="tablist" aria-label="Offer letter template previews" data-offer-template-tabs>
+        @foreach (var item in Model.Templates)
+        {
+            var isActive = item.Code == Model.ActiveTemplateCode;
+            <button type="button"
+                    role="tab"
+                    id="tpl-tab-@item.Code"
+                    aria-controls="tpl-panel-@item.Code"
+                    aria-selected="@(isActive ? "true" : "false")"
+                    class="offer-tpl-tab @(isActive ? "is-active" : "")"
+                    data-tpl-target="@item.Code">
+                <span class="offer-tpl-code">@item.Code</span>
+                <strong>@item.Title</strong>
+                <small>@item.Summary</small>
+            </button>
+        }
+    </div>
+
+    @foreach (var item in Model.Templates)
+    {
+        var isActive = item.Code == Model.ActiveTemplateCode;
+        <section id="tpl-panel-@item.Code"
+                 role="tabpanel"
+                 aria-labelledby="tpl-tab-@item.Code"
+                 class="content-card offer-tpl-panel @(isActive ? "is-active" : "")"
+                 data-tpl-panel="@item.Code">
+            <header class="company-card-header">
+                <div>
+                    <span>Sample Preview · @item.EmploymentTypeLabel</span>
+                    <h2>@item.Title</h2>
+                </div>
+                <span class="recruitment-status-badge status-approved">Built-in Code: @item.Code</span>
+            </header>
+            <div class="company-form">
+                <div class="offer-tpl-sheet-wrap">
+                    <div class="offer-tpl-sheet">
+                        @Html.Raw(item.PreviewHtml)
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
+</div>
+
+<script>
+(() => {
+    const tabBar = document.querySelector('[data-offer-template-tabs]');
+    if (!tabBar || tabBar.dataset.bound === 'true') return;
+    tabBar.dataset.bound = 'true';
+
+    const activate = (code) => {
+        if (!code) return;
+        document.querySelectorAll('[data-tpl-target]').forEach(btn => {
+            const active = btn.dataset.tplTarget === code;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-tpl-panel]').forEach(panel => {
+            panel.classList.toggle('is-active', panel.dataset.tplPanel === code);
+        });
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('template', code);
+            window.history.replaceState({}, '', url.toString());
+        } catch {}
+    };
+
+    tabBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-tpl-target]');
+        if (btn) activate(btn.dataset.tplTarget);
+    });
+})();
+</script>

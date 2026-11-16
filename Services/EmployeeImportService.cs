@@ -251,11 +251,11 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
             { /* The committed batch retains its truthful "pending" result if receipt persistence fails. Never retry creation. */ }
             return final;
         }
-        catch (Exception ex) when (!committed && (ex is EmployeeRuleException or DbUpdateException))
+        catch (Exception ex) when (!committed && (ex is EmployeeRuleException or DbUpdateException or Microsoft.Data.SqlClient.SqlException))
         {
             db.ChangeTracker.Clear();
             await RecordFailureAsync(id, ex is EmployeeRuleException ? "Validation" : "Conflict", ct);
-            throw new EmployeeRuleException(ex is EmployeeRuleException ? ex.Message : "The import conflicted with changed data. Nothing was imported. Refresh the preview before retrying.");
+            throw new EmployeeRuleException(ex is Microsoft.Data.SqlClient.SqlException ? "The database could not complete the import. Nothing was imported. Refresh the preview before retrying." : ex is EmployeeRuleException ? ex.Message : "The import conflicted with changed data. Nothing was imported. Refresh the preview before retrying.");
         }
     }
     public async Task CancelAsync(Guid id, string? rowVersion, CancellationToken ct)

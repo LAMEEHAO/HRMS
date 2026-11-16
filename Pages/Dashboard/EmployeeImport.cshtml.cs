@@ -19,8 +19,6 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
     public TimeZoneInfo TimeZone { get; private set; } = CompanyTimeService.Resolve(null);
     public DateTimeOffset DisplayTime(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, TimeZone);
     [BindProperty] public IFormFile? Workbook { get; set; }
-    [BindProperty] public string? WorksheetName { get; set; }
-    [BindProperty] public int HeaderRow { get; set; } = 1;
     public Dictionary<int,List<(string Code,string Name)>> HrChoices { get; private set; } = [];
     [BindProperty] public string[] HrValues { get; set; } = Enumerable.Repeat("",33).ToArray();
     [BindProperty] public int?[] ColumnMap { get; set; } = [];
@@ -81,7 +79,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
             if (Workbook == null || Workbook.Length == 0 || Workbook.Length > EmployeeImportWorkbook.MaxBytes)
                 throw new EmployeeRuleException("Choose an .xlsx workbook between 1 byte and 2 MB.");
             using var stream = Workbook.OpenReadStream();
-            var id = await imports.UploadAsync(Workbook.FileName, stream, ct, allowMapping: true, sheetName: WorksheetName, headerRow: HeaderRow);
+            var id = await imports.UploadAsync(Workbook.FileName, stream, ct, allowMapping: true);
             return RedirectToPage(new { roleDashboard = Definition.Slug, id });
         }
         catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; return RedirectToPage(new { roleDashboard = Definition.Slug }); }

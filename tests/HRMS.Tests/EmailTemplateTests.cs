@@ -154,4 +154,21 @@ public sealed partial class EmailTemplateTests(SqlServerFixture fixture):IClassF
         static async Task<bool> Save(EmailTemplateAdminService service,EmailTemplateInput input){try{await service.SaveAsync("draft",input);return true;}catch(EmailTemplateRuleException){return false;}}
         Assert.Single(await Task.WhenAll(Save(b.Admin,input),Save(service,input)),x=>x);Assert.Equal(2,(await b.Admin.ReadAsync(code)).HistoryCount);
     }
+    [Fact]
+    public async Task Welcome_template_renders_greeting_company_button_and_fallback_link()
+    {
+        var b=await Setup();await using var db=b.Db;
+        var companyName=await db.Companies.Where(c=>c.Id==b.Company).Select(c=>c.CompanyName).SingleAsync();
+        await b.Messaging.WelcomeAsync(b.Company,555001,b.Identity.UserId,"personal@example.invalid",default);
+        await db.SaveChangesAsync();
+        var queued=await db.Set<RecruitmentEmail>().AsNoTracking().SingleAsync(m=>m.DeduplicationKey=="welcome:555001");
+        var mail=JsonSerializer.Deserialize<RecruitmentMail>(b.Protection.CreateProtector("Recruitment.Email.v1").Unprotect(queued.Payload))!;
+        Assert.Contains(companyName,mail.Subject);
+        Assert.Contains("Dear ",mail.Body);
+        Assert.Contains("HR & IT Team",mail.Body);
+        Assert.NotNull(mail.Html);
+        Assert.Contains("Set Up HRMS Password",mail.Html);
+        Assert.Contains("Or copy and paste this link into your browser:",mail.Html);
+        Assert.Contains("display:inline-block",mail.Html);
+    }
 }

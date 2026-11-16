@@ -13,6 +13,7 @@
 }
 <link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true"/>
+<link rel="stylesheet" href="~/css/recruitment-workflow.css" asp-append-version="true"/>
 <div class="recruitment-page interview-page">
 <header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div></header>
 @if(Model.Message != null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
@@ -308,74 +309,35 @@
 </header>
 <div class="company-form">
 @if(Model.ContactEmail != null){<p>@Model.ContactEmail · @Model.ContactPhone</p>}
-<h3>CV</h3>
-@foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">Download CV</a>
-@if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
-<details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>Preview CV</summary><p data-cv-status role="status">Open to load the protected document.</p><div data-cv-content></div></details>
-}else{<p class="interview-muted">Preview is unavailable for this file type. Use Download CV.</p>}</article>}
-@if(Model.Documents.Count==0){<p>No CV is on file.</p>}
-<div class="company-form-grid" style="margin-top:0.75rem;">
-<details open><summary>Education</summary>@foreach(var e in Model.Education){<p><strong>@e.Institution</strong><br/>@e.FieldOfStudy · @e.StartYear–@e.EndYear</p>}@if(Model.Education.Count==0){<p>No education entries provided.</p>}</details>
-<details open><summary>Employment</summary>@foreach(var e in Model.Employment){<p><strong>@e.Position · @e.Company</strong><br/>@e.Start–@e.End</p>}@if(Model.Employment.Count==0){<p>No employment entries provided.</p>}</details>
-</div>
+<section class="fillup-inner-section" style="margin-top:0;">
+    <h3>CV</h3>
+    @foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">Download CV</a>
+    @if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
+    <details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>Preview CV</summary><p data-cv-status role="status">Open to load the protected document.</p><div data-cv-content></div></details>
+    }else{<p class="interview-muted">Preview is unavailable for this file type. Use Download CV.</p>}</article>}
+    @if(Model.Documents.Count==0){<p class="fillup-empty-box">No CV is on file.</p>}
+</section>
 @if(Model.FillUpData != null){
-    var ratings = Model.FillUpData.TechnicalRatings;
-    <details open style="margin-top:1rem;">
-        <summary>Pre-Interview Evaluation Questions (Scale 1 to 10)</summary>
-        <div style="padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; margin-top:8px;">
-            <p style="margin:0 0 10px 0; font-size:0.85rem; color:#475569;">Scale: 1 (Dislike) to 10 (Like) · Submitted by candidate prior to interview</p>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.Programming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Database Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.DatabaseProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Mobile App Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.MobileAppProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Crystal Report Design</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.CrystalReportDesign <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Tolerance: Overtime</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.OvertimeTolerance <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-            </div>
-        </div>
-    </details>
-
-    @if(Model.FillUpData.LanguagesProficiency.Count > 0){
-        <details style="margin-top:0.75rem;">
-            <summary>Language Proficiency (1=Excellent to 5=Poor)</summary>
-            <div style="padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-top:6px;">
-                @foreach(var lang in Model.FillUpData.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language))){
-                    <p style="margin:4px 0;"><strong>@lang.Language:</strong> Written @lang.WrittenRating / 5 · Spoken @lang.SpokenRating / 5</p>
-                }
-            </div>
-        </details>
-    }
-
-    @if(!string.IsNullOrWhiteSpace(Model.FillUpData.Health.StateOfHealth)){
-        <details style="margin-top:0.75rem;">
-            <summary>Health &amp; Medical Declaration</summary>
-            <div style="padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-top:6px;">
-                <p style="margin:4px 0;"><strong>State of Health:</strong> @Model.FillUpData.Health.StateOfHealth</p>
-                @if(Model.FillUpData.Health.HasMajorIllness){ <p style="margin:4px 0; color:#b91c1c;"><strong>Major Illness:</strong> @Model.FillUpData.Health.MajorIllnessDetails</p> }
-                @if(Model.FillUpData.Health.HasHospitalisation){ <p style="margin:4px 0;"><strong>Hospitalisation:</strong> @Model.FillUpData.Health.HospitalisationDetails</p> }
-                @if(!string.IsNullOrWhiteSpace(Model.FillUpData.Health.SportsHobbies)){ <p style="margin:4px 0;"><strong>Sports / Hobbies:</strong> @Model.FillUpData.Health.SportsHobbies</p> }
-            </div>
-        </details>
-    }
+    var supportingDocs = Model.AllDocuments.Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind != "CV").ToList();
+    @await Html.PartialAsync("_CandidateFormReview", new CandidateFormReviewViewModel
+    {
+        Input = Model.FillUpData,
+        EmergencyContacts = Model.EmergencyContacts,
+        Documents = supportingDocs,
+        CurrentCvDocumentId = Model.CurrentCvDocumentId,
+        ResolveReferenceName = Model.ResolveRefName,
+        ResolveDocumentDisplay = Model.GetDocument,
+        ShowSensitiveDetails = Model.CanViewSensitiveDossier,
+        ShowDocumentsSection = supportingDocs.Count > 0,
+        CanOpenNonCvDocuments = Model.CanOpenAllDocuments,
+        ShowPreInterviewQuestionnaire = true,
+        AlwaysShowRatings = Model.HasSubmittedFillUp,
+        DocumentsHeading = "Other uploaded documents"
+    })
 }
-@if(Model.Questionnaire!=null){<details open><summary>Pre-interview questionnaire</summary>@await Html.PartialAsync("_PreInterviewReview",Model.Questionnaire)</details>}
-else if(Model.FillUpData == null){<p>No submitted employment application form or questionnaire is available.</p>}
+else{<p>No submitted employment application form or questionnaire is available.</p>}
 @if(Model.QuestionnaireIssue!=null){<p class="field-validation-error">@Model.QuestionnaireIssue</p>}
-<details class="recruitment-history-disclosure"><summary>Round schedule history</summary>
+<details class="recruitment-history-disclosure" style="margin-top:20px;"><summary>Round schedule history</summary>
 @await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.RoundHistory.Select(r=>new RecruitmentHistoryEntry($"Round {r.RoundNo}",Model.Local(r.ScheduledStart)){OccurredAt=r.ScheduledStart,ToStatus=Model.Code(r.StatusId)}).ToList())
 </details>
 <div class="company-form-actions" style="margin-top:1.25rem; display:flex; justify-content:flex-end;">
@@ -436,7 +398,11 @@ var c=Model.Criteria[n];
 <div id="tab-panel-decision" role="tabpanel" aria-labelledby="tab-btn-decision" class="interview-tab-panel @(Model.ActiveTab == "decision" ? "is-active" : "")" data-tab-panel="decision">
 @if(!isOneToOne){
 <section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?"Released for panel discussion":"Independent evaluations")</span><h2>Panel progress</h2></div></header><div class="company-form">
-<ul class="interview-panel">@foreach(var p in Model.Panel){<li><strong>@p.Name @(p.Lead?"· Lead":"")</strong><span>@(p.Waived?"Waived":p.Submitted?"Submitted":"Pending final evaluation")</span></li>}</ul>
+<ul class="interview-panel">@foreach(var p in Model.Panel){
+    var panelStatusClass = p.Waived ? "is-waived" : p.Submitted ? "is-submitted" : "is-pending";
+    var panelStatusLabel = p.Waived ? "Waived" : p.Submitted ? "Submitted" : "Pending final evaluation";
+    <li><strong>@p.Name @(p.Lead?"· Lead":"")</strong><span class="interview-panel-badge @panelStatusClass">@panelStatusLabel</span></li>
+}</ul>
 @if(!Model.CanReview){<p>Other evaluations remain private until all required evaluations are submitted and an authorised coordinator releases this round. Complete your own evaluation before reviewing this candidate.</p>}
 @if(Model.CanCoordinate && interview.FeedbackLockedAt==null){
 <form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
@@ -454,14 +420,96 @@ var c=Model.Criteria[n];
         <p style="margin:0;"><strong>Panel recommendation disagreement detected:</strong> Submitted interviewers recorded differing recommendations (@string.Join(", ", distinctRecommendations.Select(InterviewScorecards.Recommendation))). Review the evidence below and document the rationale in your hiring decision notes.</p>
     </div>
 }
-@if(Model.ActiveReviews.Any(f=>f.WeightedScore.HasValue)){<p class="interview-average">Panel mean <strong>@Model.ActiveReviews.Where(f=>f.WeightedScore.HasValue).Average(f=>f.WeightedScore!.Value).ToString("0.00") / 5</strong><small>Equal mean of assessed active-panel evaluations. Removed, waived, legacy and wholly unassessed scorecards are excluded. Ratings support a human decision.</small></p>}
-@foreach(var f in Model.Reviews){<article class="interview-review"><h3>@(Model.Panel.FirstOrDefault(p=>p.EmployeeId==f.InterviewerEmployeeId)?.Name??"Historical panel member") · @InterviewScorecards.Recommendation(Model.Code(f.RecommendationId))</h3><p>@(f.ScoresJson==null?$"Legacy overall rating: {f.OverallScore} / 5":f.WeightedScore.HasValue?$"Weighted score: {f.WeightedScore:0.00} / 5":"Not assessed") · @Model.Local(f.SubmittedAt!.Value)</p>
-@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<div class="interview-evidence"><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key) · @(r.Score.HasValue?$"{r.Score} / 5":r.NotAssessed?"Not assessed":"Not rated")</strong><p>@r.Evidence</p></div>}
-<dl><dt>Strengths</dt><dd>@f.Strengths</dd><dt>Concerns</dt><dd>@f.Concerns</dd><dt>Comments</dt><dd>@f.Comments</dd></dl></article>}
-@if(Model.Reviews.Count==0){<p>No submitted evaluations are available.</p>}
+@if(Model.ActiveReviews.Any(f=>f.WeightedScore.HasValue)){
+    var meanScore = Model.ActiveReviews.Where(f=>f.WeightedScore.HasValue).Average(f=>f.WeightedScore!.Value).ToString("0.00");
+    <div class="interview-average interview-average-banner">
+        <div class="interview-average-score">@meanScore <small>/ 5</small></div>
+        <div class="interview-average-meta">
+            <strong>Panel mean score</strong>
+            <small>Equal mean of assessed active-panel evaluations. Removed, waived, legacy and wholly unassessed scorecards are excluded. Ratings support a human decision.</small>
+        </div>
+    </div>
+}
+@foreach(var f in Model.Reviews){
+    var panelMember = Model.Panel.FirstOrDefault(p => p.EmployeeId == f.InterviewerEmployeeId);
+    var reviewerName = panelMember?.Name ?? "Historical panel member";
+    var initialsParts = reviewerName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0]));
+    var initials = string.Concat(initialsParts);
+    if (string.IsNullOrEmpty(initials)) initials = "IN";
+    var recCode = Model.Code(f.RecommendationId);
+    var recLabel = InterviewScorecards.Recommendation(recCode);
+    var recTone = recCode switch
+    {
+        "STRONG_HIRE" or "HIRE" => "is-positive",
+        "FURTHER_INTERVIEW" or "HOLD" => "is-warning",
+        "NO_HIRE" or "STRONG_NO_HIRE" => "is-negative",
+        _ => "is-neutral"
+    };
+    var ratingsList = InterviewScorecards.Read<InterviewRating>(f.ScoresJson);
+    <article class="interview-review">
+        <header class="interview-review-header">
+            <div class="interview-reviewer-meta">
+                <div class="interview-reviewer-avatar" aria-hidden="true">@initials</div>
+                <div>
+                    <div class="interview-reviewer-title-row">
+                        <h3>@reviewerName</h3>
+                        @if(panelMember?.Lead == true){<span class="interview-role-pill">Lead</span>}
+                    </div>
+                    <p class="interview-review-timestamp">Submitted @Model.Local(f.SubmittedAt!.Value)</p>
+                </div>
+            </div>
+            <div class="interview-review-badges">
+                <span class="interview-rec-badge @recTone">@recLabel</span>
+                <div class="interview-score-pill-box">
+                    <span class="score-pill-label">@(f.ScoresJson == null ? "Legacy overall rating" : "Weighted score")</span>
+                    <strong class="score-pill-value">@(f.ScoresJson == null ? $"{f.OverallScore} / 5" : f.WeightedScore.HasValue ? $"{f.WeightedScore:0.00} / 5" : "Not assessed")</strong>
+                </div>
+            </div>
+        </header>
+
+        @if(ratingsList.Count > 0){
+            <div class="interview-section-label">Competency Ratings &amp; Evidence</div>
+            <div class="interview-criteria-grid">
+                @foreach(var r in ratingsList){
+                    var criterionName = Model.Criteria.FirstOrDefault(c => c.Key == r.Key)?.Name ?? r.Key;
+                    var scoreLabel = r.Score.HasValue ? $"{r.Score} / 5" : r.NotAssessed ? "Not assessed" : "Not rated";
+                    var scorePct = r.Score.HasValue ? Math.Clamp(r.Score.Value * 20, 0, 100) : 0;
+                    var scoreTone = r.Score >= 4 ? "is-high" : r.Score == 3 ? "is-mid" : r.Score.HasValue ? "is-low" : "is-none";
+                    <div class="interview-evidence @scoreTone">
+                        <div class="interview-evidence-head">
+                            <strong class="interview-evidence-title">@criterionName</strong>
+                            <span class="interview-evidence-score @scoreTone">@scoreLabel</span>
+                        </div>
+                        <div class="interview-score-track" aria-hidden="true">
+                            <div class="interview-score-fill @scoreTone" style="width:@(scorePct)%"></div>
+                        </div>
+                        <p class="interview-evidence-note @(string.IsNullOrWhiteSpace(r.Evidence) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(r.Evidence) ? "No evidence recorded." : r.Evidence)</p>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="interview-section-label">Overall Assessment &amp; Notes</div>
+        <dl class="interview-feedback-grid">
+            <div class="interview-feedback-card is-strengths">
+                <dt>Strengths</dt>
+                <dd class="@(string.IsNullOrWhiteSpace(f.Strengths) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(f.Strengths) ? "None recorded" : f.Strengths)</dd>
+            </div>
+            <div class="interview-feedback-card is-concerns">
+                <dt>Concerns</dt>
+                <dd class="@(string.IsNullOrWhiteSpace(f.Concerns) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(f.Concerns) ? "None recorded" : f.Concerns)</dd>
+            </div>
+            <div class="interview-feedback-card is-comments">
+                <dt>Comments</dt>
+                <dd class="@(string.IsNullOrWhiteSpace(f.Comments) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(f.Comments) ? "None recorded" : f.Comments)</dd>
+            </div>
+        </dl>
+    </article>
+}
+@if(Model.Reviews.Count==0){<p class="fillup-empty-box">No submitted evaluations are available.</p>}
 @if(Model.OriginalSubmissions.Count>0){<details class="recruitment-history-disclosure"><summary>Preserved original submissions</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>Revision @f.Revision · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??"Not assessed")</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key): @(r.Score?.ToString()??"Not assessed")</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
 @if(isOneToOne && Model.CanCoordinate && interview.FeedbackLockedAt == null && Model.Panel.Any(p => p.Submitted)){
-    <details style="margin-top:0.75rem;"><summary style="cursor:pointer;font-size:0.88rem;color:var(--text-muted,#64748b);">Need to unlock scorecard for correction?</summary>
+    <details class="interview-reopen-disclosure"><summary>Need to unlock scorecard for correction?</summary>
     <form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form style="margin-top:0.75rem;"><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
     @await Html.PartialAsync("_InterviewFormContext",Model)
     <input type="hidden" name="employeeId" value="@Model.Panel.First().EmployeeId"/>
@@ -471,17 +519,19 @@ var c=Model.Criteria[n];
 </div></section>}
 @if(Model.CanCoordinate){
 <section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form">
+<div class="interview-decision-banner @(interview.FeedbackLockedAt != null ? "is-locked" : interview.OnHoldAt != null ? "is-hold" : Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW" ? "is-waiting" : roundDecisionReady ? "is-ready" : "is-waiting")">
 @if(interview.FeedbackLockedAt!=null){<p>A final decision is recorded for this round.</p>}
 else if(interview.OnHoldAt!=null){<p>Decision on hold. Resume to continue with this round and its existing evaluations.</p>}
 else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>Cancelled/no-show exception: a coordinator may schedule a replacement appointment in the same round (if cancelled), or request a next round, hold or reject with a reason. An offer requires a completed evaluated round.</p>}
 else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready for your hiring decision." : "Submit the interviewer scorecard in Tab 2 before recording the final hiring decision.")</p>}
+</div>
 @if(interview.FeedbackLockedAt==null){<form method="post" asp-page-handler="Decision" data-interview-form><input asp-for="Decision.ApplicationId" type="hidden"/><input asp-for="Decision.RowVersion" type="hidden"/>
 @await Html.PartialAsync("_InterviewFormContext",Model)
 <label><span>Decision reason</span><textarea asp-for="Decision.Notes" rows="3" minlength="5" maxlength="2000" required placeholder="Summarize the hiring decision rationale (min 5 chars)…"></textarea><span asp-validation-for="Decision.Notes"></span></label>
-<label class="interview-check"><input asp-for="Decision.SendRejectionEmail"/><span>Queue a standard candidate-safe email if rejecting. Internal reasons and evaluations are excluded.</span></label>
+<label class="interview-check interview-decision-check"><input asp-for="Decision.SendRejectionEmail"/><span>Queue a standard candidate-safe email if rejecting. Internal reasons and evaluations are excluded.</span></label>
 <div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">@if(interview.OnHoldAt!=null){<button name="Decision.Action" value="RESUME" class="dashboard-button company-primary-button">Resume</button>}else{
 @if(Model.Code(interview.StatusId) is not ("CANCELLED" or "NO_SHOW")){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Approve &amp; Prepare Offer</button>}
-<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>}
+<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button interview-btn-reject">Reject</button>}
 </div></form>}
 @if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
 @await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
@@ -489,7 +539,7 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
 </details>}
 </div></section>}
 @if(!Model.CanCoordinate && Model.CanReview){
-<section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form"><p>You are viewing this evaluation summary. Recording a hiring decision requires approval authority in the <strong>@(Model.ApprovalRoute?.RoleName ?? "configured approval user group")</strong> (@(Model.ApprovalRoute?.ApproverName ?? "designated approvers")).</p>
+<section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form"><div class="interview-decision-banner is-waiting"><p>You are viewing this evaluation summary. Recording a hiring decision requires approval authority in the <strong>@(Model.ApprovalRoute?.RoleName ?? "configured approval user group")</strong> (@(Model.ApprovalRoute?.ApproverName ?? "designated approvers")).</p></div>
 @if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
 @await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
     .Concat(Model.Events.Select(e=>new RecruitmentHistoryEntry(RecruitmentHistoryEntry.Label(e.Action),Model.Local(e.CreatedAt)){OccurredAt=e.CreatedAt,Note=e.Reason})).ToList())

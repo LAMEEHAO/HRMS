@@ -472,6 +472,10 @@ public sealed class CourseAccessService(
 
     private (HrmsDbContext Context, IDisposable? Scope, bool IsOwner) CreateIsolatedContext()
     {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            return (db, null, false);
+        }
         if (scopeFactory != null)
         {
             var scope = scopeFactory.CreateScope();
@@ -507,7 +511,12 @@ public sealed class CourseAccessService(
 
     public async Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default)
     {
-        var (context, scope, isOwner) = CreateIsolatedContext();
+        // A separate connection cannot read a newly inserted employee until the caller commits.
+        // Join employee creation/assignment transactions; retain isolation for standalone calls.
+        var inCallerTransaction = db.Database.CurrentTransaction is not null;
+        var (context, scope, isOwner) = inCallerTransaction
+            ? (db, (IDisposable?)null, false)
+            : CreateIsolatedContext();
         try
         {
             var employee = await context.Employees
@@ -665,14 +674,14 @@ public sealed class CourseAccessService(
                             context.NotificationRecipients.Add(notif);
                             await context.SaveChangesAsync(ct);
                         }
-                        catch (Exception exNotif)
+                        catch (Exception exNotif) when (!inCallerTransaction && exNotif is not OperationCanceledException)
                         {
                             context.Entry(notif).State = EntityState.Detached;
                             logger?.LogWarning(exNotif, "Failed to deliver auto-enroll notification for user {UserId} and course {CourseId}", userAccount.Id, course.Id);
                         }
                     }
                 }
-                catch (DbUpdateException ex)
+                catch (DbUpdateException ex) when (!inCallerTransaction)
                 {
                     context.Entry(enr).State = EntityState.Detached;
                     foreach (var auditEntry in context.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added))
