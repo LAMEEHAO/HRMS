@@ -134,11 +134,21 @@
         <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded.</p></div>
     }
 
-    <section class="company-metric-grid employee-metric-grid" aria-label="Employee summary">
-        <article><span class="company-metric-icon total">ALL</span><div><strong>@Model.TotalEmployees</strong><small>@(Model.IsTeamScope ? "Direct reports" : "Total employees")</small></div></article>
-        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.CurrentEmployeeCount</strong><small>Current employees</small></div></article>
-        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.FormerEmployeeCount</strong><small>Former / inactive</small></div></article>
-        <article><span class="company-metric-icon new-joiner">30</span><div><strong>@Model.NewJoiners</strong><small>Joined in last 30 days</small></div></article>
+    <section class="company-metric-grid employee-metric-grid" aria-label="Employee directory views">
+        @foreach (var view in new[] {
+            (Key: "all", Label: Model.IsTeamScope ? "Direct reports" : "Total employees", Count: Model.TotalEmployees, Icon: "ALL", Style: "total"),
+            (Key: "current", Label: "Current employees", Count: Model.CurrentEmployeeCount, Icon: "✓", Style: "active"),
+            (Key: "former", Label: "Former / inactive", Count: Model.FormerEmployeeCount, Icon: "–", Style: "inactive"),
+            (Key: "new-joiners", Label: "Joined in last 30 days", Count: Model.NewJoiners, Icon: "30", Style: "new-joiner") })
+        {
+            <article class="employee-summary-card @(Model.DirectoryView == view.Key ? "is-current" : string.Empty)">
+                <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(view.Key, 1)"
+                   aria-current="@(Model.DirectoryView == view.Key ? "page" : null)" aria-label="@view.Label: @view.Count">
+                    <span class="company-metric-icon @view.Style" aria-hidden="true">@view.Icon</span>
+                    <div><strong>@view.Count</strong><small>@view.Label</small></div>
+                </a>
+            </article>
+        }
     </section>
 
     @if (detailsOpen)
@@ -461,15 +471,6 @@
                 <div><span>@(Model.IsTeamScope ? "Team directory" : "Company directory")</span><h2>@Model.DirectoryViewLabel</h2></div>
                 <small>@Model.FilteredCount @(Model.FilteredCount == 1 ? "result" : "results")</small>
             </header>
-
-            <nav class="employee-directory-views" aria-label="Employee directory views">
-                @foreach (var view in new[] { (Key: "current", Label: "Current employees", Count: Model.CurrentEmployeeCount), (Key: "former", Label: "Former employees", Count: Model.FormerEmployeeCount), (Key: "all", Label: "All employees", Count: Model.TotalEmployees) })
-                {
-                    <a class="employee-directory-view @(Model.DirectoryView == view.Key ? "is-current" : string.Empty)"
-                       asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(view.Key, 1)"
-                       aria-current="@(Model.DirectoryView == view.Key ? "page" : null)"><span>@view.Label</span><small>@view.Count</small></a>
-                }
-            </nav>
 
             <form method="get" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
                   class="employee-directory-filters">

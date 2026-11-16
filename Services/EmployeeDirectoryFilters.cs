@@ -9,7 +9,7 @@ public static class EmployeeDirectoryFilters
 
     public static string NormalizeView(string? value) => value?.Trim().ToLowerInvariant() switch
     {
-        "all" => "all", "former" => "former", _ => "current"
+        "all" => "all", "former" => "former", "new-joiners" => "new-joiners", _ => "current"
     };
 
     public static string NormalizeLogin(string? value) => value?.Trim().ToLowerInvariant() switch
@@ -17,12 +17,18 @@ public static class EmployeeDirectoryFilters
         "with-account" => "with-account", "no-account" => "no-account", "disabled" => "disabled", "archived" => "archived", _ => "all"
     };
 
-    public static IQueryable<Employee> ApplyView(IQueryable<Employee> query, string? view) => NormalizeView(view) switch
+    public static IQueryable<Employee> ApplyView(IQueryable<Employee> query, string? view, DateOnly? today = null)
     {
+        var end = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var start = end.AddDays(-30);
+        return NormalizeView(view) switch
+    {
+        "new-joiners" => query.Where(e => e.DateOfJoining >= start && e.DateOfJoining <= end),
         "current" => query.Where(e => e.IsActive && (e.EmploymentStatus == null || !EndedStatuses.Contains(e.EmploymentStatus.ValueCode))),
         "former" => query.Where(e => !e.IsActive || (e.EmploymentStatus != null && EndedStatuses.Contains(e.EmploymentStatus.ValueCode))),
         _ => query
-    };
+        };
+    }
 
     public static IQueryable<Employee> ApplyLogin(IQueryable<Employee> query, IQueryable<UserAccount> users, string? login) => NormalizeLogin(login) switch
     {

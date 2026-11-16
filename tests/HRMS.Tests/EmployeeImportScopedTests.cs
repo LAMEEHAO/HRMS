@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Options;
@@ -38,8 +39,11 @@ public sealed partial class EmployeeImportTests
             var b = Services(db, s, actualNavigation: nav); var row = Row(s); row[31] = Guid.NewGuid() + "@example.invalid"; row[32] = (await db.Roles.SingleAsync(x => x.Id == s.Group)).RoleCode;
             var id = await Upload(b, row); var preview = await b.Service.PreviewAsync(id, default); Assert.True(preview.CanConfirm);
             await db.RoleModulePermissions.Where(x => x.ModuleId == moduleId && x.CompanyId == s.Company).ExecuteUpdateAsync(x => x.SetProperty(p => p.CanViewSensitive, false));
+            // Confirmation is a new HTTP request, not another operation in the preview request.
+            request.HttpContext = new DefaultHttpContext { User = request.HttpContext!.User };
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ConfirmAsync(id, Version(preview), true, default));
             await db.RoleModulePermissions.Where(x => x.ModuleId == moduleId && x.CompanyId == s.Company).ExecuteUpdateAsync(x => x.SetProperty(p => p.CanViewSensitive, true));
+            request.HttpContext = new DefaultHttpContext { User = request.HttpContext!.User };
             var result = Assert.Single(await b.Service.ConfirmAsync(id, Version(preview), true, default)); Assert.NotNull(result.UserId);
             var membership = Assert.Single(await db.UserRoles.IgnoreQueryFilters().Where(x => x.UserId == result.UserId).ToListAsync()); Assert.Equal(s.Company, membership.CompanyId); Assert.Equal(s.Group, membership.RoleId);
             Assert.False(await db.PlatformUserRoles.AnyAsync(x => x.UserId == result.UserId));

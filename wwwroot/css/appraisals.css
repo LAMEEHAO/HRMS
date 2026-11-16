@@ -2619,3 +2619,128 @@ body:has(.appraisal-cycle-modal[open]) { overflow: hidden; }
 .corporate-kpi-page .corporate-kpi-score-breakdown .kpi-motion-fill {background:#64748b;}
 @media(prefers-reduced-motion:reduce) {.corporate-kpi-page .kpi-motion-fill {transform:none!important;}}
 .corporate-kpi-page .kpi-motion-track.kpi-motion-empty {box-sizing:border-box;border:1px dashed #c9ccd9;background:transparent;}
+/* Personal scorecard dashboard. Keep shared appraisal and KPI pages unchanged. */
+.my-scorecard-page .company-page-heading { align-items:center; padding-inline:0; }
+.my-scorecard-page .company-page-heading h1 { font-size:clamp(1.75rem,3vw,2rem); font-weight:700; }
+.my-scorecard-page .appraisal-heading-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.my-scorecard-page .dashboard-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; height:40px; box-sizing:border-box; padding:0 17px; font-size:13px; line-height:1.4; font-weight:750; box-shadow:none; background-image:none; }
+.my-scorecard-page .company-primary-button { background:var(--dash-blue); color:white; border:1px solid var(--dash-blue); }
+.my-scorecard-page .company-primary-button:hover { background:var(--dash-blue-dark,var(--dash-blue)); box-shadow:none; }
+.my-scorecard-page .company-cancel-button,.my-scorecard-page .appraisal-heading-actions .dashboard-button { background:white; color:var(--dash-ink); border:1px solid var(--ap-line); box-shadow:none; }
+.my-scorecard-page .appraisal-heading-actions .dashboard-button { height:40px; min-height:40px; font-weight:750; }
+.score-workspace { display:grid; gap:16px; min-width:0; }
+.score-workspace svg { flex:none; }
+.score-focus { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:32px; padding:24px; border:1px solid var(--ap-line); border-radius:16px; background:var(--ap-surface); }
+.score-focus-copy { display:grid; justify-items:start; align-content:center; gap:12px; min-width:0; }
+.score-focus h2 { font-size:16px; font-weight:600; margin:0; }
+.score-focus h2 a { color:var(--dash-ink); text-decoration:none; }
+.score-focus p,.score-muted { color:var(--ap-muted); font-size:12px; }
+.score-focus-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center; gap:0; margin:0; }
+.score-focus-facts>div { min-width:0; padding-inline:20px; }
+.score-focus-facts>div:first-child { padding-left:0; }
+.score-focus-facts>div:last-child { padding-right:0; }
+.score-focus-facts>div+div { border-left:1px solid var(--ap-line); }
+.score-focus-facts dt { font-size:12px; color:var(--ap-muted); }
+.score-focus-facts dd { margin:6px 0; font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+.score-focus-facts small { font-size:14px; color:var(--ap-muted); }
+.score-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.score-tiles button { display:flex; align-items:center; gap:12px; padding:16px; min-height:80px; border:1px solid var(--ap-line); border-radius:14px; background:white; color:var(--dash-ink); text-align:left; cursor:pointer; transition:background-color 150ms,border-color 150ms; }
+.score-tiles button[aria-pressed=true] { border-color:var(--dash-blue); background:var(--dash-blue-soft); }
+.score-tiles strong { display:block; font-size:24px; font-weight:700; line-height:1.2; font-variant-numeric:tabular-nums; }
+.score-tiles small { display:block; margin-top:4px; font-size:12px; color:var(--ap-muted); }
+.my-scorecard-page .score-tile-icon,.score-empty-icon { display:grid; place-items:center; width:36px; height:36px; min-width:36px; border-radius:50%; background:var(--dash-blue-soft); color:var(--dash-blue); flex:none; }
+.score-workspace .score-tile-icon svg,.score-empty-icon svg { width:18px; height:18px; }
+.score-tiles [data-score-filter=action] .score-tile-icon { background:#fff4db; color:#a15c07; }
+.score-tiles [data-score-filter=overdue] .score-tile-icon { background:#feecec; color:#b42318; }
+.score-tiles [data-score-filter=complete] .score-tile-icon { background:#e7f7ee; color:#12803f; }
+.score-filters { position:sticky; top:var(--topbar-h,80px); z-index:5; display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:end; padding:16px 20px; background:white; border:1px solid var(--ap-line); border-radius:14px; box-sizing:border-box; }
+.score-filters:has([data-score-clear]:not([hidden])) { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto; }
+.score-filters label { display:grid; gap:6px; min-width:0; margin:0; padding:0; font-size:13px; font-weight:600; }
+.score-filters label>span:first-child { line-height:18px; margin:0; }
+.kpi-appraisal-page.my-scorecard-page .score-filters :is(input,select) { height:40px!important; min-height:40px!important; max-height:40px!important; width:100%; min-width:0; box-sizing:border-box; margin:0!important; padding:0 12px!important; line-height:1.4!important; font-family:inherit; font-size:14px; font-weight:400; border-radius:12px; }
+.score-search { display:block; position:relative; line-height:0; }
+.score-search svg { position:absolute; left:12px; top:12px; width:16px; height:16px; pointer-events:none; }
+.kpi-appraisal-page.my-scorecard-page .score-filters .score-search input { padding-left:38px!important; }
+.score-filters>a { display:flex; align-items:center; height:40px; padding:0 4px; color:var(--dash-blue); font-size:13px; }
+.score-section-heading { display:flex; align-items:center; gap:8px; margin-top:-4px; }
+.score-section-heading h2 { margin:0; font-size:16px; font-weight:600; }
+.score-count-info { display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; background:transparent; color:var(--ap-muted); cursor:pointer; border-radius:8px; }
+.score-records { display:grid; gap:16px; }
+.my-scorecard-page .score-record { position:relative; isolation:isolate; padding:16px 20px 16px 28px; border:1px solid var(--ap-line); border-left:1px solid var(--ap-line); border-radius:16px; background:white; --score-tone:var(--dash-blue); }
+.my-scorecard-page .score-record::before { content:""; position:absolute; width:4px; height:auto; left:12px; top:16px; bottom:16px; border:0; border-radius:999px; background:var(--score-tone); }
+.score-record.is-overdue { --score-tone:#b42318; }
+.score-record.is-soon { --score-tone:#d97706; }
+.score-record.is-complete { --score-tone:#12803f; }
+.score-record header,.score-record footer { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.score-record header>div { min-width:0; }
+.score-record h3 { margin:0 0 6px; font-size:1.1rem; font-weight:700; overflow-wrap:anywhere; }
+.score-card-link { color:var(--dash-ink); text-decoration:none; }
+.score-card-link::after { content:""; position:absolute; inset:0; border-radius:16px; z-index:1; }
+.score-meta,.score-badges { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:var(--ap-muted); }
+.score-site { padding:3px 6px; border-radius:6px; background:var(--dash-blue-soft); }
+.score-avatar { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--dash-blue-soft); }
+.my-scorecard-page .score-badges .appraisal-badge { padding:3px 10px; min-height:24px; box-sizing:border-box; border-radius:8px; font-size:12px; line-height:18px; font-weight:600; }
+.score-stepper { --step-fill:0%; position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:0; margin:14px 0; list-style:none; }
+.score-stepper::before,.score-stepper::after { content:""; position:absolute; left:12.5%; height:2px; top:12px; pointer-events:none; }
+.score-stepper::before { right:12.5%; background:#e6e8f0; }
+.score-stepper::after { width:calc(var(--step-fill) * .75); background:#12803f; transform-origin:left; animation:score-line-enter 500ms ease-out 150ms backwards; }
+.score-stepper li { display:grid; justify-items:center; gap:6px; position:relative; z-index:2; text-align:center; font-size:12px; color:var(--ap-muted); }
+.score-step-dot { display:grid; place-items:center; width:24px; height:24px; box-sizing:border-box; border:1px solid #c9ccd9; border-radius:50%; background:white; }
+.score-stepper .done .score-step-dot { color:white; background:#12803f; border-color:#12803f; }
+.score-stepper .current { color:var(--score-tone); font-weight:600; }
+.score-stepper .current .score-step-dot { border:2px solid var(--score-tone); }
+.score-stepper svg { width:16px; height:16px; }
+.score-weight { margin:0 0 8px; font-size:12px; color:var(--ap-muted); font-variant-numeric:tabular-nums; }
+.score-weight strong { font-weight:600; color:var(--dash-ink); }
+.score-weight-track { height:8px; margin-top:6px; border-radius:999px; overflow:hidden; background:var(--dash-blue-soft); }
+.score-weight-track>span { display:block; height:100%; background:var(--dash-blue); transform-origin:left; }
+.score-no-goals { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:0 0 8px; padding:0; border:0; background:transparent; font-size:13px; }
+.score-add-goal { position:relative; z-index:2; }
+.score-deadline { display:inline-flex; align-items:center; gap:6px; padding:5px 8px; border-radius:8px; background:#f1f2f6; color:#5b6275; font-size:12px; line-height:18px; font-weight:600; }
+.score-deadline svg { width:14px; height:14px; }
+.score-deadline.is-overdue { background:#feecec; color:#b42318; }
+.score-deadline.is-soon { background:#fff4db; color:#a15c07; }
+.score-focus .score-deadline:not(.is-overdue):not(.is-soon) { background:#e7f7ee; color:#12803f; }
+.score-empty { padding:28px; text-align:center; background:white; border-radius:16px; }
+.score-empty-icon { margin:auto; animation:score-icon-float 3s ease-in-out infinite; }
+.score-focus .score-empty-icon { margin-left:0; }
+.score-empty h2 { font-size:16px; }
+.score-workspace [hidden] { display:none!important; }
+.score-loading .score-records { opacity:.4; pointer-events:none; }
+.score-workspace :is(button,a,li):focus-visible { outline:2px solid var(--dash-blue); outline-offset:2px; }
+.score-card-link:focus-visible::after { outline:2px solid var(--dash-blue); outline-offset:2px; }
+.score-stepper li:focus-visible { border-radius:8px; }
+.score-record footer .dashboard-button svg { transition:transform 150ms; }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .score-record { transition:transform 150ms,box-shadow 150ms; }
+  .score-record:hover { transform:translateY(-2px); box-shadow:0 8px 20px #17233212; }
+  .score-record:hover footer .dashboard-button svg { transform:translateX(3px); }
+  .score-focus { animation:my-score-enter 300ms ease-out; }
+  .score-stepper .current .score-step-dot { animation:my-score-pulse 2s infinite; }
+}
+@keyframes my-score-enter { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+@keyframes my-score-pulse { 50% { box-shadow:0 0 0 4px color-mix(in srgb,var(--score-tone) 12%,transparent); } }
+@keyframes score-line-enter { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+@keyframes score-icon-float { 50% { transform:translateY(-4px); } }
+@media(max-width:900px) { .score-focus { grid-template-columns:1fr; } .score-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) {
+  .score-filters,.score-filters:has([data-score-clear]:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .score-filters>label:first-child { grid-column:1/-1; }
+  .score-record header,.score-record footer { align-items:flex-start; flex-direction:column; }
+  .score-stepper { gap:4px; } .score-stepper li { font-size:10px; }
+}
+@media(prefers-reduced-motion:reduce) { .score-workspace * { animation:none!important; transition:none!important; } }
+
+/* Reuse the same opaque setup surfaces and shadow token as Corporate KPI. */
+.my-scorecard-page :is(.score-focus,.score-tiles button,.score-filters,.score-record) {
+  opacity:1; background-color:var(--ap-surface); border-color:var(--ap-line);
+  box-shadow:var(--setup-card-shadow); backdrop-filter:none;
+}
+.my-scorecard-page .score-tiles button[aria-pressed=true] {
+  background:var(--dash-blue-soft); border-color:var(--dash-blue);
+}
+@media(max-width:600px) {
+  .score-focus-facts>div { padding-inline:12px; }
+  .my-scorecard-page .company-page-heading { align-items:flex-start; flex-direction:column; }
+  .my-scorecard-page .appraisal-heading-actions { justify-content:flex-start; }
+}

@@ -439,6 +439,8 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         </header>
 
                         <div class="dashboard-page-content">
+                            <template data-sidebar-current-module="@currentModule"
+                                      data-sidebar-is-dashboard="@(string.Equals(ViewContext.RouteData.Values["page"]?.ToString(), "/Dashboard/Role", StringComparison.OrdinalIgnoreCase) ? "true" : "false")"></template>
                             <template data-dashboard-help-content>
                                 @await Html.PartialAsync("_DashboardHelpContent", DashboardHelpContent.Build(definition, ViewData["HelpModule"]?.ToString() ?? currentModule ?? (ViewContext.RouteData.Values["page"]?.ToString() == "/Dashboard/Notifications" ? "notifications" : null), ViewData["Title"]?.ToString(), Configuration))
                                 </template>

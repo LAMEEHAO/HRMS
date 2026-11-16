@@ -248,7 +248,13 @@ public sealed class NavigationPermissionService(
         /// <summary>Every module with a view grant, keyed by id (see GetEffectiveAccessByModuleIdAsync).</summary>
         IReadOnlyDictionary<long, ModuleAccess> AccessById);
 
-    private async Task<NavigationSnapshot?> GetSnapshotAsync(
+    private Task<NavigationSnapshot?> GetSnapshotAsync(
+        ClaimsPrincipal user, string roleCode, CancellationToken cancellationToken) =>
+        RequestPermissionSnapshot.GetAsync(httpContextAccessor?.HttpContext,
+            RequestPermissionSnapshot.Key(user, cacheSignal.Version, db.CompanyAuthorizationEnabled),
+            () => LoadSnapshotAsync(user, roleCode, cancellationToken), cancellationToken);
+
+    private async Task<NavigationSnapshot?> LoadSnapshotAsync(
         ClaimsPrincipal user,
         string roleCode,
         CancellationToken cancellationToken)
@@ -731,6 +737,7 @@ public sealed class NavigationPermissionService(
     // Retain effective rights for permission administration, but do not advertise a creation-only
     // destination that the same account cannot open. Other View-capable pages remain visible.
     private static bool CanOpenMenuPage(ModuleAccess access) =>
+        !RetiredModuleSlugs.IsTeamProfile(access.RouteSlug) &&
         (access.RouteSlug != "appraisal-360" || access.CanViewSensitive && access.DataScope == "COMPANY") &&
         (!access.RouteSlug.Equals(AddEmployeeAccessService.ModuleSlug, StringComparison.OrdinalIgnoreCase)
         || access.IsSystemAccount

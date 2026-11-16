@@ -189,9 +189,10 @@ public sealed class EmployeeListModel(
     public int InactiveEmployees => TotalEmployees - ActiveEmployees;
     public int CurrentEmployeeCount { get; private set; }
     public int FormerEmployeeCount => TotalEmployees - CurrentEmployeeCount;
-    public string DirectoryViewLabel => DirectoryView switch { "former" => "Former employees", "all" => "All employees", _ => "Current employees" };
+    public string DirectoryViewLabel => DirectoryView switch { "former" => "Former employees", "all" => "All employees", "new-joiners" => "Joined in last 30 days", _ => "Current employees" };
     public string DirectoryViewDescription => DirectoryView switch
     {
+        "new-joiners" => "Employees who joined in the last 30 days within your authorised directory scope.",
         "former" => "Ended or inactive employment records, retained with their history.",
         "all" => "Current and former staff in your authorised directory scope.",
         _ => "Current staff, including employees serving notice. Login access is managed separately."
@@ -714,7 +715,7 @@ public sealed class EmployeeListModel(
         if (!Request.Query.ContainsKey(nameof(DirectoryView)) && Status is "active" or "inactive") DirectoryView = "all";
         DirectoryView = EmployeeDirectoryFilters.NormalizeView(DirectoryView);
         LoginAccess = EmployeeDirectoryFilters.NormalizeLogin(LoginAccess);
-        query = EmployeeDirectoryFilters.ApplyLogin(EmployeeDirectoryFilters.ApplyView(query, DirectoryView), db.Users, LoginAccess);
+        query = EmployeeDirectoryFilters.ApplyLogin(EmployeeDirectoryFilters.ApplyView(query, DirectoryView, _today), db.Users, LoginAccess);
         var search = Search?.Trim();
         if (!string.IsNullOrWhiteSpace(search))
         {

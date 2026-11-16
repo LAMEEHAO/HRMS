@@ -8,7 +8,7 @@ const model=fs.readFileSync(path.join(root,'Pages/Dashboard/EmployeeList.cshtml.
 const css=fs.readFileSync(path.join(root,'wwwroot/css/dashboard.css'),'utf8');
 
 test('directory separates employment views from neutral login badges',()=>{
-  for(const label of ['Current employees','Former employees','All employees','Login access','Not enabled'])assert.ok((view+model).includes(label));
+  for(const label of ['Current employees','Former / inactive','Total employees','Login access','Not enabled'])assert.ok((view+model).includes(label));
   assert.match(view,/aria-label="Employee directory views"/);
   assert.match(view,/aria-current=/);
   assert.match(view,/employee-login-badge @employee.LoginAccessStyle/);
@@ -22,7 +22,7 @@ test('advanced filters collapse without JavaScript and retain every existing fil
 });
 test('paging, profile return and actual PDF handler preserve the selected directory state',()=>{
   assert.match(view,/asp-page-handler="ExportPdf"/);assert.doesNotMatch(view,/>Export CSV</);
-  assert.ok((view.match(/asp-all-route-data="@Model.DirectoryRoutes/g)||[]).length>=9);
+  assert.ok((view.match(/asp-all-route-data="@Model.DirectoryRoutes/g)||[]).length>=6);
   assert.match(view,/DirectoryRoutes\(view.Key, 1\)/);
   assert.match(view,/aria-label="Previous page"/);assert.match(view,/aria-label="Next page"/);
   assert.match(model,/DirectoryView, LoginAccess/);

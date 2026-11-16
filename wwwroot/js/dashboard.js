@@ -388,42 +388,54 @@
         else window.requestAnimationFrame(restore);
     };
 
-    const syncSidebarSelection = (url) => {
-        const targetPath = url.pathname.replace(/\/$/, "").toLocaleLowerCase();
-        const parameterScope = targetPath.endsWith("/module/system-parameter-setup")
-            ? (url.searchParams.get("ParameterScope") ?? url.searchParams.get("parameterScope") ?? "company").toLocaleLowerCase()
-            : null;
-        const emailEditor = targetPath.match(/\/system-setup\/(company-email-templates|email-templates)$/)?.[1];
+    // Dedicated Razor pages declare the module they represent. Their URL often
+    // differs from the /module/... sidebar link after a redirect. Use that
+    // identity rather than guessing from a path, scope, record ID or handler.
+    const syncSidebarSelection = (url, source = pageContent) => {
+        const marker = source.querySelector("[data-sidebar-current-module]");
+        const module = marker?.dataset.sidebarCurrentModule?.trim().toLowerCase();
+        const dashboard = marker?.dataset.sidebarIsDashboard === "true";
+        const links = [...shell.querySelectorAll(".sidebar-navigation a[href]")];
         let activeLink = null;
-        shell.querySelectorAll(".sidebar-navigation a[href]").forEach((link) => {
-            const linkPath = new URL(link.href, window.location.origin).pathname
-                .replace(/\/$/, "")
-                .toLocaleLowerCase();
-            const schedules = targetPath.endsWith('/interviews') && !url.searchParams.has('Id') && !url.searchParams.has('id') && url.searchParams.get('Mode') !== 'add' && url.searchParams.get('mode') !== 'add';
-            const active = linkPath === targetPath && (!targetPath.endsWith('/interviews') || schedules)
-                || emailEditor && linkPath.endsWith(`/module/${emailEditor}`)
-                || (parameterScope === "global" || parameterScope === "company") && linkPath.endsWith(`/module/system-parameter-${parameterScope}`)
-                || schedules && linkPath.endsWith('/module/interview-schedules')
-                || !schedules && /\/(recruitment\/|interviews$)/.test(targetPath) && linkPath.endsWith('/module/recruitment-management');
+        if (marker) {
+            if (module) {
+                activeLink = links.find(link => {
+                    const path = new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase();
+                    return path.endsWith(`/module/${module}`);
+                }) || links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
+                    === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
+            } else if (dashboard) {
+                activeLink = links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
+                    === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
+            }
+        } else {
+            // Retain exact-link selection for older responses without metadata.
+            activeLink = links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
+                === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
+        }
+        links.forEach(link => {
+            const active = link === activeLink;
             link.classList.toggle("active", active);
+            if (active) link.setAttribute("aria-current", "page");
+            else link.removeAttribute("aria-current");
+        });
+        const activeGroup = activeLink?.closest(".nav-group");
+        shell.querySelectorAll(".nav-group-summary").forEach(summary => {
+            const active = summary.closest(".nav-group") === activeGroup;
+            summary.classList.toggle("active", active);
             if (active) {
-                link.setAttribute("aria-current", "page");
-                activeLink = link;
-            } else {
-                link.removeAttribute("aria-current");
+                activeGroup.open = true;
+                // sidebar-polish uses this class for the animated submenu;
+                // <details open> alone does not reveal it after soft navigation.
+                activeGroup.classList.add("sb-expanded");
+                summary.setAttribute("aria-expanded", "true");
+                const submenu = activeGroup.querySelector(".nav-submenu");
+                if (submenu && !shell.classList.contains("sidebar-collapsed")) submenu.inert = false;
             }
         });
-
-        shell.querySelectorAll(".nav-group-summary").forEach((summary) => summary.classList.remove("active"));
-        const activeGroup = activeLink?.closest(".nav-group");
-        if (activeGroup) {
-            activeGroup.open = true;
-            activeGroup.querySelector(":scope > .nav-group-summary")?.classList.add("active");
-        }
-        // Back/Forward and links inside a page can land on an item that is
-        // scrolled out of the menu; a click on a visible item moves nothing.
         revealActiveNavLink();
     };
+    syncSidebarSelection(new URL(window.location.href));
 
     const collectPageScripts = (nextDocument) => [...nextDocument.scripts]
         .filter((script) => {
@@ -587,7 +599,7 @@
                         responseUrl.href);
                 }
 
-                syncSidebarSelection(responseUrl);
+                syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
@@ -745,7 +757,7 @@
                         responseUrl.href);
                 }
 
-                syncSidebarSelection(responseUrl);
+                syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
