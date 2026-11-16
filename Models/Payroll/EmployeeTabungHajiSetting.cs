@@ -9,8 +9,7 @@ public static class TabungHajiMethods
     public const string FixedAmount = "FixedAmount";
     public const string PercentageOfBasic = "PercentageOfBasic";
 
-    public static bool IsValid(string? method) =>
-        method is FixedAmount or PercentageOfBasic;
+    public static bool IsValid(string? method) => method is FixedAmount or PercentageOfBasic;
 }
 
 /// <summary>
@@ -24,6 +23,9 @@ public class EmployeeTabungHajiSetting
     public int Id { get; set; }
 
     public long EmployeeId { get; set; }
+
+    /// Toggle to enabled for payroll deductions. New enrolments are disabled by default.
+    public bool Enabled { get; set; } = false;
 
     /// <summary>FixedAmount or PercentageOfBasic. Null = company default method.</summary>
     [MaxLength(30)]
