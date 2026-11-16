@@ -96,7 +96,39 @@
             _ => (parts[0][0].ToString() + parts[^1][0].ToString()).ToUpperInvariant()
         };
     }
-    <section class="recruitment-form-section span-two prehire-overview-card">
+    var rev = Model.ConvertCandidateReview;
+    var ci = rev?.Input;
+    var fullName = !string.IsNullOrWhiteSpace(ci?.FullName) ? ci.FullName : Model.PreHireSummary.FullName;
+    var preferredName = !string.IsNullOrWhiteSpace(ci?.PreferredName) ? ci.PreferredName : Model.PreHireSummary.PreferredName;
+    var identityNo = !string.IsNullOrWhiteSpace(ci?.IdentityNumber) ? ci.IdentityNumber : Model.PreHireSummary.IdentityNumber;
+    var dob = ci?.DateOfBirth ?? Model.PreHireSummary.DateOfBirth;
+    var placeOfBirth = ci?.PlaceOfBirth;
+    var gender = Model.RefName(ci?.GenderId) ?? Model.PreHireSummary.Gender;
+    var nationality = Model.RefName(ci?.NationalityId) ?? Model.PreHireSummary.Nationality;
+    var race = Model.RefName(ci?.RaceId) ?? Model.PreHireSummary.Race;
+    var religion = Model.RefName(ci?.ReligionId) ?? Model.PreHireSummary.Religion;
+    var maritalStatus = Model.RefName(ci?.MaritalStatusId) ?? Model.PreHireSummary.MaritalStatus;
+    var mobileNo = !string.IsNullOrWhiteSpace(ci?.MobileNo) ? ci.MobileNo : Model.PreHireSummary.MobileNo;
+    var homePhone = ci?.HomePhone;
+    var personalEmail = !string.IsNullOrWhiteSpace(ci?.PersonalEmail) ? ci.PersonalEmail : Model.PreHireSummary.PersonalEmail;
+    var passportExpiry = ci?.PassportExpiryDate;
+    var workPassType = ci?.WorkPassType;
+    var workPassExpiry = ci?.WorkPassExpiryDate;
+    var residentialFull = ci != null
+        ? string.Join(", ", new[] { ci.Address, ci.AddressCity, ci.AddressPostcode, ci.AddressState, ci.AddressCountry }.Where(x => !string.IsNullOrWhiteSpace(x)))
+        : (Model.PreHireSummary.Address ?? "");
+    if (string.IsNullOrWhiteSpace(residentialFull)) residentialFull = Model.PreHireSummary.Address ?? "";
+    var permanentAddress = !string.IsNullOrWhiteSpace(Model.PreHireSummary.PermanentAddress) ? Model.PreHireSummary.PermanentAddress : ci?.PermanentAddress;
+
+    var depListForConvert = Model.PreHireSummary.Dependants;
+    var familyEmergencyCount = Model.PreHireSummary.EmergencyContacts.Count + depListForConvert.Count;
+    var careerCount = (ci?.Education.Count ?? 0)
+        + (ci?.Employment.Count ?? 0)
+        + (ci?.ProfessionalMemberships.Count(m => !string.IsNullOrWhiteSpace(m.Institution)) ?? 0)
+        + (ci?.LanguagesProficiency.Count(l => !string.IsNullOrWhiteSpace(l.Language)) ?? 0);
+    var docsCount = rev?.Documents.Count ?? 0;
+
+    <section class="recruitment-form-section span-two prehire-overview-card" data-prehire-dossier>
         <header class="prehire-header">
             <div class="prehire-header-left">
                 <div class="prehire-avatar">@initials</div>
@@ -104,11 +136,52 @@
                     <div class="prehire-badge-row">
                         <span class="prehire-status-pill">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"/></svg>
-                            Pre-Employment Form Received
+                            Employee Fill-Up Form Received
                         </span>
+                        @if (!string.IsNullOrWhiteSpace(Model.ConvertApplicationNo))
+                        {
+                            <span class="prehire-chip blue">@Model.ConvertApplicationNo</span>
+                        }
+                        @if (rev?.FillUpForm != null && rev.FillUpForm.CurrentSubmissionVersion > 0)
+                        {
+                            <span class="prehire-chip slate">Submission v@(rev.FillUpForm.CurrentSubmissionVersion)</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.OfferContext?.PositionTitle))
+                        {
+                            <span class="prehire-chip emerald">@Model.OfferContext.PositionTitle</span>
+                        }
                     </div>
-                    <h3>@Model.PreHireSummary.FullName — Candidate Submitted Details</h3>
-                    <p>Review the candidate's verified records below before confirming company conversion settings.</p>
+                    <h3>
+                        @fullName
+                        @if (!string.IsNullOrWhiteSpace(preferredName))
+                        {
+                            <span class="prehire-preferred-tag">("@preferredName")</span>
+                        }
+                        — Candidate Submitted Details
+                    </h3>
+                    <p>Candidate data that will be transferred to the employee record upon conversion.</p>
+                    <div class="prehire-quick-pills">
+                        @if (!string.IsNullOrWhiteSpace(personalEmail))
+                        {
+                            <span class="prehire-quick-pill">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                                <a href="mailto:@personalEmail">@personalEmail</a>
+                                <button type="button" class="prehire-copy-btn" data-copy-text="@personalEmail" onclick="copyPrehireText(this)" title="Copy personal email" aria-label="Copy personal email">
+                                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                </button>
+                            </span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(mobileNo))
+                        {
+                            <span class="prehire-quick-pill">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                                <a href="tel:@mobileNo">@mobileNo</a>
+                                <button type="button" class="prehire-copy-btn" data-copy-text="@mobileNo" onclick="copyPrehireText(this)" title="Copy mobile number" aria-label="Copy mobile number">
+                                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                </button>
+                            </span>
+                        }
+                    </div>
                 </div>
             </div>
             @if (Model.PreHireSummary.SubmittedAt.HasValue)
@@ -122,161 +195,304 @@
             }
         </header>
 
-        <div class="prehire-grid">
-            <!-- 1. Personal & Identity -->
-            <div class="prehire-column-card">
-                <div class="prehire-column-header">
-                    <div class="prehire-icon-badge personal">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    </div>
-                    <h4>Personal & Identity</h4>
-                </div>
-                <div class="prehire-data-list">
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Full Name</span>
-                        <span class="prehire-data-value">
-                            @Model.PreHireSummary.FullName
-                            @if(!string.IsNullOrWhiteSpace(Model.PreHireSummary.PreferredName))
-                            {
-                                <span class="prehire-chip slate">@Model.PreHireSummary.PreferredName</span>
-                            }
-                        </span>
-                    </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Identity No</span>
-                        <span class="prehire-data-value">
-                            <span class="prehire-mono-code">
-                                <span id="valPrehireIc">@Model.PreHireSummary.IdentityNumber</span>
-                                <button type="button" class="prehire-copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('valPrehireIc').innerText); this.innerText='✓';" title="Copy Identity Number">
-                                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                                </button>
-                            </span>
-                        </span>
-                    </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Date of Birth</span>
-                        <span class="prehire-data-value">
-                            @(Model.PreHireSummary.DateOfBirth?.ToString("dd MMM yyyy") ?? "—")
-                        </span>
-                    </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Gender / Nationality</span>
-                        <span class="prehire-data-value">
-                            <span class="prehire-chip blue">@(Model.PreHireSummary.Gender ?? "—")</span>
-                            <span class="prehire-chip slate">@(Model.PreHireSummary.Nationality ?? "—")</span>
-                        </span>
-                    </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Mobile</span>
-                        <span class="prehire-data-value">
-                            <a href="tel:@Model.PreHireSummary.MobileNo" style="color: inherit; text-decoration: none;">@(Model.PreHireSummary.MobileNo ?? "—")</a>
-                        </span>
-                    </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Personal Email</span>
-                        <span class="prehire-data-value">
-                            <a href="mailto:@Model.PreHireSummary.PersonalEmail" style="color: inherit; text-decoration: none;">@(Model.PreHireSummary.PersonalEmail ?? "—")</a>
-                        </span>
-                    </div>
-                    <div class="prehire-data-row is-address">
-                        <span class="prehire-data-label">Residential Address</span>
-                        <span class="prehire-data-value" style="font-weight: 500; font-size: 0.84rem; color: #334155;">
-                            @(Model.PreHireSummary.Address ?? "—")
-                        </span>
-                    </div>
-                </div>
-            </div>
+        <nav class="prehire-tab-bar" aria-label="Filter candidate details">
+            <button type="button" class="prehire-tab-btn is-active" data-prehire-tab="all" aria-pressed="true">All Information</button>
+            <button type="button" class="prehire-tab-btn" data-prehire-tab="identity" aria-pressed="false">Identity, Contact &amp; Payroll</button>
+            <button type="button" class="prehire-tab-btn" data-prehire-tab="family" aria-pressed="false">
+                <span>Emergency &amp; Dependants</span>
+                <span class="prehire-tab-count">@familyEmergencyCount</span>
+            </button>
+            <button type="button" class="prehire-tab-btn" data-prehire-tab="career" aria-pressed="false">
+                <span>Education, Career &amp; Languages</span>
+                @if (careerCount > 0)
+                {
+                    <span class="prehire-tab-count">@careerCount</span>
+                }
+            </button>
+            <button type="button" class="prehire-tab-btn" data-prehire-tab="documents" aria-pressed="false">
+                <span>Conflicts, Docs &amp; Consent</span>
+                <span class="prehire-tab-count">@docsCount</span>
+            </button>
+        </nav>
 
-            <!-- 2. Bank & Statutory -->
-            <div class="prehire-column-card">
-                <div class="prehire-column-header">
-                    <div class="prehire-icon-badge payroll">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-                    </div>
-                    <h4>Bank & Statutory (Payroll)</h4>
-                </div>
+        <div class="prehire-dossier-body">
+            @if (!string.IsNullOrWhiteSpace(rev?.DecryptionError))
+            {
+                <div class="company-alert warning" role="alert"><p>@rev.DecryptionError</p></div>
+            }
 
-                <!-- Stylized Bank Card Widget -->
-                <div class="prehire-bank-card">
-                    <div class="prehire-bank-top">
-                        <div class="prehire-bank-name">
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="5 6 12 3 19 6"/><line x1="4" y1="10" x2="4" y2="21"/><line x1="20" y1="10" x2="20" y2="21"/><line x1="8" y1="14" x2="8" y2="17"/><line x1="12" y1="14" x2="12" y2="17"/><line x1="16" y1="14" x2="16" y2="17"/></svg>
-                            @(Model.PreHireSummary.BankName ?? "Bank Account")
+            <!-- Group 1: Identity, Contact, Addresses & Bank/Statutory Payroll -->
+            <div class="prehire-bento-top" data-prehire-group="identity">
+                <!-- Left Card: Personal, Identity & Addresses -->
+                <div class="prehire-column-card">
+                    <div class="prehire-column-header">
+                        <div class="prehire-icon-badge personal">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         </div>
-                        <span class="prehire-bank-type">Salary Account</span>
+                        <h4>Personal, Identity &amp; Addresses</h4>
                     </div>
-                    <div class="prehire-bank-number-box">
-                        <span class="prehire-bank-number" id="valPrehireBankAcc"
-                              data-full-account="@(Model.PreHireSummary.BankAccountNo ?? "")"
-                              data-masked-account="@(Model.PreHireSummary.BankAccountNoMasked ?? "—")"
-                              data-revealed="false">@(Model.PreHireSummary.BankAccountNoMasked ?? "—")</span>
-                        <div style="display:inline-flex;align-items:center;gap:6px;">
-                            @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.BankAccountNo) && Model.PreHireSummary.BankAccountNo != "—")
-                            {
-                                <button type="button" class="prehire-copy-btn" id="btnToggleBankAcc" onclick="togglePrehireBankAcc(this);" title="Show full account number" aria-label="Toggle bank account visibility">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                </button>
-                            }
-                            <button type="button" class="prehire-copy-btn" onclick="copyPrehireBankAcc(this);" title="Copy full account number">
-                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="prehire-bank-holder">
-                        <span>Account Holder</span>
-                        <strong style="color: #ffffff;">@(Model.PreHireSummary.AccountHolderName ?? Model.PreHireSummary.FullName)</strong>
-                    </div>
-                </div>
 
-                <div class="prehire-data-list">
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">EPF Number</span>
-                        <span class="prehire-data-value">
-                            <span class="prehire-mono-code">
-                                <span id="valPrehireEpf">@(Model.PreHireSummary.EpfNo ?? "—")</span>
-                                @if(!string.IsNullOrWhiteSpace(Model.PreHireSummary.EpfNo))
+                    <div class="prehire-kv-grid">
+                        <div class="prehire-kv-item is-span-2">
+                            <span class="prehire-kv-label">Full Name (as per NRIC / Passport)</span>
+                            <div class="prehire-kv-val">
+                                <span>@fullName</span>
+                                @if (!string.IsNullOrWhiteSpace(preferredName))
                                 {
-                                    <button type="button" class="prehire-copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('valPrehireEpf').innerText); this.innerText='✓';" title="Copy EPF">
+                                    <span class="prehire-chip slate">Preferred: @preferredName</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">NRIC (New) / Passport No</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-mono-code">
+                                    <span id="valPrehireIc">@(identityNo ?? "—")</span>
+                                    @if (!string.IsNullOrWhiteSpace(identityNo) && identityNo != "—")
+                                    {
+                                        <button type="button" class="prehire-copy-btn" data-copy-text="@identityNo" onclick="copyPrehireText(this)" title="Copy Identity Number">
+                                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        </button>
+                                    }
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Date of Birth</span>
+                            <div class="prehire-kv-val @(dob == null ? "is-empty" : "")">
+                                @if (dob.HasValue)
+                                {
+                                    <span>@dob.Value.ToString("dd MMM yyyy")</span>
+                                }
+                                else
+                                {
+                                    <span>Not provided</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Place of Birth</span>
+                            <div class="prehire-kv-val @(string.IsNullOrWhiteSpace(placeOfBirth) ? "is-empty" : "")">@(placeOfBirth ?? "Not provided")</div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Gender / Nationality</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-chip blue">@(gender ?? "—")</span>
+                                <span class="prehire-chip slate">@(nationality ?? "—")</span>
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Race / Religion</span>
+                            <div class="prehire-kv-val @(string.IsNullOrWhiteSpace(race) && string.IsNullOrWhiteSpace(religion) ? "is-empty" : "")">
+                                @if (!string.IsNullOrWhiteSpace(race) || !string.IsNullOrWhiteSpace(religion))
+                                {
+                                    <span>@(race ?? "—") · @(religion ?? "—")</span>
+                                }
+                                else
+                                {
+                                    <span>Not provided</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Marital Status</span>
+                            <div class="prehire-kv-val @(string.IsNullOrWhiteSpace(maritalStatus) ? "is-empty" : "")">@(maritalStatus ?? "Not provided")</div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Mobile / Home Phone</span>
+                            <div class="prehire-kv-val">
+                                @if (!string.IsNullOrWhiteSpace(mobileNo))
+                                {
+                                    <a href="tel:@mobileNo" style="color: inherit; text-decoration: none;">@mobileNo</a>
+                                }
+                                else
+                                {
+                                    <span class="fillup-empty">—</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(homePhone))
+                                {
+                                    <span style="color:#94a3b8;">·</span>
+                                    <span>Home: @homePhone</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Personal Email</span>
+                            <div class="prehire-kv-val @(string.IsNullOrWhiteSpace(personalEmail) ? "is-empty" : "")">
+                                @if (!string.IsNullOrWhiteSpace(personalEmail))
+                                {
+                                    <a href="mailto:@personalEmail" style="color: inherit; text-decoration: none;">@personalEmail</a>
+                                    <button type="button" class="prehire-copy-btn" data-copy-text="@personalEmail" onclick="copyPrehireText(this)" title="Copy email">
                                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                                     </button>
                                 }
-                            </span>
-                        </span>
+                                else
+                                {
+                                    <span>Not provided</span>
+                                }
+                            </div>
+                        </div>
+
+                        @if (passportExpiry.HasValue || !string.IsNullOrWhiteSpace(workPassType) || workPassExpiry.HasValue)
+                        {
+                            <div class="prehire-kv-item is-span-2">
+                                <span class="prehire-kv-label">Passport &amp; Work Pass Details</span>
+                                <div class="prehire-kv-val">
+                                    @if (passportExpiry.HasValue)
+                                    {
+                                        <span class="prehire-chip slate">Passport Exp: @passportExpiry.Value.ToString("dd MMM yyyy")</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(workPassType))
+                                    {
+                                        <span class="prehire-chip blue">Pass: @workPassType</span>
+                                    }
+                                    @if (workPassExpiry.HasValue)
+                                    {
+                                        <span class="prehire-chip slate">Pass Exp: @workPassExpiry.Value.ToString("dd MMM yyyy")</span>
+                                    }
+                                </div>
+                            </div>
+                        }
                     </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">SOCSO / EIS</span>
-                        <span class="prehire-data-value">
-                            <span class="prehire-mono-code">@(Model.PreHireSummary.SocsoNo ?? "—")</span>
-                            <span style="color: #94a3b8; margin: 0 2px;">/</span>
-                            <span class="prehire-mono-code">@(Model.PreHireSummary.EisNo ?? "—")</span>
-                        </span>
+
+                    <div class="prehire-address-grid">
+                        <div class="prehire-address-box">
+                            <span class="prehire-kv-label">Residential Address</span>
+                            <p class="@(string.IsNullOrWhiteSpace(residentialFull) ? "fillup-empty" : "")">@(!string.IsNullOrWhiteSpace(residentialFull) ? residentialFull : "Not provided")</p>
+                        </div>
+                        <div class="prehire-address-box">
+                            <span class="prehire-kv-label">Permanent Address</span>
+                            @if (!string.IsNullOrWhiteSpace(permanentAddress))
+                            {
+                                <p>@permanentAddress</p>
+                            }
+                            else
+                            {
+                                <p class="fillup-empty">Same as residential / not provided</p>
+                            }
+                        </div>
                     </div>
-                    <div class="prehire-data-row">
-                        <span class="prehire-data-label">Income Tax No</span>
-                        <span class="prehire-data-value">
-                            <span class="prehire-mono-code">@(Model.PreHireSummary.IncomeTaxNo ?? "—")</span>
-                            <span class="prehire-chip emerald" style="margin-left: 4px;">@(Model.PreHireSummary.TaxResidency ?? "Resident")</span>
-                        </span>
+                </div>
+
+                <!-- Right Card: Bank & Statutory (Payroll) -->
+                <div class="prehire-column-card">
+                    <div class="prehire-column-header">
+                        <div class="prehire-icon-badge payroll">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                        </div>
+                        <h4>Bank &amp; Statutory (Payroll)</h4>
+                    </div>
+
+                    <div class="prehire-bank-card">
+                        <div class="prehire-bank-top">
+                            <div class="prehire-bank-name">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="5 6 12 3 19 6"/><line x1="4" y1="10" x2="4" y2="21"/><line x1="20" y1="10" x2="20" y2="21"/><line x1="8" y1="14" x2="8" y2="17"/><line x1="12" y1="14" x2="12" y2="17"/><line x1="16" y1="14" x2="16" y2="17"/></svg>
+                                @(Model.PreHireSummary.BankName ?? "Bank Account")
+                            </div>
+                            <span class="prehire-bank-type">Salary Account</span>
+                        </div>
+                        <div class="prehire-bank-number-box">
+                            <span class="prehire-bank-number" id="valPrehireBankAcc"
+                                  data-full-account="@(Model.PreHireSummary.BankAccountNo ?? "")"
+                                  data-masked-account="@(Model.PreHireSummary.BankAccountNoMasked ?? "—")"
+                                  data-revealed="false">@(Model.PreHireSummary.BankAccountNoMasked ?? "—")</span>
+                            <div style="display:inline-flex;align-items:center;gap:6px;">
+                                @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.BankAccountNo) && Model.PreHireSummary.BankAccountNo != "—")
+                                {
+                                    <button type="button" class="prehire-copy-btn" id="btnToggleBankAcc" onclick="togglePrehireBankAcc(this);" title="Show full account number" aria-label="Toggle bank account visibility">
+                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    </button>
+                                }
+                                <button type="button" class="prehire-copy-btn" onclick="copyPrehireBankAcc(this);" title="Copy full account number">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="prehire-bank-holder">
+                            <span>Account Holder</span>
+                            <strong style="color: #ffffff;">@(Model.PreHireSummary.AccountHolderName ?? fullName)</strong>
+                        </div>
+                    </div>
+
+                    <div class="prehire-kv-grid">
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">EPF Number (KWSP)</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-mono-code">
+                                    <span>@(Model.PreHireSummary.EpfNo ?? "—")</span>
+                                    @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.EpfNo))
+                                    {
+                                        <button type="button" class="prehire-copy-btn" data-copy-text="@Model.PreHireSummary.EpfNo" onclick="copyPrehireText(this)" title="Copy EPF">
+                                            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        </button>
+                                    }
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">Income Tax No (LHDN)</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-mono-code">@(Model.PreHireSummary.IncomeTaxNo ?? "—")</span>
+                                @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.IncomeTaxNo))
+                                {
+                                    <button type="button" class="prehire-copy-btn" data-copy-text="@Model.PreHireSummary.IncomeTaxNo" onclick="copyPrehireText(this)" title="Copy Income Tax No">
+                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                    </button>
+                                }
+                                <span class="prehire-chip emerald">@(Model.PreHireSummary.TaxResidency ?? "Resident")</span>
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">SOCSO No. (PERKESO)</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-mono-code">@(Model.PreHireSummary.SocsoNo ?? "—")</span>
+                                @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.SocsoNo))
+                                {
+                                    <button type="button" class="prehire-copy-btn" data-copy-text="@Model.PreHireSummary.SocsoNo" onclick="copyPrehireText(this)" title="Copy SOCSO No">
+                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">EIS No. (SIP)</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-mono-code">@(Model.PreHireSummary.EisNo ?? "—")</span>
+                                @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.EisNo))
+                                {
+                                    <button type="button" class="prehire-copy-btn" data-copy-text="@Model.PreHireSummary.EisNo" onclick="copyPrehireText(this)" title="Copy EIS No">
+                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                    </button>
+                                }
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 3. Emergency Contacts & Dependants -->
-            <div class="prehire-column-card">
-                <div class="prehire-column-header">
-                    <div class="prehire-icon-badge emergency">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <!-- Group 2: Emergency Contacts & Family / Dependants -->
+            <div class="prehire-bento-two" data-prehire-group="family">
+                <div class="prehire-column-card">
+                    <div class="prehire-column-header">
+                        <div class="prehire-icon-badge emergency">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                        </div>
+                        <h4>Emergency Contacts (@Model.PreHireSummary.EmergencyContacts.Count)</h4>
                     </div>
-                    <h4>Emergency & Family</h4>
-                </div>
-
-                <div style="margin-bottom: 14px;">
-                    <span style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 600; display: block; margin-bottom: 8px;">
-                        Emergency Contacts (@Model.PreHireSummary.EmergencyContacts.Count)
-                    </span>
                     @if (Model.PreHireSummary.EmergencyContacts.Count == 0)
                     {
-                        <div style="color: var(--dash-muted, #94a3b8); font-style: italic; font-size: 0.85rem; padding: 6px 0;">None provided</div>
+                        <p class="fillup-empty-box">No emergency contacts provided.</p>
                     }
                     else
                     {
@@ -285,12 +501,12 @@
                             <div class="prehire-contact-card">
                                 <div class="prehire-contact-top">
                                     <strong>@em.Name</strong>
-                                    <div style="display: flex; gap: 4px;">
-                                        @if(!string.IsNullOrWhiteSpace(em.Relationship))
+                                    <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                        @if (!string.IsNullOrWhiteSpace(em.Relationship))
                                         {
                                             <span class="prehire-chip slate">@em.Relationship</span>
                                         }
-                                        @if(em.IsPrimary)
+                                        @if (em.IsPrimary)
                                         {
                                             <span class="prehire-chip emerald">★ Primary</span>
                                         }
@@ -298,11 +514,11 @@
                                 </div>
                                 <div class="prehire-contact-meta">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                                    <a href="tel:@em.Phone" style="color: inherit; text-decoration: none; font-weight: 500;">@em.Phone</a>
-                                    @if(!string.IsNullOrWhiteSpace(em.Email))
+                                    <a href="tel:@em.Phone" style="color: inherit; text-decoration: none; font-weight: 600;">@em.Phone</a>
+                                    @if (!string.IsNullOrWhiteSpace(em.Email))
                                     {
                                         <span style="color: #cbd5e1;">·</span>
-                                        <a href="mailto:@em.Email" style="color: inherit; text-decoration: none;">@em.Email</a>
+                                        <a href="mailto:@em.Email" style="color: inherit; text-decoration: none; overflow-wrap: anywhere;">@em.Email</a>
                                     }
                                 </div>
                             </div>
@@ -310,38 +526,68 @@
                     }
                 </div>
 
-                @if (Model.PreHireSummary.Dependants.Count > 0)
-                {
-                    <div style="border-top: 1px dashed #e2e8f0; padding-top: 12px; margin-top: 8px;">
-                        <span style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 600; display: block; margin-bottom: 8px;">
-                            Family / Dependants (@Model.PreHireSummary.Dependants.Count)
-                        </span>
-                        @foreach (var dep in Model.PreHireSummary.Dependants)
+                <div class="prehire-column-card">
+                    <div class="prehire-column-header">
+                        <div class="prehire-icon-badge" style="background:#f3e8ff;color:#7c3aed;">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </div>
+                        <h4>Dependants (@depListForConvert.Count)</h4>
+                    </div>
+                    @if (depListForConvert.Count == 0)
+                    {
+                        <p class="fillup-empty-box">No dependants (spouse / child) recorded.</p>
+                    }
+                    else
+                    {
+                        @foreach (var dep in depListForConvert)
                         {
                             <div class="prehire-contact-card">
                                 <div class="prehire-contact-top">
                                     <strong>@dep.FullName</strong>
-                                    @if(!string.IsNullOrWhiteSpace(dep.Relationship))
+                                    @if (!string.IsNullOrWhiteSpace(dep.Relationship))
                                     {
                                         <span class="prehire-chip purple">@dep.Relationship</span>
                                     }
                                 </div>
-                                <div class="prehire-contact-meta" style="flex-wrap: wrap;">
-                                    @if(dep.DateOfBirth.HasValue)
+                                <div class="prehire-contact-meta-grid">
+                                    @if (dep.DateOfBirth.HasValue)
                                     {
                                         <span>Born: <strong>@dep.DateOfBirth.Value.ToString("dd MMM yyyy")</strong></span>
                                     }
-                                    @if(!string.IsNullOrWhiteSpace(dep.IcOrPassport))
+                                    @if (!string.IsNullOrWhiteSpace(dep.IcOrPassport))
                                     {
-                                        <span style="color: #cbd5e1;">·</span>
                                         <span class="prehire-mono-code" style="font-size: 0.78rem;">IC: @dep.IcOrPassport</span>
                                     }
                                 </div>
                             </div>
                         }
-                    </div>
-                }
+                    }
+                </div>
             </div>
+
+            <!-- Group 3..5: Candidate Submission Sections Converted to Employee Data (Education, Past Employment, Languages, Conflicts, Documents & PDPA Consent) -->
+            @if (rev != null)
+            {
+                <div class="prehire-dossier-extra">
+                    @await Html.PartialAsync("_CandidateFormReview", new CandidateFormReviewViewModel
+                    {
+                        Input = rev.Input,
+                        EmergencyContacts = rev.EmergencyContacts,
+                        Documents = rev.Documents,
+                        CurrentCvDocumentId = rev.CurrentCvDocumentId,
+                        ResolveReferenceName = Model.RefName,
+                        ResolveDocumentDisplay = Model.GetDocument,
+                        ShowSensitiveDetails = Model.Access.CanViewSensitive || Model.CanConvert,
+                        ShowIdentityBankAndEmergencyCards = false,
+                        ConversionDataOnly = true,
+                        ShowDocumentsSection = true,
+                        CanOpenNonCvDocuments = Model.Access.CanViewSensitive || Model.CanConvert,
+                        ShowPreInterviewQuestionnaire = false,
+                        AlwaysShowRatings = false,
+                        DocumentsHeading = $"Uploaded Documents ({docsCount})"
+                    })
+                </div>
+            }
         </div>
     </section>
 }
@@ -355,68 +601,78 @@ else
         </div>
         <div>
             <h4 style="margin: 0 0 4px 0; font-size: 1rem; font-weight: 700; color: #92400e;">
-                Pre-Employment Details Pending Candidate Submission
+                Employee Fill-Up Form Pending Candidate Submission
             </h4>
             <p style="margin: 0 0 6px 0; font-size: 0.88rem; color: #b45309; line-height: 1.45;">
-                The candidate has accepted the employment offer, but has <strong>not yet submitted</strong> their pre-employment information (NRIC/Passport, date of birth, bank account, statutory numbers, and emergency contacts).
+                The candidate has accepted the employment offer, but has <strong>not yet submitted</strong> their employee fill-up form (identity, bank account, statutory numbers, emergency contacts, and declarations).
             </p>
             <p style="margin: 0; font-size: 0.82rem; color: #92400e;">
-                <em>Employee conversion is disabled until the candidate submits their pre-employment form.</em>
+                <em>Employee conversion is disabled until the candidate submits their employee fill-up form.</em>
             </p>
         </div>
     </section>
 }
 
-<div class="span-two" style="font-weight: 700; font-size: 1rem; color: var(--dash-text, #1e293b); margin-top: 10px; border-top: 1px solid var(--dash-border-subtle, #f1f5f9); padding-top: 14px;">
-    Company Operational Conversion Settings
-</div>
-<input type="hidden" asp-for="Input.BranchId" />
-<input type="hidden" asp-for="Input.EmploymentTypeId" />
-<input type="hidden" asp-for="Input.ProbationMonths" />
+<section class="prehire-settings-card span-two">
+    <div class="prehire-settings-header">
+        <div>
+            <h3>Company Operational Conversion Settings</h3>
+            <p>Confirm locked offer terms, reporting supervisor, new company login email, and HRMS permission group.</p>
+        </div>
+        <span class="prehire-chip blue">Step 2 · Onboarding Setup</span>
+    </div>
+    <div class="prehire-settings-body">
+        <div class="company-form-grid">
+            <input type="hidden" asp-for="Input.BranchId" />
+            <input type="hidden" asp-for="Input.EmploymentTypeId" />
+            <input type="hidden" asp-for="Input.ProbationMonths" />
 
-<label class="span-two">
-    <span>Offered Position</span>
-    <input type="text" value="@(Model.OfferContext?.PositionTitle ?? "—")@(string.IsNullOrWhiteSpace(Model.OfferContext?.DepartmentName) ? "" : $" · {Model.OfferContext.DepartmentName}")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
-    <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
-</label>
+            <label class="span-two">
+                <span>Offered Position</span>
+                <input type="text" value="@(Model.OfferContext?.PositionTitle ?? "—")@(string.IsNullOrWhiteSpace(Model.OfferContext?.DepartmentName) ? "" : $" · {Model.OfferContext.DepartmentName}")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
+                <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
+            </label>
 
-<label>
-    <span>Branch / Site</span>
-    <input type="text" value="@(Model.OfferContext?.BranchName ?? "—")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
-    <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
-</label>
-<label>
-    <span>Supervisor (blank only for the company leader)</span>
-    <select asp-for="Input.SuperiorId">
-        <option value="">@(Model.SupervisorGroups.Count == 0 ? "Company leader (no supervisor)" : "Select…")</option>
-        @foreach(var group in Model.SupervisorGroups)
-        {
-            <optgroup label="@group.PositionTitle (@group.GradeName)">
-                @foreach(var sup in group.Supervisors)
-                {
-                    <option value="@sup.Id">@sup.Label</option>
-                }
-            </optgroup>
-        }
-    </select>
-    <small style="color: var(--dash-muted, #64748b);">Grouped by position. Only supervisors with a higher grade level are listed.</small>
-    <span asp-validation-for="Input.SuperiorId"></span>
-</label>
-<label>
-    <span>Employment type</span>
-    <input type="text" value="@(Model.OfferContext?.EmploymentTypeName ?? "Not provided")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
-    <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
-</label>
-<label>
-    <span>Probation length</span>
-    <input type="text" value="@(Model.Input.ProbationMonths == 0 ? "No probation (Confirmed on joining)" : $"{Model.Input.ProbationMonths} months")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
-    <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
-</label>
-<label><span>New Company Email (HRMS Login Email) *</span><input asp-for="Input.LoginEmail" type="email" autocomplete="off" placeholder="employee@company.com" required /><small>Sent to the candidate's personal email; the HRMS password setup link will be sent to this company email.</small><span asp-validation-for="Input.LoginEmail"></span></label>
-<label><span>HRMS User Group *</span><select asp-for="Input.UserGroupId" required><option value="">Select…</option>@foreach(var group in Model.UserGroups){<option value="@group.Id">@group.Name</option>}</select><span asp-validation-for="Input.UserGroupId"></span></label>
+            <label>
+                <span>Branch / Site</span>
+                <input type="text" value="@(Model.OfferContext?.BranchName ?? "—")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
+                <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
+            </label>
+            <label>
+                <span>@(Model.CanBeCompanyLeader ? "Supervisor (blank only for the company leader)" : "Supervisor *")</span>
+                <select asp-for="Input.SuperiorId" required="@(!Model.CanBeCompanyLeader)">
+                    <option value="">@(!Model.CanBeCompanyLeader ? "Select…" : (string.IsNullOrWhiteSpace(Model.CurrentCompanyLeaderLabel) ? "Company leader (no supervisor)" : $"Company leader (no supervisor — replaces {Model.CurrentCompanyLeaderLabel} as top leader)"))</option>
+                    @foreach(var group in Model.SupervisorGroups)
+                    {
+                        <optgroup label="@group.PositionTitle (@group.GradeName)">
+                            @foreach(var sup in group.Supervisors)
+                            {
+                                <option value="@sup.Id">@sup.Label</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <small style="color: var(--dash-muted, #64748b);">Grouped by position. Supervisors with an equal or higher grade level are listed.@(Model.CanBeCompanyLeader ? " Leave as Company leader to make this hire the top-level leader." : "")</small>
+                <span asp-validation-for="Input.SuperiorId"></span>
+            </label>
+            <label>
+                <span>Employment type</span>
+                <input type="text" value="@(Model.OfferContext?.EmploymentTypeName ?? "Not provided")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
+                <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
+            </label>
+            <label>
+                <span>Probation length</span>
+                <input type="text" value="@(Model.Input.ProbationMonths == 0 ? "No probation (Confirmed on joining)" : $"{Model.Input.ProbationMonths} months")" readonly aria-readonly="true" style="background: var(--dash-subtle-bg, #f8fafc); color: var(--dash-text, #1e293b); font-weight: 500;" />
+                <small style="color: var(--dash-muted, #64748b);">Locked from approved offer terms.</small>
+            </label>
+            <label><span>New Company Email (HRMS Login Email) *</span><input asp-for="Input.LoginEmail" type="email" autocomplete="off" placeholder="employee@company.com" required /><small>Sent to the candidate's personal email; the HRMS password setup link will be sent to this company email.</small><span asp-validation-for="Input.LoginEmail"></span></label>
+            <label><span>HRMS User Group *</span><select asp-for="Input.UserGroupId" required><option value="">Select…</option>@foreach(var group in Model.UserGroups){<option value="@group.Id">@group.Name</option>}</select><span asp-validation-for="Input.UserGroupId"></span></label>
 
-<label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>I reviewed the possible rehire / duplicate-identity warning.</span></label>
-<p class="span-two">Converting transfers all candidate pre-employment information (personal, address, bank, EPF/SOCSO/EIS/tax, emergency contacts, family/dependants, education, and employment history) into HRMS, emails the company email login steps to the candidate's personal email, emails the HRMS account setup link to their new company email, and completes their employee setup.</p>
+            <label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>I reviewed the possible rehire / duplicate-identity warning.</span></label>
+            <p class="span-two" style="margin:0;color:var(--dash-muted,#64748b);font-size:0.84rem;line-height:1.55;">Converting transfers the reviewed candidate data above (personal profile, contacts &amp; addresses, bank, EPF/SOCSO/EIS/tax, emergency contacts, dependants, education, past employment, languages, professional memberships, conflicts of interest, and uploaded documents) into HRMS, emails the company email login steps to their personal email, and emails the HRMS setup link to their new company email.</p>
+        </div>
+    </div>
+</section>
 }else if(Model.Section=="job-vacancies"){
 @if(Model.VacancyDetailsLocked){
 <input asp-for="Input.HiringManagerId" type="hidden"/><input asp-for="Input.VacancyBranchId" type="hidden"/><input asp-for="Input.VacancyEmploymentTypeId" type="hidden"/>
@@ -466,7 +722,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <label><span>Work-pass type (foreign hires)</span><input asp-for="Input.WorkPassType" type="text"/><span asp-validation-for="Input.WorkPassType"></span></label><label><span>Work-pass expiry</span><input asp-for="Input.WorkPassExpiryDate" type="date"/><span asp-validation-for="Input.WorkPassExpiryDate"></span></label><label><span>Date of birth</span><input asp-for="Input.DateOfBirth" type="date"/><span asp-validation-for="Input.DateOfBirth"></span></label>
 <label><span>Gender</span><select asp-for="Input.GenderId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("GENDER")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Race</span><select asp-for="Input.RaceId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("RACE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Religion</span><select asp-for="Input.ReligionId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("RELIGION")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Nationality</span><select asp-for="Input.NationalityId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("NATIONALITY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>Marital status</span><select asp-for="Input.MaritalStatusId"><option value="">Not provided</option>@foreach(var choice in Model.Ref("MARITAL_STATUS")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
 <h3 class="span-two">Address</h3>
-}else{<p class="span-two">Identity, demographic and statutory information is collected after offer acceptance.</p>}
+}else{<p class="span-two">Identity, demographic and statutory information is collected via the employee fill-up form.</p>}
 <label><span>Street address</span><input asp-for="Input.Address" type="text"/><span asp-validation-for="Input.Address"></span></label><label><span>City</span><input asp-for="Input.AddressCity" type="text"/><span asp-validation-for="Input.AddressCity"></span></label><label><span>Postcode</span><input asp-for="Input.AddressPostcode" type="text"/><span asp-validation-for="Input.AddressPostcode"></span></label><label><span>State</span><input asp-for="Input.AddressState" type="text"/><span asp-validation-for="Input.AddressState"></span></label><label><span>Country</span><input asp-for="Input.AddressCountry" type="text"/><span asp-validation-for="Input.AddressCountry"></span></label>
 @if(Model.PreHireAllowed){
 <h3 class="span-two">Statutory information</h3>
@@ -720,7 +976,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
         <span>C</span>
         <div>
             <h3>Offer letter</h3>
-            <p>Select the approved offer letter template, response expiry date, and any special terms or remarks.</p>
+            <p>Select the approved offer letter template, response expiry date, and any special terms or remarks. <a href="@Url.Page("/Dashboard/OfferLetterTemplates", new { roleDashboard = role })" target="_blank" rel="noopener noreferrer" style="margin-left:6px;font-weight:600;text-decoration:underline;">Preview all 3 templates &#8599;</a></p>
         </div>
     </header>
     <div class="company-form-grid">
@@ -976,7 +1232,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
         <div style="display:flex;align-items:center;gap:8px;">
             <span class="recruitment-status-badge">Email: @approvalState.EmailDeliveryStatus</span>
             @if(approvalState.LatestDocumentVersion != null){
-                <span class="recruitment-status-badge status-approved">Document v@approvalState.LatestDocumentVersion.VersionNo</span>
+                <span class="recruitment-status-badge status-approved">Document v@(approvalState.LatestDocumentVersion.VersionNo)</span>
             }
         </div>
     </header>
@@ -1106,53 +1362,20 @@ var nextSection=Model.Input.Status=="OFFER"?"job-offers":"interviews";
 @if(!string.IsNullOrWhiteSpace(Model.FillUpEmailError)){<div class="company-alert warning" data-toast="error"><p>@Model.FillUpEmailError</p></div>}
 @if(!Model.Access.CanViewSensitive){<div class="screening-stage-message"><strong>Sensitive-data access required</strong><p>You may view workflow status, but submitted candidate information requires sensitive-data permission.</p></div>}
 else{
-@if(Model.Input.TechnicalRatings is {} ratings && (ratings.Programming > 0 || ratings.DatabaseProgramming > 0 || ratings.OvertimeTolerance > 0)){
-<section class="fillup-inner-section" style="border-left:4px solid #2563eb; background:#f8fafc; padding:16px; border-radius:12px; margin-bottom:16px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3 style="margin:0; font-size:1.1rem; color:#1e293b;">Pre-Interview Evaluation Questions (Scale 1 to 10)</h3>
-        <span class="badge-tag" style="background:#dbeafe; color:#1e40af; padding:3px 8px; border-radius:4px; font-size:0.75rem; font-weight:700;">Candidate Ratings</span>
-    </div>
-    <p style="margin:0 0 12px 0; color:#64748b; font-size:0.85rem;">Scale: 1 (Dislike) to 10 (Like) · Evaluated prior to interview arrangement</p>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Interest in Programming</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.Programming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Database Programming</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.DatabaseProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Mobile App Programming</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.MobileAppProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Crystal Report Design</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.CrystalReportDesign <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-            <div style="font-size:0.82rem; color:#64748b;">Tolerance towards Overtime</div>
-            <div style="font-size:1.4rem; font-weight:700; color:#2563eb;">@ratings.OvertimeTolerance <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-        </div>
-    </div>
-</section>
-}
-@if(Model.Input.PreInterview is {} questionnaire){@await Html.PartialAsync("_PreInterviewReview",questionnaire)}
-<details open class="fillup-legacy-disclosure"><summary>Application details &amp; submitted form records</summary>
-<div class="fillup-section-grid"><section><h3>Contact and address</h3><dl><dt>Preferred name</dt><dd>@(Model.Input.PreferredName??"Not provided")</dd><dt>Email</dt><dd>@Model.Input.PersonalEmail</dd><dt>Mobile</dt><dd>@Model.Input.MobileNo</dd><dt>Current address</dt><dd>@string.Join(", ",new[]{Model.Input.Address,Model.Input.AddressCity,Model.Input.AddressPostcode,Model.Input.AddressState,Model.Input.AddressCountry}.Where(x=>!string.IsNullOrWhiteSpace(x)))</dd><dt>Permanent address</dt><dd>@(Model.Input.PermanentAddress??"Not provided")</dd><dt>Availability</dt><dd>@(Model.Input.AvailabilityDate?.ToString("dd MMM yyyy")??"Not provided")</dd><dt>Notice</dt><dd>@(Model.Input.NoticePeriodDays?.ToString()??"Not provided") days</dd></dl></section>
-<section><h3>Emergency contacts</h3>@foreach(var item in Model.EmergencyContacts){<article><strong>@item.ContactName @(item.IsPrimary?"· Primary":"")</strong><p>@item.Relationship · @item.ContactNo<br/>@item.Email</p></article>}@if(Model.EmergencyContacts.Count==0){<p>Not provided.</p>}</section>
-@if(Model.Input.FamilyMembers.Count > 0){<section><h3>Family data</h3>@foreach(var fm in Model.Input.FamilyMembers.Where(f=>!string.IsNullOrWhiteSpace(f.Name))){<article><strong>@fm.MemberType: @fm.Name</strong><p>@fm.Occupation · @fm.Employer</p></article>}</section>}
-<section><h3>Education</h3>@foreach(var item in Model.Input.Education){<article><strong>@item.Institution</strong><p>@item.FieldOfStudy · @item.StartYear–@item.EndYear</p></article>}@if(Model.Input.Education.Count==0){<p>Not provided.</p>}</section>
-<section><h3>Employment history</h3>@foreach(var item in Model.Input.Employment){<article><strong>@item.CompanyName</strong><p>@item.Position · @item.StartDate?.ToString("dd MMM yyyy")–@item.EndDate?.ToString("dd MMM yyyy")</p></article>}@if(Model.Input.Employment.Count==0){<p>Not provided.</p>}</section>
-@if(Model.Input.LanguagesProficiency.Count > 0){<section><h3>Languages</h3>@foreach(var lang in Model.Input.LanguagesProficiency.Where(l=>!string.IsNullOrWhiteSpace(l.Language))){<article><strong>@lang.Language</strong><p>Written: @lang.WrittenRating / 5 · Spoken: @lang.SpokenRating / 5</p></article>}</section>}
-@if(!string.IsNullOrWhiteSpace(Model.Input.Health.StateOfHealth)){<section><h3>Health &amp; medical</h3><dl><dt>Health state</dt><dd>@Model.Input.Health.StateOfHealth</dd>@if(Model.Input.Health.HasMajorIllness){<dt>Major illness</dt><dd>@Model.Input.Health.MajorIllnessDetails</dd>}@if(!string.IsNullOrWhiteSpace(Model.Input.Health.SportsHobbies)){<dt>Sports / Hobbies</dt><dd>@Model.Input.Health.SportsHobbies</dd>}</dl></section>}
-<section><h3>Professional references</h3>@foreach(var item in Model.Input.References){<article><strong>@item.RefereeName</strong><p>@item.Relationship · @item.CompanyName<br/>@item.ContactNo · @item.Email</p></article>}@if(Model.Input.References.Count==0){<p>Not provided.</p>}</section></div>
-</details>
-<section class="fillup-inner-section"><h3>Documents</h3><div class="candidate-document-list">
-@foreach(var document in Model.Documents){@await Html.PartialAsync("_RecruitmentDocumentCard",Model.GetDocument(document),new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData){{"CurrentCv",document.Id==Model.CurrentCvDocumentId}})}
-@if(Model.Documents.Count==0){<p class="candidate-empty-state">No documents uploaded.</p>}
-</div></section>
-<section class="fillup-inner-section"><h3>Declaration and consent</h3><p>Information declaration: <strong>@(Model.Input.InformationDeclaration?"Confirmed":"Not confirmed")</strong> · Recruitment privacy consent: <strong>@(Model.Input.DataConsent?"Confirmed":"Not confirmed")</strong></p></section>
+@await Html.PartialAsync("_CandidateFormReview", new CandidateFormReviewViewModel
+{
+    Input = Model.Input,
+    EmergencyContacts = Model.EmergencyContacts,
+    Documents = Model.Documents,
+    CurrentCvDocumentId = Model.CurrentCvDocumentId,
+    ResolveReferenceName = Model.RefName,
+    ResolveDocumentDisplay = Model.GetDocument,
+    ShowSensitiveDetails = true,
+    ShowDocumentsSection = true,
+    CanOpenNonCvDocuments = true,
+    ShowPreInterviewQuestionnaire = true,
+    AlwaysShowRatings = fillUp.SubmittedAt.HasValue
+})
 }
 @if(Model.SelectedArchivedAt==null&&Model.Access.CanEdit&&Model.Access.CanViewSensitive){<form method="post" asp-page-handler="FillUp" class="company-form fillup-actions"><input asp-for="FillUpAction.FormId" type="hidden"/><input asp-for="FillUpAction.RowVersion" type="hidden"/>
 @if(fillUp.Status is "FILLUP_INVITED" or "FILLUP_IN_PROGRESS" or "FILLUP_CORRECTION_REQUIRED"){<p>The private link can be reissued or revoked. Reissuing invalidates every older unused link.</p><footer>@if(!string.IsNullOrWhiteSpace(Model.FillUpPreviewUrl)){<a class="dashboard-button company-cancel-button" href="@Model.FillUpPreviewUrl" target="_blank" rel="noopener noreferrer">Preview form</a>}<button name="FillUpAction.Action" value="REVOKE" class="dashboard-button company-cancel-button">Revoke link</button><button name="FillUpAction.Action" value="RESEND" class="dashboard-button company-primary-button">Resend invitation</button></footer>}
@@ -1177,7 +1400,7 @@ else if(fillUp.Status=="FILLUP_SUBMITTED"){<label><span>Correction explanation</
             <span>Recruitment Portal &amp; Forms Configuration</span>
             <h2>Form Fields Setup</h2>
             <p style="margin-top:4px;color:var(--color-muted,#64748b);font-size:0.9rem;">
-                Customize field display labels, visibility toggles, and mandatory requirements for public candidate application links, employee fill-up questionnaires, offer letter terms, and pre-employment statutory forms.
+                Customize field display labels, visibility toggles, and mandatory requirements for public candidate application links, employee fill-up questionnaires, and employment offer letters.
             </p>
         </div>
     </header>
@@ -1876,11 +2099,48 @@ function copyPrehireBankAcc(btn) {
   var el = document.getElementById('valPrehireBankAcc');
   var val = el ? (el.getAttribute('data-full-account') || el.innerText) : '';
   if (!val || val === '—') return;
+  copyToClipboardWithFeedback(btn, val);
+}
+function copyPrehireText(btn) {
+  var val = btn ? btn.getAttribute('data-copy-text') : '';
+  if (!val || val === '—') return;
+  copyToClipboardWithFeedback(btn, val);
+}
+function copyToClipboardWithFeedback(btn, val) {
   navigator.clipboard.writeText(val).then(function() {
     var old = btn.innerHTML;
     btn.innerText = '✓';
     setTimeout(function() { btn.innerHTML = old; }, 1500);
   });
 }
+(function() {
+  var dossier = document.querySelector('[data-prehire-dossier]');
+  if (!dossier) return;
+  var tabs = dossier.querySelectorAll('[data-prehire-tab]');
+  var groups = dossier.querySelectorAll('[data-prehire-group]');
+  var extraGrid = dossier.querySelector('.prehire-dossier-extra .fillup-section-grid');
+  function applyTab(target) {
+    tabs.forEach(function(t) {
+      var active = t.getAttribute('data-prehire-tab') === target;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    groups.forEach(function(g) {
+      var match = target === 'all' || g.getAttribute('data-prehire-group') === target;
+      g.classList.toggle('is-prehire-hidden', !match);
+    });
+    if (extraGrid) {
+      var anyVisible = Array.prototype.some.call(extraGrid.children, function(c) {
+        return !c.classList.contains('is-prehire-hidden');
+      });
+      extraGrid.classList.toggle('is-prehire-hidden', !anyVisible);
+    }
+  }
+  tabs.forEach(function(t) {
+    t.addEventListener('click', function() {
+      applyTab(t.getAttribute('data-prehire-tab'));
+    });
+  });
+})();
 </script>
 }

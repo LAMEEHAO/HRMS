@@ -15,7 +15,7 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
     INavigationPermissionService navigation, ICompanyTimeService clock, IDataProtectionProvider protection,
-    PersonalDataProtector personal) : PageModel
+    PersonalDataProtector personal, IRecruitmentFileStorage? files = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
@@ -78,6 +78,12 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public string? QuestionnaireIssue { get; private set; }
     public PreInterviewInput? Questionnaire { get; private set; }
     public RecruitmentInput? FillUpData { get; private set; }
+    public List<ApplicantEmergencyContact> EmergencyContacts { get; private set; } = [];
+    public List<ApplicantDocument> AllDocuments { get; private set; } = [];
+    public long? CurrentCvDocumentId { get; private set; }
+    public bool CanViewSensitiveDossier { get; private set; }
+    public bool CanOpenAllDocuments { get; private set; }
+    public bool HasSubmittedFillUp { get; private set; }
     public List<InterviewCriterion> Criteria { get; private set; } = [];
     public List<InterviewFeedback> Reviews { get; private set; } = [];
     public List<InterviewFeedback> OriginalSubmissions { get; private set; } = [];
@@ -100,6 +106,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public List<ReferenceValue> References { get; private set; } = [];
     public string Code(long? id) => References.FirstOrDefault(r => r.Id == id)?.ValueCode ?? "";
     public string Label(long? id) => References.FirstOrDefault(r => r.Id == id)?.ValueName ?? "—";
+    public string? ResolveRefName(long? id) => id.HasValue && id.Value > 0 ? References.FirstOrDefault(r => r.Id == id.Value)?.ValueName : null;
+    public RecruitmentModel.DocumentDisplay GetDocument(ApplicantDocument d) => RecruitmentModel.GetDocumentDisplay(d, files);
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r => r.ReferenceType.TypeCode == type && r.IsActive);
     public string Local(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, Zone).ToString("dd MMM yyyy, HH:mm");
     public static string Version(byte[] version) => Convert.ToBase64String(version);
@@ -516,25 +524,24 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         // Application facts and candidate-authored answers remain available during independent evaluation.
         if(Panel.Any(p=>p.EmployeeId==employee)||Coordinator)
         {
+        CanViewSensitiveDossier = Access.CanViewSensitive && Access.DataScope is ("COMPANY" or "ORGANIZATION");
+        CanOpenAllDocuments = CanViewSensitiveDossier && await service.BlindInterviewAsync(Application.Id, ct) == null;
+        var review = await service.LoadCandidateReviewAsync(Application, References, CanViewSensitiveDossier, protection, ct);
+        FillUpData = review.Input;
+        Questionnaire = review.Input.PreInterview;
+        EmergencyContacts = review.EmergencyContacts;
+        AllDocuments = review.Documents;
+        Documents = review.Documents.Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind == "CV").ToList();
+        CurrentCvDocumentId = review.CurrentCvDocumentId;
+        HasSubmittedFillUp = review.Submissions.Count > 0 || review.FillUpForm?.SubmittedAt != null;
+        if (review.DecryptionError != null) QuestionnaireIssue = review.DecryptionError;
         Education = await db.Set<ApplicantEducation>().AsNoTracking().Where(e => e.ApplicationId == Application.Id && e.DeletedAt == null).ToListAsync(ct);
         Employment = await db.Set<ApplicantEmploymentHistory>().Where(e => e.ApplicationId == Application.Id && e.DeletedAt == null).Select(e => new EmploymentFact(e.CompanyName, e.Position, e.StartDate, e.EndDate)).ToListAsync(ct);
         RoundHistory = await db.Set<ApplicationInterview>().AsNoTracking().Where(i => i.ApplicationId == Application.Id && i.DeletedAt == null).OrderBy(i => i.RoundNo).ToListAsync(ct);
-        Documents = (await db.Set<ApplicantDocument>().AsNoTracking().Where(d => d.ApplicationId == Application.Id && d.DeletedAt == null).ToListAsync(ct))
-            .Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind == "CV").ToList();
-        if (CanCoordinate && !OwnAssignment && Access.CanViewSensitive)
+        if (CanViewSensitiveDossier)
         {
-            var contact = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == Application.Id && p.DeletedAt == null).Select(p => new { p.PersonalEmail, p.MobileNo }).SingleAsync(ct);
-            ContactEmail = contact.PersonalEmail; ContactPhone = contact.MobileNo;
-        }
-        var submission = await db.Set<ApplicantFillUpSubmission>().AsNoTracking().Where(s => s.ApplicationId == Application.Id && s.DeletedAt == null).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
-        if (submission != null)
-        {
-            try { 
-                var fillUp = JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(submission.ProtectedPayload));
-                FillUpData = fillUp;
-                Questionnaire = fillUp?.PreInterview;
-            }
-            catch (Exception ex) when (ex is CryptographicException or JsonException) { QuestionnaireIssue = "The protected questionnaire could not be opened. Ask your administrator to review the encryption keys."; }
+            ContactEmail = review.Input.PersonalEmail;
+            ContactPhone = review.Input.MobileNo;
         }
         }
         if (populate || !string.Equals(Request.Query["handler"],"Scorecard",StringComparison.OrdinalIgnoreCase))

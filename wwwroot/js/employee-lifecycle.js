@@ -88,6 +88,72 @@
         syncReactivationAvailability();
     }
 
+    function setupSupervisorFilter() {
+        var positionSelect = form.querySelector("[data-lifecycle-position]");
+        var supervisorSelect = form.querySelector("[data-lifecycle-supervisor]");
+        if (!positionSelect || !supervisorSelect) return;
+
+        var labelSpan = form.querySelector("[data-lifecycle-supervisor-label]");
+        var leaderOption = supervisorSelect.querySelector("[data-company-leader-option]");
+        var hasOtherLeader = supervisorSelect.dataset.hasOtherLeader === "true";
+        var leaderGradeLevel = Number(supervisorSelect.dataset.leaderGradeLevel || 0);
+
+        function syncSupervisors() {
+            var posOption = positionSelect.options[positionSelect.selectedIndex];
+            var posGrade = Number(posOption ? posOption.dataset.gradeLevel : 0);
+            var reportsToPosId = (posOption && posOption.dataset.reportsToPositionId) || "";
+
+            var groups = supervisorSelect.querySelectorAll("optgroup");
+            var hasReportsToMatch = false;
+            if (reportsToPosId) {
+                for (var i = 0; i < groups.length; i++) {
+                    if (groups[i].dataset.positionId === reportsToPosId) {
+                        hasReportsToMatch = true;
+                        break;
+                    }
+                }
+            }
+
+            for (var g = 0; g < groups.length; g++) {
+                var group = groups[g];
+                var groupGrade = Number(group.dataset.gradeLevel || 0);
+                var eligible = hasReportsToMatch
+                    ? group.dataset.positionId === reportsToPosId
+                    : groupGrade >= posGrade;
+
+                group.hidden = !eligible;
+                group.disabled = !eligible;
+                var opts = group.querySelectorAll("option");
+                for (var o = 0; o < opts.length; o++) {
+                    opts[o].hidden = !eligible;
+                    opts[o].disabled = !eligible;
+                }
+            }
+
+            var canBeLeader = !reportsToPosId && (!hasOtherLeader || posGrade >= leaderGradeLevel);
+            if (leaderOption) {
+                leaderOption.textContent = canBeLeader
+                    ? "Company leader (one per company)"
+                    : "Select supervisor…";
+            }
+            if (labelSpan) {
+                labelSpan.textContent = canBeLeader
+                    ? "Supervisor (blank only for the company leader)"
+                    : "Supervisor *";
+            }
+            supervisorSelect.required = !canBeLeader;
+
+            var selectedOpt = supervisorSelect.options[supervisorSelect.selectedIndex];
+            if (selectedOpt && selectedOpt.disabled) {
+                supervisorSelect.value = "";
+            }
+        }
+
+        positionSelect.addEventListener("change", syncSupervisors);
+        syncSupervisors();
+    }
+
+    if (form.dataset.workflow === "assignment" || form.dataset.workflow === "reactivate") setupSupervisorFilter();
     if (form.dataset.workflow === "exit") setupExit();
     if (form.dataset.workflow === "reactivate") setupReactivation();
 })();

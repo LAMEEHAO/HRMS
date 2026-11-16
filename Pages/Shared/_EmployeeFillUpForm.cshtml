@@ -3,6 +3,7 @@
     var input = Model.Input;
     var preview = Model.Invitation?.IsPreview == true;
     var isPreviewMode = preview || string.IsNullOrWhiteSpace(Model.Token) || string.Equals(Model.Token, "preview", StringComparison.OrdinalIgnoreCase);
+    var cfg = Model.FormConfig;
 
     // Ensure list collections have at least 1 entry so sections are never blank
     if (input.Education.Count == 0)
@@ -35,13 +36,15 @@
     }
 }
 
+@if (cfg?.IsVisible("VacancySource", true) ?? true)
+{
 <!-- VACANCY SOURCE & DISCOVERY -->
 <section id="vacancy-info">
     <h2>General information &middot; Vacancy discovery</h2>
     <p>Please complete all particulars neatly and accurately. In the event that we offer you a position with this Company, this form becomes a part of our records.</p>
     <div class="fields">
         <div class="span-two">
-            <label>How did you come to know of this vacancy?</label>
+            <label>@(cfg?.Label("VacancySource", "How did you come to know of this vacancy?") ?? "How did you come to know of this vacancy?")</label>
             <div class="chip-options">
                 @foreach (var src in new[] { "Website", "Jobstreet", "Search Agent", "Newspaper/Magazine", "Friends/Relatives in OI", "Career Fair", "Professional Associations", "Others" })
                 {
@@ -53,14 +56,29 @@
             </div>
             <span asp-validation-for="Input.VacancySource"></span>
         </div>
-        <div class="span-two">
-            <label asp-for="Input.VacancySourceOther">If Others, please specify</label>
-            <input asp-for="Input.VacancySourceOther" maxlength="200" placeholder="e.g. LinkedIn, Referral name, Campus drive" />
-            <span asp-validation-for="Input.VacancySourceOther"></span>
-        </div>
+        @if (cfg?.IsVisible("VacancySourceOther", true) ?? true)
+        {
+            <div class="span-two">
+                <label asp-for="Input.VacancySourceOther">@(cfg?.Label("VacancySourceOther", "If Others, please specify") ?? "If Others, please specify")</label>
+                <input asp-for="Input.VacancySourceOther" maxlength="200" placeholder="e.g. LinkedIn, Referral name, Campus drive" />
+                <span asp-validation-for="Input.VacancySourceOther"></span>
+            </div>
+        }
     </div>
 </section>
+}
 
+@{
+    var showProg = cfg?.IsVisible("EvaluationProgramming", true) ?? true;
+    var showDb = cfg?.IsVisible("EvaluationDatabaseProgramming", true) ?? true;
+    var showMobile = cfg?.IsVisible("EvaluationMobileAppProgramming", true) ?? true;
+    var showCrystal = cfg?.IsVisible("EvaluationCrystalReportDesign", true) ?? true;
+    var showOt = cfg?.IsVisible("EvaluationOvertimeTolerance", true) ?? true;
+    var showEvaluation = showProg || showDb || showMobile || showCrystal || showOt;
+    var qIndex = 1;
+}
+@if (showEvaluation)
+{
 <!-- SPECIAL EVALUATION QUESTIONS (1 to 10 SCALE) -->
 <section id="evaluation-criteria" class="evaluation-card">
     <div class="evaluation-header">
@@ -71,117 +89,133 @@
     </div>
 
     <div class="rating-questions-list">
-        <!-- Question 1 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">1</span>
-                <span class="q-title">What's your interest towards programming? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.Programming == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.Programming" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showProg)
+        {
+            <!-- Question: Programming -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@(cfg?.Label("EvaluationProgramming", "What's your interest towards programming?") ?? "What's your interest towards programming?")@((cfg?.IsRequired("EvaluationProgramming") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>Dislike</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.Programming == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.Programming" value="@score" required="@((cfg?.IsRequired("EvaluationProgramming") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>Like</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.Programming"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.Programming"></span>
-        </div>
+        }
 
-        <!-- Question 2 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">2</span>
-                <span class="q-title">What's your interest towards database programming? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.DatabaseProgramming == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.DatabaseProgramming" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showDb)
+        {
+            <!-- Question: Database Programming -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@(cfg?.Label("EvaluationDatabaseProgramming", "What's your interest towards database programming?") ?? "What's your interest towards database programming?")@((cfg?.IsRequired("EvaluationDatabaseProgramming") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>Dislike</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.DatabaseProgramming == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.DatabaseProgramming" value="@score" required="@((cfg?.IsRequired("EvaluationDatabaseProgramming") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>Like</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.DatabaseProgramming"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.DatabaseProgramming"></span>
-        </div>
+        }
 
-        <!-- Question 3 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">3</span>
-                <span class="q-title">What's your interest towards mobile application programming? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.MobileAppProgramming == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.MobileAppProgramming" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showMobile)
+        {
+            <!-- Question: Mobile App Programming -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@(cfg?.Label("EvaluationMobileAppProgramming", "What's your interest towards mobile application programming?") ?? "What's your interest towards mobile application programming?")@((cfg?.IsRequired("EvaluationMobileAppProgramming") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>Dislike</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.MobileAppProgramming == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.MobileAppProgramming" value="@score" required="@((cfg?.IsRequired("EvaluationMobileAppProgramming") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>Like</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.MobileAppProgramming"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.MobileAppProgramming"></span>
-        </div>
+        }
 
-        <!-- Question 4 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">4</span>
-                <span class="q-title">What's your interest towards Crystal Report Design? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.CrystalReportDesign == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.CrystalReportDesign" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showCrystal)
+        {
+            <!-- Question: Crystal Reports -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@(cfg?.Label("EvaluationCrystalReportDesign", "What's your interest towards Crystal Report Design?") ?? "What's your interest towards Crystal Report Design?")@((cfg?.IsRequired("EvaluationCrystalReportDesign") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>Dislike</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.CrystalReportDesign == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.CrystalReportDesign" value="@score" required="@((cfg?.IsRequired("EvaluationCrystalReportDesign") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>Like</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.CrystalReportDesign"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.CrystalReportDesign"></span>
-        </div>
+        }
 
-        <!-- Question 5 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">5</span>
-                <span class="q-title">What's your tolerance level towards Overtime? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.OvertimeTolerance == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.OvertimeTolerance" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showOt)
+        {
+            <!-- Question: Overtime -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@(cfg?.Label("EvaluationOvertimeTolerance", "What's your tolerance level towards Overtime?") ?? "What's your tolerance level towards Overtime?")@((cfg?.IsRequired("EvaluationOvertimeTolerance") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>Dislike</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.OvertimeTolerance == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.OvertimeTolerance" value="@score" required="@((cfg?.IsRequired("EvaluationOvertimeTolerance") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>Like</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.OvertimeTolerance"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.OvertimeTolerance"></span>
-        </div>
+        }
     </div>
 </section>
+}
 
 <!-- SECTION 1 : PERSONAL DATA -->
 <section id="personal-data">
@@ -189,192 +223,246 @@
     <p>Provide your personal details as per your NRIC or passport.</p>
     <div class="fields">
         <div class="span-two">
-            <label asp-for="Input.FullName">Full Name (as per NRIC / Passport) *</label>
+            <label asp-for="Input.FullName">@(cfg?.Label("FullName", "Full Name (as per NRIC / Passport)") ?? "Full Name (as per NRIC / Passport)") *</label>
             <input asp-for="Input.FullName" autocomplete="name" required />
             <span asp-validation-for="Input.FullName"></span>
         </div>
+        @if (cfg?.IsVisible("PreferredName", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.PreferredName">@(cfg?.Label("PreferredName", "Preferred Name / Alias (optional)") ?? "Preferred Name / Alias (optional)")</label>
+                <input asp-for="Input.PreferredName" />
+                <span asp-validation-for="Input.PreferredName"></span>
+            </div>
+        }
         <div>
-            <label asp-for="Input.PreferredName">Preferred Name / Alias (optional)</label>
-            <input asp-for="Input.PreferredName" />
-            <span asp-validation-for="Input.PreferredName"></span>
-        </div>
-        <div>
-            <label asp-for="Input.PersonalEmail">Personal Email Address *</label>
+            <label asp-for="Input.PersonalEmail">@(cfg?.Label("PersonalEmail", "Personal Email Address") ?? "Personal Email Address") *</label>
             <input asp-for="Input.PersonalEmail" type="email" autocomplete="email" required />
             <span asp-validation-for="Input.PersonalEmail"></span>
         </div>
         <div>
-            <label asp-for="Input.MobileNo">Mobile Phone Number *</label>
+            <label asp-for="Input.MobileNo">@(cfg?.Label("MobileNo", "Mobile Phone Number") ?? "Mobile Phone Number") *</label>
             <input asp-for="Input.MobileNo" autocomplete="tel" required />
             <span asp-validation-for="Input.MobileNo"></span>
         </div>
+        @if (cfg?.IsVisible("HomePhone", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.HomePhone">@(cfg?.Label("HomePhone", "Home Contact Number") ?? "Home Contact Number")</label>
+                <input asp-for="Input.HomePhone" autocomplete="tel" />
+                <span asp-validation-for="Input.HomePhone"></span>
+            </div>
+        }
         <div>
-            <label asp-for="Input.HomePhone">Home Contact Number</label>
-            <input asp-for="Input.HomePhone" autocomplete="tel" />
-            <span asp-validation-for="Input.HomePhone"></span>
-        </div>
-        <div>
-            <label asp-for="Input.IdentityNumber">Identity Card No. (New) / Passport No. *</label>
+            <label asp-for="Input.IdentityNumber">@(cfg?.Label("IdentityNumber", "Identity Card No. (New) / Passport No.") ?? "Identity Card No. (New) / Passport No.") *</label>
             <input asp-for="Input.IdentityNumber" autocomplete="off" required placeholder="e.g. 900101-14-1234 or A12345678" />
             <span asp-validation-for="Input.IdentityNumber"></span>
         </div>
+        @if (cfg?.IsVisible("OldIdentityCardNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.OldIdentityCardNo">@(cfg?.Label("OldIdentityCardNo", "Identity Card No. (Old, if applicable)") ?? "Identity Card No. (Old, if applicable)")</label>
+                <input asp-for="Input.OldIdentityCardNo" autocomplete="off" />
+                <span asp-validation-for="Input.OldIdentityCardNo"></span>
+            </div>
+        }
         <div>
-            <label asp-for="Input.OldIdentityCardNo">Identity Card No. (Old, if applicable)</label>
-            <input asp-for="Input.OldIdentityCardNo" autocomplete="off" />
-            <span asp-validation-for="Input.OldIdentityCardNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.DateOfBirth">Date of Birth *</label>
+            <label asp-for="Input.DateOfBirth">@(cfg?.Label("DateOfBirth", "Date of Birth") ?? "Date of Birth") *</label>
             <input asp-for="Input.DateOfBirth" type="date" required />
             <span asp-validation-for="Input.DateOfBirth"></span>
         </div>
-        <div>
-            <label asp-for="Input.PlaceOfBirth">Place of Birth</label>
-            <input asp-for="Input.PlaceOfBirth" placeholder="e.g. Kuala Lumpur, Penang" />
-            <span asp-validation-for="Input.PlaceOfBirth"></span>
-        </div>
-        <div>
-            <label asp-for="Input.Age">Age</label>
-            <input asp-for="Input.Age" type="number" min="16" max="100" />
-            <span asp-validation-for="Input.Age"></span>
-        </div>
-        <div>
-            <label asp-for="Input.GenderId">Gender *</label>
-            <select asp-for="Input.GenderId">
-                <option value="">Choose...</option>
-                @foreach (var g in Model.Ref("GENDER"))
-                {
-                    <option value="@g.Id" selected="@(g.Id == input.GenderId)">@g.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.GenderId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.NationalityId">Nationality</label>
-            <select asp-for="Input.NationalityId">
-                <option value="">Choose...</option>
-                @foreach (var n in Model.Ref("NATIONALITY"))
-                {
-                    <option value="@n.Id" selected="@(n.Id == input.NationalityId)">@n.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.NationalityId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.RaceId">Race</label>
-            <select asp-for="Input.RaceId">
-                <option value="">Choose...</option>
-                @foreach (var r in Model.Ref("RACE"))
-                {
-                    <option value="@r.Id" selected="@(r.Id == input.RaceId)">@r.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.RaceId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.ReligionId">Religion</label>
-            <select asp-for="Input.ReligionId">
-                <option value="">Choose...</option>
-                @foreach (var r in Model.Ref("RELIGION"))
-                {
-                    <option value="@r.Id" selected="@(r.Id == input.ReligionId)">@r.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.ReligionId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.MaritalStatusId">Marital Status</label>
-            <select asp-for="Input.MaritalStatusId">
-                <option value="">Choose...</option>
-                @foreach (var m in Model.Ref("MARITAL_STATUS"))
-                {
-                    <option value="@m.Id" selected="@(m.Id == input.MaritalStatusId)">@m.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.MaritalStatusId"></span>
-        </div>
+        @if (cfg?.IsVisible("PlaceOfBirth", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.PlaceOfBirth">@(cfg?.Label("PlaceOfBirth", "Place of Birth") ?? "Place of Birth")</label>
+                <input asp-for="Input.PlaceOfBirth" placeholder="e.g. Kuala Lumpur, Penang" />
+                <span asp-validation-for="Input.PlaceOfBirth"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("Age", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.Age">@(cfg?.Label("Age", "Age") ?? "Age")</label>
+                <input asp-for="Input.Age" type="number" min="16" max="100" />
+                <span asp-validation-for="Input.Age"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("GenderId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.GenderId">@(cfg?.Label("GenderId", "Gender") ?? "Gender")@((cfg?.IsRequired("GenderId") ?? true) ? " *" : "")</label>
+                <select asp-for="Input.GenderId" required="@((cfg?.IsRequired("GenderId") ?? true) ? "required" : null)">
+                    <option value="">Choose...</option>
+                    @foreach (var g in Model.Ref("GENDER"))
+                    {
+                        <option value="@g.Id" selected="@(g.Id == input.GenderId)">@g.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.GenderId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("NationalityId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.NationalityId">@(cfg?.Label("NationalityId", "Nationality") ?? "Nationality")@((cfg?.IsRequired("NationalityId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.NationalityId" required="@((cfg?.IsRequired("NationalityId") ?? false) ? "required" : null)">
+                    <option value="">Choose...</option>
+                    @foreach (var n in Model.Ref("NATIONALITY"))
+                    {
+                        <option value="@n.Id" selected="@(n.Id == input.NationalityId)">@n.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.NationalityId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("RaceId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.RaceId">@(cfg?.Label("RaceId", "Race") ?? "Race")@((cfg?.IsRequired("RaceId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.RaceId" required="@((cfg?.IsRequired("RaceId") ?? false) ? "required" : null)">
+                    <option value="">Choose...</option>
+                    @foreach (var r in Model.Ref("RACE"))
+                    {
+                        <option value="@r.Id" selected="@(r.Id == input.RaceId)">@r.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.RaceId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("ReligionId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.ReligionId">@(cfg?.Label("ReligionId", "Religion") ?? "Religion")@((cfg?.IsRequired("ReligionId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.ReligionId" required="@((cfg?.IsRequired("ReligionId") ?? false) ? "required" : null)">
+                    <option value="">Choose...</option>
+                    @foreach (var r in Model.Ref("RELIGION"))
+                    {
+                        <option value="@r.Id" selected="@(r.Id == input.ReligionId)">@r.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.ReligionId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("MaritalStatusId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.MaritalStatusId">@(cfg?.Label("MaritalStatusId", "Marital Status") ?? "Marital Status")@((cfg?.IsRequired("MaritalStatusId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.MaritalStatusId" required="@((cfg?.IsRequired("MaritalStatusId") ?? false) ? "required" : null)">
+                    <option value="">Choose...</option>
+                    @foreach (var m in Model.Ref("MARITAL_STATUS"))
+                    {
+                        <option value="@m.Id" selected="@(m.Id == input.MaritalStatusId)">@m.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.MaritalStatusId"></span>
+            </div>
+        }
 
         <!-- Residential Address -->
         <div class="span-two">
-            <label asp-for="Input.Address">Residential Address *</label>
+            <label asp-for="Input.Address">@(cfg?.Label("Address", "Residential Address") ?? "Residential Address") *</label>
             <textarea asp-for="Input.Address" rows="2" required></textarea>
             <span asp-validation-for="Input.Address"></span>
         </div>
-        <div>
-            <label asp-for="Input.AddressPostcode">Residential Postcode</label>
-            <input asp-for="Input.AddressPostcode" />
-            <span asp-validation-for="Input.AddressPostcode"></span>
-        </div>
-        <div>
-            <label asp-for="Input.AddressCity">Residential City</label>
-            <input asp-for="Input.AddressCity" />
-            <span asp-validation-for="Input.AddressCity"></span>
-        </div>
-        <div>
-            <label asp-for="Input.AddressState">Residential State</label>
-            <input asp-for="Input.AddressState" />
-            <span asp-validation-for="Input.AddressState"></span>
-        </div>
-        <div>
-            <label asp-for="Input.AddressCountry">Residential Country</label>
-            <input asp-for="Input.AddressCountry" />
-            <span asp-validation-for="Input.AddressCountry"></span>
-        </div>
+        @if (cfg?.IsVisible("AddressPostcode", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressPostcode">@(cfg?.Label("AddressPostcode", "Residential Postcode") ?? "Residential Postcode")</label>
+                <input asp-for="Input.AddressPostcode" />
+                <span asp-validation-for="Input.AddressPostcode"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("AddressCity", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressCity">@(cfg?.Label("AddressCity", "Residential City") ?? "Residential City")</label>
+                <input asp-for="Input.AddressCity" />
+                <span asp-validation-for="Input.AddressCity"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("AddressState", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressState">@(cfg?.Label("AddressState", "Residential State") ?? "Residential State")</label>
+                <input asp-for="Input.AddressState" />
+                <span asp-validation-for="Input.AddressState"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("AddressCountry", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressCountry">@(cfg?.Label("AddressCountry", "Residential Country") ?? "Residential Country")</label>
+                <input asp-for="Input.AddressCountry" />
+                <span asp-validation-for="Input.AddressCountry"></span>
+            </div>
+        }
 
         <!-- Correspondence Address -->
-        <div class="span-two">
-            <label asp-for="Input.PermanentAddress">Correspondence / Permanent Address (leave blank if same as residential)</label>
-            <textarea asp-for="Input.PermanentAddress" rows="2"></textarea>
-            <span asp-validation-for="Input.PermanentAddress"></span>
-        </div>
-        <div>
-            <label asp-for="Input.CorrespondencePostcode">Correspondence Postcode</label>
-            <input asp-for="Input.CorrespondencePostcode" />
-            <span asp-validation-for="Input.CorrespondencePostcode"></span>
-        </div>
+        @if (cfg?.IsVisible("PermanentAddress", true) ?? true)
+        {
+            <div class="span-two">
+                <label asp-for="Input.PermanentAddress">@(cfg?.Label("PermanentAddress", "Correspondence / Permanent Address (leave blank if same as residential)") ?? "Correspondence / Permanent Address (leave blank if same as residential)")</label>
+                <textarea asp-for="Input.PermanentAddress" rows="2"></textarea>
+                <span asp-validation-for="Input.PermanentAddress"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("CorrespondencePostcode", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.CorrespondencePostcode">@(cfg?.Label("CorrespondencePostcode", "Correspondence Postcode") ?? "Correspondence Postcode")</label>
+                <input asp-for="Input.CorrespondencePostcode" />
+                <span asp-validation-for="Input.CorrespondencePostcode"></span>
+            </div>
+        }
 
         <!-- Statutory Information -->
-        <div>
-            <label asp-for="Input.EpfNo">EPF No. (KWSP)</label>
-            <input asp-for="Input.EpfNo" autocomplete="off" />
-            <span asp-validation-for="Input.EpfNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.SocsoNo">SOCSO No. (PERKESO)</label>
-            <input asp-for="Input.SocsoNo" autocomplete="off" />
-            <span asp-validation-for="Input.SocsoNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.IncomeTaxNo">Income Tax No. (LHDN)</label>
-            <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
-            <span asp-validation-for="Input.IncomeTaxNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.EisNo">EIS No. (SIP)</label>
-            <input asp-for="Input.EisNo" autocomplete="off" />
-            <span asp-validation-for="Input.EisNo"></span>
-        </div>
+        @if (cfg?.IsVisible("EpfNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.EpfNo">@(cfg?.Label("EpfNo", "EPF No. (KWSP)") ?? "EPF No. (KWSP)")</label>
+                <input asp-for="Input.EpfNo" autocomplete="off" />
+                <span asp-validation-for="Input.EpfNo"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("SocsoNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.SocsoNo">@(cfg?.Label("SocsoNo", "SOCSO No. (PERKESO)") ?? "SOCSO No. (PERKESO)")</label>
+                <input asp-for="Input.SocsoNo" autocomplete="off" />
+                <span asp-validation-for="Input.SocsoNo"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("IncomeTaxNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.IncomeTaxNo">@(cfg?.Label("IncomeTaxNo", "Income Tax No. (LHDN)") ?? "Income Tax No. (LHDN)")</label>
+                <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
+                <span asp-validation-for="Input.IncomeTaxNo"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("EisNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.EisNo">@(cfg?.Label("EisNo", "EIS No. (SIP)") ?? "EIS No. (SIP)")</label>
+                <input asp-for="Input.EisNo" autocomplete="off" />
+                <span asp-validation-for="Input.EisNo"></span>
+            </div>
+        }
 
         <!-- Bank Details -->
         <div>
-            <label asp-for="Input.BankName">Bank (for Salary Disbursement) *</label>
-            <input asp-for="Input.BankName" list="malaysia-banks-list" placeholder="e.g. Maybank, CIMB Bank, Public Bank" required autocomplete="off" />
-            <datalist id="malaysia-banks-list">
-                @foreach (var b in Model.Ref("BANK"))
-                {
-                    <option value="@b.ValueName">@b.ValueName</option>
-                }
-            </datalist>
+            <label asp-for="Input.BankName">@(cfg?.Label("BankId", "Bank (for Salary Disbursement)") ?? "Bank (for Salary Disbursement)") *</label>
+            <input type="text" asp-for="Input.BankName" placeholder="e.g. Maybank, CIMB Bank, Public Bank" required autocomplete="off" />
             <span asp-validation-for="Input.BankName"></span>
             <span asp-validation-for="Input.BankId"></span>
         </div>
         <div>
-            <label asp-for="Input.BankAccountNumber">Bank Account Number *</label>
+            <label asp-for="Input.BankAccountNumber">@(cfg?.Label("BankAccountNumber", "Bank Account Number") ?? "Bank Account Number") *</label>
             <input asp-for="Input.BankAccountNumber" autocomplete="off" required />
             <span asp-validation-for="Input.BankAccountNumber"></span>
         </div>
         <div class="span-two">
-            <label asp-for="Input.BankAccountHolderName">Bank Account Holder Name *</label>
+            <label asp-for="Input.BankAccountHolderName">@(cfg?.Label("BankAccountHolderName", "Bank Account Holder Name") ?? "Bank Account Holder Name") *</label>
             <input asp-for="Input.BankAccountHolderName" autocomplete="name" required />
             <span asp-validation-for="Input.BankAccountHolderName"></span>
         </div>
@@ -415,7 +503,7 @@
                             <td class="action-col">
                                 @if (!preview && !isFixed)
                                 {
-                                    <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Sibling">
+                                    <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Sibling">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                     </button>
                                 }
@@ -428,7 +516,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addSiblingRow()">
+        <button type="button" class="btn-add-row" data-action="add-sibling">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Sibling</span>
         </button>
@@ -476,7 +564,7 @@
                             <td class="action-col">
                                 @if (!preview)
                                 {
-                                    <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Child">
+                                    <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Child">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                     </button>
                                 }
@@ -489,7 +577,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addChildRow()">
+        <button type="button" class="btn-add-row" data-action="add-child">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Child</span>
         </button>
@@ -513,7 +601,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEducationCard(this)" title="Remove qualification" style="@(input.Education.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-education" title="Remove qualification" style="@(input.Education.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -545,6 +633,10 @@
                         <input asp-for="Input.Education[n].GradeOrCgpa" placeholder="e.g. 3.75, First Class" />
                     </div>
                     <div>
+                        <label>Honors / Awards</label>
+                        <input asp-for="Input.Education[n].HonorsAwards" placeholder="e.g. Dean's List, First Class" />
+                    </div>
+                    <div>
                         <label>Start &amp; End Year</label>
                         <div style="display:flex;gap:8px;">
                             <input asp-for="Input.Education[n].StartYear" type="number" placeholder="Start" style="width:50%;" />
@@ -557,7 +649,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEducationCard()">
+        <button type="button" class="btn-add-row" data-action="add-education">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Academic Education</span>
         </button>
@@ -587,7 +679,7 @@
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'membership-row', '#empty-membership-placeholder', 'Input.ProfessionalMemberships')" title="Remove membership">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="Remove membership">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -599,7 +691,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addMembershipRow()">
+        <button type="button" class="btn-add-row" data-action="add-membership">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Professional Membership</span>
         </button>
@@ -708,7 +800,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEmploymentCard(this)" title="Remove employment record" style="@(input.Employment.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-employment" title="Remove employment record" style="@(input.Employment.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -748,7 +840,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEmploymentCard()">
+        <button type="button" class="btn-add-row" data-action="add-employment">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Past Employment</span>
         </button>
@@ -859,7 +951,7 @@
                         <td class="action-col">
                             @if (!preview && !isFixed)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'language-row', null, 'Input.LanguagesProficiency')" title="Remove language">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="language-row" data-prefix="Input.LanguagesProficiency" title="Remove language">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -871,7 +963,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addLanguageRow()">
+        <button type="button" class="btn-add-row" data-action="add-language">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Another Language / Dialect</span>
         </button>
@@ -931,7 +1023,7 @@
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'relative-row', '#empty-relatives-placeholder', 'Input.OtherInfo.Relatives')" title="Remove">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="Remove">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -943,7 +1035,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addRelativeRow()">
+        <button type="button" class="btn-add-row" data-action="add-relative">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Relative in Company</span>
         </button>
@@ -970,7 +1062,7 @@
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'directorship-row', '#empty-directorships-placeholder', 'Input.OtherInfo.Directorships')" title="Remove">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="directorship-row" data-placeholder="#empty-directorships-placeholder" data-prefix="Input.OtherInfo.Directorships" title="Remove">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -982,7 +1074,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addDirectorshipRow()">
+        <button type="button" class="btn-add-row" data-action="add-directorship">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Directorship / Shareholding</span>
         </button>
@@ -1004,7 +1096,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeRefereeCard(this)" title="Remove referee" style="@(input.References.Count <= 2 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-referee" title="Remove referee" style="@(input.References.Count <= 2 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -1050,7 +1142,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addRefereeCard()">
+        <button type="button" class="btn-add-row" data-action="add-referee">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Additional Referee</span>
         </button>
@@ -1072,7 +1164,7 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEmergencyCard(this)" title="Remove contact" style="@(input.EmergencyContacts.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-emergency" title="Remove contact" style="@(input.EmergencyContacts.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Remove</span>
                         </button>
@@ -1087,7 +1179,7 @@
                     </div>
                     <div>
                         <label>Relationship *</label>
-                        <select asp-for="Input.EmergencyContacts[n].RelationshipId">
+                        <select asp-for="Input.EmergencyContacts[n].RelationshipId" required>
                             <option value="">Choose...</option>
                             @foreach (var r in Model.Ref("RELATIONSHIP"))
                             {
@@ -1117,7 +1209,7 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEmergencyCard()">
+        <button type="button" class="btn-add-row" data-action="add-emergency">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>Add Emergency Contact</span>
         </button>
@@ -1208,7 +1300,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Qualification #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEducationCard(this)" title="Remove qualification">
+            <button type="button" class="btn-card-remove" data-action="remove-education" title="Remove qualification">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1237,6 +1329,10 @@
                 <input name="Input.Education[999].GradeOrCgpa" placeholder="e.g. 3.75, First Class" />
             </div>
             <div>
+                <label>Honors / Awards</label>
+                <input name="Input.Education[999].HonorsAwards" placeholder="e.g. Dean's List, First Class" />
+            </div>
+            <div>
                 <label>Start &amp; End Year</label>
                 <div style="display:flex;gap:8px;">
                     <input name="Input.Education[999].StartYear" type="number" placeholder="Start" style="width:50%;" />
@@ -1254,7 +1350,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Past Employer #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEmploymentCard(this)" title="Remove employment record">
+            <button type="button" class="btn-card-remove" data-action="remove-employment" title="Remove employment record">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1297,7 +1393,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Emergency Contact #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEmergencyCard(this)" title="Remove contact">
+            <button type="button" class="btn-card-remove" data-action="remove-emergency" title="Remove contact">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1309,7 +1405,7 @@
             </div>
             <div>
                 <label>Relationship *</label>
-                <select name="Input.EmergencyContacts[999].RelationshipId">
+                <select name="Input.EmergencyContacts[999].RelationshipId" required>
                     <option value="">Choose...</option>
                     @foreach (var r in Model.Ref("RELATIONSHIP"))
                     {
@@ -1342,7 +1438,7 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Referee #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeRefereeCard(this)" title="Remove referee">
+            <button type="button" class="btn-card-remove" data-action="remove-referee" title="Remove referee">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Remove</span>
             </button>
@@ -1382,17 +1478,28 @@
     </div>
 </template>
 
-<script>
+<script nonce="@(ViewContext.HttpContext.Items["CspNonce"] as string ?? (Model as HrmsLogin.Pages.Recruitment.CandidateModel)?.CspNonce)">
 (function() {
     window.renumberListItems = function(containerSelector, itemSelector, prefix) {
-        const container = document.querySelector(containerSelector);
+        const container = typeof containerSelector === 'string'
+            ? document.querySelector(containerSelector)
+            : containerSelector;
         if (!container) return;
         const items = container.querySelectorAll(itemSelector);
+        const escapedPrefix = prefix.replace(/\./g, '\\.');
+        const idPrefix = prefix.replace(/\./g, '_');
+        const nameDeepRegex = new RegExp(`${escapedPrefix}\\[\\d+\\]`);
+        const idDeepRegex = new RegExp(`${idPrefix}_\\d+__?`);
+
         items.forEach((item, idx) => {
             item.querySelectorAll('.item-sequence-num').forEach(el => el.textContent = idx + 1);
             item.querySelectorAll('input, select, textarea').forEach(el => {
-                if (el.name) el.name = el.name.replace(new RegExp(`${prefix.replace('.', '\\.')}\\[\\d+\\]`), `${prefix}[${idx}]`);
-                if (el.id) el.id = el.id.replace(new RegExp(`${prefix.replace('.', '_')}_\\d+_`), `${prefix.replace('.', '_')}_${idx}_`);
+                if (el.name) el.name = el.name.replace(nameDeepRegex, `${prefix}[${idx}]`);
+                if (el.id) el.id = el.id.replace(idDeepRegex, `${idPrefix}_${idx}__`);
+            });
+            item.querySelectorAll('label[for]').forEach(lbl => {
+                const forAttr = lbl.getAttribute('for');
+                if (forAttr) lbl.setAttribute('for', forAttr.replace(idDeepRegex, `${idPrefix}_${idx}__`));
             });
         });
         const removeBtns = container.querySelectorAll('.btn-card-remove');
@@ -1426,7 +1533,7 @@
             <td><input name="Input.FamilyMembers[999].Occupation" placeholder="Occupation" /></td>
             <td><input name="Input.FamilyMembers[999].Employer" placeholder="Employer" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Sibling">
+                <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Sibling">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1446,7 +1553,7 @@
             <td><input name="Input.FamilyMembers[999].Occupation" placeholder="Occupation / School" /></td>
             <td><input name="Input.FamilyMembers[999].Employer" placeholder="Employer / Institution" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Child">
+                <button type="button" class="btn-remove-row" data-action="remove-family" title="Remove Child">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1488,7 +1595,7 @@
             <td><input name="Input.ProfessionalMemberships[999].GradeOfMembership" placeholder="e.g. Member, Fellow, Graduate" /></td>
             <td><input name="Input.ProfessionalMemberships[999].DateJoined" placeholder="MM/YYYY" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'membership-row', '#empty-membership-placeholder', 'Input.ProfessionalMemberships')" title="Remove membership">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="Remove membership">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1540,7 +1647,7 @@
                 </select>
             </td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'language-row', null, 'Input.LanguagesProficiency')" title="Remove language">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="language-row" data-prefix="Input.LanguagesProficiency" title="Remove language">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1558,7 +1665,7 @@
             <td><input name="Input.OtherInfo.Relatives[999].Designation" placeholder="Designation" /></td>
             <td><input name="Input.OtherInfo.Relatives[999].Relationship" placeholder="Relationship" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'relative-row', '#empty-relatives-placeholder', 'Input.OtherInfo.Relatives')" title="Remove">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="Remove">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1580,7 +1687,7 @@
             <td><input name="Input.OtherInfo.Directorships[999].TotalSharesHeld" placeholder="e.g. 10%" /></td>
             <td><input name="Input.OtherInfo.Directorships[999].Remark" placeholder="Remark" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'directorship-row', '#empty-directorships-placeholder', 'Input.OtherInfo.Directorships')" title="Remove">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="directorship-row" data-placeholder="#empty-directorships-placeholder" data-prefix="Input.OtherInfo.Directorships" title="Remove">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1634,6 +1741,66 @@
         }
         if (prefix) window.renumberListItems(tbody, '.' + rowClass, prefix);
     };
+
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        if (!action) return;
+
+        if (action === 'add-sibling') {
+            e.preventDefault();
+            window.addSiblingRow();
+        } else if (action === 'add-child') {
+            e.preventDefault();
+            window.addChildRow();
+        } else if (action === 'remove-family') {
+            e.preventDefault();
+            window.removeDynamicFamilyRow(btn);
+        } else if (action === 'add-education') {
+            e.preventDefault();
+            window.addEducationCard();
+        } else if (action === 'remove-education') {
+            e.preventDefault();
+            window.removeEducationCard(btn);
+        } else if (action === 'add-employment') {
+            e.preventDefault();
+            window.addEmploymentCard();
+        } else if (action === 'remove-employment') {
+            e.preventDefault();
+            window.removeEmploymentCard(btn);
+        } else if (action === 'add-emergency') {
+            e.preventDefault();
+            window.addEmergencyCard();
+        } else if (action === 'remove-emergency') {
+            e.preventDefault();
+            window.removeEmergencyCard(btn);
+        } else if (action === 'add-referee') {
+            e.preventDefault();
+            window.addRefereeCard();
+        } else if (action === 'remove-referee') {
+            e.preventDefault();
+            window.removeRefereeCard(btn);
+        } else if (action === 'add-membership') {
+            e.preventDefault();
+            window.addMembershipRow();
+        } else if (action === 'add-language') {
+            e.preventDefault();
+            window.addLanguageRow();
+        } else if (action === 'add-relative') {
+            e.preventDefault();
+            window.addRelativeRow();
+        } else if (action === 'add-directorship') {
+            e.preventDefault();
+            window.addDirectorshipRow();
+        } else if (action === 'remove-table-row') {
+            e.preventDefault();
+            const rowClass = btn.getAttribute('data-row-class');
+            const placeholder = btn.getAttribute('data-placeholder');
+            const prefix = btn.getAttribute('data-prefix');
+            window.removeDynamicTableRow(btn, rowClass, placeholder, prefix);
+        }
+    });
 })();
 </script>
 }

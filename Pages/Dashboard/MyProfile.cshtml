@@ -158,6 +158,7 @@
                 </header>
                 <dl class="my-profile-detail-grid">
                     <div><dt>Date of birth</dt><dd>@(Model.PersonalProfile?.DateOfBirth is { } dob ? Model.RuntimeParameters.FormatDate(dob.ToDateTime(TimeOnly.MinValue)) : "Not provided")</dd></div>
+                    <div><dt>Place of birth</dt><dd>@(Model.PersonalProfile?.PlaceOfBirth ?? "Not provided")</dd></div>
                     <div><dt>Gender</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.GenderId)</dd></div>
                     <div><dt>Nationality</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.NationalityId)</dd></div>
                     <div><dt>Marital status</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.MaritalStatusId)</dd></div>
@@ -165,6 +166,10 @@
                     <div><dt>Religion</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.ReligionId)</dd></div>
                     <div><dt>Identity document</dt><dd><span data-sensitive-mask="@(Model.PersonalProfile?.EncryptedNricOrPassport?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(Model.PersonalProfile?.EncryptedNricOrPassport)</span> <small>Encrypted at rest; authorized reveal only</small></dd></div>
                     <div><dt>Disability / OKU</dt><dd>@(Model.PersonalProfile?.DisabilityStatus == true ? Model.PersonalProfile.OkuRegistrationNumber ?? "Declared" : "No")</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(Model.PersonalProfile?.AcademicHonors))
+                    {
+                        <div class="span-two"><dt>Academic honors &amp; awards</dt><dd>@Model.PersonalProfile.AcademicHonors</dd></div>
+                    }
                 </dl>
                 @if (Model.CanEditCurrent)
                 {

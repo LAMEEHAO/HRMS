@@ -48,7 +48,8 @@ public sealed class RecruitmentCandidatesModel(
         bool IsArchived,
         long? OfferId = null,
         bool CanConvert = false,
-        long? InterviewId = null);
+        long? InterviewId = null,
+        string? StatusLabel = null);
 
     public List<CandidateRow> Candidates { get; private set; } = [];
     public bool CanOpenOffers {get;private set;}
@@ -215,9 +216,12 @@ public sealed class RecruitmentCandidatesModel(
             .ToDictionaryAsync(o => o.ApplicationId, o => o, ct);
 
         var offerStatusIds = offerDict.Values.Select(o => o.StatusId).Distinct().ToList();
-        var offerStatusCodeDict = await db.ReferenceValues.AsNoTracking()
+        var offerStatusRows = await db.ReferenceValues.AsNoTracking()
             .Where(r => offerStatusIds.Contains(r.Id))
-            .ToDictionaryAsync(r => r.Id, r => r.ValueCode, ct);
+            .Select(r => new { r.Id, r.ValueCode, r.ValueName })
+            .ToListAsync(ct);
+        var offerStatusCodeDict = offerStatusRows.ToDictionary(r => r.Id, r => r.ValueCode);
+        var offerStatusNameDict = offerStatusRows.ToDictionary(r => r.Id, r => r.ValueName);
 
         var activeOfferIds = offerDict.Values.Select(o => o.Id).Distinct().ToList();
         var approvalTasks = await db.Set<ApprovalTask>().AsNoTracking()
@@ -286,6 +290,10 @@ public sealed class RecruitmentCandidatesModel(
                 else if (form.Status is "FILLUP_INVITED" or "FILLUP_IN_PROGRESS" or "FORM_INVITED") displayStatusCode = "FORM_INVITED";
             }
 
+            var displayStatusLabel = offer != null && x.ConvertedEmployeeId == null && x.StatusCode != "HIRED"
+                ? RecruitmentOfferState.DisplayLabel(offStatusCode, displayStatusCode, offerStatusNameDict.GetValueOrDefault(offer.StatusId))
+                : null;
+
             var canConvertRow = canConvertGeneral && x.ReadyLatestOffer;
 
             return new CandidateRow(
@@ -302,7 +310,8 @@ public sealed class RecruitmentCandidatesModel(
                 x.ArchivedAt != null,
                 offer?.Id,
                 canConvertRow,
-                x.LatestInterviewId
+                x.LatestInterviewId,
+                displayStatusLabel
             );
         }).ToList();
 

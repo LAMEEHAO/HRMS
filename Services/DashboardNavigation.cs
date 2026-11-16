@@ -168,6 +168,8 @@ public static class RecruitmentModuleSlugs
     public const string RecruitmentReferenceLists = "recruitment-reference-lists";
     public const string RecruitmentEmailDelivery = "recruitment-email-delivery";
     public const string CareerPageSetup = "career-page-setup";
+    public const string OfferLetterTemplates = "offer-letter-templates";
+    public const string RecruitmentUserGroupsSetup = "recruitment-user-groups-setup";
 
     // Legacy modules (retired, redirect to new stage modules)
     public const string Canonical = "recruitment-management";
@@ -181,7 +183,7 @@ public static class RecruitmentModuleSlugs
     {
         Overview, MyInterviews, Requisitions, Vacancies, Candidates, Interviews, Offers, Setup,
         FormFields, RequisitionApprovalSetup, OfferApprovalSetup, InterviewApprovalSetup, InterviewTemplatesSetup,
-        RecruitmentReferenceLists, RecruitmentEmailDelivery, CareerPageSetup
+        RecruitmentReferenceLists, RecruitmentEmailDelivery, CareerPageSetup, OfferLetterTemplates, RecruitmentUserGroupsSetup
     };
 
     public static readonly IReadOnlySet<string> LegacySlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -263,6 +265,12 @@ public static class RecruitmentModuleSlugs
                 return true;
             case "offer-approval-setup":
                 targetPage = "/Dashboard/OfferApprovalSetup";
+                return true;
+            case "offer-letter-templates":
+                targetPage = "/Dashboard/OfferLetterTemplates";
+                return true;
+            case "recruitment-user-groups-setup":
+                targetPage = "/Dashboard/RecruitmentUserGroupsSetup";
                 return true;
             case "onboarding-stages-setup":
                 targetPage = "/Dashboard/RecruitmentSetup";

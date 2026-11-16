@@ -77,6 +77,8 @@ public sealed class MyProfileModel(
     public IReadOnlyList<EmployeeEmergencyContact> EmergencyContacts { get; private set; } = [];
     public IReadOnlyList<EmployeeDependent> Dependants { get; private set; } = [];
     public IReadOnlyList<EmployeeDocument> Documents { get; private set; } = [];
+    public IReadOnlyList<EmployeeLanguage> Languages { get; private set; } = [];
+    public IReadOnlyList<EmployeeProfessionalMembership> ProfessionalMemberships { get; private set; } = [];
     public IReadOnlyList<EarnedSkillView> EarnedSkills { get; private set; } = [];
     public EnameCardView? EnameCard { get; private set; }
     public IReadOnlyList<MyProfileTab> Tabs { get; private set; } = [];
@@ -775,6 +777,14 @@ public sealed class MyProfileModel(
             .OrderByDescending(value => value.CreatedAt)
             .ToListAsync(cancellationToken);
         EarnedSkills = await skillEarningService.GetEmployeeEarnedSkillsAsync(employeeId, cancellationToken);
+        Languages = await db.Set<EmployeeLanguage>().AsNoTracking()
+            .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
+            .OrderBy(value => value.Language)
+            .ToListAsync(cancellationToken);
+        ProfessionalMemberships = await db.Set<EmployeeProfessionalMembership>().AsNoTracking()
+            .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
+            .OrderBy(value => value.Institution)
+            .ToListAsync(cancellationToken);
 
         if (Employee is not null)
         {

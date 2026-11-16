@@ -472,6 +472,10 @@ public sealed class CourseAccessService(
 
     private (HrmsDbContext Context, IDisposable? Scope, bool IsOwner) CreateIsolatedContext()
     {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            return (db, null, false);
+        }
         if (scopeFactory != null)
         {
             var scope = scopeFactory.CreateScope();

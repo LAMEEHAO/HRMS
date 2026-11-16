@@ -185,25 +185,46 @@ public static class RecruitmentNextStep
         string? interviewerNames,
         string? interviewStatus,
         int completedScorecards = 0,
-        int totalScorecards = 0)
+        int totalScorecards = 0,
+        bool decisionRecorded = false,
+        bool isOnHold = false,
+        string? decisionOutcome = null)
     {
         var status = (interviewStatus ?? "").Trim().ToUpperInvariant();
+        if (isOnHold)
+            return new NextStepInfo("Interviews", "Decision on hold · Resume in Review & Hiring Decision");
         if (status == "PENDING_SLOT_SELECTION")
             return new NextStepInfo("Interviews", "Awaiting candidate slot selection");
-        if (status == "SCHEDULED")
+        if (status == "COMPLETED")
         {
+            if (decisionRecorded)
+            {
+                var scorePart = totalScorecards > 0 ? $"{completedScorecards} of {totalScorecards} scorecards · " : "";
+                var outcomePart = !string.IsNullOrWhiteSpace(decisionOutcome) ? $"Decision: {decisionOutcome}" : "Hiring decision recorded";
+                return new NextStepInfo("Interviews", $"{scorePart}{outcomePart}");
+            }
+            if (totalScorecards > 0 && completedScorecards < totalScorecards)
+                return new NextStepInfo("Interviews", $"Awaiting scorecards ({completedScorecards} of {totalScorecards} submitted)");
+            if (totalScorecards > 0)
+                return new NextStepInfo("Interviews", $"{completedScorecards} of {totalScorecards} scorecards submitted · Awaiting hiring decision");
+            return new NextStepInfo("Interviews", "Interview completed · Awaiting hiring decision");
+        }
+        if (status is "SCHEDULED" or "RESCHEDULED")
+        {
+            if (interviewDate.HasValue && interviewDate.Value <= DateTime.UtcNow)
+            {
+                if (totalScorecards > 0 && completedScorecards >= totalScorecards && !decisionRecorded)
+                    return new NextStepInfo("Interviews", $"{completedScorecards} of {totalScorecards} scorecards submitted · Awaiting hiring decision");
+                return new NextStepInfo("Interviews", totalScorecards > 0
+                    ? $"Interview started · Submit scorecard ({completedScorecards} of {totalScorecards})"
+                    : "Interview started · Submit scorecard");
+            }
+            if (status == "RESCHEDULED")
+                return new NextStepInfo("Interviews", "Interview rescheduled · Verify attendance");
             var dateStr = interviewDate.HasValue ? interviewDate.Value.ToString("d MMM HH:mm") : "Date pending";
             var withWho = !string.IsNullOrWhiteSpace(interviewerNames) ? $" with {interviewerNames}" : "";
             return new NextStepInfo("Interviews", $"Round {round} scheduled for {dateStr}{withWho}", interviewerNames);
         }
-        if (status == "COMPLETED")
-        {
-            if (totalScorecards > 0)
-                return new NextStepInfo("Interviews", $"{completedScorecards} of {totalScorecards} scorecards submitted");
-            return new NextStepInfo("Interviews", "Interview completed · Submit scorecards");
-        }
-        if (status == "RESCHEDULED")
-            return new NextStepInfo("Interviews", "Interview rescheduled · Verify attendance");
         if (status == "NO_SHOW")
             return new NextStepInfo("Interviews", "Candidate no-show · Follow up or reject");
 

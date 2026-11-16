@@ -66,11 +66,14 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             GrantableUserGroup? group = null;
             if (login is not null)
             {
-                group = await userGroups.RequireGrantableAsync(login.UserGroupId, ct);
+                group = options?.Source == "RECRUITMENT_CONVERSION"
+                    ? await userGroups.RequireRecruitmentAssignableAsync(login.UserGroupId, ct)
+                    : await userGroups.RequireGrantableAsync(login.UserGroupId, ct);
                 await EnsureLoginEmailFreeAsync(login.Email, ct);
             }
 
-            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct);
+            var isRecruitmentConversion = options?.Source == "RECRUITMENT_CONVERSION";
+            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct, isRecruitmentConversion);
 
             var ciphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity)!;
             var blindIndex = options?.Identity?.BlindIndex ?? protector.BlindIndex(plan.Identity!);
@@ -100,6 +103,44 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             await db.SaveChangesAsync(ct);
             lifecycle.OpenAssignment(e, e.DateOfJoining, null, options?.AssignmentRemarks ?? "Initial employment assignment");
 
+            if (isRecruitmentConversion && e.IsActive && e.SuperiorId == null)
+            {
+                var previousLeaders = await db.Employees
+                    .Where(x => x.CompanyId == lifecycle.CompanyId && x.Id != e.Id && x.IsActive && x.DeletedAt == null && x.SuperiorId == null)
+                    .OrderBy(x => x.Id)
+                    .ToListAsync(ct);
+                if (previousLeaders.Count > 0)
+                {
+                    foreach (var prev in previousLeaders)
+                    {
+                        prev.SuperiorId = e.Id;
+                        var openPrevAssignment = await db.EmployeeAssignmentHistories.SingleOrDefaultAsync(h =>
+                            h.EmployeeId == prev.Id && h.CompanyId == lifecycle.CompanyId && h.DeletedAt == null && h.EffectiveTo == null, ct);
+                        if (openPrevAssignment is not null && openPrevAssignment.EffectiveFrom >= today)
+                        {
+                            openPrevAssignment.SuperiorId = e.Id;
+                            openPrevAssignment.Remarks = $"Reporting line updated to new company leader {e.EmployeeNo}.";
+                            openPrevAssignment.UpdatedAt = Now;
+                            openPrevAssignment.UpdatedBy = lifecycle.Actor;
+                        }
+                        else if (openPrevAssignment is not null)
+                        {
+                            await lifecycle.CloseAssignmentAsync(prev, today.AddDays(-1), ct);
+                            lifecycle.OpenAssignment(prev, today, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
+                        }
+                        else
+                        {
+                            lifecycle.OpenAssignment(prev, prev.DateOfJoining, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
+                        }
+                        lifecycle.Touch(prev);
+                    }
+                    await db.SaveChangesAsync(ct);
+                    audit.Record("EmployeeReporting", AuditAction.Update, e.Id,
+                        "New company leader appointed during recruitment conversion; previous leader reassigned.",
+                        new { companyId = lifecycle.CompanyId, newLeaderId = e.Id, reassignedLeaderIds = previousLeaders.Select(x => x.Id).ToArray() });
+                }
+            }
+
             db.Add(new EmployeeSalaryHistory
             {
                 EmployeeId = e.Id, EffectiveFrom = e.DateOfJoining, BasicSalary = employment.BasicSalary!.Value,
@@ -111,6 +152,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 EmployeeId = e.Id, EncryptedNricOrPassport = ciphertext, NricOrPassportBlindIndex = blindIndex,
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType,
                 WorkPassExpiryDate = personal.WorkPassExpiryDate, DateOfBirth = personal.DateOfBirth,
+                PlaceOfBirth = personal.PlaceOfBirth,
+                AcademicHonors = personal.AcademicHonors,
                 GenderId = personal.GenderId, RaceId = personal.RaceId, ReligionId = personal.ReligionId,
                 NationalityId = personal.NationalityId, MaritalStatusId = personal.MaritalStatusId,
                 DependentsCount = plan.Dependants.Count, CreatedAt = Now, CreatedBy = lifecycle.Actor
@@ -179,6 +222,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                     EmployeeId = e.Id, SourceApplicantEducationId = row.SourceApplicantEducationId,
                     EducationLevelId = row.EducationLevelId!.Value, Institution = row.Institution!,
                     FieldOfStudy = row.FieldOfStudy, GradeOrCgpa = row.GradeOrCgpa, StartYear = row.StartYear, EndYear = row.EndYear,
+                    HonorsAwards = row.HonorsAwards,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
             }
@@ -188,7 +232,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 {
                     EmployeeId = e.Id, SourceApplicantEmploymentHistoryId = row.SourceApplicantEmploymentHistoryId,
                     CompanyName = row.CompanyName!, Position = row.Position!, StartDate = row.StartDate,
-                    EndDate = row.EndDate, LastSalary = row.LastSalary, ReasonForLeaving = row.ReasonForLeaving,
+                    EndDate = row.EndDate, CommencingSalary = row.CommencingSalary, LastSalary = row.LastSalary, ReasonForLeaving = row.ReasonForLeaving,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
 
@@ -201,15 +245,20 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 duplicateIdentityAcknowledged = duplicate
             });
 
+            UserAccount? account = null;
+            if (login is not null && group is not null)
+            {
+                account = await CreateLoginAsync(e, login, group, ct);
+            }
+
             if (courseAccess is not null)
             {
                 await courseAccess.AutoEnrollEmployeeAsync(e.Id, ct);
             }
 
-            if (login is null || group is null)
+            if (account is null || login is null || group is null)
                 return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning);
 
-            var account = await CreateLoginAsync(e, login, group, ct);
             var loginWarning = joined > today
                 ? $"The login will work before the join date ({joined.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)})."
                 : null;

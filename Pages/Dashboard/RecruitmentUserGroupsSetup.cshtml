@@ -1,0 +1,408 @@
+@page "/Dashboard/{roleDashboard}/recruitment-user-groups-setup"
+@model HrmsLogin.Pages.Dashboard.RecruitmentUserGroupsSetupModel
+@using HrmsLogin.Services
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Onboarding User Groups Setup";
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = RecruitmentModuleSlugs.RecruitmentUserGroupsSetup;
+    var role = Model.Definition.Slug;
+    var assignableCount = Model.Groups.Count(g => g.IsAssignable);
+    var restrictedCount = Model.Groups.Count - assignableCount;
+}
+
+<link rel="stylesheet" href="~/css/recruitment-shared.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
+
+<style>
+    .rug-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 18px;
+    }
+
+    .rug-metric-card {
+        padding: 14px 18px;
+        border-radius: 12px;
+        border: 1px solid var(--dash-border, #e1e6f0);
+        background: var(--dash-surface, #ffffff);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .rug-metric-card span {
+        font-size: 0.78rem;
+        color: var(--dash-muted, #64748b);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .rug-metric-card strong {
+        font-size: 1.45rem;
+        line-height: 1.2;
+        color: #0f172a;
+    }
+
+    .rug-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+    }
+
+    .rug-search {
+        flex: 1 1 260px;
+        max-width: 380px;
+    }
+
+    .rug-search input {
+        width: 100%;
+    }
+
+    .rug-bulk-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .rug-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .rug-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--dash-border, #e1e6f0);
+        background: var(--dash-surface, #ffffff);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .rug-row:hover {
+        border-color: #93c5fd;
+    }
+
+    .rug-row.is-restricted {
+        background: #fffbeb;
+        border-color: #fde68a;
+    }
+
+    .rug-row.is-readonly {
+        cursor: default;
+    }
+
+    .rug-row-main {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        min-width: 0;
+        flex: 1;
+    }
+
+    .rug-row-main input[type="checkbox"] {
+        margin-top: 3px;
+        width: 18px;
+        height: 18px;
+        accent-color: #2563eb;
+        flex-shrink: 0;
+    }
+
+    .rug-row-info {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+    }
+
+    .rug-row-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .rug-row-title strong {
+        font-size: 0.96rem;
+        color: #0f172a;
+    }
+
+    .rug-row-title code {
+        font-size: 0.74rem;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .rug-row-desc {
+        margin: 0;
+        font-size: 0.84rem;
+        color: var(--dash-muted, #64748b);
+        line-height: 1.45;
+    }
+
+    .rug-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .rug-badge-assignable {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .rug-badge-restricted {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .rug-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid var(--dash-border, #e1e6f0);
+    }
+
+    @@media (max-width: 720px) {
+        .rug-metrics {
+            grid-template-columns: 1fr;
+        }
+        .rug-row {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+    }
+</style>
+
+<div class="dashboard-enter company-page setup-page recruitment-page">
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Current company · @Model.CompanyName</span>
+            <h1>Onboarding User Groups Setup</h1>
+            <p>
+                Choose which active HRMS user groups appear in <strong>Convert Candidate to Employee</strong>.
+                Checked groups are <strong>assignable</strong>; unchecked groups are <strong>restricted</strong>.
+                Any new group created in User Group Setup starts checked automatically.
+            </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span class="access-badge">@(Model.CanEdit ? "View / Manage" : "View only")</span>
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
+                Job Offers
+            </a>
+            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                Back to Recruitment Setup
+            </a>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="company-alert success" role="status">@Model.Message</div>
+    }
+    <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+
+    <div class="rug-metrics" aria-label="Onboarding user group counts">
+        <div class="rug-metric-card">
+            <span>Total active groups</span>
+            <strong data-rug-total>@Model.Groups.Count</strong>
+        </div>
+        <div class="rug-metric-card">
+            <span>Assignable ([✓] Checked)</span>
+            <strong data-rug-assignable>@assignableCount</strong>
+        </div>
+        <div class="rug-metric-card">
+            <span>Restricted ([ ] Unchecked)</span>
+            <strong data-rug-restricted>@restrictedCount</strong>
+        </div>
+    </div>
+
+    <section class="content-card">
+        <header class="company-card-header">
+            <div>
+                <span>@Model.CompanyName</span>
+                <h2>Active HRMS User Groups</h2>
+                <p>User groups are managed centrally in User Group Setup. Uncheck any administrative or non-employee group you want to hide from Recruitment conversion.</p>
+            </div>
+        </header>
+
+        <form method="post" class="company-form" data-rug-form>
+            <div class="rug-toolbar">
+                <label class="company-search-field rug-search">
+                    <span class="sr-only">Filter user groups</span>
+                    <input type="search" placeholder="Search by group name or code…" data-rug-search />
+                </label>
+
+                @if (Model.CanEdit)
+                {
+                    <div class="rug-bulk-actions">
+                        <button type="button" class="dashboard-button secondary" data-rug-select-all>Check all</button>
+                        <button type="button" class="dashboard-button secondary" data-rug-clear-all>Uncheck all</button>
+                    </div>
+                }
+            </div>
+
+            @if (Model.Groups.Count == 0)
+            {
+                <div class="company-empty">
+                    <strong>No active user groups found</strong>
+                    <small>Create active user groups in IT Setup → User Group Setup first.</small>
+                </div>
+            }
+            else
+            {
+                <div class="rug-list" data-rug-list>
+                    @foreach (var group in Model.Groups)
+                    {
+                        var searchText = $"{group.Name} {group.Code} {group.Description}".ToLowerInvariant();
+                        <label class="rug-row @(group.IsAssignable ? "" : "is-restricted") @(Model.CanEdit ? "" : "is-readonly")"
+                               data-rug-row
+                               data-search="@searchText">
+                            <span class="rug-row-main">
+                                <input type="checkbox"
+                                       name="AssignableRoleIds"
+                                       value="@group.Id"
+                                       checked="@group.IsAssignable"
+                                       disabled="@(!Model.CanEdit)"
+                                       data-rug-checkbox />
+                                <span class="rug-row-info">
+                                    <span class="rug-row-title">
+                                        <strong>@group.Name</strong>
+                                        <code>@group.Code</code>
+                                        @if (group.IsSystem)
+                                        {
+                                            <code>Built-in</code>
+                                        }
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(group.Description))
+                                    {
+                                        <p class="rug-row-desc">@group.Description</p>
+                                    }
+                                </span>
+                            </span>
+                            <span class="rug-badge @(group.IsAssignable ? "rug-badge-assignable" : "rug-badge-restricted")"
+                                  data-rug-badge>
+                                @(group.IsAssignable ? "Assignable" : "Restricted")
+                            </span>
+                        </label>
+                    }
+                </div>
+            }
+
+            <footer class="rug-footer">
+                <p style="margin:0; font-size:0.84rem; color:var(--dash-muted, #64748b);">
+                    Changes apply immediately to <strong>Convert Candidate to Employee</strong> for <strong>@Model.CompanyName</strong>.
+                </p>
+                @if (Model.CanEdit && Model.Groups.Count > 0)
+                {
+                    <button type="submit" class="dashboard-button company-primary-button">Save changes</button>
+                }
+            </footer>
+        </form>
+    </section>
+</div>
+
+<script>
+(() => {
+    const form = document.querySelector('[data-rug-form]');
+    if (!form || form.dataset.bound === 'true') return;
+    form.dataset.bound = 'true';
+
+    const rows = Array.from(form.querySelectorAll('[data-rug-row]'));
+    const assignableCounter = document.querySelector('[data-rug-assignable]');
+    const restrictedCounter = document.querySelector('[data-rug-restricted]');
+    const searchInput = form.querySelector('[data-rug-search]');
+    const selectAllBtn = form.querySelector('[data-rug-select-all]');
+    const clearAllBtn = form.querySelector('[data-rug-clear-all]');
+
+    const refreshState = () => {
+        let assignable = 0;
+        let restricted = 0;
+        for (const row of rows) {
+            const cb = row.querySelector('[data-rug-checkbox]');
+            const badge = row.querySelector('[data-rug-badge]');
+            const checked = cb ? cb.checked : true;
+            if (checked) {
+                assignable++;
+                row.classList.remove('is-restricted');
+                if (badge) {
+                    badge.textContent = 'Assignable';
+                    badge.classList.remove('rug-badge-restricted');
+                    badge.classList.add('rug-badge-assignable');
+                }
+            } else {
+                restricted++;
+                row.classList.add('is-restricted');
+                if (badge) {
+                    badge.textContent = 'Restricted';
+                    badge.classList.remove('rug-badge-assignable');
+                    badge.classList.add('rug-badge-restricted');
+                }
+            }
+        }
+        if (assignableCounter) assignableCounter.textContent = String(assignable);
+        if (restrictedCounter) restrictedCounter.textContent = String(restricted);
+    };
+
+    form.addEventListener('change', (e) => {
+        if (e.target && e.target.matches('[data-rug-checkbox]')) {
+            refreshState();
+        }
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            const q = searchInput.value.trim().toLowerCase();
+            for (const row of rows) {
+                const hay = row.dataset.search || '';
+                row.hidden = q.length > 0 && !hay.includes(q);
+            }
+        });
+    }
+
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => {
+            for (const row of rows) {
+                if (row.hidden) continue;
+                const cb = row.querySelector('[data-rug-checkbox]');
+                if (cb && !cb.disabled) cb.checked = true;
+            }
+            refreshState();
+        });
+    }
+
+    if (clearAllBtn) {
+        clearAllBtn.addEventListener('click', () => {
+            for (const row of rows) {
+                if (row.hidden) continue;
+                const cb = row.querySelector('[data-rug-checkbox]');
+                if (cb && !cb.disabled) cb.checked = false;
+            }
+            refreshState();
+        });
+    }
+
+    refreshState();
+})();
+</script>

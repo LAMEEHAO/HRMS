@@ -269,7 +269,9 @@
 .action-icon-btn.is-details:hover,
 .action-icon-btn.is-details:focus-visible,
 .action-icon-btn.is-dossier:hover,
-.action-icon-btn.is-dossier:focus-visible {
+.action-icon-btn.is-dossier:focus-visible,
+.action-icon-btn.is-prepare:hover,
+.action-icon-btn.is-prepare:focus-visible {
   border-color: #bfdbfe;
   background: #eff6ff;
   color: #2563eb;
