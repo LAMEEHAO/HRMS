@@ -21,7 +21,7 @@
             <a class="dashboard-button company-cancel-button" asp-page="/Leave/LeaveSetupAudit">
                 View Audit Trail
             </a>
-            @if (!onBalances && Model.CanEditTypes)
+            @if (!onBalances && Model.CanCreateTypes)
             {
                 <button type="button" class="dashboard-button company-primary-button" onclick="openPopup()">
                     <span aria-hidden="true">＋</span> Add Leave Type

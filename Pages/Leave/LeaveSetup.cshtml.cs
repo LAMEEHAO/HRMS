@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using DocumentFormat.OpenXml.Math;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -45,16 +46,30 @@ public class LeaveSetupModel : PageModel
     [BindProperty(SupportsGet = true, Name = "tab")]
     public string? Tab { get; set; }
 
-    public string ActiveTab =>
-        string.Equals(Tab, "balances", StringComparison.OrdinalIgnoreCase) ? "balances" : "types";
+    public string ActiveTab
+    {
+        get
+        {
+            if (string.Equals(Tab, "balances", StringComparison.OrdinalIgnoreCase))
+                return "balances";
+            if (string.Equals(Tab, "types", StringComparison.OrdinalIgnoreCase))
+                return "types";
+            return CanViewTypes ? "types" : "balances";
+        }
+    }
 
     // ------------------------------------------------------------ access to employee balances
     // The same rules the separate Employee Leave Balances page used: its own module right, or
     // failing that the Leave Setup right.
+    private const string EmpLeaveBalAction = "leave.emp_leave_bal";
+    private const string LeaveTypesAction = "leave.leave_types";
+
+    public bool CanViewTypes { get; private set; }
+    public bool CanCreateTypes { get; private set; }
+    public bool CanEditTypes { get; private set; }
     public bool CanViewBalances { get; private set; }
     public bool CanEditBalances { get; private set; }
-    public bool CanViewTypes { get; private set; }
-    public bool CanEditTypes { get; private set; }
+    public bool CanEditEmployeeBalance { get; private set; }
 
     [BindProperty(SupportsGet = true, Name = "rules")]
     public int? RulesForId { get; set; }
@@ -69,20 +84,35 @@ public class LeaveSetupModel : PageModel
     {
         if (_navigation?.IsDatabaseDriven != true)
         {
-            CanViewTypes = CanEditTypes = CanViewBalances = CanEditBalances =
-                User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
+            CanViewTypes =
+                CanCreateTypes =
+                CanEditTypes =
+                CanViewBalances =
+                CanEditBalances =
+                CanEditEmployeeBalance =
+                    User.IsInRole("HR_MANAGER") || User.IsInRole("SUPER_ADMIN");
         }
         else
         {
             var ct = HttpContext.RequestAborted;
             var typesAccess = await _navigation.GetModuleAccessAsync(User, "leave-setup", ct);
-            var balanceAccess =
-                await _navigation.GetModuleAccessAsync(User, "employee-leave-balances", ct)
-                ?? typesAccess;
-            CanViewTypes = typesAccess != null;
-            CanEditTypes = typesAccess?.CanEdit == true;
-            CanViewBalances = balanceAccess != null;
-            CanEditBalances = balanceAccess?.CanEdit == true;
+            var balanceAccess = await _navigation.GetModuleAccessAsync(
+                User,
+                "employee-leave-balances",
+                ct
+            );
+
+            bool Has(string action) =>
+                typesAccess?.CanDo(action) == true || balanceAccess?.CanDo(action) == true;
+
+            // Subpage access comes from the named actions
+            CanViewTypes = Has(LeaveTypesAction);
+            CanEditEmployeeBalance = Has(EmpLeaveBalAction);
+            CanViewBalances = CanEditBalances = CanEditEmployeeBalance;
+
+            // Types keep their normal rights, but only count if the subpage is accessible
+            CanCreateTypes = CanViewTypes && typesAccess?.CanCreate == true;
+            CanEditTypes = CanViewTypes && typesAccess?.CanEdit == true;
         }
 
         await next();
@@ -507,7 +537,8 @@ public class LeaveSetupModel : PageModel
     // CREATE OR UPDATE
     public async Task<IActionResult> OnPostSaveAsync()
     {
-        if (!CanEditTypes)
+        var isCreate = Input.LeaveTypeID == 0;
+        if (isCreate ? !CanCreateTypes : !CanEditTypes)
             return Forbid();
 
         var companyId = GetCompanyId();
