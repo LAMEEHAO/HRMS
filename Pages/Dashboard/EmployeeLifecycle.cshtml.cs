@@ -40,6 +40,11 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         "assignment" => "Save assignment change",
         _ => Title
     };
+    public sealed record SupervisorOption(long Id, string Label, int GradeLevel, long PositionId);
+    public sealed record SupervisorPositionGroup(long PositionId, string PositionTitle, string GradeName, int GradeLevel, List<SupervisorOption> Supervisors);
+    public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
+    public bool HasOtherCompanyLeader { get; private set; }
+    public int CurrentLeaderGradeLevel { get; private set; }
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
     public sealed record ExitHistoryRow(
         DateOnly? NoticeDate,
@@ -149,6 +154,43 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
         if (Employee == null) return;
         Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
+        var downlineIds = (await lifecycle.DownlineAsync(Employee.Id, ct)).ToHashSet();
+        var otherLeader = await db.Employees.AsNoTracking()
+            .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
+            .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
+            .ThenBy(e => e.Id)
+            .Select(e => new { GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
+            .FirstOrDefaultAsync(ct);
+        HasOtherCompanyLeader = otherLeader != null;
+        CurrentLeaderGradeLevel = otherLeader?.GradeLevel ?? 0;
+
+        var supervisorRows = await (from e in db.Employees.AsNoTracking()
+            join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
+            join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
+            where e.CompanyId == _company && e.IsActive && e.DeletedAt == null
+                  && e.Id != Employee.Id && !downlineIds.Contains(e.Id)
+            orderby g.GradeLevel descending, p.PositionTitle, e.FullName
+            select new
+            {
+                e.Id,
+                e.EmployeeNo,
+                FullName = e.FullName ?? "Employee",
+                PositionId = p.Id,
+                p.PositionTitle,
+                g.GradeName,
+                g.GradeLevel
+            }).ToListAsync(ct);
+
+        SupervisorGroups = supervisorRows
+            .GroupBy(x => new { x.PositionId, x.PositionTitle, x.GradeName, x.GradeLevel })
+            .Select(grp => new SupervisorPositionGroup(
+                grp.Key.PositionId,
+                grp.Key.PositionTitle,
+                grp.Key.GradeName,
+                grp.Key.GradeLevel,
+                grp.Select(x => new SupervisorOption(x.Id, $"{x.EmployeeNo} · {x.FullName}", x.GradeLevel, x.PositionId)).ToList()
+            ))
+            .ToList();
         if (!IsExitWorkflow)
         {
             History = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()

@@ -27,6 +27,9 @@
 
     var residentialFull = string.Join(", ", new[] { input.Address, input.AddressCity, input.AddressPostcode, input.AddressState, input.AddressCountry }.Where(x => !string.IsNullOrWhiteSpace(x)));
     var filledFamily = input.FamilyMembers.Where(f => !string.IsNullOrWhiteSpace(f.Name) || !string.IsNullOrWhiteSpace(f.Occupation) || !string.IsNullOrWhiteSpace(f.Employer)).ToList();
+    var unmatchedDependants = input.Dependants
+        .Where(d => !string.IsNullOrWhiteSpace(d.FullName) && !filledFamily.Any(f => string.Equals(f.Name?.Trim(), d.FullName?.Trim(), StringComparison.OrdinalIgnoreCase)))
+        .ToList();
     var filledMemberships = input.ProfessionalMemberships.Where(m => !string.IsNullOrWhiteSpace(m.Institution) || !string.IsNullOrWhiteSpace(m.GradeOfMembership) || !string.IsNullOrWhiteSpace(m.DateJoined)).ToList();
     var filledLanguages = input.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language)).ToList();
     var filledRelatives = input.OtherInfo.Relatives.Where(r => !string.IsNullOrWhiteSpace(r.Name) || !string.IsNullOrWhiteSpace(r.Designation) || !string.IsNullOrWhiteSpace(r.Relationship)).ToList();
@@ -34,7 +37,7 @@
     var ce = input.CurrentEmployment;
     var hasCurrentEmployment = !string.IsNullOrWhiteSpace(ce.OrganizationName) || !string.IsNullOrWhiteSpace(ce.CurrentPosition) || !string.IsNullOrWhiteSpace(ce.CommencingPosition) || ce.FromDate.HasValue || ce.ToDate.HasValue || ce.BasicSalary.HasValue || ce.Allowance.HasValue || !string.IsNullOrWhiteSpace(ce.LastBonusMonths) || !string.IsNullOrWhiteSpace(ce.ReportingTo) || ce.EmployeesSupervised.HasValue || !string.IsNullOrWhiteSpace(ce.Responsibilities) || !string.IsNullOrWhiteSpace(ce.ReasonForLeaving) || ce.ObjectionToContactPresentEmployer || !string.IsNullOrWhiteSpace(ce.ContactPersonAndNo);
 }
-@if(ratings is {} && (hasAnyRating || Model.AlwaysShowRatings)){
+@if(!Model.ConversionDataOnly && ratings is {} && (hasAnyRating || Model.AlwaysShowRatings)){
     var evalCriteria = new (string Label, int? Score)[] {
         ("Interest in Programming", ratings.Programming),
         ("Database Programming", ratings.DatabaseProgramming),
@@ -43,7 +46,7 @@
         ("Tolerance towards Overtime", ratings.OvertimeTolerance)
     };
     var answeredRatingsCount = evalCriteria.Count(c => c.Score.HasValue && c.Score.Value > 0);
-<section class="fillup-eval-card">
+<section class="fillup-eval-card" data-prehire-group="assessment">
     <div class="fillup-eval-head">
         <h3>Pre-Interview Evaluation Questions (Scale 1 to 10)</h3>
         <span class="fillup-pill @(answeredRatingsCount > 0 ? "is-accent" : "is-neutral")">@(answeredRatingsCount > 0 ? $"Candidate Ratings · {answeredRatingsCount}/5 answered" : "Candidate Ratings · Not answered")</span>
@@ -66,9 +69,10 @@
     </div>
 </section>
 }
-@if(Model.ShowPreInterviewQuestionnaire && input.PreInterview is {} questionnaire){@await Html.PartialAsync("_PreInterviewReview", questionnaire)}
+@if(!Model.ConversionDataOnly && Model.ShowPreInterviewQuestionnaire && input.PreInterview is {} questionnaire){<div data-prehire-group="assessment">@await Html.PartialAsync("_PreInterviewReview", questionnaire)</div>}
 <div class="fillup-section-grid">
-    <section>
+    @if(Model.ShowIdentityBankAndEmergencyCards){
+    <section data-prehire-group="identity">
         <div class="fillup-card-header">
             <h3>Personal data &amp; contact</h3>
             <span class="fillup-card-tag">Identity</span>
@@ -82,6 +86,11 @@
                 <dt>Home contact no.</dt><dd class="@SensitiveClass(input.HomePhone)">@ShowSensitiveText(input.HomePhone)</dd>
                 <dt>NRIC (New) / Passport</dt><dd class="@SensitiveClass(input.IdentityNumber)">@ShowSensitiveText(input.IdentityNumber)</dd>
                 <dt>Old IC no.</dt><dd class="@SensitiveClass(input.OldIdentityCardNo)">@ShowSensitiveText(input.OldIdentityCardNo)</dd>
+                @if(input.PassportExpiryDate.HasValue || !string.IsNullOrWhiteSpace(input.WorkPassType) || input.WorkPassExpiryDate.HasValue){
+                <dt>Passport expiry</dt><dd class="@SensitiveDateClass(input.PassportExpiryDate)">@ShowSensitiveDate(input.PassportExpiryDate)</dd>
+                <dt>Work pass type</dt><dd class="@SensitiveClass(input.WorkPassType)">@ShowSensitiveText(input.WorkPassType)</dd>
+                <dt>Work pass expiry</dt><dd class="@SensitiveDateClass(input.WorkPassExpiryDate)">@ShowSensitiveDate(input.WorkPassExpiryDate)</dd>
+                }
                 <dt>Date of birth</dt><dd class="@SensitiveDateClass(input.DateOfBirth)">@ShowSensitiveDate(input.DateOfBirth)</dd>
                 <dt>Place of birth</dt><dd class="@ValClass(input.PlaceOfBirth)">@ShowText(input.PlaceOfBirth)</dd>
                 <dt>Age</dt><dd class="@(Model.ShowSensitiveDetails && input.Age.HasValue ? "" : "fillup-empty")">@(Model.ShowSensitiveDetails ? (input.Age?.ToString() ?? "Not provided") : "Restricted (requires sensitive access)")</dd>
@@ -94,7 +103,7 @@
         </div>
     </section>
 
-    <section>
+    <section data-prehire-group="identity">
         <div class="fillup-card-header">
             <h3>Address, bank &amp; statutory details</h3>
             <span class="fillup-card-tag">Statutory &amp; Payroll</span>
@@ -107,6 +116,7 @@
                 <dt>EPF no. (KWSP)</dt><dd class="@SensitiveClass(input.EpfNo)">@ShowSensitiveText(input.EpfNo)</dd>
                 <dt>SOCSO no. (PERKESO)</dt><dd class="@SensitiveClass(input.SocsoNo)">@ShowSensitiveText(input.SocsoNo)</dd>
                 <dt>Income tax no. (LHDN)</dt><dd class="@SensitiveClass(input.IncomeTaxNo)">@ShowSensitiveText(input.IncomeTaxNo)</dd>
+                <dt>Tax residency</dt><dd class="@SensitiveClass(Model.ResolveReferenceName(input.TaxResidencyId))">@ShowSensitiveText(Model.ResolveReferenceName(input.TaxResidencyId))</dd>
                 <dt>EIS no. (SIP)</dt><dd class="@SensitiveClass(input.EisNo)">@ShowSensitiveText(input.EisNo)</dd>
                 <dt>Bank</dt><dd class="@SensitiveClass(input.BankName ?? Model.ResolveReferenceName(input.BankId))">@ShowSensitiveText(input.BankName ?? Model.ResolveReferenceName(input.BankId))</dd>
                 <dt>Bank account number</dt><dd class="@SensitiveClass(input.BankAccountNumber)">@ShowSensitiveText(input.BankAccountNumber)</dd>
@@ -114,8 +124,10 @@
             </dl>
         </div>
     </section>
+    }
 
-    <section>
+    @if(!Model.ConversionDataOnly){
+    <section data-prehire-group="career">
         <div class="fillup-card-header">
             <h3>Vacancy discovery, availability &amp; salary</h3>
             <span class="fillup-card-tag">Compensation</span>
@@ -129,22 +141,29 @@
                 <dt>Present basic salary</dt><dd class="@SensitiveMoneyClass(ce.BasicSalary)">@ShowSensitiveMoney(ce.BasicSalary)</dd>
                 <dt>Present allowances</dt><dd class="@SensitiveMoneyClass(ce.Allowance)">@ShowSensitiveMoney(ce.Allowance)</dd>
                 <dt>Expected minimum salary</dt><dd class="@SensitiveMoneyClass(input.ExpectedSalary)">@ShowSensitiveMoney(input.ExpectedSalary)</dd>
+                @if(!string.IsNullOrWhiteSpace(input.Skills)){<dt>Skills summary</dt><dd class="preline">@input.Skills</dd>}
+                @if(!string.IsNullOrWhiteSpace(input.Certifications)){<dt>Certifications</dt><dd class="preline">@input.Certifications</dd>}
+                @if(!string.IsNullOrWhiteSpace(input.Qualifications)){<dt>Qualifications summary</dt><dd class="preline">@input.Qualifications</dd>}
+                @if(!string.IsNullOrWhiteSpace(input.Languages)){<dt>Languages summary</dt><dd class="preline">@input.Languages</dd>}
                 @if(!string.IsNullOrWhiteSpace(input.CoverNote)){<dt>Candidate cover note</dt><dd class="preline">@input.CoverNote</dd>}
             </dl>
         </div>
     </section>
+    }
 
-    <section>
+    @if(Model.ShowIdentityBankAndEmergencyCards){
+    <section data-prehire-group="family">
         <div class="fillup-card-header">
-            <h3>Family data</h3>
-            <span class="fillup-card-tag">@(filledFamily.Count == 1 ? "1 member" : $"{filledFamily.Count} members")</span>
+            <h3>Family data &amp; dependants</h3>
+            <span class="fillup-card-tag">@((filledFamily.Count + unmatchedDependants.Count) == 1 ? "1 member" : $"{filledFamily.Count + unmatchedDependants.Count} members")</span>
         </div>
         <div class="fillup-card-body">
-            @if(filledFamily.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
+            @if(filledFamily.Count == 0 && unmatchedDependants.Count == 0){<p class="fillup-empty-box">Not provided.</p>}
             else
             {
                 @foreach(var fm in filledFamily)
                 {
+                    var matchedDep = input.Dependants.FirstOrDefault(d => !string.IsNullOrWhiteSpace(fm.Name) && string.Equals(d.FullName?.Trim(), fm.Name.Trim(), StringComparison.OrdinalIgnoreCase));
                     <article class="fillup-subcard">
                         <div class="fillup-subcard-head">
                             <strong>@fm.MemberType: @ShowText(fm.Name)</strong>
@@ -158,14 +177,33 @@
                             }
                             <dt>Occupation</dt><dd class="@ValClass(fm.Occupation)">@ShowText(fm.Occupation)</dd>
                             <dt>Employer</dt><dd class="@ValClass(fm.Employer)">@ShowText(fm.Employer)</dd>
+                            @if(matchedDep != null && (matchedDep.DateOfBirth.HasValue || !string.IsNullOrWhiteSpace(matchedDep.IcOrPassport))){
+                                @if(matchedDep.DateOfBirth.HasValue){<dt>Date of birth</dt><dd>@matchedDep.DateOfBirth.Value.ToString("dd MMM yyyy")</dd>}
+                                @if(!string.IsNullOrWhiteSpace(matchedDep.IcOrPassport)){<dt>NRIC / Passport</dt><dd>@ShowSensitiveText(matchedDep.IcOrPassport)</dd>}
+                            }
+                        </dl>
+                    </article>
+                }
+                @foreach(var dep in unmatchedDependants)
+                {
+                    var relName = Model.ResolveReferenceName(dep.RelationshipId) ?? "Dependant";
+                    <article class="fillup-subcard">
+                        <div class="fillup-subcard-head">
+                            <strong>@relName: @ShowText(dep.FullName)</strong>
+                            <span class="fillup-pill is-accent">@relName</span>
+                        </div>
+                        <dl>
+                            <dt>Date of birth</dt><dd class="@DateClass(dep.DateOfBirth)">@ShowDate(dep.DateOfBirth)</dd>
+                            <dt>NRIC / Passport</dt><dd class="@SensitiveClass(dep.IcOrPassport)">@ShowSensitiveText(dep.IcOrPassport)</dd>
                         </dl>
                     </article>
                 }
             }
         </div>
     </section>
+    }
 
-    <section>
+    <section data-prehire-group="career">
         <div class="fillup-card-header">
             <h3>Education &amp; professional qualifications</h3>
             <span class="fillup-card-tag">@(input.Education.Count == 1 ? "1 qualification" : $"{input.Education.Count} qualifications")</span>
@@ -209,15 +247,18 @@
             </article>
             <article class="fillup-subcard">
                 <dl>
+                    @if(!Model.ConversionDataOnly){
                     <dt>Presently pursuing course</dt><dd>@if(input.CurrentlyPursuingCourse.HasValue){<span class="fillup-pill @(input.CurrentlyPursuingCourse.Value ? "is-accent" : "is-neutral")">@ShowYesNoNullable(input.CurrentlyPursuingCourse)</span>}else{<span class="fillup-empty">Not provided</span>}</dd>
                     <dt>Course details</dt><dd class="preline @ValClass(input.PursuingCourseDetails)">@ShowText(input.PursuingCourseDetails)</dd>
+                    }
                     <dt>Academic honors / Extracurricular</dt><dd class="preline @ValClass(input.AcademicHonors)">@ShowText(input.AcademicHonors)</dd>
                 </dl>
             </article>
         </div>
     </section>
 
-    <section>
+    @if(!Model.ConversionDataOnly){
+    <section data-prehire-group="career">
         <div class="fillup-card-header">
             <h3>Current employment</h3>
             <span class="fillup-card-tag">@(hasCurrentEmployment ? (ce.IsPermanent ? "Permanent" : "Contract") : "Not provided")</span>
@@ -231,7 +272,7 @@
                 <dt>Basic salary</dt><dd class="@SensitiveMoneyClass(ce.BasicSalary)">@ShowSensitiveMoney(ce.BasicSalary)</dd>
                 <dt>Allowance</dt><dd class="@SensitiveMoneyClass(ce.Allowance)">@ShowSensitiveMoney(ce.Allowance)</dd>
                 <dt>Last bonus (months)</dt><dd class="@ValClass(ce.LastBonusMonths)">@ShowText(ce.LastBonusMonths)</dd>
-                <dt>Employment terms</dt><dd>@if(hasCurrentEmployment){<span class="fillup-pill @(ce.IsPermanent ? "is-yes" : "is-neutral")">@(ce.IsPermanent ? "Permanent" : "Contract")</span>}else{<span class="fillup-empty">Not provided</span>}</dd>
+                <dt>Employment terms</dt><dd>@if(hasCurrentEmployment){<span class="fillup-pill @(ce.IsPermanent ? "is-yes" : "is-neutral")">@(ce.IsPermanent ? "Permanent" : (ce.ContractDurationMonths.HasValue ? $"Contract ({ce.ContractDurationMonths} months)" : "Contract"))</span>}else{<span class="fillup-empty">Not provided</span>}</dd>
                 <dt>Reporting to</dt><dd class="@ValClass(ce.ReportingTo)">@ShowText(ce.ReportingTo)</dd>
                 <dt>Employees supervised</dt><dd class="@(ce.EmployeesSupervised.HasValue ? "" : "fillup-empty")">@(ce.EmployeesSupervised?.ToString() ?? "Not provided")</dd>
                 <dt>Key responsibilities</dt><dd class="preline @ValClass(ce.Responsibilities)">@ShowText(ce.Responsibilities)</dd>
@@ -241,8 +282,9 @@
             </dl>
         </div>
     </section>
+    }
 
-    <section>
+    <section data-prehire-group="career">
         <div class="fillup-card-header">
             <h3>Past employment history</h3>
             <span class="fillup-card-tag">@(input.Employment.Count == 1 ? "1 employer" : $"{input.Employment.Count} employers")</span>
@@ -271,7 +313,8 @@
         </div>
     </section>
 
-    <section>
+    @if(!Model.ConversionDataOnly){
+    <section data-prehire-group="assessment">
         <div class="fillup-card-header">
             <h3>Health &amp; medical</h3>
             <span class="fillup-card-tag">Declaration</span>
@@ -289,8 +332,9 @@
             </dl>
         </div>
     </section>
+    }
 
-    <section>
+    <section data-prehire-group="career">
         <div class="fillup-card-header">
             <h3>Languages / Dialects</h3>
             <span class="fillup-card-tag">@(filledLanguages.Count == 1 ? "1 language" : $"{filledLanguages.Count} languages")</span>
@@ -315,12 +359,13 @@
         </div>
     </section>
 
-    <section>
+    <section data-prehire-group="@(Model.ConversionDataOnly ? "documents" : "assessment")">
         <div class="fillup-card-header">
-            <h3>Other information</h3>
-            <span class="fillup-card-tag">Disclosures</span>
+            <h3>@(Model.ConversionDataOnly ? "Conflicts of interest & directorships" : "Other information")</h3>
+            <span class="fillup-card-tag">@(Model.ConversionDataOnly ? "Conflicts" : "Disclosures")</span>
         </div>
         <div class="fillup-card-body">
+            @if(!Model.ConversionDataOnly){
             <dl>
                 <dt>Involved in any IR cases</dt><dd><span class="fillup-pill @(input.OtherInfo.HasIrCases ? "is-warn" : "is-neutral")">@ShowYesNo(input.OtherInfo.HasIrCases)</span></dd>
                 <dt>IR case details</dt><dd class="preline @ValClass(input.OtherInfo.IrCaseDetails)">@ShowText(input.OtherInfo.IrCaseDetails)</dd>
@@ -329,7 +374,8 @@
                 <dt>Previous period employed</dt><dd class="@ValClass(input.OtherInfo.PreviousPeriodEmployed)">@ShowText(input.OtherInfo.PreviousPeriodEmployed)</dd>
                 <dt>Relatives / friends in company</dt><dd><span class="fillup-pill @(input.OtherInfo.HasRelativesInCompany ? "is-accent" : "is-neutral")">@ShowYesNo(input.OtherInfo.HasRelativesInCompany)</span></dd>
             </dl>
-            <article class="fillup-subcard" style="margin-top:12px;">
+            }
+            <article class="fillup-subcard" style="@(Model.ConversionDataOnly ? "" : "margin-top:12px;")">
                 <div class="fillup-subcard-head">
                     <strong>Relatives or friends in company</strong>
                     <span class="fillup-pill is-neutral">@filledRelatives.Count</span>
@@ -364,7 +410,8 @@
         </div>
     </section>
 
-    <section>
+    @if(!Model.ConversionDataOnly){
+    <section data-prehire-group="documents">
         <div class="fillup-card-header">
             <h3>Professional references</h3>
             <span class="fillup-card-tag">@(input.References.Count == 1 ? "1 referee" : $"{input.References.Count} referees")</span>
@@ -394,8 +441,10 @@
             }
         </div>
     </section>
+    }
 
-    <section>
+    @if(Model.ShowIdentityBankAndEmergencyCards){
+    <section data-prehire-group="family">
         <div class="fillup-card-header">
             <h3>Emergency contacts</h3>
             <span class="fillup-card-tag">@(Model.EmergencyContacts.Count == 1 ? "1 contact" : $"{Model.EmergencyContacts.Count} contacts")</span>
@@ -421,9 +470,10 @@
             }
         </div>
     </section>
+    }
 </div>
 @if(Model.ShowDocumentsSection){
-<section class="fillup-inner-section"><h3>@Model.DocumentsHeading</h3><div class="candidate-document-list">
+<section class="fillup-inner-section" data-prehire-group="documents"><h3>@Model.DocumentsHeading</h3><div class="candidate-document-list">
 @foreach(var document in Model.Documents){
     var docDisplay = Model.ResolveDocumentDisplay != null ? Model.ResolveDocumentDisplay(document) : RecruitmentModel.GetDocumentDisplay(document);
     @if(docDisplay.Kind == "CV" || Model.CanOpenNonCvDocuments){
@@ -443,9 +493,14 @@
 @if(Model.Documents.Count==0){<p class="candidate-empty-state">No documents uploaded.</p>}
 </div></section>
 }
-<section class="fillup-inner-section"><h3>Declaration and consent</h3>
+<section class="fillup-inner-section" data-prehire-group="documents"><h3>Declaration and consent</h3>
     <div class="fillup-consent-grid">
-        <div class="fillup-consent-item"><span>Information declaration</span><span class="fillup-pill @(input.InformationDeclaration ? "is-yes" : "is-warn")">@(input.InformationDeclaration ? "Confirmed" : "Not confirmed")</span></div>
+        @if(!Model.ConversionDataOnly){
+            <div class="fillup-consent-item"><span>Information declaration</span><span class="fillup-pill @(input.InformationDeclaration ? "is-yes" : "is-warn")">@(input.InformationDeclaration ? "Confirmed" : "Not confirmed")</span></div>
+        }
         <div class="fillup-consent-item"><span>Recruitment privacy consent</span><span class="fillup-pill @(input.DataConsent ? "is-yes" : "is-warn")">@(input.DataConsent ? "Confirmed" : "Not confirmed")</span></div>
+        @if(!Model.ConversionDataOnly && !string.IsNullOrWhiteSpace(input.PrivacyNoticeVersion)){
+            <div class="fillup-consent-item"><span>Privacy notice version</span><span class="fillup-pill is-neutral">@input.PrivacyNoticeVersion</span></div>
+        }
     </div>
 </section>

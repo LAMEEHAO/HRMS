@@ -95,7 +95,16 @@ public sealed class EmailTemplateRenderer(HrmsDbContext db,ILogger<EmailTemplate
             if(key is "ActionLink" or "MeetingLink" && !string.IsNullOrWhiteSpace(value))
             {
                 if(!SafeLink(value))throw new EmailTemplateRuleException("A system-generated email link is invalid.");
-                return "<a style=\"color:#4338ca;overflow-wrap:anywhere\" href=\""+WebUtility.HtmlEncode(value)+"\">"+WebUtility.HtmlEncode(value)+"</a>";
+                var encodedUrl = WebUtility.HtmlEncode(value);
+                if (key == "ActionLink")
+                {
+                    var buttonLabel = definition.Code is "WELCOME" or "PASSWORD_SETUP" ? "Set Up HRMS Password"
+                        : definition.Code == "PASSWORD_RESET" ? "Reset HRMS Password"
+                        : "Open Secure Link";
+                    return "<div style=\"margin:14px 0 8px\"><a style=\"display:inline-block;padding:12px 24px;background:#4338ca;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px\" href=\"" + encodedUrl + "\">" + buttonLabel + "</a></div>"
+                        + "<div style=\"font-size:12px;color:#64748b\">Or copy and paste this link into your browser:<br><a style=\"color:#4338ca;overflow-wrap:anywhere\" href=\"" + encodedUrl + "\">" + encodedUrl + "</a></div>";
+                }
+                return "<a style=\"color:#4338ca;overflow-wrap:anywhere\" href=\"" + encodedUrl + "\">" + encodedUrl + "</a>";
             }
             return WebUtility.HtmlEncode(value).Replace("\r","").Replace("\n","<br>");
         });

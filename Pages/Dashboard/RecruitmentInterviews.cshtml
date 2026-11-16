@@ -13,6 +13,7 @@
         ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
         ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
         ("Scheduled", "scheduled", null, Model.Filter == "scheduled"),
+        ("Pending decision", "pending-decision", null, Model.Filter == "pending-decision"),
         ("Completed", "completed", null, Model.Filter == "completed"),
         ("Cancelled", "cancelled", null, Model.Filter == "cancelled"),
         ("Archived", "archived", null, Model.Filter == "archived")
@@ -96,7 +97,7 @@
                             var pill = RecruitmentStatusRegistry.Resolve(i.StatusCode, "Interviews");
                             <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
                                 <td style="padding: 12px; font-weight: 600;">
-                                    <a href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id })">
+                                    <a href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id, Tab = i.TargetTab })">
                                         @i.CandidateName
                                     </a>
                                 </td>
@@ -121,7 +122,7 @@
                                 <td style="padding: 12px; text-align: right;">
                                     <div class="action-icon-group" style="justify-content: flex-end;">
                                         <a class="action-icon-btn is-manage"
-                                           href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id })"
+                                           href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id, Tab = i.TargetTab })"
                                            aria-label="Manage interview">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
                                             <span class="action-tooltip">Manage</span>

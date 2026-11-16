@@ -124,6 +124,57 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
 
+    public async Task OfferAcceptedConfirmationAsync(long company, JobApplication app, JobOffer offer, CancellationToken ct)
+    {
+        var person = await db.Set<ApplicantPersonalDetail>().AsNoTracking()
+            .SingleOrDefaultAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
+        if (person == null || string.IsNullOrWhiteSpace(person.PersonalEmail)) return;
+
+        var companyName = await db.Companies.AsNoTracking()
+            .Where(c => c.Id == company)
+            .Select(c => c.CompanyName)
+            .FirstOrDefaultAsync(ct) ?? "Our Company";
+        var positionTitle = (offer.PositionId > 0
+            ? await db.Positions.AsNoTracking()
+                .Where(p => p.Id == offer.PositionId)
+                .Select(p => p.PositionTitle)
+                .FirstOrDefaultAsync(ct)
+            : null)
+            ?? await (from v in db.Set<JobVacancy>().AsNoTracking()
+                      where v.Id == app.VacancyId
+                      join pos in db.Positions.AsNoTracking() on v.PositionId equals pos.Id into pj
+                      from pos in pj.DefaultIfEmpty()
+                      select pos != null ? pos.PositionTitle : v.Title).FirstOrDefaultAsync(ct)
+            ?? "Position";
+        var candidateName = string.IsNullOrWhiteSpace(person.FullName) ? "Candidate" : person.FullName;
+        var offerNo = string.IsNullOrWhiteSpace(offer.OfferNo) ? $"OFF-{offer.Id}" : offer.OfferNo;
+        var startDate = offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD";
+
+        var template = EmailTemplateCatalog.Find("OFFER_ACCEPTED_CONFIRMATION");
+        var values = new Dictionary<string, string>
+        {
+            ["CandidateName"] = candidateName,
+            ["PositionTitle"] = positionTitle,
+            ["CompanyName"] = companyName,
+            ["OfferNo"] = offerNo,
+            ["StartDate"] = startDate
+        };
+        var fallback = EmailTemplateRenderer.Render(template, template.Subject, template.Body, values);
+
+        await QueueAsync(
+            company,
+            app.Id,
+            "OFFER_ACCEPTED_CONFIRMATION",
+            $"offer-accepted:{offer.Id}",
+            new RecruitmentMail(
+                person.PersonalEmail.Trim(),
+                fallback.Subject,
+                fallback.Text,
+                Html: fallback.Html,
+                TemplateValues: values),
+            ct);
+    }
+
     public async Task FillUpSubmittedAsync(long company, JobApplication app, int version, CancellationToken ct)
     {
         var p = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct);
@@ -381,7 +432,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             $"Steps to Log In to Your Company Email:\n" +
             $"{stepsText}\n\n" +
             $"Next Step — Activate Your HRMS Account:\n" +
-            $"Once you have signed in to your company email ({companyLoginEmail}), please check your inbox for the message titled \"Welcome — set up your HRMS login\" to set your HRMS password and access your employee portal.\n\n" +
+            $"Once you have signed in to your company email ({companyLoginEmail}), please check your inbox for the message titled \"Welcome to {companyName} — Set Up Your HRMS Account\" to set your HRMS password and access your employee portal.\n\n" +
             $"Best regards,\nHR & IT Team\n{companyName}";
 
         await QueueAsync(company, applicationId, "COMPANY_EMAIL_ISSUED", $"company-email-issued:{applicationId}:{companyLoginEmail.ToLowerInvariant()}",
@@ -397,9 +448,46 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         // Issue the password token at delivery, not while mail may be queued for days.
         var url = "{{RECRUITMENT_PUBLIC_URL}}/ResetPassword?email=" + Uri.EscapeDataString(user.Email) + "&token={{PASSWORD_SETUP_TOKEN}}";
         // Welcome credentials follow the recipient's home company, independently of the operator's workspace.
-        var homeCompany=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
-        var welcome=new RecruitmentMail(user.Email,"Welcome — set up your HRMS login",$"Your HRMS login is {user.Email}. Set your password using this private link:\n{url}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.",PasswordSetupEmail:user.Email,
-            TemplateValues:new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",url}});
+        var empInfo = user.EmployeeId.HasValue
+            ? await db.Employees
+                .Where(e => e.Id == user.EmployeeId.Value && e.DeletedAt == null)
+                .Select(e => new { CompanyId = (long?)e.CompanyId, e.FullName })
+                .SingleOrDefaultAsync(ct)
+            : null;
+        var homeCompany = empInfo?.CompanyId;
+        var candidateName = !string.IsNullOrWhiteSpace(empInfo?.FullName)
+            ? empInfo!.FullName.Trim()
+            : await db.Set<ApplicantPersonalDetail>()
+                .Where(p => p.ApplicationId == application && p.DeletedAt == null)
+                .Select(p => p.FullName)
+                .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(candidateName))
+            candidateName = "Team Member";
+        else
+            candidateName = candidateName.Trim();
+        var effectiveCompanyId = homeCompany ?? company;
+        var companyName = await db.Companies
+            .Where(c => c.Id == effectiveCompanyId)
+            .Select(c => c.CompanyName)
+            .FirstOrDefaultAsync(ct) ?? "Our Company";
+
+        var fallbackSubject = $"Welcome to {companyName} — Set Up Your HRMS Account";
+        var fallbackBody =
+            $"Dear {candidateName},\n\n" +
+            $"Welcome to {companyName}! Your employee profile and HRMS login account have been created.\n\n" +
+            $"Your HRMS Login Email:\n{user.Email}\n\n" +
+            $"Activate Your HRMS Account:\nPlease use the secure link below to set your password and sign in to the HRMS portal:\n{url}\n\n" +
+            $"If the setup link has expired, you can request a new one anytime using Forgot password on the sign-in page, or contact HR & IT Support for assistance.\n\n" +
+            $"Best regards,\nHR & IT Team\n{companyName}";
+
+        var welcome = new RecruitmentMail(user.Email, fallbackSubject, fallbackBody, PasswordSetupEmail: user.Email,
+            TemplateValues: new Dictionary<string, string>
+            {
+                { "CandidateName", candidateName },
+                { "CompanyName", companyName },
+                { "LoginEmail", user.Email },
+                { "ActionLink", url }
+            });
         welcome=await ApplyTemplateAsync("WELCOME",welcome,ct,homeCompany);
         // QueueAsync must preserve the already resolved content, not resolve against the application company again.
         await QueueAsync(company, application, "WELCOME", "welcome:" + application,welcome,ct);

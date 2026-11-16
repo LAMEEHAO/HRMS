@@ -360,7 +360,9 @@ public sealed class CandidateModel(
                     ? (Invitation.Purpose == "FILLUP"
                         ? "Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview."
                         : Invitation.Purpose == "OFFER"
-                        ? "Thank you for accepting the employment offer! Your response has been recorded. HR will proceed with your employee onboarding."
+                        ? (operation == "decline"
+                            ? "Thank you. Your offer response has been recorded. You may close this page."
+                            : "Thank you for accepting the employment offer! Your response has been recorded, and a confirmation email outlining the next onboarding steps has been sent to your personal email address. HR will proceed with your employee onboarding.")
                         : "Thank you. Your response has been recorded. You may close this page.")
                     : "Draft saved. You can return using this private link before it expires.";
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}

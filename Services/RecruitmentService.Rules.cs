@@ -230,7 +230,12 @@ public sealed partial class RecruitmentService
         }
         o.StatusId=await RefAsync("OFFER_STATUS",decision,ct);Stamp(o,false);Stamp(a,false);
         // After offer acceptance, no pre-employment details form is required. Candidate conversion uses the complete employee fill-up form.
-        if(messaging!=null)await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct,new Dictionary<string,string>{{"Decision",decision}});
+        if(messaging!=null)
+        {
+            await messaging.RecruiterNoticeAsync(Company,a,"OFFER_RESPONSE_RECEIVED",$"offer-response:{o.Id}:{decision}","The candidate's offer response is "+decision+". Review the application in HRMS.",ct,new Dictionary<string,string>{{"Decision",decision}});
+            if(decision=="ACCEPTED")
+                await messaging.OfferAcceptedConfirmationAsync(Company,a,o,ct);
+        }
         return preHireToken;
     }
     private async Task FulfilRequisitionAsync(long? id,CancellationToken ct)

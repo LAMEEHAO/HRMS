@@ -722,6 +722,87 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
         Assert.Equal("Latest Submitted Name", decryptedDraft.FullName);
     }
 
+    [Fact]
+    public async Task LoadCandidateReviewAsync_LoadsWorkPassPassportExpiryDependantsAndPrivacyConsent()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var svc = CreateService(db, s.CompanyId, s.UserId);
+        var protector = PersonalDataProtector.CreateForStandaloneVerifier(_protection, new HostEnvironment());
+
+        var vacancy = new JobVacancy
+        {
+            CompanyId = s.CompanyId,
+            PositionId = s.PositionId,
+            VacancyCode = $"VAC_{Guid.NewGuid():N}",
+            Title = "Global Engineer",
+            Openings = 1,
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            EmploymentTypeId = s.Ref["EMPLOYMENT_TYPE:PERMANENT"],
+            OpeningDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy);
+        await db.SaveChangesAsync();
+
+        var app = new JobApplication
+        {
+            VacancyId = vacancy.Id,
+            AppliedCompanyId = s.CompanyId,
+            ApplicationNo = $"APP_{Guid.NewGuid():N}",
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            ExpectedSalary = 6500m,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(app);
+        await db.SaveChangesAsync();
+
+        db.Add(new ApplicantPersonalDetail
+        {
+            ApplicationId = app.Id,
+            FullName = "Expat Candidate",
+            PersonalEmail = $"expat.{Guid.NewGuid():N}@test.co",
+            MobileNo = "0198887766",
+            Address = "Jalan Bukit Bintang",
+            DateOfBirth = new DateOnly(1993, 4, 10),
+            PassportExpiryDate = new DateOnly(2030, 8, 15),
+            WorkPassType = "Employment Pass Category I",
+            WorkPassExpiryDate = new DateOnly(2028, 12, 31),
+            EncryptedNricOrPassport = protector.Encrypt("A99112233"),
+            NricOrPassportBlindIndex = protector.BlindIndex("A99112233"),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        db.Add(new ApplicantDependent
+        {
+            ApplicationId = app.Id,
+            FullName = "Dependent Child",
+            RelationshipId = s.Ref["RELATIONSHIP:CHILD"],
+            DateOfBirth = new DateOnly(2021, 5, 2),
+            EncryptedIcOrPassport = protector.Encrypt("210502-14-0001"),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        db.Add(new ApplicantDeclaration
+        {
+            ApplicationId = app.Id,
+            DataConsent = true,
+            PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1",
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var refs = await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType).Where(r => r.DeletedAt == null).ToListAsync();
+        var review = await svc.LoadCandidateReviewAsync(app, refs, includeSensitive: true, _protection, default);
+
+        Assert.Equal(new DateOnly(2030, 8, 15), review.Input.PassportExpiryDate);
+        Assert.Equal("Employment Pass Category I", review.Input.WorkPassType);
+        Assert.Equal(new DateOnly(2028, 12, 31), review.Input.WorkPassExpiryDate);
+        Assert.Equal("RECRUITMENT_FILLUP_V1", review.Input.PrivacyNoticeVersion);
+        var dep = Assert.Single(review.Input.Dependants);
+        Assert.Equal("Dependent Child", dep.FullName);
+        Assert.Equal("210502-14-0001", dep.IcOrPassport);
+    }
+
     private static async Task ExecuteSqlScriptAsync(HrmsDbContext db, string name)
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

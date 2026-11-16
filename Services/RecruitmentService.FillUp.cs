@@ -537,6 +537,7 @@ public sealed partial class RecruitmentService
             VacancySource = RefName(application.SourceId),
             DataConsent = declaration?.DataConsent ?? false,
             InformationDeclaration = declaration?.SubmittedAt != null,
+            PrivacyNoticeVersion = declaration?.PrivacyNoticeVersion,
             Education = await db.Set<ApplicantEducation>().AsNoTracking()
                 .Where(e => e.ApplicationId == application.Id && e.DeletedAt == null)
                 .Select(e => new EducationInput
@@ -617,6 +618,9 @@ public sealed partial class RecruitmentService
             input.MobileNo = personal.MobileNo;
             input.IdentityNumber = UnprotectPersonal(personal.EncryptedNricOrPassport);
             input.DateOfBirth = personal.DateOfBirth;
+            input.PassportExpiryDate = personal.PassportExpiryDate;
+            input.WorkPassType = personal.WorkPassType;
+            input.WorkPassExpiryDate = personal.WorkPassExpiryDate;
             input.Address = personal.Address;
             input.AddressCity = personal.AddressCity;
             input.AddressPostcode = personal.AddressPostcode;
@@ -624,6 +628,19 @@ public sealed partial class RecruitmentService
             input.AddressCountry = personal.AddressCountry;
             input.PermanentAddress = personal.PermanentAddress;
             input.ExpectedSalary = application.ExpectedSalary;
+
+            var dependants = await db.Set<ApplicantDependent>().AsNoTracking()
+                .Where(d => d.ApplicationId == application.Id && d.DeletedAt == null)
+                .OrderBy(d => d.Id)
+                .ToListAsync(ct);
+            input.Dependants = dependants.Select(d => new DependantInput
+            {
+                Id = d.Id,
+                FullName = d.FullName,
+                RelationshipId = d.RelationshipId,
+                DateOfBirth = d.DateOfBirth,
+                IcOrPassport = UnprotectPersonal(d.EncryptedIcOrPassport)
+            }).ToList();
 
             var statutory = await db.Set<ApplicantStatutoryInfo>().AsNoTracking()
                 .SingleOrDefaultAsync(s => s.ApplicationId == application.Id && s.DeletedAt == null, ct);
@@ -679,6 +696,7 @@ public sealed partial class RecruitmentService
                     input.Languages = snapshot.Languages;
                     input.InformationDeclaration = snapshot.InformationDeclaration;
                     input.DataConsent = snapshot.DataConsent;
+                    input.PrivacyNoticeVersion = snapshot.PrivacyNoticeVersion ?? input.PrivacyNoticeVersion;
 
                     if (includeSensitive)
                     {
@@ -690,6 +708,9 @@ public sealed partial class RecruitmentService
                         input.OldIdentityCardNo = snapshot.OldIdentityCardNo;
                         input.DateOfBirth = snapshot.DateOfBirth ?? input.DateOfBirth;
                         input.Age = snapshot.Age;
+                        input.PassportExpiryDate = snapshot.PassportExpiryDate ?? input.PassportExpiryDate;
+                        input.WorkPassType = snapshot.WorkPassType ?? input.WorkPassType;
+                        input.WorkPassExpiryDate = snapshot.WorkPassExpiryDate ?? input.WorkPassExpiryDate;
                         input.Address = snapshot.Address ?? input.Address;
                         input.AddressPostcode = snapshot.AddressPostcode ?? input.AddressPostcode;
                         input.AddressCity = snapshot.AddressCity ?? input.AddressCity;
@@ -701,11 +722,16 @@ public sealed partial class RecruitmentService
                         input.SocsoNo = snapshot.SocsoNo ?? input.SocsoNo;
                         input.IncomeTaxNo = snapshot.IncomeTaxNo ?? input.IncomeTaxNo;
                         input.EisNo = snapshot.EisNo ?? input.EisNo;
+                        input.TaxResidencyId = snapshot.TaxResidencyId ?? input.TaxResidencyId;
                         input.BankId = snapshot.BankId ?? input.BankId;
                         input.BankName = snapshot.BankName ?? input.BankName;
                         input.BankAccountNumber = snapshot.BankAccountNumber ?? input.BankAccountNumber;
                         input.BankAccountHolderName = snapshot.BankAccountHolderName ?? input.BankAccountHolderName;
                         input.ExpectedSalary = snapshot.ExpectedSalary ?? input.ExpectedSalary;
+                        if (input.Dependants.Count == 0 && snapshot.Dependants is { Count: > 0 })
+                        {
+                            input.Dependants = snapshot.Dependants;
+                        }
                     }
                     else if (input.CurrentEmployment != null)
                     {

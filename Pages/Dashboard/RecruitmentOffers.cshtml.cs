@@ -49,7 +49,8 @@ public sealed class RecruitmentOffersModel(
         bool IsArchived,
         bool PreHireFormSubmitted = false,
         bool IsConverted = false,
-        bool NeedsReplacement = false);
+        bool NeedsReplacement = false,
+        string? StatusLabel = null);
 
     public List<OfferRow> Offers { get; private set; } = [];
 
@@ -271,6 +272,7 @@ public sealed class RecruitmentOffersModel(
             var canConvertRow = canConvertGeneral && x.ReadyForConversion;
 
             var displayStatusCode = RecruitmentOfferState.DisplayCode(x.StatusCode,isPreHireSubmitted,x.IsConverted);
+            var displayStatusLabel = RecruitmentOfferState.DisplayLabel(x.StatusCode, displayStatusCode, x.StatusName);
 
             return new OfferRow(
                 x.Id,
@@ -290,7 +292,8 @@ public sealed class RecruitmentOffersModel(
                 x.ArchivedAt != null,
                 isPreHireSubmitted,
                 x.IsConverted,
-                x.IsLatest && x.ApplicationOpen && RecruitmentOfferState.NeedsReplacement(x.StatusCode)
+                x.IsLatest && x.ApplicationOpen && RecruitmentOfferState.NeedsReplacement(x.StatusCode),
+                displayStatusLabel
             );
         }).ToList();
 

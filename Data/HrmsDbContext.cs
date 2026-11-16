@@ -65,6 +65,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<FormSubmissionToken> FormSubmissionTokens => Set<FormSubmissionToken>();
     public DbSet<CompanyCareerSettings> CompanyCareerSettings => Set<CompanyCareerSettings>();
     public DbSet<InterviewApprovalRule> InterviewApprovalRules => Set<InterviewApprovalRule>();
+    public DbSet<RecruitmentRestrictedRole> RecruitmentRestrictedRoles => Set<RecruitmentRestrictedRole>();
 
     // e-Leave
     public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
@@ -1604,6 +1605,32 @@ public sealed partial class HrmsDbContext(
                 x.Purpose,
                 x.ExpiresAt,
             });
+        });
+
+        builder.Entity<RecruitmentRestrictedRole>(entity =>
+        {
+            entity.ToTable("recruitment_restricted_roles", "dbo");
+            entity.HasKey(x => x.Id);
+            entity
+                .Property(x => x.Id)
+                .HasColumnName("id")
+                .HasDefaultValueSql("(NEXT VALUE FOR [dbo].[seq_recruitment_restricted_roles])")
+                .ValueGeneratedOnAdd();
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.RoleId).HasColumnName("role_id");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+            entity.HasIndex(x => new { x.CompanyId, x.RoleId }).IsUnique();
+            entity
+                .HasOne<Company>()
+                .WithMany()
+                .HasForeignKey(x => x.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne<Role>()
+                .WithMany()
+                .HasForeignKey(x => x.RoleId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 

@@ -128,6 +128,13 @@ public static class EmailTemplateCatalog
             "LinkExpiryDate"
         );
         Add(
+            "OFFER_ACCEPTED_CONFIRMATION",
+            "Recruitment",
+            "Offer accepted confirmation · candidate",
+            "Offer Acceptance Confirmed · {{PositionTitle}} at {{CompanyName}} ({{OfferNo}})",
+            "Dear {{CandidateName}},\n\nThank you for accepting our offer of employment for the position of {{PositionTitle}} at {{CompanyName}} (Offer Reference: {{OfferNo}}). Your acceptance has been officially recorded.\n\n**Offer Summary**\n- Position: {{PositionTitle}}\n- Employing Company: {{CompanyName}}\n- Offer Reference: {{OfferNo}}\n- Proposed Start Date: {{StartDate}}\n\n**What the HR Team Will Do Next**\n- **1. Review & Verification:** Our HR team will review your accepted offer together with your submitted personal, statutory, bank, emergency contact and supporting details, and will reach out if any information needs to be completed or updated.\n- **2. Employee Profile & Account Setup:** Once verification is complete, HR will create your employee profile, set up your official company email account, and send your company email login steps to your personal email (followed by your HRMS portal password setup link sent to your new company email).\n- **3. Onboarding & First-Day Preparation:** Ahead of your proposed start date ({{StartDate}}), HR will prepare your onboarding arrangements and share your Day 1 reporting details.\n\nIf you have any questions before your start date, please contact our HR & Recruitment Team.\n\nBest regards,\nHR & Recruitment Team\n{{CompanyName}}"
+        );
+        Add(
             "FILLUP_RECEIVED",
             "Recruitment",
             "Questionnaire received",
@@ -275,8 +282,8 @@ public static class EmailTemplateCatalog
             "WELCOME",
             "Onboarding",
             "Welcome / HRMS login setup",
-            "Welcome — set up your HRMS login",
-            "Your HRMS login is {{LoginEmail}}. Set your password using this private link:\n{{ActionLink}}\n\nIf the link expires, use Forgot password on the sign-in page or contact HR.",
+            "Welcome to {{CompanyName}} — Set Up Your HRMS Account",
+            "Dear {{CandidateName}},\n\nWelcome to {{CompanyName}}! Your employee profile and HRMS login account have been created.\n\n**Your HRMS Login Email**\n{{LoginEmail}}\n\n**Activate Your HRMS Account**\nPlease use the secure link below to set your password and sign in to the HRMS portal:\n{{ActionLink}}\n\nIf the setup link has expired, you can request a new one anytime using **Forgot password** on the sign-in page, or contact HR & IT Support for assistance.\n\nBest regards,\nHR & IT Team\n{{CompanyName}}",
             "ActionLink",
             "LoginEmail"
         );
@@ -354,6 +361,8 @@ public static class EmailTemplateCatalog
                     "ExpiryDays" => "7",
                     "RoundNo" or "StepOrder" => "1",
                     "Salary" => "RM 4,500.00 (sample)",
+                    "OfferNo" => "OFF-2026-001 (sample)",
+                    "PositionTitle" => "Software Engineer (sample)",
                     "StartDate" or "ExpiryDate" or "LinkExpiryDate" or "DueDate" =>
                         "01 Jan 2030 (sample)",
                     "SupervisorName" => "Jane Doe (sample)",

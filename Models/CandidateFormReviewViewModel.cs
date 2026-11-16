@@ -14,6 +14,8 @@ public sealed class CandidateFormReviewViewModel
     public bool ShowDocumentsSection { get; init; } = true;
     public bool CanOpenNonCvDocuments { get; init; } = true;
     public bool ShowPreInterviewQuestionnaire { get; init; } = true;
+    public bool ShowIdentityBankAndEmergencyCards { get; init; } = true;
+    public bool ConversionDataOnly { get; init; }
     public bool AlwaysShowRatings { get; init; }
     public string DocumentsHeading { get; init; } = "Documents";
 }

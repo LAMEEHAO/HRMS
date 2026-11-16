@@ -192,4 +192,28 @@ public sealed class RecruitmentStatusRegistryTests
         Assert.Equal("Offers", convertedOffer.Stage);
         Assert.Equal("Converted to employee", convertedOffer.NextStep);
     }
+
+    [Fact]
+    public void SentOfferStatus_ResolvesFromReferenceDataAndFallbackConsistently()
+    {
+        var code = RecruitmentOfferState.DisplayCode("SENT", ready: false, converted: false);
+        Assert.Equal("SENT", code);
+
+        var defaultPill = RecruitmentStatusRegistry.Resolve(code, "Offers");
+        Assert.Equal("SENT", defaultPill.Code);
+        Assert.Equal("Sent", defaultPill.Label);
+        Assert.Equal(StatusColour.Info, defaultPill.Colour);
+
+        var dbDrivenLabel = RecruitmentOfferState.DisplayLabel("SENT", code, "Sent");
+        Assert.Equal("Sent", dbDrivenLabel);
+        Assert.Equal("Sent", RecruitmentStatusRegistry.Resolve(code, "Offers", dbDrivenLabel).Label);
+
+        var customDbLabel = RecruitmentOfferState.DisplayLabel("SENT", code, "Dispatched to Candidate");
+        Assert.Equal("Dispatched to Candidate", RecruitmentStatusRegistry.Resolve(code, "Offers", customDbLabel).Label);
+
+        // Raw code-seeded stubs fall back to registry label; synthesized workflow states keep specialized labels.
+        Assert.Null(RecruitmentOfferState.DisplayLabel("SENT", code, "SENT"));
+        Assert.Null(RecruitmentOfferState.DisplayLabel("DRAFT", "OFFER_PREPARATION", "Draft"));
+        Assert.Null(RecruitmentOfferState.DisplayLabel("SENT", "CONVERTED", "Sent"));
+    }
 }

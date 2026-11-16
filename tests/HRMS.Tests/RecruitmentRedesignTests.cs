@@ -78,6 +78,8 @@ public sealed class RecruitmentRedesignTests
         Assert.True(RecruitmentModuleSlugs.IsLegacySlug("recruitment-tools"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("form-fields-setup"));
         Assert.True(RecruitmentModuleSlugs.IsStageSlug("requisition-approval-setup"));
+        Assert.True(RecruitmentModuleSlugs.IsStageSlug("offer-letter-templates"));
+        Assert.True(RecruitmentModuleSlugs.IsStageSlug("recruitment-user-groups-setup"));
         Assert.True(RecruitmentModuleSlugs.IsLegacySlug("job-vacancies"));
         Assert.True(RecruitmentModuleSlugs.IsLegacySlug("candidates-applicants"));
     }
@@ -88,6 +90,8 @@ public sealed class RecruitmentRedesignTests
     [InlineData("recruitment-tools", null, "/Dashboard/RecruitmentVacancies")]
     [InlineData("form-fields-setup", null, "/Dashboard/FormFieldsSetup")]
     [InlineData("requisition-approval-setup", null, "/Dashboard/RequisitionApprovalSetup")]
+    [InlineData("offer-letter-templates", null, "/Dashboard/OfferLetterTemplates")]
+    [InlineData("recruitment-user-groups-setup", null, "/Dashboard/RecruitmentUserGroupsSetup")]
     [InlineData("interview-templates-setup", null, "/Dashboard/InterviewTemplatesSetup")]
     [InlineData("recruitment-management", "requisitions", "/Dashboard/RecruitmentRequisitions")]
     [InlineData("recruitment-management", "job-vacancies", "/Dashboard/RecruitmentVacancies")]
@@ -239,5 +243,18 @@ public sealed class RecruitmentRedesignTests
         var req = RecruitmentNextStep.ForRequisition("PENDING_HR_REVIEW", hrReviewer: "hr.lead@example.com", approvalStep: 1, approvalTotalSteps: 1, approverName: null);
         Assert.Equal("Requisitions", req.Stage);
         Assert.Contains("hr.lead@example.com", req.NextStep);
+
+        // Interview: Awaiting hiring decision vs decision recorded
+        var pendingDecision = RecruitmentNextStep.ForInterview(1, DateTime.UtcNow.AddHours(-1), null, "COMPLETED", completedScorecards: 1, totalScorecards: 1, decisionRecorded: false);
+        Assert.Equal("Interviews", pendingDecision.Stage);
+        Assert.Contains("Awaiting hiring decision", pendingDecision.NextStep);
+
+        var decided = RecruitmentNextStep.ForInterview(1, DateTime.UtcNow.AddHours(-1), null, "COMPLETED", completedScorecards: 1, totalScorecards: 1, decisionRecorded: true, decisionOutcome: "Offer");
+        Assert.Equal("Interviews", decided.Stage);
+        Assert.Contains("Decision: Offer", decided.NextStep);
+
+        var pendingDecisionStatus = RecruitmentStatusRegistry.Resolve("PENDING_DECISION", "Interviews");
+        Assert.Equal("Pending Decision", pendingDecisionStatus.Label);
+        Assert.Equal(StatusColour.Warning, pendingDecisionStatus.Colour);
     }
 }

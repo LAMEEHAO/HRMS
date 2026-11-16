@@ -145,6 +145,10 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public string? DecisionReadiness { get; private set; }
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
     public CandidatePreHireSummary? PreHireSummary { get; private set; }
+    public CandidateReviewLoadResult? ConvertCandidateReview { get; private set; }
+    public string? ConvertApplicationNo { get; private set; }
+    public string? CurrentCompanyLeaderLabel { get; private set; }
+    public bool CanBeCompanyLeader { get; private set; }
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r=>r.ReferenceType.TypeCode==type);
     public string? RefName(long? id) => id.HasValue && id.Value > 0 ? References.FirstOrDefault(r => r.Id == id.Value)?.ValueName : null;
@@ -1179,7 +1183,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         }
         if(Section=="job-vacancies"&&Input.RequisitionId.HasValue)await LoadVacancySummaryAsync(Input.RequisitionId.Value,Input.Id,ct);
         if(Input.Id.HasValue && Section=="candidates-applicants")PreHireAllowed=await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==Input.Id&&o.AcceptedAt!=null&&o.DeletedAt==null,ct);
-        if(Mode=="convert")UserGroups=await userGroups.GetGrantableAsync(ct);
+        if(Mode=="convert")UserGroups=await userGroups.GetRecruitmentAssignableAsync(ct);
         if(Section=="job-offers")await LoadJobOffersContextAsync(ct);
     }
 
@@ -1308,7 +1312,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 {
                     Input.LoginEmail = candidateEmail;
                 }
-                if (!Input.UserGroupId.HasValue) Input.UserGroupId = UserGroups.FirstOrDefault(g => g.Code == "EMPLOYEE")?.Id ?? UserGroups.FirstOrDefault()?.Id;
                 var offerVacancy=await(from a in Apps join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id where a.Id==applicationId select v).SingleAsync(ct);
                 Input.BranchId=offerVacancy.BranchId??0;
                 Input.EmploymentTypeId=loadedOffer.EmploymentTypeId??offerVacancy.EmploymentTypeId??0;
@@ -1320,6 +1323,21 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
 
                 var currentGradeLevel = offerPos?.JobGrade?.GradeLevel ?? 0;
                 var targetReportPosId = offerPos?.ReportsToPositionId;
+
+                var currentLeader = await db.Employees.AsNoTracking()
+                    .Where(e => e.CompanyId == _company && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
+                    .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
+                    .ThenBy(e => e.Id)
+                    .Select(e => new
+                    {
+                        Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"),
+                        GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0
+                    })
+                    .FirstOrDefaultAsync(ct);
+
+                CurrentCompanyLeaderLabel = currentLeader?.Label;
+                CanBeCompanyLeader = !targetReportPosId.HasValue
+                    && (currentLeader == null || currentGradeLevel >= currentLeader.GradeLevel);
 
                 var querySupervisors = from e in db.Employees.AsNoTracking()
                                        join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
@@ -1339,7 +1357,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 var supervisorList = await querySupervisors
                     .Where(x => targetReportPosId.HasValue
                         ? x.PositionId == targetReportPosId.Value
-                        : x.GradeLevel > currentGradeLevel)
+                        : x.GradeLevel >= currentGradeLevel)
                     .OrderByDescending(x => x.GradeLevel)
                     .ThenBy(x => x.PositionTitle)
                     .ThenBy(x => x.FullName)
@@ -1348,7 +1366,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 if (targetReportPosId.HasValue && supervisorList.Count == 0)
                 {
                     supervisorList = await querySupervisors
-                        .Where(x => x.GradeLevel > currentGradeLevel)
+                        .Where(x => x.GradeLevel >= currentGradeLevel)
                         .OrderByDescending(x => x.GradeLevel)
                         .ThenBy(x => x.PositionTitle)
                         .ThenBy(x => x.FullName)
@@ -1461,10 +1479,16 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     depList.Add(new PreHireDependant(d.FullName, relName, d.DateOfBirth, depIc));
                 }
 
+                var convertApp = await Apps.SingleOrDefaultAsync(a => a.Id == applicationId, ct);
+                ConvertApplicationNo = convertApp?.ApplicationNo;
+                ConvertCandidateReview = convertApp != null
+                    ? await service.LoadCandidateReviewAsync(convertApp, References, Access.CanViewSensitive || CanConvert, protection, ct)
+                    : null;
+
                 PreHireSummary = new CandidatePreHireSummary
                 {
                     IsSubmitted = isSubmitted,
-                    SubmittedAt = statutory?.PrehireSubmittedAt,
+                    SubmittedAt = statutory?.PrehireSubmittedAt ?? ConvertCandidateReview?.FillUpForm?.SubmittedAt ?? ConvertCandidateReview?.Submissions.FirstOrDefault()?.SubmittedAt,
                     FullName = personal?.FullName ?? "—",
                     PreferredName = personal?.PreferredName,
                     PersonalEmail = personal?.PersonalEmail,

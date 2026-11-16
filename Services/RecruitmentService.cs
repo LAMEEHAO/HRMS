@@ -918,9 +918,16 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         if (messaging != null && result.UserId.HasValue)
         {
+            var issuedLoginEmail = (result.LoginEmail ?? i.LoginEmail ?? string.Empty).Trim();
+            var candidatePersonalEmail = (personal.PersonalEmail ?? string.Empty).Trim();
             // 1. Send Company Email account & login instructions to Candidate's PERSONAL email
-            await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, personal.PersonalEmail, result.LoginEmail ?? i.LoginEmail!, ct: ct);
-            // 2. Send HRMS Account setup link to Candidate's new COMPANY email
+            //    only when it is a different inbox from the login email receiving the WELCOME setup link.
+            if (!string.IsNullOrWhiteSpace(candidatePersonalEmail) &&
+                !string.Equals(candidatePersonalEmail, issuedLoginEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                await messaging.CompanyEmailIssuedAsync(Company, application.Id, personal.FullName, candidatePersonalEmail, issuedLoginEmail, ct: ct);
+            }
+            // 2. Send HRMS Account setup link (with login email & password setup CTA) to Candidate's login email
             await messaging.WelcomeAsync(Company, application.Id, result.UserId.Value, personal.PersonalEmail, ct);
         }
 
