@@ -26,6 +26,11 @@ public sealed class PayrollCalculationResult
     public decimal SocsoEmployer { get; init; }
     public decimal EisEmployer { get; init; }
     public decimal TotalEmployerContribution { get; init; }
+    public decimal TaxableAllowance { get; init; }
+    public decimal NonTaxableAllowance { get; init; }
+    public decimal TaxableDeductions { get; init; }
+    public decimal NonTaxableDeductions { get; init; }
+    public decimal TaxablePay { get; init; }
 }
 
 /// <summary>One allowance as it contributed to the pay period.</summary>
@@ -45,7 +50,8 @@ public sealed record DeductionBreakdownLine(
     decimal Rate,
     decimal? Quantity,
     decimal Amount,
-    string? Note = null
+    string? Note = null,
+    bool IsTaxable = false
 );
 
 /// <summary>One approved unpaid leave application and the salary it removed in the period.</summary>
@@ -138,21 +144,26 @@ public sealed class PayrollCalculationService
         );
 
         var allowanceTotal = 0m;
-        var nonTaxableAllowanceTotal = 0m;
+        var taxableRegularAllowance = 0m;
+        var taxableAdditionalAllowance = 0m; // yearly / one-time: taxed like a bonus
+        var nonTaxableAllowance = 0m;
         foreach (var allowance in allowances)
         {
-            var allowanceAmount = await CalculateAllowanceAsync(
+            var amount = await CalculateAllowanceAsync(
                 allowance,
                 employeeId,
                 periodStart,
                 periodEnd,
                 cancellationToken
             );
-            allowanceTotal += allowanceAmount;
+            allowanceTotal += amount;
 
-            // Not taxable: counts as pay, but is left out of the PCB base.
             if (!allowance.IsTaxable)
-                nonTaxableAllowanceTotal += allowanceAmount;
+                nonTaxableAllowance += amount;
+            else if (IsAdditionalRemuneration(allowance.Frequency))
+                taxableAdditionalAllowance += amount;
+            else
+                taxableRegularAllowance += amount;
         }
 
         var deductions = await LoadActiveDeductionsAsync(
@@ -163,9 +174,11 @@ public sealed class PayrollCalculationService
         );
 
         var otherDeductions = 0m;
+        var taxableDeductions = 0m;
+        var taxableRegularDeductions = 0m;
         foreach (var deduction in deductions)
         {
-            otherDeductions += await CalculateRecurringAmountAsync(
+            var amount = await CalculateRecurringAmountAsync(
                 deduction.Amount,
                 deduction.Frequency,
                 deduction.EffectiveFrom,
@@ -174,10 +187,16 @@ public sealed class PayrollCalculationService
                 periodEnd,
                 cancellationToken
             );
+            otherDeductions += amount;
+
+            if (deduction.IsTaxable)
+            {
+                taxableDeductions += amount;
+                if (!IsAdditionalRemuneration(deduction.Frequency))
+                    taxableRegularDeductions += amount;
+            }
         }
 
-        // Tabung Haji: only for employees enrolled on the Employee Tabung Haji page. It is taken
-        // from pay after the statutory items and does not change EPF / SOCSO / EIS / PCB.
         var tabungHaji = await CalculateTabungHajiAsync(
             employeeId,
             salary.BasicSalary,
@@ -278,7 +297,7 @@ public sealed class PayrollCalculationService
             .OrderByDescending(x => x.EffectiveFrom)
             .FirstOrDefaultAsync(cancellationToken);
         var isMalaysianOrPr = epfSetting?.IsMalaysianOrPr ?? true;
-        var ageUnder60 = epfSetting?.AgeUnder60 ?? true;
+        var Age60Above = epfSetting?.Age60Above ?? true;
 
         var epfWageRegular = Math.Max(
             0m,
@@ -287,47 +306,62 @@ public sealed class PayrollCalculationService
         var epf = _epf.Calculate(
             epfWageRegular + bonusTotal,
             isMalaysianOrPr,
-            ageUnder60,
+            Age60Above,
             setup,
             epfSetting
         );
         var socso = _socso.Calculate(payableGross, setup);
         var eis = _eis.Calculate(payableGross, setup);
 
-        // PCB base: taxable pay only (non-taxable allowances and, when configured, OT are left out).
+        // Extra pay that is taxed separately from the monthly figure.
+        var additionalTaxable = bonusTotal + taxableAdditionalAllowance;
+
+        // Regular monthly taxable pay: non-taxable allowances, yearly / one-time items and (when
+        // configured) overtime are left out.
         var pcbRegularBase = Math.Max(
             0m,
             payableRegular
-                - nonTaxableAllowanceTotal
+                - nonTaxableAllowance
+                - taxableAdditionalAllowance
                 - (setup.OtPcbApplicable == false ? overtimeTotal : 0m)
+                - (TaxableDeductionsReducePcbBase ? taxableRegularDeductions : 0m)
         );
 
         decimal pcb;
-        if (bonusTotal > 0m)
+        if (additionalTaxable > 0m)
         {
-            // A bonus is additional remuneration. Feeding it into the monthly figure would be
-            // annualised x12 and over-tax the month, so tax it separately: monthly PCB on regular
-            // pay, plus the extra annual tax the bonus itself causes.
+            // Monthly PCB on regular pay, plus the extra annual tax the additional pay causes.
             var epfRegular = _epf.Calculate(
-                epfWageRegular,
+                Math.Max(0m, epfWageRegular - taxableAdditionalAllowance),
                 isMalaysianOrPr,
-                ageUnder60,
+                Age60Above,
                 setup,
                 epfSetting
             );
             var regularPcb = _pcb.Calculate(pcbRegularBase, epfRegular.Employee, setup);
-            var pcbWithBonus = _pcb.Calculate(
-                pcbRegularBase + bonusTotal / 12m,
+            var pcbWithAdditional = _pcb.Calculate(
+                pcbRegularBase + additionalTaxable / 12m,
                 epf.Employee,
                 setup
             );
-            pcb = regularPcb + Math.Max(0m, (pcbWithBonus - regularPcb) * 12m);
+            pcb = regularPcb + Math.Max(0m, (pcbWithAdditional - regularPcb) * 12m);
         }
         else
         {
             pcb = _pcb.Calculate(pcbRegularBase, epf.Employee, setup);
         }
         pcb = RoundMoney(pcb);
+
+        var allowanceRounded = RoundMoney(allowanceTotal);
+        var nonTaxableAllowanceRounded = Math.Min(
+            allowanceRounded,
+            RoundMoney(nonTaxableAllowance)
+        );
+        var otherDeductionsRounded = RoundMoney(otherDeductions);
+        var taxableDeductionsRounded = Math.Min(
+            otherDeductionsRounded,
+            RoundMoney(taxableDeductions)
+        );
 
         var totalDeductions = RoundMoney(
             epf.Employee
@@ -345,7 +379,7 @@ public sealed class PayrollCalculationService
         return new PayrollCalculationResult
         {
             BasicSalary = RoundMoney(salary.BasicSalary),
-            Allowance = RoundMoney(allowanceTotal),
+            Allowance = allowanceRounded,
             Overtime = RoundMoney(overtimeTotal),
             Bonus = bonusTotal,
             UnpaidLeaveDays = unpaidLeaveDays,
@@ -355,13 +389,18 @@ public sealed class PayrollCalculationService
             SocsoEmployee = RoundMoney(socso.Employee),
             EisEmployee = RoundMoney(eis.Employee),
             Pcb = pcb,
-            OtherDeductions = RoundMoney(otherDeductions),
+            OtherDeductions = otherDeductionsRounded,
             TotalDeductions = totalDeductions,
             NetSalary = RoundMoney(netSalary),
             EpfEmployer = RoundMoney(epf.Employer),
             SocsoEmployer = RoundMoney(socso.Employer),
             EisEmployer = RoundMoney(eis.Employer),
             TotalEmployerContribution = totalEmployer,
+            TaxableAllowance = allowanceRounded - nonTaxableAllowanceRounded,
+            NonTaxableAllowance = nonTaxableAllowanceRounded,
+            TaxableDeductions = taxableDeductionsRounded,
+            NonTaxableDeductions = otherDeductionsRounded - taxableDeductionsRounded,
+            TaxablePay = RoundMoney(pcbRegularBase + additionalTaxable),
         };
     }
 
@@ -536,7 +575,9 @@ public sealed class PayrollCalculationService
                     deduction.Frequency,
                     deduction.Amount,
                     quantity,
-                    RoundMoney(amount)
+                    RoundMoney(amount),
+                    Note: null,
+                    IsTaxable: deduction.IsTaxable
                 )
             );
         }
@@ -609,6 +650,7 @@ public sealed class PayrollCalculationService
             .EmployeeTabungHajiSettings.AsNoTracking()
             .Where(x =>
                 x.EmployeeId == employeeId
+                && x.Enabled
                 && x.EffectiveFrom <= periodEnd
                 && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
             )
@@ -659,6 +701,17 @@ public sealed class PayrollCalculationService
         return new TabungHajiResult(amount, description);
     }
 
+    // false: a taxable deduction is only reported. true: it also lowers the PCB base.
+    private static readonly bool TaxableDeductionsReducePcbBase = false;
+
+    private static bool IsAdditionalRemuneration(string? frequency)
+    {
+        var f = (frequency ?? "").Trim();
+        return f.Equals("yearly", StringComparison.OrdinalIgnoreCase)
+            || f.Equals("onetime", StringComparison.OrdinalIgnoreCase)
+            || f.Equals("one-time", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsDaily(string? frequency) =>
         (frequency ?? "").Trim().Equals("daily", StringComparison.OrdinalIgnoreCase);
 
@@ -691,6 +744,9 @@ public sealed class PayrollCalculationService
         CancellationToken cancellationToken
     )
     {
+        if (allowance.Frequency.Trim().Equals("yearly", StringComparison.OrdinalIgnoreCase))
+            return allowance.EffectiveFrom.Month == start.Month ? allowance.Amount : 0m;
+
         if (allowance.Frequency.Trim().Equals("daily", StringComparison.OrdinalIgnoreCase))
         {
             var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
@@ -728,6 +784,9 @@ public sealed class PayrollCalculationService
         CancellationToken cancellationToken
     )
     {
+        if (frequency.Trim().Equals("yearly", StringComparison.OrdinalIgnoreCase))
+            return effectiveFrom.Month == start.Month ? amount : 0m;
+
         if (frequency.Trim().Equals("daily", StringComparison.OrdinalIgnoreCase))
         {
             var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(

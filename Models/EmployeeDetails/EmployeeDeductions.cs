@@ -47,4 +47,5 @@ public class EmployeeDeduction
     // Set when this row comes from a general allowance / deduction (one definition shared by many employees).
     // Edit it from Allowance & Deduction Setup > General items, not per employee.
     public int? GeneralPayrollItemID { get; set; }
+    public bool IsTaxable { get; set; }
 }

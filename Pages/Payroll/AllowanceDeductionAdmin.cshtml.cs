@@ -322,6 +322,7 @@ public class AllowanceDeductionAdminModel : PageModel
                 EffectiveTo = x.EffectiveTo.HasValue
                     ? x.EffectiveTo.Value.ToString("yyyy-MM-dd")
                     : null,
+                IsTaxable = x.IsTaxable,
                 GeneralItemId = x.GeneralPayrollItemID,
             })
             .ToListAsync();
@@ -521,7 +522,8 @@ public class AllowanceDeductionAdminModel : PageModel
         string frequency,
         DateTime effectiveFrom,
         DateTime? effectiveTo,
-        string? reason
+        string? reason,
+        bool isTaxable
     )
     {
         if (employeeId <= 0)
@@ -579,6 +581,8 @@ public class AllowanceDeductionAdminModel : PageModel
             CreatedBy = CurrentUserName(),
 
             CreatedAt = DateTime.UtcNow,
+
+            IsTaxable = isTaxable,
         };
 
         _context.EmployeeDeduction.Add(deduction);
@@ -601,7 +605,8 @@ public class AllowanceDeductionAdminModel : PageModel
         string frequency,
         DateTime effectiveFrom,
         DateTime? effectiveTo,
-        string? reason
+        string? reason,
+        bool isTaxable
     )
     {
         var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
@@ -651,6 +656,7 @@ public class AllowanceDeductionAdminModel : PageModel
         deduction.EffectiveTo = effectiveTo?.Date;
 
         deduction.Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        deduction.IsTaxable = isTaxable;
 
         deduction.UpdatedBy = CurrentUserName();
 
@@ -834,6 +840,7 @@ public class AllowanceDeductionAdminModel : PageModel
                         EffectiveTo = effectiveTo?.Date,
                         IsActive = true,
                         Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+                        IsTaxable = isTaxable,
                         CreatedBy = user,
                         CreatedAt = now,
                     }
@@ -946,7 +953,7 @@ public class AllowanceDeductionAdminModel : PageModel
         item.Frequency = frequency;
         item.EffectiveFrom = effectiveFrom.Date;
         item.EffectiveTo = effectiveTo?.Date;
-        item.IsTaxable = isAllowance && isTaxable;
+        item.IsTaxable = isTaxable;
         item.Reason = !isAllowance && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
         item.Scope = scope;
         item.DepartmentIds = scope == "Departments" ? string.Join(",", selectedDepartments) : null;
@@ -1145,6 +1152,7 @@ public class AllowanceDeductionAdminModel : PageModel
                     row.EffectiveFrom = from;
                     row.EffectiveTo = item.EffectiveTo?.Date;
                     row.Reason = item.Reason;
+                    row.IsTaxable = item.IsTaxable;
                     row.IsActive = true;
                     row.UpdatedBy = user;
                     row.UpdatedAt = now;
@@ -1200,6 +1208,7 @@ public class AllowanceDeductionAdminModel : PageModel
                                 EffectiveTo = item.EffectiveTo?.Date,
                                 IsActive = true,
                                 Reason = item.Reason,
+                                IsTaxable = item.IsTaxable,
                                 GeneralPayrollItemID = item.Id,
                                 CreatedBy = user,
                                 CreatedAt = now,
@@ -1257,10 +1266,8 @@ public class AllowanceDeductionAdminModel : PageModel
     // HELPERS
     // ============================================================
 
-    private bool IsValidFrequency(string? frequency)
-    {
-        return frequency is "Monthly" or "Daily" or "OneTime";
-    }
+    private bool IsValidFrequency(string? frequency) =>
+        frequency is "Monthly" or "Yearly" or "Daily" or "OneTime";
 
     private string CurrentUserName()
     {
@@ -1332,6 +1339,8 @@ public class AllowanceDeductionAdminModel : PageModel
         public string EffectiveFrom { get; set; } = string.Empty;
 
         public string? EffectiveTo { get; set; }
+
+        public bool IsTaxable { get; set; }
 
         /// <summary>Set when the row comes from a general item (cannot be edited per employee).</summary>
         public int? GeneralItemId { get; set; }

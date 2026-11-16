@@ -132,21 +132,19 @@
                                 <tr class="@(item.IsActive ? "" : "is-muted")">
                                     <td>
                                         <strong class="company-cell-primary">@item.Name</strong>
-                                        @if (item.ItemType == "Allowance")
-                                        {
-                                            <small>@(item.IsTaxable ? "Taxable" : "Non-taxable")</small>
-                                        }
-                                        else if (!string.IsNullOrWhiteSpace(item.Reason))
-                                        {
-                                            <small>@item.Reason</small>
-                                        }
+                                       <small>
+                                        @(item.IsTaxable ? "Taxable" : "Non-taxable")
+                                        @(item.ItemType == "Deduction" && !string.IsNullOrWhiteSpace(item.Reason) ? " · " + item.Reason : "")
+                                       </small>
                                     </td>
                                     <td>
                                         <span class="company-status @(item.ItemType == "Allowance" ? "approved" : "rejected")"><i></i>@item.ItemType</span>
                                     </td>
                                     <td class="num">
                                         RM @item.Amount.ToString("N2")
-                                        <small>@item.Frequency</small>
+                                        <small>
+                                            @(item.Frequency == "OneTime" ? "One time" : item.Frequency)
+                                        </small>                                    
                                     </td>
                                     <td class="nowrap">
                                         @item.EffectiveFrom
@@ -374,14 +372,7 @@
                                 <input type="number" id="generalAmount" name="amount" min="0.01" step="0.01"
                                        placeholder="0.00" required />
                             </div>
-                            <div class="module-field">
-                                <label for="generalFrequency">Frequency</label>
-                                <select id="generalFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                            @await Html.PartialAsync("_RecurrenceField", "general")
                         </div>
 
                         <div class="module-form-row">
@@ -395,9 +386,10 @@
                             </div>
                         </div>
 
-                        <label class="module-check" id="generalTaxableRow">
+                        <label class="company-status-toggle">
                             <input type="checkbox" id="generalTaxable" name="isTaxable" value="true" />
-                            <span>Taxable allowance</span>
+                            <span><i></i></span>
+                            <p><strong>Taxable</strong><small id="generalTaxableHint"></small></p>
                         </label>
 
                         <div class="module-field" id="generalReasonRow" style="display:none;">
@@ -500,19 +492,11 @@
                         </div>
 
                         <div class="module-form-row">
-                            <div class="module-field">
+                           <div class="module-field">
                                 <label for="bulkAmount">Amount (RM)</label>
-                                <input type="number" id="bulkAmount" name="amount" min="0.01" step="0.01"
-                                       placeholder="0.00" required />
+                                <input type="number" id="bulkAmount" name="amount" min="0.01" step="0.01" placeholder="0.00" required />
                             </div>
-                            <div class="module-field">
-                                <label for="bulkFrequency">Frequency</label>
-                                <select id="bulkFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                        @await Html.PartialAsync("_RecurrenceField", "bulk")
                         </div>
 
                         <div class="module-form-row">
@@ -527,9 +511,10 @@
                             </div>
                         </div>
 
-                        <label class="module-check" id="bulkTaxableRow">
+                       <label class="company-status-toggle">
                             <input type="checkbox" name="isTaxable" value="true" />
-                            <span>Taxable allowance</span>
+                            <span><i></i></span>
+                            <p><strong>Taxable</strong><small id="bulkTaxableHint"></small></p>
                         </label>
 
                         <div class="module-field" id="bulkReasonRow" style="display:none;">
@@ -609,14 +594,7 @@
                                        placeholder="0.00" required />
                             </div>
 
-                            <div class="module-field">
-                                <label for="allowanceFrequency">Frequency</label>
-                                <select id="allowanceFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                            @await Html.PartialAsync("_RecurrenceField", "allowance")
                         </div>
 
                         <div class="module-form-row">
@@ -631,9 +609,10 @@
                             </div>
                         </div>
 
-                        <label class="module-check">
+                       <label class="company-status-toggle">
                             <input type="checkbox" id="allowanceTaxable" name="isTaxable" value="true" />
-                            <span>Taxable allowance</span>
+                            <span><i></i></span>
+                            <p><strong>Taxable</strong><small>Included in the pay used to work out PCB (tax). Leave off for a non-taxable allowance.</small></p>
                         </label>
 
                     </div>
@@ -679,18 +658,10 @@
                         <div class="module-form-row">
                             <div class="module-field">
                                 <label for="deductionAmount">Amount (RM)</label>
-                                <input type="number" id="deductionAmount" name="amount" min="0.01" step="0.01"
-                                       placeholder="0.00" required />
+                                <input type="number" id="deductionAmount" name="amount" min="0.01" step="0.01" placeholder="0.00" required />
                             </div>
 
-                            <div class="module-field">
-                                <label for="deductionFrequency">Frequency</label>
-                                <select id="deductionFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                            @await Html.PartialAsync("_RecurrenceField", "deduction")
                         </div>
 
                         <div class="module-form-row">
@@ -704,6 +675,12 @@
                                 <input type="date" id="deductionEffectiveTo" name="effectiveTo" />
                             </div>
                         </div>
+
+                        <label class="company-status-toggle">
+                            <input type="checkbox" id="deductionTaxable" name="isTaxable" value="true" />
+                            <span><i></i></span>
+                            <p><strong>Taxable</strong><small>Recorded with the deduction for reporting. It does not change PCB.</small></p>
+                        </label>
 
                         <div class="module-field">
                             <label for="deductionReason">Reason <span class="optional">Optional</span></label>
@@ -727,6 +704,58 @@
 </div>
 
 <script>
+
+const RECURRENCE_HINTS = {
+    Monthly: "Applied in every monthly payroll run.",
+    Yearly: "Applied once a year, in the payroll run of the month in the effective-from date.",
+    Daily: "Applied for each working day in the month.",
+    OneTime: "Applied once, in the payroll run of the effective-from month."
+};
+
+const TAXABLE_HINT_ALLOWANCE =
+    "Included in the pay used to work out PCB (tax). Leave off for a non-taxable allowance.";
+const TAXABLE_HINT_DEDUCTION =
+    "Recorded with the deduction for reporting. It does not change PCB.";
+
+// Works out the single posted "frequency" value from the Recurring toggle and the Repeats list.
+function syncFrequency(prefix) {
+    const toggle = document.getElementById(prefix + "Recurring");
+    const period = document.getElementById(prefix + "Period");
+    const hidden = document.getElementById(prefix + "Frequency");
+    const options = document.getElementById(prefix + "RecurrenceOptions");
+    const hint = document.getElementById(prefix + "RecurrenceHint");
+    if (!toggle || !period || !hidden) return;
+
+    const value = toggle.checked ? period.value : "OneTime";
+    hidden.value = value;
+    if (options) options.style.display = toggle.checked ? "" : "none";
+    if (hint) hint.textContent = RECURRENCE_HINTS[value] || "";
+}
+
+function setFrequency(prefix, value) {
+    const toggle = document.getElementById(prefix + "Recurring");
+    const period = document.getElementById(prefix + "Period");
+    if (!toggle || !period) return;
+
+    const recurring = value !== "OneTime";
+    toggle.checked = recurring;
+    if (recurring) {
+        const known = Array.from(period.options).some(o => o.value === value);
+        period.value = known ? value : "Monthly";
+    }
+    syncFrequency(prefix);
+}
+
+function frequencyLabel(value) {
+    return value === "OneTime" ? "One time" : value;
+}
+
+document.addEventListener("change", function (event) {
+    const field = event.target.closest(".recurrence-field");
+    if (field) syncFrequency(field.dataset.recurrence);
+});
+
+["allowance", "deduction", "bulk", "general"].forEach(syncFrequency);
 
     let currentEmployeeId = null;
     let currentEmployeeData = null;
@@ -892,7 +921,7 @@
 
                                 <div class="ad-record-meta">
 
-                                    ${escapeHtml(allowance.frequency)}
+                                    ${escapeHtml(frequencyLabel(allowance.frequency))}
 
                                     · Effective from
                                     ${formatDate(allowance.effectiveFrom)}
@@ -1002,10 +1031,11 @@
 
                                 <div class="ad-record-meta">
 
-                                    ${escapeHtml(deduction.frequency)}
+                                    ${escapeHtml(frequencyLabel(deduction.frequency))}
 
                                     · Effective from
                                     ${formatDate(deduction.effectiveFrom)}
+                                    ${deduction.isTaxable ? " · Taxable" : " · Non-taxable"}
 
                                 </div>
 
@@ -1084,9 +1114,7 @@
             "allowanceAmount"
         ).value = "";
 
-        document.getElementById(
-            "allowanceFrequency"
-        ).value = "Monthly";
+        setFrequency("allowance", "Monthly");
 
         document.getElementById(
             "allowanceEffectiveFrom"
@@ -1164,10 +1192,7 @@
             allowance.amount;
 
 
-        document.getElementById(
-            "allowanceFrequency"
-        ).value =
-            allowance.frequency;
+        setFrequency("allowance", allowance.frequency);
 
 
         document.getElementById(
@@ -1286,10 +1311,8 @@
         ).value = "";
 
 
-        document.getElementById(
-            "deductionFrequency"
-        ).value =
-            "Monthly";
+        setFrequency("deduction", "Monthly");
+        document.getElementById("deductionTaxable").checked = false;
 
 
         document.getElementById(
@@ -1370,10 +1393,8 @@
             deduction.amount;
 
 
-        document.getElementById(
-            "deductionFrequency"
-        ).value =
-            deduction.frequency;
+        setFrequency("deduction", deduction.frequency);
+        document.getElementById("deductionTaxable").checked = !!deduction.isTaxable;
 
 
         document.getElementById(
@@ -1527,6 +1548,7 @@
 
     function openBulkModal() {
         document.getElementById("bulkForm").reset();
+        setFrequency("bulk", "Monthly");
         document.getElementById("bulkFrom").value = new Date().toISOString().split("T")[0];
         updateBulkType();
         updateBulkScope();
@@ -1541,10 +1563,22 @@
         const isAllowance =
             document.querySelector("#bulkForm input[name='itemType']:checked").value === "Allowance";
 
-        document.getElementById("bulkTaxableRow").style.display = isAllowance ? "" : "none";
         document.getElementById("bulkReasonRow").style.display = isAllowance ? "none" : "";
+        document.getElementById("bulkTaxableHint").textContent =
+            isAllowance ? TAXABLE_HINT_ALLOWANCE : TAXABLE_HINT_DEDUCTION;
         document.getElementById("bulkName").placeholder =
             isAllowance ? "e.g. Phone Allowance" : "e.g. Parking Fee";
+    }
+
+    function updateGeneralType() {
+        const isAllowance =
+            document.querySelector("#generalForm input[name='itemType']:checked").value === "Allowance";
+
+        document.getElementById("generalReasonRow").style.display = isAllowance ? "none" : "";
+        document.getElementById("generalTaxableHint").textContent =
+            isAllowance ? TAXABLE_HINT_ALLOWANCE : TAXABLE_HINT_DEDUCTION;
+        document.getElementById("generalName").placeholder =
+            isAllowance ? "e.g. Transport Allowance" : "e.g. Parking Fee";
     }
 
     function updateBulkScope() {
@@ -1617,7 +1651,6 @@
 
             document.getElementById("generalName").value = item.name || "";
             document.getElementById("generalAmount").value = item.amount;
-            document.getElementById("generalFrequency").value = item.frequency;
             document.getElementById("generalFrom").value = item.effectiveFrom || "";
             document.getElementById("generalTo").value = item.effectiveTo || "";
             document.getElementById("generalTaxable").checked = !!item.isTaxable;
@@ -1636,6 +1669,7 @@
             document.getElementById("generalFrom").value = new Date().toISOString().split("T")[0];
         }
 
+        setFrequency("general", item ? item.frequency : "Monthly");
         updateGeneralType();
         updateGeneralScope();
         showModal("generalModal");
@@ -1643,16 +1677,6 @@
 
     function closeGeneralModal() {
         hideModal("generalModal");
-    }
-
-    function updateGeneralType() {
-        const isAllowance =
-            document.querySelector("#generalForm input[name='itemType']:checked").value === "Allowance";
-
-        document.getElementById("generalTaxableRow").style.display = isAllowance ? "" : "none";
-        document.getElementById("generalReasonRow").style.display = isAllowance ? "none" : "";
-        document.getElementById("generalName").placeholder =
-            isAllowance ? "e.g. Transport Allowance" : "e.g. Parking Fee";
     }
 
     function updateGeneralScope() {
