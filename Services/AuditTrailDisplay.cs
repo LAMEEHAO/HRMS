@@ -192,7 +192,7 @@ public static class AuditTrailDisplay
                     "EmployeeId",
                     "Exempt",
                     "Malaysian or PR",
-                    "Under 60",
+                    "Above 60",
                     "Employee rate",
                     "Employer rate",
                     "Effective from",
