@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -248,7 +249,7 @@ public sealed class WorkingCalendarService
             .FirstOrDefaultAsync(ct);
 
         if (employee == null)
-            throw new InvalidOperationException($"Employee {employeeId} was not found.");
+            throw new InvalidOperationException(Loc.T("Employee {0} was not found.", employeeId));
 
         return await ResolveEmployeePatternAsync(
             employee.CompanyId,
@@ -331,7 +332,7 @@ public sealed class WorkingCalendarService
         return new WorkPattern
         {
             CompanyId = companyId,
-            Source = "Company working calendar",
+            Source = Loc.T("Company working calendar"),
             WorkingDays = Enum.GetValues<DayOfWeek>()
                 .ToDictionary(
                     d => d,
@@ -381,7 +382,7 @@ public sealed class WorkingCalendarService
         {
             CompanyId = shift.CompanyId,
             ShiftId = shift.Id,
-            Source = $"{sourcePrefix}: {shift.Name}",
+            Source = $"{Loc.T(sourcePrefix)}: {shift.Name}",
             WorkingDays = days.ToDictionary(d => d, d => Day(d)?.IsWorkingDay ?? false),
             WorkingHours = days.ToDictionary(d => d, d => Day(d)?.WorkingHours ?? 0m),
             WorkingTimes = days.Where(d =>
@@ -462,7 +463,7 @@ public sealed class WorkingCalendarService
         {
             if (workingDays != 1)
                 throw new InvalidOperationException(
-                    "A half-day leave must fall on one working day. Rest days and public holidays do not count as leave days."
+                    Loc.T("A half-day leave must fall on one working day. Rest days and public holidays do not count as leave days.")
                 );
             return 0.5m;
         }
@@ -541,7 +542,7 @@ public sealed class WorkingCalendarService
         {
             if (workingDays != 1)
                 throw new InvalidOperationException(
-                    "A half-day leave must fall on one working day. Weekends and public holidays do not count as leave days."
+                    Loc.T("A half-day leave must fall on one working day. Weekends and public holidays do not count as leave days.")
                 );
 
             return 0.5m;

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Approvals;
 
@@ -110,7 +112,7 @@ public abstract class ApprovalSetupBase(
                 .Companies.Where(c => c.Id == companyId)
                 .Select(c => c.CompanyName)
                 .FirstOrDefaultAsync()
-            ?? "Current Company";
+            ?? Loc.T("Current Company");
 
         var codes = ProcessCodes;
         Processes = approvals
@@ -172,7 +174,7 @@ public abstract class ApprovalSetupBase(
                 return new FlowRow
                 {
                     Flow = f,
-                    ProcessName = process?.Name ?? f.ProcessCode,
+                    ProcessName = process != null ? Loc.T(process.Name) : f.ProcessCode,
                     Scope = ScopeText(f, process),
                     LevelTexts = levels
                         .Select(l => $"{l.LevelName}: {ApproverText(l, roleNames, employeeNames)}")
@@ -185,7 +187,7 @@ public abstract class ApprovalSetupBase(
 
     private static string Label(string? employeeNo, string? fullName)
     {
-        var name = string.IsNullOrWhiteSpace(fullName) ? "Employee" : fullName.Trim();
+        var name = string.IsNullOrWhiteSpace(fullName) ? Loc.T("Employee") : fullName.Trim();
         return string.IsNullOrWhiteSpace(employeeNo) ? name : $"{employeeNo.Trim()} – {name}";
     }
 
@@ -199,12 +201,12 @@ public abstract class ApprovalSetupBase(
             ApprovalApproverType.Role => level.RoleCode != null
             && roleNames.TryGetValue(level.RoleCode, out var role)
                 ? role
-                : level.RoleCode ?? "Role",
+                : level.RoleCode ?? Loc.T("Role"),
             ApprovalApproverType.Employee => level.ApproverEmployeeId.HasValue
             && employeeNames.TryGetValue(level.ApproverEmployeeId.Value, out var emp)
                 ? emp
-                : "Specific employee",
-            _ => ApprovalApproverType.Label(level.ApproverType),
+                : Loc.T("Specific employee"),
+            _ => Loc.T(ApprovalApproverType.Label(level.ApproverType)),
         };
 
     private static string ScopeText(ApprovalFlow flow, ProcessOption? process)
@@ -212,18 +214,18 @@ public abstract class ApprovalSetupBase(
         var parts = new List<string>
         {
             flow.Category == null
-                ? $"All {(process?.CategoryLabel ?? "category").ToLowerInvariant()}s"
-                : flow.Category,
+                ? Loc.T($"All {(process?.CategoryLabel ?? "category").ToLowerInvariant()}s")
+                : Loc.T(flow.Category),
         };
-        var label = process?.ValueLabel ?? "Value";
+        var label = Loc.T(process?.ValueLabel ?? "Value");
         if (flow.MinValue.HasValue && flow.MaxValue.HasValue)
-            parts.Add($"{label}: {flow.MinValue:N2} up to (not including) {flow.MaxValue:N2}");
+            parts.Add(Loc.T("{0}: {1} up to (not including) {2}", label, flow.MinValue.Value.ToString("N2"), flow.MaxValue.Value.ToString("N2")));
         else if (flow.MinValue.HasValue)
-            parts.Add($"{label}: {flow.MinValue:N2} and above");
+            parts.Add(Loc.T("{0}: {1} and above", label, flow.MinValue.Value.ToString("N2")));
         else if (flow.MaxValue.HasValue)
-            parts.Add($"{label}: below {flow.MaxValue:N2}");
+            parts.Add(Loc.T("{0}: below {1}", label, flow.MaxValue.Value.ToString("N2")));
         else
-            parts.Add($"Any {label.ToLowerInvariant()}");
+            parts.Add(Loc.T($"Any {(process?.ValueLabel ?? "Value").ToLowerInvariant()}"));
         return string.Join(" · ", parts);
     }
 
@@ -244,11 +246,11 @@ public abstract class ApprovalSetupBase(
         var errors = new List<string>();
 
         if (handler == null)
-            errors.Add("Choose what the approval applies to.");
+            errors.Add(Loc.T("Choose what the approval applies to."));
         if (name.Length == 0)
-            errors.Add("Give the approval flow a name.");
+            errors.Add(Loc.T("Give the approval flow a name."));
         else if (name.Length > 100)
-            errors.Add("The name can be at most 100 characters.");
+            errors.Add(Loc.T("The name can be at most 100 characters."));
 
         var processCode = handler?.ProcessCode ?? string.Empty;
         if (
@@ -261,7 +263,7 @@ public abstract class ApprovalSetupBase(
                 && f.Name.ToLower() == name.ToLower()
             )
         )
-            errors.Add($"A flow named '{name}' already exists for this process.");
+            errors.Add(Loc.T("A flow named '{0}' already exists for this process.", name));
 
         string? category = string.IsNullOrWhiteSpace(Input.Category) ? null : Input.Category.Trim();
         if (category != null && handler != null)
@@ -270,20 +272,20 @@ public abstract class ApprovalSetupBase(
                 string.Equals(c, category, StringComparison.OrdinalIgnoreCase)
             );
             if (category == null)
-                errors.Add($"Choose a valid {handler.CategoryLabel.ToLowerInvariant()}.");
+                errors.Add(Loc.T("Choose a valid {0}.", Loc.T(handler.CategoryLabel).ToLower(CultureInfo.CurrentUICulture)));
         }
 
         if (Input.MinValue is < 0 || Input.MaxValue is < 0)
-            errors.Add("Limits cannot be negative.");
+            errors.Add(Loc.T("Limits cannot be negative."));
         if (Input.MinValue.HasValue && Input.MaxValue.HasValue && Input.MaxValue <= Input.MinValue)
-            errors.Add("The upper limit must be higher than the lower limit.");
+            errors.Add(Loc.T("The upper limit must be higher than the lower limit."));
 
         // Levels
         var levelInputs = (Input.Levels ?? new()).Where(l => l != null).ToList();
         if (levelInputs.Count == 0)
-            errors.Add("Add at least one approval level.");
+            errors.Add(Loc.T("Add at least one approval level."));
         if (levelInputs.Count > MaxLevels)
-            errors.Add($"A flow can have at most {MaxLevels} levels.");
+            errors.Add(Loc.T("A flow can have at most {0} levels.", MaxLevels));
 
         var activeRoles = await db
             .Roles.AsNoTracking()
@@ -324,14 +326,14 @@ public abstract class ApprovalSetupBase(
                 ApproverType = input.ApproverType ?? string.Empty,
             };
             if (!ApprovalApproverType.IsValid(input.ApproverType))
-                errors.Add($"Level {i + 1}: choose who approves.");
+                errors.Add(Loc.T("Level {0}: choose who approves.", i + 1));
             else if (input.ApproverType == ApprovalApproverType.Role)
             {
                 var code = activeRoles.FirstOrDefault(r =>
                     string.Equals(r, input.RoleCode, StringComparison.OrdinalIgnoreCase)
                 );
                 if (code == null)
-                    errors.Add($"Level {i + 1}: choose a role.");
+                    errors.Add(Loc.T("Level {0}: choose a role.", i + 1));
                 level.RoleCode = code;
             }
             else if (input.ApproverType == ApprovalApproverType.Employee)
@@ -340,7 +342,7 @@ public abstract class ApprovalSetupBase(
                     !input.ApproverEmployeeId.HasValue
                     || !validEmployees.Contains(input.ApproverEmployeeId.Value)
                 )
-                    errors.Add($"Level {i + 1}: choose an active employee of this company.");
+                    errors.Add(Loc.T("Level {0}: choose an active employee of this company.", i + 1));
                 level.ApproverEmployeeId = input.ApproverEmployeeId;
             }
             levels.Add(level);
@@ -355,7 +357,7 @@ public abstract class ApprovalSetupBase(
             if (flow != null && !Manages(flow.ProcessCode))
                 flow = null;
             if (flow == null)
-                errors.Add("That approval flow no longer exists.");
+                errors.Add(Loc.T("That approval flow no longer exists."));
         }
 
         // Two active flows must not both apply to the same request.
@@ -372,7 +374,7 @@ public abstract class ApprovalSetupBase(
             var clash = await FindOverlapAsync(companyId, candidate);
             if (clash != null)
                 errors.Add(
-                    $"It overlaps with the active flow '{clash.Name}' (same scope and an overlapping range). Change the range or turn one of them off."
+                    Loc.T("It overlaps with the active flow '{0}' (same scope and an overlapping range). Change the range or turn one of them off.", clash.Name)
                 );
         }
 
@@ -436,14 +438,14 @@ public abstract class ApprovalSetupBase(
         {
             IsSuccess = false;
             Message =
-                "The approval flow could not be saved. A flow with that name may already exist.";
+                Loc.T("The approval flow could not be saved. A flow with that name may already exist.");
             db.ChangeTracker.Clear();
             await LoadAsync();
             return Page();
         }
 
         IsSuccess = true;
-        Message = isCreate ? "Approval flow created." : "Approval flow updated.";
+        Message = isCreate ? Loc.T("Approval flow created.") : Loc.T("Approval flow updated.");
         return RedirectToPage();
     }
 
@@ -461,7 +463,7 @@ public abstract class ApprovalSetupBase(
         if (flow == null)
         {
             IsSuccess = false;
-            Message = "Approval flow not found.";
+            Message = Loc.T("Approval flow not found.");
             return RedirectToPage();
         }
 
@@ -472,7 +474,7 @@ public abstract class ApprovalSetupBase(
             {
                 IsSuccess = false;
                 Message =
-                    $"Cannot turn '{flow.Name}' on: it overlaps with the active flow '{clash.Name}'.";
+                    Loc.T("Cannot turn '{0}' on: it overlaps with the active flow '{1}'.", flow.Name, clash.Name);
                 return RedirectToPage();
             }
         }
@@ -490,8 +492,8 @@ public abstract class ApprovalSetupBase(
         await db.SaveChangesAsync();
         IsSuccess = true;
         Message = flow.IsActive
-            ? $"'{flow.Name}' is on. New requests that match it follow its levels."
-            : $"'{flow.Name}' is off. Requests already in progress continue; new ones use the next matching flow or the normal single approval.";
+            ? Loc.T("'{0}' is on. New requests that match it follow its levels.", flow.Name)
+            : Loc.T("'{0}' is off. Requests already in progress continue; new ones use the next matching flow or the normal single approval.", flow.Name);
         return RedirectToPage();
     }
 
@@ -605,10 +607,10 @@ public sealed class LeaveApprovalSetupModel(
 {
     protected override string ModuleSlug => "leave-approval-setup";
     protected override string[] ProcessCodes => [ApprovalProcess.Leave];
-    public override string PageTitle => "Leave Approval Setup";
+    public override string PageTitle => Loc.T("Leave Approval Setup");
     public override string PageDescription =>
-        "Decide which leave requests need approval from more than one person, and who approves at each level";
-    public override string Example => "require two levels only for leave of 3 days and above";
+        Loc.T("Decide which leave requests need approval from more than one person, and who approves at each level");
+    public override string Example => Loc.T("require two levels only for leave of 3 days and above");
 }
 
 /// <summary>Payroll approval flows: claims, overtime claims and bonuses.</summary>
@@ -623,10 +625,10 @@ public sealed class PayrollApprovalSetupModel(
     protected override string ModuleSlug => "payroll-approval-setup";
     protected override string[] ProcessCodes =>
         [ApprovalProcess.Claim, ApprovalProcess.Overtime, ApprovalProcess.Bonus];
-    public override string PageTitle => "Payroll Approval Setup";
+    public override string PageTitle => Loc.T("Payroll Approval Setup");
     public override string PageDescription =>
-        "Decide which claims, overtime claims and bonuses need approval from more than one person, and who approves at each level";
-    public override string Example => "require two levels only for claims of RM 100 and above";
+        Loc.T("Decide which claims, overtime claims and bonuses need approval from more than one person, and who approves at each level");
+    public override string Example => Loc.T("require two levels only for claims of RM 100 and above");
 }
 
 /// <summary>The original combined page (every process). Kept so old links and bookmarks still work.</summary>
@@ -646,8 +648,8 @@ public sealed class ApprovalSetupModel(
             ApprovalProcess.Overtime,
             ApprovalProcess.Bonus,
         ];
-    public override string PageTitle => "Approval Setup";
+    public override string PageTitle => Loc.T("Approval Setup");
     public override string PageDescription =>
-        "Decide which requests need approval from more than one person, and who approves at each level";
-    public override string Example => "require two levels only for claims of RM 100 and above";
+        Loc.T("Decide which requests need approval from more than one person, and who approves at each level");
+    public override string Example => Loc.T("require two levels only for claims of RM 100 and above");
 }

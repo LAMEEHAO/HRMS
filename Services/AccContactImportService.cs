@@ -4,6 +4,7 @@ using ClosedXML.Excel;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -104,7 +105,7 @@ public sealed class AccContactImportService(HrmsDbContext db)
         if (!cols.ContainsKey("name"))
         {
             result.Errors.Add(
-                "The first row must be the column headings, including “Name”. Download the template to see the layout."
+                Loc.T("The first row must be the column headings, including “Name”. Download the template to see the layout.")
             );
             return result;
         }
@@ -113,7 +114,7 @@ public sealed class AccContactImportService(HrmsDbContext db)
         if (last - 1 > MaxRows)
         {
             result.Errors.Add(
-                $"The file has more than {MaxRows:N0} rows. Split it and import in parts."
+                Loc.T("The file has more than {0} rows. Split it and import in parts.", MaxRows.ToString("N0"))
             );
             return result;
         }
@@ -153,21 +154,21 @@ public sealed class AccContactImportService(HrmsDbContext db)
 
             var problems = new List<string>();
             if (name.Length == 0)
-                problems.Add("Name is required");
+                problems.Add(Loc.T("Name is required"));
             if (name.Length > 200)
-                problems.Add("Name is longer than 200 characters");
+                problems.Add(Loc.T("Name is longer than 200 characters"));
             if (code.Length > 30)
-                problems.Add("Code is longer than 30 characters");
+                problems.Add(Loc.T("Code is longer than 30 characters"));
             if (person.Length > 150)
-                problems.Add("Contact person is too long");
+                problems.Add(Loc.T("Contact person is too long"));
             if (phone.Length > 50)
-                problems.Add("Phone is too long");
+                problems.Add(Loc.T("Phone is too long"));
             if (address.Length > 500)
-                problems.Add("Address is longer than 500 characters");
+                problems.Add(Loc.T("Address is longer than 500 characters"));
             if (tax.Length > 50)
-                problems.Add("Tax no is too long");
+                problems.Add(Loc.T("Tax no is too long"));
             if (email.Length > 0 && (email.Length > 200 || !IsEmail(email)))
-                problems.Add("Email is not valid");
+                problems.Add(Loc.T("Email is not valid"));
 
             int? terms = null;
             if (termsText.Length > 0)
@@ -175,7 +176,7 @@ public sealed class AccContactImportService(HrmsDbContext db)
                 if (int.TryParse(termsText, out var t) && t is >= 0 and <= 365)
                     terms = t;
                 else
-                    problems.Add("Payment terms must be a whole number from 0 to 365");
+                    problems.Add(Loc.T("Payment terms must be a whole number from 0 to 365"));
             }
 
             var dupKey =
@@ -183,14 +184,14 @@ public sealed class AccContactImportService(HrmsDbContext db)
             if (name.Length > 0)
             {
                 if (seen.TryGetValue(dupKey, out var firstRow))
-                    problems.Add($"Same {(code.Length > 0 ? "code" : "name")} as row {firstRow}");
+                    problems.Add(code.Length > 0 ? Loc.T("Same code as row {0}", firstRow) : Loc.T("Same name as row {0}", firstRow));
                 else
                     seen[dupKey] = r;
             }
 
             if (problems.Count > 0)
             {
-                result.Errors.Add($"Row {r}: {string.Join("; ", problems)}. Skipped.");
+                result.Errors.Add(Loc.T("Row {0}: {1}. Skipped.", r, string.Join("; ", problems)));
                 continue;
             }
 

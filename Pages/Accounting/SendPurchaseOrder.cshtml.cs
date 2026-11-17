@@ -4,6 +4,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
@@ -108,33 +109,33 @@ public class SendPurchaseOrderModel : AccountingPageModel
             c.Id == Input.SupplierId && c.CompanyId == CompanyId && c.IsSupplier && c.IsActive
         );
         if (supplier == null)
-            return Back("Choose a supplier from the list.");
+            return Back(Loc.T("Choose a supplier from the list."));
 
         var quotation = await OpenQuotations(supplier.Id)
             .Include(d => d.Lines)
             .FirstOrDefaultAsync(d => d.Id == Input.QuotationId);
         if (quotation == null)
             return Back(
-                "That quotation is no longer available. It may already be linked to a purchase order."
+                Loc.T("That quotation is no longer available. It may already be linked to a purchase order.")
             );
 
         if (Input.ExpectedDelivery.HasValue && Input.ExpectedDelivery.Value.Date < DateTime.Today)
-            return Back("The expected delivery date cannot be in the past.");
+            return Back(Loc.T("The expected delivery date cannot be in the past."));
 
         var chosen = new List<(AccDocumentLine Line, decimal Qty)>();
         foreach (var pick in Input.Lines.Where(l => l.Include))
         {
             var line = quotation.Lines.FirstOrDefault(l => l.Id == pick.LineId);
             if (line == null)
-                return Back("A selected item does not belong to this quotation.");
+                return Back(Loc.T("A selected item does not belong to this quotation."));
             if (pick.Quantity <= 0m || pick.Quantity > line.Quantity)
                 return Back(
-                    $"“{line.Description}”: quantity must be above 0 and at most the quoted {line.Quantity:0.####}."
+                    Loc.T("“{0}”: quantity must be above 0 and at most the quoted {1}.", line.Description, line.Quantity.ToString("0.####"))
                 );
             chosen.Add((line, Math.Round(pick.Quantity, 4, MidpointRounding.AwayFromZero)));
         }
         if (chosen.Count == 0)
-            return Back("Select at least one item to order.");
+            return Back(Loc.T("Select at least one item to order."));
 
         var conversion = AccountingWorkflow.FindConversion("SQ");
         var po = new AccDocument
@@ -188,12 +189,12 @@ public class SendPurchaseOrderModel : AccountingPageModel
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Back("Someone else changed this quotation. Check it and try again.");
+            return Back(Loc.T("Someone else changed this quotation. Check it and try again."));
         }
 
         IsSuccess = true;
         Message =
-            $"Purchase order {po.DocNo} created. Issue it, then download the PDF or email it to the supplier.";
+            Loc.T("Purchase order {0} created. Issue it, then download the PDF or email it to the supplier.", po.DocNo);
         return RedirectToPage("./Document", new { id = po.Id });
     }
 

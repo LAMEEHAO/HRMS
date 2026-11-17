@@ -3,7 +3,7 @@
 @model HrmsLogin.Pages.Accounting.SendPurchaseOrderModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Send purchase order";
+    ViewData["Title"] = L["Send purchase order"].Value;
     ViewData["CurrentModule"] = "acc-send-po"; // change to your menu slug
     var inv = CultureInfo.InvariantCulture;
     var q = Model.Quotation;
@@ -12,13 +12,13 @@
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
 
 <div class="dashboard-enter company-page setup-page module-page acc-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting", "Send purchase order"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Accounting"].Value, L["Send purchase order"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Accounting · Purchase / Procurement</span>
-            <h1>Send purchase order</h1>
-            <p>Pick a supplier and one of their quotations, choose the items to order, then create the PO.</p>
+            <span class="page-kicker">@L["Accounting"] · @L["Purchase / Procurement"]</span>
+            <h1>@L["Send purchase order"]</h1>
+            <p>@L["Pick a supplier and one of their quotations, choose the items to order, then create the PO."]</p>
         </div>
     </header>
 
@@ -32,16 +32,16 @@
 
     <section class="content-card company-list-card">
         <header class="company-card-header">
-            <div><span>Step 1</span>
-                <h2>Supplier and quotation</h2>
+            <div><span>@L["Step 1"]</span>
+                <h2>@L["Supplier and quotation"]</h2>
             </div>
         </header>
 
         <form method="get" class="company-filter-bar module-filter-bar">
             <label>
-                <span class="sr-only">Supplier</span>
+                <span class="sr-only">@L["Supplier"]</span>
                 <select name="SupplierId" onchange="this.form.QuotationId.value=''; this.form.submit()">
-                    <option value="">Select supplier…</option>
+                    <option value="">@L["Select supplier…"]</option>
                     @foreach (var s in Model.Suppliers)
                     {
                         <option value="@s.Id" selected="@(Model.SupplierId == s.Id)">@s.Name</option>
@@ -49,9 +49,9 @@
                 </select>
             </label>
             <label>
-                <span class="sr-only">Quotation</span>
+                <span class="sr-only">@L["Quotation"]</span>
                 <select name="QuotationId" onchange="this.form.submit()" disabled="@(!Model.SupplierId.HasValue)">
-                    <option value="">Select quotation…</option>
+                    <option value="">@L["Select quotation…"]</option>
                     @foreach (var x in Model.Quotations)
                     {
                         <option value="@x.Id" selected="@(Model.QuotationId == x.Id)">
@@ -66,9 +66,7 @@
         @if (Model.SupplierId.HasValue && !Model.Quotations.Any())
         {
             <p class="module-muted pad">
-                This supplier has no quotation waiting for a purchase order. Quotations already linked to a PO are not
-                listed,
-                and a quotation may need to be accepted first.
+                @L["This supplier has no quotation waiting for a purchase order. Quotations already linked to a PO are not listed, and a quotation may need to be accepted first."]
             </p>
         }
     </section>
@@ -77,10 +75,10 @@
     {
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Step 2</span>
-                    <h2>Items and details</h2>
+                <div><span>@L["Step 2"]</span>
+                    <h2>@L["Items and details"]</h2>
                 </div>
-                <small>Quotation @q.DocNo</small>
+                <small>@L["Quotation {0}", q.DocNo]</small>
             </header>
 
             <form method="post" asp-page-handler="Create" class="company-form">
@@ -91,13 +89,13 @@
                     <table class="company-table compact">
                         <thead>
                             <tr>
-                                <th>Order?</th>
-                                <th>Description</th>
-                                <th class="num">Quoted qty</th>
-                                <th class="num">Order qty</th>
-                                <th>Unit</th>
-                                <th class="num">Unit price</th>
-                                <th class="num">Amount</th>
+                                <th>@L["Order?"]</th>
+                                <th>@L["Description"]</th>
+                                <th class="num">@L["Quoted qty"]</th>
+                                <th class="num">@L["Order qty"]</th>
+                                <th>@L["Unit"]</th>
+                                <th class="num">@L["Unit price"]</th>
+                                <th class="num">@L["Amount"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -123,32 +121,31 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="module-note">Untick an item to leave it out. You can order less than the quoted quantity, not
-                        more.</p>
+                    <p class="module-note">@L["Untick an item to leave it out. You can order less than the quoted quantity, not more."]</p>
 
                         <div class="company-form-grid">
                             <div class="module-field">
-                                <label for="ExpectedDelivery">Expected delivery <span class="optional">Optional</span></label>
+                                <label for="ExpectedDelivery">@L["Expected delivery"] <span class="optional">@L["Optional"]</span></label>
                                 <input type="date" id="ExpectedDelivery" name="Input.ExpectedDelivery"
                                        min="@DateTime.Today.ToString("yyyy-MM-dd")" />
                             </div>
                             <div class="module-field">
-                                <label for="ReferenceNo">Supplier quotation reference</label>
+                                <label for="ReferenceNo">@L["Supplier quotation reference"]</label>
                                 <input type="text" id="ReferenceNo" name="Input.ReferenceNo" maxlength="100"
                                        value="@(q.ReferenceNo ?? q.DocNo)" />
                             </div>
                             <div class="module-field span-two">
-                                <label for="Notes">Notes <span class="optional">Optional</span></label>
+                                <label for="Notes">@L["Notes"] <span class="optional">@L["Optional"]</span></label>
                                 <textarea id="Notes" name="Input.Notes" rows="3" maxlength="1000">@q.Notes</textarea>
                             </div>
                             <div class="module-field span-two">
-                                <label for="Terms">Terms and conditions <span class="optional">Optional</span></label>
+                                <label for="Terms">@L["Terms and conditions"] <span class="optional">@L["Optional"]</span></label>
                                 <textarea id="Terms" name="Input.Terms" rows="3" maxlength="1000">@q.Terms</textarea>
                             </div>
                         </div>
 
                         <footer>
-                            <button type="submit" class="dashboard-button company-primary-button">Create purchase order</button>
+                            <button type="submit" class="dashboard-button company-primary-button">@L["Create purchase order"]</button>
                         </footer>
                     </form>
                 </section>

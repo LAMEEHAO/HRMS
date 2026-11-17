@@ -4,6 +4,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -117,7 +118,7 @@ public class GenerateInvoiceModel : AccountingPageModel
             c.Id == Input.CustomerId && c.CompanyId == CompanyId && c.IsCustomer && c.IsActive
         );
         if (customer == null)
-            return Back("Choose a customer from the list.");
+            return Back(Loc.T("Choose a customer from the list."));
 
         var order = await Db
             .AccDocuments.Include(d => d.Lines)
@@ -128,11 +129,11 @@ public class GenerateInvoiceModel : AccountingPageModel
                 && d.ContactId == customer.Id
             );
         if (order == null)
-            return Back("Choose one of this customer's POs.");
+            return Back(Loc.T("Choose one of this customer's POs."));
 
         var conversion = AccountingWorkflow.FindConversion("SORDER");
         if (conversion != null && !conversion.FromStatuses.Contains(order.Status))
-            return Back("This PO is not ready to be invoiced. Confirm it first.");
+            return Back(Loc.T("This PO is not ready to be invoiced. Confirm it first."));
 
         var invoiced = await InvoicedAsync(order.Lines.Select(l => l.Id).ToList());
 
@@ -141,17 +142,17 @@ public class GenerateInvoiceModel : AccountingPageModel
         {
             var line = order.Lines.FirstOrDefault(l => l.Id == pick.LineId);
             if (line == null)
-                return Back("A selected item does not belong to this PO.");
+                return Back(Loc.T("A selected item does not belong to this PO."));
 
             var remaining = line.Quantity - invoiced.GetValueOrDefault(line.Id);
             if (pick.Quantity <= 0m || pick.Quantity > remaining)
                 return Back(
-                    $"“{line.Description}”: quantity must be above 0 and at most the {remaining:0.####} not yet invoiced."
+                    Loc.T("“{0}”: quantity must be above 0 and at most the {1} not yet invoiced.", line.Description, remaining.ToString("0.####"))
                 );
             chosen.Add((line, Math.Round(pick.Quantity, 4, MidpointRounding.AwayFromZero)));
         }
         if (chosen.Count == 0)
-            return Back("Select at least one item to invoice.");
+            return Back(Loc.T("Select at least one item to invoice."));
 
         var today = DateTime.Today;
         var invoice = new AccDocument
@@ -171,7 +172,7 @@ public class GenerateInvoiceModel : AccountingPageModel
             CreatedAt = DateTime.UtcNow,
         };
         if (invoice.DueDate < invoice.IssueDate)
-            return Back("The due date cannot be before today.");
+            return Back(Loc.T("The due date cannot be before today."));
 
         var n = 0;
         foreach (var (line, qty) in chosen)
@@ -221,12 +222,12 @@ public class GenerateInvoiceModel : AccountingPageModel
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Back("Someone else changed this PO at the same time. Check it and try again.");
+            return Back(Loc.T("Someone else changed this PO at the same time. Check it and try again."));
         }
 
         IsSuccess = true;
         Message =
-            $"Invoice {invoice.DocNo} created. Review it, issue it, then download the PDF or email it.";
+            Loc.T("Invoice {0} created. Review it, issue it, then download the PDF or email it.", invoice.DocNo);
         return RedirectToPage("./Document", new { id = invoice.Id });
     }
 

@@ -5,11 +5,27 @@
     <script>
         const setup = JSON.parse(document.getElementById('setupData').textContent);
         const APPROVER_TYPES = [
-            { value: 'ROLE', label: 'Anyone with a role' },
-            { value: 'DEPARTMENT_HEAD', label: 'Department head of the applicant' },
-            { value: 'SUPERVISOR', label: 'Direct supervisor of the applicant' },
-            { value: 'EMPLOYEE', label: 'A specific employee' }
+            { value: 'ROLE', label: @Json.Serialize(L["Anyone with a role"].Value) },
+            { value: 'DEPARTMENT_HEAD', label: @Json.Serialize(L["Department head of the applicant"].Value) },
+            { value: 'SUPERVISOR', label: @Json.Serialize(L["Direct supervisor of the applicant"].Value) },
+            { value: 'EMPLOYEE', label: @Json.Serialize(L["A specific employee"].Value) }
         ];
+        const i18n = {
+            type: @Json.Serialize(L["Type"].Value),
+            value: @Json.Serialize(L["Value"].Value),
+            all: @Json.Serialize(L["All"].Value),
+            levelName: @Json.Serialize(L["Level name, e.g. HR Manager"].Value),
+            selectRole: @Json.Serialize(L["Select a role…"].Value),
+            selectEmployee: @Json.Serialize(L["Select an employee…"].Value),
+            auto: @Json.Serialize(L["Found automatically from the employee’s record"].Value),
+            moveUp: @Json.Serialize(L["Move up"].Value),
+            moveDown: @Json.Serialize(L["Move down"].Value),
+            remove: @Json.Serialize(L["Remove"].Value),
+            addFlow: @Json.Serialize(L["Add approval flow"].Value),
+            editFlow: @Json.Serialize(L["Edit approval flow"].Value),
+            addFlowButton: @Json.Serialize(L["Add flow"].Value),
+            updateFlow: @Json.Serialize(L["Update flow"].Value)
+        };
 
         function option(value, text) {
             const o = document.createElement('option');
@@ -26,12 +42,12 @@
 
         function applyProcess(selectedCategory) {
             const process = currentProcess();
-            document.getElementById('categoryLabel').textContent = process ? process.categoryLabel : 'Type';
-            document.querySelectorAll('.value-label').forEach(el => { el.textContent = process ? process.valueLabel : 'Value'; });
+            document.getElementById('categoryLabel').textContent = process ? process.categoryLabel : i18n.type;
+            document.querySelectorAll('.value-label').forEach(el => { el.textContent = process ? process.valueLabel : i18n.value; });
             const select = document.getElementById('Input_Category');
             select.innerHTML = '';
-            select.appendChild(option('', 'All'));
-            (process ? process.categories : []).forEach(c => select.appendChild(option(c, c)));
+            select.appendChild(option('', i18n.all));
+            (process ? process.categories : []).forEach((c, i) => select.appendChild(option(c, (process.categoryNames || [])[i] || c)));
             select.value = selectedCategory || '';
         }
 
@@ -69,7 +85,7 @@
             const name = document.createElement('input');
             name.className = 'form-control form-control-sm level-name';
             name.maxLength = 100;
-            name.placeholder = 'Level name, e.g. HR Manager';
+            name.placeholder = i18n.levelName;
             name.value = d.name || '';
             row.appendChild(name);
 
@@ -83,27 +99,27 @@
             const who = document.createElement('div');
             const role = document.createElement('select');
             role.className = 'form-select form-select-sm level-role';
-            role.appendChild(option('', 'Select a role…'));
+            role.appendChild(option('', i18n.selectRole));
             setup.roles.forEach(r => role.appendChild(option(r.code, r.name)));
             role.value = d.roleCode || '';
             who.appendChild(role);
 
             const employee = document.createElement('select');
             employee.className = 'form-select form-select-sm level-employee';
-            employee.appendChild(option('', 'Select an employee…'));
+            employee.appendChild(option('', i18n.selectEmployee));
             setup.employees.forEach(e => employee.appendChild(option(e.id, e.name)));
             employee.value = d.employeeId ? String(d.employeeId) : '';
             who.appendChild(employee);
 
             const auto = document.createElement('span');
             auto.className = 'small text-muted level-auto';
-            auto.textContent = 'Found automatically from the employee’s record';
+            auto.textContent = i18n.auto;
             who.appendChild(auto);
             row.appendChild(who);
 
             const actions = document.createElement('div');
             actions.className = 'approval-level-actions';
-            [['level-up', '↑', 'Move up'], ['level-down', '↓', 'Move down'], ['level-remove', '×', 'Remove']].forEach(function (def) {
+            [['level-up', '↑', i18n.moveUp], ['level-down', '↓', i18n.moveDown], ['level-remove', '×', i18n.remove]].forEach(function (def) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'btn btn-outline-secondary ' + def[0];
@@ -135,8 +151,8 @@
         // ---------- popup ----------
         function openFlowPopup(flow) {
             const f = flow || { id: 0, processCode: setup.processes.length ? setup.processes[0].code : '', name: '', category: '', min: null, max: null, active: true, levels: [] };
-            document.getElementById('flowPopupTitle').innerText = f.id === 0 ? 'Add approval flow' : 'Edit approval flow';
-            document.getElementById('flowSaveButton').innerText = f.id === 0 ? 'Add flow' : 'Update flow';
+            document.getElementById('flowPopupTitle').innerText = f.id === 0 ? i18n.addFlow : i18n.editFlow;
+            document.getElementById('flowSaveButton').innerText = f.id === 0 ? i18n.addFlowButton : i18n.updateFlow;
             document.getElementById('Input_Id').value = f.id;
             document.getElementById('Input_Name').value = f.name || '';
 
