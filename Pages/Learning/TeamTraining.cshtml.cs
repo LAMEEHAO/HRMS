@@ -334,7 +334,8 @@ public sealed class TeamTrainingModel(
                     ? $"{Request.Scheme}://{Request.Host}/Learning/MyTraining"
                     : "https://hrms.local/Learning/MyTraining";
 
-                var supervisorName = User.Identity?.Name ?? "Your Supervisor";
+                var recipientCulture = await HrmsLogin.Services.EmailLanguage.ForUserAsync(db, targetUser.Id, ct);
+                var supervisorName = User.Identity?.Name ?? HrmsLogin.Services.Localization.Loc.For(recipientCulture, "Your Supervisor");
                 if (callerEmployeeId.HasValue)
                 {
                     var callerFullName = await db.Employees
@@ -349,7 +350,7 @@ public sealed class TeamTrainingModel(
 
                 var dueDateStr = enrollment.DueDate.HasValue
                     ? enrollment.DueDate.Value.ToString("dd MMM yyyy")
-                    : "No specific deadline";
+                    : HrmsLogin.Services.Localization.Loc.For(recipientCulture, "No specific deadline");
 
                 var templateValues = new Dictionary<string, string>
                 {
@@ -368,7 +369,7 @@ public sealed class TeamTrainingModel(
 
                 if (templates != null)
                 {
-                    var rendered = await templates.RenderAsync("TRAINING_REMINDER", templateValues, ct, companyId.Value);
+                    var rendered = await templates.RenderAsync("TRAINING_REMINDER", templateValues, ct, companyId.Value, recipientCulture);
                     subject = rendered.Subject;
                     textBody = rendered.Text;
                     htmlBody = rendered.Html;

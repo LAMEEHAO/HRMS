@@ -11,7 +11,7 @@
         <div>
             <span class="page-kicker">@L["Dashboard"]</span>
             <h1>@L["{0} workspace", Model.Definition.RoleName]</h1>
-            <p>@Model.Definition.ScopeLabel</p>
+            <p>@L[Model.Definition.ScopeLabel]</p>
         </div>
         <span class="role-pill">@Model.Definition.RoleName</span>
     </header>
@@ -20,9 +20,9 @@
         <div class="welcome-copy">
             <div class="welcome-slides">
                 <article class="welcome-slide is-current" data-dashboard-slide aria-hidden="false">
-                    <span>@Model.Definition.Eyebrow</span>
-                    <h2>@Model.Definition.WelcomeTitle</h2>
-                    <p>@Model.Definition.Description</p>
+                    <span>@L[Model.Definition.Eyebrow]</span>
+                    <h2>@L[Model.Definition.WelcomeTitle]</h2>
+                    <p>@L[Model.Definition.Description]</p>
                     <div class="welcome-actions">
                         @if (Model.FeaturedShortcuts.Count > 0)
                         {
@@ -132,7 +132,7 @@
         <section class="metric-grid" aria-label="@L["Workspace summary"]">
             <article class="metric-card hoverable blue"><span class="metric-icon">▦</span><div><strong>@Model.ModuleCount</strong><span>@L["Module groups"]</span></div></article>
             <article class="metric-card hoverable green"><span class="metric-icon">✓</span><div><strong>@Model.PageCount</strong><span>@L["Available pages"]</span></div></article>
-            <article class="metric-card hoverable amber scope-card"><span class="metric-icon">◎</span><div><strong>@Model.Definition.ScopeLabel</strong><span>@L["Primary data scope"]</span></div></article>
+            <article class="metric-card hoverable amber scope-card"><span class="metric-icon">◎</span><div><strong>@L[Model.Definition.ScopeLabel]</strong><span>@L["Primary data scope"]</span></div></article>
             <article class="metric-card hoverable cyan"><span class="metric-icon session-pulse">◷</span><div><strong>@L["Active"]</strong><span>@L["Secure session"]</span></div></article>
         </section>
 
@@ -165,7 +165,7 @@
                 <div><dt>@L["User ID"]</dt><dd>@Model.UserId</dd></div>
                 <div><dt>@L["Employee ID"]</dt><dd>@(Model.EmployeeId?.ToString() ?? L["Not linked"].Value)</dd></div>
                 <div><dt>@L["Role"]</dt><dd>@Model.Definition.RoleName</dd></div>
-                <div><dt>@L["Scope"]</dt><dd>@Model.Definition.ScopeLabel</dd></div>
+                <div><dt>@L["Scope"]</dt><dd>@L[Model.Definition.ScopeLabel]</dd></div>
             </dl>
             <p class="access-note"><span>i</span> @L["Menu visibility and page access come from your user group's permissions in Access Right Setup."]</p>
         </aside>

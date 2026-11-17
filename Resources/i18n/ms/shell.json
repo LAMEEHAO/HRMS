@@ -914,5 +914,8 @@
   "{0} preset": "Pratetap {0}",
   "{0} role-based workspace": "Ruang kerja berasaskan peranan {0}",
   "{0} skill": "{0} kemahiran",
-  "{0} skills": "{0} kemahiran"
+  "{0} skills": "{0} kemahiran",
+  "User group access": "Akses kumpulan pengguna",
+  "Welcome back.": "Selamat kembali.",
+  "Your menu shows the modules granted to your user group in Access Right Setup.": "Menu anda memaparkan modul yang diberikan kepada kumpulan pengguna anda dalam Tetapan Hak Akses."
 }

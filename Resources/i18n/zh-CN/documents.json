@@ -238,5 +238,7 @@
   "recruitment · update": "招聘 · 动态",
   "rejected": "被拒绝",
   "{0} revisions": "{0} 个修订版",
-  "{0} supported message types.": "共支持 {0} 种邮件类型。"
+  "{0} supported message types.": "共支持 {0} 种邮件类型。",
+  "Your Supervisor": "您的主管",
+  "No specific deadline": "无具体截止日期"
 }
