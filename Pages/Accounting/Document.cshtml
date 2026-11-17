@@ -510,12 +510,12 @@
                                         <div class="module-field span-two">
                                             <label for="mailSubject">@L["Subject"]</label>
                                             <input type="text" id="mailSubject" name="subject" maxlength="200"
-                                                   value="@info.Label @doc.DocNo" />
+                                                   value="@docLabel @doc.DocNo" />
                                         </div>
                                         <div class="module-field span-two">
                                             <label for="mailBody">@L["Message"]</label>
                                             <textarea id="mailBody" name="body" rows="4" maxlength="4000">
-                                                Dear @(doc.Contact?.ContactPerson ?? doc.Contact?.Name), Please find attached @info.Label.ToLower() @doc.DocNo. Regards
+                                                @L["Dear {0}, Please find attached {1} {2}. Regards", doc.Contact?.ContactPerson ?? doc.Contact?.Name ?? "", docLabelLower, doc.DocNo]
                                                 </textarea>
                                         </div>
                                     </div>

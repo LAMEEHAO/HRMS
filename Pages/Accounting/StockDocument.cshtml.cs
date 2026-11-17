@@ -422,7 +422,7 @@ public class StockDocumentModel : AccountingPageModel
                 {
                     page.Size(PageSizes.A4);
                     page.Margin(36);
-                    page.DefaultTextStyle(x => x.FontSize(9));
+                    page.DefaultTextStyle(x => x.FontSize(9).FontFamily(HrmsLogin.Services.PdfFonts.Families));
 
                     page.Header()
                         .Row(row =>

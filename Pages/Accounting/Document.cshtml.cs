@@ -894,7 +894,7 @@ public class DocumentModel : AccountingPageModel
 
         var cleanSubject = (subject ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
         if (cleanSubject.Length == 0)
-            cleanSubject = $"{Info.Label} {Doc.DocNo}";
+            cleanSubject = $"{Loc.T(Info.Label)} {Doc.DocNo}";
         if (cleanSubject.Length > 200)
             cleanSubject = cleanSubject[..200];
 
@@ -906,7 +906,7 @@ public class DocumentModel : AccountingPageModel
             await _mail.SendAsync(
                 address.Address,
                 cleanSubject,
-                Clean(body, 4000) ?? $"Please find attached {Info.Label.ToLower()} {Doc.DocNo}.",
+                Clean(body, 4000) ?? Loc.T("Please find attached {0} {1}.", Loc.T(Info.Label).ToLower(), Doc.DocNo),
                 pdf,
                 SafeName(Doc.DocNo) + ".pdf"
             );
