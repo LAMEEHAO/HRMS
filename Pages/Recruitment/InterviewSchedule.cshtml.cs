@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Recruitment;
 
@@ -33,7 +34,7 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
         Headers();
         if (string.IsNullOrWhiteSpace(Token))
         {
-            ModelState.AddModelError("", "This interview booking invitation link is missing or invalid.");
+            ModelState.AddModelError("", Loc.T("This interview booking invitation link is missing or invalid."));
             return Page();
         }
 
@@ -54,7 +55,7 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
         Headers();
         if (string.IsNullOrWhiteSpace(Token))
         {
-            ModelState.AddModelError("", "This interview booking invitation link is missing or invalid.");
+            ModelState.AddModelError("", Loc.T("This interview booking invitation link is missing or invalid."));
             return Page();
         }
 
@@ -70,7 +71,7 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
 
         if (SelectedDate == default || SelectedTime == default)
         {
-            ModelState.AddModelError("", "Please select an available 30-minute interview time slot.");
+            ModelState.AddModelError("", Loc.T("Please select an available 30-minute interview time slot."));
             try { BookingView = await service.GetCandidateBookingViewAsync(Token, protection, ct); } catch { }
             return Page();
         }
@@ -81,7 +82,7 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
         {
             BookingView = await service.BookInterviewSlotAsync(Token, SelectedDate, SelectedTime, ip, protection, ct);
             BookedSuccessfully = true;
-            Message = "Your interview session has been successfully scheduled! A calendar confirmation has been sent to your email.";
+            Message = Loc.T("Your interview session has been successfully scheduled! A calendar confirmation has been sent to your email.");
         }
         catch (EmployeeRuleException ex)
         {
@@ -96,7 +97,7 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
         }
         catch (Exception ex)
         {
-            ModelState.AddModelError("", "We were unable to complete your booking. " + ex.Message);
+            ModelState.AddModelError("", Loc.T("We were unable to complete your booking.") + " " + ex.Message);
             try
             {
                 BookingView = await service.GetCandidateBookingViewAsync(Token, protection, ct);

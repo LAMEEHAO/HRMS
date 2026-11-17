@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -56,13 +57,13 @@ public static class PreInterviewQuestionnaire
             if (!submitting && string.IsNullOrWhiteSpace(value)) continue;
             var label = property.GetCustomAttribute<DisplayAttribute>()?.GetName() ?? member;
             errors[$"Input.PreInterview.{member}"] = string.IsNullOrWhiteSpace(value)
-                ? $"Please answer: {label}." : result.ErrorMessage ?? $"Review {label}.";
+                ? Loc.T("Please answer: {0}.", Loc.T(label)) : result.ErrorMessage ?? Loc.T("Review {0}.", Loc.T(label));
         }
         if (!string.IsNullOrWhiteSpace(answers.PortfolioUrl)
             && (!Uri.TryCreate(answers.PortfolioUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")))
-            errors["Input.PreInterview.PortfolioUrl"] = "Use a complete HTTP or HTTPS portfolio link, or leave it blank.";
+            errors["Input.PreInterview.PortfolioUrl"] = Loc.T("Use a complete HTTP or HTTPS portfolio link, or leave it blank.");
         if (submitting && !input.InformationDeclaration)
-            errors["Input.InformationDeclaration"] = "Confirm that your questionnaire answers are complete and accurate.";
+            errors["Input.InformationDeclaration"] = Loc.T("Confirm that your questionnaire answers are complete and accurate.");
         return errors;
     }
 

@@ -3,6 +3,7 @@
 @{
     Layout = null;
     var isScheduled = Model.BookingView?.Status is "SCHEDULED" or "RESCHEDULED" or "COMPLETED";
+    ViewData["LanguageSwitcherClass"] = "language-switcher--auth";
 }
 <!doctype html>
 <html lang="@AppCultures.HtmlLang">
@@ -10,20 +11,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <title>Interview Self-Scheduling · HQHRMS</title>
+    <title>@L["Interview Self-Scheduling"] · HQHRMS</title>
     <link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true" />
 </head>
 <body>
+<partial name="_LanguageSwitcher" />
 <main class="candidate-shell">
     <header>
-        <p class="eyebrow">HQHRMS · RECRUITMENT</p>
-        <h1>@(isScheduled || Model.BookedSuccessfully ? "Interview Scheduled" : "Select Your Interview Time Slot")</h1>
+        <p class="eyebrow">HQHRMS · @L["RECRUITMENT"]</p>
+        <h1>@(isScheduled || Model.BookedSuccessfully ? L["Interview Scheduled"] : L["Select Your Interview Time Slot"])</h1>
         @if (Model.BookingView is { } header)
         {
             <p><strong>@header.CompanyName</strong> · @header.VacancyTitle</p>
-            <p class="form-meta">Candidate: @header.CandidateName · Round @header.RoundNo</p>
-            <p class="form-meta">Assigned Interviewer: @header.InterviewerName · Mode: @(header.InterviewMode == "VIRTUAL" ? "Online / Video Meeting" : "On-site / In-person")</p>
-            <p class="form-meta">Timezone: @header.TimezoneId (@header.TimezoneOffsetFormatted)</p>
+            <p class="form-meta">@L["Candidate:"] @header.CandidateName · @L["Round {0}", header.RoundNo]</p>
+            <p class="form-meta">@L["Assigned Interviewer:"] @header.InterviewerName · @L["Mode:"] @(header.InterviewMode == "VIRTUAL" ? L["Online / Video Meeting"] : L["On-site / In-person"])</p>
+            <p class="form-meta">@L["Timezone:"] @header.TimezoneId (@header.TimezoneOffsetFormatted)</p>
         }
     </header>
 
@@ -32,7 +34,7 @@
     @if (Model.Message != null)
     {
         <div class="notice" role="status" style="background:#e6f4ea; color:#137333; border:1px solid #b7e1cd; padding:1rem; border-radius:8px; margin-bottom:1.5rem;">
-            <strong>Success!</strong> @Model.Message
+            <strong>@L["Success!"]</strong> @Model.Message
         </div>
     }
 
@@ -43,44 +45,44 @@
             <section class="candidate-card" style="background:#fff; border:1px solid #dce1eb; border-radius:12px; padding:1.5rem; margin-bottom:1.5rem;">
                 <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:1rem;">
                     <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#137333;"></span>
-                    <strong style="color:#137333; font-size:1.1rem;">Your Interview is Confirmed</strong>
+                    <strong style="color:#137333; font-size:1.1rem;">@L["Your Interview is Confirmed"]</strong>
                 </div>
 
                 <div style="display:grid; gap:0.75rem; font-size:0.95rem; border-top:1px solid #e2e5ed; padding-top:1rem;">
-                    <div><strong>Date & Time:</strong> @view.ScheduledStart.ToString("dddd, dd MMMM yyyy, HH:mm") – @view.ScheduledEnd.ToString("HH:mm") (@view.TimezoneOffsetFormatted)</div>
-                    <div><strong>Format:</strong> @(view.InterviewMode == "VIRTUAL" ? "Online / Video Meeting" : "On-site / In-person")</div>
+                    <div><strong>@L["Date & Time:"]</strong> @view.ScheduledStart.ToString("dddd, dd MMMM yyyy, HH:mm") – @view.ScheduledEnd.ToString("HH:mm") (@view.TimezoneOffsetFormatted)</div>
+                    <div><strong>@L["Format:"]</strong> @(view.InterviewMode == "VIRTUAL" ? L["Online / Video Meeting"] : L["On-site / In-person"])</div>
                     @if (view.InterviewMode == "VIRTUAL" && !string.IsNullOrWhiteSpace(view.MeetingUrl))
                     {
-                        <div><strong>Meeting Link:</strong> <a href="@view.MeetingUrl" target="_blank" rel="noopener noreferrer" style="color:#1a73e8; word-break:break-all;">@view.MeetingUrl</a></div>
+                        <div><strong>@L["Meeting Link:"]</strong> <a href="@view.MeetingUrl" target="_blank" rel="noopener noreferrer" style="color:#1a73e8; word-break:break-all;">@view.MeetingUrl</a></div>
                     }
                     @if (!string.IsNullOrWhiteSpace(view.Location))
                     {
-                        <div><strong>Location:</strong> @view.Location</div>
+                        <div><strong>@L["Location:"]</strong> @view.Location</div>
                     }
-                    <div><strong>Interviewer:</strong> @view.InterviewerName</div>
+                    <div><strong>@L["Interviewer:"]</strong> @view.InterviewerName</div>
                     @if (view.SlotBookedAt.HasValue)
                     {
-                        <div style="color:#5f6368; font-size:0.85rem;">Reserved at @view.SlotBookedAt.Value.ToString("dd MMM yyyy HH:mm 'UTC'")</div>
+                        <div style="color:#5f6368; font-size:0.85rem;">@L["Reserved at {0}", view.SlotBookedAt.Value.ToString("dd MMM yyyy HH:mm 'UTC'")]</div>
                     }
                 </div>
 
                 <p style="margin-top:1.25rem; font-size:0.9rem; color:#5f6368;">
-                    Please join or arrive at least 5 minutes prior to your session start time. If you need to make changes or reschedule, please contact the recruitment coordinator directly.
+                    @L["Please join or arrive at least 5 minutes prior to your session start time. If you need to make changes or reschedule, please contact the recruitment coordinator directly."]
                 </p>
             </section>
         }
         else
         {
             <section class="candidate-card" style="background:#fff; border:1px solid #dce1eb; border-radius:12px; padding:1.5rem; margin-bottom:1.5rem;">
-                <h2>Choose an Available Interview Time Slot</h2>
+                <h2>@L["Choose an Available Interview Time Slot"]</h2>
                 <p style="color:#5f6368; font-size:0.9rem; margin-bottom:1.25rem;">
-                    Below are the open time slots declared by @view.InterviewerName. Once you confirm, your selected slot is locked and reserved exclusively for you.
+                    @L["Below are the open time slots declared by {0}. Once you confirm, your selected slot is locked and reserved exclusively for you.", view.InterviewerName]
                 </p>
 
                 @if (view.AvailableDateGroups.Count == 0)
                 {
                     <div class="notice" style="background:#fff3cd; color:#856404; border:1px solid #ffeeba; padding:1rem; border-radius:8px;">
-                        <p>No open slots are currently available for this interviewer. The hiring coordinator has been notified. Please check back shortly or contact HR.</p>
+                        <p>@L["No open slots are currently available for this interviewer. The hiring coordinator has been notified. Please check back shortly or contact HR."]</p>
                     </div>
                 }
                 else
@@ -117,7 +119,7 @@
 
                         <div class="form-actions" style="margin-top:1.5rem;">
                             <button type="submit" class="button button-primary" style="padding:0.75rem 1.5rem; font-size:1rem; font-weight:600; cursor:pointer;">
-                                Confirm & Book Interview
+                                @L["Confirm & Book Interview"]
                             </button>
                         </div>
                     </form>

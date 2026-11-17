@@ -1,19 +1,19 @@
 @page "/Dashboard/{roleDashboard}/interview-approval-setup"
 @model HrmsLogin.Pages.Dashboard.InterviewApprovalSetupModel
-@{ Layout="_DashboardLayout"; ViewData["Title"]="Interview Approval Setup"; ViewData["DashboardDefinition"]=Model.Definition; ViewData["CurrentModule"]="recruitment-interviews"; }
+@{ Layout="_DashboardLayout"; ViewData["Title"]=L["Interview Approval Setup"].Value; ViewData["DashboardDefinition"]=Model.Definition; ViewData["CurrentModule"]="recruitment-interviews"; }
 <link rel="stylesheet" href="~/css/requisition-approval-setup.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true" />
 
 <div class="company-page setup-page requisition-setup recruitment-page">
 <header class="page-heading company-page-heading">
     <div>
-        <span class="page-kicker">Current company · @Model.CompanyName</span>
-        <h1>Interview Approval Setup</h1>
-        <p>Configure 1-step user group approval for interview evaluations and hiring decisions. Whoever is in the selected user group or the designated person can approve.</p>
+        <span class="page-kicker">@L["Current company · {0}", Model.CompanyName]</span>
+        <h1>@L["Interview Approval Setup"]</h1>
+        <p>@L["Configure 1-step user group approval for interview evaluations and hiring decisions. Whoever is in the selected user group or the designated person can approve."]</p>
     </div>
     <div style="display:flex; gap:8px;">
-        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@Model.Definition.Slug">Interviews</a>
-        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@Model.Definition.Slug">Recruitment Setup</a>
+        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@Model.Definition.Slug">@L["Interviews"]</a>
+        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@Model.Definition.Slug">@L["Recruitment Setup"]</a>
     </div>
 </header>
 
@@ -23,8 +23,8 @@
 <section class="content-card">
     <header class="company-card-header">
         <div>
-            <h2>@(Model.Id.HasValue ? "Edit interview approval route" : "Add interview approval route")</h2>
-            <p>1-step approval: select the user group authorized to record hiring decisions (Approve &amp; Prepare Offer, Next Round, Hold, Reject).</p>
+            <h2>@(Model.Id.HasValue ? L["Edit interview approval route"] : L["Add interview approval route"])</h2>
+            <p>@L["1-step approval: select the user group authorized to record hiring decisions (Approve & Prepare Offer, Next Round, Hold, Reject)."]</p>
         </div>
     </header>
     <form method="post" class="company-form" data-approval-form data-approval-users="@System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers)">
@@ -35,69 +35,69 @@
 
         <div class="company-form-grid">
             <label class="span-two">
-                <span>Applies to</span>
+                <span>@L["Applies to"]</span>
                 <select asp-for="DepartmentId" aria-describedby="route-scope-hint">
-                    <option value="">Company default (All departments)</option>
+                    <option value="">@L["Company default (All departments)"]</option>
                     @foreach (var d in Model.Departments) { <option value="@d.Id">@d.Label</option> }
                 </select>
-                <small id="route-scope-hint">Use company default for all departments, or select a specific department to override.</small>
+                <small id="route-scope-hint">@L["Use company default for all departments, or select a specific department to override."]</small>
                 <span asp-validation-for="DepartmentId"></span>
             </label>
 
             <!-- 1-Step Approval Setup -->
             <div class="recruitment-section-heading span-two">
-                <span>Hiring Decision Approver</span>
-                <p>Select the user group whose members can record the final interview decision and approve preparing job offers.</p>
+                <span>@L["Hiring Decision Approver"]</span>
+                <p>@L["Select the user group whose members can record the final interview decision and approve preparing job offers."]</p>
             </div>
 
             <label>
-                <span>Approval user group</span>
+                <span>@L["Approval user group"]</span>
                 <select asp-for="RoleId" id="interview-role-select" aria-describedby="route-group-hint">
-                    <option value="">Select user group…</option>
+                    <option value="">@L["Select user group…"]</option>
                     @foreach (var g in Model.UserGroups) { <option value="@g.Id">@g.Label</option> }
                 </select>
-                <small id="route-group-hint">Whoever is in this user group can approve.</small>
+                <small id="route-group-hint">@L["Whoever is in this user group can approve."]</small>
                 <span asp-validation-for="RoleId"></span>
             </label>
 
             <label>
-                <span>Designated primary approver <em>Optional</em></span>
+                <span>@L["Designated primary approver"] <em>@L["Optional"]</em></span>
                 <select asp-for="ApproverUserId" id="interview-approver-select" aria-describedby="route-primary-hint">
-                    <option value="">Any member in user group</option>
+                    <option value="">@L["Any member in user group"]</option>
                     @foreach (var u in Model.GetUsersForRole(Model.RoleId)) {
                         <option value="@u.Id" selected="@(u.Id == Model.ApproverUserId)">@u.Label</option>
                     }
                 </select>
-                <small id="route-primary-hint">Leave as "Any member" to let all members approve, or pick a designated individual.</small>
+                <small id="route-primary-hint">@L["Leave as \"Any member\" to let all members approve, or pick a designated individual."]</small>
                 <span asp-validation-for="ApproverUserId"></span>
             </label>
 
             <label class="span-two">
-                <span>Alternate approver <em>Optional</em></span>
+                <span>@L["Alternate approver"] <em>@L["Optional"]</em></span>
                 <select asp-for="AlternateUserId" id="interview-alternate-select" aria-describedby="route-alternate-hint">
-                    <option value="">No alternate</option>
+                    <option value="">@L["No alternate"]</option>
                     @foreach (var u in Model.GetUsersForRole(Model.RoleId)) {
                         <option value="@u.Id" selected="@(u.Id == Model.AlternateUserId)">@u.Label</option>
                     }
                 </select>
-                <small id="route-alternate-hint">Used when the primary approver is on the interview panel or unavailable.</small>
+                <small id="route-alternate-hint">@L["Used when the primary approver is on the interview panel or unavailable."]</small>
                 <span asp-validation-for="AlternateUserId"></span>
             </label>
 
             <label class="route-activation span-two">
                 <input asp-for="IsActive" type="checkbox" />
-                <span><strong>Active route</strong><small>Enable this rule for future interview hiring decisions.</small></span>
+                <span><strong>@L["Active route"]</strong><small>@L["Enable this rule for future interview hiring decisions."]</small></span>
             </label>
         </div>
 
         <footer class="route-form-actions">
-            <p>Interviews already decided keep their recorded decisions.</p>
+            <p>@L["Interviews already decided keep their recorded decisions."]</p>
             <div>
                 @if (Model.Id.HasValue)
                 {
-                    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-create="true" style="margin-right:8px;">Add new route</a>
+                    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-create="true" style="margin-right:8px;">@L["Add new route"]</a>
                 }
-                <button type="submit" class="dashboard-button company-primary-button">Save route</button>
+                <button type="submit" class="dashboard-button company-primary-button">@L["Save route"]</button>
             </div>
         </footer>
     </form>
@@ -106,44 +106,44 @@
 <section class="content-card">
     <header class="company-card-header">
         <div>
-            <h2>Configured routes</h2>
-            <p>Active interview hiring decision approval rules for this company.</p>
+            <h2>@L["Configured routes"]</h2>
+            <p>@L["Active interview hiring decision approval rules for this company."]</p>
         </div>
-        <span class="route-count">@Model.Rules.Count @(Model.Rules.Count == 1 ? "route" : "routes")</span>
+        <span class="route-count">@(Model.Rules.Count == 1 ? L["{0} route", Model.Rules.Count] : L["{0} routes", Model.Rules.Count])</span>
     </header>
 
     @if (Model.Rules.Count == 0) {
         <div class="route-empty">
-            <strong>No custom approval routes yet</strong>
-            <p>Add a company default above to configure which user group can approve interview hiring decisions.</p>
+            <strong>@L["No custom approval routes yet"]</strong>
+            <p>@L["Add a company default above to configure which user group can approve interview hiring decisions."]</p>
         </div>
     } else {
         <div class="company-table-wrap">
             <table class="company-table">
                 <thead>
                     <tr>
-                        <th scope="col">Scope</th>
-                        <th scope="col">Approval User Group</th>
-                        <th scope="col">Designated Approver</th>
-                        <th scope="col">Alternate Approver</th>
-                        <th scope="col">Version</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Action</th>
+                        <th scope="col">@L["Scope"]</th>
+                        <th scope="col">@L["Approval User Group"]</th>
+                        <th scope="col">@L["Designated Approver"]</th>
+                        <th scope="col">@L["Alternate Approver"]</th>
+                        <th scope="col">@L["Version"]</th>
+                        <th scope="col">@L["Status"]</th>
+                        <th scope="col">@L["Action"]</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var r in Model.Rules) {
-                        var groupName = Model.UserGroups.FirstOrDefault(g => g.Id == r.RoleId)?.Label ?? "HR Manager";
-                        var approverName = r.ApproverUserId.HasValue ? Model.Users.FirstOrDefault(u => u.Id == r.ApproverUserId)?.Label ?? "Assigned approver" : "Any member in user group";
-                        var altName = r.AlternateUserId.HasValue ? Model.Users.FirstOrDefault(u => u.Id == r.AlternateUserId)?.Label ?? "Assigned alternate" : "None";
+                        var groupName = Model.UserGroups.FirstOrDefault(g => g.Id == r.RoleId)?.Label ?? L["HR Manager"].Value;
+                        var approverName = r.ApproverUserId.HasValue ? Model.Users.FirstOrDefault(u => u.Id == r.ApproverUserId)?.Label ?? L["Assigned approver"].Value : L["Any member in user group"].Value;
+                        var altName = r.AlternateUserId.HasValue ? Model.Users.FirstOrDefault(u => u.Id == r.AlternateUserId)?.Label ?? L["Assigned alternate"].Value : L["None"].Value;
                         <tr>
-                            <td><strong>@(r.DepartmentId.HasValue ? Model.Departments.FirstOrDefault(d => d.Id == r.DepartmentId)?.Label ?? "Unavailable department" : "Company default")</strong></td>
+                            <td><strong>@(r.DepartmentId.HasValue ? Model.Departments.FirstOrDefault(d => d.Id == r.DepartmentId)?.Label ?? L["Unavailable department"].Value : L["Company default"].Value)</strong></td>
                             <td><strong>@groupName</strong></td>
                             <td>@approverName</td>
                             <td>@altName</td>
                             <td>v@(r.Version)</td>
-                            <td><span class="route-status @(r.IsActive ? "is-active" : "is-inactive")">@(r.IsActive ? "Active" : "Inactive")</span></td>
-                            <td><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-id="@r.Id">Edit</a></td>
+                            <td><span class="route-status @(r.IsActive ? "is-active" : "is-inactive")">@(r.IsActive ? L["Active"] : L["Inactive"])</span></td>
+                            <td><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-id="@r.Id">@L["Edit"]</a></td>
                         </tr>
                     }
                 </tbody>
