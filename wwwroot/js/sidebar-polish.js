@@ -104,6 +104,6 @@
  // Track edits only for the warning; existing page validation and save handlers stay intact.
  let dirtyForms=new WeakSet();document.addEventListener('input',e=>{if(e.target.closest('main form')&&!e.target.closest('form[method="get"],form[data-auto-filter]'))dirtyForms.add(e.target.closest('form'));});
  document.addEventListener('submit',e=>dirtyForms.delete(e.target));document.addEventListener('hrms:page-ready',()=>{dirtyForms=new WeakSet();});
- dialog?.addEventListener('toggle',()=>{if(dialog.open){const warning=dialog.querySelector('[data-signout-unsaved]');warning.hidden=![...document.querySelectorAll('main form')].some(f=>dirtyForms.has(f))&&!document.querySelector('[data-feedback-dirty]')?.textContent.includes('Unsaved');}});
+ dialog?.addEventListener('toggle',()=>{if(dialog.open){const warning=dialog.querySelector('[data-signout-unsaved]');warning.hidden=![...document.querySelectorAll('main form')].some(f=>dirtyForms.has(f))&&document.querySelector('[data-feedback-dirty]')?.dataset.feedbackDirtyState!=='unsaved';}});
 
 })();
