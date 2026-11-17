@@ -24,7 +24,7 @@
     <header class="company-card-header">
         <div>
             <h2>@(Model.Id.HasValue ? L["Edit interview approval route"] : L["Add interview approval route"])</h2>
-            <p>1-step approval: select the user group authorized to record hiring decisions (Approve &amp; Prepare Offer, Next Round, Hold, Reject).</p>
+            <p>@L["1-step approval: select the user group authorized to record hiring decisions (Approve & Prepare Offer, Next Round, Hold, Reject)."]</p>
         </div>
     </header>
     <form method="post" class="company-form" data-approval-form data-approval-users="@System.Text.Json.JsonSerializer.Serialize(Model.GroupUsers)">
