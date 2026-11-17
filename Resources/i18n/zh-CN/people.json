@@ -1711,6 +1711,7 @@
   "Shift: {0}": "班次：{0}",
   "Show review": "显示评估",
   "Show sensitive details": "显示敏感信息",
+  "Showing all {0} employees needing review": "显示全部 {0} 名需要审核的员工",
   "Showing up to 100 recent transitions. Submitted snapshots and previous finalized revisions are retained.": "最多显示 100 条最近的状态转换。已提交的快照和之前定稿的修订均予保留。",
   "Sign in again.": "请重新登录。",
   "Site": "地点",
