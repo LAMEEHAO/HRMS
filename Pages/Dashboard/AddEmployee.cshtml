@@ -118,7 +118,7 @@
                 {
                     @* The token names the identity that raised the warning; the server rejects it for any other identity. *@
                     <div class="span-two" data-duplicate-ack>
-                        <div class="company-support-note"><span>!</span><p>@HrmsLogin.Services.EmployeeCreationService.DuplicateIdentityMessage</p></div>
+                        <div class="company-support-note"><span>!</span><p>@L[HrmsLogin.Services.EmployeeCreationService.DuplicateIdentityMessage]</p></div>
                         <input type="hidden" asp-for="Input.DuplicateAcknowledgementToken" data-duplicate-ack-token />
                         <label class="recruitment-check"><input asp-for="Input.AcknowledgeDuplicate" /><span>@L["I reviewed the possible rehire / duplicate-identity warning for this NRIC / passport number."]</span></label>
                     </div>

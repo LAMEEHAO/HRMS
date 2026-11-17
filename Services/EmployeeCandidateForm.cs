@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.IO.Compression;
 using System.Xml.Linq;
 
@@ -26,19 +27,19 @@ public static class EmployeeCandidateForm
             var type=(string?)cell.Attribute("t");
             var value=type=="inlineStr" ? string.Concat(cell.Descendants(S+"t").Select(x=>x.Value)) : cell.Element(S+"v")?.Value ?? "";
             if(type=="s") value=int.TryParse(value,out var i)&&i>=0&&i<shared.Length ? shared[i] : throw new InvalidDataException();
-            if(value.Length>1000 || !cells.TryAdd(address,(value.Trim(),type))) throw new EmployeeRuleException("The employee form contains duplicate cells or an oversized value.");
+            if(value.Length>1000 || !cells.TryAdd(address,(value.Trim(),type))) throw new EmployeeRuleException(Loc.T("The employee form contains duplicate cells or an oversized value."));
         }
         if(!cells.TryGetValue("B43",out var marker)||marker.Value!="HRMS Candidate Form v1. Keep the worksheet name, labels and field locations unchanged.")
-            throw new EmployeeRuleException("Download a fresh candidate form and keep its labels and field locations unchanged.");
+            throw new EmployeeRuleException(Loc.T("Download a fresh candidate form and keep its labels and field locations unchanged."));
         var values=Enumerable.Repeat("",33).ToArray(); var types=new string?[33];
         foreach(var (field,row,label) in Fields)
         {
-            if(!cells.TryGetValue("B"+row,out var heading)||heading.Value!=label) throw new EmployeeRuleException("The candidate form layout changed. Download a fresh form and keep its labels and field locations unchanged.");
+            if(!cells.TryGetValue("B"+row,out var heading)||heading.Value!=label) throw new EmployeeRuleException(Loc.T("The candidate form layout changed. Download a fresh form and keep its labels and field locations unchanged."));
             if(!cells.TryGetValue("E"+row,out var input)) continue;
-            if(input.Value.Length>0 && input.Type is not (null or "n" or "s" or "inlineStr" or "d")) throw new EmployeeRuleException($"{label}: use plain text or dates only.");
+            if(input.Value.Length>0 && input.Type is not (null or "n" or "s" or "inlineStr" or "d")) throw new EmployeeRuleException(Loc.T("{0}: use plain text or dates only.", label));
             values[field]=input.Value; types[field]=input.Type;
         }
-        if(values.All(string.IsNullOrWhiteSpace)) throw new EmployeeRuleException("Complete the candidate form before uploading it.");
+        if(values.All(string.IsNullOrWhiteSpace)) throw new EmployeeRuleException(Loc.T("Complete the candidate form before uploading it."));
         var source=new EmployeeImportSource(SheetName,EmployeeImportWorkbook.Headers,[new(1,values,types)],date1904);
         // Destination-based text/date checks are identical to bulk imports.
         var normalized=EmployeeImportColumnMapping.Apply(source,Enumerable.Range(0,33).Select(i=>(int?)i).ToArray())[0];
