@@ -11,8 +11,9 @@
     var privacyUrl = ViewData["PrivacyNoticeUrl"]?.ToString();
 }
 <!DOCTYPE html>
-<html lang="en">
+<html lang="@AppCultures.HtmlLang">
 <head>
+    <partial name="_I18nHead" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@title</title>

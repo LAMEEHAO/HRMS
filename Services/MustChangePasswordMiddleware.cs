@@ -31,7 +31,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next, ILogger<M
 
     private static readonly PathString[] AlwaysAllowed =
     [
-        new(ChangePasswordPath), new("/Logout"), new("/Error"),
+        new(ChangePasswordPath), new("/Logout"), new("/Error"), new("/Language"), new("/i18n"),
         new("/css"), new("/js"), new("/lib"), new("/images"), new("/favicon.ico"), new("/_framework")
     ];
 

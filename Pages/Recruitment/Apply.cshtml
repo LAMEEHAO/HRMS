@@ -4,8 +4,8 @@
     Layout = null;
 }
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>Apply · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
+<html lang="@AppCultures.HtmlLang">
+<head><partial name="_I18nHead" /><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>Apply · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
 <body><main class="candidate-shell">
 <header><p class="eyebrow">HQHRMS · RECRUITMENT</p><h1>@(Model.Vacancy?.Title??"Job application")</h1>@if(Model.Vacancy is{} header){<p>@header.Company · @(header.Site??header.Department)</p>}</header>
 @await Html.PartialAsync("_RecruitmentPublicValidation", ViewData.ModelState)

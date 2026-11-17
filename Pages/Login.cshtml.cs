@@ -18,6 +18,7 @@ public sealed class LoginModel(
     ISystemParameterService systemParameters,
     ICompanyContextService companyContext,
     HrmsLogin.Data.HrmsDbContext? db = null,
+    HrmsLogin.Services.Localization.UserLanguagePreferenceService? languagePreferences = null,
     ICompanyTimeService? companyTime = null) : PageModel
 {
     [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
@@ -153,6 +154,8 @@ public sealed class LoginModel(
             principal,
             authProperties);
 
+        await ApplyLanguagePreferenceAsync(result.User.Id, cancellationToken);
+
         var dashboardTarget = dashboardResolver.Resolve(identity.FindFirst(ClaimTypes.Role)?.Value ?? result.RoleCode);
         var target = !string.IsNullOrWhiteSpace(ReturnUrl)
                      && Url.IsLocalUrl(ReturnUrl)
@@ -188,4 +191,24 @@ public sealed class LoginModel(
     private bool WantsJsonResponse() =>
         Request.Headers.Accept.Any(value =>
             value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true);
+
+    /// <summary>
+    /// The user's saved interface language wins; otherwise the language picked on the
+    /// login page (cookie) becomes their saved preference.
+    /// </summary>
+    private async Task ApplyLanguagePreferenceAsync(long userId, CancellationToken cancellationToken)
+    {
+        if (languagePreferences is null) return;
+        var saved = await languagePreferences.GetAsync(userId, cancellationToken);
+        if (saved is not null)
+        {
+            HrmsLogin.Services.Localization.RequestLanguageMiddleware.WriteCookie(Response, saved, Request.IsHttps);
+            return;
+        }
+
+        var chosen = HrmsLogin.Services.Localization.AppCultures.Normalize(
+            Request.Cookies[HrmsLogin.Services.Localization.AppCultures.CookieName]);
+        if (chosen is not null)
+            await languagePreferences.SetAsync(userId, chosen, cancellationToken);
+    }
 }

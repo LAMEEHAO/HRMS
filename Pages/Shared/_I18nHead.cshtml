@@ -1,0 +1,4 @@
+@inject TranslationCatalog TranslationCatalog
+@* Interface language support for every page <head>: switcher styles and the window.t() dictionary. *@
+<link rel="stylesheet" href="~/css/language-switcher.css" asp-append-version="true" />
+<script src="~/i18n/@(AppCultures.Current).js?v=@TranslationCatalog.GetScriptVersion(AppCultures.Current)"></script>

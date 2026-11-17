@@ -266,8 +266,21 @@ builder.Services.AddOutputCache(options =>
               .Tag("careers-cache")
               .SetVaryByQuery("company", "department", "location", "employmentType", "search", "page"));
 });
+// Interface language (English / 中文 / Bahasa Melayu): English text is the translation key,
+// translations live in Resources/i18n/{culture}/**/*.json. See docs/localization.md.
+var translationCatalog = new HrmsLogin.Services.Localization.TranslationCatalog(
+    Path.Combine(builder.Environment.ContentRootPath, "Resources", "i18n"));
+HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+builder.Services.AddSingleton(translationCatalog);
+builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory, HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>), typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(services =>
+    services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
+
 builder.Services.AddRazorPages(options =>
 {
+    options.Conventions.AllowAnonymousToPage("/Language");
     options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
     options.Conventions.AddPageRoute(
         "/Dashboard/MyInterviews",
@@ -284,7 +297,10 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Recruitment/InterviewSchedule");
     options.Conventions.AllowAnonymousToFolder("/Careers");
     options.Conventions.AuthorizeFolder("/Dashboard");
-});
+})
+.AddDataAnnotationsLocalization(options =>
+    options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(HrmsLogin.SharedResource)))
+.AddMvcOptions(options => HrmsLogin.Services.Localization.ModelBindingMessages.Apply(options.ModelBindingMessageProvider));
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
@@ -446,6 +462,8 @@ app.Use(
     }
 );
 app.UseStaticFiles();
+app.UseMiddleware<HrmsLogin.Services.Localization.TranslationScriptMiddleware>();
+app.UseMiddleware<HrmsLogin.Services.Localization.RequestLanguageMiddleware>();
 app.UseRouting();
 app.UseOutputCache();
 app.UseRateLimiter();

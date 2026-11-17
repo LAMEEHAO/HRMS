@@ -2,5 +2,5 @@
 @model HrmsLogin.Pages.Recruitment.VerifyApplicationModel
 @{ Layout = null; }
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Application link updated · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
+<html lang="@AppCultures.HtmlLang"><head><partial name="_I18nHead" /><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Application link updated · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
 <body><main class="candidate-shell"><section><h1>Email verification is no longer required</h1><p>Please open the original candidate application link to continue directly, or use your existing private application link. Contact HR if you need help finding it.</p></section></main></body></html>

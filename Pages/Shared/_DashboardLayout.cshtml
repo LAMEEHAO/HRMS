@@ -92,7 +92,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
+<html lang="@AppCultures.HtmlLang" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
       data-default-company-id="@runtimeParameters.DefaultCompanyId"
       data-default-country="@runtimeParameters.DefaultCountry" data-default-currency="@runtimeParameters.DefaultCurrency"
       data-date-format="@runtimeParameters.DateFormat" data-default-page-size="@runtimeParameters.DefaultPageSize"
@@ -101,6 +101,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
       style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
 
 <head>
+    <partial name="_I18nHead" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] - @systemName</title>
