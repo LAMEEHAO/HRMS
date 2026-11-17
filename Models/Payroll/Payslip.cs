@@ -58,4 +58,22 @@ public class Payslip
 
     [ForeignKey(nameof(PayrollRunID))]
     public virtual PayrollRun? PayrollRun { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? TaxableAllowance { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? NonTaxableAllowance { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? TaxableDeductions { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? NonTaxableDeductions { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? OtherDeductions { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? TaxablePay { get; set; }
 }

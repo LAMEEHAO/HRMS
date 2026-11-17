@@ -114,7 +114,6 @@ public class PayrollSetupModel : PageModel
             BonusRequireApproval = setup.BonusRequireApproval,
 
             // Tabung Haji
-            TabungHajiEnabled = setup.TabungHajiEnabled,
             TabungHajiMethod = TabungHajiMethods.IsValid(setup.TabungHajiMethod)
                 ? setup.TabungHajiMethod
                 : TabungHajiMethods.FixedAmount,
@@ -272,7 +271,6 @@ public class PayrollSetupModel : PageModel
             )
                 return InvalidTabungHaji("The minimum deduction cannot be more than the maximum.");
 
-            setup.TabungHajiEnabled = Input.TabungHajiEnabled;
             setup.TabungHajiMethod = Input.TabungHajiMethod;
             setup.TabungHajiFixedAmount = decimal.Round(Input.TabungHajiFixedAmount, 2);
             setup.TabungHajiPercentage = decimal.Round(Input.TabungHajiPercentage, 4);
@@ -390,7 +388,6 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.BonusEnabled)] = setup.BonusEnabled,
             [nameof(PayrollSetup.BonusRequireApproval)] = setup.BonusRequireApproval,
 
-            [nameof(PayrollSetup.TabungHajiEnabled)] = setup.TabungHajiEnabled,
             [nameof(PayrollSetup.TabungHajiMethod)] = setup.TabungHajiMethod,
             [nameof(PayrollSetup.TabungHajiFixedAmount)] = setup.TabungHajiFixedAmount,
             [nameof(PayrollSetup.TabungHajiPercentage)] = setup.TabungHajiPercentage,
@@ -526,8 +523,6 @@ public class PayrollSetupModel : PageModel
         public bool BonusRequireApproval { get; set; } = true;
 
         // Tabung Haji
-        public bool TabungHajiEnabled { get; set; }
-
         public string TabungHajiMethod { get; set; } = TabungHajiMethods.FixedAmount;
 
         public decimal TabungHajiFixedAmount { get; set; }

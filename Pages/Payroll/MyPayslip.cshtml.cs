@@ -574,14 +574,41 @@ public class PayslipModel : PageModel
                                 table.Cell().Text("Basic Salary");
 
                                 table.Cell().AlignRight().Text($"RM {payslip.BasicSalary:N2}");
+                                var splitAllowance =
+                                    payslip.TaxableAllowance + payslip.NonTaxableAllowance > 0m;
+                                if (splitAllowance)
+                                {
+                                    if (payslip.TaxableAllowance > 0m)
+                                    {
+                                        table.Cell().Text("Allowances — taxable");
+                                        table
+                                            .Cell()
+                                            .AlignRight()
+                                            .Text($"RM {payslip.TaxableAllowance:N2}");
+                                    }
+                                    if (payslip.NonTaxableAllowance > 0m)
+                                    {
+                                        table.Cell().Text("Allowances — non-taxable");
+                                        table
+                                            .Cell()
+                                            .AlignRight()
+                                            .Text($"RM {payslip.NonTaxableAllowance:N2}");
+                                    }
+                                }
+                                else
+                                {
+                                    table.Cell().Text("Fixed Allowance");
+                                    table
+                                        .Cell()
+                                        .AlignRight()
+                                        .Text($"RM {payslip.FixedAllowance:N2}");
+                                }
 
-                                table.Cell().Text("Fixed Allowance");
-
-                                table.Cell().AlignRight().Text($"RM {payslip.FixedAllowance:N2}");
-
-                                table.Cell().Text("Overtime");
-
-                                table.Cell().AlignRight().Text($"RM {payslip.Overtime:N2}");
+                                if (payslip.Overtime > 0m)
+                                {
+                                    table.Cell().Text("Overtime");
+                                    table.Cell().AlignRight().Text($"RM {payslip.Overtime:N2}");
+                                }
 
                                 if (payslip.Bonus > 0m)
                                 {
@@ -647,10 +674,28 @@ public class PayslipModel : PageModel
                                         .Text($"RM {payslip.UnpaidLeaveDeduction:N2}");
                                 }
 
-                                if (payslip.OtherDeductions > 0m)
+                                if (payslip.TaxableDeductions + payslip.NonTaxableDeductions > 0m)
+                                {
+                                    if (payslip.TaxableDeductions > 0m)
+                                    {
+                                        table.Cell().Text("Other deductions — taxable");
+                                        table
+                                            .Cell()
+                                            .AlignRight()
+                                            .Text($"RM {payslip.TaxableDeductions:N2}");
+                                    }
+                                    if (payslip.NonTaxableDeductions > 0m)
+                                    {
+                                        table.Cell().Text("Other deductions — non-taxable");
+                                        table
+                                            .Cell()
+                                            .AlignRight()
+                                            .Text($"RM {payslip.NonTaxableDeductions:N2}");
+                                    }
+                                }
+                                else if (payslip.OtherDeductions > 0m)
                                 {
                                     table.Cell().Text("Other Deductions");
-
                                     table
                                         .Cell()
                                         .AlignRight()
@@ -686,6 +731,17 @@ public class PayslipModel : PageModel
                                     .Bold()
                                     .FontSize(16);
                             });
+
+                        // PCB
+                        if (payslip.TaxablePay > 0m)
+                            column
+                                .Item()
+                                .PaddingTop(6)
+                                .Text(
+                                    $"Taxable pay used for PCB this month: RM {payslip.TaxablePay:N2}"
+                                )
+                                .FontSize(8)
+                                .FontColor("#64748B");
 
                         // =================================================
                         // EMPLOYER CONTRIBUTIONS
@@ -766,8 +822,7 @@ public class PayslipModel : PageModel
                     .AlignCenter()
                     .Text(text =>
                     {
-                        text.Span("Original Intelligence Sdn Bhd · ");
-
+                        text.Span($"{companyName} · ");
                         text.Span($"Payslip {payslip.Month} {payslip.Year}");
                     });
             });
@@ -917,7 +972,14 @@ public class PayslipModel : PageModel
 
             UnpaidLeaveDeduction = payslip.UnpaidLeaveDeduction ?? 0m,
 
-            OtherDeductions = payrollItem?.OtherDeductions ?? 0m,
+            OtherDeductions = payslip.OtherDeductions ?? payrollItem?.OtherDeductions ?? 0m,
+            TaxableAllowance = payslip.TaxableAllowance ?? payrollItem?.TaxableAllowance ?? 0m,
+            NonTaxableAllowance =
+                payslip.NonTaxableAllowance ?? payrollItem?.NonTaxableAllowance ?? 0m,
+            TaxableDeductions = payslip.TaxableDeductions ?? payrollItem?.TaxableDeductions ?? 0m,
+            NonTaxableDeductions =
+                payslip.NonTaxableDeductions ?? payrollItem?.NonTaxableDeductions ?? 0m,
+            TaxablePay = payslip.TaxablePay ?? payrollItem?.TaxablePay ?? 0m,
 
             EpfEmployee = payslip.EPF_Deduction ?? 0m,
 
@@ -1047,6 +1109,12 @@ public class PayslipModel : PageModel
         public string EpfEmployerRate { get; set; } = "13%";
         public string CompanyName { get; set; } = "";
         public string? LogoUrl { get; set; }
+
+        public decimal TaxableAllowance { get; set; }
+        public decimal NonTaxableAllowance { get; set; }
+        public decimal TaxableDeductions { get; set; }
+        public decimal NonTaxableDeductions { get; set; }
+        public decimal TaxablePay { get; set; }
     }
 
     private static decimal GetEmployerEpfRate(PayrollSetup? setup, decimal epfWage)
