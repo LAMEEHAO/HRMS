@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -39,7 +40,7 @@ public sealed class PositionModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
-    public string AccessLabel { get; private set; } = "View only";
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public bool IsSupportOnly { get; private set; }
     public bool IsManagerViewOnly { get; private set; }
     public int TotalPositions { get; private set; }
@@ -189,7 +190,7 @@ public sealed class PositionModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This position was updated by another user. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This position was updated by another user. Refresh and try again."));
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedMode = "edit";
@@ -198,7 +199,7 @@ public sealed class PositionModel(
         }
         catch (DbUpdateException exception) when (IsDuplicatePositionCode(exception))
         {
-            ModelState.AddModelError("Input.PositionCode", "This Position Code already exists for the selected company.");
+            ModelState.AddModelError("Input.PositionCode", Loc.T("This Position Code already exists for the selected company."));
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
             SelectedMode = isNew ? "add" : "edit";
@@ -207,8 +208,8 @@ public sealed class PositionModel(
         }
 
         SuccessMessage = isNew
-            ? $"{position.PositionTitle} was added successfully."
-            : $"{position.PositionTitle} was updated successfully.";
+            ? Loc.T("{0} was added successfully.", position.PositionTitle)
+            : Loc.T("{0} was updated successfully.", position.PositionTitle);
         return RedirectToPage("/Dashboard/Position", new { roleDashboard });
     }
 
@@ -228,7 +229,7 @@ public sealed class PositionModel(
 
         if (!HrMasterConcurrency.Apply(db.Entry(position), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
             return RedirectToPage("/Dashboard/Position", new { roleDashboard });
         }
 
@@ -239,7 +240,7 @@ public sealed class PositionModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = $"{position.PositionTitle} is now {(position.IsActive ? "active" : "inactive")}.";
+            SuccessMessage = position.IsActive ? Loc.T("{0} is now active.", position.PositionTitle) : Loc.T("{0} is now inactive.", position.PositionTitle);
         }
         catch (EmployeeRuleException ex)
         {
@@ -248,7 +249,7 @@ public sealed class PositionModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The position was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The position was changed by another user. Refresh and try again.");
         }
 
         return RedirectToPage("/Dashboard/Position", new { roleDashboard });
@@ -281,7 +282,7 @@ public sealed class PositionModel(
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
-        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        AccessLabel = CanManage ? Loc.T("View / Manage") : IsSupportOnly ? Loc.T("Technical support / View") : Loc.T("View only");
         _companyId = User.GetCompanyId();
         if (!_companyId.HasValue) return Forbid();
         return null;
@@ -415,11 +416,11 @@ public sealed class PositionModel(
                 && value.DeletedAt == null, cancellationToken);
         if (department is null)
         {
-            ModelState.AddModelError("Input.DepartmentId", "Select an existing department.");
+            ModelState.AddModelError("Input.DepartmentId", Loc.T("Select an existing department."));
             return null;
         }
         if (!department.IsActive && !Input.Id.HasValue)
-            ModelState.AddModelError("Input.DepartmentId", "New positions can only be added to an active department.");
+            ModelState.AddModelError("Input.DepartmentId", Loc.T("New positions can only be added to an active department."));
 
         var gradeAvailable = await db.CompanyJobGrades.AsNoTracking().AnyAsync(value =>
             value.CompanyId == department.CompanyId
@@ -430,7 +431,7 @@ public sealed class PositionModel(
             && value.JobGrade.DeletedAt == null,
             cancellationToken);
         if (!gradeAvailable)
-            ModelState.AddModelError("Input.JobGradeId", "Select an active Job Grade available to the department's company.");
+            ModelState.AddModelError("Input.JobGradeId", Loc.T("Select an active Job Grade available to the department's company."));
 
         var categoryValid = await db.ReferenceValues.AsNoTracking().AnyAsync(value =>
             value.Id == Input.EmploymentCategoryId
@@ -440,10 +441,10 @@ public sealed class PositionModel(
             && value.DeletedAt == null,
             cancellationToken);
         if (!categoryValid)
-            ModelState.AddModelError("Input.EmploymentCategoryId", "Select an active employment category.");
+            ModelState.AddModelError("Input.EmploymentCategoryId", Loc.T("Select an active employment category."));
 
         if (Input.MaximumHeadcount.HasValue && Input.MaximumHeadcount.Value < Input.MinimumHeadcount)
-            ModelState.AddModelError("Input.MaximumHeadcount", "Maximum Headcount must be greater than or equal to Minimum Headcount.");
+            ModelState.AddModelError("Input.MaximumHeadcount", Loc.T("Maximum Headcount must be greater than or equal to Minimum Headcount."));
 
         if (await db.Positions.AnyAsync(value =>
                 value.DeletedAt == null
@@ -452,7 +453,7 @@ public sealed class PositionModel(
                 && value.Id != Input.Id,
                 cancellationToken))
         {
-            ModelState.AddModelError("Input.PositionCode", "This Position Code already exists for the selected company.");
+            ModelState.AddModelError("Input.PositionCode", Loc.T("This Position Code already exists for the selected company."));
         }
 
         if (Input.ReportsToPositionId.HasValue)
@@ -464,7 +465,7 @@ public sealed class PositionModel(
 
             if (!hierarchy.ContainsKey(Input.ReportsToPositionId.Value))
             {
-                ModelState.AddModelError("Input.ReportsToPositionId", "Select a reporting position from the same company.");
+                ModelState.AddModelError("Input.ReportsToPositionId", Loc.T("Select a reporting position from the same company."));
             }
             else
             {
@@ -474,7 +475,7 @@ public sealed class PositionModel(
                 {
                     if (Input.Id.HasValue && cursor.Value == Input.Id.Value)
                     {
-                        ModelState.AddModelError("Input.ReportsToPositionId", "A position reporting hierarchy cannot contain a cycle.");
+                        ModelState.AddModelError("Input.ReportsToPositionId", Loc.T("A position reporting hierarchy cannot contain a cycle."));
                         break;
                     }
                     cursor = hierarchy.GetValueOrDefault(cursor.Value);
@@ -510,7 +511,7 @@ public sealed class PositionModel(
     private bool TrySetSubmittedRowVersion(Position position)
     {
         if (HrMasterConcurrency.Apply(db.Entry(position), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        ModelState.AddModelError(string.Empty, Loc.T("Refresh this record before saving. A valid version is required."));
         return false;
     }
 

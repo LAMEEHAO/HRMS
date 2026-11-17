@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -346,7 +347,7 @@ public static class AuditTrailDisplay
                 @"(?i)password|token|secret|bearer|https?://|resetpassword|[\r\n<>]"
             )
         )
-            return "Restricted";
+            return Loc.T("Restricted");
         return value.Trim();
     }
 
@@ -359,23 +360,23 @@ public static class AuditTrailDisplay
     {
         var action = log.ActionTypeId switch
         {
-            158 => "Created",
-            159 => "Updated",
-            160 => "Deleted",
-            _ => "Not recorded",
+            158 => Loc.T("Created"),
+            159 => Loc.T("Updated"),
+            160 => Loc.T("Deleted"),
+            _ => Loc.T("Not recorded"),
         };
-        var outcome = "Not recorded";
+        var outcome = Loc.T("Not recorded");
         var actor = log.UserId is { } user
             ? (
                 string.IsNullOrWhiteSpace(actorName)
-                    ? $"User #{user}"
-                    : $"{Clean(actorName)} · User #{user}"
+                    ? Loc.T("User #{0}", user)
+                    : Loc.T("{0} · User #{1}", Clean(actorName), user)
             )
-            : "Not recorded";
+            : Loc.T("Not recorded");
         var changes = new List<AuditTrailChange>();
         var note = sensitive
-            ? "No permitted change details were recorded."
-            : "Sensitive change details require View sensitive permission.";
+            ? Loc.T("No permitted change details were recorded.")
+            : Loc.T("Sensitive change details require View sensitive permission.");
         if (log.MetadataJson?.Length <= 131072)
         {
             try
@@ -388,54 +389,54 @@ public static class AuditTrailDisplay
                     !log.UserId.HasValue
                     && Get(root, "candidateAction") is { ValueKind: JsonValueKind.True }
                 )
-                    actor = "Candidate (no authenticated staff account)";
+                    actor = Loc.T("Candidate (no authenticated staff account)");
                 if (
                     log.EntityType is "EmailTemplate" or "CompanyEmailTemplate"
                     && Get(root, "operation") is { ValueKind: JsonValueKind.String } operation
                 )
                     action = operation.GetString() switch
                     {
-                        "draft" => "Draft saved",
-                        "publish" => "Published",
-                        "restore" => "Default copied to draft",
-                        "rollback" => "Revision copied to draft",
-                        "test" => "Test requested",
-                        "customize" => "Company draft created",
-                        "revert" => "Reverted to global",
+                        "draft" => Loc.T("Draft saved"),
+                        "publish" => Loc.T("Published"),
+                        "restore" => Loc.T("Default copied to draft"),
+                        "rollback" => Loc.T("Revision copied to draft"),
+                        "test" => Loc.T("Test requested"),
+                        "customize" => Loc.T("Company draft created"),
+                        "revert" => Loc.T("Reverted to global"),
                         _ => action,
                     };
                 if (Get(root, "action") is { ValueKind: JsonValueKind.String } a)
                     action = a.GetString() switch
                     {
-                        "archive" => "Archived",
-                        "restore" => "Restored",
-                        "create" => "Created",
-                        "edit" => "Updated Syllabus",
-                        "publish" => "Published",
-                        "unpublish" => "Unpublished to Draft",
-                        "assign" => "Audience Assigned",
-                        "enroll" => "Enrolled",
-                        "certificate_issued" => "Certificate Issued",
-                        "quiz_failed" => "Quiz Failed",
-                        "recertify" => "Recertification Activated",
-                        "nudge" => "Reminder Sent",
+                        "archive" => Loc.T("Archived"),
+                        "restore" => Loc.T("Restored"),
+                        "create" => Loc.T("Created"),
+                        "edit" => Loc.T("Updated Syllabus"),
+                        "publish" => Loc.T("Published"),
+                        "unpublish" => Loc.T("Unpublished to Draft"),
+                        "assign" => Loc.T("Audience Assigned"),
+                        "enroll" => Loc.T("Enrolled"),
+                        "certificate_issued" => Loc.T("Certificate Issued"),
+                        "quiz_failed" => Loc.T("Quiz Failed"),
+                        "recertify" => Loc.T("Recertification Activated"),
+                        "nudge" => Loc.T("Reminder Sent"),
                         _ => action,
                     };
                 if (Get(root, "outcome") is { ValueKind: JsonValueKind.String } result)
                     outcome = result.GetString() switch
                     {
-                        "Sent" or "AccountCreated_SetupSent" => "Email handed to provider",
-                        "Failed" or "AccountCreated_SetupFailed" => "Delivery failed",
-                        "NotEligible" or "AccountCreated_SetupNotEligible" => "Not eligible",
-                        "RejectedOrFailed" => "Rejected or failed",
-                        "Succeeded" => "Succeeded",
-                        "Queued" => "Queued (not confirmed delivered)",
-                        _ => "Not recorded",
+                        "Sent" or "AccountCreated_SetupSent" => Loc.T("Email handed to provider"),
+                        "Failed" or "AccountCreated_SetupFailed" => Loc.T("Delivery failed"),
+                        "NotEligible" or "AccountCreated_SetupNotEligible" => Loc.T("Not eligible"),
+                        "RejectedOrFailed" => Loc.T("Rejected or failed"),
+                        "Succeeded" => Loc.T("Succeeded"),
+                        "Queued" => Loc.T("Queued (not confirmed delivered)"),
+                        _ => Loc.T("Not recorded"),
                     };
                 if (Get(root, "passed") is { ValueKind: JsonValueKind.True })
-                    outcome = "Passed";
+                    outcome = Loc.T("Passed");
                 else if (Get(root, "passed") is { ValueKind: JsonValueKind.False })
-                    outcome = "Failed";
+                    outcome = Loc.T("Failed");
                 if (sensitive)
                 {
                     if (Get(root, "changes") is { ValueKind: JsonValueKind.Array } list)
@@ -482,18 +483,18 @@ public static class AuditTrailDisplay
                         changes.RemoveRange(100, changes.Count - 100);
                     if (changes.Count > 0)
                         note =
-                            "Only permitted recorded fields are shown. Missing values are not reconstructed; display is limited to 100 field changes.";
+                            Loc.T("Only permitted recorded fields are shown. Missing values are not reconstructed; display is limited to 100 field changes.");
                 }
             }
             catch (JsonException)
             {
-                note = "Details unavailable: legacy metadata is invalid.";
+                note = Loc.T("Details unavailable: legacy metadata is invalid.");
             }
         }
         else
-            note = "Details unavailable: metadata is missing or exceeds the display limit.";
+            note = Loc.T("Details unavailable: metadata is missing or exceeds the display limit.");
         var group = string.IsNullOrWhiteSpace(log.RequestId)
-            ? "Not recorded"
+            ? Loc.T("Not recorded")
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(log.RequestId)))[..12];
         return new(
             log.Id,
@@ -518,9 +519,9 @@ public static class AuditTrailDisplay
             {
                 JsonValueKind.Number => value.Value.TryGetDecimal(out var number)
                     ? number.ToString(CultureInfo.InvariantCulture)
-                    : "Unavailable",
-                JsonValueKind.True => "Yes",
-                JsonValueKind.False => "No",
+                    : Loc.T("Unavailable"),
+                JsonValueKind.True => Loc.T("Yes"),
+                JsonValueKind.False => Loc.T("No"),
                 JsonValueKind.String => Clean(value.Value.GetString()),
                 _ => "—",
             };

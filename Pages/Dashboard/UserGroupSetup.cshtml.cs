@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -173,7 +174,7 @@ public sealed class UserGroupSetupModel(
         if (result.Succeeded)
         {
             SuccessMessage = result.Skipped.Count > 0
-                ? $"{result.Message} Skipped: {string.Join("; ", result.Skipped)}"
+                ? result.Message + " " + Loc.T("Skipped: {0}", string.Join("; ", result.Skipped))
                 : result.Message;
         }
         else

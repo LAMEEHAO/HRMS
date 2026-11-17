@@ -1,6 +1,7 @@
 using System.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -14,7 +15,7 @@ public sealed partial class ModuleSetupService
 
     private static string? ProtectionReason(IEnumerable<Module> modules) =>
         modules.Any(m => m.RouteSlug is not null && RecoveryRoutes.Contains(m.RouteSlug))
-            ? "This item contains a required setup page. Keep it available so administrators can manage modules and restore access."
+            ? Loc.T("This item contains a required setup page. Keep it available so administrators can manage modules and restore access.")
             : null;
 
     private async Task<ModuleOperationResult> ExecuteLifecycleAsync(
@@ -45,15 +46,15 @@ public sealed partial class ModuleSetupService
         bool moveChildren, long? destinationParentId, bool canEditStructure,
         CancellationToken cancellationToken = default)
     {
-        if (!canArchive) return Task.FromResult(ModuleOperationResult.Fail("You do not have permission to archive modules."));
+        if (!canArchive) return Task.FromResult(ModuleOperationResult.Fail(Loc.T("You do not have permission to archive modules.")));
         if (moveChildren && !canEditStructure)
-            return Task.FromResult(ModuleOperationResult.Fail("You do not have permission to move child modules."));
+            return Task.FromResult(ModuleOperationResult.Fail(Loc.T("You do not have permission to move child modules.")));
 
         return ExecuteLifecycleAsync(async ct =>
         {
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
-            if (module is null) return ModuleOperationResult.Fail("This module is already archived or unavailable.");
+            if (module is null) return ModuleOperationResult.Fail(Loc.T("This module is already archived or unavailable."));
             if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             if (string.IsNullOrWhiteSpace(rowVersion) || !RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
 
@@ -68,7 +69,7 @@ public sealed partial class ModuleSetupService
             if (moveChildren)
             {
                 if (destinationParentId is { } targetId && subtreeIds.Contains(targetId))
-                    return ModuleOperationResult.Fail("Choose a destination outside the group being archived.");
+                    return ModuleOperationResult.Fail(Loc.T("Choose a destination outside the group being archived."));
                 var children = live.Where(m => m.ParentModuleId == id).ToList();
                 foreach (var child in children)
                 {
@@ -102,7 +103,7 @@ public sealed partial class ModuleSetupService
                 new { archivedAt = now, archivedIds, moveChildren, destinationParentId, preservedPermissionRows = permissionCount });
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return ModuleOperationResult.Conflict(); }
-            return ModuleOperationResult.Ok(id, $"{module.ModuleName} was archived. Saved permissions were preserved.");
+            return ModuleOperationResult.Ok(id, Loc.T("{0} was archived. Saved permissions were preserved.", module.ModuleName));
         }, cancellationToken);
     }
 
@@ -111,15 +112,15 @@ public sealed partial class ModuleSetupService
         bool restoreDescendants, bool replaceParent, long? newParentId, bool canEditStructure,
         CancellationToken cancellationToken = default)
     {
-        if (!canRestore) return Task.FromResult(ModuleOperationResult.Fail("You do not have permission to restore modules."));
+        if (!canRestore) return Task.FromResult(ModuleOperationResult.Fail(Loc.T("You do not have permission to restore modules.")));
         if (replaceParent && !canEditStructure)
-            return Task.FromResult(ModuleOperationResult.Fail("You do not have permission to choose a new parent."));
+            return Task.FromResult(ModuleOperationResult.Fail(Loc.T("You do not have permission to choose a new parent.")));
 
         return ExecuteLifecycleAsync(async ct =>
         {
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt.HasValue);
-            if (module is null) return ModuleOperationResult.Fail("This module is no longer archived.");
+            if (module is null) return ModuleOperationResult.Fail(Loc.T("This module is no longer archived."));
             if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             if (string.IsNullOrWhiteSpace(rowVersion) || !RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
             var destination = replaceParent ? newParentId : module.ParentModuleId;
@@ -142,7 +143,7 @@ public sealed partial class ModuleSetupService
             if (restored.Any(item => item.RouteSlug is not null && all.Any(other => other.Id != item.Id
                     && (other.DeletedAt == null || restoredIds.Contains(other.Id))
                     && string.Equals(other.RouteSlug, item.RouteSlug, StringComparison.OrdinalIgnoreCase))))
-                return ModuleOperationResult.Fail("A restored route conflicts with an existing page. Resolve the duplicate before restoring.");
+                return ModuleOperationResult.Fail(Loc.T("A restored route conflicts with an existing page. Resolve the duplicate before restoring."));
 
             var originalParent = module.ParentModuleId;
             module.ParentModuleId = destination;
@@ -163,21 +164,21 @@ public sealed partial class ModuleSetupService
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return ModuleOperationResult.Conflict(); }
             catch (DbUpdateException ex) when (IsUniqueViolation(ex))
-            { return ModuleOperationResult.Fail("A code or route is already in use. Resolve the conflict before restoring."); }
-            return ModuleOperationResult.Ok(id, $"{module.ModuleName} was restored as disabled. Review its placement and saved access rights before activating it.");
+            { return ModuleOperationResult.Fail(Loc.T("A code or route is already in use. Resolve the conflict before restoring.")); }
+            return ModuleOperationResult.Ok(id, Loc.T("{0} was restored as disabled. Review its placement and saved access rights before activating it.", module.ModuleName));
         }, cancellationToken);
     }
 
     private static string? ValidatePlacement(IReadOnlyList<Module> all, Module module, long? parentId)
     {
         if (parentId is null) return SubtreeHeight(all, module.Id) + 1 > ModuleSetupConstants.MaxDepth
-            ? "This hierarchy exceeds the maximum supported depth." : null;
+            ? Loc.T("This hierarchy exceeds the maximum supported depth.") : null;
         var parent = all.FirstOrDefault(m => m.Id == parentId && m.DeletedAt == null);
-        if (parent is null) return "The original or selected parent is archived or unavailable. Choose a valid parent before continuing.";
+        if (parent is null) return Loc.T("The original or selected parent is archived or unavailable. Choose a valid parent before continuing.");
         if (parent.ModuleType != ModuleSetupConstants.TypeGroup || !ModuleCatalogPolicy.IsVisibleInSetup(parent.ModuleCode))
-            return "Choose a user-facing group as the parent.";
+            return Loc.T("Choose a user-facing group as the parent.");
         if (CollectSubtreeIds(all, module.Id).Contains(parent.Id))
-            return "A module cannot be placed beneath itself or one of its descendants.";
+            return Loc.T("A module cannot be placed beneath itself or one of its descendants.");
         var byId = all.ToDictionary(m => m.Id);
         var branchIds = CollectSubtreeIds(all, module.Id);
         var protectedBranch = ProtectionReason(all.Where(m => branchIds.Contains(m.Id))) is not null;
@@ -185,14 +186,14 @@ public sealed partial class ModuleSetupService
         var current = parent;
         while (true)
         {
-            if (!visited.Add(current.Id)) return "The selected parent has a circular hierarchy.";
-            if (current.DeletedAt.HasValue) return "The selected parent belongs to an archived group. Restore its parent first.";
-            if (protectedBranch && !current.IsActive) return "Required setup pages cannot be moved under a disabled group.";
+            if (!visited.Add(current.Id)) return Loc.T("The selected parent has a circular hierarchy.");
+            if (current.DeletedAt.HasValue) return Loc.T("The selected parent belongs to an archived group. Restore its parent first.");
+            if (protectedBranch && !current.IsActive) return Loc.T("Required setup pages cannot be moved under a disabled group.");
             if (current.ParentModuleId is not { } ancestorId) break;
-            if (!byId.TryGetValue(ancestorId, out current!)) return "The selected parent has an unavailable ancestor.";
+            if (!byId.TryGetValue(ancestorId, out current!)) return Loc.T("The selected parent has an unavailable ancestor.");
         }
         if (DepthOf(parent, byId) + 2 + SubtreeHeight(all, module.Id) > ModuleSetupConstants.MaxDepth)
-            return $"That placement would exceed {ModuleSetupConstants.MaxDepth} levels.";
+            return Loc.T("That placement would exceed {0} levels.", ModuleSetupConstants.MaxDepth);
         return null;
     }
 

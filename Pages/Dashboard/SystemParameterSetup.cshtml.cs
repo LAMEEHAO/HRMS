@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -42,7 +43,7 @@ public sealed class SystemParameterSetupModel(
         ? ParameterScope == "global" ? "system-parameter-global" : "system-parameter-company"
         : "system-parameter-setup";
     public string PageTitle => db.CompanyAuthorizationEnabled
-        ? ParameterScope == "global" ? "Global System Parameters" : "Company System Parameters" : "System Parameter Setup";
+        ? ParameterScope == "global" ? Loc.T("Global System Parameters") : Loc.T("Company System Parameters") : Loc.T("System Parameter Setup");
     public bool IsHrManager => !db.CompanyAuthorizationEnabled && _roleCode == "HR_MANAGER";
     public bool IsGlobalDefaults { get; private set; }
     public bool CanManageDefaultPassword => IsGlobalDefaults && CanEdit
@@ -50,9 +51,9 @@ public sealed class SystemParameterSetupModel(
     public OnboardingPasswordStatus? DefaultPasswordStatus { get; private set; }
     public bool DefaultPasswordVisible { get; private set; }
     public string ParameterScopeLabel => IsGlobalDefaults
-        ? "Global defaults"
-        : User.FindFirstValue(CompanyClaims.CompanyName) ?? "Company workspace";
-    public string AccessLabel => CanEdit ? IsHrManager ? "Manage HR parameters" : "Full access" : "View only";
+        ? Loc.T("Global defaults")
+        : User.FindFirstValue(CompanyClaims.CompanyName) ?? Loc.T("Company workspace");
+    public string AccessLabel => CanEdit ? IsHrManager ? Loc.T("Manage HR parameters") : Loc.T("Full access") : Loc.T("View only");
     public int TotalCount { get; private set; }
     public int ActiveCount { get; private set; }
     public int EditableCount { get; private set; }
@@ -113,7 +114,7 @@ public sealed class SystemParameterSetupModel(
         if (!PasswordPolicy.IsStrong(DefaultPasswordInput.Password))
             ModelState.AddModelError("DefaultPasswordInput.Password", PasswordPolicy.Message);
         if (!string.Equals(DefaultPasswordInput.Password, DefaultPasswordInput.ConfirmPassword, StringComparison.Ordinal))
-            ModelState.AddModelError("DefaultPasswordInput.ConfirmPassword", "The passwords do not match.");
+            ModelState.AddModelError("DefaultPasswordInput.ConfirmPassword", Loc.T("The passwords do not match."));
 
         if (!ModelState.IsValid)
         {
@@ -130,7 +131,7 @@ public sealed class SystemParameterSetupModel(
         }
         catch (DbUpdateException)
         {
-            ModelState.AddModelError(string.Empty, "The password could not be saved because the setting changed or the database was unavailable. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("The password could not be saved because the setting changed or the database was unavailable. Refresh and try again."));
             DefaultPasswordInput.Password = string.Empty;
             DefaultPasswordInput.ConfirmPassword = string.Empty;
             SelectedMode = "edit-default-password";
@@ -138,7 +139,7 @@ public sealed class SystemParameterSetupModel(
             await LoadAsync(cancellationToken);
             return Page();
         }
-        SuccessMessage = "Default new-user password was updated for every HRMS instance using this database. New employee accounts will use it at first sign-in.";
+        SuccessMessage = Loc.T("Default new-user password was updated for every HRMS instance using this database. New employee accounts will use it at first sign-in.");
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = "global" });
     }
 
@@ -168,10 +169,10 @@ public sealed class SystemParameterSetupModel(
                 ? await companyContext.GetAuthorizedCompanyIdsAsync(userId.Value, cancellationToken: cancellationToken)
                 : [];
             if (!allowed.Contains(submittedCompanyId))
-                ModelState.AddModelError("Input.Value", "Choose a company assigned to your account.");
+                ModelState.AddModelError("Input.Value", Loc.T("Choose a company assigned to your account."));
         }
         if (!TryApplyRowVersion(setting, Input.RowVersion))
-            ModelState.AddModelError(string.Empty, "The parameter version is invalid. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("The parameter version is invalid. Refresh and try again."));
 
         if (!ModelState.IsValid)
         {
@@ -198,7 +199,7 @@ public sealed class SystemParameterSetupModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This parameter was changed by another user. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This parameter was changed by another user. Refresh and try again."));
             db.ChangeTracker.Clear();
             await LoadFailedEditorAsync(setting.Id, cancellationToken);
             return Page();
@@ -218,7 +219,7 @@ public sealed class SystemParameterSetupModel(
             }
         }
 
-        SuccessMessage = $"{parameter.Name} was updated successfully.";
+        SuccessMessage = Loc.T("{0} was updated successfully.", Loc.T(parameter.Name));
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
     }
 
@@ -238,7 +239,7 @@ public sealed class SystemParameterSetupModel(
         if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
         if (!TryApplyRowVersion(setting, rowVersion))
         {
-            ErrorMessage = "The parameter changed before your request completed. Refresh and try again.";
+            ErrorMessage = Loc.T("The parameter changed before your request completed. Refresh and try again.");
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
         }
 
@@ -256,11 +257,11 @@ public sealed class SystemParameterSetupModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The parameter was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The parameter was changed by another user. Refresh and try again.");
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
         }
 
-        SuccessMessage = $"{parameter.Name} is now {(setting.IsActive ? "active" : "inactive")}.";
+        SuccessMessage = setting.IsActive ? Loc.T("{0} is now active.", Loc.T(parameter.Name)) : Loc.T("{0} is now inactive.", Loc.T(parameter.Name));
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
     }
 
@@ -280,7 +281,7 @@ public sealed class SystemParameterSetupModel(
         if (parameter is null || !parameter.Editable || !CanAccessCategory(parameter.Category)) return Forbid();
         if (!TryApplyRowVersion(setting, rowVersion))
         {
-            ErrorMessage = "The parameter changed before your request completed. Refresh and try again.";
+            ErrorMessage = Loc.T("The parameter changed before your request completed. Refresh and try again.");
             return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
         }
 
@@ -294,11 +295,11 @@ public sealed class SystemParameterSetupModel(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            SuccessMessage = $"{parameter.Name} now inherits the Global value.";
+            SuccessMessage = Loc.T("{0} now inherits the Global value.", Loc.T(parameter.Name));
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The parameter was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The parameter was changed by another user. Refresh and try again.");
         }
 
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
