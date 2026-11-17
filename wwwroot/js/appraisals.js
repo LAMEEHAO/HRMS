@@ -40,7 +40,7 @@
             more.hidden = showAll || matches.length <= 3;
             attentionPanel.querySelector('[data-score-no-issues]').hidden = matches.length > 0;
             attentionPanel.querySelector('[data-score-issue-result]').textContent =
-                `${Math.min(matches.length, showAll ? matches.length : 3)} of ${matches.length} issues shown`;
+                t('{0} of {1} issues shown', Math.min(matches.length, showAll ? matches.length : 3), matches.length);
         };
         filter.addEventListener('change', () => { showAll = false; update(); });
         more.addEventListener('click', () => { showAll = true; update(); });
@@ -71,7 +71,7 @@
             const visibleView = page.querySelector('[data-corporate-view]:not([hidden])');
             const count = records.filter(record => !record.hidden && (!visibleView || visibleView.contains(record))).length;
             empty.hidden = status === 'all' || count > 0;
-            announcement.textContent = `${count} KPIs shown on this page`;
+            announcement.textContent = t('{0} KPIs shown on this page', count);
 
         });
     }
@@ -237,7 +237,7 @@
         const editorUrl = link.href;
         const refresh = () => {
             const days = Number(slider.value);
-            const label = days === 0 ? 'No change' : `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ${days < 0 ? 'earlier' : 'later'}`;
+            const label = days === 0 ? t('No change') : Math.abs(days) === 1 ? (days < 0 ? t('{0} day earlier', 1) : t('{0} day later', 1)) : (days < 0 ? t('{0} days earlier', Math.abs(days)) : t('{0} days later', Math.abs(days)));
             slider.setAttribute('aria-valuetext', label);
             output.textContent = label;
             link.href = days === 0 ? editorUrl : `${editorUrl}#shift-cycle-${panel.dataset.cycleShift}-${days}`;
@@ -263,7 +263,7 @@
             if (shifted.every(Boolean)) {
                 dates.forEach((input, index) => { input.value = shifted[index]; });
                 const notice = cycleEditor.querySelector('[data-cycle-date-preview]');
-                notice.textContent = 'Proposed dates are shown below. Review them and save the cycle to apply the change.';
+                notice.textContent = t('Proposed dates are shown below. Review them and save the cycle to apply the change.');
                 notice.hidden = false;
             }
         }
@@ -290,7 +290,7 @@
         wrapper.append(caption,input);return wrapper;
     }
     function removeControl(kind) {
-        const button=document.createElement('button');button.type='button';button.className='dashboard-button company-cancel-button appraisal-remove';button.dataset[kind==='section'?'removeSection':'removeCriterion']='';button.textContent=kind==='section'?'Remove section':'Remove criterion';return button;
+        const button=document.createElement('button');button.type='button';button.className='dashboard-button company-cancel-button appraisal-remove';button.dataset[kind==='section'?'removeSection':'removeCriterion']='';button.textContent=kind==='section'?t('Remove section'):t('Remove criterion');return button;
     }
     function reindexSections() {
         sectionRoot.querySelectorAll('[data-section-index]').forEach((section,n)=>{
@@ -319,13 +319,13 @@
         const n=sectionRoot.children.length;
         const section=document.createElement('section');section.className='appraisal-section-editor';section.dataset.sectionIndex=String(n);
         const grid=document.createElement('div');grid.className='appraisal-grid';
-        grid.append(field('Section name',`Input.Sections[${n}].Name`));
-        const label=document.createElement('label');const caption=document.createElement('span');caption.textContent='Kind';const select=document.createElement('select');select.name=`Input.Sections[${n}].Kind`;
-        for(const [value,text] of [['KPI','KPI goals'],['RATING','Rating criteria']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
-        label.append(caption,select);grid.append(label,field('Section weight (%)',`Input.Sections[${n}].Weight`,'number'));
-        const info=document.createElement('p');info.textContent='KPI sections use agreed goals. In a rating section, criterion weights must total 100%.';
+        grid.append(field(t('Section name'),`Input.Sections[${n}].Name`));
+        const label=document.createElement('label');const caption=document.createElement('span');caption.textContent=t('Kind');const select=document.createElement('select');select.name=`Input.Sections[${n}].Kind`;
+        for(const [value,text] of [['KPI',t('KPI goals')],['RATING',t('Rating criteria')]]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
+        label.append(caption,select);grid.append(label,field(t('Section weight (%)'),`Input.Sections[${n}].Weight`,'number'));
+        const info=document.createElement('p');info.textContent=t('KPI sections use agreed goals. In a rating section, criterion weights must total 100%.');
         const criteria=document.createElement('div');criteria.dataset.criteria='';
-        const add=document.createElement('button');add.type='button';add.className='dashboard-button company-cancel-button';add.dataset.addCriterion='';add.textContent='Add rating criterion';
+        const add=document.createElement('button');add.type='button';add.className='dashboard-button company-cancel-button';add.dataset.addCriterion='';add.textContent=t('Add rating criterion');
         section.append(removeControl('section'),grid,info,criteria,add);sectionRoot.append(section);sectionKind(section);grid.querySelector('input')?.focus();
     });
     sectionRoot?.addEventListener('click',event=>{
@@ -334,10 +334,10 @@
         const add=event.target.closest('[data-add-criterion]');if(!add)return;
         const section=add.closest('[data-section-index]');const root=section.querySelector('[data-criteria]');const n=section.dataset.sectionIndex;const k=root.children.length;if(k>=30)return;
         const card=document.createElement('div');card.className='appraisal-criterion-editor';card.dataset.criterion='';const grid=document.createElement('div');grid.className='appraisal-grid';const prefix=`Input.Sections[${n}].Criteria[${k}]`;
-        grid.append(field('Criterion name',`${prefix}.Name`),field('Weight (%)',`${prefix}.Weight`,'number'),field('Minimum rating',`${prefix}.Minimum`,'number','0'),field('Maximum rating',`${prefix}.Maximum`,'number','5'));
+        grid.append(field(t('Criterion name'),`${prefix}.Name`),field(t('Weight (%)'),`${prefix}.Weight`,'number'),field(t('Minimum rating'),`${prefix}.Minimum`,'number','0'),field(t('Maximum rating'),`${prefix}.Maximum`,'number','5'));
         const required=document.createElement('label');required.className='appraisal-check';const box=document.createElement('input');box.type='checkbox';box.name=`${prefix}.IsRequired`;box.value='true';box.checked=true;
-        const unchecked=document.createElement('input');unchecked.type='hidden';unchecked.name=box.name;unchecked.value='false';required.append(box,document.createTextNode('Required'));
-        card.append(removeControl('criterion'),grid,field('Rating guidance',`${prefix}.Guidance`,'textarea'),field('Description',`${prefix}.Description`,'textarea'),required,unchecked);root.append(card);grid.querySelector('input')?.focus();
+        const unchecked=document.createElement('input');unchecked.type='hidden';unchecked.name=box.name;unchecked.value='false';required.append(box,document.createTextNode(t('Required')));
+        card.append(removeControl('criterion'),grid,field(t('Rating guidance'),`${prefix}.Guidance`,'textarea'),field(t('Description'),`${prefix}.Description`,'textarea'),required,unchecked);root.append(card);grid.querySelector('input')?.focus();
     });
     page.querySelectorAll('.appraisal-eligibility').forEach(panel=>{
         const filters=Array.from(panel.querySelectorAll('[data-eligibility-filter]'));
@@ -351,7 +351,7 @@
                 filter.setAttribute('aria-pressed',String(filter===button));
                 if(filter.dataset.eligibilityFilter==='all')filter.hidden=category==='all';
             });
-            if(results)results.textContent=category==='all'?`Showing all ${visible} employees needing review`:`Showing ${visible} ${category==='inactive'?'inactive employees':'employees with login unavailable'}`;
+            if(results)results.textContent=category==='all'?t('Showing all {0} employees needing review',visible):category==='inactive'?t('Showing {0} inactive employees',visible):t('Showing {0} employees with login unavailable',visible);
             if(category==='all')filters.find(filter=>filter.dataset.eligibilityFilter==='inactive')?.focus();
         }));
     });

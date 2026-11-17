@@ -579,6 +579,8 @@ public sealed class EmployeeListModel(
         string? scope,
         CancellationToken cancellationToken)
     {
+        // The PDF uses a WinAnsi (Latin) font, so the export stays in English whatever the interface language.
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(AppCultures.Default);
         var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
         if (accessResult is not null) return accessResult;
         if (!CanExport) return Forbid();

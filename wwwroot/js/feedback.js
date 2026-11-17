@@ -44,7 +44,7 @@
                 if (!input.disabled) eligible++;
             });
             const help = wizard.querySelector('[data-feedback-participant-help]');
-            if (help) help.textContent = standalone.checked ? 'Standalone feedback: choose any eligible company employee. An official appraisal is not required.' : `${eligible} eligible appraisal participants. Enable standalone feedback to include other employees.`;
+            if (help) help.textContent = standalone.checked ? t('Standalone feedback: choose any eligible company employee. An official appraisal is not required.') : t('{0} eligible appraisal participants. Enable standalone feedback to include other employees.', eligible);
         };
         standalone?.addEventListener('change', updateParticipants);
         cycle?.addEventListener('change', updateParticipants);
@@ -59,7 +59,7 @@
                 summary.replaceChildren();
                 const employees = selected('Employees'); const reviewers = selected('Reviewers');
                 const pairs = employees.reduce((count, employee) => count + reviewers.filter(reviewer => reviewer.value !== employee.value).length, 0);
-                for (const [label, value] of [['Round', wizard.elements['Input.Name'].value], ['Reviewees', employees.length], ['Reviewers', reviewers.length], ['Assignments', pairs], ['Deadline', wizard.elements['Input.Due'].value], ['Questions', wizard.elements['Input.Questions'].value.split('\n').filter(s => s.trim()).length]]) {
+                for (const [label, value] of [[t('Round'), wizard.elements['Input.Name'].value], [t('Reviewees'), employees.length], [t('Reviewers'), reviewers.length], [t('Assignments'), pairs], [t('Deadline'), wizard.elements['Input.Due'].value], [t('Questions'), wizard.elements['Input.Questions'].value.split('\n').filter(s => s.trim()).length]]) {
                     const name = document.createElement('span'); name.textContent = label;
                     const content = document.createElement('strong'); content.textContent = String(value);
                     summary.append(name, content);
@@ -75,8 +75,8 @@
         next.addEventListener('click', () => {
             const invalid = [...steps[step].querySelectorAll('input,select,textarea')].find(control => !control.checkValidity());
             if (invalid) { invalid.reportValidity(); return; }
-            if (step === 1 && !selected('Employees').length) { error.textContent = 'Choose at least one employee receiving feedback.'; return; }
-            if (step === 2 && (!selected('Reviewers').length || selected('Employees').some(employee => !selected('Reviewers').some(reviewer => reviewer.value !== employee.value)))) { error.textContent = 'Each reviewee needs at least one different reviewer.'; return; }
+            if (step === 1 && !selected('Employees').length) { error.textContent = t('Choose at least one employee receiving feedback.'); return; }
+            if (step === 2 && (!selected('Reviewers').length || selected('Employees').some(employee => !selected('Reviewers').some(reviewer => reviewer.value !== employee.value)))) { error.textContent = t('Each reviewee needs at least one different reviewer.'); return; }
             step = Math.min(steps.length - 1, step + 1); show();
             steps[step].querySelector('legend')?.scrollIntoView({ block: 'nearest' });
         });
@@ -97,8 +97,8 @@
             dirty = true;
             const questions = review.querySelectorAll('.feedback-question').length;
             const answered = review.querySelectorAll('input[type=radio]:checked').length;
-            progress.textContent = `${answered} of ${questions} answered`;
-            dirtyLabel.textContent = 'Unsaved changes';
+            progress.textContent = t('{0} of {1} answered', answered, questions);
+            dirtyLabel.textContent = t('Unsaved changes');
         };
         review.addEventListener('input', update);
         review.addEventListener('submit', event => {
@@ -106,7 +106,7 @@
                 event.preventDefault(); review.querySelector('dialog[open]')?.close();
                 const first = [...review.querySelectorAll('.feedback-question')].find(question => !question.querySelector('input:checked'));
                 first?.scrollIntoView({ block: 'center' }); first?.querySelector('input')?.focus();
-                dirtyLabel.textContent = 'Rate every question before submitting.'; return;
+                dirtyLabel.textContent = t('Rate every question before submitting.'); return;
             }
             dirty = false;
         });
@@ -116,7 +116,7 @@
         if (current?.dirty()) { event.preventDefault(); event.returnValue = ''; }
     });
     document.addEventListener('hrms:before-navigate', event => {
-        if (current?.dirty() && !window.confirm('You have unsaved feedback. Leave without saving your draft?')) event.preventDefault();
+        if (current?.dirty() && !window.confirm(t('You have unsaved feedback. Leave without saving your draft?'))) event.preventDefault();
     });
     document.addEventListener('hrms:page-ready', attach);
     window.hrmsFeedback = { attach }; attach();
