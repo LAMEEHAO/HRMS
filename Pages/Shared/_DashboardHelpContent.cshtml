@@ -1,6 +1,6 @@
 @model HrmsLogin.Services.DashboardHelpView
-<section class="help-page-guide" aria-label="Help for this page">
-    <span class="help-kicker">On this page</span>
+<section class="help-page-guide" aria-label="@L["Help for this page"]">
+    <span class="help-kicker">@L["On this page"]</span>
     <h3>@Model.PageTitle</h3>
     <p>@Model.Introduction</p>
     <ol>
@@ -28,23 +28,23 @@
 </section>
 @if (Model.Guides.Count > 0)
 {
-    <section class="help-quick-guides" aria-label="Quick guides">
-        <h3>Explore your workspace</h3>
+    <section class="help-quick-guides" aria-label="@L["Quick guides"]">
+        <h3>@L["Explore your workspace"]</h3>
         @foreach (var guide in Model.Guides)
         {
             <a href="@guide.Url" class="help-guide-link"><span><strong>@guide.Title</strong><small>@guide.Description</small></span><span aria-hidden="true">↗</span></a>
         }
     </section>
 }
-<section class="help-support" aria-label="Contact support">
-    <h3>Need a hand?</h3>
+<section class="help-support" aria-label="@L["Contact support"]">
+    <h3>@L["Need a hand?"]</h3>
     @if (Model.Contacts.Count > 0)
     {
         @foreach (var contact in Model.Contacts) { <a href="mailto:@contact.Email"><strong>@contact.Label</strong><span>@contact.Email</span></a> }
     }
     else
     {
-        <p>Support contacts have not been configured. Contact your company's HR or IT team through your usual channel.</p>
+        <p>@L["Support contacts have not been configured. Contact your company's HR or IT team through your usual channel."]</p>
     }
-    <small>Share the page name and what happened. Never send passwords, private links or confidential employee documents.</small>
+    <small>@L["Share the page name and what happened. Never send passwords, private links or confidential employee documents."]</small>
 </section>
