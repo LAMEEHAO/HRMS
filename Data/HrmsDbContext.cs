@@ -1844,6 +1844,8 @@ public sealed partial class HrmsDbContext(
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        builder.Entity<PayrollRun>().HasIndex(x => new { x.CompanyId, x.PayPeriod }).IsUnique();
+        
         builder.Entity<PcbTaxRelief>().HasIndex(r => new { r.TaxYear, r.Code }).IsUnique();
         builder
             .Entity<EmployeePcbProfile>()
