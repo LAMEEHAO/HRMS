@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
@@ -275,7 +276,7 @@ public class DocumentModel : AccountingPageModel
             if (!CanEdit)
                 return Forbid();
             if (!AccountingWorkflow.IsEditable(Doc!))
-                return Fail("This document can no longer be edited.", Doc!.Id);
+                return Fail(Loc.T("This document can no longer be edited."), Doc!.Id);
         }
 
         var supplierSide = Info.ContactIsSupplier;
@@ -288,31 +289,33 @@ public class DocumentModel : AccountingPageModel
         if (contact == null)
             ModelState.AddModelError(
                 "Input.ContactId",
-                $"Choose a {Info.ContactLabel.ToLower()} from the list."
+                Info.ContactIsSupplier ? Loc.T("Choose a supplier from the list.") : Loc.T("Choose a customer from the list.")
             );
         else if (!contact.IsActive && (creating || Doc!.ContactId != contact.Id))
             ModelState.AddModelError(
                 "Input.ContactId",
-                $"{contact.Name} is inactive. Reactivate it or choose another {Info.ContactLabel.ToLower()}."
+                Info.ContactIsSupplier
+                    ? Loc.T("{0} is inactive. Reactivate it or choose another supplier.", contact.Name)
+                    : Loc.T("{0} is inactive. Reactivate it or choose another customer.", contact.Name)
             );
 
         if (Input.IssueDate.Year < 2000 || Input.IssueDate.Year > 2100)
             ModelState.AddModelError(
                 "Input.IssueDate",
-                $"Enter a valid {Info.DateLabel.ToLower()}."
+                Loc.T("Enter a valid {0}.", Loc.T(Info.DateLabel).ToLower())
             );
 
         if (Input.DueDate.HasValue && Input.DueDate.Value.Date < Input.IssueDate.Date)
             ModelState.AddModelError(
                 "Input.DueDate",
-                $"{Info.DueLabel} cannot be earlier than the {Info.DateLabel.ToLower()}."
+                Loc.T("{0} cannot be earlier than the {1}.", Loc.T(Info.DueLabel), Loc.T(Info.DateLabel).ToLower())
             );
 
         var currency = (Input.Currency ?? "MYR").Trim().ToUpperInvariant();
         if (!Regex.IsMatch(currency, "^[A-Z]{3}$"))
             ModelState.AddModelError(
                 "Input.Currency",
-                "Use a 3-letter currency code, for example MYR."
+                Loc.T("Use a 3-letter currency code, for example MYR.")
             );
 
         var lines = BuildLines();
@@ -394,13 +397,13 @@ public class DocumentModel : AccountingPageModel
         catch (DbUpdateConcurrencyException)
         {
             return Fail(
-                "Someone else changed this document while you were editing. Reload it and try again.",
+                Loc.T("Someone else changed this document while you were editing. Reload it and try again."),
                 doc.Id
             );
         }
 
         IsSuccess = true;
-        Message = creating ? $"{Info.Label} {doc.DocNo} created." : $"{doc.DocNo} saved.";
+        Message = creating ? Loc.T("{0} {1} created.", Loc.T(Info.Label), doc.DocNo) : Loc.T("{0} saved.", doc.DocNo);
         return RedirectToPage(new { id = doc.Id });
     }
 
@@ -414,7 +417,7 @@ public class DocumentModel : AccountingPageModel
         {
             var input = inputs[i];
             var description = input.Description?.Trim() ?? string.Empty;
-            var label = $"Line {i + 1}";
+            var label = Loc.T("Line {0}", i + 1);
 
             // A row left empty is simply ignored.
             if (description.Length == 0 && input.UnitPrice == 0m)
@@ -422,38 +425,38 @@ public class DocumentModel : AccountingPageModel
 
             if (description.Length == 0)
             {
-                ModelState.AddModelError("Input.Lines", $"{label}: enter a description.");
+                ModelState.AddModelError("Input.Lines", Loc.T("{0}: enter a description.", label));
                 continue;
             }
 
             if (description.Length > 500)
                 ModelState.AddModelError(
                     "Input.Lines",
-                    $"{label}: the description is too long (500 characters at most)."
+                    Loc.T("{0}: the description is too long (500 characters at most).", label)
                 );
 
             if (input.Quantity <= 0m || input.Quantity > 1_000_000m)
                 ModelState.AddModelError(
                     "Input.Lines",
-                    $"{label}: quantity must be more than 0 and at most 1,000,000."
+                    Loc.T("{0}: quantity must be more than 0 and at most 1,000,000.", label)
                 );
 
             if (input.UnitPrice < 0m || input.UnitPrice > 1_000_000_000m)
                 ModelState.AddModelError(
                     "Input.Lines",
-                    $"{label}: unit price must be between 0 and 1,000,000,000."
+                    Loc.T("{0}: unit price must be between 0 and 1,000,000,000.", label)
                 );
 
             if (input.DiscountPercent < 0m || input.DiscountPercent > 100m)
                 ModelState.AddModelError(
                     "Input.Lines",
-                    $"{label}: discount must be between 0 and 100%."
+                    Loc.T("{0}: discount must be between 0 and 100%.", label)
                 );
 
             if (input.TaxPercent < 0m || input.TaxPercent > 100m)
                 ModelState.AddModelError(
                     "Input.Lines",
-                    $"{label}: tax must be between 0 and 100%."
+                    Loc.T("{0}: tax must be between 0 and 100%.", label)
                 );
 
             result.Add(
@@ -477,7 +480,7 @@ public class DocumentModel : AccountingPageModel
         }
 
         if (result.Count == 0 && ModelState.IsValid)
-            ModelState.AddModelError("Input.Lines", "Add at least one line.");
+            ModelState.AddModelError("Input.Lines", Loc.T("Add at least one line."));
 
         return result;
     }
@@ -499,7 +502,7 @@ public class DocumentModel : AccountingPageModel
             transition == null
             || !AccountingWorkflow.AvailableTransitions(Doc).Any(t => t.Action == transition.Action)
         )
-            return Fail("That action is not available for the document's current status.", Doc.Id);
+            return Fail(Loc.T("That action is not available for the document's current status."), Doc.Id);
 
         if (transition.NeedsApprove ? !CanApprove : !CanEdit)
             return Forbid();
@@ -511,8 +514,8 @@ public class DocumentModel : AccountingPageModel
         )
             return Fail(
                 needsPrice
-                    ? "Add at least one priced line first. The total must be more than zero."
-                    : "Add at least one line before issuing.",
+                    ? Loc.T("Add at least one priced line first. The total must be more than zero.")
+                    : Loc.T("Add at least one line before issuing."),
                 Doc.Id
             );
 
@@ -526,11 +529,11 @@ public class DocumentModel : AccountingPageModel
             await ReleaseSourceAsync(Doc);
 
         if (!await TrySaveAsync())
-            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+            return Fail(Loc.T("Someone else changed this document. Reload it and try again."), Doc.Id);
 
         IsSuccess = true;
         Message =
-            $"{Doc.DocNo}: {transition.Label.ToLower()} done. Status is now {AccountingWorkflow.StatusLabel(Doc.Status)}.";
+            Loc.T("{0}: {1} done. Status is now {2}.", Doc.DocNo, Loc.T(transition.Label).ToLower(), Loc.T(AccountingWorkflow.StatusLabel(Doc.Status)));
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -548,19 +551,19 @@ public class DocumentModel : AccountingPageModel
 
         var conversion = AccountingWorkflow.FindConversion(Doc.DocType);
         if (conversion == null || !conversion.FromStatuses.Contains(Doc.Status))
-            return Fail("This document is not ready to be converted.", Doc.Id);
+            return Fail(Loc.T("This document is not ready to be converted."), Doc.Id);
 
         var target = AccDocTypes.Find(conversion.ToType)!;
         var targetRights = await GetRightsAsync(target.Slug);
         if (targetRights is not { Create: true })
             return Fail(
-                $"You do not have permission to create a {target.Label.ToLower()}.",
+                Loc.T("You do not have permission to create a {0}.", Loc.T(target.Label).ToLower()),
                 Doc.Id
             );
 
         var enteredReference = Clean(reference, 100);
         if (conversion.ReferencePrompt != null && enteredReference == null)
-            return Fail($"Enter the {conversion.ReferencePrompt.ToLower()}.", Doc.Id);
+            return Fail(Loc.T("Enter the {0}.", Loc.T(conversion.ReferencePrompt).ToLower()), Doc.Id);
 
         // The next document can only be raised once.
         var alreadyConverted = await Db.AccDocuments.AnyAsync(d =>
@@ -570,7 +573,7 @@ public class DocumentModel : AccountingPageModel
             && d.Status != "Cancelled"
         );
         if (alreadyConverted)
-            return Fail("A document has already been created from this one.", Doc.Id);
+            return Fail(Loc.T("A document has already been created from this one."), Doc.Id);
 
         var contact = Doc.Contact ?? await Db.AccContacts.FirstAsync(c => c.Id == Doc.ContactId);
         var today = DateTime.Today;
@@ -622,11 +625,11 @@ public class DocumentModel : AccountingPageModel
         AddHistory(next, $"Created from {Info.Label.ToLower()} {Doc.DocNo}", null, "Draft", null);
 
         if (!await TrySaveAsync())
-            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+            return Fail(Loc.T("Someone else changed this document. Reload it and try again."), Doc.Id);
 
         IsSuccess = true;
         Message =
-            $"{target.Label} {next.DocNo} created from {Doc.DocNo}. Review it, then issue it.";
+            Loc.T("{0} {1} created from {2}. Review it, then issue it.", Loc.T(target.Label), next.DocNo, Doc.DocNo);
         return RedirectToPage(new { id = next.Id });
     }
 
@@ -652,23 +655,23 @@ public class DocumentModel : AccountingPageModel
 
         if (!Info.IsPayable || Doc.Status is not ("Posted" or "Issued" or "PartiallyPaid"))
             return Fail(
-                "Payments can only be recorded against a posted bill or an issued invoice.",
+                Loc.T("Payments can only be recorded against a posted bill or an issued invoice."),
                 Doc.Id
             );
 
         amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
         if (amount <= 0m)
-            return Fail("Enter a payment amount above zero.", Doc.Id);
+            return Fail(Loc.T("Enter a payment amount above zero."), Doc.Id);
 
         if (amount > Doc.Balance)
             return Fail(
-                $"The payment is more than the balance of {Doc.Currency} {Doc.Balance:N2}.",
+                Loc.T("The payment is more than the balance of {0} {1}.", Doc.Currency, Doc.Balance.ToString("N2")),
                 Doc.Id
             );
 
         if (paymentDate.Year < 2000 || paymentDate.Year > 2100)
-            return Fail("Enter a valid payment date.", Doc.Id);
+            return Fail(Loc.T("Enter a valid payment date."), Doc.Id);
 
         var payMethod = Clean(method, 30) ?? "Bank transfer";
 
@@ -700,13 +703,13 @@ public class DocumentModel : AccountingPageModel
         );
 
         if (!await TrySaveAsync())
-            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+            return Fail(Loc.T("Someone else changed this document. Reload it and try again."), Doc.Id);
 
         IsSuccess = true;
         Message =
             Doc.Status == "Paid"
-                ? $"Payment recorded. {Doc.DocNo} is now fully paid."
-                : $"Payment of {Doc.Currency} {amount:N2} recorded. Balance {Doc.Currency} {Doc.Balance:N2}.";
+                ? Loc.T("Payment recorded. {0} is now fully paid.", Doc.DocNo)
+                : Loc.T("Payment of {0} {1} recorded. Balance {0} {2}.", Doc.Currency, amount.ToString("N2"), Doc.Balance.ToString("N2"));
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -722,7 +725,7 @@ public class DocumentModel : AccountingPageModel
 
         var payment = Doc.Payments.FirstOrDefault(p => p.Id == paymentId);
         if (payment == null || Doc.Status == "Cancelled")
-            return Fail("That payment could not be removed.", Doc.Id);
+            return Fail(Loc.T("That payment could not be removed."), Doc.Id);
 
         var from = Doc.Status;
         Doc.AmountPaid = Math.Max(0m, Doc.AmountPaid - payment.Amount);
@@ -740,10 +743,10 @@ public class DocumentModel : AccountingPageModel
         );
 
         if (!await TrySaveAsync())
-            return Fail("Someone else changed this document. Reload it and try again.", Doc.Id);
+            return Fail(Loc.T("Someone else changed this document. Reload it and try again."), Doc.Id);
 
         IsSuccess = true;
-        Message = "Payment removed.";
+        Message = Loc.T("Payment removed.");
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -762,12 +765,12 @@ public class DocumentModel : AccountingPageModel
             return Forbid();
 
         if (Doc.Status != "Draft")
-            return Fail("Only a draft can be deleted. Cancel the document instead.", Doc.Id);
+            return Fail(Loc.T("Only a draft can be deleted. Cancel the document instead."), Doc.Id);
 
         var hasChildren = await Db.AccDocuments.AnyAsync(d => d.SourceDocumentId == Doc.Id);
         if (hasChildren)
             return Fail(
-                "Other documents were created from this one, so it cannot be deleted.",
+                Loc.T("Other documents were created from this one, so it cannot be deleted."),
                 Doc.Id
             );
 
@@ -778,7 +781,7 @@ public class DocumentModel : AccountingPageModel
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = $"{number} deleted.";
+        Message = Loc.T("{0} deleted.", number);
         return RedirectToPage(ListPage, new { type = Info.Code });
     }
 
@@ -876,18 +879,18 @@ public class DocumentModel : AccountingPageModel
 
         if (Doc.DocType == AccDocTypes.SupplierQuote)
             return Fail(
-                "A supplier quotation is a received document and cannot be emailed.",
+                Loc.T("A supplier quotation is a received document and cannot be emailed."),
                 Doc.Id
             );
         // A draft has not been approved or issued yet, so it must not leave the building.
         if (Doc.Status == "Cancelled" || (Doc.Status == "Draft" && Doc.DocType != AccDocTypes.Rfq))
             return Fail(
-                "Issue the document before emailing it. A draft or cancelled document cannot be sent.",
+                Loc.T("Issue the document before emailing it. A draft or cancelled document cannot be sent."),
                 Doc.Id
             );
 
         if (!System.Net.Mail.MailAddress.TryCreate(to?.Trim(), out var address))
-            return Fail("Enter a valid email address.", Doc.Id);
+            return Fail(Loc.T("Enter a valid email address."), Doc.Id);
 
         var cleanSubject = (subject ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
         if (cleanSubject.Length == 0)
@@ -912,7 +915,7 @@ public class DocumentModel : AccountingPageModel
         {
             _log.LogError(ex, "Could not email document {DocNo}", Doc.DocNo);
             return Fail(
-                "The email could not be sent. Check the mail settings and try again.",
+                Loc.T("The email could not be sent. Check the mail settings and try again."),
                 Doc.Id
             );
         }
@@ -926,7 +929,7 @@ public class DocumentModel : AccountingPageModel
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = $"{Doc.DocNo} emailed to {address.Address}.";
+        Message = Loc.T("{0} emailed to {1}.", Doc.DocNo, address.Address);
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -970,7 +973,7 @@ public class DocumentModel : AccountingPageModel
         }
 
         IsSuccess = true;
-        Message = "PDF attached.";
+        Message = Loc.T("PDF attached.");
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -986,7 +989,7 @@ public class DocumentModel : AccountingPageModel
         var path = _files.PathOf(CompanyId, file.StoredName);
         return System.IO.File.Exists(path)
             ? PhysicalFile(path, "application/pdf", file.FileName)
-            : Fail("The stored file is missing.", Doc!.Id);
+            : Fail(Loc.T("The stored file is missing."), Doc!.Id);
     }
 
     // A line may only point at a line of the document this one was created from, and the
@@ -1032,7 +1035,7 @@ public class DocumentModel : AccountingPageModel
             if (others + l.Quantity > s.Quantity)
                 ModelState.AddModelError(
                     "Input.Lines",
-                    $"“{l.Description}”: {l.Quantity:0.####} here plus {others:0.####} already on other documents is more than the {s.Quantity:0.####} on the source."
+                    Loc.T("“{0}”: {1} here plus {2} already on other documents is more than the {3} on the source.", l.Description, l.Quantity.ToString("0.####"), others.ToString("0.####"), s.Quantity.ToString("0.####"))
                 );
         }
     }
@@ -1049,7 +1052,7 @@ public class DocumentModel : AccountingPageModel
 
         var file = Doc.Files.FirstOrDefault(f => f.Id == fileId);
         if (file == null)
-            return Fail("That file could not be found.", Doc.Id);
+            return Fail(Loc.T("That file could not be found."), Doc.Id);
 
         Db.AccDocumentFiles.Remove(file);
         Doc.Files.Remove(file);
@@ -1058,7 +1061,7 @@ public class DocumentModel : AccountingPageModel
         _files.Delete(CompanyId, file.StoredName);
 
         IsSuccess = true;
-        Message = "File removed.";
+        Message = Loc.T("File removed.");
         return RedirectToPage(new { id = Doc.Id });
     }
 
