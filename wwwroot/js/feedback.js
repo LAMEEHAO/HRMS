@@ -98,7 +98,7 @@
             const questions = review.querySelectorAll('.feedback-question').length;
             const answered = review.querySelectorAll('input[type=radio]:checked').length;
             progress.textContent = t('{0} of {1} answered', answered, questions);
-            dirtyLabel.textContent = t('Unsaved changes');
+            dirtyLabel.textContent = t('Unsaved changes'); dirtyLabel.dataset.feedbackDirtyState = 'unsaved';
         };
         review.addEventListener('input', update);
         review.addEventListener('submit', event => {
@@ -106,7 +106,7 @@
                 event.preventDefault(); review.querySelector('dialog[open]')?.close();
                 const first = [...review.querySelectorAll('.feedback-question')].find(question => !question.querySelector('input:checked'));
                 first?.scrollIntoView({ block: 'center' }); first?.querySelector('input')?.focus();
-                dirtyLabel.textContent = t('Rate every question before submitting.'); return;
+                dirtyLabel.textContent = t('Rate every question before submitting.'); delete dirtyLabel.dataset.feedbackDirtyState; return;
             }
             dirty = false;
         });
