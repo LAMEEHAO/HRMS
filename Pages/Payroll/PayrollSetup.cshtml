@@ -3,33 +3,32 @@
 
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Payroll Setup";
+    ViewData["Title"] = L["Payroll Setup"].Value;
     ViewData["CurrentModule"] = "payroll-setup";
 }
 
 <div class="dashboard-enter company-page setup-page module-page payroll-setup-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Payroll Setup"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Payroll Setup"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Payroll Setup</h1>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Payroll Setup"]</h1>
             <p>
-                Configure payroll calculation rules, statutory contributions,
-                tax settings and working-time policies.
+                @L["Configure payroll calculation rules, statutory contributions, tax settings and working-time policies."]
             </p>
         </div>
     </header>
 
     <!-- NAVIGATION -->
-    <nav class="module-tabs page-tabs statutory-tabs" aria-label="Payroll Settings Navigation">
-        <button type="button" class="statutory-tab" data-tab="generalPayrollTab">General Payroll</button>
-        <button type="button" class="statutory-tab" data-tab="epfTab">EPF / KWSP</button>
-        <button type="button" class="statutory-tab" data-tab="socsoTab">SOCSO / PERKESO</button>
-        <button type="button" class="statutory-tab" data-tab="pcbTab">PCB / MTD</button>
-        <button type="button" class="statutory-tab" data-tab="eisTab">EIS / SIP</button>
-        <button type="button" class="statutory-tab" data-tab="bonusTab">Bonus Setup</button>
-        <button type="button" class="statutory-tab" data-tab="tabungHajiTab">Tabung Haji</button>
+    <nav class="module-tabs page-tabs statutory-tabs" aria-label="@L["Payroll Settings Navigation"]">
+        <button type="button" class="statutory-tab" data-tab="generalPayrollTab">@L["General Payroll"]</button>
+        <button type="button" class="statutory-tab" data-tab="epfTab">@L["EPF / KWSP"]</button>
+        <button type="button" class="statutory-tab" data-tab="socsoTab">@L["SOCSO / PERKESO"]</button>
+        <button type="button" class="statutory-tab" data-tab="pcbTab">@L["PCB / MTD"]</button>
+        <button type="button" class="statutory-tab" data-tab="eisTab">@L["EIS / SIP"]</button>
+        <button type="button" class="statutory-tab" data-tab="bonusTab">@L["Bonus Setup"]</button>
+        <button type="button" class="statutory-tab" data-tab="tabungHajiTab">@L["Tabung Haji"]</button>
     </nav>
 
     <!-- ALERTS -->
@@ -37,7 +36,7 @@
     {
         <div class="company-alert success payroll-alert" role="alert">
             <span>✓</span>
-            <p><strong>Saved.</strong> @TempData["Success"]</p>
+            <p><strong>@L["Saved."]</strong> @TempData["Success"]</p>
         </div>
     }
 
@@ -45,7 +44,7 @@
     {
         <div class="company-alert error payroll-alert" role="alert">
             <span>!</span>
-            <p><strong>Unable to save.</strong> @TempData["Error"]</p>
+            <p><strong>@L["Unable to save."]</strong> @TempData["Error"]</p>
         </div>
     }
 
@@ -75,11 +74,10 @@
                         </div>
 
                         <div>
-                            <h3>Salary & Divisor Rules</h3>
+                            <h3>@L["Salary & Divisor Rules"]</h3>
 
                             <p>
-                                Rules used to calculate ordinary rates, overtime
-                                hourly pay and unpaid leave deductions.
+                                @L["Rules used to calculate ordinary rates, overtime hourly pay and unpaid leave deductions."]
                             </p>
                         </div>
 
@@ -93,11 +91,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Ordinary rate divisor basis
+                            @L["Ordinary rate divisor basis"]
                         </label>
 
                         <div class="setting-description">
-                            Determines how the ordinary daily rate is derived.
+                            @L["Determines how the ordinary daily rate is derived."]
                         </div>
 
                         <div class="setting-control">
@@ -105,15 +103,15 @@
                             <select asp-for="Input.OrdinaryRateBasis" class="module-setting-input">
 
                                 <option value="Fixed">
-                                    Fixed Days
+                                    @L["Fixed Days"]
                                 </option>
 
                                 <option value="CalendarDays">
-                                    Calendar Days
+                                    @L["Calendar Days"]
                                 </option>
 
                                 <option value="WorkingDays">
-                                    Working Days
+                                    @L["Working Days"]
                                 </option>
 
                             </select>
@@ -121,7 +119,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>Fixed</strong>
+                            @L["Default"] <strong>@L["Fixed"]</strong>
                         </span>
 
                         <div class="setting-code">
@@ -134,11 +132,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Ordinary rate fixed days
+                            @L["Ordinary rate fixed days"]
                         </label>
 
                         <div class="setting-description">
-                            Used when the ordinary rate basis is Fixed.
+                            @L["Used when the ordinary rate basis is Fixed."]
                         </div>
 
                         <div class="setting-control">
@@ -149,7 +147,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>26 days</strong>
+                            @L["Default"] <strong>@L["26 days"]</strong>
                         </span>
 
                         <div class="setting-code">
@@ -162,12 +160,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Working hours per day
+                            @L["Working hours per day"]
                         </label>
 
                         <div class="setting-description">
-                            Hours in a normal working day. The ordinary hourly
-                            rate for overtime is daily rate divided by these hours.
+                            @L["Hours in a normal working day. The ordinary hourly rate for overtime is daily rate divided by these hours."]
                         </div>
 
                         <div class="setting-control">
@@ -178,7 +175,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>8 hours</strong>
+                            @L["Default"] <strong>@L["8 hours"]</strong>
                         </span>
 
                         <div class="setting-code">
@@ -191,13 +188,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Unpaid leave divisor basis
+                            @L["Unpaid leave divisor basis"]
                         </label>
 
                         <div class="setting-description">
-                            Days the monthly salary is divided by to get the
-                            deduction for one unpaid leave day. Calendar days
-                            follows Employment Act 1955 s.18A.
+                            @L["Days the monthly salary is divided by to get the deduction for one unpaid leave day. Calendar days follows Employment Act 1955 s.18A."]
                         </div>
 
                         <div class="setting-control">
@@ -205,15 +200,15 @@
                             <select asp-for="Input.UnpaidLeaveBasis" class="module-setting-input">
 
                                 <option value="CalendarDays">
-                                    Calendar Days
+                                    @L["Calendar Days"]
                                 </option>
 
                                 <option value="Fixed">
-                                    Fixed Days
+                                    @L["Fixed Days"]
                                 </option>
 
                                 <option value="WorkingDays">
-                                    Working Days
+                                    @L["Working Days"]
                                 </option>
 
                             </select>
@@ -221,7 +216,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>Calendar Days</strong>
+                            @L["Default"] <strong>@L["Calendar Days"]</strong>
                         </span>
 
                         <div class="setting-code">
@@ -234,11 +229,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Unpaid leave fixed days
+                            @L["Unpaid leave fixed days"]
                         </label>
 
                         <div class="setting-description">
-                            Used when the unpaid leave basis is Fixed.
+                            @L["Used when the unpaid leave basis is Fixed."]
                         </div>
 
                         <div class="setting-control">
@@ -249,7 +244,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>26 days</strong>
+                            @L["Default"] <strong>@L["26 days"]</strong>
                         </span>
 
                         <div class="setting-code">
@@ -278,11 +273,10 @@
                         </div>
 
                         <div>
-                            <h3>Overtime</h3>
+                            <h3>@L["Overtime"]</h3>
 
                             <p>
-                                Configure overtime eligibility, statutory
-                                treatment and overtime multipliers.
+                                @L["Configure overtime eligibility, statutory treatment and overtime multipliers."]
                             </p>
                         </div>
 
@@ -296,20 +290,19 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Overtime counts as wages for EPF
+                            @L["Overtime counts as wages for EPF"]
                         </label>
 
                         <div class="setting-description">
-                            Determines whether overtime is included in
-                            EPF-related payroll calculations.
+                            @L["Determines whether overtime is included in EPF-related payroll calculations."]
                         </div>
 
                         <div class="setting-control">
 
                             <select asp-for="Input.OtEpfApplicable" class="module-setting-input">
 
-                                <option value="true">Yes</option>
-                                <option value="false">No</option>
+                                <option value="true">@L["Yes"]</option>
+                                <option value="false">@L["No"]</option>
 
                             </select>
 
@@ -325,20 +318,19 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Overtime is taxable for PCB
+                            @L["Overtime is taxable for PCB"]
                         </label>
 
                         <div class="setting-description">
-                            Determines whether overtime is included in
-                            monthly PCB calculations.
+                            @L["Determines whether overtime is included in monthly PCB calculations."]
                         </div>
 
                         <div class="setting-control">
 
                             <select asp-for="Input.OtPcbApplicable" class="module-setting-input">
 
-                                <option value="true">Yes</option>
-                                <option value="false">No</option>
+                                <option value="true">@L["Yes"]</option>
+                                <option value="false">@L["No"]</option>
 
                             </select>
 
@@ -354,12 +346,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Normal working day multiplier
+                            @L["Normal working day multiplier"]
                         </label>
 
                         <div class="setting-description">
-                            Applied to overtime hours worked on a normal
-                            working day.
+                            @L["Applied to overtime hours worked on a normal working day."]
                         </div>
 
                         <div class="setting-control">
@@ -370,7 +361,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>1.5×</strong>
+                            @L["Default"] <strong>1.5×</strong>
                         </span>
 
                         <div class="setting-code">
@@ -383,11 +374,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Rest day multiplier
+                            @L["Rest day multiplier"]
                         </label>
 
                         <div class="setting-description">
-                            Applied to overtime worked on a rest day.
+                            @L["Applied to overtime worked on a rest day."]
                         </div>
 
                         <div class="setting-control">
@@ -398,7 +389,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>2.0×</strong>
+                            @L["Default"] <strong>2.0×</strong>
                         </span>
 
                         <div class="setting-code">
@@ -411,12 +402,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Public holiday multiplier
+                            @L["Public holiday multiplier"]
                         </label>
 
                         <div class="setting-description">
-                            Applied to overtime hours worked on a
-                            public holiday.
+                            @L["Applied to overtime hours worked on a public holiday."]
                         </div>
 
                         <div class="setting-control">
@@ -427,7 +417,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>3.0×</strong>
+                            @L["Default"] <strong>3.0×</strong>
                         </span>
 
                         <div class="setting-code">
@@ -454,7 +444,7 @@
                 <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">
 
                     <i class="bi bi-check2-circle me-1"></i>
-                    Save General Payroll Settings
+                    @L["Save General Payroll Settings"]
 
                 </button>
 
@@ -472,9 +462,7 @@
     <div id="epfTab" class="statutory-panel">
 
         <div class="statutory-intro">
-            <strong>EPF / KWSP</strong> settings control employee and
-            employer contribution calculations used during payroll generation.
-            Changes are recorded in the payroll audit log.
+            <strong>@L["EPF / KWSP"]</strong> @L["settings control employee and employer contribution calculations used during payroll generation. Changes are recorded in the payroll audit log."]
         </div>
 
         <form method="post" asp-page-handler="Save">
@@ -492,11 +480,10 @@
                         </div>
 
                         <div>
-                            <h3>EPF Contribution Rules</h3>
+                            <h3>@L["EPF Contribution Rules"]</h3>
 
                             <p>
-                                Configure employee and employer contribution
-                                percentages and thresholds.
+                                @L["Configure employee and employer contribution percentages and thresholds."]
                             </p>
                         </div>
 
@@ -510,7 +497,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employee EPF rate
+                            @L["Employee EPF rate"]
                         </label>
 
                         <div class="setting-control">
@@ -519,7 +506,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>11%</strong>
+                            @L["Default"] <strong>11%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -532,7 +519,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employer rate below threshold
+                            @L["Employer rate below threshold"]
                         </label>
 
                         <div class="setting-control">
@@ -541,7 +528,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>13%</strong>
+                            @L["Default"] <strong>13%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -554,7 +541,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employer rate above threshold
+                            @L["Employer rate above threshold"]
                         </label>
 
                         <div class="setting-control">
@@ -563,7 +550,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>12%</strong>
+                            @L["Default"] <strong>12%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -576,7 +563,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employer rate threshold
+                            @L["Employer rate threshold"]
                         </label>
 
                         <div class="setting-control">
@@ -585,7 +572,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM5,000</strong>
+                            @L["Default"] <strong>RM5,000</strong>
                         </span>
 
                         <div class="setting-code">
@@ -604,7 +591,7 @@
 
                 <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">
                     <i class="bi bi-check2-circle me-1"></i>
-                    Save EPF Settings
+                    @L["Save EPF Settings"]
                 </button>
 
             </div>
@@ -621,8 +608,7 @@
     <div id="socsoTab" class="statutory-panel">
 
         <div class="statutory-intro">
-            <strong>SOCSO / PERKESO</strong> settings control the employee
-            and employer contribution rates and the applicable wage ceiling.
+            <strong>@L["SOCSO / PERKESO"]</strong> @L["settings control the employee and employer contribution rates and the applicable wage ceiling."]
         </div>
 
         <form method="post" asp-page-handler="Save">
@@ -640,10 +626,10 @@
                         </div>
 
                         <div>
-                            <h3>SOCSO Contribution Rules</h3>
+                            <h3>@L["SOCSO Contribution Rules"]</h3>
 
                             <p>
-                                Configure the contribution rates and wage ceiling.
+                                @L["Configure the contribution rates and wage ceiling."]
                             </p>
                         </div>
 
@@ -657,7 +643,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employee SOCSO rate
+                            @L["Employee SOCSO rate"]
                         </label>
 
                         <div class="setting-control">
@@ -666,7 +652,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>0.5%</strong>
+                            @L["Default"] <strong>0.5%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -679,7 +665,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employer SOCSO rate
+                            @L["Employer SOCSO rate"]
                         </label>
 
                         <div class="setting-control">
@@ -688,7 +674,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>1.75%</strong>
+                            @L["Default"] <strong>1.75%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -701,7 +687,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            SOCSO wage ceiling
+                            @L["SOCSO wage ceiling"]
                         </label>
 
                         <div class="setting-control">
@@ -710,7 +696,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM6,000</strong>
+                            @L["Default"] <strong>RM6,000</strong>
                         </span>
 
                         <div class="setting-code">
@@ -728,7 +714,7 @@
 
                 <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">
                     <i class="bi bi-check2-circle me-1"></i>
-                    Save SOCSO Settings
+                    @L["Save SOCSO Settings"]
                 </button>
 
             </div>
@@ -745,9 +731,7 @@
     <div id="pcbTab" class="statutory-panel">
 
         <div class="statutory-intro">
-            <strong>PCB / MTD</strong> settings control the default tax
-            relief, EPF relief limit, minimum deduction, rounding and
-            specification version used by payroll.
+            <strong>@L["PCB / MTD"]</strong> @L["settings control the default tax relief, EPF relief limit, minimum deduction, rounding and specification version used by payroll."]
         </div>
 
         <form method="post" asp-page-handler="Save">
@@ -765,10 +749,10 @@
                         </div>
 
                         <div>
-                            <h3>PCB / MTD Rules</h3>
+                            <h3>@L["PCB / MTD Rules"]</h3>
 
                             <p>
-                                Configure the default tax calculation parameters.
+                                @L["Configure the default tax calculation parameters."]
                             </p>
                         </div>
 
@@ -782,11 +766,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Individual relief
+                            @L["Individual relief"]
                         </label>
 
                         <div class="setting-description">
-                            Default individual relief used by the PCB calculation.
+                            @L["Default individual relief used by the PCB calculation."]
                         </div>
 
                         <div class="setting-control">
@@ -795,7 +779,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM9,000</strong>
+                            @L["Default"] <strong>RM9,000</strong>
                         </span>
 
                         <div class="setting-code">
@@ -808,7 +792,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            EPF relief limit
+                            @L["EPF relief limit"]
                         </label>
 
                         <div class="setting-control">
@@ -817,7 +801,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM4,000</strong>
+                            @L["Default"] <strong>RM4,000</strong>
                         </span>
 
                         <div class="setting-code">
@@ -830,7 +814,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Minimum PCB deduction
+                            @L["Minimum PCB deduction"]
                         </label>
 
                         <div class="setting-control">
@@ -839,7 +823,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM10</strong>
+                            @L["Default"] <strong>RM10</strong>
                         </span>
 
                         <div class="setting-code">
@@ -852,7 +836,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            PCB rounding unit
+                            @L["PCB rounding unit"]
                         </label>
 
                         <div class="setting-control">
@@ -861,7 +845,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM0.05</strong>
+                            @L["Default"] <strong>RM0.05</strong>
                         </span>
 
                         <div class="setting-code">
@@ -874,12 +858,11 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            PCB specification version
+                            @L["PCB specification version"]
                         </label>
 
                         <div class="setting-description">
-                            Identifies the HASiL computerized PCB
-                            specification used by payroll.
+                            @L["Identifies the HASiL computerized PCB specification used by payroll."]
                         </div>
 
                         <div class="setting-control">
@@ -887,7 +870,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>2026</strong>
+                            @L["Default"] <strong>2026</strong>
                         </span>
 
                         <div class="setting-code">
@@ -905,7 +888,7 @@
 
                 <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">
                     <i class="bi bi-check2-circle me-1"></i>
-                    Save PCB Settings
+                    @L["Save PCB Settings"]
                 </button>
 
             </div>
@@ -922,8 +905,7 @@
     <div id="eisTab" class="statutory-panel">
 
         <div class="statutory-intro">
-            <strong>EIS / SIP</strong> settings control employee and
-            employer EIS contributions and the applicable wage ceiling.
+            <strong>@L["EIS / SIP"]</strong> @L["settings control employee and employer EIS contributions and the applicable wage ceiling."]
         </div>
 
         <form method="post" asp-page-handler="Save">
@@ -941,10 +923,10 @@
                         </div>
 
                         <div>
-                            <h3>EIS Contribution Rules</h3>
+                            <h3>@L["EIS Contribution Rules"]</h3>
 
                             <p>
-                                Configure the contribution rates and wage ceiling.
+                                @L["Configure the contribution rates and wage ceiling."]
                             </p>
                         </div>
 
@@ -958,7 +940,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employee EIS rate
+                            @L["Employee EIS rate"]
                         </label>
 
                         <div class="setting-control">
@@ -967,7 +949,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>0.2%</strong>
+                            @L["Default"] <strong>0.2%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -980,7 +962,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            Employer EIS rate
+                            @L["Employer EIS rate"]
                         </label>
 
                         <div class="setting-control">
@@ -989,7 +971,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>0.2%</strong>
+                            @L["Default"] <strong>0.2%</strong>
                         </span>
 
                         <div class="setting-code">
@@ -1002,7 +984,7 @@
                     <div class="setting-item">
 
                         <label class="setting-label">
-                            EIS wage ceiling
+                            @L["EIS wage ceiling"]
                         </label>
 
                         <div class="setting-control">
@@ -1011,7 +993,7 @@
                         </div>
 
                         <span class="setting-default">
-                            Default <strong>RM6,000</strong>
+                            @L["Default"] <strong>RM6,000</strong>
                         </span>
 
                         <div class="setting-code">
@@ -1029,7 +1011,7 @@
 
                 <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">
                     <i class="bi bi-check2-circle me-1"></i>
-                    Save EIS Settings
+                    @L["Save EIS Settings"]
                 </button>
 
             </div>
@@ -1043,41 +1025,39 @@
             <input type="hidden" name="section" value="bonus" />
 
             <div class="settings-section">
-                <h3>Year-End Bonus Rules</h3>
+                <h3>@L["Year-End Bonus Rules"]</h3>
 
                 <div class="settings-grid">
                     <div class="setting-item">
-                        <label asp-for="Input.BonusEnabled">Enable Bonus Module</label>
+                        <label asp-for="Input.BonusEnabled">@L["Enable Bonus Module"]</label>
                         <input asp-for="Input.BonusEnabled" type="checkbox" />
                     </div>
 
                     <div class="setting-item">
                         <label asp-for="Input.BonusRequireApproval">
-                            Require Approval
+                            @L["Require Approval"]
                         </label>
                         <input asp-for="Input.BonusRequireApproval" type="checkbox" />
                     </div>
                 </div>
 
                 <p class="text-muted">
-                    Approved bonuses are included in the selected normal monthly payroll run.
-                    They are not processed as a separate payroll run.
+                    @L["Approved bonuses are included in the selected normal monthly payroll run. They are not processed as a separate payroll run."]
                 </p>
             </div>
 
             <div class="section-save-bar">
-                <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">Save Bonus Settings</button>
+                <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">@L["Save Bonus Settings"]</button>
             </div>
         </form>
 
         <div class="settings-section">
-            <h3>Bonus Approval and Payment</h3>
+            <h3>@L["Bonus Approval and Payment"]</h3>
             <p>
-                Create employee bonuses, review pending approvals, and select the intended
-                payment month on the Bonus page.
+                @L["Create employee bonuses, review pending approvals, and select the intended payment month on the Bonus page."]
             </p>
             <a asp-page="/Payroll/Bonuses" class="dashboard-button company-primary-button">
-                Open Bonus Management
+                @L["Open Bonus Management"]
             </a>
         </div>
     </div>
@@ -1091,42 +1071,39 @@
             <input type="hidden" name="section" value="tabunghaji" />
 
             <div class="settings-section">
-                <h3>Tabung Haji Deduction</h3>
+                <h3>@L["Tabung Haji Deduction"]</h3>
 
                 <p class="text-muted">
-                    A salary deduction paid into the employee's Tabung Haji account. It is an
-                    employee deduction only (no employer contribution). These are the company
-                    defaults; each enrolled employee can have their own amount or percentage.
+                    @L["A salary deduction paid into the employee's Tabung Haji account. It is an employee deduction only (no employer contribution). These are the company defaults; each enrolled employee can have their own amount or percentage."]
                 </p>
 
                 <div class="settings-grid">
 
                     <div class="setting-item">
-                        <label asp-for="Input.TabungHajiEnabled">Enable Tabung Haji deductions</label>
+                        <label asp-for="Input.TabungHajiEnabled">@L["Enable Tabung Haji deductions"]</label>
                         <div class="setting-description">
-                            When off, nobody is deducted, even if enrolled.
+                            @L["When off, nobody is deducted, even if enrolled."]
                         </div>
                         <input asp-for="Input.TabungHajiEnabled" type="checkbox" />
                     </div>
 
                     <div class="setting-item">
-                        <label asp-for="Input.TabungHajiMethod" class="setting-label">Default calculation method</label>
+                        <label asp-for="Input.TabungHajiMethod" class="setting-label">@L["Default calculation method"]</label>
                         <div class="setting-description">
-                            Used for enrolled employees who have no method of their own.
+                            @L["Used for enrolled employees who have no method of their own."]
                         </div>
                         <div class="setting-control">
                             <select asp-for="Input.TabungHajiMethod" class="module-setting-input">
-                                <option value="FixedAmount">Fixed amount per month</option>
-                                <option value="PercentageOfBasic">Percentage of basic salary</option>
+                                <option value="FixedAmount">@L["Fixed amount per month"]</option>
+                                <option value="PercentageOfBasic">@L["Percentage of basic salary"]</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="setting-item">
-                        <label asp-for="Input.TabungHajiFixedAmount" class="setting-label">Default fixed amount
-                            (RM)</label>
+                        <label asp-for="Input.TabungHajiFixedAmount" class="setting-label">@L["Default fixed amount (RM)"]</label>
                             <div class="setting-description">
-                                Monthly amount when the method is a fixed amount.
+                                @L["Monthly amount when the method is a fixed amount."]
                             </div>
                             <div class="setting-control">
                                 <input asp-for="Input.TabungHajiFixedAmount" type="number" step="0.01" min="0"
@@ -1135,10 +1112,9 @@
                         </div>
 
                         <div class="setting-item">
-                            <label asp-for="Input.TabungHajiPercentage" class="setting-label">Default percentage of basic
-                                salary (%)</label>
+                            <label asp-for="Input.TabungHajiPercentage" class="setting-label">@L["Default percentage of basic salary (%)"]</label>
                                 <div class="setting-description">
-                                    Enter 5 for 5%. Used when the method is a percentage.
+                                    @L["Enter 5 for 5%. Used when the method is a percentage."]
                                 </div>
                                 <div class="setting-control">
                                     <input asp-for="Input.TabungHajiPercentage" type="number" step="0.01" min="0" max="100"
@@ -1147,10 +1123,9 @@
                             </div>
 
                             <div class="setting-item">
-                                <label asp-for="Input.TabungHajiMinimumAmount" class="setting-label">Minimum monthly deduction
-                                    (RM)</label>
+                                <label asp-for="Input.TabungHajiMinimumAmount" class="setting-label">@L["Minimum monthly deduction (RM)"]</label>
                                     <div class="setting-description">
-                                        A deduction smaller than this is raised to it. 0 = no minimum.
+                                        @L["A deduction smaller than this is raised to it. 0 = no minimum."]
                                     </div>
                                     <div class="setting-control">
                                         <input asp-for="Input.TabungHajiMinimumAmount" type="number" step="0.01" min="0"
@@ -1159,10 +1134,9 @@
                                 </div>
 
                                 <div class="setting-item">
-                                    <label asp-for="Input.TabungHajiMaximumAmount" class="setting-label">Maximum monthly deduction
-                                        (RM)</label>
+                                    <label asp-for="Input.TabungHajiMaximumAmount" class="setting-label">@L["Maximum monthly deduction (RM)"]</label>
                                         <div class="setting-description">
-                                            A deduction larger than this is limited to it. 0 = no maximum.
+                                            @L["A deduction larger than this is limited to it. 0 = no maximum."]
                                         </div>
                                         <div class="setting-control">
                                             <input asp-for="Input.TabungHajiMaximumAmount" type="number" step="0.01" min="0"
@@ -1173,23 +1147,20 @@
                                 </div>
 
                                 <p class="text-muted">
-                                    The deduction is taken after EPF, SOCSO, EIS and PCB, which are worked out as
-                                    before, and it appears under Other deductions on the payroll and payslip.
-                                    Only employees enrolled on the Employee Tabung Haji page are deducted.
+                                    @L["The deduction is taken after EPF, SOCSO, EIS and PCB, which are worked out as before, and it appears under Other deductions on the payroll and payslip. Only employees enrolled on the Employee Tabung Haji page are deducted."]
                                 </p>
                             </div>
 
                             <div class="section-save-bar">
-                                <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">Save Tabung Haji Settings</button>
+                                <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">@L["Save Tabung Haji Settings"]</button>
                             </div>
                         </form>
 
                         <div class="settings-section">
-                            <h3>Employee Enrolment</h3>
-                            <p>Choose which employees have Tabung Haji deducted, and set their own amount if it differs from the
-                                default.</p>
+                            <h3>@L["Employee Enrolment"]</h3>
+                            <p>@L["Choose which employees have Tabung Haji deducted, and set their own amount if it differs from the default."]</p>
                                 <a asp-page="/Payroll/EmployeeTabungHaji" class="dashboard-button company-primary-button">
-                                    Open Employee Tabung Haji
+                                    @L["Open Employee Tabung Haji"]
                                 </a>
                             </div>
                         </div>

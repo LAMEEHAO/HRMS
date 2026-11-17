@@ -5,23 +5,23 @@
 @{
     Layout = "_DashboardLayout";
 
-    ViewData["Title"] = "Overtime Claim";
+    ViewData["Title"] = L["Overtime Claim"].Value;
     ViewData["CurrentModule"] = "overtime-claim";
 }
 
 <div class="dashboard-enter company-page setup-page module-page overtime-claim-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Overtime Claim"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Overtime Claim"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Overtime Claim</h1>
-            <p>Submit and track your overtime claims.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Overtime Claim"]</h1>
+            <p>@L["Submit and track your overtime claims."]</p>
         </div>
         <div class="company-heading-actions">
-            @if(Model.IsApprover){<form method="post" asp-page-handler="ApplyApprovalRules"><button type="submit" class="dashboard-button company-cancel-button">Apply approval rules to pending claims</button></form>}
+            @if(Model.IsApprover){<form method="post" asp-page-handler="ApplyApprovalRules"><button type="submit" class="dashboard-button company-cancel-button">@L["Apply approval rules to pending claims"]</button></form>}
             <button type="button" class="dashboard-button company-primary-button" data-module-panel-open="#overtimePanel">
-                <span aria-hidden="true">＋</span> Submit Claim
+                <span aria-hidden="true">＋</span> @L["Submit Claim"]
             </button>
         </div>
     </header>
@@ -37,11 +37,11 @@
         <div class="company-alert error" role="alert"><span>!</span><p>@TempData["ErrorMessage"]</p></div>
     }
 
-    <section class="company-metric-grid cols-4" aria-label="Overtime summary">
-        <article><span class="company-metric-icon total">RM</span><div><strong>RM @Model.CurrentBasicSalary.ToString("N2")</strong><small>Current Basic Salary</small></div></article>
-        <article><span class="company-metric-icon active">1x</span><div><strong>@Model.NormalOtRate.ToString("0.00")x</strong><small>Normal Working Day</small></div></article>
-        <article><span class="company-metric-icon warn">2x</span><div><strong>@Model.RestDayOtRate.ToString("0.00")x</strong><small>Rest Day</small></div></article>
-        <article><span class="company-metric-icon info">3x</span><div><strong>@Model.PublicHolidayOtRate.ToString("0.00")x</strong><small>Public Holiday</small></div></article>
+    <section class="company-metric-grid cols-4" aria-label="@L["Overtime summary"]">
+        <article><span class="company-metric-icon total">RM</span><div><strong>RM @Model.CurrentBasicSalary.ToString("N2")</strong><small>@L["Current Basic Salary"]</small></div></article>
+        <article><span class="company-metric-icon active">1x</span><div><strong>@Model.NormalOtRate.ToString("0.00")x</strong><small>@L["Normal Working Day"]</small></div></article>
+        <article><span class="company-metric-icon warn">2x</span><div><strong>@Model.RestDayOtRate.ToString("0.00")x</strong><small>@L["Rest Day"]</small></div></article>
+        <article><span class="company-metric-icon info">3x</span><div><strong>@Model.PublicHolidayOtRate.ToString("0.00")x</strong><small>@L["Public Holiday"]</small></div></article>
     </section>
 
     <div class="company-workspace">
@@ -49,13 +49,13 @@
             <!-- CLAIM HISTORY -->
             <section class="content-card company-list-card">
                 <header class="company-card-header">
-                    <div><span>History</span><h2>My Overtime Claims</h2></div>
-                    <small>View your submitted overtime claims.</small>
+                    <div><span>@L["History"]</span><h2>@L["My Overtime Claims"]</h2></div>
+                    <small>@L["View your submitted overtime claims."]</small>
                 </header>
 
                 @if (!Model.Claims.Any())
                 {
-                    <div class="company-empty"><span>OT</span><strong>No overtime claims</strong><small>Your submitted overtime claims will appear here.</small></div>
+                    <div class="company-empty"><span>OT</span><strong>@L["No overtime claims"]</strong><small>@L["Your submitted overtime claims will appear here."]</small></div>
                 }
                 else
                 {
@@ -63,14 +63,14 @@
                         <table class="company-table">
                             <thead>
                                 <tr>
-                                    <th>Date</th>
-                                    <th>Type</th>
-                                    <th class="num">Hours</th>
-                                    <th class="num">Hourly Rate</th>
-                                    <th class="num">Multiplier</th>
-                                    <th class="num">Amount</th>
-                                    <th>Status</th>
-                                    <th>Action</th>
+                                    <th>@L["Date"]</th>
+                                    <th>@L["Type"]</th>
+                                    <th class="num">@L["Hours"]</th>
+                                    <th class="num">@L["Hourly Rate"]</th>
+                                    <th class="num">@L["Multiplier"]</th>
+                                    <th class="num">@L["Amount"]</th>
+                                    <th>@L["Status"]</th>
+                                    <th>@L["Action"]</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -78,7 +78,7 @@
                                 {
                                     <tr>
                                         <td class="nowrap">@claim.OvertimeDate.ToString("dd MMM yyyy")</td>
-                                        <td>@claim.OvertimeType</td>
+                                        <td>@L[claim.OvertimeType ?? ""]</td>
                                         <td class="num">@claim.Hours.ToString("0.##")</td>
                                         <td class="num">RM @claim.HourlyRate.ToString("N2")</td>
                                         <td class="num">@claim.RateMultiplier.ToString("0.00")x</td>
@@ -86,27 +86,27 @@
                                         <td>
                                             @if (claim.Status == "Pending")
                                             {
-                                                <span class="company-status pending"><i></i>Pending</span>
+                                                <span class="company-status pending"><i></i>@L["Pending"]</span>
                                             }
                                             else if (claim.Status == "Approved")
                                             {
-                                                <span class="company-status approved"><i></i>Approved</span>
+                                                <span class="company-status approved"><i></i>@L["Approved"]</span>
                                             }
                                             else if (claim.Status == "Rejected")
                                             {
-                                                <span class="company-status rejected"><i></i>Rejected</span>
+                                                <span class="company-status rejected"><i></i>@L["Rejected"]</span>
                                             }
                                             else if (claim.Status == "Cancelled")
                                             {
-                                                <span class="company-status cancelled"><i></i>Cancelled</span>
+                                                <span class="company-status cancelled"><i></i>@L["Cancelled"]</span>
                                             }
                                             else if (claim.Status == "Processed")
                                             {
-                                                <span class="company-status completed"><i></i>Processed</span>
+                                                <span class="company-status completed"><i></i>@L["Processed"]</span>
                                             }
                                             else
                                             {
-                                                <span class="company-status default"><i></i>@claim.Status</span>
+                                                <span class="company-status default"><i></i>@L[claim.Status ?? ""]</span>
                                             }
                                         </td>
                                         <td class="ot-action-cell">
@@ -120,8 +120,8 @@
                                                 <form method="post" asp-page-handler="Cancel" class="module-inline-form ot-inline-form">
                                                     <input type="hidden" name="id" value="@claim.EmployeeOvertimeID" />
                                                     <button type="submit" class="ms-mini-button sm danger"
-                                                            onclick="return confirm('Cancel this overtime claim?');">
-                                                        Cancel
+                                                            onclick='return confirm(@Json.Serialize(L["Cancel this overtime claim?"].Value));'>
+                                                        @L["Cancel"]
                                                     </button>
                                                 </form>
                                             }
@@ -133,13 +133,13 @@
                                                         @if (claim.Status == "Pending" && current != null)
                                                         {
                                                             <span>
-                                                                Waiting for <strong>@current.AssignedLabel</strong>
-                                                                <small>(level @current.LevelOrder of @flow.TotalLevels)</small>
+                                                                @L["Waiting for"] <strong>@current.AssignedLabel</strong>
+                                                                <small>@L["(level {0} of {1})", current.LevelOrder, flow.TotalLevels]</small>
                                                             </span>
                                                         }
                                                         else
                                                         {
-                                                            <span>Approval flow <small>(@flow.Status)</small></span>
+                                                            <span>@L["Approval flow"] <small>(@L[flow.Status ?? ""])</small></span>
                                                         }
                                                     </summary>
 
@@ -148,7 +148,7 @@
                                                         {
                                                             <li class="ot-flow-step ot-flow-@step.Status.ToLowerInvariant()">
                                                                 <strong>@step.LevelName</strong>
-                                                                <span class="ot-flow-badge">@step.Status</span>
+                                                                <span class="ot-flow-badge">@L[step.Status ?? ""]</span>
 
                                                                 <div>@(step.DecidedByName ?? step.AssignedLabel)</div>
 
@@ -170,7 +170,7 @@
                                             }
                                             else if (claim.Status == "Pending")
                                             {
-                                                <small class="ot-no-action">Awaiting approval (single step)</small>
+                                                <small class="ot-no-action">@L["Awaiting approval (single step)"]</small>
                                             }
                                             else
                                             {
@@ -189,19 +189,18 @@
             <div class="company-support-note">
                 <span aria-hidden="true">i</span>
                 <p>
-                    <strong>How is the claim calculated?</strong>
-                    Hourly Rate × Overtime Hours × Overtime Rate. The final amount is calculated by the server
-                    using your salary and Payroll Setup.
+                    <strong>@L["How is the claim calculated?"]</strong>
+                    @L["Hourly Rate × Overtime Hours × Overtime Rate. The final amount is calculated by the server using your salary and Payroll Setup."]
                 </p>
             </div>
         </div>
 
         <!-- SUBMIT OVERTIME CLAIM PANEL (opens by itself when the form comes back with errors) -->
         <aside id="overtimePanel" class="content-card company-editor module-panel" data-module-panel="auto"
-               aria-label="Submit overtime claim" hidden="@ViewData.ModelState.IsValid">
+               aria-label="@L["Submit overtime claim"]" hidden="@ViewData.ModelState.IsValid">
             <header>
-                <div><span>New claim</span><h2>Submit Overtime Claim</h2></div>
-                <button type="button" data-module-panel-close aria-label="Close">×</button>
+                <div><span>@L["New claim"]</span><h2>@L["Submit Overtime Claim"]</h2></div>
+                <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
             </header>
 
             <form method="post" asp-page-handler="Submit" class="company-form ot-form">
@@ -209,7 +208,7 @@
 
                 <div class="company-form-grid">
                     <div class="module-field span-two">
-                        <span class="module-label">Overtime Date</span>
+                        <span class="module-label">@L["Overtime Date"]</span>
 
                         <input asp-for="Input.OvertimeDate" type="hidden"
                                value="@Model.Input.OvertimeDate.ToString("yyyy-MM-dd")" />
@@ -217,22 +216,22 @@
                         <div class="ot-cal">
                             <div class="ot-cal-nav">
                                 <button type="button" id="ot-cal-prev" class="ot-cal-navbtn"
-                                        aria-label="Previous month">&lsaquo;</button>
+                                        aria-label="@L["Previous month"]">&lsaquo;</button>
                                 <strong id="ot-cal-title"></strong>
                                 <button type="button" id="ot-cal-next" class="ot-cal-navbtn"
-                                        aria-label="Next month">&rsaquo;</button>
+                                        aria-label="@L["Next month"]">&rsaquo;</button>
                             </div>
 
                             <div class="ot-cal-weekdays">
-                                <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+                                <span>@L["Mo"]</span><span>@L["Tu"]</span><span>@L["We"]</span><span>@L["Th"]</span><span>@L["Fr"]</span><span>@L["Sa"]</span><span>@L["Su"]</span>
                             </div>
 
                             <div id="ot-cal-grid" class="ot-cal-grid"></div>
 
                             <div class="ot-cal-legend">
-                                <span><i class="ot-dot ot-cal-normal"></i>Normal</span>
-                                <span><i class="ot-dot ot-cal-rest"></i>Rest day</span>
-                                <span><i class="ot-dot ot-cal-holiday"></i>Public holiday</span>
+                                <span><i class="ot-dot ot-cal-normal"></i>@L["Normal"]</span>
+                                <span><i class="ot-dot ot-cal-rest"></i>@L["Rest day"]</span>
+                                <span><i class="ot-dot ot-cal-holiday"></i>@L["Public holiday"]</span>
                             </div>
                         </div>
 
@@ -242,21 +241,21 @@
                     </div>
 
                     <div class="module-field span-two">
-                        <label asp-for="Input.OvertimeType">Overtime Type</label>
+                        <label asp-for="Input.OvertimeType">@L["Overtime Type"]</label>
 
                         <select asp-for="Input.OvertimeType" class="ot-input">
                             <option value="Normal">
-                                Normal Working Day
+                                @L["Normal Working Day"]
                                 (@Model.NormalOtRate.ToString("0.00")x)
                             </option>
 
                             <option value="Rest Day">
-                                Rest Day
+                                @L["Rest Day"]
                                 (@Model.RestDayOtRate.ToString("0.00")x)
                             </option>
 
                             <option value="Public Holiday">
-                                Public Holiday
+                                @L["Public Holiday"]
                                 (@Model.PublicHolidayOtRate.ToString("0.00")x)
                             </option>
                         </select>
@@ -265,41 +264,41 @@
                     </div>
 
                     <div class="module-field span-two">
-                        <span class="module-label">Overtime Time</span>
+                        <span class="module-label">@L["Overtime Time"]</span>
 
                         <div class="module-form-row ot-time-row">
                             <div class="module-field">
-                                <label asp-for="Input.StartTime">From</label>
+                                <label asp-for="Input.StartTime">@L["From"]</label>
                                 <input asp-for="Input.StartTime" type="time" class="ot-input" />
                                 <span asp-validation-for="Input.StartTime" class="text-danger ot-field-error"></span>
                             </div>
 
                             <div class="module-field">
-                                <label asp-for="Input.EndTime">To</label>
+                                <label asp-for="Input.EndTime">@L["To"]</label>
                                 <input asp-for="Input.EndTime" type="time" class="ot-input" />
                                 <span asp-validation-for="Input.EndTime" class="text-danger ot-field-error"></span>
                             </div>
                         </div>
 
                         <small id="ot-hours-preview" class="form-hint ot-field-hint">
-                            Total hours: –
+                            @L["Total hours: –"]
                         </small>
                     </div>
 
                     <div class="module-field span-two">
-                        <label asp-for="Input.Reason">Reason</label>
+                        <label asp-for="Input.Reason">@L["Reason"]</label>
 
                         <textarea asp-for="Input.Reason" class="ot-input ot-textarea" rows="4" maxlength="500"
-                                  placeholder="Describe the work performed..."></textarea>
+                                  placeholder="@L["Describe the work performed..."]"></textarea>
 
                         <span asp-validation-for="Input.Reason" class="text-danger ot-field-error"></span>
-                        <small>Enter the details of your overtime work.</small>
+                        <small>@L["Enter the details of your overtime work."]</small>
                     </div>
                 </div>
 
                 <footer>
-                    <button type="button" class="dashboard-button company-cancel-button" data-module-panel-close>Cancel</button>
-                    <button type="submit" class="dashboard-button company-primary-button">Submit Claim</button>
+                    <button type="button" class="dashboard-button company-cancel-button" data-module-panel-close>@L["Cancel"]</button>
+                    <button type="submit" class="dashboard-button company-primary-button">@L["Submit Claim"]</button>
                 </footer>
             </form>
         </aside>
@@ -327,9 +326,14 @@
                 'Public Holiday': 'ot-cal-holiday'
             };
             const label = {
-                'Normal': 'normal working day',
-                'Rest Day': 'rest day',
-                'Public Holiday': 'public holiday'
+                'Normal': @Json.Serialize(L["normal working day"].Value),
+                'Rest Day': @Json.Serialize(L["rest day"].Value),
+                'Public Holiday': @Json.Serialize(L["public holiday"].Value)
+            };
+            const hintText = {
+                typed: @Json.Serialize(L["Selected {0}: {1}."].Value),
+                plain: @Json.Serialize(L["Selected {0}."].Value),
+                pick: @Json.Serialize(L["Pick a date from the calendar."].Value)
             };
 
             const pad = n => String(n).padStart(2, '0');
@@ -366,14 +370,14 @@
             function showHint() {
                 const t = hidden.value ? typeOf(hidden.value) : null;
                 hint.textContent = hidden.value
-                    ? (t ? `Selected ${hidden.value}: ${label[t]}.` : `Selected ${hidden.value}.`)
-                    : 'Pick a date from the calendar.';
+                    ? (t ? hintText.typed.replace('{0}', hidden.value).replace('{1}', label[t]) : hintText.plain.replace('{0}', hidden.value))
+                    : hintText.pick;
             }
 
             async function render() {
                 const y = view.getFullYear();
                 const m = view.getMonth() + 1;
-                title.textContent = view.toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+                title.textContent = view.toLocaleString(window.HRMS_LANG && window.HRMS_LANG !== 'en' ? window.HRMS_LANG : 'en-GB', { month: 'long', year: 'numeric' });
 
                 const days = await loadMonth(y, m);
                 const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7; // Monday first
@@ -445,6 +449,12 @@
             const out = document.getElementById('ot-hours-preview');
             if (!start || !end || !out) return;
 
+            const hoursText = {
+                empty: @Json.Serialize(L["Total hours: –"].Value),
+                invalid: @Json.Serialize(L["End time must be later than start time."].Value),
+                total: @Json.Serialize(L["Total hours: {0} ({1}h {2}m)"].Value)
+            };
+
             function toMinutes(v) {
                 const [h, m] = v.split(':').map(Number);
                 return h * 60 + m;
@@ -452,18 +462,18 @@
 
             function update() {
                 if (!start.value || !end.value) {
-                    out.textContent = 'Total hours: –';
+                    out.textContent = hoursText.empty;
                     return;
                 }
                 const diff = toMinutes(end.value) - toMinutes(start.value);
                 if (diff <= 0) {
-                    out.textContent = 'End time must be later than start time.';
+                    out.textContent = hoursText.invalid;
                     return;
                 }
                 const h = Math.floor(diff / 60);
                 const m = diff % 60;
-                out.textContent =
-                    `Total hours: ${(diff / 60).toFixed(2)} (${h}h ${m}m)`;
+                out.textContent = hoursText.total
+                    .replace('{0}', (diff / 60).toFixed(2)).replace('{1}', h).replace('{2}', m);
             }
 
             start.addEventListener('input', update);

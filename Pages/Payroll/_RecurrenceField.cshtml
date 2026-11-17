@@ -6,15 +6,15 @@
     <label class="company-status-toggle">
         <input type="checkbox" id="@(prefix)Recurring" checked />
         <span><i></i></span>
-        <p><strong>Recurring</strong><small>Turn off for a one-time amount.</small></p>
+        <p><strong>@L["Recurring"]</strong><small>@L["Turn off for a one-time amount."]</small></p>
     </label>
 
     <div id="@(prefix)RecurrenceOptions">
-        <label for="@(prefix)Period">Repeats</label>
+        <label for="@(prefix)Period">@L["Repeats"]</label>
         <select id="@(prefix)Period">
-            <option value="Monthly">Monthly</option>
-            <option value="Yearly">Yearly</option>
-            <option value="Daily">Daily (per working day)</option>
+            <option value="Monthly">@L["Monthly"]</option>
+            <option value="Yearly">@L["Yearly"]</option>
+            <option value="Daily">@L["Daily (per working day)"]</option>
         </select>
     </div>
 
