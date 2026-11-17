@@ -2065,7 +2065,7 @@ else{<small class="recruitment-archive-note">@row.ArchiveBlockedReason</small>}
     }
     if (bandHint) {
       if (minSal && maxSal) {
-        bandHint.textContent = @Json.Serialize(L["Company grade range: RM {0} – RM {1}"].Value).replace('{0}', Number(minSal).toLocaleString(undefined, {minimumFractionDigits:2})).replace('{1}', Number(maxSal).toLocaleString(undefined, {minimumFractionDigits:2}));
+        bandHint.textContent = (@Json.Serialize(L["Company grade range: RM {0} – RM {1}"].Value)).replace('{0}', Number(minSal).toLocaleString(undefined, {minimumFractionDigits:2})).replace('{1}', Number(maxSal).toLocaleString(undefined, {minimumFractionDigits:2}));
       } else {
         bandHint.textContent = @Json.Serialize(L["Monthly basic remuneration in MYR (RM)"].Value);
       }
