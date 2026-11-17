@@ -1,5 +1,6 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -162,7 +163,7 @@ public sealed class SkillEarningService(HrmsDbContext db, IHrmsAuditWriter audit
                     s.Id,
                     s.EmployeeId,
                     s.SkillName,
-                    s.Course?.Title ?? "Training Course",
+                    s.Course?.Title ?? Loc.T("Training Course"),
                     s.CourseId,
                     s.EnrollmentId,
                     s.EarnedAt,

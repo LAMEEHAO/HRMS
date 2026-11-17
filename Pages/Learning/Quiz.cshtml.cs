@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -112,7 +113,7 @@ public sealed class QuizModel(
             // Gating: All course modules must be completed before quiz can be opened (since recert started, if applicable)
             if (validModuleIds.Count > 0 && !allModulesCompleted)
             {
-                ErrorMessage = "You must complete all course modules before taking the final assessment.";
+                ErrorMessage = Loc.T("You must complete all course modules before taking the final assessment.");
                 return RedirectToPage("/Learning/Player", new { roleDashboard, courseId });
             }
 
@@ -150,7 +151,7 @@ public sealed class QuizModel(
                 if (QuizData.MaxAttempts.HasValue && pastAttempts.Count >= QuizData.MaxAttempts.Value)
                 {
                     MaxAttemptsReached = true;
-                    ErrorMessage = $"You have reached the maximum allowed attempts ({QuizData.MaxAttempts.Value}) for this assessment.";
+                    ErrorMessage = Loc.T("You have reached the maximum allowed attempts ({0}) for this assessment.", QuizData.MaxAttempts.Value);
                     return Page();
                 }
 
@@ -162,7 +163,7 @@ public sealed class QuizModel(
                     {
                         CooldownActive = true;
                         CooldownRemainingMinutes = (int)Math.Ceiling((cooldownEnd - now).TotalMinutes);
-                        ErrorMessage = $"Assessment retake cooldown is active. Please wait {CooldownRemainingMinutes} minute(s) before trying again.";
+                        ErrorMessage = Loc.T("Assessment retake cooldown is active. Please wait {0} minute(s) before trying again.", CooldownRemainingMinutes);
                         return Page();
                     }
                 }
@@ -251,7 +252,7 @@ public sealed class QuizModel(
 
         if (validModuleIds.Count > 0 && !validModuleIds.IsSubsetOf(completedModuleIds))
         {
-            ErrorMessage = "You must complete all course modules before submitting the assessment.";
+            ErrorMessage = Loc.T("You must complete all course modules before submitting the assessment.");
             return RedirectToPage("/Learning/Player", new { roleDashboard, courseId });
         }
 
@@ -261,7 +262,7 @@ public sealed class QuizModel(
 
         if (activeAttempt is null)
         {
-            ErrorMessage = "No active assessment attempt found or time has expired. Please restart the assessment.";
+            ErrorMessage = Loc.T("No active assessment attempt found or time has expired. Please restart the assessment.");
             return RedirectToPage("/Learning/Quiz", new { roleDashboard, courseId });
         }
 
@@ -284,7 +285,7 @@ public sealed class QuizModel(
                 correct++;
             }
 
-            var chosenOptionText = "No answer selected";
+            var chosenOptionText = Loc.T("No answer selected");
             if (hasAns)
             {
                 var opt = q.Options.FirstOrDefault(o => o.OptionIndex == selectedIndex);
@@ -310,7 +311,7 @@ public sealed class QuizModel(
 
         if (isTimedOut)
         {
-            ErrorMessage = $"Assessment duration expired ({durationLimit} minutes allowed). Your submission was graded as 0%.";
+            ErrorMessage = Loc.T("Assessment duration expired ({0} minutes allowed). Your submission was graded as 0%.", durationLimit);
         }
 
         // Update server-side attempt record
