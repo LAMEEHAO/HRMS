@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -38,7 +39,7 @@ public sealed class CompanyModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
-    public string AccessLabel { get; private set; } = "View only";
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public bool IsSupportOnly { get; private set; }
     public int TotalCompanies { get; private set; }
     public int ActiveCompanies { get; private set; }
@@ -116,18 +117,18 @@ public sealed class CompanyModel(
         NormalizeInput();
         if (db.CompanyAuthorizationEnabled && !Input.Id.HasValue)
         {
-            if (AccessInitialization is not ("empty" or "copy")) ModelState.AddModelError(nameof(AccessInitialization), "Choose Start empty or Copy access rights.");
-            if (AccessInitialization == "copy" && !CopySourceCompanyId.HasValue) ModelState.AddModelError(nameof(CopySourceCompanyId), "Choose an authorized source company.");
+            if (AccessInitialization is not ("empty" or "copy")) ModelState.AddModelError(nameof(AccessInitialization), Loc.T("Choose Start empty or Copy access rights."));
+            if (AccessInitialization == "copy" && !CopySourceCompanyId.HasValue) ModelState.AddModelError(nameof(CopySourceCompanyId), Loc.T("Choose an authorized source company."));
         }
         ValidateLogoUrl();
         if (ProfileImageService.IsManaged(Input.LogoUrl) && (!Input.Id.HasValue || !await db.Companies.AnyAsync(x => x.Id == Input.Id && x.LogoUrl == Input.LogoUrl && x.DeletedAt == null, cancellationToken)))
-            ModelState.AddModelError("Input.LogoUrl", "Upload a logo for this company using Change logo; managed images cannot be copied between companies.");
+            ModelState.AddModelError("Input.LogoUrl", Loc.T("Upload a logo for this company using Change logo; managed images cannot be copied between companies."));
 
         if (!Input.IsActive && Input.Id is { } companyToDeactivateId
             && !await CanDeactivateAsync(companyToDeactivateId, cancellationToken))
         {
             ModelState.AddModelError("Input.IsActive",
-                "This company is still in use by active employees or is the last active company. Reassign those records first.");
+                Loc.T("This company is still in use by active employees or is the last active company. Reassign those records first."));
         }
 
         if (await db.Companies.AnyAsync(
@@ -136,7 +137,7 @@ public sealed class CompanyModel(
                     && company.Id != Input.Id,
                 cancellationToken))
         {
-            ModelState.AddModelError("Input.CompanyCode", "Company Code already exists.");
+            ModelState.AddModelError("Input.CompanyCode", Loc.T("Company Code already exists."));
         }
 
         if (!ModelState.IsValid)
@@ -201,7 +202,7 @@ public sealed class CompanyModel(
         {
             if (isNew && db.CompanyAuthorizationEnabled)
             {
-                if (accessInitialization == null || !userId.HasValue) throw new EmployeeRuleException("Company initialization is unavailable.");
+                if (accessInitialization == null || !userId.HasValue) throw new EmployeeRuleException(Loc.T("Company initialization is unavailable."));
                 await accessInitialization.SaveAsync(company, userId.Value, AccessInitialization!, CopySourceCompanyId,
                     ct => setupWriter.SaveAsync(ct), cancellationToken);
             }
@@ -214,7 +215,7 @@ public sealed class CompanyModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This company was updated by another user. Refresh the page and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This company was updated by another user. Refresh the page and try again."));
             await LoadListAsync(cancellationToken);
             SelectedMode = "edit";
             SelectedCompany = await FindCompanyAsync(company.Id, cancellationToken);
@@ -222,7 +223,7 @@ public sealed class CompanyModel(
         }
         catch (DbUpdateException exception) when (IsDuplicateCompanyCode(exception))
         {
-            ModelState.AddModelError("Input.CompanyCode", "Company Code already exists.");
+            ModelState.AddModelError("Input.CompanyCode", Loc.T("Company Code already exists."));
             await LoadListAsync(cancellationToken);
             SelectedMode = isNew ? "add" : "edit";
             SelectedCompany = isNew ? null : company;
@@ -230,8 +231,8 @@ public sealed class CompanyModel(
         }
 
         SuccessMessage = isNew
-            ? $"{company.CompanyName} was added successfully."
-            : $"{company.CompanyName} was updated successfully.";
+            ? Loc.T("{0} was added successfully.", company.CompanyName)
+            : Loc.T("{0} was updated successfully.", company.CompanyName);
 
         return RedirectToPage("/Dashboard/MyCompanies", new { roleDashboard });
     }
@@ -256,13 +257,13 @@ public sealed class CompanyModel(
 
         if (company.IsActive && !await CanDeactivateAsync(company.Id, cancellationToken))
         {
-            ErrorMessage = "This company is still in use by active employees or is the last active company. Reassign those records first.";
+            ErrorMessage = Loc.T("This company is still in use by active employees or is the last active company. Reassign those records first.");
             return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
         if (!HrMasterConcurrency.Apply(db.Entry(company), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
             return RedirectToPage("/Dashboard/Company", new { roleDashboard });
         }
 
@@ -273,7 +274,7 @@ public sealed class CompanyModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = $"{company.CompanyName} is now {(company.IsActive ? "active" : "inactive")}.";
+            SuccessMessage = company.IsActive ? Loc.T("{0} is now active.", company.CompanyName) : Loc.T("{0} is now inactive.", company.CompanyName);
         }
         catch (EmployeeRuleException ex)
         {
@@ -282,7 +283,7 @@ public sealed class CompanyModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The company was changed by another user. Refresh the page and try again.";
+            ErrorMessage = Loc.T("The company was changed by another user. Refresh the page and try again.");
         }
 
         return RedirectToPage("/Dashboard/Company", new { roleDashboard });
@@ -323,7 +324,7 @@ public sealed class CompanyModel(
         if (_authorizedCompanyIds.Count == 0) return Forbid();
 
         IsSupportOnly = roleCode == "SYSTEM_DEVELOPER" && !CanManage;
-        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        AccessLabel = CanManage ? Loc.T("View / Manage") : IsSupportOnly ? Loc.T("Technical support / View") : Loc.T("View only");
         return null;
     }
 
@@ -453,7 +454,7 @@ public sealed class CompanyModel(
     private bool TrySetSubmittedRowVersion(Company company)
     {
         if (HrMasterConcurrency.Apply(db.Entry(company), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        ModelState.AddModelError(string.Empty, Loc.T("Refresh this record before saving. A valid version is required."));
         return false;
     }
 
@@ -474,7 +475,7 @@ public sealed class CompanyModel(
             || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
         {
             ModelState.AddModelError("Input.LogoUrl",
-                "Enter a complete image link starting with https://, for example https://company.com/logo.png.");
+                Loc.T("Enter a complete image link starting with https://, for example https://company.com/logo.png."));
         }
     }
 

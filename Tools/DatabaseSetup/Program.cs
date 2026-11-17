@@ -165,7 +165,7 @@ setupScripts = setupScripts.Append("Database/120_InterviewOneStepUserGroupApprov
 verificationScripts = verificationScripts.Append("Database/120_VerifyInterviewOneStepUserGroupApproval.sql").ToArray();
 setupScripts = setupScripts.Append("Database/121_OfferApprovalDepartmentRouting.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/121_VerifyOfferApprovalDepartmentRouting.sql").ToArray();
-setupScripts = setupScripts.Append("Database/122_RetireOnboarding.sql").Append("Database/133_RecruitmentFormVersioning.sql").Append("Database/181_RecruitmentFillUpSyncExtensions.sql").Append("Database/183_RestoreVacancyApprovalCapability.sql").Append("Database/185_OfferLetterTemplatesModule.sql").Append("Database/189_UserLanguagePreference.sql").ToArray();
+setupScripts = setupScripts.Append("Database/122_RetireOnboarding.sql").Append("Database/133_RecruitmentFormVersioning.sql").Append("Database/181_RecruitmentFillUpSyncExtensions.sql").Append("Database/183_RestoreVacancyApprovalCapability.sql").Append("Database/185_OfferLetterTemplatesModule.sql").Append("Database/189_UserLanguagePreference.sql").Append("Database/190_EmailTemplateLanguages.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/122_VerifyRetireOnboarding.sql").Append("Database/134_VerifyRecruitmentFormVersioning.sql").Append("Database/182_VerifyRecruitmentFillUpSyncExtensions.sql").Append("Database/184_VerifyVacancyApprovalCapability.sql").Append("Database/186_VerifyOfferLetterTemplatesModule.sql").ToArray();
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)

@@ -3,7 +3,7 @@
 @model HrmsLogin.Pages.Dashboard.UserAccessGroupSetupModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "User Access Group Setup";
+    ViewData["Title"] = L["User Access Group Setup"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "user-access-group-setup";
     var roleDashboard = Model.Definition.Slug;
@@ -14,18 +14,18 @@
 }
 
 <div class="dashboard-enter setup-page it-setup-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
-        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>User Access Group Setup</strong>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
+        <span>›</span><span>@L["System Setup"]</span><span>›</span><span>@L["IT Setup"]</span><span>›</span><strong>@L["User Access Group Setup"]</strong>
     </nav>
 
     <header class="page-heading company-page-heading ms-page-heading">
         <div>
-            <span class="page-kicker">IT Setup</span>
-            <h1>User Access Group Setup</h1>
-            <p>Pick a person and set every user group they belong to, including which one is primary.</p>
+            <span class="page-kicker">@L["IT Setup"]</span>
+            <h1>@L["User Access Group Setup"]</h1>
+            <p>@L["Pick a person and set every user group they belong to, including which one is primary."]</p>
         </div>
-        <span class="access-badge">@(canEdit ? "Full control" : "View only")</span>
+        <span class="access-badge">@(canEdit ? L["Full control"] : L["View only"])</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -39,40 +39,40 @@
 
     <details class="company-support-note setup-guidance" open>
         <summary>
-            <span class="setup-guidance-trigger">Read Guidance</span>
+            <span class="setup-guidance-trigger">@L["Read Guidance"]</span>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
-                <strong>This is the per-person view</strong>
-                <small>Assign groups to one user at a time</small>
+                <strong>@L["This is the per-person view"]</strong>
+                <small>@L["Assign groups to one user at a time"]</small>
             </span>
-            <span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span>
+            <span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>To add several employees from one position, use <strong>User Group Setup → Members</strong>. A person's access combines every assigned group; the primary group remains their main role label.</p>
+            <p>@L["To add several employees from one position, use"] <strong>@L["User Group Setup → Members"]</strong>. @L["A person's access combines every assigned group; the primary group remains their main role label."]</p>
         </div>
     </details>
 
     <div class="ms-workspace editor-open" data-ms-root>
         <section class="content-card ar-group-card">
             <header class="company-card-header">
-                <div><span>Step 1</span><h2>Pick a person</h2></div>
-                <small>@Model.Users.Count user@(Model.Users.Count == 1 ? "" : "s")</small>
+                <div><span>@L["Step 1"]</span><h2>@L["Pick a person"]</h2></div>
+                <small>@(Model.Users.Count == 1 ? L["{0} user", Model.Users.Count] : L["{0} users", Model.Users.Count])</small>
             </header>
 
             <form method="get" class="ug-picker-filter uag-filter" asp-page="/Dashboard/UserAccessGroupSetup">
                 <input type="hidden" name="roleDashboard" value="@roleDashboard" />
                 <label class="company-search-field ms-search">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                    <span class="sr-only">Search users</span>
-                    <input type="search" name="Search" value="@Model.Search" placeholder="Search name, email, employee no, position" />
+                    <span class="sr-only">@L["Search users"]</span>
+                    <input type="search" name="Search" value="@Model.Search" placeholder="@L["Search name, email, employee no, position"]" />
                 </label>
-                <button type="submit" class="ms-mini-button">Search</button>
-                <a class="ms-mini-button" asp-page="/Dashboard/UserAccessGroupSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                <button type="submit" class="ms-mini-button">@L["Search"]</button>
+                <a class="ms-mini-button" asp-page="/Dashboard/UserAccessGroupSetup" asp-route-roleDashboard="@roleDashboard">@L["Clear"]</a>
             </form>
 
             @if (Model.Users.Count == 0)
             {
-                <p class="ug-empty-note">No users match that search.</p>
+                <p class="ug-empty-note">@L["No users match that search."]</p>
             }
             else
             {
@@ -91,17 +91,17 @@
                                         <text>@user.PositionTitle</text>
                                         @if (!string.IsNullOrWhiteSpace(user.Company))
                                         {
-                                            <text> · @user.Company · @user.CompanyRelationship</text>
+                                            <text> · @user.Company · @L[user.CompanyRelationship]</text>
                                         }
                                     }
                                     else
                                     {
-                                        <text>No employee record</text>
+                                        <text>@L["No employee record"]</text>
                                     }
                                 </small>
                                 <div class="uag-user-badges">
                                     <span class="ms-badge ms-badge-type @(user.GroupCount > 0 ? "group" : "page")">
-                                        @user.GroupCount group@(user.GroupCount == 1 ? "" : "s")
+                                        @(user.GroupCount == 1 ? L["{0} group", user.GroupCount] : L["{0} groups", user.GroupCount])
                                     </span>
                                     @if (!string.IsNullOrWhiteSpace(user.PrimaryGroupName))
                                     {
@@ -109,7 +109,7 @@
                                     }
                                     @if (!user.IsActive)
                                     {
-                                        <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                        <span class="ms-badge ms-badge-inactive">@L["Inactive"]</span>
                                     }
                                 </div>
                             </a>
@@ -121,33 +121,33 @@
 
         @if (selected is null)
         {
-            <aside class="content-card ms-editor ms-empty-editor" aria-label="No user selected">
+            <aside class="content-card ms-editor ms-empty-editor" aria-label="@L["No user selected"]">
                 <div class="ms-empty-state">
                     <span aria-hidden="true">👤</span>
-                    <strong>Select a person</strong>
-                    <p>Choose someone on the left to see and change their user groups.</p>
+                    <strong>@L["Select a person"]</strong>
+                    <p>@L["Choose someone on the left to see and change their user groups."]</p>
                 </div>
             </aside>
         }
         else
         {
-            <aside class="content-card company-editor ms-editor" aria-label="Group assignments">
+            <aside class="content-card company-editor ms-editor" aria-label="@L["Group assignments"]">
                 <header>
                     <div>
                         <span>@selected.Email</span>
                         <h2>@selected.DisplayName</h2>
                     </div>
                     <a asp-page="/Dashboard/UserAccessGroupSetup" asp-route-roleDashboard="@roleDashboard"
-                       asp-route-search="@Model.Search" aria-label="Close">×</a>
+                       asp-route-search="@Model.Search" aria-label="@L["Close"]">×</a>
                 </header>
 
                 <dl class="company-details-list">
-                    <div><dt>Employee no</dt><dd>@(selected.EmployeeNo ?? "—")</dd></div>
-                    <div><dt>Position</dt><dd>@(selected.PositionTitle ?? "—")</dd></div>
-                    <div><dt>Department</dt><dd>@(selected.Department ?? "—")</dd></div>
-                    <div><dt>Company</dt><dd>@(selected.Company ?? "—")</dd></div>
-                    <div><dt>Login status</dt><dd>@(selected.IsActive ? "Active" : "Inactive")</dd></div>
-                    <div><dt>Groups assigned</dt><dd>@selected.AssignedCount</dd></div>
+                    <div><dt>@L["Employee no"]</dt><dd>@(selected.EmployeeNo ?? "—")</dd></div>
+                    <div><dt>@L["Position"]</dt><dd>@(selected.PositionTitle ?? "—")</dd></div>
+                    <div><dt>@L["Department"]</dt><dd>@(selected.Department ?? "—")</dd></div>
+                    <div><dt>@L["Company"]</dt><dd>@(selected.Company ?? "—")</dd></div>
+                    <div><dt>@L["Login status"]</dt><dd>@(selected.IsActive ? L["Active"] : L["Inactive"])</dd></div>
+                    <div><dt>@L["Groups assigned"]</dt><dd>@selected.AssignedCount</dd></div>
                 </dl>
 
                 <form method="post" asp-page="/Dashboard/UserAccessGroupSetup" asp-page-handler="Save"
@@ -155,14 +155,14 @@
                     <input type="hidden" name="userId" value="@selected.UserId" />
                     <input type="hidden" name="Search" value="@Model.Search" />
 
-                    <h3 class="uag-section-title">User groups</h3>
+                    <h3 class="uag-section-title">@L["User groups"]</h3>
                     @if (canEdit && selected.IsProtectedAccount)
                     {
-                        <p class="ms-field-hint">This person holds a system-account group (System Developer / Super Admin). Only a system account can change their group assignments.</p>
+                        <p class="ms-field-hint">@L["This person holds a system-account group (System Developer / Super Admin). Only a system account can change their group assignments."]</p>
                     }
                     else if (canEdit && selected.Groups.Any(group => group.IsLocked))
                     {
-                        <p class="ms-field-hint">System-account groups can only be assigned by a system account.</p>
+                        <p class="ms-field-hint">@L["System-account groups can only be assigned by a system account."]</p>
                     }
 
                     <ul class="uag-group-list">
@@ -185,12 +185,12 @@
                                         <strong>@group.GroupName</strong>
                                         <small>
                                             <code>@group.GroupCode</code>
-                                            · @group.ModuleCount module@(group.ModuleCount == 1 ? "" : "s")
+                                            · @(group.ModuleCount == 1 ? L["{0} module", group.ModuleCount] : L["{0} modules", group.ModuleCount])
                                         </small>
                                     </span>
                                 </label>
 
-                                <label class="uag-primary-pick" title="Primary group drives the sidebar">
+                                <label class="uag-primary-pick" title="@L["Primary group drives the sidebar"]">
                                     @if (editable)
                                     {
                                         <input type="radio" name="primaryGroupId" value="@group.GroupId"
@@ -198,17 +198,17 @@
                                     }
                                     else if (group.IsPrimary)
                                     {
-                                        <span class="ms-badge ms-badge-type group">Primary</span>
+                                        <span class="ms-badge ms-badge-type group">@L["Primary"]</span>
                                     }
                                     @if (editable)
                                     {
-                                        <span>Primary</span>
+                                        <span>@L["Primary"]</span>
                                     }
                                 </label>
 
                                 @if (!group.IsGroupActive)
                                 {
-                                    <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                    <span class="ms-badge ms-badge-inactive">@L["Inactive"]</span>
                                 }
                             </li>
                         }
@@ -219,14 +219,14 @@
                         <footer>
                             <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/UserAccessGroupSetup"
                                asp-route-roleDashboard="@roleDashboard" asp-route-userId="@selected.UserId"
-                               asp-route-search="@Model.Search">Reset</a>
+                               asp-route-search="@Model.Search">@L["Reset"]</a>
                             <button type="submit" class="dashboard-button company-primary-button"
-                                    data-ms-confirm="Save group assignments for @selected.DisplayName? This changes what they can access.">
-                                Save assignments
+                                    data-ms-confirm="@L["Save group assignments for {0}? This changes what they can access.", selected.DisplayName]">
+                                @L["Save assignments"]
                             </button>
                         </footer>
                         <p class="ms-field-hint">
-                            Unticking every group leaves the person with no access at all. You cannot do this to your own account.
+                            @L["Unticking every group leaves the person with no access at all. You cannot do this to your own account."]
                         </p>
                     }
                 </form>

@@ -271,6 +271,7 @@ builder.Services.AddOutputCache(options =>
 var translationCatalog = new HrmsLogin.Services.Localization.TranslationCatalog(
     Path.Combine(builder.Environment.ContentRootPath, "Resources", "i18n"));
 HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+HrmsLogin.Services.PdfFonts.Register(builder.Environment.ContentRootPath); // Chinese-capable PDF font (Resources/fonts)
 builder.Services.AddSingleton(translationCatalog);
 builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory, HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
 builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>), typeof(Microsoft.Extensions.Localization.StringLocalizer<>));

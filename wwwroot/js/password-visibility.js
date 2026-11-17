@@ -8,7 +8,7 @@
             const show = input.type === "password";
             input.type = show ? "text" : "password";
             button.setAttribute("aria-pressed", show.toString());
-            button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            button.setAttribute("aria-label", show ? t('Hide password') : t('Show password'));
             button.querySelector(".icon-eye")?.toggleAttribute("hidden", !show);
             button.querySelector(".icon-eye-off")?.toggleAttribute("hidden", show);
             input.focus({ preventScroll: true });

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -26,10 +27,10 @@ public sealed class AccountAdministrationService(
             where employee.Id == employeeId && employee.CompanyId == companyId
                 && employee.DeletedAt == null && user.DeletedAt == null
             select new { user.Id, user.IsActive, user.PasswordChangedAt }).FirstOrDefaultAsync(cancellationToken)
-            ?? throw new EmployeeRuleException("This employee does not have a login account.");
-        if (!account.IsActive) throw new EmployeeRuleException("Enable this account before sending a setup link.");
+            ?? throw new EmployeeRuleException(Loc.T("This employee does not have a login account."));
+        if (!account.IsActive) throw new EmployeeRuleException(Loc.T("Enable this account before sending a setup link."));
         if (account.PasswordChangedAt is not null)
-            throw new EmployeeRuleException("This account has already set a password. The user can reset it with Forgot password on the sign-in page.");
+            throw new EmployeeRuleException(Loc.T("This account has already set a password. The user can reset it with Forgot password on the sign-in page."));
 
         var result = await (passwordLinks ?? throw new InvalidOperationException("Password link delivery is not available."))
             .SendSetupLinkAsync(account.Id, cancellationToken);
@@ -66,17 +67,17 @@ public sealed class AccountAdministrationService(
         var companyId = company.RequireCompanyId();
         var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(value =>
             value.Id == employeeId && value.CompanyId == companyId && value.DeletedAt == null, cancellationToken)
-            ?? throw new EmployeeRuleException("Employee is unavailable in the current company.");
+            ?? throw new EmployeeRuleException(Loc.T("Employee is unavailable in the current company."));
         var account = await db.Users.SingleOrDefaultAsync(value => value.EmployeeId == employeeId && value.DeletedAt == null, cancellationToken)
-            ?? throw new EmployeeRuleException("This employee does not have a login account.");
+            ?? throw new EmployeeRuleException(Loc.T("This employee does not have a login account."));
         if (long.TryParse(actor.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)
             && account.Id == actorId && !enabled)
-            throw new EmployeeRuleException("You cannot disable the account you are currently using.");
+            throw new EmployeeRuleException(Loc.T("You cannot disable the account you are currently using."));
         if (enabled && !employee.IsActive)
-            throw new EmployeeRuleException("Reactivate the employee record before enabling this login account.");
+            throw new EmployeeRuleException(Loc.T("Reactivate the employee record before enabling this login account."));
         if (account.IsActive == enabled) return;
         if (db.CompanyAuthorizationEnabled && !enabled && await ScopedAdministrationSafety.RemovingUserLocksAnyScopeAsync(db, account.Id, cancellationToken))
-            throw new EmployeeRuleException("Assign another usable administrator in every affected scope before disabling this account.");
+            throw new EmployeeRuleException(Loc.T("Assign another usable administrator in every affected scope before disabling this account."));
 
         var before = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts };
         account.IsActive = enabled;
@@ -104,8 +105,8 @@ public sealed class AccountAdministrationService(
             where employee.Id == employeeId && employee.CompanyId == companyId
                 && employee.DeletedAt == null && user.DeletedAt == null
             select user).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new EmployeeRuleException("This employee does not have a login account.");
-        if (!account.IsActive) throw new EmployeeRuleException("Enable this account before unlocking it.");
+            ?? throw new EmployeeRuleException(Loc.T("This employee does not have a login account."));
+        if (!account.IsActive) throw new EmployeeRuleException(Loc.T("Enable this account before unlocking it."));
         if (account.LockedAt is null && account.LoginFailureLockedUntil is null && account.FailedLoginAttempts == 0) return;
 
         var before = new { account.LockedAt, account.LockReasonId, account.FailedLoginAttempts };
@@ -122,6 +123,6 @@ public sealed class AccountAdministrationService(
 
     private async Task RequireAdministratorAsync(ClaimsPrincipal actor, CancellationToken cancellationToken)
     {
-        if (!await CanManageAsync(actor, cancellationToken)) throw new EmployeeRuleException("Administrator access is required to manage login accounts.");
+        if (!await CanManageAsync(actor, cancellationToken)) throw new EmployeeRuleException(Loc.T("Administrator access is required to manage login accounts."));
     }
 }

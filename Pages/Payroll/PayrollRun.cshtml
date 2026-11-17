@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Payroll.PayrollRunModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Payroll Run";
+    ViewData["Title"] = L["Payroll Run"].Value;
     ViewData["CurrentModule"] = "payroll-run";
 
     var currentStatus = Model.CurrentBatch?.Status ?? "";
@@ -13,21 +13,21 @@
 }
 
 <div class="dashboard-enter company-page setup-page module-page payroll-run-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Payroll Run"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Payroll Run"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Payroll Run: @(Model.CurrentBatch?.PayPeriod ?? DateTime.Now.ToString("Y"))</h1>
-            <p>Manage the current payroll processing cycle.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Payroll Run: {0}", Model.CurrentBatch?.PayPeriod ?? DateTime.Now.ToString("Y")]</h1>
+            <p>@L["Manage the current payroll processing cycle."]</p>
         </div>
         <div class="company-heading-actions">
-            <a asp-page="/Payroll/PayrollRecords" class="dashboard-button company-cancel-button">Payroll Records</a>
+            <a asp-page="/Payroll/PayrollRecords" class="dashboard-button company-cancel-button">@L["Payroll Records"]</a>
             @if (Model.CurrentBatch == null && Model.CanManagePayroll)
             {
                 <form method="post" asp-page-handler="CalculateBatch">
                     <button type="submit" class="dashboard-button company-primary-button">
-                        <span aria-hidden="true">＋</span> Start New Payroll Run
+                        <span aria-hidden="true">＋</span> @L["Start New Payroll Run"]
                     </button>
                 </form>
             }
@@ -47,11 +47,11 @@
         <section class="content-card company-list-card">
             <div class="company-empty">
                 <span>▤</span>
-                <strong>No Ongoing Payroll Run</strong>
+                <strong>@L["No Ongoing Payroll Run"]</strong>
                 <small>
-                    There is no ongoing payroll run at the moment.
-                    Click <strong>+ Start New Payroll Run</strong>
-                    above to begin a new payroll process.
+                    @L["There is no ongoing payroll run at the moment."]
+                    @L["Click"] <strong>+ @L["Start New Payroll Run"]</strong>
+                    @L["above to begin a new payroll process."]
                 </small>
             </div>
         </section>
@@ -61,7 +61,7 @@
         <!-- =========================================================
              PAYROLL STATUS STEPPER
              ========================================================= -->
-        <div class="module-stepper" role="list" aria-label="Payroll progress">
+        <div class="module-stepper" role="list" aria-label="@L["Payroll progress"]">
             @for (int i = 0; i < PayrollRunModel.Stages.Count; i++)
             {
                 var stageName = PayrollRunModel.Stages[i];
@@ -90,34 +90,34 @@
                             <span>@(i + 1)</span>
                         }
                     </div>
-                    <div class="module-step-label">@stageName</div>
+                    <div class="module-step-label">@L[stageName]</div>
                 </div>
             }
         </div>
 
-        <section class="company-metric-grid cols-4" aria-label="Payroll run summary">
+        <section class="company-metric-grid cols-4" aria-label="@L["Payroll run summary"]">
             <article><span class="company-metric-icon total">EM</span>
                 <div>
                     <strong>@Model.Records.Count()</strong>
-                    <small>Employees in run</small>
+                    <small>@L["Employees in run"]</small>
                 </div>
             </article>
             <article>
                 <span class="company-metric-icon info">GR</span>
                 <div>
-                    <strong>RM @Model.Records.Sum(r => r.GrossSalary).ToString("N2")</strong><small>Total gross</small>
+                    <strong>RM @Model.Records.Sum(r => r.GrossSalary).ToString("N2")</strong><small>@L["Total gross"]</small>
                 </div>
             </article>
             <article>
                 <span class="company-metric-icon danger">–</span>
                 <div>
                     <strong>RM @Model.Records.Sum(r => r.TotalDeductions).ToString("N2")</strong>
-                    <small>Total deductions</small>
+                    <small>@L["Total deductions"]</small>
                 </div>
             </article>
             <article><span class="company-metric-icon active">NET</span>
                 <div>
-                    <strong>RM @Model.Records.Sum(r => r.NetSalary).ToString("N2")</strong><small>Total net pay</small>
+                    <strong>RM @Model.Records.Sum(r => r.NetSalary).ToString("N2")</strong><small>@L["Total net pay"]</small>
                 </div>
             </article>
         </section>
@@ -127,29 +127,28 @@
              ========================================================= -->
         <div class="module-action-bar">
             <div>
-                <small>Current Action Needed:</small>
+                <small>@L["Current Action Needed:"]</small>
                 <strong>
                     @switch (currentStatus)
                     {
                         case "Calculated":
-                            <text>Review employee figures, then validate and approve.</text>
+                            <text>@L["Review employee figures, then validate and approve."]</text>
                             break;
                         case "Validated":
-                            <text>Verification complete. Submit for manager approval.</text>
+                            <text>@L["Verification complete. Submit for manager approval."]</text>
                             break;
                         case "Approved":
-                            <text>Payroll locked. Generate bank disbursal file.</text>
+                            <text>@L["Payroll locked. Generate bank disbursal file."]</text>
                             break;
                         case "Bank File Generated":
-                            <text>Upload generated file to bank portal and confirm submission.</text>
+                            <text>@L["Upload generated file to bank portal and confirm submission."]</text>
                             break;
                         case "Bank File Sent":
-                            <text>Confirm payment clearance to publish payslips.</text>
+                            <text>@L["Confirm payment clearance to publish payslips."]</text>
                             break;
                         case "Paid":
                             <text>
-                                Completed on
-                                @Model.CurrentBatch.PayDate?.ToString("dd MMM yyyy HH:mm")
+                                @L["Completed on {0}", Model.CurrentBatch.PayDate?.ToString("dd MMM yyyy HH:mm") ?? ""]
                             </text>
                             break;
                     }
@@ -161,7 +160,7 @@
                 {
                     <form method="post" asp-page-handler="RefreshBatch">
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                        <button type="submit" class="dashboard-button company-cancel-button">Refresh calculations</button>
+                        <button type="submit" class="dashboard-button company-cancel-button">@L["Refresh calculations"]</button>
                     </form>
                 }
 
@@ -169,8 +168,7 @@
                 {
                     <form method="post" asp-page-handler="ApproveBatch">
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                        <button type="submit" class="dashboard-button company-primary-button">Validate &amp; Approve Payroll
-                            →</button>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Validate & Approve Payroll"] →</button>
                         </form>
                     }
 
@@ -178,22 +176,22 @@
                     {
                         <form method="post" asp-page-handler="GenerateBankFile">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">Generate Bank File →</button>
+                            <button type="submit" class="dashboard-button company-primary-button">@L["Generate Bank File"] →</button>
                         </form>
                     }
 
                     @if (Model.CanExportBankFile && currentStatus is "Bank File Generated" or "Bank File Sent" or "Paid")
                     {
                         <a asp-page-handler="DownloadBankFile" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
-                           class="dashboard-button company-cancel-button">Download bank file</a>
+                           class="dashboard-button company-cancel-button">@L["Download bank file"]</a>
                         <a asp-page-handler="DownloadBankPdf" asp-route-batchId="@Model.CurrentBatch.PayrollRunID"
-                           class="dashboard-button company-cancel-button">Download bank PDF</a>
+                           class="dashboard-button company-cancel-button">@L["Download bank PDF"]</a>
                     }
                     @if (currentStatus == "Bank File Generated" && Model.CanManagePayroll)
                     {
                         <form method="post" asp-page-handler="MarkBankFileSent">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">Mark Bank File Sent →</button>
+                            <button type="submit" class="dashboard-button company-primary-button">@L["Mark Bank File Sent"] →</button>
                         </form>
                     }
 
@@ -201,7 +199,7 @@
                     {
                         <form method="post" asp-page-handler="MarkPaid">
                             <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />
-                            <button type="submit" class="dashboard-button company-primary-button">Mark as Paid ✓</button>
+                            <button type="submit" class="dashboard-button company-primary-button">@L["Mark as Paid"] ✓</button>
                         </form>
                     }
                 </div>
@@ -215,7 +213,7 @@
                 <div class="company-alert error" role="alert">
                     <span>!</span>
                     <div>
-                        <strong>Validation Warnings &amp; Errors</strong>
+                        <strong>@L["Validation Warnings & Errors"]</strong>
                         <ul class="module-alert-list">
                             @foreach (var err in Model.ValidationErrors)
                             {
@@ -233,10 +231,10 @@
                      ========================================================= -->
                     <section class="content-card company-list-card">
                         <header class="company-card-header">
-                            <div><span>Payroll register</span>
-                                <h2>Employee payroll</h2>
+                            <div><span>@L["Payroll register"]</span>
+                                <h2>@L["Employee payroll"]</h2>
                             </div>
-                            <small>@Model.Records.Count() record(s)</small>
+                            <small>@L["{0} record(s)", Model.Records.Count()]</small>
                         </header>
 
                         <!--Search Bar-->
@@ -247,14 +245,14 @@
                                     <circle cx="11" cy="11" r="7" />
                                     <path d="m20 20-4-4" />
                                 </svg>
-                                <span class="sr-only">Search employee</span>
+                                <span class="sr-only">@L["Search employee"]</span>
                                 <input id="Search" name="Search" type="search" value="@Model.Search"
-                                       placeholder="Name or employee number" />
+                                       placeholder="@L["Name or employee number"]" />
                             </label>
                             <label>
-                                <span class="sr-only">Branch</span>
+                                <span class="sr-only">@L["Branch"]</span>
                                 <select id="BranchId" name="BranchId">
-                                    <option value="">All branches</option>
+                                    <option value="">@L["All branches"]</option>
                                     @foreach (var branch in Model.Branches)
                                     {
                                         <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">
@@ -264,9 +262,9 @@
                                 </select>
                             </label>
                             <label>
-                                <span class="sr-only">Department</span>
+                                <span class="sr-only">@L["Department"]</span>
                                 <select id="DepartmentId" name="DepartmentId">
-                                    <option value="">All departments</option>
+                                    <option value="">@L["All departments"]</option>
                                     @foreach (var department in Model.Departments)
                                     {
                                         <option value="@department.Id" selected="@(Model.DepartmentId == department.Id)">
@@ -277,8 +275,8 @@
                             </label>
                             <input type="hidden" name="PageNumber" value="1" />
                             <div class="company-filter-actions" style="flex-direction: row; justify-content: right;">
-                                <button type="submit" class="company-filter-button">Search</button>
-                                <a asp-page="./PayrollRun" class="company-clear-filter">Clear</a>
+                                <button type="submit" class="company-filter-button">@L["Search"]</button>
+                                <a asp-page="./PayrollRun" class="company-clear-filter">@L["Clear"]</a>
                             </div>
                         </form>
 
@@ -287,17 +285,17 @@
                             <table class="company-table payroll-register-table">
                                 <thead>
                                     <tr>
-                                        <th>Employee</th>
-                                        <th>Employee No.</th>
-                                        <th>Department</th>
-                                        <th class="num">Basic (RM)</th>
-                                        <th class="num">Allowance</th>
-                                        <th class="num">Overtime</th>
-                                        <th class="num">Bonus</th>
-                                        <th class="num">Gross (RM)</th>
-                                        <th class="num">Deductions</th>
-                                        <th class="num">Net Pay (RM)</th>
-                                        <th>Action</th>
+                                        <th>@L["Employee"]</th>
+                                        <th>@L["Employee No."]</th>
+                                        <th>@L["Department"]</th>
+                                        <th class="num">@L["Basic (RM)"]</th>
+                                        <th class="num">@L["Allowance"]</th>
+                                        <th class="num">@L["Overtime"]</th>
+                                        <th class="num">@L["Bonus"]</th>
+                                        <th class="num">@L["Gross (RM)"]</th>
+                                        <th class="num">@L["Deductions"]</th>
+                                        <th class="num">@L["Net Pay (RM)"]</th>
+                                        <th>@L["Action"]</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -305,9 +303,7 @@
                                     {
                                         <tr>
                                             <td colspan="11">
-                                                <div class="company-empty"><span>▤</span><strong>No payroll
-                                                    records</strong><small>No payroll employee records have been generated
-                                                    yet.</small></div>
+                                                <div class="company-empty"><span>▤</span><strong>@L["No payroll records"]</strong><small>@L["No payroll employee records have been generated yet."]</small></div>
                                                 </td>
                                             </tr>
                                         }
@@ -327,14 +323,13 @@
                                                         <strong class="company-cell-primary">@record.EmployeeName</strong>
                                                         @if (anyFlag)
                                                         {
-                                                            <a href="#payroll-reports" class="module-flag-pill">⚑ Employee reported a
-                                                                problem</a>
+                                                            <a href="#payroll-reports" class="module-flag-pill">⚑ @L["Employee reported a problem"]</a>
                                                             }
                                                             @if (Model.CarryOverIncluded.TryGetValue(record.EmployeeId, out var carried) &&
                                                 carried != 0)
                                                             {
                                                                 <span class="module-carry-note">
-                                                                    Includes carry-over from a previous run: RM @carried.ToString("N2")
+                                                                    @L["Includes carry-over from a previous run: RM {0}", carried.ToString("N2")]
                                                                 </span>
                                                             }
                                                         </td>
@@ -342,7 +337,7 @@
                                                         <td>
                                                             @Model.DepartmentNameByEmployeeId.GetValueOrDefault(
                                                                 record.EmployeeId,
-                                                                "Unassigned")
+                                                                L["Unassigned"].Value)
                                                         </td>
                                                         <td class="num @(Model.IsFlagged(record, "BASIC") ? "is-flagged" : "")">
                                                             @record.BasicSalary.ToString("N2")
@@ -365,7 +360,7 @@
                                                                 <span class="module-flag-note">
                                                                     @string.Join(", ", new[] { "UNPAID_LEAVE", "EPF", "SOCSO", "EIS", "PCB",
            "OTHER_DED" }.Where(c => Model.IsFlagged(record,
-                                        c)).Select(HrmsLogin.Services.PayrollReview.LabelFor))
+                                        c)).Select(c => L[HrmsLogin.Services.PayrollReview.LabelFor(c)].Value))
                                                                 </span>
                                                             }
                                                         </td>
@@ -379,16 +374,16 @@
                                                                     {
                                                                         <input type="hidden" name="reportId" value="@rowReport.Report.Id" />
                                                                     }
-                                                                    <button type="submit" class="ms-mini-button sm">Edit</button>
+                                                                    <button type="submit" class="ms-mini-button sm">@L["Edit"]</button>
                                                                 </form>
                                                             }
                                                             else if (record.EmployeeConfirmed)
                                                             {
-                                                                <span class="company-status approved"><i></i>Confirmed &amp; Locked</span>
+                                                                <span class="company-status approved"><i></i>@L["Confirmed & Locked"]</span>
                                                             }
                                                             else
                                                             {
-                                                                <span class="module-muted">Locked</span>
+                                                                <span class="module-muted">@L["Locked"]</span>
                                                             }
                                                         </td>
                                                     </tr>
@@ -404,18 +399,18 @@
                                 <details class="module-collapse employee-payroll-reports">
                                     <summary class="company-card-header employee-payroll-reports__header">
                                         <div>
-                                            <span>Employee feedback</span>
+                                            <span>@L["Employee feedback"]</span>
                                             <h2>
-                                                Employee payroll reports
+                                                @L["Employee payroll reports"]
                                                 @if (Model.PendingReportCount > 0)
                                                 {
-                                                    <span class="module-badge-count">@Model.PendingReportCount to review</span>
+                                                    <span class="module-badge-count">@L["{0} to review", Model.PendingReportCount]</span>
                                                 }
                                             </h2>
                                         </div>
                                         <div class="module-card-actions">
                                             <a asp-page="/Payroll/CarryOver" class="module-link">
-                                                Carry-overs waiting for the next run: @Model.PendingCarryOverCount &rarr;
+                                                @L["Carry-overs waiting for the next run: {0}", Model.PendingCarryOverCount] &rarr;
                                             </a>
                                         </div>
                                     </summary>
@@ -435,44 +430,39 @@
                             var inv = System.Globalization.CultureInfo.InvariantCulture;
                             var lines = new (string Label, string Name, decimal Value, string Code, bool Deduction)[]
                             {
-                    ("Basic salary", "BasicSalary", ef.BasicSalary, "BASIC", false),
-                    ("Allowance", "Allowances", ef.Allowances, "ALLOWANCE", false),
-                    ("Overtime", "Overtime", ef.Overtime, "OVERTIME", false),
-                    ("Bonus", "Bonus", ef.Bonus, "BONUS", false),
-                    ("Unpaid leave deduction", "UnpaidLeaveDeduction", ef.UnpaidLeaveDeduction, "UNPAID_LEAVE", true),
-                    ("EPF", "EpfEmployee", ef.EpfEmployee, "EPF", true),
-                    ("SOCSO", "SocsoEmployee", ef.SocsoEmployee, "SOCSO", true),
-                    ("EIS", "EisEmployee", ef.EisEmployee, "EIS", true),
-                    ("PCB / tax", "Pcb", ef.Pcb, "PCB", true),
-                    ("Other deductions", "OtherDeductions", ef.OtherDeductions, "OTHER_DED", true),
+                    (L["Basic salary"].Value, "BasicSalary", ef.BasicSalary, "BASIC", false),
+                    (L["Allowance"].Value, "Allowances", ef.Allowances, "ALLOWANCE", false),
+                    (L["Overtime"].Value, "Overtime", ef.Overtime, "OVERTIME", false),
+                    (L["Bonus"].Value, "Bonus", ef.Bonus, "BONUS", false),
+                    (L["Unpaid leave deduction"].Value, "UnpaidLeaveDeduction", ef.UnpaidLeaveDeduction, "UNPAID_LEAVE", true),
+                    (L["EPF"].Value, "EpfEmployee", ef.EpfEmployee, "EPF", true),
+                    (L["SOCSO"].Value, "SocsoEmployee", ef.SocsoEmployee, "SOCSO", true),
+                    (L["EIS"].Value, "EisEmployee", ef.EisEmployee, "EIS", true),
+                    (L["PCB / tax"].Value, "Pcb", ef.Pcb, "PCB", true),
+                    (L["Other deductions"].Value, "OtherDeductions", ef.OtherDeductions, "OTHER_DED", true),
                             };
 
-                            <aside class="content-card company-editor module-panel" data-module-panel aria-label="Adjust payslip">
+                            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Adjust payslip"]">
                                 <header>
-                                    <div><span>Adjust payslip</span>
+                                    <div><span>@L["Adjust payslip"]</span>
                                         <h2>@ef.EmployeeName</h2>
                                     </div>
-                                    <a href="?" class="module-close" aria-label="Close">×</a>
+                                    <a href="?" class="module-close" aria-label="@L["Close"]">×</a>
                                 </header>
 
                                 <form method="post" asp-page-handler="UpdateRecord" class="company-form">
                                     @foreach (var rep in Model.EditReports)
                                     {
                                         <div class="module-reported-box">
-                                            <strong>Reported by the employee:</strong>
+                                            <strong>@L["Reported by the employee:"]</strong>
                                             @string.Join(", ", rep.Sections.Split(',',
-                                                     StringSplitOptions.RemoveEmptyEntries).Select(HrmsLogin.Services.PayrollReview.LabelFor))
+                                                     StringSplitOptions.RemoveEmptyEntries).Select(c => L[HrmsLogin.Services.PayrollReview.LabelFor(c)].Value))
                                             <div class="module-prewrap">@rep.Description</div>
                                         </div>
                                     }
 
                                     <p class="module-note module-note-flush">
-                                        Gross, total deductions and net pay are recalculated when you save. Highlighted lines are the ones
-                                        the
-                                        employee reported.
-                                        If the cause is a wrong salary or allowance record, fixing that record and using Refresh is better
-                                        than
-                                        typing over the figure here.
+                                        @L["Gross, total deductions and net pay are recalculated when you save. Highlighted lines are the ones the employee reported. If the cause is a wrong salary or allowance record, fixing that record and using Refresh is better than typing over the figure here."]
                                     </p>
 
                                     <input type="hidden" name="EditForm.RecordId" value="@ef.RecordId" />
@@ -489,7 +479,7 @@
                                                     @line.Label @(line.Deduction ? "(-)" : "")
                                                     @if (flagged)
                                                     {
-                                                        <span class="module-flag-note"> · reported</span>
+                                                        <span class="module-flag-note"> · @L["reported"]</span>
                                                     }
                                                 </label>
                                                 <input type="number" step="0.01" min="0" name="EditForm.@line.Name"
@@ -498,15 +488,15 @@
                                         }
 
                                         <div class="module-field span-two">
-                                            <label>Note to the employee (optional)</label>
-                                            <input type="text" name="EditForm.Remarks" maxlength="500" placeholder="What was corrected" />
+                                            <label>@L["Note to the employee (optional)"]</label>
+                                            <input type="text" name="EditForm.Remarks" maxlength="500" placeholder="@L["What was corrected"]" />
                                         </div>
                                     </div>
 
                                     <footer>
-                                        <a href="?" class="dashboard-button company-cancel-button">Cancel</a>
+                                        <a href="?" class="dashboard-button company-cancel-button">@L["Cancel"]</a>
                                         <button type="submit" class="dashboard-button company-primary-button">
-                                            @(ef.ReportId.HasValue ? "Save and mark report corrected" : "Save")
+                                            @(ef.ReportId.HasValue ? L["Save and mark report corrected"] : L["Save"])
                                         </button>
                                     </footer>
                                 </form>

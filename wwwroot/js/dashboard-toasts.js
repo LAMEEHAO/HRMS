@@ -3,12 +3,12 @@
 
     const region = document.createElement("div");
     region.className = "hrms-toast-region";
-    region.setAttribute("aria-label", "Status messages");
+    region.setAttribute("aria-label", t('Status messages'));
     document.body.appendChild(region);
     const active = new Map();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    const show = ({ message, type = "info", title, action, actionLabel = "Try again" } = {}) => {
+    const show = ({ message, type = "info", title, action, actionLabel = t('Try again') } = {}) => {
         message = String(message || "").trim();
         if (!message) return null;
         if (!["success", "error", "warning", "info"].includes(type)) type = "info";
@@ -35,7 +35,7 @@
         const close = document.createElement("button");
         close.type = "button";
         close.className = "hrms-toast-close";
-        close.setAttribute("aria-label", "Dismiss message");
+        close.setAttribute("aria-label", t('Dismiss message'));
         close.textContent = "×";
         let timer, removalTimer, dismissed = false;
         let remaining = type === "error" || type === "warning" ? 8000 : 5000;

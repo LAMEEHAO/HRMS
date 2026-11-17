@@ -198,3 +198,17 @@
 .dashboard-sidebar .sb-account-popover .sb-current-user:focus-visible {outline:2px solid rgba(255,255,255,.8)!important;outline-offset:2px;}
 .sb-account-text-tip {position:fixed;inset:auto;margin:0;padding:10px 12px;border:0;border-radius:8px;box-sizing:border-box;background:var(--sb-card);color:var(--sb-text-active);font-size:12px;line-height:1.4;overflow-wrap:anywhere;pointer-events:none;}
 .sb-account-text-tip:not(:popover-open) {display:none;}
+
+/* Language switcher inside the profile menu: undo the full-width menu-row button styles. */
+.profile-dropdown .language-switcher--menu {padding:8px 9px;flex-wrap:wrap;gap:8px;}
+.profile-dropdown .language-switcher .language-switcher__option {width:auto;min-height:0;display:inline-flex;justify-content:center;padding:4px 10px;border-radius:0;font-size:12px;line-height:1.4;color:inherit;background:transparent;}
+.profile-dropdown .language-switcher .language-switcher__option:hover {background:rgba(127,127,127,.14);color:inherit;}
+.profile-dropdown .language-switcher .language-switcher__option.is-active,
+.profile-dropdown .language-switcher .language-switcher__option.is-active:hover {background:var(--custom-accent,#2563eb);color:#fff;}
+.dashboard-sidebar .profile-dropdown .language-switcher .language-switcher__option {color:#fff;min-height:0;border-radius:0;}
+.dashboard-sidebar .profile-dropdown .language-switcher .language-switcher__option:hover {background:rgba(255,255,255,.1);}
+.dashboard-sidebar .profile-dropdown .language-switcher .language-switcher__option.is-active,
+.dashboard-sidebar .profile-dropdown .language-switcher .language-switcher__option.is-active:hover {background:#fff;color:var(--sb-card,#1f2937);font-weight:600;}
+.dashboard-sidebar .profile-dropdown .language-switcher__label {color:var(--sb-text-muted);font-size:12px;}
+.dashboard-sidebar .profile-dropdown .language-switcher__options {border-color:rgba(255,255,255,.3);}
+.dashboard-sidebar .profile-dropdown .language-switcher__option + .language-switcher__option {border-left-color:rgba(255,255,255,.3);}

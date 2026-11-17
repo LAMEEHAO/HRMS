@@ -39,7 +39,7 @@ public sealed class LoginModel(
         if (string.Equals(reason, "timeout", StringComparison.OrdinalIgnoreCase))
         {
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            ErrorMessage = "Your session has expired due to inactivity. Please sign in again.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Your session has expired due to inactivity. Please sign in again.");
             return Page();
         }
 
@@ -60,7 +60,7 @@ public sealed class LoginModel(
                 return new JsonResult(new
                 {
                     succeeded = false,
-                    message = "Enter a valid email address and password."
+                    message = HrmsLogin.Services.Localization.Loc.T("Enter a valid email address and password.")
                 }) { StatusCode = StatusCodes.Status400BadRequest };
             }
 
@@ -75,7 +75,7 @@ public sealed class LoginModel(
 
         if (!result.Succeeded || result.User is null)
         {
-            ErrorMessage = "Invalid email address or password.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Invalid email address or password.");
             if (WantsJsonResponse())
             {
                 return new JsonResult(new
@@ -94,7 +94,7 @@ public sealed class LoginModel(
         {
             // This runs only after a correct password, so the message does not
             // disclose whether an arbitrary email address exists.
-            ErrorMessage = "Your account is not linked to an active company. Please contact the system administrator.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Your account is not linked to an active company. Please contact the system administrator.");
             if (WantsJsonResponse())
             {
                 return new JsonResult(new { succeeded = false, message = ErrorMessage })

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -100,15 +101,15 @@ public class OvertimeApprovalModel : PageModel
 
         if (claim == null)
         {
-            TempData["ErrorMessage"] = "Overtime claim could not be found.";
+            TempData["ErrorMessage"] = Loc.T("Overtime claim could not be found.");
             return RedirectToPage();
         }
 
         if (claim.Status != "Pending")
         {
             TempData["ErrorMessage"] = approve
-                ? "Only pending overtime claims can be approved."
-                : "Only pending overtime claims can be rejected.";
+                ? Loc.T("Only pending overtime claims can be approved.")
+                : Loc.T("Only pending overtime claims can be rejected.");
             return RedirectToPage();
         }
 
@@ -121,7 +122,7 @@ public class OvertimeApprovalModel : PageModel
             .FirstOrDefaultAsync();
         if (myEmployeeId.HasValue && myEmployeeId.Value == claim.EmployeeID)
         {
-            TempData["ErrorMessage"] = "You cannot decide your own overtime claim.";
+            TempData["ErrorMessage"] = Loc.T("You cannot decide your own overtime claim.");
             return RedirectToPage();
         }
 
@@ -130,7 +131,7 @@ public class OvertimeApprovalModel : PageModel
         if (await _approvals.HasRequestAsync(ApprovalProcess.Overtime, claim.EmployeeOvertimeID))
         {
             TempData["ErrorMessage"] =
-                "This overtime claim follows a multi-level approval flow. Decide it in My Approvals.";
+                Loc.T("This overtime claim follows a multi-level approval flow. Decide it in My Approvals.");
             return RedirectToPage();
         }
 
@@ -140,12 +141,12 @@ public class OvertimeApprovalModel : PageModel
             claim.ApprovedAt = DateTime.UtcNow;
             claim.ApprovedBy = User.Identity?.Name ?? "System";
             TempData["SuccessMessage"] =
-                "Overtime claim approved successfully. It will be included in the next payroll calculation.";
+                Loc.T("Overtime claim approved successfully. It will be included in the next payroll calculation.");
         }
         else
         {
             claim.Status = "Rejected";
-            TempData["SuccessMessage"] = "Overtime claim rejected.";
+            TempData["SuccessMessage"] = Loc.T("Overtime claim rejected.");
         }
 
         await _context.SaveChangesAsync();

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -22,19 +23,19 @@ public sealed class PlatformMembershipService(HrmsDbContext db, INavigationPermi
     {
         if (!db.CompanyAuthorizationEnabled || http.HttpContext?.User is not { } actor
             || (await navigation.GetModuleAccessAsync(actor, Slug, ct))?.CanEdit != true)
-            return UserAccessSaveResult.Fail("Platform membership management is not authorized.");
-        if (until < from) return UserAccessSaveResult.Fail("The end date cannot precede the start date.");
+            return UserAccessSaveResult.Fail(Loc.T("Platform membership management is not authorized."));
+        if (until < from) return UserAccessSaveResult.Fail(Loc.T("The end date cannot precede the start date."));
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null, ct);
         var role = await db.Roles.SingleOrDefaultAsync(r => r.Id == roleId && (remove || r.IsActive) && r.DeletedAt == null, ct);
         if (user == null || role == null || (!remove && (!user.IsActive || user.LockedAt != null)))
-            return UserAccessSaveResult.Fail("Select an active, unlocked account and an active group.");
+            return UserAccessSaveResult.Fail(Loc.T("Select an active, unlocked account and an active group."));
         var existing = await db.PlatformUserRoles.SingleOrDefaultAsync(r => r.UserId == userId && r.RoleId == roleId, ct);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CompanyTimeService.Resolve(null)).DateTime);
         if (existing != null && (remove || from > today || until < today))
         {
             var admins = await ScopedAdministrationSafety.AdministratorsAsync(db, null, ct);
             if (admins.Any(a => a.UserId == userId && a.RoleId == roleId) && !admins.Any(a => a.UserId != userId || a.RoleId != roleId))
-                return UserAccessSaveResult.Fail("Assign another usable platform administrator before removing or expiring this membership.");
+                return UserAccessSaveResult.Fail(Loc.T("Assign another usable platform administrator before removing or expiring this membership."));
         }
         if (!remove)
         {
@@ -48,14 +49,14 @@ public sealed class PlatformMembershipService(HrmsDbContext db, INavigationPermi
                     || (grant.CanEdit && grant.Module.SupportsEdit && !own.CanEdit) || (grant.CanDelete && grant.Module.SupportsDelete && !own.CanDelete)
                     || (grant.CanApprove && grant.Module.SupportsApprove && !own.CanApprove) || (grant.CanExport && grant.Module.SupportsExport && !own.CanExport)
                     || (grant.CanViewSensitive && grant.Module.IsSensitive && !own.CanViewSensitive))
-                    return UserAccessSaveResult.Fail("The selected group grants platform rights you do not hold.");
+                    return UserAccessSaveResult.Fail(Loc.T("The selected group grants platform rights you do not hold."));
             }
             var actions = await (from p in db.RoleModuleActionPermissions join a in db.ModuleActions on p.ModuleActionId equals a.Id
                 join m in db.Modules on a.ModuleId equals m.Id
                 where p.RoleId == roleId && p.CompanyId == null && p.IsAllowed && a.IsActive && a.DeletedAt == null && m.WorkspaceScope == "SYSTEM"
                 select new { a.ModuleId, a.ActionCode }).ToListAsync(ct);
             if (actions.Any(a => !held.TryGetValue(a.ModuleId, out var own) || !own.CanDo(a.ActionCode)))
-                return UserAccessSaveResult.Fail("The selected group grants platform actions you do not hold.");
+                return UserAccessSaveResult.Fail(Loc.T("The selected group grants platform actions you do not hold."));
             if (existing == null) { existing = new PlatformUserRole { UserId = userId, RoleId = roleId }; db.PlatformUserRoles.Add(existing); }
             existing.ValidFrom = from; existing.ValidUntil = until;
         }
@@ -64,6 +65,6 @@ public sealed class PlatformMembershipService(HrmsDbContext db, INavigationPermi
             remove ? "Removed explicit platform membership." : "Saved explicit platform membership.",
             new { scope = "PLATFORM", userId, roleId, from, until, actingUserId = actor.FindFirstValue(ClaimTypes.NameIdentifier) });
         await db.SaveChangesAsync(ct); cache.Invalidate();
-        return UserAccessSaveResult.Ok([], "Platform membership saved. No company access was granted.");
+        return UserAccessSaveResult.Ok([], Loc.T("Platform membership saved. No company access was granted."));
     }
 }

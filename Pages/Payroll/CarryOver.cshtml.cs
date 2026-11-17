@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -88,7 +89,7 @@ public class CarryOverModel(
         )
         {
             TempData["Toast"] =
-                "Employee, section, description and a non-zero amount are required.";
+                Loc.T("Employee, section, description and a non-zero amount are required.");
             return RedirectToPage();
         }
         // Added now, it belongs to the NEXT payroll run: stamping the latest run keeps an open run

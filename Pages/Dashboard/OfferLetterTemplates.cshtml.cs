@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -75,9 +76,9 @@ public sealed class OfferLetterTemplatesModel(
         [
             new TemplatePreviewItem(
                 "STANDARD_PERMANENT",
-                RecruitmentRules.OfferTemplateTitle("STANDARD_PERMANENT"),
-                "Standard offer layout for permanent full-time positions with standard probation and benefits.",
-                "Permanent",
+                Loc.T(RecruitmentRules.OfferTemplateTitle("STANDARD_PERMANENT")),
+                Loc.T("Standard offer layout for permanent full-time positions with standard probation and benefits."),
+                Loc.T("Permanent"),
                 RecruitmentService.BuildOfferLetterHtml(
                     candidateName: "Aisyah Rahman",
                     positionTitle: "Senior Software Engineer",
@@ -98,9 +99,9 @@ public sealed class OfferLetterTemplatesModel(
                     specialTerms: "Eligible for annual performance bonus, medical insurance coverage, and hybrid work arrangement upon confirmation.")),
             new TemplatePreviewItem(
                 "FIXED_TERM_CONTRACT",
-                RecruitmentRules.OfferTemplateTitle("FIXED_TERM_CONTRACT"),
-                "Contract offer layout including an explicit Contract End Date row alongside salary and probation details.",
-                "Fixed-Term Contract",
+                Loc.T(RecruitmentRules.OfferTemplateTitle("FIXED_TERM_CONTRACT")),
+                Loc.T("Contract offer layout including an explicit Contract End Date row alongside salary and probation details."),
+                Loc.T("Fixed-Term Contract"),
                 RecruitmentService.BuildOfferLetterHtml(
                     candidateName: "Jason Tan",
                     positionTitle: "Project Coordinator",
@@ -121,9 +122,9 @@ public sealed class OfferLetterTemplatesModel(
                     specialTerms: "This is a 12-month fixed-term contract assignment. Renewal is subject to project requirements and mutual written agreement.")),
             new TemplatePreviewItem(
                 "EXECUTIVE_OFFER",
-                RecruitmentRules.OfferTemplateTitle("EXECUTIVE_OFFER"),
-                "Senior leadership and C-suite offer layout highlighting executive compensation and special terms.",
-                "Permanent (Executive)",
+                Loc.T(RecruitmentRules.OfferTemplateTitle("EXECUTIVE_OFFER")),
+                Loc.T("Senior leadership and C-suite offer layout highlighting executive compensation and special terms."),
+                Loc.T("Permanent (Executive)"),
                 RecruitmentService.BuildOfferLetterHtml(
                     candidateName: "Dr. Kavitha Nair",
                     positionTitle: "Chief Executive Officer",

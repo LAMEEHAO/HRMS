@@ -2,22 +2,22 @@
 @model HrmsLogin.Pages.Payroll.BonusesModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Year-End Bonus";
+    ViewData["Title"] = L["Year-End Bonus"].Value;
     ViewData["CurrentModule"] = "bonus";
 }
 
 <div class="dashboard-enter company-page setup-page module-page bonus-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Year-End Bonus"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Year-End Bonus"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Year-End Bonus</h1>
-            <p>Create bonuses, submit them for approval, and assign approved bonuses to a monthly payroll run.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Year-End Bonus"]</h1>
+            <p>@L["Create bonuses, submit them for approval, and assign approved bonuses to a monthly payroll run."]</p>
         </div>
         <div class="company-heading-actions">
             <button type="button" class="dashboard-button company-primary-button" data-module-panel-open="#bonusPanel">
-                <span aria-hidden="true">＋</span> Create Bonus
+                <span aria-hidden="true">＋</span> @L["Create Bonus"]
             </button>
         </div>
     </header>
@@ -36,43 +36,42 @@
         </div>
     }
 
-    <section class="company-metric-grid cols-4" aria-label="Bonus summary">
+    <section class="company-metric-grid cols-4" aria-label="@L["Bonus summary"]">
         <article><span class="company-metric-icon total">BN</span>
-            <div><strong>@Model.Bonuses.Count()</strong><small>Bonus records</small></div>
+            <div><strong>@Model.Bonuses.Count()</strong><small>@L["Bonus records"]</small></div>
         </article>
         <article><span class="company-metric-icon warn">!</span>
-            <div><strong>@Model.Bonuses.Count(b => b.Status == "PendingApproval")</strong><small>Pending
-                approval</small>
+            <div><strong>@Model.Bonuses.Count(b => b.Status == "PendingApproval")</strong><small>@L["Pending approval"]</small>
             </div>
         </article>
         <article><span class="company-metric-icon active">✓</span>
-            <div><strong>@Model.Bonuses.Count(b => b.Status == "Approved")</strong><small>Approved</small></div>
+            <div><strong>@Model.Bonuses.Count(b => b.Status == "Approved")</strong><small>@L["Approved"]</small></div>
         </article>
         <article><span class="company-metric-icon info">RM</span>
-            <div><strong>@Model.Bonuses.Sum(b => b.Amount).ToString("N2")</strong><small>Total amount</small></div>
+            <div><strong>@Model.Bonuses.Sum(b => b.Amount).ToString("N2")</strong><small>@L["Total amount"]</small></div>
         </article>
     </section>
 
     <div class="company-workspace">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Approvals</span>
-                    <h2>Bonus Records and Approval</h2>
+                <div><span>@L["Approvals"]</span>
+                    <h2>@L["Bonus Records and Approval"]</h2>
                 </div>
-                <small>@Model.Bonuses.Count() record(s)</small>
+                <small>@L["{0} record(s)", Model.Bonuses.Count()]</small>
             </header>
 
             <div class="company-table-wrap">
                 <table class="company-table bonus-table">
                     <thead>
                         <tr>
-                            <th>Employee ID</th>
-                            <th>Payroll Month</th>
-                            <th>Bonus Type</th>
-                            <th class="num">Amount</th>
-                            <th>Status</th>
-                            <th>Payroll Run</th>
-                            <th>Action</th>
+                            <th>@L["Employee ID"]</th>
+                            <th>@L["Payroll Month"]</th>
+                            <th>@L["Bonus Type"]</th>
+                            <th class="num">@L["Amount"]</th>
+                            <th>@L["Status"]</th>
+                            <th>@L["Payroll Run"]</th>
+                            <th>@L["Action"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -80,8 +79,7 @@
                         {
                             <tr>
                                 <td colspan="7">
-                                    <div class="company-empty"><span>▤</span><strong>No bonus records
-                                        found</strong><small>Click “Create Bonus” to add one.</small>
+                                    <div class="company-empty"><span>▤</span><strong>@L["No bonus records found"]</strong><small>@L["Click “Create Bonus” to add one."]</small>
                                     </div>
                                 </td>
                             </tr>
@@ -93,19 +91,19 @@
                                 <tr>
                                     <td>@bonus.EmployeeId</td>
                                     <td class="nowrap">@bonus.PayPeriod</td>
-                                    <td>@bonus.BonusType</td>
+                                    <td>@L[bonus.BonusType ?? ""]</td>
                                     <td class="num">@bonus.Amount.ToString("N2")</td>
                                     <td>
                                         <span
-                                        class="company-status @bonus.Status.ToLowerInvariant()"><i></i>@bonus.Status</span>
+                                        class="company-status @bonus.Status.ToLowerInvariant()"><i></i>@L[bonus.Status ?? ""]</span>
                                     </td>
-                                    <td>@(bonus.PayrollRunID?.ToString() ?? "Not assigned")</td>
+                                    <td>@(bonus.PayrollRunID?.ToString() ?? L["Not assigned"].Value)</td>
                                     <td class="actions">
                                         @if (bonus.Status == "PendingApproval" &&
                                        bonus.PayrollRunID == null &&
                                        !Model.CanApproveBonuses)
                                         {
-                                            <span class="module-muted">Awaiting approval</span>
+                                            <span class="module-muted">@L["Awaiting approval"]</span>
                                         }
                                         else if (bonus.Status == "PendingApproval" &&
                                         bonus.PayrollRunID == null)
@@ -113,15 +111,15 @@
                                             <div class="module-actions">
                                                 <form method="post" asp-page-handler="Approve">
                                                     <input type="hidden" name="id" value="@bonus.Id" />
-                                                    <button type="submit" class="ms-mini-button sm success">Approve</button>
+                                                    <button type="submit" class="ms-mini-button sm success">@L["Approve"]</button>
                                                 </form>
 
                                                 <form method="post" asp-page-handler="Reject"
-                                                      onsubmit="return confirm('Reject this bonus?');">
+                                                      onsubmit='return confirm(@Json.Serialize(L["Reject this bonus?"].Value));'>
                                                     <input type="hidden" name="id" value="@bonus.Id" />
                                                     <input type="hidden" name="rejectionReason"
                                                            value="Rejected by payroll approver." />
-                                                    <button type="submit" class="ms-mini-button sm danger">Reject</button>
+                                                    <button type="submit" class="ms-mini-button sm danger">@L["Reject"]</button>
                                                 </form>
                                             </div>
                                         }
@@ -130,17 +128,17 @@
                                         {
                                             <form method="post" asp-page-handler="Submit">
                                                 <input type="hidden" name="id" value="@bonus.Id" />
-                                                <button type="submit" class="ms-mini-button sm primary">Submit for approval</button>
+                                                <button type="submit" class="ms-mini-button sm primary">@L["Submit for approval"]</button>
                                             </form>
                                         }
                                         else if (bonus.Status == "Approved" &&
                                         bonus.PayrollRunID == null)
                                         {
-                                            <span class="module-muted">Ready for payroll</span>
+                                            <span class="module-muted">@L["Ready for payroll"]</span>
                                         }
                                         else
                                         {
-                                            <span class="module-muted">No action available</span>
+                                            <span class="module-muted">@L["No action available"]</span>
                                         }
                                     </td>
                                 </tr>
@@ -153,12 +151,12 @@
 
         <!-- CREATE BONUS PANEL (opens by itself when the form comes back with errors) -->
         <aside id="bonusPanel" class="content-card company-editor module-panel" data-module-panel="auto"
-               aria-label="Create bonus" hidden="@ViewData.ModelState.IsValid">
+               aria-label="@L["Create bonus"]" hidden="@ViewData.ModelState.IsValid">
             <header>
-                <div><span>New bonus</span>
-                    <h2>Create Bonus</h2>
+                <div><span>@L["New bonus"]</span>
+                    <h2>@L["Create Bonus"]</h2>
                 </div>
-                <button type="button" data-module-panel-close aria-label="Close">×</button>
+                <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
             </header>
 
             <form method="post" asp-page-handler="Create" class="company-form">
@@ -166,9 +164,9 @@
 
                 <div class="company-form-grid">
                     <div class="module-field span-two">
-                        <label asp-for="Input.EmployeeId">Employee</label>
+                        <label asp-for="Input.EmployeeId">@L["Employee"]</label>
                         <select asp-for="Input.EmployeeId" required>
-                            <option value="">Select employee</option>
+                            <option value="">@L["Select employee"]</option>
                             @foreach (var employee in Model.Employees)
                             {
                                 <option value="@employee.Id">
@@ -180,33 +178,33 @@
                     </div>
 
                     <div class="module-field">
-                        <label asp-for="Input.PayPeriod">Payment Month</label>
+                        <label asp-for="Input.PayPeriod">@L["Payment Month"]</label>
                         <input asp-for="Input.PayPeriod" type="month" required />
                         <span asp-validation-for="Input.PayPeriod" class="text-danger"></span>
                     </div>
 
                     <div class="module-field">
-                        <label asp-for="Input.BonusType">Bonus Type</label>
+                        <label asp-for="Input.BonusType">@L["Bonus Type"]</label>
                         <input asp-for="Input.BonusType" maxlength="100" required />
                         <span asp-validation-for="Input.BonusType" class="text-danger"></span>
                     </div>
 
                     <div class="module-field span-two">
-                        <label asp-for="Input.Amount">Bonus Amount (RM)</label>
+                        <label asp-for="Input.Amount">@L["Bonus Amount (RM)"]</label>
                         <input asp-for="Input.Amount" type="number" min="0.01" step="0.01" required />
                         <span asp-validation-for="Input.Amount" class="text-danger"></span>
                     </div>
 
                     <div class="module-field span-two">
-                        <label asp-for="Input.Reason">Reason / Notes</label>
+                        <label asp-for="Input.Reason">@L["Reason / Notes"]</label>
                         <textarea asp-for="Input.Reason" rows="3" maxlength="500"></textarea>
                     </div>
                 </div>
 
                 <footer>
                     <button type="button" class="dashboard-button company-cancel-button"
-                            data-module-panel-close>Cancel</button>
-                    <button type="submit" class="dashboard-button company-primary-button">Save Bonus</button>
+                            data-module-panel-close>@L["Cancel"]</button>
+                    <button type="submit" class="dashboard-button company-primary-button">@L["Save Bonus"]</button>
                 </footer>
             </form>
         </aside>

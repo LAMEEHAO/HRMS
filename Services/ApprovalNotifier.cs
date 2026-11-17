@@ -1,5 +1,6 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -30,12 +31,15 @@ public sealed class ApprovalNotifier(
         if (recipients.Count == 0)
             return;
         var applicant = await ApplicantNameAsync(r.ApplicantEmployeeId, ct);
+        var languages = await EmailLanguage.ForUsersAsync(db, recipients.Select(x => x.Id), ct);
 
         foreach (var (id, email) in recipients)
         {
+            // Each approver gets the e-mail in their own saved language (English when not set).
+            var culture = languages.GetValueOrDefault(id);
             var values = new Dictionary<string, string>
             {
-                ["ProcessName"] = processName,
+                ["ProcessName"] = Loc.For(culture, processName),
                 ["ApplicantName"] = applicant,
                 ["LevelOrder"] = step.LevelOrder.ToString(),
                 ["LevelName"] = step.LevelName,
@@ -50,7 +54,8 @@ public sealed class ApprovalNotifier(
                     email,
                     "Approval required · " + processName,
                     "A request needs your approval.",
-                    TemplateValues: values
+                    TemplateValues: values,
+                    Culture: culture
                 ),
                 ct
             );
@@ -74,11 +79,12 @@ public sealed class ApprovalNotifier(
             return;
 
         var decision = approved ? "approved" : "rejected";
+        var culture = await EmailLanguage.ForUserAsync(db, r.ApplicantUserId, ct);
         var values = new Dictionary<string, string>
         {
-            ["ProcessName"] = processName,
+            ["ProcessName"] = Loc.For(culture, processName),
             ["ApplicantName"] = await ApplicantNameAsync(r.ApplicantEmployeeId, ct),
-            ["Decision"] = decision,
+            ["Decision"] = Loc.For(culture, decision),
             ["Summary"] = r.Summary,
             ["Comment"] = string.IsNullOrWhiteSpace(comment) ? "—" : comment,
             ["ActionLink"] = Link,
@@ -91,7 +97,8 @@ public sealed class ApprovalNotifier(
                 email,
                 processName + " request " + decision,
                 "Your request was " + decision + ".",
-                TemplateValues: values
+                TemplateValues: values,
+                Culture: culture
             ),
             ct
         );

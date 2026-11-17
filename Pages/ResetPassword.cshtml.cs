@@ -52,11 +52,11 @@ public sealed class ResetPasswordModel(IPasswordResetService passwordResetServic
 
         if (!reset)
         {
-            ErrorMessage = "This password reset link is invalid or has expired. Request a new link and try again.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("This password reset link is invalid or has expired. Request a new link and try again.");
             return Page();
         }
 
-        TempData["StatusMessage"] = "Your password has been reset. You can now sign in.";
+        TempData["StatusMessage"] = HrmsLogin.Services.Localization.Loc.T("Your password has been reset. You can now sign in.");
         return RedirectToPage("/Login");
     }
 }

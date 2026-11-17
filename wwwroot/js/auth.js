@@ -22,7 +22,7 @@
                 dot.classList.toggle("current", isCurrent);
                 dot.setAttribute("aria-selected", isCurrent.toString());
             });
-            if (status) status.textContent = `Slide ${currentIndex + 1} of ${slides.length}`;
+            if (status) status.textContent = t('Slide {0} of {1}', currentIndex + 1, slides.length);
         };
 
         const scheduleNext = () => {
@@ -56,7 +56,7 @@
                 const show = input.type === "password";
                 input.type = show ? "text" : "password";
                 button.setAttribute("aria-pressed", show.toString());
-                button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+                button.setAttribute("aria-label", show ? t('Hide password') : t('Show password'));
                 button.querySelector(".icon-eye")?.toggleAttribute("hidden", !show);
                 button.querySelector(".icon-eye-off")?.toggleAttribute("hidden", show);
             });
@@ -101,7 +101,7 @@
             line2?.classList.toggle("is-complete", step >= 2);
             line3?.classList.toggle("is-complete", step >= 3);
             progress.classList.toggle("is-goal", isGoal);
-            progress.setAttribute("aria-label", `Login completion: step ${step} of 3`);
+            progress.setAttribute("aria-label", t('Login completion: step {0} of {1}', step, 3));
         };
 
         const update = () => {
@@ -119,7 +119,7 @@
             password.disabled = true;
 
             if (submitButton) {
-                submitButton.textContent = "Signed In \u2713";
+                submitButton.textContent = t('Signed In') + " \u2713";
                 submitButton.classList.add("is-success");
                 submitButton.disabled = true;
             }
@@ -143,7 +143,7 @@
             event.preventDefault();
             showMessage("");
             if (submitButton) {
-                submitButton.textContent = "Signing In\u2026";
+                submitButton.textContent = t('Signing In…');
                 submitButton.disabled = true;
             }
 
@@ -160,7 +160,7 @@
                 const payload = await response.json();
 
                 if (!response.ok || !payload.succeeded) {
-                    showMessage(payload.message || "Invalid email address or password.");
+                    showMessage(payload.message || t('Invalid email address or password.'));
                     update();
                     return;
                 }
@@ -169,7 +169,7 @@
                 email.disabled = true;
                 password.disabled = true;
                 if (submitButton) {
-                    submitButton.textContent = "Signed In \u2713";
+                    submitButton.textContent = t('Signed In') + " \u2713";
                     submitButton.classList.add("is-success");
                 }
 
@@ -179,11 +179,11 @@
                     window.setTimeout(() => window.location.assign(destination.href), delay);
                 }
             } catch {
-                showMessage("Sign in could not be completed. Please try again.");
+                showMessage(t('Sign in could not be completed. Please try again.'));
                 update();
             } finally {
                 if (submitButton && !submitButton.classList.contains("is-success")) {
-                    submitButton.textContent = "Sign In";
+                    submitButton.textContent = t('Sign In');
                     submitButton.disabled = false;
                 }
             }

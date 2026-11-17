@@ -1,5 +1,6 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -61,7 +62,7 @@ public sealed record CourseContentValidationError(string Field, string Message);
 
 public sealed record CourseContentSaveResult(bool Succeeded, string Message, List<string> Errors)
 {
-    public static CourseContentSaveResult Ok(string message = "Content saved successfully.") => new(true, message, []);
+    public static CourseContentSaveResult Ok(string? message = null) => new(true, message ?? Loc.T("Content saved successfully."), []);
     public static CourseContentSaveResult Fail(string message, List<string>? errors = null) => new(false, message, errors ?? [message]);
 }
 
@@ -90,7 +91,7 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
                     {
                         errors.Add(new CourseContentValidationError(
                             $"Input.Modules[{i}].Content",
-                            $"Module #{i + 1} video link must be an https YouTube, Vimeo, or direct video URL."
+                            Loc.T("Module #{0} video link must be an https YouTube, Vimeo, or direct video URL.", i + 1)
                         ));
                     }
                 }
@@ -100,7 +101,7 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
                     {
                         errors.Add(new CourseContentValidationError(
                             $"Input.Modules[{i}].Content",
-                            $"Module #{i + 1} document link must use https (or a safe local upload path)."
+                            Loc.T("Module #{0} document link must use https (or a safe local upload path).", i + 1)
                         ));
                     }
                 }
@@ -111,7 +112,7 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
         {
             if (quiz.QuizPassingScore < 1 || quiz.QuizPassingScore > 100)
             {
-                errors.Add(new CourseContentValidationError("Input.QuizPassingScore", "Passing score must be between 1% and 100%."));
+                errors.Add(new CourseContentValidationError("Input.QuizPassingScore", Loc.T("Passing score must be between 1% and 100%.")));
             }
 
             for (var q = 0; q < quiz.Questions.Count; q++)
@@ -128,14 +129,14 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
                 {
                     errors.Add(new CourseContentValidationError(
                         $"Input.QuizQuestions[{q}].Option0",
-                        $"Question #{q + 1} must have at least two non-blank options."
+                        Loc.T("Question #{0} must have at least two non-blank options.", q + 1)
                     ));
                 }
                 else if (!options.Any(o => o.Index == qInput.CorrectOptionIndex))
                 {
                     errors.Add(new CourseContentValidationError(
                         $"Input.QuizQuestions[{q}].CorrectOptionIndex",
-                        $"Question #{q + 1} correct option selection must point to a non-blank option."
+                        Loc.T("Question #{0} correct option selection must point to a non-blank option.", q + 1)
                     ));
                 }
             }
@@ -150,13 +151,13 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
 
         if (quiz.PassingScore < 1 || quiz.PassingScore > 100)
         {
-            errors.Add("Quiz passing score must be between 1% and 100%.");
+            errors.Add(Loc.T("Quiz passing score must be between 1% and 100%."));
         }
 
         var nonDeletedQuestions = quiz.Questions.Where(q => q.DeletedAt == null).ToList();
         if (nonDeletedQuestions.Count == 0)
         {
-            errors.Add("Quiz must have at least one question.");
+            errors.Add(Loc.T("Quiz must have at least one question."));
             return errors;
         }
 
@@ -165,7 +166,7 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
             var q = nonDeletedQuestions[i];
             if (string.IsNullOrWhiteSpace(q.QuestionText))
             {
-                errors.Add($"Question #{i + 1} text cannot be empty.");
+                errors.Add(Loc.T("Question #{0} text cannot be empty.", i + 1));
                 continue;
             }
 
@@ -175,11 +176,11 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
 
             if (validOptions.Count < 2)
             {
-                errors.Add($"Question #{i + 1} ('{q.QuestionText}') must have at least two options.");
+                errors.Add(Loc.T("Question #{0} ('{1}') must have at least two options.", i + 1, q.QuestionText));
             }
             else if (!validOptions.Any(o => o.OptionIndex == q.CorrectOptionIndex))
             {
-                errors.Add($"Question #{i + 1} ('{q.QuestionText}') correct option selection must point to a valid option.");
+                errors.Add(Loc.T("Question #{0} ('{1}') correct option selection must point to a valid option.", i + 1, q.QuestionText));
             }
         }
 
@@ -257,20 +258,20 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
 
         if (version is null)
         {
-            return CourseContentSaveResult.Fail("Course version not found.");
+            return CourseContentSaveResult.Fail(Loc.T("Course version not found."));
         }
 
         // Only a Draft or PendingApproval version may be edited
         if (string.Equals(version.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(version.Status, "Retired", StringComparison.OrdinalIgnoreCase))
         {
-            return CourseContentSaveResult.Fail($"Version {version.VersionNo} is {version.Status} and cannot be edited. Please create a new draft.");
+            return CourseContentSaveResult.Fail(Loc.T("Version {0} is {1} and cannot be edited. Please create a new draft.", version.VersionNo, Loc.T(version.Status)));
         }
 
         var validationErrors = ValidateContent(modules, quiz);
         if (validationErrors.Count > 0)
         {
-            return CourseContentSaveResult.Fail("Validation failed.", validationErrors.Select(e => e.Message).ToList());
+            return CourseContentSaveResult.Fail(Loc.T("Validation failed."), validationErrors.Select(e => e.Message).ToList());
         }
 
         var now = DateTimeOffset.UtcNow;

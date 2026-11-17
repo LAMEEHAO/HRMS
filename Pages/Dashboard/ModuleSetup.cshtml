@@ -4,7 +4,7 @@
 @inject ISystemParameterService SystemParameters
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Module Setup";
+    ViewData["Title"] = L["Module Setup"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "module-setup";
     var roleDashboard = Model.Definition.Slug;
@@ -28,7 +28,7 @@
                  data-ms-search="@searchText.ToLowerInvariant()" style="--ms-depth: @node.Depth;">
                 @if (node.Children.Count > 0)
                 {
-                    <button type="button" class="ms-tree-toggle" data-ms-toggle aria-label="Expand or collapse">⌄</button>
+                    <button type="button" class="ms-tree-toggle" data-ms-toggle aria-label="@L["Expand or collapse"]">⌄</button>
                 }
                 else
                 {
@@ -41,33 +41,33 @@
                         <span class="ms-tree-icon">@await Html.PartialAsync("_DashboardIcon", node.IconKey)</span>
                     }
                     <span class="ms-tree-name">@node.ModuleName</span>
-                    @if (node.RouteSlug == "assigned-360-reviews") { <small class="ms-tree-hint">360° permission within Assigned Reviews</small> }
+                    @if (node.RouteSlug == "assigned-360-reviews") { <small class="ms-tree-hint">@L["360° permission within Assigned Reviews"]</small> }
                     @if (node.RouteSlug is "self-assessment" or "review-subordinates")
                     {
-                        <small class="ms-tree-hint">Tab in @(node.RouteSlug == "self-assessment" ? "My Appraisal" : "Team Appraisals")</small>
+                        <small class="ms-tree-hint">@L["Tab in {0}", node.RouteSlug == "self-assessment" ? L["My Appraisal"].Value : L["Team Appraisals"].Value]</small>
                     }
-                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
+                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? L["Group"] : L["Page"])</span>
                     @if (node.IsSystem)
                     {
-                        <span class="ms-badge ms-badge-system" title="Seeded system module">System</span>
+                        <span class="ms-badge ms-badge-system" title="@L["Seeded system module"]">@L["System"]</span>
                     }
-                    <span class="ms-badge ms-badge-system" title="Workspace availability">@node.WorkspaceScope.Replace('_', ' ')</span>
+                    <span class="ms-badge ms-badge-system" title="@L["Workspace availability"]">@node.WorkspaceScope.Replace('_', ' ')</span>
                     @if (node.IsSensitive)
                     {
-                        <span class="ms-badge ms-badge-sensitive" title="Shows sensitive data">Sensitive</span>
+                        <span class="ms-badge ms-badge-sensitive" title="@L["Shows sensitive data"]">@L["Sensitive"]</span>
                     }
                     @if (node.IsArchived)
                     {
-                        <span class="ms-badge ms-badge-archived">Archived</span>
+                        <span class="ms-badge ms-badge-archived">@L["Archived"]</span>
                     }
                     else if (!node.IsActive)
                     {
-                        <span class="ms-badge ms-badge-inactive">Disabled</span>
+                        <span class="ms-badge ms-badge-inactive">@L["Disabled"]</span>
                     }
-                    @if (node.IsFilterContext) { <small class="ms-tree-hint">parent context</small> }
+                    @if (node.IsFilterContext) { <small class="ms-tree-hint">@L["parent context"]</small> }
                     @if (node.EffectivelyHidden && !node.IsArchived)
                     {
-                        <small class="ms-tree-hint">unavailable through parent</small>
+                        <small class="ms-tree-hint">@L["unavailable through parent"]</small>
                     }
                 </a>
             </div>
@@ -85,18 +85,18 @@
 }
 
 <div class="dashboard-enter setup-page it-setup-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">Dashboard</a>
-        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Module Setup</strong>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">@L["Dashboard"]</a>
+        <span>›</span><span>@L["System Setup"]</span><span>›</span><span>@L["IT Setup"]</span><span>›</span><strong>@L["Module Setup"]</strong>
     </nav>
 
     <header class="page-heading company-page-heading ms-page-heading">
         <div>
-            <span class="page-kicker">IT Setup</span>
-            <h1>Module Setup</h1>
-            <p>Define the module tree that drives the live sidebar, page visibility and access matrix.</p>
+            <span class="page-kicker">@L["IT Setup"]</span>
+            <h1>@L["Module Setup"]</h1>
+            <p>@L["Define the module tree that drives the live sidebar, page visibility and access matrix."]</p>
         </div>
-        <span class="access-badge">@(canCreate || canEdit || canArchive ? "Manage" : "View only")</span>
+        <span class="access-badge">@(canCreate || canEdit || canArchive ? L["Manage"] : L["View only"])</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -110,16 +110,16 @@
 
     <details class="company-support-note setup-guidance" open>
         <summary>
-            <span class="setup-guidance-trigger">Read Guidance</span>
+            <span class="setup-guidance-trigger">@L["Read Guidance"]</span>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
-                <strong>Changes here shape navigation and access</strong>
-                <small>How module changes affect the rest of HRMS</small>
+                <strong>@L["Changes here shape navigation and access"]</strong>
+                <small>@L["How module changes affect the rest of HRMS"]</small>
             </span>
-            <span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span>
+            <span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deactivate temporarily blocks a branch. Archive retires unwanted items and keeps their saved permissions. Restore brings items back as disabled for review before activation.</p>
+            <p>@L["Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deactivate temporarily blocks a branch. Archive retires unwanted items and keeps their saved permissions. Restore brings items back as disabled for review before activation."]</p>
         </div>
     </details>
 
@@ -127,27 +127,27 @@
     <div class="ms-workspace editor-open" data-ms-root>
         <section class="content-card ms-tree-card">
             <header class="company-card-header">
-                <div><span>Module tree</span><h2>Modules</h2></div>
+                <div><span>@L["Module tree"]</span><h2>@L["Modules"]</h2></div>
             </header>
 
             <form method="get" class="ms-tree-toolbar ms-catalog-filters">
                 <label class="company-search-field ms-search">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                    <span class="sr-only">Search modules</span>
-                    <input type="search" name="q" value="@Model.Q" placeholder="Search by name, code or route" data-ms-filter autocomplete="off" />
+                    <span class="sr-only">@L["Search modules"]</span>
+                    <input type="search" name="q" value="@Model.Q" placeholder="@L["Search by name, code or route"]" data-ms-filter autocomplete="off" />
                 </label>
-                <label class="ms-status-filter"><span>Status</span>
+                <label class="ms-status-filter"><span>@L["Status"]</span>
                     <select name="status" data-ms-status>
-                        <option value="active" selected="@(Model.Status == "active")">Active</option>
-                        <option value="disabled" selected="@(Model.Status == "disabled")">Disabled</option>
-                        <option value="archived" selected="@(Model.Status == "archived")">Archived</option>
-                        <option value="all" selected="@(Model.Status == "all")">All</option>
+                        <option value="active" selected="@(Model.Status == "active")">@L["Active"]</option>
+                        <option value="disabled" selected="@(Model.Status == "disabled")">@L["Disabled"]</option>
+                        <option value="archived" selected="@(Model.Status == "archived")">@L["Archived"]</option>
+                        <option value="all" selected="@(Model.Status == "all")">@L["All"]</option>
                     </select>
                 </label>
-                <button type="submit" class="ms-mini-button">Apply</button>
+                <button type="submit" class="ms-mini-button">@L["Apply"]</button>
                 <div class="ms-toolbar-actions">
-                    <button type="button" class="ms-mini-button" data-ms-expand-all>Expand all</button>
-                    <button type="button" class="ms-mini-button" data-ms-collapse-all>Collapse all</button>
+                    <button type="button" class="ms-mini-button" data-ms-expand-all>@L["Expand all"]</button>
+                    <button type="button" class="ms-mini-button" data-ms-collapse-all>@L["Collapse all"]</button>
                 </div>
             </form>
 
@@ -157,16 +157,16 @@
                     <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q"
                        asp-route-mode="add"
                        asp-route-selectedId="@(selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived ? selected?.Id : null)">
-                        <span aria-hidden="true">＋</span> Add module
+                        <span aria-hidden="true">＋</span> @L["Add module"]
                     </a>
                     <span class="ms-add-hint">
                         @if (selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived)
                         {
-                            <text>Adds under <strong>@selected.ModuleName</strong>. Choose Group or Page in the form.</text>
+                            <text>@L["Adds under"] <strong>@selected.ModuleName</strong>. @L["Choose Group or Page in the form."]</text>
                         }
                         else
                         {
-                            <text>Adds at top level. Select a group first to add inside it.</text>
+                            <text>@L["Adds at top level. Select a group first to add inside it."]</text>
                         }
                     </span>
                 </div>
@@ -175,7 +175,7 @@
             <div class="ms-tree-scroll" data-smooth-scroll-key="module-tree">
                 @if (Model.Tree.Count == 0)
                 {
-                    <div class="company-empty"><span>⌕</span><strong>No modules in this view</strong><small>Choose another status or add a module.</small></div>
+                    <div class="company-empty"><span>⌕</span><strong>@L["No modules in this view"]</strong><small>@L["Choose another status or add a module."]</small></div>
                 }
                 else
                 {
@@ -185,7 +185,7 @@
                             await RenderNodeAsync(node);
                         }
                     </ul>
-                    <p class="ms-tree-empty-filter" data-ms-no-matches hidden>No modules match your search.</p>
+                    <p class="ms-tree-empty-filter" data-ms-no-matches hidden>@L["No modules match your search."]</p>
                 }
             </div>
         </section>
@@ -195,14 +195,14 @@
             var isAdd = Model.SelectedMode == "add";
             var isGroupForm = string.Equals(Model.Input.ModuleType, ModuleSetupConstants.TypeGroup, StringComparison.OrdinalIgnoreCase);
             var isTopLevelForm = Model.Input.ParentModuleId is null;
-            <aside class="content-card company-editor ms-editor" aria-label="@(isAdd ? "Add module" : "Edit module")">
+            <aside class="content-card company-editor ms-editor" aria-label="@(isAdd ? L["Add module"] : L["Edit module"])">
                 <header>
                     <div>
-                        <span>@(isAdd ? "New module" : Model.Input.ModuleCode)</span>
-                        <h2>@(isAdd ? "Add module" : "Edit module")</h2>
+                        <span>@(isAdd ? L["New module"].Value : Model.Input.ModuleCode)</span>
+                        <h2>@(isAdd ? L["Add module"] : L["Edit module"])</h2>
                     </div>
                     <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q"
-                       asp-route-selectedId="@Model.Input.Id" aria-label="Close form">×</a>
+                       asp-route-selectedId="@Model.Input.Id" aria-label="@L["Close form"]">×</a>
                 </header>
 
                 <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Save"
@@ -213,17 +213,17 @@
 
                     <div class="company-form-grid">
                         <label class="span-two">
-                            <span>Name <b>*</b></span>
-                            <input asp-for="Input.ModuleName" maxlength="200" placeholder="Menu label" />
+                            <span>@L["Name"] <b>*</b></span>
+                            <input asp-for="Input.ModuleName" maxlength="200" placeholder="@L["Menu label"]" />
                             <span class="field-validation-message" asp-validation-for="Input.ModuleName"></span>
                         </label>
 
                         <label>
-                            <span>Code <b>*</b></span>
+                            <span>@L["Code"] <b>*</b></span>
                             @if (isAdd)
                             {
-                                <input asp-for="Input.ModuleCode" placeholder="e.g. LEAVE_TYPES" autocomplete="off" />
-                                <span class="ms-field-hint">3–100 chars. Start with a letter, then A–Z, 0–9 or underscore. Cannot be changed later.</span>
+                                <input asp-for="Input.ModuleCode" placeholder="@L["e.g. LEAVE_TYPES"]" autocomplete="off" />
+                                <span class="ms-field-hint">@L["3–100 chars. Start with a letter, then A–Z, 0–9 or underscore. Cannot be changed later."]</span>
                             }
                             else
                             {
@@ -233,28 +233,28 @@
                         </label>
 
                         <label>
-                            <span>Type</span>
+                            <span>@L["Type"]</span>
                             @if (isAdd)
                             {
                                 <select asp-for="Input.ModuleType" data-ms-type>
-                                    <option value="PAGE" selected="@(!isGroupForm)">Page</option>
-                                    <option value="GROUP" selected="@isGroupForm">Group</option>
+                                    <option value="PAGE" selected="@(!isGroupForm)">@L["Page"]</option>
+                                    <option value="GROUP" selected="@isGroupForm">@L["Group"]</option>
                                 </select>
                             }
                             else
                             {
-                                <input value="@(isGroupForm ? "Group" : "Page")" readonly />
+                                <input value="@(isGroupForm ? L["Group"] : L["Page"])" readonly />
                                 <input asp-for="Input.ModuleType" type="hidden" />
                             }
-                            <span class="ms-field-hint">A Page opens a route. A Group only organises child pages and does not create its own page.</span>
+                            <span class="ms-field-hint">@L["A Page opens a route. A Group only organises child pages and does not create its own page."]</span>
                         </label>
 
                         <label class="span-two">
-                            <span>Parent</span>
+                            <span>@L["Parent"]</span>
                             @if (canStructure)
                             {
                                 <select asp-for="Input.ParentModuleId">
-                                    <option value="">— Top level —</option>
+                                    <option value="">@L["— Top level —"]</option>
                                     @foreach (var option in Model.ParentOptions)
                                     {
                                         <option value="@option.Id" selected="@(Model.Input.ParentModuleId == option.Id)">@option.Label</option>
@@ -263,18 +263,18 @@
                             }
                             else
                             {
-                                <input value="@(Model.ParentOptions.FirstOrDefault(o => o.Id == Model.Input.ParentModuleId)?.Label ?? "Top level")" readonly />
+                                <input value="@(Model.ParentOptions.FirstOrDefault(o => o.Id == Model.Input.ParentModuleId)?.Label ?? L["Top level"].Value)" readonly />
                                 <input asp-for="Input.ParentModuleId" type="hidden" />
                             }
                         </label>
 
                         <label class="span-two">
-                            <span>Page ownership</span>
+                            <span>@L["Page ownership"]</span>
                             @if (canStructure)
                             {
                                 <select asp-for="Input.WorkspaceScope">
-                                    <option value="SYSTEM">System Administration</option>
-                                    <option value="COMPANY">Selected company</option>
+                                    <option value="SYSTEM">@L["System Administration"]</option>
+                                    <option value="COMPANY">@L["Selected company"]</option>
                                 </select>
                             }
                             else
@@ -282,18 +282,18 @@
                                 <input value="@Model.Input.WorkspaceScope?.Replace('_', ' ')" readonly />
                                 <input asp-for="Input.WorkspaceScope" type="hidden" />
                             }
-                            <span class="ms-field-hint">System pages remain available while a company is selected. Company pages operate inside that company.</span>
+                            <span class="ms-field-hint">@L["System pages remain available while a company is selected. Company pages operate inside that company."]</span>
                         </label>
 
                         <label class="span-two">
-                            <span>Backend data scope</span>
+                            <span>@L["Backend data scope"]</span>
                             @if (canStructure)
                             {
                                 <select asp-for="Input.DataScope">
-                                    <option value="ORGANIZATION">Organisation-wide</option>
-                                    <option value="COMPANY">Selected company</option>
-                                    <option value="TEAM">Manager / team</option>
-                                    <option value="SELF">Signed-in person only</option>
+                                    <option value="ORGANIZATION">@L["Organisation-wide"]</option>
+                                    <option value="COMPANY">@L["Selected company"]</option>
+                                    <option value="TEAM">@L["Manager / team"]</option>
+                                    <option value="SELF">@L["Signed-in person only"]</option>
                                 </select>
                             }
                             else
@@ -301,15 +301,15 @@
                                 <input value="@Model.Input.DataScope" readonly />
                                 <input asp-for="Input.DataScope" type="hidden" />
                             }
-                            <span class="ms-field-hint">Enforced by page services and queries; this is separate from where the page appears.</span>
+                            <span class="ms-field-hint">@L["Enforced by page services and queries; this is separate from where the page appears."]</span>
                         </label>
 
                         <label class="span-two" data-ms-slug-field hidden="@(isGroupForm ? "hidden" : null)">
-                            <span>Route slug @(isGroupForm ? "" : "*")</span>
+                            <span>@L["Route slug"] @(isGroupForm ? "" : "*")</span>
                             @if (isAdd)
                             {
-                                <input asp-for="Input.RouteSlug" placeholder="e.g. employee-list" />
-                                <span class="ms-field-hint">Required for a Page. Lowercase kebab-case, e.g. <code>leave-types</code>. Cannot be changed later.</span>
+                                <input asp-for="Input.RouteSlug" placeholder="@L["e.g. employee-list"]" />
+                                <span class="ms-field-hint">@L["Required for a Page. Lowercase kebab-case, e.g."] <code>leave-types</code>. @L["Cannot be changed later."]</span>
                             }
                             else
                             {
@@ -319,9 +319,9 @@
                         </label>
 
                         <label class="span-two" data-ms-icon-field hidden="@(isGroupForm && isTopLevelForm ? null : "hidden")">
-                            <span>Icon (top-level groups)</span>
+                            <span>@L["Icon (top-level groups)"]</span>
                             <select asp-for="Input.IconKey" data-ms-icon-select>
-                                <option value="">— None —</option>
+                                <option value="">@L["— None —"]</option>
                                 @foreach (var key in Model.IconKeys)
                                 {
                                     <option value="@key" selected="@(Model.Input.IconKey == key)">@key</option>
@@ -336,8 +336,8 @@
                         </label>
 
                         <label class="span-two">
-                            <span>Description</span>
-                            <textarea asp-for="Input.Description" rows="3" maxlength="500" placeholder="Optional notes"></textarea>
+                            <span>@L["Description"]</span>
+                            <textarea asp-for="Input.Description" rows="3" maxlength="500" placeholder="@L["Optional notes"]"></textarea>
                             <span class="field-validation-message" asp-validation-for="Input.Description"></span>
                         </label>
                     </div>
@@ -345,13 +345,13 @@
                     @if (!isGroupForm)
                     {
                         <fieldset class="ms-actions" @(canStructure ? "" : "disabled")>
-                            <legend>Supported actions</legend>
-                            <label class="ms-check ms-check-locked"><input type="checkbox" checked disabled /> View <small>always supported</small></label>
-                            <label class="ms-check"><input asp-for="Input.SupportsCreate" type="checkbox" /> Create</label>
-                            <label class="ms-check"><input asp-for="Input.SupportsEdit" type="checkbox" /> Edit</label>
-                            <label class="ms-check"><input asp-for="Input.SupportsDelete" type="checkbox" /> Delete</label>
-                            <label class="ms-check"><input asp-for="Input.SupportsApprove" type="checkbox" /> Approve</label>
-                            <label class="ms-check"><input asp-for="Input.SupportsExport" type="checkbox" /> Export</label>
+                            <legend>@L["Supported actions"]</legend>
+                            <label class="ms-check ms-check-locked"><input type="checkbox" checked disabled /> @L["View"] <small>@L["always supported"]</small></label>
+                            <label class="ms-check"><input asp-for="Input.SupportsCreate" type="checkbox" /> @L["Create"]</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsEdit" type="checkbox" /> @L["Edit"]</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsDelete" type="checkbox" /> @L["Delete"]</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsApprove" type="checkbox" /> @L["Approve"]</label>
+                            <label class="ms-check"><input asp-for="Input.SupportsExport" type="checkbox" /> @L["Export"]</label>
                         </fieldset>
 
                         <label class="company-status-toggle @(canStructure ? "" : "ms-disabled")">
@@ -364,20 +364,20 @@
                                 <input asp-for="Input.IsSensitive" type="checkbox" disabled />
                             }
                             <span><i></i></span>
-                            <p><strong>Sensitive data</strong><small>Bank, statutory, identity or salary. Maps to view-sensitive later.</small></p>
+                            <p><strong>@L["Sensitive data"]</strong><small>@L["Bank, statutory, identity or salary. Maps to view-sensitive later."]</small></p>
                         </label>
                     }
 
                     <label class="company-status-toggle">
                         <input asp-for="Input.IsActive" type="checkbox" />
                         <span><i></i></span>
-                        <p><strong>Active</strong><small>Disabled modules and their descendants are unavailable in navigation and direct links. Saved permissions are retained.</small></p>
+                        <p><strong>@L["Active"]</strong><small>@L["Disabled modules and their descendants are unavailable in navigation and direct links. Saved permissions are retained."]</small></p>
                     </label>
 
                     <footer>
                         <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ModuleSetup"
-                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@Model.Input.Id">Cancel</a>
-                        <button class="dashboard-button company-primary-button" type="submit">@(isAdd ? "Add module" : "Save changes")</button>
+                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@Model.Input.Id">@L["Cancel"]</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@(isAdd ? L["Add module"] : L["Save changes"])</button>
                     </footer>
                 </form>
             </aside>
@@ -385,52 +385,52 @@
         else if (Model.SelectedMode == "details" && selected is not null)
         {
             var isGroup = selected.ModuleType == ModuleSetupConstants.TypeGroup;
-            <aside class="content-card company-editor ms-editor" aria-label="Module details">
+            <aside class="content-card company-editor ms-editor" aria-label="@L["Module details"]">
                 <header>
                     <div><span>@selected.ModuleCode</span><h2>@selected.ModuleName</h2></div>
-                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" aria-label="Close details">×</a>
+                    <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" aria-label="@L["Close details"]">×</a>
                 </header>
 
                 <div class="ms-detail-badges">
-                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? "Group" : "Page")</span>
-                    @if (selected.IsSystem) { <span class="ms-badge ms-badge-system">System</span> }
-                    @if (selected.IsSensitive) { <span class="ms-badge ms-badge-sensitive">Sensitive</span> }
-                    <span class="ms-badge @(selected.IsArchived ? "ms-badge-archived" : selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsArchived ? "Archived" : selected.IsActive ? "Active" : "Disabled")</span>
+                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? L["Group"] : L["Page"])</span>
+                    @if (selected.IsSystem) { <span class="ms-badge ms-badge-system">@L["System"]</span> }
+                    @if (selected.IsSensitive) { <span class="ms-badge ms-badge-sensitive">@L["Sensitive"]</span> }
+                    <span class="ms-badge @(selected.IsArchived ? "ms-badge-archived" : selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsArchived ? L["Archived"] : selected.IsActive ? L["Active"] : L["Disabled"])</span>
                 </div>
 
                 <dl class="company-details-list">
-                    <div><dt>Code</dt><dd>@selected.ModuleCode</dd></div>
-                    <div><dt>Type</dt><dd>@(isGroup ? "Group" : "Page")</dd></div>
-                    <div><dt>Page ownership</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
-                    <div><dt>Data scope</dt><dd>@selected.DataScope.Replace('_', ' ')</dd></div>
+                    <div><dt>@L["Code"]</dt><dd>@selected.ModuleCode</dd></div>
+                    <div><dt>@L["Type"]</dt><dd>@(isGroup ? L["Group"] : L["Page"])</dd></div>
+                    <div><dt>@L["Page ownership"]</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
+                    <div><dt>@L["Data scope"]</dt><dd>@selected.DataScope.Replace('_', ' ')</dd></div>
                     @if (!isGroup)
                     {
-                        <div><dt>Route slug</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>
+                        <div><dt>@L["Route slug"]</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>
                     }
-                    <div><dt>Sort order</dt><dd>@selected.SortOrder</dd></div>
-                    <div><dt>Parent</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? "Unavailable parent" : "Top level"))</dd></div>
-                    @if (selected.DeletedAt is { } archivedAt) { <div><dt>Archived</dt><dd>@runtimeParameters.FormatDateTime(archivedAt)</dd></div> }
+                    <div><dt>@L["Sort order"]</dt><dd>@selected.SortOrder</dd></div>
+                    <div><dt>@L["Parent"]</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? L["Unavailable parent"].Value : L["Top level"].Value))</dd></div>
+                    @if (selected.DeletedAt is { } archivedAt) { <div><dt>@L["Archived"]</dt><dd>@runtimeParameters.FormatDateTime(archivedAt)</dd></div> }
                     @if (!isGroup)
                     {
-                        <div><dt>Supported actions</dt>
+                        <div><dt>@L["Supported actions"]</dt>
                             <dd>@{
-                                var acts = new List<string> { "View" };
-                                if (selected.SupportsCreate) acts.Add("Create");
-                                if (selected.SupportsEdit) acts.Add("Edit");
-                                if (selected.SupportsDelete) acts.Add("Delete");
-                                if (selected.SupportsApprove) acts.Add("Approve");
-                                if (selected.SupportsExport) acts.Add("Export");
+                                var acts = new List<string> { L["View"] };
+                                if (selected.SupportsCreate) acts.Add(L["Create"]);
+                                if (selected.SupportsEdit) acts.Add(L["Edit"]);
+                                if (selected.SupportsDelete) acts.Add(L["Delete"]);
+                                if (selected.SupportsApprove) acts.Add(L["Approve"]);
+                                if (selected.SupportsExport) acts.Add(L["Export"]);
                             }@string.Join(", ", acts)</dd>
                         </div>
                     }
-                    <div><dt>Used by roles</dt><dd>@selected.UsedByRoleCount role@(selected.UsedByRoleCount == 1 ? "" : "s") (view)</dd></div>
-                    <div class="span-two"><dt>Description</dt><dd>@(selected.Description ?? "—")</dd></div>
+                    <div><dt>@L["Used by roles"]</dt><dd>@(selected.UsedByRoleCount == 1 ? L["{0} role (view)", selected.UsedByRoleCount] : L["{0} roles (view)", selected.UsedByRoleCount])</dd></div>
+                    <div class="span-two"><dt>@L["Description"]</dt><dd>@(selected.Description ?? "—")</dd></div>
                     <div class="span-two">
-                        <dt>Named actions (@selected.Actions.Count)</dt>
+                        <dt>@L["Named actions ({0})", selected.Actions.Count]</dt>
                         <dd>
                             @if (selected.Actions.Count == 0)
                             {
-                                <span>No named actions defined.</span>
+                                <span>@L["No named actions defined."]</span>
                             }
                             else
                             {
@@ -450,7 +450,7 @@
                                             {
                                                 <form method="post" asp-page-handler="DeleteAction" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@selected.Id" style="margin:0;">
                                                     <input type="hidden" name="actionId" value="@act.Id" />
-                                                    <button type="submit" style="background:none; border:none; color:#b91c1c; cursor:pointer; font-size:12px;" onclick="return confirm('Delete this named action?');">Delete</button>
+                                                    <button type="submit" style="background:none; border:none; color:#b91c1c; cursor:pointer; font-size:12px;" onclick="return confirm(@Json.Serialize(L["Delete this named action?"].Value));">@L["Delete"]</button>
                                                 </form>
                                             }
                                         </div>
@@ -460,49 +460,49 @@
                             @if (canEdit && !selected.IsArchived && !isGroup)
                             {
                                 <details style="margin-top:10px;">
-                                    <summary style="cursor:pointer; font-size:13px; font-weight:600; color:#4354e8;">+ Add named action</summary>
+                                    <summary style="cursor:pointer; font-size:13px; font-weight:600; color:#4354e8;">+ @L["Add named action"]</summary>
                                     <form method="post" asp-page-handler="AddAction" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@selected.Id" style="display:grid; gap:8px; margin-top:8px; padding:10px; background:#f8f9fc; border:1px solid #e1e6f0; border-radius:8px;">
                                         <input type="hidden" name="moduleId" value="@selected.Id" />
                                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                                            <input name="actionCode" placeholder="action_code (e.g. candidates.archive)" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
-                                            <input name="label" placeholder="Action Label" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                            <input name="actionCode" placeholder="@L["action_code (e.g. candidates.archive)"]" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                            <input name="label" placeholder="@L["Action Label"]" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
                                         </div>
-                                        <input name="description" placeholder="Description (optional)" style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
-                                        <button type="submit" class="dashboard-button company-primary-button" style="justify-self:start; font-size:12px; padding:6px 14px;">Add action</button>
+                                        <input name="description" placeholder="@L["Description (optional)"]" style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                        <button type="submit" class="dashboard-button company-primary-button" style="justify-self:start; font-size:12px; padding:6px 14px;">@L["Add action"]</button>
                                     </form>
                                 </details>
                             }
                         </dd>
                     </div>
-                    <div><dt>Created</dt><dd>@runtimeParameters.FormatDateTime(selected.CreatedAt)</dd></div>
-                    <div><dt>Updated</dt><dd>@(selected.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(selected.UpdatedAt.Value) : "Not updated")</dd></div>
+                    <div><dt>@L["Created"]</dt><dd>@runtimeParameters.FormatDateTime(selected.CreatedAt)</dd></div>
+                    <div><dt>@L["Updated"]</dt><dd>@(selected.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(selected.UpdatedAt.Value) : L["Not updated"].Value)</dd></div>
                 </dl>
 
                 <div class="ms-detail-actions">
                     @if (canEdit && !selected.IsArchived)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup"
-                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="edit" asp-route-selectedId="@selected.Id">Edit</a>
+                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="edit" asp-route-selectedId="@selected.Id">@L["Edit"]</a>
 
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
                             <button type="submit" class="dashboard-button company-cancel-button"
-                                    disabled="@(selected.IsActive && selected.ProtectionReason is not null)" data-ms-confirm="@($"{(selected.IsActive ? "Deactivate" : "Activate")} \"{selected.ModuleName}\"?{(selected.IsActive && selected.HasChildren ? " Every page below it will be unavailable until this group is activated. Individual child states and permissions are preserved." : " This updates live navigation immediately.")}")">
-                                @(selected.IsActive ? "Deactivate" : "Activate")
+                                    disabled="@(selected.IsActive && selected.ProtectionReason is not null)" data-ms-confirm="@((selected.IsActive ? L["Deactivate \"{0}\"?", selected.ModuleName].Value : L["Activate \"{0}\"?", selected.ModuleName].Value) + " " + (selected.IsActive && selected.HasChildren ? L["Every page below it will be unavailable until this group is activated. Individual child states and permissions are preserved."].Value : L["This updates live navigation immediately."].Value))">
+                                @(selected.IsActive ? L["Deactivate"] : L["Activate"])
                             </button>
                         </form>
 
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="direction" value="up" />
-                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move up">↑ Up</button>
+                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Move up"]">@L["↑ Up"]</button>
                         </form>
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="direction" value="down" />
-                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="Move down">↓ Down</button>
+                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Move down"]">@L["↓ Down"]</button>
                         </form>
 
                         @if (canStructure)
@@ -510,13 +510,13 @@
                             <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-move-parent">
                                 <input type="hidden" name="id" value="@selected.Id" />
                                 <select name="newParentId">
-                                    <option value="">— Top level —</option>
+                                    <option value="">@L["— Top level —"]</option>
                                     @foreach (var option in Model.ParentOptions)
                                     {
                                         <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
                                     }
                                 </select>
-                                <button type="submit" class="dashboard-button company-cancel-button">Move to parent</button>
+                                <button type="submit" class="dashboard-button company-cancel-button">@L["Move to parent"]</button>
                             </form>
                         }
 
@@ -531,8 +531,8 @@
                 else if (canArchive && !selected.IsArchived)
                 {
                     <details class="ms-lifecycle-panel">
-                        <summary>Archive this @(isGroup ? "group" : "page")</summary>
-                        <p>@selected.DescendantCount child item(s) and @selected.ReferencingPermissionCount saved permission row(s) are associated with this branch. Permissions will be retained.</p>
+                        <summary>@(isGroup ? L["Archive this group"] : L["Archive this page"])</summary>
+                        <p>@L["{0} child item(s) and {1} saved permission row(s) are associated with this branch. Permissions will be retained.", selected.DescendantCount, selected.ReferencingPermissionCount]</p>
                         @if (selected.AffectedModules.Count > 0)
                         {
                             <ul class="ms-affected-list">
@@ -545,30 +545,30 @@
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             @if (selected.HasChildren)
                             {
-                                <label class="ms-check"><input type="radio" name="moveChildren" value="false" checked /> Archive this group and its descendants</label>
+                                <label class="ms-check"><input type="radio" name="moveChildren" value="false" checked /> @L["Archive this group and its descendants"]</label>
                                 @if (canStructure)
                                 {
-                                    <label class="ms-check"><input type="radio" name="moveChildren" value="true" /> Move children first, then archive only this group</label>
+                                    <label class="ms-check"><input type="radio" name="moveChildren" value="true" /> @L["Move children first, then archive only this group"]</label>
                                     <label class="ms-lifecycle-field">
-                                        <span>Destination for children (when moving)</span>
+                                        <span>@L["Destination for children (when moving)"]</span>
                                         <select name="destinationParentId">
-                                            <option value="">Top level</option>
+                                            <option value="">@L["Top level"]</option>
                                             @foreach (var parent in Model.ParentOptions) { <option value="@parent.Id">@parent.Label</option> }
                                         </select>
                                     </label>
                                 }
                             }
                             <button type="submit" class="dashboard-button ms-archive-button"
-                                    data-ms-confirm="Archive &quot;@selected.ModuleName&quot; using the selected option? Affected items will be unavailable, and saved permissions will remain for restoration.">Archive</button>
+                                    data-ms-confirm="@L["Archive \"{0}\" using the selected option? Affected items will be unavailable, and saved permissions will remain for restoration.", selected.ModuleName]">@L["Archive"]</button>
                         </form>
                     </details>
                 }
                 else if (selected.IsArchived)
                 {
                     <div class="ms-lifecycle-panel">
-                        <h3>Restore archived item</h3>
-                        <p>Restore brings this item back as disabled. Review its parent and saved permissions in Access Right Setup before activating it.</p>
-                        @if (selected.ParentUnavailable) { <p class="ms-lifecycle-note">The original parent is unavailable. Choose a valid parent, or restore the original parent first.</p> }
+                        <h3>@L["Restore archived item"]</h3>
+                        <p>@L["Restore brings this item back as disabled. Review its parent and saved permissions in Access Right Setup before activating it."]</p>
+                        @if (selected.ParentUnavailable) { <p class="ms-lifecycle-note">@L["The original parent is unavailable. Choose a valid parent, or restore the original parent first."]</p> }
                         @if (canArchive)
                         {
                             <form method="post" asp-page-handler="Restore" asp-route-roleDashboard="@roleDashboard"
@@ -577,22 +577,22 @@
                                 <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                                 @if (selected.RestorableDescendantCount > 0)
                                 {
-                                    <label class="ms-check"><input type="checkbox" name="restoreDescendants" value="true" /> Also restore @selected.RestorableDescendantCount descendants archived with this group</label>
+                                    <label class="ms-check"><input type="checkbox" name="restoreDescendants" value="true" /> @L["Also restore {0} descendants archived with this group", selected.RestorableDescendantCount]</label>
                                 }
                                 @if (canStructure)
                                 {
-                                    <label class="ms-check"><input type="checkbox" name="replaceParent" value="true" checked="@selected.ParentUnavailable" /> Choose a new parent</label>
+                                    <label class="ms-check"><input type="checkbox" name="replaceParent" value="true" checked="@selected.ParentUnavailable" /> @L["Choose a new parent"]</label>
                                     <label class="ms-lifecycle-field">
-                                        <span>New parent (when selected)</span>
+                                        <span>@L["New parent (when selected)"]</span>
                                         <select name="newParentId">
-                                            <option value="">Top level</option>
+                                            <option value="">@L["Top level"]</option>
                                             @foreach (var parent in Model.ParentOptions) { <option value="@parent.Id">@parent.Label</option> }
                                         </select>
                                     </label>
                                 }
                                 <button type="submit" class="dashboard-button company-primary-button"
                                         disabled="@(selected.ParentUnavailable && !canStructure)"
-                                        data-ms-confirm="Restore &quot;@selected.ModuleName&quot; as disabled? Separately archived descendants will remain archived.">Restore as disabled</button>
+                                        data-ms-confirm="@L["Restore \"{0}\" as disabled? Separately archived descendants will remain archived.", selected.ModuleName]">@L["Restore as disabled"]</button>
                             </form>
                         }
                     </div>
@@ -601,11 +601,11 @@
         }
         else
         {
-            <aside class="content-card company-editor ms-editor ms-empty-editor" aria-label="No module selected">
+            <aside class="content-card company-editor ms-editor ms-empty-editor" aria-label="@L["No module selected"]">
                 <div class="ms-empty-state">
                     <span aria-hidden="true">☰</span>
-                    <strong>Select a module</strong>
-                    <p>Pick a module from the tree to view its details@(canCreate ? ", or use Add module to create a new group or page." : ".")</p>
+                    <strong>@L["Select a module"]</strong>
+                    <p>@(canCreate ? L["Pick a module from the tree to view its details, or use Add module to create a new group or page."] : L["Pick a module from the tree to view its details."])</p>
                 </div>
             </aside>
         }

@@ -35,3 +35,6 @@
 .email-global-reference { margin-bottom:24px; padding-bottom:20px; border-bottom:1px solid var(--dash-border); }
 .email-global-reference pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:13px; line-height:1.65; max-height:320px; overflow:auto; }
 .email-customize-action { margin:0 0 20px; }
+.email-language-tabs { display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:1rem 0 .25rem; }.email-language-tabs>span { font-size:.85rem;font-weight:700;color:var(--dash-muted);margin-right:.25rem; }
+.email-language-tabs a { display:inline-flex;align-items:center;min-height:38px;padding:.4rem .9rem;border:1px solid var(--dash-border);border-radius:99px;background:var(--dash-surface,#fff);color:var(--dash-ink);text-decoration:none;font-size:.85rem;font-weight:600; }
+.email-language-tabs a.active { background:var(--dash-blue-soft);color:var(--dash-blue-dark);border-color:var(--dash-blue-dark); }

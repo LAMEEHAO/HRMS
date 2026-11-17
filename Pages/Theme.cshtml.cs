@@ -17,13 +17,13 @@ public sealed class ThemeModel(ISystemThemeService themeService) : PageModel
     {
         if (!SystemThemes.IsAllowed(theme))
         {
-            return BadRequest(new { message = "That colour theme is not available." });
+            return BadRequest(new { message = HrmsLogin.Services.Localization.Loc.T("That colour theme is not available.") });
         }
 
         if (string.Equals(theme, SystemThemes.Custom, StringComparison.OrdinalIgnoreCase) &&
             !SystemThemes.IsValidColor(customColor))
         {
-            return BadRequest(new { message = "Choose a valid custom colour." });
+            return BadRequest(new { message = HrmsLogin.Services.Localization.Loc.T("Choose a valid custom colour.") });
         }
 
         var userId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId)
