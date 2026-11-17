@@ -376,6 +376,7 @@ namespace HrmsLogin.Pages.Payroll
 
             var period = periodStart.ToString("yyyy-MM");
 
+            var pcbSnapshots = new List<EmployeePcbHistory?>();
             // ============================================================
             // PREVENT DUPLICATE ACTIVE PAYROLL RUN
             // ============================================================
@@ -535,6 +536,7 @@ namespace HrmsLogin.Pages.Payroll
                     };
 
                     payrollItems.Add(payrollItem);
+                    pcbSnapshots.Add(result.PcbHistory);
                 }
                 catch (Exception ex)
                 {
@@ -564,6 +566,11 @@ namespace HrmsLogin.Pages.Payroll
 
             _context.PayrollItems.AddRange(payrollItems);
 
+            foreach (var snapshot in pcbSnapshots)
+                await _payrollCalculationService.SavePcbHistoryAsync(
+                    payrollRun.PayrollRunID,
+                    snapshot
+                );
             // ============================================================
             // LOCK APPROVED OVERTIME AND BONUSES TO THIS PAYROLL RUN
             // Only for the employees in this run, using the same rule the calculation used.
@@ -622,6 +629,8 @@ namespace HrmsLogin.Pages.Payroll
             var skipped = 0;
             var recalculated = new List<PayrollItem>();
 
+            var pcbSnapshots = new List<EmployeePcbHistory?>();
+
             foreach (var item in items)
             {
                 if (item.IsManuallyAdjusted || item.IsExcluded)
@@ -663,7 +672,8 @@ namespace HrmsLogin.Pages.Payroll
                     item.TaxableDeductions = result.TaxableDeductions;
                     item.NonTaxableDeductions = result.NonTaxableDeductions;
                     item.TaxablePay = result.TaxablePay;
-                    
+                    pcbSnapshots.Add(result.PcbHistory);
+
                     refreshed++;
                     recalculated.Add(item);
                 }
@@ -676,6 +686,9 @@ namespace HrmsLogin.Pages.Payroll
             // Nothing is saved if any employee failed, same as before.
             if (errors.Count > 0)
                 return (refreshed, skipped, errors);
+
+            foreach (var snapshot in pcbSnapshots)
+                await _payrollCalculationService.SavePcbHistoryAsync(batch.PayrollRunID, snapshot);
 
             await _payrollCalculationService.LockApprovedItemsAsync(
                 batch.PayrollRunID,
@@ -1262,6 +1275,20 @@ namespace HrmsLogin.Pages.Payroll
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
             record.IsManuallyAdjusted = true;
 
+            var editMonth = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
+            var ledger = await _context
+                .Set<EmployeePcbHistory>()
+                .FirstOrDefaultAsync(h =>
+                    h.EmployeeId == record.EmployeeId
+                    && h.TaxYear == editMonth.Year
+                    && h.TaxMonth == editMonth.Month
+                );
+            if (ledger != null)
+            {
+                ledger.MtdPaid = record.Pcb;
+                ledger.Notes = "PCB edited manually";
+            }
+
             // The report this edit answers is closed as Amended (and the employee is notified).
             var closed = false;
             if (f.ReportId is int reportId)
@@ -1464,6 +1491,13 @@ namespace HrmsLogin.Pages.Payroll
                 payslip.TotalDeductions = item.TotalDeductions;
 
                 payslip.NetPay = item.NetSalary;
+
+                payslip.TaxableAllowance = item.TaxableAllowance;
+                payslip.NonTaxableAllowance = item.NonTaxableAllowance;
+                payslip.TaxableDeductions = item.TaxableDeductions;
+                payslip.NonTaxableDeductions = item.NonTaxableDeductions;
+                payslip.OtherDeductions = item.OtherDeductions;
+                payslip.TaxablePay = item.TaxablePay;
             }
         }
 
