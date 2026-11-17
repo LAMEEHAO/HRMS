@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -17,17 +18,17 @@ public sealed class AccFileStore(IWebHostEnvironment env)
     /// <summary>Reads and validates an uploaded PDF. Returns the bytes, or an error message.</summary>
     public static async Task<(byte[]? Bytes, string? Error)> ReadPdfAsync(IFormFile? file)
     {
-        if (file == null || file.Length == 0) return (null, "Choose a PDF file.");
-        if (file.Length > MaxBytes) return (null, "The file is larger than 10 MB.");
+        if (file == null || file.Length == 0) return (null, Loc.T("Choose a PDF file."));
+        if (file.Length > MaxBytes) return (null, Loc.T("The file is larger than 10 MB."));
         if (!string.Equals(Path.GetExtension(file.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
-            return (null, "Only PDF files are accepted.");
+            return (null, Loc.T("Only PDF files are accepted."));
 
         using var ms = new MemoryStream();
         await file.CopyToAsync(ms);
         var bytes = ms.ToArray();
         return bytes.Length > 5 && Encoding.ASCII.GetString(bytes, 0, 5) == "%PDF-"
             ? (bytes, null)
-            : (null, "That file is not a valid PDF.");
+            : (null, Loc.T("That file is not a valid PDF."));
     }
 
     public async Task<string> SaveAsync(long companyId, byte[] bytes)
