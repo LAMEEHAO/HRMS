@@ -914,5 +914,8 @@
   "{0} preset": "{0}预设",
   "{0} role-based workspace": "{0} 基于角色的工作空间",
   "{0} skill": "{0} 项技能",
-  "{0} skills": "{0} 项技能"
+  "{0} skills": "{0} 项技能",
+  "User group access": "用户组访问权限",
+  "Welcome back.": "欢迎回来。",
+  "Your menu shows the modules granted to your user group in Access Right Setup.": "您的菜单显示在访问权限设置中授予您用户组的模块。"
 }

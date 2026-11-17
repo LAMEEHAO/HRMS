@@ -81,7 +81,7 @@ StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant
 Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
         PictureDb.Companies.Where(c => c.Id == activePictureCompany && c.DeletedAt == null).Select(c => c.LogoUrl),
 Context.RequestAborted));
-    var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleLabel, email, definition?.ScopeLabel,
+    var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleLabel, email, definition is null ? null : L[definition.ScopeLabel].Value,
         profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
         profileSection is not null && isCurrentCompanyEmployee);
     var currentTheme = themeState.Theme;
