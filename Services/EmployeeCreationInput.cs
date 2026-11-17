@@ -89,6 +89,7 @@ public sealed class NewEmployeeStatutory
 public sealed class NewEmployeeBank
 {
     public long? BankId { get; set; }
+    [StringLength(200)] public string? BankName { get; set; }
     [StringLength(200)] public string? AccountHolder { get; set; }
     [StringLength(60)] public string? AccountNumber { get; set; }
 }

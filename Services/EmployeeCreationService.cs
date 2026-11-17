@@ -57,6 +57,9 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         var employment = input.Employment;
         var personal = input.Personal;
 
+        var source = options?.Source ?? "ADD_EMPLOYEE_PAGE";
+        var isInteractiveOnboarding = source is "ADD_EMPLOYEE_PAGE" or "RECRUITMENT_CONVERSION";
+
         // Entities are created inside the lambda: the execution strategy may retry it.
         return await lifecycle.TransactionAsync(async () =>
         {
@@ -66,14 +69,13 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             GrantableUserGroup? group = null;
             if (login is not null)
             {
-                group = options?.Source == "RECRUITMENT_CONVERSION"
+                group = isInteractiveOnboarding
                     ? await userGroups.RequireRecruitmentAssignableAsync(login.UserGroupId, ct)
                     : await userGroups.RequireGrantableAsync(login.UserGroupId, ct);
                 await EnsureLoginEmailFreeAsync(login.Email, ct);
             }
 
-            var isRecruitmentConversion = options?.Source == "RECRUITMENT_CONVERSION";
-            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct, isRecruitmentConversion);
+            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct, isInteractiveOnboarding);
 
             var ciphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity)!;
             var blindIndex = options?.Identity?.BlindIndex ?? protector.BlindIndex(plan.Identity!);
@@ -87,59 +89,67 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             var runtime = await parameters.GetRuntimeValuesAsync(ct);
             var salaryType = await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
             var warning = await lifecycle.HeadcountWarningAsync(position.Id, null, ct);
+            var isActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode);
+            var previousLeaders = isInteractiveOnboarding && isActive && employment.SuperiorId == null
+                ? await db.Employees
+                    .Where(x => x.CompanyId == lifecycle.CompanyId && x.IsActive && x.DeletedAt == null && x.SuperiorId == null)
+                    .OrderBy(x => x.Id)
+                    .ToListAsync(ct)
+                : [];
 
             var e = new Employee
             {
                 CompanyId = lifecycle.CompanyId, EmployeeNo = await lifecycle.EmployeeNumberAsync(ct),
                 FullName = employment.FullName, PreferredName = employment.PreferredName,
                 BranchId = employment.BranchId, DepartmentId = position.DepartmentId, PositionId = position.Id,
-                JobGradeId = position.JobGradeId, SuperiorId = employment.SuperiorId,
+                JobGradeId = position.JobGradeId,
+                // Insert temporarily under the displaced leader (when one exists) so UX_employee_company_root
+                // stays satisfied until the previous leader is reassigned to e.Id.
+                SuperiorId = previousLeaders.Count > 0 ? previousLeaders[0].Id : employment.SuperiorId,
                 EmploymentTypeId = employment.EmploymentTypeId, StatusId = status.Id,
-                IsActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode),
+                IsActive = isActive,
                 DateOfJoining = joined, ProbationEndDate = probationEnd, ConfirmationDate = confirmation,
                 CreatedAt = Now, CreatedBy = lifecycle.Actor
             };
             db.Add(e);
             await db.SaveChangesAsync(ct);
-            lifecycle.OpenAssignment(e, e.DateOfJoining, null, options?.AssignmentRemarks ?? "Initial employment assignment");
 
-            if (isRecruitmentConversion && e.IsActive && e.SuperiorId == null)
+            if (previousLeaders.Count > 0)
             {
-                var previousLeaders = await db.Employees
-                    .Where(x => x.CompanyId == lifecycle.CompanyId && x.Id != e.Id && x.IsActive && x.DeletedAt == null && x.SuperiorId == null)
-                    .OrderBy(x => x.Id)
-                    .ToListAsync(ct);
-                if (previousLeaders.Count > 0)
+                foreach (var prev in previousLeaders)
                 {
-                    foreach (var prev in previousLeaders)
+                    prev.SuperiorId = e.Id;
+                    var openPrevAssignment = await db.EmployeeAssignmentHistories.SingleOrDefaultAsync(h =>
+                        h.EmployeeId == prev.Id && h.CompanyId == lifecycle.CompanyId && h.DeletedAt == null && h.EffectiveTo == null, ct);
+                    if (openPrevAssignment is not null && openPrevAssignment.EffectiveFrom >= today)
                     {
-                        prev.SuperiorId = e.Id;
-                        var openPrevAssignment = await db.EmployeeAssignmentHistories.SingleOrDefaultAsync(h =>
-                            h.EmployeeId == prev.Id && h.CompanyId == lifecycle.CompanyId && h.DeletedAt == null && h.EffectiveTo == null, ct);
-                        if (openPrevAssignment is not null && openPrevAssignment.EffectiveFrom >= today)
-                        {
-                            openPrevAssignment.SuperiorId = e.Id;
-                            openPrevAssignment.Remarks = $"Reporting line updated to new company leader {e.EmployeeNo}.";
-                            openPrevAssignment.UpdatedAt = Now;
-                            openPrevAssignment.UpdatedBy = lifecycle.Actor;
-                        }
-                        else if (openPrevAssignment is not null)
-                        {
-                            await lifecycle.CloseAssignmentAsync(prev, today.AddDays(-1), ct);
-                            lifecycle.OpenAssignment(prev, today, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
-                        }
-                        else
-                        {
-                            lifecycle.OpenAssignment(prev, prev.DateOfJoining, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
-                        }
-                        lifecycle.Touch(prev);
+                        openPrevAssignment.SuperiorId = e.Id;
+                        openPrevAssignment.Remarks = $"Reporting line updated to new company leader {e.EmployeeNo}.";
+                        openPrevAssignment.UpdatedAt = Now;
+                        openPrevAssignment.UpdatedBy = lifecycle.Actor;
                     }
-                    await db.SaveChangesAsync(ct);
-                    audit.Record("EmployeeReporting", AuditAction.Update, e.Id,
-                        "New company leader appointed during recruitment conversion; previous leader reassigned.",
-                        new { companyId = lifecycle.CompanyId, newLeaderId = e.Id, reassignedLeaderIds = previousLeaders.Select(x => x.Id).ToArray() });
+                    else if (openPrevAssignment is not null)
+                    {
+                        await lifecycle.CloseAssignmentAsync(prev, today.AddDays(-1), ct);
+                        lifecycle.OpenAssignment(prev, today, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
+                    }
+                    else
+                    {
+                        lifecycle.OpenAssignment(prev, prev.DateOfJoining, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
+                    }
+                    lifecycle.Touch(prev);
                 }
+                await db.SaveChangesAsync(ct);
+                e.SuperiorId = null;
+                await db.SaveChangesAsync(ct);
+                audit.Record("EmployeeReporting", AuditAction.Update, e.Id,
+                    source == "RECRUITMENT_CONVERSION"
+                        ? "New company leader appointed during recruitment conversion; previous leader reassigned."
+                        : "New company leader appointed during employee creation; previous leader reassigned.",
+                    new { companyId = lifecycle.CompanyId, newLeaderId = e.Id, reassignedLeaderIds = previousLeaders.Select(x => x.Id).ToArray() });
             }
+
+            lifecycle.OpenAssignment(e, e.DateOfJoining, null, options?.AssignmentRemarks ?? "Initial employment assignment");
 
             db.Add(new EmployeeSalaryHistory
             {
@@ -183,10 +193,12 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
 
             if (plan.BankDigits is { } digits)
             {
-                await lifecycle.ValidateReferenceAsync(input.Bank.BankId, "BANK", ct);
+                var resolvedBankId = input.Bank.BankId.HasValue
+                    ? (await lifecycle.ValidateReferenceAsync(input.Bank.BankId, "BANK", ct)).Id
+                    : await ResolveOrCreateBankReferenceAsync(input.Bank.BankName!, ct);
                 db.EmployeeBankAccounts.Add(new EmployeeBankAccount
                 {
-                    EmployeeId = e.Id, BankNameId = input.Bank.BankId, AccountHolderName = input.Bank.AccountHolder!,
+                    EmployeeId = e.Id, BankNameId = resolvedBankId, AccountHolderName = input.Bank.AccountHolder!,
                     EncryptedAccountNumber = protector.Encrypt(digits), AccountNumberLast4 = digits[^4..],
                     IsPrimary = true, ValidFrom = e.DateOfJoining, CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
@@ -389,6 +401,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// </summary>
     private static Plan ValidateStatic(EmployeeCreationInput input, EmployeeCreationOptions? options, DateOnly today)
     {
+        var isAddEmployeePage = (options?.Source ?? "ADD_EMPLOYEE_PAGE") == "ADD_EMPLOYEE_PAGE";
         if (input.EmergencyContacts.Count > MaxRows || input.Dependants.Count > MaxRows
             || input.Education.Count > MaxRows || input.EmploymentHistory.Count > MaxRows)
             throw new EmployeeRuleException("Use at most 30 entries in each section.");
@@ -417,6 +430,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         contact.PermanentAddress = contact.PermanentSameAsCurrent ? contact.CurrentAddress : Clean(contact.PermanentAddress);
         if (contact.MobileNumber == null) throw new EmployeeRuleException("Mobile number is required.");
         if (!ValidPhone(contact.MobileNumber)) throw new EmployeeRuleException("Enter a valid mobile number.");
+        if (isAddEmployeePage && contact.CurrentAddress == null) throw new EmployeeRuleException("Current address is required.");
         if (contact.HomePhone != null && !ValidPhone(contact.HomePhone)) throw new EmployeeRuleException("Enter a valid home phone number.");
         if (contact.PersonalEmail != null && !EmailRule.IsValid(contact.PersonalEmail)) throw new EmployeeRuleException("Enter a valid personal email.");
 
@@ -432,12 +446,14 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             || statutory.IncomeTaxNumber != null || statutory.TaxResidencyId.HasValue;
 
         var bank = input.Bank;
+        bank.BankName = Clean(bank.BankName);
         bank.AccountHolder = Clean(bank.AccountHolder);
         bank.AccountNumber = Clean(bank.AccountNumber);
         string? digits = null;
-        if (bank.BankId.HasValue || bank.AccountHolder != null || bank.AccountNumber != null)
+        var hasBankSelection = bank.BankId.HasValue || bank.BankName != null;
+        if (isAddEmployeePage || hasBankSelection || bank.AccountHolder != null || bank.AccountNumber != null)
         {
-            if (!bank.BankId.HasValue || bank.AccountHolder == null || bank.AccountNumber == null)
+            if (!hasBankSelection || bank.AccountHolder == null || bank.AccountNumber == null)
                 throw new EmployeeRuleException("Bank, account holder and account number are required.");
             digits = string.Concat(bank.AccountNumber.Where(char.IsDigit));
             if (!AccountPattern().IsMatch(bank.AccountNumber) || digits.Length is < 4 or > 40)
@@ -452,13 +468,22 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.ContactName = Clean(row.ContactName);
             row.ContactNumber = Clean(row.ContactNumber);
             row.Email = Clean(row.Email);
-            if (row.ContactName == null) continue;
+            if (row.ContactName == null)
+            {
+                if (isAddEmployeePage && (row.RelationshipId.HasValue || row.ContactNumber != null || row.Email != null))
+                    throw new EmployeeRuleException("Enter a name for each emergency contact.");
+                continue;
+            }
+            if (isAddEmployeePage && !row.RelationshipId.HasValue)
+                throw new EmployeeRuleException("Select a relationship for each emergency contact.");
             if (row.ContactNumber == null || !ValidPhone(row.ContactNumber))
                 throw new EmployeeRuleException("Enter a valid phone number for each emergency contact.");
             if (row.Email != null && !EmailRule.IsValid(row.Email)) throw new EmployeeRuleException("Enter a valid email for each emergency contact.");
             if (index == input.PrimaryEmergencyContact) primary = emergency.Count;
             emergency.Add(row);
         }
+        if (isAddEmployeePage && emergency.Count == 0)
+            throw new EmployeeRuleException("At least one emergency contact is required.");
         // Exactly one primary: the selected row, or the first entered contact.
         if (emergency.Count > 0 && primary < 0) primary = 0;
 
@@ -501,5 +526,74 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         }
 
         return new Plan(personal.IdentityNumber, hasStatutory, digits, emergency, primary, dependants, education, history);
+    }
+
+    private async Task<long> ResolveOrCreateBankReferenceAsync(string bankName, CancellationToken ct)
+    {
+        var trimmed = bankName.Trim();
+        var displayName = trimmed.Length > 200 ? trimmed[..200] : trimmed;
+
+        var bankType = await db.ReferenceTypes.FirstOrDefaultAsync(t => t.TypeCode == "BANK", ct);
+        if (bankType is null)
+        {
+            bankType = new ReferenceType { TypeCode = "BANK", Name = "Bank", IsActive = true, CreatedAt = Now };
+            db.Add(bankType);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var activeBanks = await db.ReferenceValues.AsNoTracking()
+            .Where(r => r.ReferenceTypeId == bankType.Id && r.DeletedAt == null && r.IsActive
+                && (r.CompanyId == null || r.CompanyId == lifecycle.CompanyId))
+            .OrderByDescending(r => r.CompanyId)
+            .ToListAsync(ct);
+
+        var exactMatch = activeBanks.FirstOrDefault(r =>
+            string.Equals(r.ValueName, displayName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r.ValueCode, displayName, StringComparison.OrdinalIgnoreCase));
+        if (exactMatch is not null) return exactMatch.Id;
+
+        var normalizedInput = Regex.Replace(displayName.ToLowerInvariant(), "[^a-z0-9]", "");
+        if (!string.IsNullOrEmpty(normalizedInput))
+        {
+            var fuzzyMatch = activeBanks.FirstOrDefault(r =>
+                Regex.Replace(r.ValueName.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedInput
+                || Regex.Replace(r.ValueCode.ToLowerInvariant(), "[^a-z0-9]", "") == normalizedInput);
+            if (fuzzyMatch is not null) return fuzzyMatch.Id;
+        }
+
+        var usedCodes = (await db.ReferenceValues.AsNoTracking()
+            .Where(r => r.ReferenceTypeId == bankType.Id && r.DeletedAt == null)
+            .Select(r => r.ValueCode)
+            .ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var baseCode = Regex.Replace(displayName.ToUpperInvariant(), "[^A-Z0-9]+", "_").Trim('_');
+        if (string.IsNullOrEmpty(baseCode)) baseCode = "BANK";
+        if (baseCode.Length > 75) baseCode = baseCode[..75];
+
+        var candidateCode = baseCode;
+        if (usedCodes.Contains(candidateCode))
+        {
+            var suffix = 1;
+            do
+            {
+                candidateCode = $"{baseCode}_{lifecycle.CompanyId}_{suffix++}";
+            } while (usedCodes.Contains(candidateCode));
+        }
+
+        var created = new ReferenceValue
+        {
+            ReferenceTypeId = bankType.Id,
+            CompanyId = lifecycle.CompanyId,
+            ValueCode = candidateCode.Length > 100 ? candidateCode[..100] : candidateCode,
+            ValueName = displayName,
+            SortOrder = 999,
+            IsSystem = false,
+            IsActive = true,
+            CreatedAt = Now,
+            CreatedBy = lifecycle.Actor
+        };
+        db.Add(created);
+        await db.SaveChangesAsync(ct);
+        return created.Id;
     }
 }

@@ -14,14 +14,23 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment Setup</span>
+            <span class="page-kicker">System Setup · System Configuration</span>
             <h1>Email Delivery Status</h1>
-            <p>Monitor outgoing recruitment notifications, verification emails, interview invites, and SMTP delivery attempts.</p>
+            <p>Monitor outgoing system notifications, onboarding welcome emails, recruitment messages, and SMTP delivery attempts.</p>
         </div>
-        <div class="header-actions">
-            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
-                Back to setup hub
-            </a>
+        <div class="header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+            @if (Model.CanOpenCompanyTemplates)
+            {
+                <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/CompanyEmailTemplates", new { roleDashboard = role })">
+                    Company Email Templates
+                </a>
+            }
+            @if (Model.CanOpenGlobalTemplates)
+            {
+                <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/EmailTemplates", new { roleDashboard = role })">
+                    Global Email Templates
+                </a>
+            }
         </div>
     </header>
 

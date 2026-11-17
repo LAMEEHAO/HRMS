@@ -97,43 +97,77 @@
         var leaderOption = supervisorSelect.querySelector("[data-company-leader-option]");
         var hasOtherLeader = supervisorSelect.dataset.hasOtherLeader === "true";
         var leaderGradeLevel = Number(supervisorSelect.dataset.leaderGradeLevel || 0);
+        var leaderLabel = supervisorSelect.dataset.leaderLabel || "";
+
+        // Snapshot optgroups once so ineligible groups can be cleanly removed from and
+        // re-attached to the <select>, avoiding browser differences with <optgroup hidden>.
+        var groupCatalog = [];
+        var initialGroups = supervisorSelect.querySelectorAll("optgroup");
+        for (var i = 0; i < initialGroups.length; i++) {
+            var grp = initialGroups[i];
+            grp.hidden = false;
+            grp.disabled = false;
+            var groupOptions = [];
+            var rawOpts = grp.querySelectorAll("option");
+            for (var j = 0; j < rawOpts.length; j++) {
+                rawOpts[j].hidden = false;
+                rawOpts[j].disabled = false;
+                groupOptions.push(rawOpts[j]);
+            }
+            groupCatalog.push({
+                element: grp,
+                positionId: grp.dataset.positionId || "",
+                gradeLevel: Number(grp.dataset.gradeLevel || 0),
+                options: groupOptions
+            });
+        }
 
         function syncSupervisors() {
+            var previousValue = supervisorSelect.value;
             var posOption = positionSelect.options[positionSelect.selectedIndex];
             var posGrade = Number(posOption ? posOption.dataset.gradeLevel : 0);
             var reportsToPosId = (posOption && posOption.dataset.reportsToPositionId) || "";
 
-            var groups = supervisorSelect.querySelectorAll("optgroup");
             var hasReportsToMatch = false;
             if (reportsToPosId) {
-                for (var i = 0; i < groups.length; i++) {
-                    if (groups[i].dataset.positionId === reportsToPosId) {
+                for (var i = 0; i < groupCatalog.length; i++) {
+                    if (groupCatalog[i].positionId === reportsToPosId) {
                         hasReportsToMatch = true;
                         break;
                     }
                 }
             }
 
-            for (var g = 0; g < groups.length; g++) {
-                var group = groups[g];
-                var groupGrade = Number(group.dataset.gradeLevel || 0);
-                var eligible = hasReportsToMatch
-                    ? group.dataset.positionId === reportsToPosId
-                    : groupGrade >= posGrade;
+            var currentGroups = supervisorSelect.querySelectorAll("optgroup");
+            for (var r = 0; r < currentGroups.length; r++) {
+                supervisorSelect.removeChild(currentGroups[r]);
+            }
 
-                group.hidden = !eligible;
-                group.disabled = !eligible;
-                var opts = group.querySelectorAll("option");
-                for (var o = 0; o < opts.length; o++) {
-                    opts[o].hidden = !eligible;
-                    opts[o].disabled = !eligible;
+            var valueStillEligible = false;
+            for (var g = 0; g < groupCatalog.length; g++) {
+                var entry = groupCatalog[g];
+                var eligible = hasReportsToMatch
+                    ? entry.positionId === reportsToPosId
+                    : entry.gradeLevel >= posGrade;
+
+                if (!eligible) continue;
+
+                entry.element.hidden = false;
+                entry.element.disabled = false;
+                for (var o = 0; o < entry.options.length; o++) {
+                    entry.options[o].hidden = false;
+                    entry.options[o].disabled = false;
+                    if (previousValue && entry.options[o].value === previousValue) {
+                        valueStillEligible = true;
+                    }
                 }
+                supervisorSelect.appendChild(entry.element);
             }
 
             var canBeLeader = !reportsToPosId && (!hasOtherLeader || posGrade >= leaderGradeLevel);
             if (leaderOption) {
                 leaderOption.textContent = canBeLeader
-                    ? "Company leader (one per company)"
+                    ? (leaderLabel ? "Company leader (no supervisor — replaces " + leaderLabel + " as top leader)" : "Company leader (one per company)")
                     : "Select supervisor…";
             }
             if (labelSpan) {
@@ -142,11 +176,7 @@
                     : "Supervisor *";
             }
             supervisorSelect.required = !canBeLeader;
-
-            var selectedOpt = supervisorSelect.options[supervisorSelect.selectedIndex];
-            if (selectedOpt && selectedOpt.disabled) {
-                supervisorSelect.value = "";
-            }
+            supervisorSelect.value = valueStillEligible ? previousValue : "";
         }
 
         positionSelect.addEventListener("change", syncSupervisors);

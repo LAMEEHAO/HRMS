@@ -88,11 +88,99 @@
         }
     }
 
-    // ---- Position -> department / grade, filtered by branch ----------------
+    // ---- Position -> department / grade / supervisors, filtered by branch --
     var branch = form.querySelector("[data-branch-select]");
     var position = form.querySelector("[data-position-select]");
     var department = form.querySelector("[data-derived-department]");
     var grade = form.querySelector("[data-derived-grade]");
+    var supervisorSelect = form.querySelector("[data-add-employee-supervisor]");
+    var supervisorLabelSpan = form.querySelector("[data-add-employee-supervisor-label]");
+    var leaderOption = supervisorSelect ? supervisorSelect.querySelector("[data-company-leader-option]") : null;
+    var hasOtherLeader = supervisorSelect ? supervisorSelect.dataset.hasOtherLeader === "true" : false;
+    var leaderGradeLevel = supervisorSelect ? Number(supervisorSelect.dataset.leaderGradeLevel || 0) : 0;
+    var leaderLabel = supervisorSelect ? supervisorSelect.dataset.leaderLabel || "" : "";
+
+    var supervisorGroupCatalog = [];
+    if (supervisorSelect) {
+        var initialGroups = supervisorSelect.querySelectorAll("optgroup");
+        for (var i = 0; i < initialGroups.length; i++) {
+            var grp = initialGroups[i];
+            grp.hidden = false;
+            grp.disabled = false;
+            var groupOptions = [];
+            var rawOpts = grp.querySelectorAll("option");
+            for (var j = 0; j < rawOpts.length; j++) {
+                rawOpts[j].hidden = false;
+                rawOpts[j].disabled = false;
+                groupOptions.push(rawOpts[j]);
+            }
+            supervisorGroupCatalog.push({
+                element: grp,
+                positionId: grp.dataset.positionId || "",
+                gradeLevel: Number(grp.dataset.gradeLevel || 0),
+                options: groupOptions
+            });
+        }
+    }
+
+    function syncSupervisors() {
+        if (!position || !supervisorSelect) return;
+        var previousValue = supervisorSelect.value;
+        var posOption = position.options[position.selectedIndex];
+        var hasPosition = Boolean(posOption && posOption.value && posOption.value !== "0");
+        var posGrade = Number(posOption ? posOption.dataset.gradeLevel : 0);
+        var reportsToPosId = (posOption && posOption.dataset.reportsToPositionId) || "";
+
+        var hasReportsToMatch = false;
+        if (hasPosition && reportsToPosId) {
+            for (var i = 0; i < supervisorGroupCatalog.length; i++) {
+                if (supervisorGroupCatalog[i].positionId === reportsToPosId) {
+                    hasReportsToMatch = true;
+                    break;
+                }
+            }
+        }
+
+        var currentGroups = supervisorSelect.querySelectorAll("optgroup");
+        for (var r = 0; r < currentGroups.length; r++) {
+            supervisorSelect.removeChild(currentGroups[r]);
+        }
+
+        var valueStillEligible = false;
+        for (var g = 0; g < supervisorGroupCatalog.length; g++) {
+            var entry = supervisorGroupCatalog[g];
+            var eligible = !hasPosition
+                || (hasReportsToMatch ? entry.positionId === reportsToPosId : entry.gradeLevel >= posGrade);
+
+            if (!eligible) continue;
+
+            entry.element.hidden = false;
+            entry.element.disabled = false;
+            for (var o = 0; o < entry.options.length; o++) {
+                entry.options[o].hidden = false;
+                entry.options[o].disabled = false;
+                if (previousValue && entry.options[o].value === previousValue) {
+                    valueStillEligible = true;
+                }
+            }
+            supervisorSelect.appendChild(entry.element);
+        }
+
+        var canBeLeader = hasPosition && !reportsToPosId && (!hasOtherLeader || posGrade >= leaderGradeLevel);
+        if (leaderOption) {
+            leaderOption.textContent = canBeLeader
+                ? (leaderLabel ? "Company leader (no supervisor — replaces " + leaderLabel + " as top leader)" : "Company leader (no supervisor)")
+                : "Select supervisor";
+        }
+        if (supervisorLabelSpan) {
+            supervisorLabelSpan.textContent = canBeLeader
+                ? "Superior (blank only for the company leader)"
+                : "Superior *";
+        }
+        supervisorSelect.required = !canBeLeader;
+        supervisorSelect.setAttribute("aria-required", canBeLeader ? "false" : "true");
+        supervisorSelect.value = valueStillEligible ? previousValue : "";
+    }
 
     function syncPosition() {
         if (!position) return;
@@ -111,6 +199,7 @@
         }
         if (department) department.value = selected && selected.dataset.department ? selected.dataset.department : "";
         if (grade) grade.value = selected && selected.dataset.grade ? selected.dataset.grade : "";
+        syncSupervisors();
     }
     if (branch) branch.addEventListener("change", syncPosition);
     if (position) position.addEventListener("change", syncPosition);
@@ -163,6 +252,7 @@
 
     function reindex(list) {
         var rows = rowsOf(list);
+        var min = parseInt(list.dataset.repeatMin || "0", 10);
         Array.prototype.forEach.call(rows, function (row, index) {
             row.querySelectorAll("[name]").forEach(function (field) {
                 if (field.hasAttribute("data-primary-radio")) { field.value = String(index); return; }
@@ -180,7 +270,10 @@
             var number = row.querySelector("[data-row-number]");
             if (number) number.textContent = String(index + 1);
             var remove = row.querySelector("[data-repeat-remove]");
-            if (remove) remove.setAttribute("aria-label", (remove.dataset.removeLabel || "Remove row") + " " + (index + 1));
+            if (remove) {
+                remove.setAttribute("aria-label", (remove.dataset.removeLabel || "Remove row") + " " + (index + 1));
+                remove.disabled = rows.length <= min;
+            }
         });
         var max = parseInt(list.dataset.repeatMax || "30", 10);
         var add = list.querySelector("[data-repeat-add]");
@@ -213,6 +306,8 @@
         list.addEventListener("click", function (event) {
             var remove = event.target.closest("[data-repeat-remove]");
             if (!remove || !list.contains(remove)) return;
+            var min = parseInt(list.dataset.repeatMin || "0", 10);
+            if (rowsOf(list).length <= min) return;
             var row = remove.closest("[data-repeat-row]");
             if (!row) return;
             row.remove();

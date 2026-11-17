@@ -65,8 +65,9 @@
                                         data-lifecycle-supervisor
                                         data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
                                         data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
+                                        data-leader-label="@(Model.CurrentLeaderLabel ?? "")"
                                         required="@(!canBeCompanyLeader)">
-                                    <option value="" data-company-leader-option>@(canBeCompanyLeader ? "Company leader (one per company)" : "Select supervisor…")</option>
+                                    <option value="" data-company-leader-option>@(canBeCompanyLeader ? (string.IsNullOrWhiteSpace(Model.CurrentLeaderLabel) ? "Company leader (one per company)" : $"Company leader (no supervisor — replaces {Model.CurrentLeaderLabel} as top leader)") : "Select supervisor…")</option>
                                     @foreach(var group in Model.SupervisorGroups)
                                     {
                                         var groupEligible = hasReportsToMatch

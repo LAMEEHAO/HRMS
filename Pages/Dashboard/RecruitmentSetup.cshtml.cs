@@ -42,11 +42,9 @@ public sealed class RecruitmentSetupModel(
         var reqApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RequisitionApprovalSetup, ct);
         var offApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferApprovalSetup, ct);
         var offerTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.OfferLetterTemplates, ct);
-        var userGroupsSetup = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentUserGroupsSetup, ct);
         var intApproval = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewApprovalSetup, ct);
         var intTemplates = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
         var refLists = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentReferenceLists, ct);
-        var emailDelivery = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentEmailDelivery, ct);
         var careerPage = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.CareerPageSetup, ct);
 
         Cards =
@@ -81,13 +79,6 @@ public sealed class RecruitmentSetupModel(
                 offerTemplates != null,
                 ButtonLabel: "Preview templates"),
             new SetupCard(
-                "ONBOARDING_USER_GROUPS",
-                "Onboarding user groups setup",
-                "Configure which HRMS user groups are assignable or restricted when converting a candidate to an employee.",
-                RecruitmentModuleSlugs.RecruitmentUserGroupsSetup,
-                Url.Page("/Dashboard/RecruitmentUserGroupsSetup", new { roleDashboard = Definition.Slug })!,
-                userGroupsSetup != null),
-            new SetupCard(
                 "INTERVIEW_APPROVAL",
                 "Interview decision approval flow",
                 "Configure 1-step user group approval for final interview evaluations and hiring decisions.",
@@ -116,17 +107,6 @@ public sealed class RecruitmentSetupModel(
                 Url.Page("/Dashboard/CareerPageSetup", new { roleDashboard = Definition.Slug })!,
                 careerPage != null)
         ];
-
-        if (emailDelivery != null)
-        {
-            Cards.Add(new SetupCard(
-                "EMAIL_DELIVERY",
-                "Email delivery status",
-                "Monitor recruitment notifications, SMTP queue health, and delivery failure diagnostics.",
-                RecruitmentModuleSlugs.RecruitmentEmailDelivery,
-                Url.Page("/Dashboard/RecruitmentEmailDelivery", new { roleDashboard = Definition.Slug })!,
-                true));
-        }
 
         return Page();
     }

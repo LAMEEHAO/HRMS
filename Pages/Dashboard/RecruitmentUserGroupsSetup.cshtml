@@ -3,10 +3,9 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Onboarding User Groups Setup";
+    ViewData["Title"] = "Assignable User Groups";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = RecruitmentModuleSlugs.RecruitmentUserGroupsSetup;
-    var role = Model.Definition.Slug;
     var assignableCount = Model.Groups.Count(g => g.IsAssignable);
     var restrictedCount = Model.Groups.Count - assignableCount;
 }
@@ -198,22 +197,16 @@
 <div class="dashboard-enter company-page setup-page recruitment-page">
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Current company · @Model.CompanyName</span>
-            <h1>Onboarding User Groups Setup</h1>
+            <span class="page-kicker">System Setup · Current Company Administration · @Model.CompanyName</span>
+            <h1>Assignable User Groups</h1>
             <p>
-                Choose which active HRMS user groups appear in <strong>Convert Candidate to Employee</strong>.
+                Choose which active HRMS user groups are assignable in this company.
                 Checked groups are <strong>assignable</strong>; unchecked groups are <strong>restricted</strong>.
                 Any new group created in User Group Setup starts checked automatically.
             </p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <span class="access-badge">@(Model.CanEdit ? "View / Manage" : "View only")</span>
-            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
-                Job Offers
-            </a>
-            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
-                Back to Recruitment Setup
-            </a>
         </div>
     </header>
 
@@ -223,7 +216,7 @@
     }
     <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 
-    <div class="rug-metrics" aria-label="Onboarding user group counts">
+    <div class="rug-metrics" aria-label="Assignable user group counts">
         <div class="rug-metric-card">
             <span>Total active groups</span>
             <strong data-rug-total>@Model.Groups.Count</strong>
@@ -243,7 +236,7 @@
             <div>
                 <span>@Model.CompanyName</span>
                 <h2>Active HRMS User Groups</h2>
-                <p>User groups are managed centrally in User Group Setup. Uncheck any administrative or non-employee group you want to hide from Recruitment conversion.</p>
+                <p>User groups are managed centrally in User Group Setup. Uncheck any administrative or restricted group you want to exclude when assigning user groups in this company.</p>
             </div>
         </header>
 
@@ -312,7 +305,7 @@
 
             <footer class="rug-footer">
                 <p style="margin:0; font-size:0.84rem; color:var(--dash-muted, #64748b);">
-                    Changes apply immediately to <strong>Convert Candidate to Employee</strong> for <strong>@Model.CompanyName</strong>.
+                    Changes apply immediately to assignable user group selections for <strong>@Model.CompanyName</strong>.
                 </p>
                 @if (Model.CanEdit && Model.Groups.Count > 0)
                 {

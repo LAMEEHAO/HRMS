@@ -45,6 +45,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
     public bool HasOtherCompanyLeader { get; private set; }
     public int CurrentLeaderGradeLevel { get; private set; }
+    public string? CurrentLeaderLabel { get; private set; }
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
     public sealed record ExitHistoryRow(
         DateOnly? NoticeDate,
@@ -159,16 +160,26 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
             .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
             .ThenBy(e => e.Id)
-            .Select(e => new { GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
+            .Select(e => new { Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"), GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
             .FirstOrDefaultAsync(ct);
         HasOtherCompanyLeader = otherLeader != null;
         CurrentLeaderGradeLevel = otherLeader?.GradeLevel ?? 0;
+        CurrentLeaderLabel = otherLeader?.Label;
+
+        var isSoleLeader = Action == "assignment" && Employee.IsActive && Employee.SuperiorId == null && !HasOtherCompanyLeader;
+        var maxOtherGrade = isSoleLeader
+            ? await db.Employees.AsNoTracking()
+                .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null)
+                .Select(e => (int?)e.JobGrade.GradeLevel)
+                .MaxAsync(ct) ?? 0
+            : 0;
 
         var supervisorRows = await (from e in db.Employees.AsNoTracking()
             join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
             join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
             where e.CompanyId == _company && e.IsActive && e.DeletedAt == null
-                  && e.Id != Employee.Id && !downlineIds.Contains(e.Id)
+                  && e.Id != Employee.Id
+                  && (!downlineIds.Contains(e.Id) || (isSoleLeader && !p.ReportsToPositionId.HasValue && g.GradeLevel >= maxOtherGrade))
             orderby g.GradeLevel descending, p.PositionTitle, e.FullName
             select new
             {

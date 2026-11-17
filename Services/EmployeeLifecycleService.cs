@@ -143,11 +143,25 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
                 throw new EmployeeRuleException("Select a supervisor whose job grade is at least as senior as this position.");
             if (position.ReportsToPositionId.HasValue && supervisor.PositionId != position.ReportsToPositionId.Value)
                 throw new EmployeeRuleException("Select an employee in the position configured as this position's reporting line.");
-            if (employeeId.HasValue && (await DownlineAsync(employeeId.Value, ct)).Contains(choice.SuperiorId.Value))
+            var isSoleActiveLeader = active && employeeId.HasValue
+                && await db.Employees.AnyAsync(e => e.Id == employeeId && e.SuperiorId == null && e.IsActive, ct)
+                && !await db.Employees.AnyAsync(e => e.CompanyId == CompanyId && e.Id != employeeId && e.SuperiorId == null && e.IsActive && e.DeletedAt == null, ct);
+            var isInDownline = employeeId.HasValue && (await DownlineAsync(employeeId.Value, ct)).Contains(choice.SuperiorId.Value);
+            if (isInDownline && !isSoleActiveLeader)
                 throw new EmployeeRuleException("A subordinate cannot be the employee's supervisor; this would create a reporting cycle.");
-            if (active && employeeId.HasValue && await db.Employees.AnyAsync(e => e.Id == employeeId && e.SuperiorId == null && e.IsActive, ct)
-                && !await db.Employees.AnyAsync(e => e.CompanyId == CompanyId && e.Id != employeeId && e.SuperiorId == null && e.IsActive && e.DeletedAt == null, ct))
-                throw new EmployeeRuleException("The company leader requires a successor. Use the exit workflow or retain the top-level assignment.");
+            if (isSoleActiveLeader)
+            {
+                if (!allowReplaceCompanyLeader)
+                    throw new EmployeeRuleException("The company leader requires a successor. Use the exit workflow or retain the top-level assignment.");
+                var supPos = await db.Positions.AsNoTracking()
+                    .SingleOrDefaultAsync(p => p.Id == supervisor.PositionId && p.CompanyId == CompanyId && p.DeletedAt == null && p.IsActive, ct);
+                var maxOtherGrade = await db.Employees.AsNoTracking()
+                    .Where(x => x.CompanyId == CompanyId && x.Id != employeeId && x.IsActive && x.DeletedAt == null)
+                    .Select(x => (int?)x.JobGrade.GradeLevel)
+                    .MaxAsync(ct) ?? 0;
+                if (supPos is null || supPos.ReportsToPositionId.HasValue || supervisor.JobGrade.GradeLevel < maxOtherGrade)
+                    throw new EmployeeRuleException("Select a top-grade supervisor whose position can serve as company leader, or appoint the new company leader from their own Change Assignment page first.");
+            }
         }
         else if (active)
         {
@@ -159,8 +173,10 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             {
                 if (!allowReplaceCompanyLeader)
                     throw new EmployeeRuleException("This company already has a top-level employee. Select a supervisor.");
+                if (position.ReportsToPositionId.HasValue)
+                    throw new EmployeeRuleException("Select an employee in the position configured as this position's reporting line.");
                 if (existingLeaders.Any(l => l.JobGrade.GradeLevel > position.JobGrade.GradeLevel))
-                    throw new EmployeeRuleException("Select a supervisor, or offer a position whose job grade is at least as senior as the current company leader.");
+                    throw new EmployeeRuleException("Select a supervisor, or choose a position whose job grade is at least as senior as the current company leader.");
             }
         }
         return position;
@@ -351,6 +367,27 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         }
     }
 
+    private async Task SyncAssignmentSuperiorAsync(Employee affected, long? newSuperiorId, DateOnly effectiveDate, string remarks, CancellationToken ct)
+    {
+        var open = await db.EmployeeAssignmentHistories
+            .Where(h => h.EmployeeId == affected.Id && h.CompanyId == CompanyId && h.DeletedAt == null && h.EffectiveTo == null)
+            .ToListAsync(ct);
+        if (open.Count > 1)
+            throw new EmployeeRuleException("Multiple open assignments exist. HR must reconcile the history before this action.");
+        if (open.Count == 1 && open[0].EffectiveFrom >= effectiveDate)
+        {
+            open[0].SuperiorId = newSuperiorId;
+            open[0].Remarks = remarks;
+            open[0].UpdatedAt = DateTimeOffset.UtcNow;
+            open[0].UpdatedBy = Actor;
+        }
+        else
+        {
+            await CloseAssignmentAsync(affected, effectiveDate.AddDays(-1), ct);
+            OpenAssignment(affected, effectiveDate, null, remarks);
+        }
+    }
+
     public async Task ChangeAsync(LifecycleInput input, CancellationToken ct)
     {
         var (employeeId, companyId, deptChanged) = await TransactionAsync(async () =>
@@ -360,7 +397,8 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             if (!e.IsActive) throw new EmployeeRuleException("Reactivate the employee before changing their assignment.");
             if (input.EffectiveDate > today || input.EffectiveDate < e.DateOfJoining) throw new EmployeeRuleException("Effective date must be between the hire date and today.");
             var reason = await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
-            var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
+            var wasCompanyLeader = e.SuperiorId == null;
+            var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct, allowReplaceCompanyLeader: true);
             var warning = await HeadcountWarningAsync(p.Id, e.Id, ct);
             var hasReports = await db.Employees.AnyAsync(r => r.CompanyId == CompanyId && r.SuperiorId == e.Id && r.IsActive && r.DeletedAt == null, ct);
             if (!input.AcknowledgeWarning && (warning != null || hasReports))
@@ -369,8 +407,50 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
                 throw new EmployeeRuleException("Choose a different assignment before saving.");
             var before = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId };
             await CloseAssignmentAsync(e, input.EffectiveDate.AddDays(-1), ct);
+
+            var promotedSuccessor = false;
+            if (input.SuperiorId == null)
+            {
+                var previousLeaders = await db.Employees
+                    .Where(x => x.CompanyId == CompanyId && x.Id != e.Id && x.IsActive && x.DeletedAt == null && x.SuperiorId == null)
+                    .OrderBy(x => x.Id)
+                    .ToListAsync(ct);
+                if (previousLeaders.Count > 0)
+                {
+                    foreach (var prev in previousLeaders)
+                    {
+                        prev.SuperiorId = e.Id;
+                        Touch(prev);
+                        await SyncAssignmentSuperiorAsync(prev, e.Id, input.EffectiveDate, $"Reporting line updated to new company leader {e.EmployeeNo}.", ct);
+                    }
+                    // Release UX_employee_company_root before setting the new company leader's SuperiorId to null.
+                    await db.SaveChangesAsync(ct);
+                    audit.Record("EmployeeReporting", AuditAction.Update, e.Id,
+                        "New company leader appointed during assignment change; previous leader reassigned.",
+                        new { companyId = CompanyId, newLeaderId = e.Id, reassignedLeaderIds = previousLeaders.Select(x => x.Id).ToArray() });
+                }
+            }
+            else if (wasCompanyLeader && !await db.Employees.AnyAsync(x => x.CompanyId == CompanyId && x.Id != e.Id && x.IsActive && x.DeletedAt == null && x.SuperiorId == null, ct))
+            {
+                promotedSuccessor = true;
+            }
+
             e.BranchId = input.BranchId; e.PositionId = p.Id; e.DepartmentId = p.DepartmentId; e.JobGradeId = p.JobGradeId; e.SuperiorId = input.SuperiorId;
             Touch(e); OpenAssignment(e, input.EffectiveDate, reason.Id, input.Remarks);
+
+            if (promotedSuccessor)
+            {
+                // Move the former leader under their new supervisor first to satisfy UX_employee_company_root before clearing SuperiorId on the successor.
+                await db.SaveChangesAsync(ct);
+                var newLeader = await db.Employees.SingleAsync(x => x.Id == input.SuperiorId!.Value && x.CompanyId == CompanyId && x.IsActive && x.DeletedAt == null, ct);
+                newLeader.SuperiorId = null;
+                Touch(newLeader);
+                await SyncAssignmentSuperiorAsync(newLeader, null, input.EffectiveDate, $"Appointed as company leader during assignment change for {e.EmployeeNo}.", ct);
+                audit.Record("EmployeeReporting", AuditAction.Update, newLeader.Id,
+                    "New company leader appointed while reassigning previous leader's supervisor.",
+                    new { companyId = CompanyId, newLeaderId = newLeader.Id, previousLeaderId = e.Id });
+            }
+
             audit.Record("EmployeeAssignment", AuditAction.Update, e.Id, "Employee assignment changed.", new
             {
                 input.EffectiveDate, reason.Id, companyId = CompanyId,
@@ -444,20 +524,7 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             if (successor != null)
             {
                 successor.SuperiorId = null;
-                var openSuccessorAssignment = await db.EmployeeAssignmentHistories.SingleOrDefaultAsync(h =>
-                    h.EmployeeId == successor.Id && h.CompanyId == CompanyId && h.DeletedAt == null && h.EffectiveTo == null, ct);
-                if (openSuccessorAssignment is not null && openSuccessorAssignment.EffectiveFrom >= today)
-                {
-                    openSuccessorAssignment.SuperiorId = null;
-                    openSuccessorAssignment.Remarks = "Company leader succession";
-                    openSuccessorAssignment.UpdatedAt = DateTimeOffset.UtcNow;
-                    openSuccessorAssignment.UpdatedBy = Actor;
-                }
-                else
-                {
-                    await CloseAssignmentAsync(successor, today.AddDays(-1), ct);
-                    OpenAssignment(successor, today, null, "Company leader succession");
-                }
+                await SyncAssignmentSuperiorAsync(successor, null, today, "Company leader succession", ct);
                 Touch(successor);
                 audit.Record("EmployeeAssignment", AuditAction.Update, successor.Id, "Company leader successor appointed.", new { predecessorId = e.Id });
             }

@@ -36,6 +36,8 @@ public sealed class RecruitmentEmailDeliveryModel(
 
     public List<EmailDeliveryRow> Rows { get; private set; } = [];
     public bool CanManageDelivery => Access.CanDo("setup.manage_email_delivery");
+    public bool CanOpenGlobalTemplates { get; private set; }
+    public bool CanOpenCompanyTemplates { get; private set; }
 
     [TempData] public string? Message { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
@@ -61,6 +63,8 @@ public sealed class RecruitmentEmailDeliveryModel(
         }
 
         var companyId = security.Company;
+        CanOpenGlobalTemplates = await navigation.GetModuleAccessAsync(User, EmailTemplateAdminService.Slug, ct) != null;
+        CanOpenCompanyTemplates = await navigation.GetModuleAccessAsync(User, EmailTemplateAdminService.CompanySlug, ct) != null;
         var items = await db.Set<RecruitmentEmail>()
             .AsNoTracking()
             .Where(x => x.CompanyId == companyId && x.DeletedAt == null)

@@ -16,7 +16,7 @@ public sealed partial class EmployeeCreationService
                 throw new EmployeeRuleException(string.Join(" ", errors.Select(e => e.ErrorMessage)));
         }
         var today = await lifecycle.TodayAsync(ct);
-        var plan = ValidateStatic(input, null, today);
+        var plan = ValidateStatic(input, new(Source: "EMPLOYEE_EXCEL_IMPORT"), today);
         await ValidateEmploymentAsync(input, today, ct);
         await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
         await lifecycle.EmployeeNumberPrefixAsync(ct);

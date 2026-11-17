@@ -42,15 +42,21 @@ public sealed class AddEmployeeModel(
     [TempData] public string? WarningMessage { get; set; }
 
     public sealed record Choice(long Id, string Label);
-    public sealed record PositionChoice(long Id, string Title, string DepartmentName, string GradeLabel, long? BranchId);
+    public sealed record PositionChoice(long Id, string Title, string DepartmentName, string GradeLabel, long? BranchId, int GradeLevel, long? ReportsToPositionId);
+    public sealed record SupervisorOption(long Id, string Label, int GradeLevel, long PositionId);
+    public sealed record SupervisorPositionGroup(long PositionId, string PositionTitle, string GradeName, int GradeLevel, List<SupervisorOption> Supervisors);
     public List<Choice> Branches { get; private set; } = [];
     public List<PositionChoice> Positions { get; private set; } = [];
     public List<Choice> Superiors { get; private set; } = [];
+    public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r => r.ReferenceType.TypeCode == type);
     public IEnumerable<ReferenceValue> StatusChoices => Ref("EMPLOYMENT_STATUS").Where(r => r.ValueCode is "PROBATION" or "CONFIRMED");
     public string CurrencyCode { get; private set; } = SystemParameterRuntimeValues.Defaults.DefaultCurrency;
     public bool HasTopLevelEmployee { get; private set; }
+    public bool HasOtherCompanyLeader { get; private set; }
+    public int CurrentLeaderGradeLevel { get; private set; }
+    public string? CurrentLeaderLabel { get; private set; }
     public bool ShowDuplicateAcknowledgement { get; private set; }
     public bool CanOpenEmployeeList { get; private set; }
     /// <summary>User groups the signed-in user may give (server-filtered; re-checked on POST).</summary>
@@ -190,7 +196,8 @@ public sealed class AddEmployeeModel(
     {
         Input.LoginAccount ??= new() { CreateLogin = true };
         Input.LoginAccount.CreateLogin = true;
-        UserGroups = await userGroups.GetGrantableAsync(ct);
+        if (Input.EmergencyContacts.Count == 0) Input.EmergencyContacts.Add(new());
+        UserGroups = await userGroups.GetRecruitmentAssignableAsync(ct);
         CanOpenEmployeeList = await CanOpenEmployeeListAsync(ct);
         CurrencyCode = (await systemParameters.GetRuntimeValuesAsync(ct)).DefaultCurrency;
         References = await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)
@@ -203,12 +210,47 @@ public sealed class AddEmployeeModel(
             .Where(p => p.CompanyId == _companyId && p.IsActive && p.DeletedAt == null && p.Department.IsActive && p.Department.DeletedAt == null)
             .OrderBy(p => p.PositionTitle)
             .Select(p => new PositionChoice(p.Id, p.PositionTitle, p.Department.DepartmentName,
-                p.JobGrade.GradeName + " (" + p.JobGrade.GradeCode + ")", p.Department.BranchId))
+                p.JobGrade.GradeName + " (" + p.JobGrade.GradeCode + ")", p.Department.BranchId, p.JobGrade.GradeLevel, p.ReportsToPositionId))
             .ToListAsync(ct);
-        Superiors = await db.Employees.AsNoTracking()
-            .Where(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null)
-            .OrderBy(e => e.FullName).Select(e => new Choice(e.Id, e.EmployeeNo + " · " + e.FullName)).ToListAsync(ct);
-        HasTopLevelEmployee = await db.Employees.AnyAsync(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null, ct);
+
+        var currentLeader = await db.Employees.AsNoTracking()
+            .Where(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
+            .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
+            .ThenBy(e => e.Id)
+            .Select(e => new { Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"), GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
+            .FirstOrDefaultAsync(ct);
+        HasTopLevelEmployee = currentLeader != null;
+        HasOtherCompanyLeader = currentLeader != null;
+        CurrentLeaderGradeLevel = currentLeader?.GradeLevel ?? 0;
+        CurrentLeaderLabel = currentLeader?.Label;
+
+        var supervisorRows = await (from e in db.Employees.AsNoTracking()
+            join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
+            join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
+            where e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null
+            orderby g.GradeLevel descending, p.PositionTitle, e.FullName
+            select new
+            {
+                e.Id,
+                e.EmployeeNo,
+                FullName = e.FullName ?? "Employee",
+                PositionId = p.Id,
+                p.PositionTitle,
+                g.GradeName,
+                g.GradeLevel
+            }).ToListAsync(ct);
+
+        SupervisorGroups = supervisorRows
+            .GroupBy(x => new { x.PositionId, x.PositionTitle, x.GradeName, x.GradeLevel })
+            .Select(grp => new SupervisorPositionGroup(
+                grp.Key.PositionId,
+                grp.Key.PositionTitle,
+                grp.Key.GradeName,
+                grp.Key.GradeLevel,
+                grp.Select(x => new SupervisorOption(x.Id, $"{x.EmployeeNo} · {x.FullName}", x.GradeLevel, x.PositionId)).ToList()
+            ))
+            .ToList();
+        Superiors = supervisorRows.Select(x => new Choice(x.Id, $"{x.EmployeeNo} · {x.FullName}")).ToList();
     }
 
     private async Task IssueTokenAsync(CancellationToken cancellationToken)
