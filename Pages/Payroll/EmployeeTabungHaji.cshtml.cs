@@ -257,6 +257,111 @@ public class EmployeeTabungHajiModel(
                 "Employee Tabung Haji",
                 changes
             );
+        Add("Enabled", before?.Enabled, setting.Enabled);
+        Add("Remarks", before?.Remarks, setting.Remarks);
+    }
+
+    public async Task<IActionResult> OnPostToggleEnabledAsync(long employeeId, bool enabled)
+    {
+        if (!CanEdit)
+            return Forbid();
+
+        var company = companyContext.RequireCompanyId();
+
+        // Confirm that the employee belongs to the current company.
+        var employee = await CompanyEmployees(company)
+            .Where(x => x.Id == employeeId)
+            .Select(x => new { x.Id, x.FullName })
+            .FirstOrDefaultAsync();
+
+        if (employee == null)
+            return NotFound();
+
+        var today = DateTime.Today;
+
+        // Find the employee's current enrolment, including one that is currently disabled.
+        var current = await context
+            .EmployeeTabungHajiSettings.Where(x =>
+                x.EmployeeId == employeeId
+                && x.EffectiveFrom <= today
+                && (x.EffectiveTo == null || x.EffectiveTo >= today)
+            )
+            .OrderByDescending(x => x.EffectiveFrom)
+            .FirstOrDefaultAsync();
+
+        if (current != null)
+        {
+            if (current.Enabled == enabled)
+            {
+                TempData["Toast"] = enabled
+                    ? $"{employee.FullName} already has Tabung Haji enabled."
+                    : $"{employee.FullName} already has Tabung Haji disabled.";
+
+                return RedirectToPage(new { Search, PageNumber });
+            }
+
+            var before = new EmployeeTabungHajiSetting
+            {
+                Id = current.Id,
+                EmployeeId = current.EmployeeId,
+                Enabled = current.Enabled,
+                Method = current.Method,
+                FixedAmount = current.FixedAmount,
+                Percentage = current.Percentage,
+                EffectiveFrom = current.EffectiveFrom,
+                EffectiveTo = current.EffectiveTo,
+                Remarks = current.Remarks,
+            };
+
+            current.Enabled = enabled;
+
+            Record(
+                AuditAction.Update,
+                current,
+                before,
+                enabled
+                    ? "Enabled Tabung Haji deduction for an employee"
+                    : "Disabled Tabung Haji deduction for an employee"
+            );
+
+            await context.SaveChangesAsync();
+        }
+        else if (enabled)
+        {
+            // No current enrolment exists. Create one using company defaults.
+            // New enrolments are enabled only when the user explicitly switches them on.
+            var setting = new EmployeeTabungHajiSetting
+            {
+                EmployeeId = employeeId,
+                Enabled = true,
+                Method = null,
+                FixedAmount = null,
+                Percentage = null,
+                EffectiveFrom = today,
+                EffectiveTo = null,
+                CreatedBy = User.FindFirstValue(ClaimTypes.Name),
+                CreatedAt = DateTime.Now,
+                Remarks = "Enabled using employee list toggle.",
+            };
+
+            context.EmployeeTabungHajiSettings.Add(setting);
+            await context.SaveChangesAsync();
+
+            Record(
+                AuditAction.Create,
+                setting,
+                null,
+                "Enabled Tabung Haji deduction for an employee"
+            );
+
+            await context.SaveChangesAsync();
+        }
+
+        TempData["Toast"] = enabled
+            ? $"Tabung Haji enabled for {employee.FullName}."
+            : $"Tabung Haji disabled for {employee.FullName}.";
+
+        return RedirectToPage(new { Search, PageNumber });
     }
 
     // ------------------------------------------------------------ POST

@@ -525,6 +525,13 @@ namespace HrmsLogin.Pages.Payroll
                         // Employee confirmation
                         EmployeeConfirmed = false,
                         EmployeeConfirmedAt = null,
+
+                        // Tax
+                        TaxableAllowance = result.TaxableAllowance,
+                        NonTaxableAllowance = result.NonTaxableAllowance,
+                        TaxableDeductions = result.TaxableDeductions,
+                        NonTaxableDeductions = result.NonTaxableDeductions,
+                        TaxablePay = result.TaxablePay,
                     };
 
                     payrollItems.Add(payrollItem);
@@ -651,7 +658,12 @@ namespace HrmsLogin.Pages.Payroll
                     item.SocsoEmployer = result.SocsoEmployer;
                     item.EisEmployer = result.EisEmployer;
                     item.TotalEmployerContribution = result.TotalEmployerContribution;
-
+                    item.TaxableAllowance = result.TaxableAllowance;
+                    item.NonTaxableAllowance = result.NonTaxableAllowance;
+                    item.TaxableDeductions = result.TaxableDeductions;
+                    item.NonTaxableDeductions = result.NonTaxableDeductions;
+                    item.TaxablePay = result.TaxablePay;
+                    
                     refreshed++;
                     recalculated.Add(item);
                 }

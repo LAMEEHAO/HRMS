@@ -33,7 +33,7 @@ public class DepartmentShift
     /// <summary>Days of salary deducted for each holiday sandwiched inside unpaid leave (0 to 1).</summary>
     [Column(TypeName = "decimal(4,2)")]
     public decimal HolidayDeductionDays { get; set; }
-
+    public bool IsDefault { get; set; } = false;
     public bool IsActive { get; set; } = true;
 
     /// <summary>

@@ -7,7 +7,7 @@ public class EpfCalculator
     public StatutoryResult Calculate(
         decimal monthlyWage,
         bool isMalaysianOrPr,
-        bool ageUnder60,
+        bool Age60Above,
         PayrollSetup settings,
         EmployeeEpfSetting? employee = null
     )
@@ -18,14 +18,14 @@ public class EpfCalculator
 
         // Employee rate: the age-60+ rate when 60 and above, otherwise the standard rate.
         // A per-employee override wins over both.
-        decimal employeeRate = ageUnder60
+        decimal employeeRate = Age60Above
             ? settings.EpfEmployeeRate
             : settings.EpfEmployeeRateAge60Plus;
         if (employee?.EmployeeRateOverride is decimal employeeOverride)
             employeeRate = employeeOverride;
 
         decimal employerRate;
-        if (!ageUnder60)
+        if (Age60Above)
         {
             // 60 and above: its own employer rate (no wage threshold).
             employerRate = settings.EpfEmployerRateAge60Plus;

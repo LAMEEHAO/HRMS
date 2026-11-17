@@ -58,7 +58,7 @@
            asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">Calendar</a>
         <a class="@(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
            asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">Holiday &amp; Workday Settings</a>
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">Holiday Settings</a>
     </nav>
 
     <div class="company-workspace panel-wide">
@@ -163,38 +163,7 @@
                         </div>
                     </section>
 
-                    <!-- COMPANY WORKING DAYS -->
-                    <section class="content-card company-list-card shift-settings-card">
-                        <form method="post" asp-page-handler="SaveShifts" id="shiftForm"
-                              data-can-create="@Model.CanCreateHolidays.ToString().ToLowerInvariant()"
-                              data-can-edit="@Model.CanEditHolidays.ToString().ToLowerInvariant()"
-                              data-can-delete="@Model.CanDeleteHolidays.ToString().ToLowerInvariant()">
-                            <header class="company-card-header">
-                                <div><span>Working calendar</span>
-                                    <h2>Company Working Shifts</h2>
-                                </div>
-                                @if (Model.CanChangeShifts)
-                                {
-                                    <div class="module-card-actions">
-                                        <button type="submit" class="dashboard-button company-primary-button">Save Shifts</button>
-                                    </div>
-                                }
-                            </header>
-                            <p class="module-note">
-                                Add one or more shifts to a weekday to make it a working day.
-                                A weekday with no shifts is a non-working day. A shift that ends
-                                earlier than it starts runs overnight.
-                            </p>
-
-                            <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-                            <input type="hidden" name="year" value="@Model.SelectedYear" />
-                            <input type="hidden" name="month" value="@Model.SelectedMonth" />
-
-                            <div class="module-shift-days" id="shiftDayList"></div>
-                        </form>
-                        <script type="application/json" id="shiftData">@Json.Serialize(Model.ShiftDays.Select(d => new { day = (int)d.Day, name = d.Day.ToString(), shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes }) }))
-                        </script>
-                    </section>
+                 
                 }
 
                 @if (Model.IsCalendarTab)

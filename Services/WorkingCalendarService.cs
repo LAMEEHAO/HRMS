@@ -294,7 +294,12 @@ public sealed class WorkingCalendarService
         if (own != null)
             return BuildPattern(own, "Employee shift");
 
-        return await GetDepartmentShiftPatternAsync(companyId, departmentId, ct);
+        var departmentShift = await GetDepartmentShiftPatternAsync(companyId, departmentId, ct);
+
+        if (departmentShift != null)
+            return departmentShift;
+
+        return await GetDefaultShiftPatternAsync(companyId, ct);
     }
 
     public async Task<WorkPattern> GetDepartmentPatternAsync(
@@ -303,7 +308,22 @@ public sealed class WorkingCalendarService
         CancellationToken ct = default
     ) =>
         await GetDepartmentShiftPatternAsync(companyId, departmentId, ct)
+        ?? await GetDefaultShiftPatternAsync(companyId, ct)
         ?? await GetCompanyPatternAsync(companyId, ct);
+
+    public async Task<WorkPattern?> GetDefaultShiftPatternAsync(
+        long companyId,
+        CancellationToken ct = default
+    )
+    {
+        var shift = await _context
+            .DepartmentShifts.AsNoTracking()
+            .Include(x => x.Days)
+            .Where(x => x.CompanyId == companyId && x.IsActive && x.IsDefault)
+            .FirstOrDefaultAsync(ct);
+
+        return shift == null ? null : BuildPattern(shift, "Company default shift");
+    }
 
     private async Task<WorkPattern> GetCompanyPatternAsync(long companyId, CancellationToken ct)
     {

@@ -102,7 +102,7 @@ public class EmployeeEpfModel(
             return "Exempt from EPF";
         var text =
             (s.IsMalaysianOrPr ? "Malaysian/PR" : "Foreign")
-            + (s.AgeUnder60 ? ", under 60" : ", 60 and above");
+            + (s.Age60Above ? ", 60 or above" : ", under 60");
         if (s.EmployeeRateOverride != null || s.EmployerRateOverride != null)
             text += $" · EE {Rate(s.EmployeeRateOverride)} / ER {Rate(s.EmployerRateOverride)}";
         return text;
@@ -261,7 +261,7 @@ public class EmployeeEpfModel(
         Add("EmployeeId", before?.EmployeeId, setting.EmployeeId);
         Add("Exempt", before?.IsExempt, setting.IsExempt);
         Add("Malaysian or PR", before?.IsMalaysianOrPr, setting.IsMalaysianOrPr);
-        Add("Under 60", before?.AgeUnder60, setting.AgeUnder60);
+        Add("Above 60", before?.Age60Above, setting.Age60Above);
         Add("Employee rate", before?.EmployeeRateOverride, setting.EmployeeRateOverride);
         Add("Employer rate", before?.EmployerRateOverride, setting.EmployerRateOverride);
         Add(
@@ -289,7 +289,7 @@ public class EmployeeEpfModel(
         long employeeId,
         bool isExempt,
         bool isMalaysianOrPr,
-        bool ageUnder60,
+        bool Age60Above,
         decimal? employeeRate,
         decimal? employerRate,
         DateTime effectiveFrom,
@@ -322,7 +322,7 @@ public class EmployeeEpfModel(
             EmployeeId = employeeId,
             IsExempt = isExempt,
             IsMalaysianOrPr = isMalaysianOrPr,
-            AgeUnder60 = ageUnder60,
+            Age60Above = Age60Above,
             EmployeeRateOverride = employeeRate,
             EmployerRateOverride = employerRate,
             EffectiveFrom = effectiveFrom.Date,
@@ -343,7 +343,7 @@ public class EmployeeEpfModel(
         int id,
         bool isExempt,
         bool isMalaysianOrPr,
-        bool ageUnder60,
+        bool Age60Above,
         decimal? employeeRate,
         decimal? employerRate,
         DateTime effectiveFrom,
@@ -383,7 +383,7 @@ public class EmployeeEpfModel(
             EmployeeId = row.EmployeeId,
             IsExempt = row.IsExempt,
             IsMalaysianOrPr = row.IsMalaysianOrPr,
-            AgeUnder60 = row.AgeUnder60,
+            Age60Above = row.Age60Above,
             EmployeeRateOverride = row.EmployeeRateOverride,
             EmployerRateOverride = row.EmployerRateOverride,
             EffectiveFrom = row.EffectiveFrom,
@@ -391,7 +391,7 @@ public class EmployeeEpfModel(
         };
         row.IsExempt = isExempt;
         row.IsMalaysianOrPr = isMalaysianOrPr;
-        row.AgeUnder60 = ageUnder60;
+        row.Age60Above = Age60Above;
         row.EmployeeRateOverride = employeeRate;
         row.EmployerRateOverride = employerRate;
         row.EffectiveFrom = effectiveFrom.Date;
@@ -426,7 +426,7 @@ public class EmployeeEpfModel(
             EmployeeId = row.EmployeeId,
             IsExempt = row.IsExempt,
             IsMalaysianOrPr = row.IsMalaysianOrPr,
-            AgeUnder60 = row.AgeUnder60,
+            Age60Above = row.Age60Above,
             EmployeeRateOverride = row.EmployeeRateOverride,
             EmployerRateOverride = row.EmployerRateOverride,
             EffectiveFrom = row.EffectiveFrom,

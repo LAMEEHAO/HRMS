@@ -349,7 +349,13 @@ public class ShiftSetupModel : PageModel
 
         long? employeeId = null;
         string? employeeName = null;
+
+        Input.EmployeeIds ??= new();
+
+        var selectedEmployeeIds = new List<long>();
+
         List<DepartmentShiftEmployee> replacedGeneralAssignments = new();
+
         if (type == ShiftAssignmentType.Employee && Input.IsActive)
         {
             if (!Input.EmployeeId.HasValue || Input.EmployeeId.Value <= 0)
@@ -358,55 +364,87 @@ public class ShiftSetupModel : PageModel
             }
             else
             {
-                var employee = await _context
+                selectedEmployeeIds.Add(Input.EmployeeId.Value);
+            }
+        }
+        else if (type == ShiftAssignmentType.None && Input.IsActive && !Input.IsDefault)
+        {
+            selectedEmployeeIds = Input.EmployeeIds.Where(x => x > 0).Distinct().ToList();
+        }
+
+        // Validate all selected employees belong to this company and are active.
+        var validEmployees =
+            selectedEmployeeIds.Count == 0
+                ? new List<EmployeeOption>()
+                : await _context
                     .Employees.AsNoTracking()
                     .Where(x =>
-                        x.Id == Input.EmployeeId.Value
-                        && x.CompanyId == companyId
+                        x.CompanyId == companyId
                         && x.DeletedAt == null
                         && x.IsActive
+                        && selectedEmployeeIds.Contains(x.Id)
                     )
-                    .Select(x => new { x.Id, x.FullName })
-                    .FirstOrDefaultAsync();
+                    .Select(x => new EmployeeOption
+                    {
+                        Id = x.Id,
+                        Name = x.FullName ?? $"Employee #{x.Id}",
+                    })
+                    .ToListAsync();
 
-                if (employee == null)
+        if (validEmployees.Count != selectedEmployeeIds.Count)
+        {
+            ModelState.AddModelError(
+                "",
+                "One or more selected employees are invalid or do not belong to this company."
+            );
+        }
+
+        // For a dedicated employee shift, keep the existing audit name.
+        if (type == ShiftAssignmentType.Employee && validEmployees.Count == 1)
+        {
+            employeeId = validEmployees[0].Id;
+            employeeName = validEmployees[0].Name;
+        }
+
+        // Check whether selected employees already have another active shift.
+        if (selectedEmployeeIds.Count > 0)
+        {
+            var currentAssignments = await (
+                from a in _context.DepartmentShiftEmployees
+                join s in _context.DepartmentShifts on a.ShiftId equals s.Id
+                where
+                    a.CompanyId == companyId
+                    && selectedEmployeeIds.Contains(a.EmployeeId)
+                    && a.ShiftId != Input.Id
+                    && s.IsActive
+                select new
+                {
+                    Assignment = a,
+                    a.EmployeeId,
+                    ShiftName = s.Name,
+                    s.AssignmentType,
+                }
+            ).ToListAsync();
+
+            foreach (var current in currentAssignments)
+            {
+                var selectedEmployee = validEmployees.FirstOrDefault(x =>
+                    x.Id == current.EmployeeId
+                );
+
+                var selectedName = selectedEmployee?.Name ?? $"Employee #{current.EmployeeId}";
+
+                if (current.AssignmentType == ShiftAssignmentType.Employee)
                 {
                     ModelState.AddModelError(
                         "",
-                        "The selected employee does not belong to this company."
+                        $"{selectedName} already has the dedicated shift '{current.ShiftName}'."
                     );
                 }
                 else
                 {
-                    employeeId = employee.Id;
-                    employeeName = employee.FullName;
-
-                    var current = await (
-                        from a in _context.DepartmentShiftEmployees
-                        join s in _context.DepartmentShifts on a.ShiftId equals s.Id
-                        where
-                            a.CompanyId == companyId
-                            && a.EmployeeId == employee.Id
-                            && a.ShiftId != Input.Id
-                            && s.IsActive
-                        select new
-                        {
-                            Assignment = a,
-                            ShiftName = s.Name,
-                            s.AssignmentType,
-                        }
-                    ).ToListAsync();
-
-                    foreach (var other in current)
-                    {
-                        if (other.AssignmentType == ShiftAssignmentType.Employee)
-                            ModelState.AddModelError(
-                                "",
-                                $"{employee.FullName} already has the dedicated shift '{other.ShiftName}'. An employee can only have one shift."
-                            );
-                        else
-                            replacedGeneralAssignments.Add(other.Assignment); // a general shift is replaced
-                    }
+                    // A general shift assignment can be replaced by another general shift.
+                    replacedGeneralAssignments.Add(current.Assignment);
                 }
             }
         }
@@ -502,17 +540,43 @@ public class ShiftSetupModel : PageModel
         // Employees. Employee shift: exactly the chosen employee. General (None) shift: keep the
         // employees given this shift from the Employee List, unless it used to be an employee
         // shift. Department shift or inactive shift: nobody.
+        var isDefaultShift = type == ShiftAssignmentType.None && Input.IsActive && Input.IsDefault;
+
+        shift.IsDefault = isDefaultShift;
+
         var keepEmployees = new List<long>();
-        if (Input.IsActive)
+
+        if (Input.IsActive && !isDefaultShift)
         {
             if (type == ShiftAssignmentType.Employee && employeeId.HasValue)
+            {
                 keepEmployees.Add(employeeId.Value);
-            else if (type == ShiftAssignmentType.None && previousType == ShiftAssignmentType.None)
-                keepEmployees.AddRange(shift.Employees.Select(x => x.EmployeeId));
+            }
+            else if (type == ShiftAssignmentType.None)
+            {
+                keepEmployees.AddRange(selectedEmployeeIds);
+            }
         }
 
         try
         {
+            // Only one active company default shift is allowed.
+            // Clear the previous default before saving the newly selected one.
+            if (isDefaultShift)
+            {
+                var previousDefaults = await _context
+                    .DepartmentShifts.Where(x =>
+                        x.CompanyId == companyId && x.IsActive && x.IsDefault && x.Id != shift.Id
+                    )
+                    .ToListAsync();
+
+                foreach (var previousDefault in previousDefaults)
+                {
+                    previousDefault.IsDefault = false;
+                    previousDefault.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+
             // An employee's general shift is replaced by the dedicated one: free the slot first.
             if (replacedGeneralAssignments.Count > 0)
             {
@@ -591,6 +655,7 @@ public class ShiftSetupModel : PageModel
         var releasedDepartments = shift.Departments.Count;
         var releasedEmployees = shift.Employees.Count;
         shift.IsActive = false;
+        shift.IsDefault = false;
         shift.UpdatedAt = DateTime.UtcNow;
         _context.DepartmentShiftDepartments.RemoveRange(shift.Departments);
         _context.DepartmentShiftEmployees.RemoveRange(shift.Employees);
@@ -636,7 +701,7 @@ public class ShiftSetupModel : PageModel
         await _context.SaveChangesAsync();
         IsSuccess = true;
         Message =
-            $"Shift '{shift.Name}' has been deactivated. Its departments and employees now follow the next applicable shift or the company working calendar.";
+            $"Shift '{shift.Name}' has been deactivated. Its default designation and employee/department assignments have been released.";
         return RedirectToPage();
     }
 
@@ -687,6 +752,7 @@ public class ShiftSetupModel : PageModel
             new() { Field = "Observe public holidays", NewValue = shift.ObservePublicHolidays },
             new() { Field = "Rest day deduction (days)", NewValue = shift.RestDayDeductionDays },
             new() { Field = "Holiday deduction (days)", NewValue = shift.HolidayDeductionDays },
+            new() { Field = "Default shift", NewValue = shift.IsDefault },
         };
         if (type == ShiftAssignmentType.Department)
             list.Add(
@@ -752,6 +818,12 @@ public class ShiftSetupModel : PageModel
             decimal.Round(Input.HolidayDeductionDays, 2)
         );
         Add("Active", before.IsActive, Input.IsActive);
+        Add(
+            "Default shift",
+            before.IsDefault,
+            newType == ShiftAssignmentType.None && Input.IsActive && Input.IsDefault
+        );
+
         foreach (var d in WeekOrder)
         {
             var old = before.Days.FirstOrDefault(x => x.DayOfWeek == d);
@@ -872,6 +944,18 @@ public class ShiftSetupModel : PageModel
         public long? EmployeeId { get; set; }
 
         public List<ShiftDayInput> Days { get; set; } = new();
+
+        /// <summary>
+        /// Only applies when AssignmentType is None.
+        /// When true, this is the company's default fallback shift.
+        /// </summary>
+        public bool IsDefault { get; set; }
+
+        /// <summary>
+        /// Optional employees assigned to a general (None) shift.
+        /// An empty list leaves the shift available for assignment from Employee List.
+        /// </summary>
+        public List<long> EmployeeIds { get; set; } = new();
     }
 
     public class ShiftDayInput

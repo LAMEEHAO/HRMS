@@ -1192,3 +1192,82 @@ body.th-modal-open {
     font-size: 12px;
   }
 }
+
+.th-toggle-form {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.th-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.th-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.th-switch-slider {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  flex-shrink: 0;
+  background: #cbd5e1;
+  border: 1px solid #b8c3d1;
+  border-radius: 20px;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.th-switch-slider::before {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  left: 2px;
+  top: 2px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+  transition: transform 0.2s ease;
+}
+
+.th-switch input:checked + .th-switch-slider {
+  background: #4f46e5;
+  border-color: #4f46e5;
+}
+
+.th-switch input:checked + .th-switch-slider::before {
+  transform: translateX(16px);
+}
+
+.th-switch input:focus-visible + .th-switch-slider {
+  outline: 3px solid rgba(79, 70, 229, 0.2);
+  outline-offset: 2px;
+}
+
+.th-switch input:disabled + .th-switch-slider {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.th-switch:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.th-switch-label {
+  min-width: 22px;
+}
