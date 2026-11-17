@@ -78,8 +78,8 @@
  const tooltip=document.createElement('div');tooltip.className='sb-nav-tooltip';tooltip.setAttribute('popover','manual');sidebar.append(tooltip);let tipTimer;
  const hideTip=()=>{clearTimeout(tipTimer);if(tooltip.matches(':popover-open'))tooltip.hidePopover();};
  sidebar.querySelectorAll('.nav-group-summary,.sidebar-dashboard-link').forEach(item=>{
-  item.setAttribute('aria-label',item.querySelector('.nav-label')?.textContent.trim()||'Dashboard');
-  const show=()=>{hideTip();if(!isRail()||flyout)return;tipTimer=setTimeout(()=>{tooltip.textContent=item.querySelector('.nav-label')?.textContent.trim()||'Dashboard';const r=item.getBoundingClientRect();tooltip.style.left=(sidebar.getBoundingClientRect().right+8)+'px';tooltip.style.top=r.top+'px';tooltip.showPopover();},150);};
+  item.setAttribute('aria-label',item.querySelector('.nav-label')?.textContent.trim()||t('Dashboard'));
+  const show=()=>{hideTip();if(!isRail()||flyout)return;tipTimer=setTimeout(()=>{tooltip.textContent=item.querySelector('.nav-label')?.textContent.trim()||t('Dashboard');const r=item.getBoundingClientRect();tooltip.style.left=(sidebar.getBoundingClientRect().right+8)+'px';tooltip.style.top=r.top+'px';tooltip.showPopover();},150);};
   item.addEventListener('pointerenter',show);item.addEventListener('focus',show);item.addEventListener('pointerleave',hideTip);item.addEventListener('blur',hideTip);item.addEventListener('click',hideTip);
  });
  document.addEventListener('click',e=>{if(flyout&&!flyout.contains(e.target)&&!flyoutTrigger?.contains(e.target))closeFlyout();},true);

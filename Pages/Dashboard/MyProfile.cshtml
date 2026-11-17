@@ -76,7 +76,7 @@
                     </div>
                 </div>
                 <p>@employee.Position.PositionTitle · @employee.Department.DepartmentName</p>
-                @if (Model.Account!.DisplayName is not null) { <p class="profile-official-name">Employee record: @employee.FullName</p> }
+                @if (Model.Account!.DisplayName is not null) { <p class="profile-official-name">@L["Employee record"]: @employee.FullName</p> }
                 <div class="my-profile-quick-details">
                     <span><small>@L["Company"]</small><strong>@employee.Company.CompanyName</strong></span>
                     <span><small>@L["Branch / Site"]</small><strong>@employee.Branch.SiteName</strong></span>
@@ -358,7 +358,7 @@
                         <article class="my-profile-record">
                             <small>@L["IC / passport:"] <span data-sensitive-mask="@(dependant.EncryptedIcOrPassport?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(dependant.EncryptedIcOrPassport)</span></small>
                             <div><span class="my-profile-record-icon">DP</span><p><strong>@dependant.FullName</strong><small>@Model.ReferenceName(dependant.RelationshipId) · @(dependant.DateOfBirth is { } birth ? Model.RuntimeParameters.FormatDate(birth.ToDateTime(TimeOnly.MinValue)) : L["Date not provided"].Value)</small></p></div>
-                            @if (dependant.IsNominee) { <span class="my-profile-primary">Nominee @(dependant.NominationPercentage?.ToString("0.##"))%</span> }
+                            @if (dependant.IsNominee) { <span class="my-profile-primary">@L["Nominee"] @(dependant.NominationPercentage?.ToString("0.##"))%</span> }
                             @if (Model.CanEditCurrent)
                             {
                                 <details class="my-profile-inline-editor">

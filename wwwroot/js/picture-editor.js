@@ -76,7 +76,7 @@
                         const logo = companyForm?.querySelector('[name="Input.LogoUrl"]'), version = companyForm?.querySelector('[name="Input.RowVersion"]');
                         if (logo) logo.value = result.url; if (version) version.value = result.version;
                     }
-                    find('feedback').textContent = root.dataset.pictureKind === 'company' ? 'Company logo updated.' : 'Profile picture updated.';
+                    find('feedback').textContent = root.dataset.pictureKind === 'company' ? t('Company logo updated.') : t('Profile picture updated.');
                     setBusy(false); dialog.close();
                 } catch (error) { status.textContent = error.message || t('Could not confirm the upload. Refresh the page to check the saved picture.'); }
                 finally { setBusy(false); }

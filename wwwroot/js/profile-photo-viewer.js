@@ -30,7 +30,7 @@
         const thumbnail = button.querySelector('img'), source = thumbnail && safeSource(thumbnail.currentSrc || thumbnail.src);
         if (!source) return;
         event.preventDefault(); event.stopPropagation(); cleanup(); trigger = button;
-        const current = sequence; const name = button.dataset.photoName || 'Employee';
+        const current = sequence; const name = button.dataset.photoName || t('Employee');
         title.textContent = name; image.alt = t('Profile picture for {0}', name); status.textContent = t('Loading picture…');
         image.onload = () => {
             if (current !== sequence || !dialog.open) return;
