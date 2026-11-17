@@ -15,7 +15,7 @@ I18N = os.path.join(ROOT, "Resources", "i18n")
 CULTURES = ["zh-CN", "ms"]
 CS = re.compile(r'(?:(?<![\w.])L\[\s*|\bLoc\.T\(\s*|\bLoc\.(?:For|ForFormat)\([^,()]+,\s*|\bErrorMessage\s*=\s*|\bDisplay\(\s*Name\s*=\s*)"((?:\\.|[^"\\])*)"')
 JS = re.compile(r'''(?<![\w.$])t\(\s*(['"])((?:\\.|(?!\1).)*?)\1\s*[,)]''')
-SKIP = {"bin", "obj", "tests", "Tools", "scratch", "node_modules", ".git"}
+SKIP = {"bin", "obj", "tests", "Tools", "scratch", "node_modules", ".git", ".claude"}
 
 def load(culture, js_only=False):
     folder = os.path.join(I18N, culture, "js" if js_only else "")
@@ -47,7 +47,7 @@ def main():
     jscat = {c: load(c, True) for c in CULTURES}
     missing = {}
     for f in files(paths):
-        is_js = f.endswith(".js") and os.sep + "wwwroot" + os.sep + "js" in f
+        is_js = f.endswith(".js") and (os.sep + "wwwroot" + os.sep + "js" + os.sep) in (os.sep + os.path.relpath(os.path.abspath(f), ROOT))
         if not (f.endswith(".cs") or f.endswith(".cshtml") or is_js):
             continue
         text = open(f, encoding="utf-8", errors="replace").read()

@@ -3,7 +3,7 @@
 @model HrmsLogin.Pages.Accounting.GenerateInvoiceModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Generate invoice";
+    ViewData["Title"] = L["Generate invoice"].Value;
     ViewData["CurrentModule"] = "acc-generate-invoice";
     var inv = CultureInfo.InvariantCulture;
     var c = Model.Customer;
@@ -12,13 +12,13 @@
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
 
 <div class="dashboard-enter company-page setup-page module-page acc-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting", "Generate invoice"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Accounting"].Value, L["Generate invoice"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Accounting · Sales</span>
-            <h1>Generate invoice</h1>
-            <p>Pick a customer and one of their POs, choose the items to invoice, then create the invoice.</p>
+            <span class="page-kicker">@L["Accounting"] · @L["Sales"]</span>
+            <h1>@L["Generate invoice"]</h1>
+            <p>@L["Pick a customer and one of their POs, choose the items to invoice, then create the invoice."]</p>
         </div>
     </header>
 
@@ -32,29 +32,29 @@
 
     <section class="content-card company-list-card">
         <header class="company-card-header">
-            <div><span>Step 1</span>
-                <h2>Customer and PO</h2>
+            <div><span>@L["Step 1"]</span>
+                <h2>@L["Customer and PO"]</h2>
             </div>
         </header>
 
         <form method="get" class="company-filter-bar module-filter-bar">
-            <label><span class="sr-only">Customer</span>
+            <label><span class="sr-only">@L["Customer"]</span>
                 <select name="CustomerId" onchange="this.form.OrderId.value=''; this.form.submit()">
-                    <option value="">Select customer…</option>
+                    <option value="">@L["Select customer…"]</option>
                     @foreach (var x in Model.Customers)
                     {
                         <option value="@x.Id" selected="@(Model.CustomerId == x.Id)">
                             @x.Name</option>
                         }
                     </select></label>
-                    <label><span class="sr-only">PO</span>
+                    <label><span class="sr-only">@L["PO"]</span>
                         <select name="OrderId" onchange="this.form.submit()" disabled="@(c == null)">
-                            <option value="">Select PO…</option>
+                            <option value="">@L["Select PO…"]</option>
                             @foreach (var (po, remaining) in Model.Orders)
                             {
                                 <option value="@po.Id" selected="@(Model.OrderId == po.Id)">
                                     @po.DocNo@(string.IsNullOrEmpty(po.ReferenceNo) ? "" : " · " + po.ReferenceNo) ·
-                                    @po.IssueDate.ToString("dd MMM yyyy") · @remaining.ToString("0.####") unit(s) left
+                                    @po.IssueDate.ToString("dd MMM yyyy") · @L["{0} unit(s) left", remaining.ToString("0.####")]
                                 </option>
                             }
                         </select></label>
@@ -65,35 +65,34 @@
                         <div class="module-card-body">
                             <dl class="module-kv">
                                 <div class="span-two">
-                                    <dt>Customer</dt>
+                                    <dt>@L["Customer"]</dt>
                                     <dd><strong>@c.Name</strong></dd>
                                 </div>
                                 <div class="span-two">
-                                    <dt>Address</dt>
+                                    <dt>@L["Address"]</dt>
                                     <dd class="module-prewrap">@(string.IsNullOrWhiteSpace(c.Address) ? "—" : c.Address)</dd>
                                 </div>
                                 <div>
-                                    <dt>Contact</dt>
+                                    <dt>@L["Contact"]</dt>
                                     <dd>@(c.ContactPerson ?? "—")</dd>
                                 </div>
                                 <div>
-                                    <dt>Email / phone</dt>
+                                    <dt>@L["Email / phone"]</dt>
                                     <dd>@(c.Email ?? "—")@(string.IsNullOrEmpty(c.Phone) ? "" : " · " + c.Phone)</dd>
                                 </div>
                                 <div>
-                                    <dt>Tax no.</dt>
+                                    <dt>@L["Tax no."]</dt>
                                     <dd>@(c.TaxNo ?? "—")</dd>
                                 </div>
                                 <div>
-                                    <dt>Payment terms</dt>
-                                    <dd>@c.PaymentTermsDays days</dd>
+                                    <dt>@L["Payment terms"]</dt>
+                                    <dd>@L["{0} days", c.PaymentTermsDays]</dd>
                                 </div>
                             </dl>
                         </div>
                         @if (!Model.Orders.Any())
                         {
-                            <p class="module-muted pad">This customer has no PO waiting to be invoiced. POs that are already fully invoiced
-                                are not listed, and a PO may need confirming first.</p>
+                            <p class="module-muted pad">@L["This customer has no PO waiting to be invoiced. POs that are already fully invoiced are not listed, and a PO may need confirming first."]</p>
                             }
                         }
                     </section>
@@ -102,9 +101,9 @@
                     {
                         <section class="content-card company-list-card">
                             <header class="company-card-header">
-                                <div><span>Step 2</span>
-                                    <h2>Items and details</h2>
-                                </div><small>PO @o.DocNo</small>
+                                <div><span>@L["Step 2"]</span>
+                                    <h2>@L["Items and details"]</h2>
+                                </div><small>@L["PO {0}", o.DocNo]</small>
                             </header>
                             <form method="post" asp-page-handler="Create" class="company-form">
                                 <input type="hidden" name="Input.CustomerId" value="@c.Id" />
@@ -114,13 +113,13 @@
                                     <table class="company-table compact">
                                         <thead>
                                             <tr>
-                                                <th>Invoice?</th>
-                                                <th>Description</th>
-                                                <th class="num">PO qty</th>
-                                                <th class="num">Already invoiced</th>
-                                                <th class="num">Invoice now</th>
-                                                <th>Unit</th>
-                                                <th class="num">Unit price</th>
+                                                <th>@L["Invoice?"]</th>
+                                                <th>@L["Description"]</th>
+                                                <th class="num">@L["PO qty"]</th>
+                                                <th class="num">@L["Already invoiced"]</th>
+                                                <th class="num">@L["Invoice now"]</th>
+                                                <th>@L["Unit"]</th>
+                                                <th class="num">@L["Unit price"]</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -152,25 +151,24 @@
                                             </tbody>
                                         </table>
                                     </div>
-                                    <p class="module-note">Only items on this customer's PO are listed. Untick an item to leave it off, or lower
-                                        the quantity to invoice part of it now and the rest later.</p>
+                                    <p class="module-note">@L["Only items on this customer's PO are listed. Untick an item to leave it off, or lower the quantity to invoice part of it now and the rest later."]</p>
 
                                         <div class="company-form-grid">
-                                            <div class="module-field"><label for="DueDate">Due date <span class="optional">Optional</span></label>
+                                            <div class="module-field"><label for="DueDate">@L["Due date"] <span class="optional">@L["Optional"]</span></label>
                                                 <input type="date" id="DueDate" name="Input.DueDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                                                <small>Left empty, it follows the customer's @c.PaymentTermsDays-day terms.</small>
+                                                <small>@L["Left empty, it follows the customer's {0}-day terms.", c.PaymentTermsDays]</small>
                                             </div>
-                                            <div class="module-field span-two"><label for="Notes">Notes <span
-                                                class="optional">Optional</span></label>
+                                            <div class="module-field span-two"><label for="Notes">@L["Notes"] <span
+                                                class="optional">@L["Optional"]</span></label>
                                                 <textarea id="Notes" name="Input.Notes" rows="3" maxlength="1000">@o.Notes</textarea>
                                             </div>
-                                            <div class="module-field span-two"><label for="Terms">Terms and conditions <span
-                                                class="optional">Optional</span></label>
+                                            <div class="module-field span-two"><label for="Terms">@L["Terms and conditions"] <span
+                                                class="optional">@L["Optional"]</span></label>
                                                 <textarea id="Terms" name="Input.Terms" rows="3" maxlength="1000">@o.Terms</textarea>
                                             </div>
                                         </div>
 
-                                        <footer><button type="submit" class="dashboard-button company-primary-button">Create invoice</button>
+                                        <footer><button type="submit" class="dashboard-button company-primary-button">@L["Create invoice"]</button>
                                         </footer>
                                     </form>
                                 </section>

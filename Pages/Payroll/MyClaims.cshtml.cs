@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -79,7 +80,7 @@ public class MyClaimsModel(
             || claimDate.Date > DateTime.Today
         )
         {
-            TempData["Toast"] = "Check the claim type, date, amount and description.";
+            TempData["Toast"] = Loc.T("Check the claim type, date, amount and description.");
             return RedirectToPage();
         }
         var companyId = companyContext.RequireCompanyId();
@@ -126,8 +127,8 @@ public class MyClaimsModel(
                 await transaction.CommitAsync();
             });
         TempData["Toast"] = followsFlow
-            ? "Claim submitted. It needs approval from more than one person, in order."
-            : "Claim submitted.";
+            ? Loc.T("Claim submitted. It needs approval from more than one person, in order.")
+            : Loc.T("Claim submitted.");
         return RedirectToPage();
     }
 

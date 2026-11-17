@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -33,7 +34,7 @@ public static class RecruitmentConversionReadiness
     public static async Task RequireAsync(HrmsDbContext db,long applicationId,CancellationToken ct)
     {
         if (!await ReadyApplicationIds(db).ContainsAsync(applicationId,ct))
-            throw new EmployeeRuleException("Before conversion, complete identity number, date of birth, mobile number, privacy consent, valid bank details and at least one emergency contact in the employee fill-up form.");
+            throw new EmployeeRuleException(Loc.T("Before conversion, complete identity number, date of birth, mobile number, privacy consent, valid bank details and at least one emergency contact in the employee fill-up form."));
     }
 
     public static async Task<bool> CanConvertAsync(INavigationPermissionService navigation,ClaimsPrincipal user,CancellationToken ct)

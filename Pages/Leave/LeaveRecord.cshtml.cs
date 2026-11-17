@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Leave;
 
@@ -63,7 +64,7 @@ public class LeaveRecordModel : PageModel
 
         if (company == null)
         {
-            return NotFound("The current company could not be found.");
+            return NotFound(Loc.T("The current company could not be found."));
         }
 
         CurrentCompanyName = company.CompanyName;

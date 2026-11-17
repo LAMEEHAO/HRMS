@@ -1,13 +1,13 @@
 @model HrmsLogin.Services.PreInterviewInput
 <section class="fillup-inner-section pre-interview-review">
-    <header><h3>Pre-interview questionnaire answers</h3><p>Candidate-provided answers. HR assessments and internal notes remain separate.</p></header>
+    <header><h3>@L["Pre-interview questionnaire answers"]</h3><p>@L["Candidate-provided answers. HR assessments and internal notes remain separate."]</p></header>
     <dl class="questionnaire-answer-grid">
     @foreach (var property in typeof(HrmsLogin.Services.PreInterviewInput).GetProperties())
     {
         var label = property.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.DisplayAttribute), false).OfType<System.ComponentModel.DataAnnotations.DisplayAttribute>().FirstOrDefault()?.GetName() ?? property.Name;
         var answer = property.GetValue(Model) as string;
         <div class="questionnaire-answer @(string.IsNullOrWhiteSpace(answer) ? "is-empty" : "")">
-            <dt>@label</dt><dd class="preline">@(string.IsNullOrWhiteSpace(answer) ? "Not provided" : answer)</dd>
+            <dt>@L[label]</dt><dd class="preline">@(string.IsNullOrWhiteSpace(answer) ? L["Not provided"].Value : answer)</dd>
         </div>
     }
     </dl>

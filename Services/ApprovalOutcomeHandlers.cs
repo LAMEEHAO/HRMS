@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -92,9 +93,9 @@ public sealed class LeaveApprovalOutcomeHandler(
             ct
         );
         if (application == null)
-            return "The leave application no longer exists.";
+            return Loc.T("The leave application no longer exists.");
         if (application.Status != "Pending")
-            return "This leave application is no longer pending.";
+            return Loc.T("This leave application is no longer pending.");
 
         if (!approved)
         {
@@ -109,7 +110,7 @@ public sealed class LeaveApprovalOutcomeHandler(
             ct
         );
         if (employee == null)
-            return "Unable to determine the employee for this leave application.";
+            return Loc.T("Unable to determine the employee for this leave application.");
 
         // Paid or unpaid is decided by the leave type's IsPaid flag (the same flag payroll uses to
         // deduct unpaid leave), not by a type called "Unpaid Leave".
@@ -146,7 +147,7 @@ public sealed class LeaveApprovalOutcomeHandler(
             return ex.Message;
         }
         if (requestedDays <= 0)
-            return "This leave contains no working days for the employee's shift because rest days and public holidays are excluded.";
+            return Loc.T("This leave contains no working days for the employee's shift because rest days and public holidays are excluded.");
 
         // Refresh the stored days so the balance and payroll use the current shift / calendar.
         application.Days = requestedDays;
@@ -154,7 +155,7 @@ public sealed class LeaveApprovalOutcomeHandler(
         if (!isUnpaid)
         {
             if (leaveType == null)
-                return $"The leave type '{application.LeaveType}' no longer exists.";
+                return Loc.T("The leave type '{0}' no longer exists.", Loc.T(application.LeaveType));
 
             var balance = await db.LeaveBalances.FirstOrDefaultAsync(
                 b =>
@@ -164,12 +165,12 @@ public sealed class LeaveApprovalOutcomeHandler(
                 ct
             );
             if (balance == null)
-                return $"No {application.FromDate.Year} leave balance was found for {application.EmployeeName} ({application.LeaveType}).";
+                return Loc.T("No {0} leave balance was found for {1} ({2}).", application.FromDate.Year, application.EmployeeName, Loc.T(application.LeaveType));
 
             var remaining = balance.TotalDays - (balance.UsedDays ?? 0m);
             if (requestedDays > remaining)
-                return $"Insufficient {application.LeaveType} balance for {application.EmployeeName}. "
-                    + $"Available: {remaining:0.#} day(s). Requested: {requestedDays:0.#} day(s).";
+                return Loc.T("Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
+                    Loc.T(application.LeaveType), application.EmployeeName, remaining.ToString("0.#"), requestedDays.ToString("0.#"));
 
             balance.UsedDays = (balance.UsedDays ?? 0m) + requestedDays;
         }
@@ -216,9 +217,9 @@ public sealed class OvertimeApprovalOutcomeHandler(HrmsDbContext db) : IApproval
             ct
         );
         if (claim == null)
-            return "The overtime claim no longer exists.";
+            return Loc.T("The overtime claim no longer exists.");
         if (claim.Status != "Pending")
-            return "This overtime claim is no longer pending.";
+            return Loc.T("This overtime claim is no longer pending.");
 
         if (!approved)
         {
@@ -252,9 +253,9 @@ public sealed class BonusApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOut
     {
         var bonus = await db.EmployeeBonuses.FirstOrDefaultAsync(x => x.Id == request.EntityId, ct);
         if (bonus == null)
-            return "The bonus no longer exists.";
+            return Loc.T("The bonus no longer exists.");
         if (bonus.Status != "PendingApproval" || bonus.PayrollRunID != null)
-            return "This bonus is no longer pending approval.";
+            return Loc.T("This bonus is no longer pending approval.");
 
         var actor = await ApprovalHandlerSupport.ActorNameAsync(db, decidedByUserId, ct);
         if (approved)

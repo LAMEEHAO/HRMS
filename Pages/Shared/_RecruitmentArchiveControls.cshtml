@@ -1,31 +1,31 @@
 @model HrmsLogin.Models.RecruitmentArchiveView
-<nav class="recruitment-archive-tabs" aria-label="Recruitment record visibility">
-@foreach(var tab in new[]{("active","Active",Model.Active),("history","History",Model.History),("archived","Archived",Model.Archived),("all","All records",Model.All)}){
+<nav class="recruitment-archive-tabs" aria-label="@L["Recruitment record visibility"]">
+@foreach(var tab in new[]{("active",L["Active"].Value,Model.Active),("history",L["History"].Value,Model.History),("archived",L["Archived"].Value,Model.Archived),("all",L["All records"].Value,Model.All)}){
 <a class="@(Model.View==tab.Item1?"is-current":"")" aria-current="@(Model.View==tab.Item1?"page":null)" asp-route-roleDashboard="@Model.Role" asp-route-section="@Model.Section" asp-route-RecordView="@tab.Item1" asp-route-Tab="all" asp-route-VacancyTab="all"><span>@tab.Item2</span><strong>@tab.Item3</strong></a>}
 </nav>
 @if (Model.CanManage) {
 <details class="recruitment-archive-tools">
     <summary>
         <span class="recruitment-archive-tools-heading">
-            <strong>@(Model.View == "archived" ? "Restore records" : "Archive records")</strong>
-            <span>Manage selected records</span>
+            <strong>@(Model.View == "archived" ? L["Restore records"] : L["Archive records"])</strong>
+            <span>@L["Manage selected records"]</span>
         </span>
-        <span class="recruitment-archive-disclosure" aria-hidden="true"><span class="when-closed">Show tools</span><span class="when-open">Hide tools</span><i></i></span>
+        <span class="recruitment-archive-disclosure" aria-hidden="true"><span class="when-closed">@L["Show tools"]</span><span class="when-open">@L["Hide tools"]</span><i></i></span>
     </summary>
     <form method="post" asp-page-handler="Archive" id="recruitment-bulk-archive" class="recruitment-archive-bulk" data-archive-confirm>
         <input name="restore" value="@(Model.View == "archived" ? "true" : "false")" type="hidden" />
         <label class="recruitment-archive-selection">
             <input type="checkbox" data-archive-select-all />
-            <span><strong>Select eligible records</strong><small>Up to 50 records on this page</small></span>
+            <span><strong>@L["Select eligible records"]</strong><small>@L["Up to 50 records on this page"]</small></span>
         </label>
         <div class="recruitment-archive-action-area">
             <label class="recruitment-archive-reason">
-                <span>Reason <span class="recruitment-archive-required">Required</span></span>
-                <input name="reason" required minlength="5" maxlength="1000" placeholder="@(Model.View == "archived" ? "Why are you restoring these records?" : "Why are you archiving these records?")" />
+                <span>@L["Reason"] <span class="recruitment-archive-required">@L["Required"]</span></span>
+                <input name="reason" required minlength="5" maxlength="1000" placeholder="@(Model.View == "archived" ? L["Why are you restoring these records?"] : L["Why are you archiving these records?"])" />
             </label>
-            <button class="dashboard-button company-cancel-button" type="submit">@(Model.View == "archived" ? "Restore selected" : "Archive selected")</button>
+            <button class="dashboard-button company-cancel-button" type="submit">@(Model.View == "archived" ? L["Restore selected"] : L["Archive selected"])</button>
         </div>
-        <small class="recruitment-archive-retention"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg><span>Records and documents stay in the database. No related records are removed.</span></small>
+        <small class="recruitment-archive-retention"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg><span>@L["Records and documents stay in the database. No related records are removed."]</span></small>
     </form>
 </details>
 }

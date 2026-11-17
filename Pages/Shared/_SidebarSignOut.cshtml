@@ -1,10 +1,10 @@
 @model HrmsLogin.Models.DashboardProfileView
 <dialog class="sb-signout" id="sb-signout" role="alertdialog" aria-modal="true" aria-labelledby="sb-signout-title" aria-describedby="sb-signout-description">
     <div class="sb-signout-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg></div>
-    <h2 id="sb-signout-title">Sign out?</h2>
-    <p id="sb-signout-description">You'll need to sign in again to access your account.</p>
-    <div class="sb-signout-account">@await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(Model.PhotoUrl, Model.DisplayName ?? Model.RoleName, "profile-avatar", Model.EmployeeId))<span>Signed in as <strong>@Model.Email</strong></span></div>
-    <p data-signout-unsaved hidden>You have unsaved changes that will be lost.</p>
+    <h2 id="sb-signout-title">@L["Sign out?"]</h2>
+    <p id="sb-signout-description">@L["You'll need to sign in again to access your account."]</p>
+    <div class="sb-signout-account">@await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(Model.PhotoUrl, Model.DisplayName ?? Model.RoleName, "profile-avatar", Model.EmployeeId))<span>@L["Signed in as"] <strong>@Model.Email</strong></span></div>
+    <p data-signout-unsaved hidden>@L["You have unsaved changes that will be lost."]</p>
     <p data-signout-error role="alert" hidden></p>
-    <div class="sb-signout-actions"><button type="button" data-signout-cancel autofocus>Cancel</button><button type="button" data-signout-confirm><span class="sb-spinner" hidden></span><span data-signout-label>Sign out</span></button></div>
+    <div class="sb-signout-actions"><button type="button" data-signout-cancel autofocus>@L["Cancel"]</button><button type="button" data-signout-confirm><span class="sb-spinner" hidden></span><span data-signout-label>@L["Sign out"]</span></button></div>
 </dialog>

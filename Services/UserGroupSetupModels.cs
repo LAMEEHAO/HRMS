@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Services;
 
 /// <summary>Constants shared across the User Group Setup feature.</summary>
@@ -93,7 +94,7 @@ public sealed class UserGroupOperationResult
         new()
         {
             Succeeded = false,
-            Message = "Please correct the highlighted fields.",
+            Message = Loc.T("Please correct the highlighted fields."),
             FieldErrors = errors
         };
 
@@ -102,7 +103,7 @@ public sealed class UserGroupOperationResult
         {
             Succeeded = false,
             IsConcurrencyConflict = true,
-            Message = "Someone else changed this user group. Reload the page and try again."
+            Message = Loc.T("Someone else changed this user group. Reload the page and try again.")
         };
 }
 
@@ -136,8 +137,8 @@ public sealed class MemberCandidate
     public bool CanBeSelected => UserId is not null && !IsAlreadyMember;
 
     public string BlockedReason =>
-        UserId is null ? "No login account"
-        : IsAlreadyMember ? "Already a member"
+        UserId is null ? Loc.T("No login account")
+        : IsAlreadyMember ? Loc.T("Already a member")
         : string.Empty;
 }
 

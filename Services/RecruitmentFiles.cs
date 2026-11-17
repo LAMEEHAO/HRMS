@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -49,24 +50,24 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
         {
             var path=Path.GetFullPath(config["Recruitment:Files:Path"] ?? Path.Combine(environment.ContentRootPath,"App_Data","recruitment-files"));
             var web=Path.GetFullPath(string.IsNullOrWhiteSpace(environment.WebRootPath) ? Path.Combine(environment.ContentRootPath,"wwwroot") : environment.WebRootPath);
-            if(path==web||path.StartsWith(web+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new EmployeeRuleException("Recruitment file storage must be outside the public web directory.");
+            if(path==web||path.StartsWith(web+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new EmployeeRuleException(Loc.T("Recruitment file storage must be outside the public web directory."));
             return path;
         }
     }
     private string PathFor(string key)
     {
-        if(!System.Text.RegularExpressions.Regex.IsMatch(key,"^[a-f0-9]{32}\\.(pdf|doc|docx|jpg|png)$"))throw new EmployeeRuleException("Document unavailable.");
+        if(!System.Text.RegularExpressions.Regex.IsMatch(key,"^[a-f0-9]{32}\\.(pdf|doc|docx|jpg|png)$"))throw new EmployeeRuleException(Loc.T("Document unavailable."));
         return Path.Combine(DirectoryPath,key);
     }
     public async Task<StoredRecruitmentFile> StoreAsync(IFormFile file,CancellationToken ct)
     {
-        if(file.Length<8||file.Length>5*1024*1024)throw new EmployeeRuleException("Choose a document no larger than 5 MB.");
+        if(file.Length<8||file.Length>5*1024*1024)throw new EmployeeRuleException(Loc.T("Choose a document no larger than 5 MB."));
         using var buffer=new MemoryStream();await file.CopyToAsync(buffer,ct);var bytes=buffer.ToArray();
-        if(bytes.Length<8||bytes.Length>5*1024*1024)throw new EmployeeRuleException("Choose a document no larger than 5 MB.");
+        if(bytes.Length<8||bytes.Length>5*1024*1024)throw new EmployeeRuleException(Loc.T("Choose a document no larger than 5 MB."));
         var extension=Path.GetExtension(file.FileName).ToLowerInvariant();if(extension==".jpeg")extension=".jpg";
         var type=extension switch {".pdf"=>"application/pdf",".doc"=>"application/msword",".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".jpg"=>"image/jpeg",".png"=>"image/png",_=>""};
         var valid=extension switch {".pdf"=>bytes.AsSpan(0,5).SequenceEqual("%PDF-"u8),".doc"=>bytes.AsSpan(0,8).SequenceEqual(new byte[]{0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1}),".docx"=>IsDocx(bytes),".jpg"=>bytes[0]==0xff&&bytes[1]==0xd8&&bytes[2]==0xff,".png"=>bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),_=>false};
-        if(!valid||file.ContentType!=type)throw new EmployeeRuleException("File type, extension and contents must match. Use PDF, DOC, DOCX, JPG or PNG.");
+        if(!valid||file.ContentType!=type)throw new EmployeeRuleException(Loc.T("File type, extension and contents must match. Use PDF, DOC, DOCX, JPG or PNG."));
         var key=Guid.NewGuid().ToString("N")+extension;var path=PathFor(key);
         try
         {
@@ -75,7 +76,7 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
         }
         catch(Exception exception) when(exception is IOException or UnauthorizedAccessException)
         {
-            throw new EmployeeRuleException("Document storage is temporarily unavailable. Please contact HR or the system administrator.");
+            throw new EmployeeRuleException(Loc.T("Document storage is temporarily unavailable. Please contact HR or the system administrator."));
         }
         var checksum = Convert.ToHexString(SHA256.HashData(bytes));
         var name=new string(Path.GetFileName(file.FileName.Replace('\\','/')).Where(c=>!char.IsControl(c)).ToArray());if(name.Length>200)name=name[..200];
@@ -100,7 +101,7 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
             catch(Exception exception) when(exception is DbUpdateException or Microsoft.Data.SqlClient.SqlException)
             {
                 File.Delete(path);
-                throw new EmployeeRuleException("Shared document storage is temporarily unavailable. Please contact the administrator before retrying.");
+                throw new EmployeeRuleException(Loc.T("Shared document storage is temporarily unavailable. Please contact the administrator before retrying."));
             }
         }
         bool clean=false;
@@ -122,7 +123,7 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
             using var database = OpenDatabase();
             return database?.Set<RecruitmentStoredFile>().Any(f => f.FileKey == key) == true;
         }
-        catch(Microsoft.Data.SqlClient.SqlException){throw new EmployeeRuleException("Shared document storage is temporarily unavailable.");}
+        catch(Microsoft.Data.SqlClient.SqlException){throw new EmployeeRuleException(Loc.T("Shared document storage is temporarily unavailable."));}
     }
     public Stream Read(string key)
     {
@@ -148,7 +149,7 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
             var stored = database?.Set<RecruitmentStoredFile>().AsNoTracking().SingleOrDefault(f=>f.FileKey==key);
             if(stored==null)return false;
             if(!string.Equals(Convert.ToHexString(SHA256.HashData(stored.FileData)),stored.Checksum,StringComparison.OrdinalIgnoreCase))
-                throw new EmployeeRuleException("Document integrity verification failed.");
+                throw new EmployeeRuleException(Loc.T("Document integrity verification failed."));
             Directory.CreateDirectory(DirectoryPath);
             // Never expose a partially written cache file to a concurrent download.
             var temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -156,7 +157,7 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
             finally{if(File.Exists(temporary))File.Delete(temporary);}
             return true;
         }
-        catch(Microsoft.Data.SqlClient.SqlException){throw new EmployeeRuleException("Shared document storage is temporarily unavailable.");}
+        catch(Microsoft.Data.SqlClient.SqlException){throw new EmployeeRuleException(Loc.T("Shared document storage is temporarily unavailable."));}
     }
     public void RemoveUncommitted(string key)
     {

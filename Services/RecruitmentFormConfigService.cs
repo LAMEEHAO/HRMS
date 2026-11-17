@@ -3,6 +3,7 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -198,7 +199,7 @@ public sealed class RecruitmentFormConfigService(
             if (!effectiveVisible && effectiveRequired)
             {
                 var label = !string.IsNullOrWhiteSpace(input.CustomLabel) ? input.CustomLabel : def.DefaultLabel;
-                throw new EmployeeRuleException($"Field '{label}' cannot be hidden and mandatory at the same time. Either make it visible or mark it optional.");
+                throw new EmployeeRuleException(Loc.T("Field '{0}' cannot be hidden and mandatory at the same time. Either make it visible or mark it optional.", label));
             }
         }
 

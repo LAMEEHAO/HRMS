@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -149,16 +150,16 @@ public sealed class CareerPageSetupModel(
 
         if (string.IsNullOrWhiteSpace(Input.PublicSlug))
         {
-            ModelState.AddModelError("Input.PublicSlug", "A valid URL slug is required.");
+            ModelState.AddModelError("Input.PublicSlug", Loc.T("A valid URL slug is required."));
         }
         else if (!CareerSlugHelper.IsValidSlug(Input.PublicSlug))
         {
-            ModelState.AddModelError("Input.PublicSlug", "Slug must contain only lowercase ASCII letters, digits, and hyphens.");
+            ModelState.AddModelError("Input.PublicSlug", Loc.T("Slug must contain only lowercase ASCII letters, digits, and hyphens."));
         }
 
         if (!string.IsNullOrWhiteSpace(Input.AccentColour) && !CareerSlugHelper.IsValidHexColour(Input.AccentColour))
         {
-            ModelState.AddModelError("Input.AccentColour", "Accent colour must be a valid hex code (e.g. #0f766e).");
+            ModelState.AddModelError("Input.AccentColour", Loc.T("Accent colour must be a valid hex code (e.g. #0f766e)."));
         }
 
         // Uniqueness check across other companies
@@ -166,7 +167,7 @@ public sealed class CareerPageSetupModel(
             .AnyAsync(s => s.CompanyId != companyId.Value && s.PublicSlug == Input.PublicSlug && s.DeletedAt == null, ct);
         if (slugConflict)
         {
-            ModelState.AddModelError("Input.PublicSlug", "This slug is already used by another company.");
+            ModelState.AddModelError("Input.PublicSlug", Loc.T("This slug is already used by another company."));
         }
 
         if (!ModelState.IsValid)
@@ -231,18 +232,18 @@ public sealed class CareerPageSetupModel(
             {
                 await cacheStore.EvictByTagAsync("careers-cache", ct);
             }
-            Message = "Career page settings saved successfully.";
+            Message = Loc.T("Career page settings saved successfully.");
             return RedirectToPage(new { roleDashboard = Definition.Slug });
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "These settings were modified by another user. Please refresh and review your changes.";
+            ErrorMessage = Loc.T("These settings were modified by another user. Please refresh and review your changes.");
             PublicCareerUrl = $"/careers/{Input.PublicSlug}";
             return Page();
         }
         catch (DbUpdateException ex)
         {
-            ErrorMessage = "Could not save career settings. Ensure the slug is unique.";
+            ErrorMessage = Loc.T("Could not save career settings. Ensure the slug is unique.");
             PublicCareerUrl = $"/careers/{Input.PublicSlug}";
             return Page();
         }

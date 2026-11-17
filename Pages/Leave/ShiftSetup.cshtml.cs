@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Leave;
 
@@ -75,7 +76,7 @@ public class ShiftSetupModel : PageModel
                 .Companies.Where(c => c.Id == companyId)
                 .Select(c => c.CompanyName)
                 .FirstOrDefaultAsync()
-            ?? "Current Company";
+            ?? Loc.T("Current Company");
 
         var shifts = await _context
             .DepartmentShifts.AsNoTracking()
@@ -147,7 +148,7 @@ public class ShiftSetupModel : PageModel
             .Select(e => new EmployeeOption
             {
                 Id = e.Id,
-                Name = string.IsNullOrWhiteSpace(e.FullName) ? $"Employee #{e.Id}" : e.FullName!,
+                Name = string.IsNullOrWhiteSpace(e.FullName) ? Loc.T("Employee #{0}", e.Id) : e.FullName!,
                 BranchId = e.BranchId,
                 BranchName = branchNames.GetValueOrDefault(e.BranchId, string.Empty),
                 DepartmentName = departmentNames.GetValueOrDefault(e.DepartmentId, string.Empty),
@@ -174,7 +175,7 @@ public class ShiftSetupModel : PageModel
                 AssignmentType = ShiftAssignmentType.Normalize(x.AssignmentType),
                 DepartmentNames = x
                     .Departments.Select(d =>
-                        departmentNames.GetValueOrDefault(d.DepartmentId, "(removed)")
+                        departmentNames.GetValueOrDefault(d.DepartmentId, Loc.T("(removed)"))
                     )
                     .OrderBy(n => n)
                     .ToList(),
@@ -188,7 +189,7 @@ public class ShiftSetupModel : PageModel
                                         ? ""
                                         : $" ({emp.BranchName})"
                                 )
-                            : "(inactive employee)"
+                            : Loc.T("(inactive employee)")
                     )
                     .OrderBy(n => n)
                     .ToList(),
@@ -200,7 +201,7 @@ public class ShiftSetupModel : PageModel
 
     private static string Summarise(DepartmentShift shift)
     {
-        string Short(DayOfWeek d) => d.ToString()[..3];
+        string Short(DayOfWeek d) => Loc.T(d.ToString()[..3]);
         var working = WeekOrder
             .Where(d => shift.Days.Any(x => x.DayOfWeek == d && x.IsWorkingDay))
             .ToList();
@@ -218,11 +219,11 @@ public class ShiftSetupModel : PageModel
             .ToList();
         var timeText =
             times.Count == 1 ? $" · {times[0]}"
-            : times.Count > 1 ? " · Times vary by day"
+            : times.Count > 1 ? " · " + Loc.T("Times vary by day")
             : "";
 
-        return $"Working: {(working.Count == 0 ? "none" : string.Join(", ", working.Select(Short)))}"
-            + $" · Rest: {(rest.Count == 0 ? "none" : string.Join(", ", rest.Select(Short)))}"
+        return Loc.T("Working: {0}", working.Count == 0 ? Loc.T("none") : string.Join(", ", working.Select(Short)))
+            + " · " + Loc.T("Rest: {0}", rest.Count == 0 ? Loc.T("none") : string.Join(", ", rest.Select(Short)))
             + timeText;
     }
 
@@ -247,14 +248,14 @@ public class ShiftSetupModel : PageModel
         Input.Days ??= new();
 
         if (name.Length == 0)
-            ModelState.AddModelError("Input.Name", "Shift name is required.");
+            ModelState.AddModelError("Input.Name", Loc.T("Shift name is required."));
 
         if (
             await _context.DepartmentShifts.AnyAsync(x =>
                 x.CompanyId == companyId && x.Id != Input.Id && x.Name.ToLower() == name.ToLower()
             )
         )
-            ModelState.AddModelError("Input.Name", $"A shift named '{name}' already exists.");
+            ModelState.AddModelError("Input.Name", Loc.T("A shift named '{0}' already exists.", name));
 
         // ---- weekly pattern: exactly seven weekdays; working days need a start and end time ----
         var submitted = new Dictionary<DayOfWeek, ShiftDayInput>();
@@ -262,7 +263,7 @@ public class ShiftSetupModel : PageModel
         {
             if (day.DayOfWeek < 0 || day.DayOfWeek > 6)
             {
-                ModelState.AddModelError("", "A shift referred to an invalid weekday.");
+                ModelState.AddModelError("", Loc.T("A shift referred to an invalid weekday."));
                 break;
             }
             submitted[(DayOfWeek)day.DayOfWeek] = day;
@@ -282,7 +283,7 @@ public class ShiftSetupModel : PageModel
                 || !ShiftTime.TryParse(input.EndTime, out var end)
             )
             {
-                ModelState.AddModelError("", $"{d}: enter a start time and an end time.");
+                ModelState.AddModelError("", Loc.T("{0}: enter a start time and an end time.", Loc.T(d.ToString())));
                 days[d] = new ParsedDay(d, true, null, null, 0m);
                 continue;
             }
@@ -291,12 +292,12 @@ public class ShiftSetupModel : PageModel
             if (hours <= 0)
                 ModelState.AddModelError(
                     "",
-                    $"{d}: the end time must be different from the start time."
+                    Loc.T("{0}: the end time must be different from the start time.", Loc.T(d.ToString()))
                 );
             days[d] = new ParsedDay(d, true, start, end, hours);
         }
         if (!days.Values.Any(x => x.IsWorking))
-            ModelState.AddModelError("", "A shift needs at least one working day.");
+            ModelState.AddModelError("", Loc.T("A shift needs at least one working day."));
 
         if (
             Input.RestDayDeductionDays < 0
@@ -306,7 +307,7 @@ public class ShiftSetupModel : PageModel
         )
             ModelState.AddModelError(
                 "",
-                "Rest day / holiday deduction must be between 0 and 1 day."
+                Loc.T("Rest day / holiday deduction must be between 0 and 1 day.")
             );
 
         // ---- assignment: departments / one employee / nobody. An inactive shift applies to nobody ----
@@ -322,7 +323,7 @@ public class ShiftSetupModel : PageModel
         if (validDepartments.Count != departmentIds.Count)
             ModelState.AddModelError(
                 "",
-                "One or more selected departments do not belong to this company."
+                Loc.T("One or more selected departments do not belong to this company.")
             );
 
         var departmentConflicts = await _context
@@ -343,7 +344,7 @@ public class ShiftSetupModel : PageModel
             var dept = validDepartments.FirstOrDefault(x => x.Id == conflict.DepartmentId);
             ModelState.AddModelError(
                 "",
-                $"{dept?.DepartmentName ?? "A department"} is already assigned to shift '{conflict.Name}'. A department can only have one shift."
+                Loc.T("{0} is already assigned to shift '{1}'. A department can only have one shift.", dept?.DepartmentName ?? Loc.T("A department"), conflict.Name)
             );
         }
 
@@ -360,7 +361,7 @@ public class ShiftSetupModel : PageModel
         {
             if (!Input.EmployeeId.HasValue || Input.EmployeeId.Value <= 0)
             {
-                ModelState.AddModelError("", "Select the employee this shift is for.");
+                ModelState.AddModelError("", Loc.T("Select the employee this shift is for."));
             }
             else
             {
@@ -395,7 +396,7 @@ public class ShiftSetupModel : PageModel
         {
             ModelState.AddModelError(
                 "",
-                "One or more selected employees are invalid or do not belong to this company."
+                Loc.T("One or more selected employees are invalid or do not belong to this company.")
             );
         }
 
@@ -432,13 +433,13 @@ public class ShiftSetupModel : PageModel
                     x.Id == current.EmployeeId
                 );
 
-                var selectedName = selectedEmployee?.Name ?? $"Employee #{current.EmployeeId}";
+                var selectedName = selectedEmployee?.Name ?? Loc.T("Employee #{0}", current.EmployeeId);
 
                 if (current.AssignmentType == ShiftAssignmentType.Employee)
                 {
                     ModelState.AddModelError(
                         "",
-                        $"{selectedName} already has the dedicated shift '{current.ShiftName}'."
+                        Loc.T("{0} already has the dedicated shift '{1}'.", selectedName, current.ShiftName)
                     );
                 }
                 else
@@ -461,7 +462,7 @@ public class ShiftSetupModel : PageModel
             Message =
                 errors.Count > 0
                     ? string.Join(" ", errors)
-                    : "Please check your inputs and try again.";
+                    : Loc.T("Please check your inputs and try again.");
             await LoadAsync();
             return Page();
         }
@@ -625,12 +626,12 @@ public class ShiftSetupModel : PageModel
         {
             IsSuccess = false;
             Message =
-                "The shift could not be saved. A department or employee may already belong to another shift.";
+                Loc.T("The shift could not be saved. A department or employee may already belong to another shift.");
             return RedirectToPage();
         }
 
         IsSuccess = true;
-        Message = isCreate ? "Shift created successfully." : "Shift updated successfully.";
+        Message = isCreate ? Loc.T("Shift created successfully.") : Loc.T("Shift updated successfully.");
         return RedirectToPage();
     }
 
@@ -647,7 +648,7 @@ public class ShiftSetupModel : PageModel
         if (shift == null)
         {
             IsSuccess = false;
-            Message = "Shift not found.";
+            Message = Loc.T("Shift not found.");
             return RedirectToPage();
         }
 
@@ -701,7 +702,7 @@ public class ShiftSetupModel : PageModel
         await _context.SaveChangesAsync();
         IsSuccess = true;
         Message =
-            $"Shift '{shift.Name}' has been deactivated. Its default designation and employee/department assignments have been released.";
+            Loc.T("Shift '{0}' has been deactivated. Its default designation and employee/department assignments have been released.", shift.Name);
         return RedirectToPage();
     }
 

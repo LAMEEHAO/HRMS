@@ -3,6 +3,7 @@ using System.Text.Json;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -79,15 +80,15 @@ public class LeaveModel : PageModel
             DayOfWeek.Saturday,
             DayOfWeek.Sunday,
         };
-        string Short(DayOfWeek d) => d.ToString()[..3];
+        string Short(DayOfWeek d) => Loc.T(d.ToString()[..3]);
         var working = weekOrder.Where(pattern.IsWorkingWeekday).ToList();
         var rest = weekOrder.Where(d => !pattern.IsWorkingWeekday(d)).ToList();
 
         ShiftName = pattern.Source;
         ShiftSummary =
-            $"Working: {(working.Count == 0 ? "none" : string.Join(", ", working.Select(Short)))}"
-            + $" · Rest: {(rest.Count == 0 ? "none" : string.Join(", ", rest.Select(Short)))}"
-            + (pattern.ObservePublicHolidays ? " · Public holidays observed" : "");
+            Loc.T("Working: {0}", working.Count == 0 ? Loc.T("none") : string.Join(", ", working.Select(Short)))
+            + " · " + Loc.T("Rest: {0}", rest.Count == 0 ? Loc.T("none") : string.Join(", ", rest.Select(Short)))
+            + (pattern.ObservePublicHolidays ? " · " + Loc.T("Public holidays observed") : "");
 
         // Show the working time when every working day has the same start and end.
         var distinctTimes = working
@@ -201,7 +202,7 @@ public class LeaveModel : PageModel
         {
             ModelState.AddModelError(
                 "",
-                "Your employee record could not be found in the current company."
+                Loc.T("Your employee record could not be found in the current company.")
             );
         }
 
@@ -216,7 +217,7 @@ public class LeaveModel : PageModel
 
         if (ToDate < FromDate)
         {
-            ModelState.AddModelError("", "The To date cannot be earlier than the From date.");
+            ModelState.AddModelError("", Loc.T("The To date cannot be earlier than the From date."));
         }
 
         // =====================================================
@@ -241,7 +242,7 @@ public class LeaveModel : PageModel
                 {
                     ModelState.AddModelError(
                         "",
-                        "The selected date range contains no working days for your shift. Rest days and public holidays do not count as leave days."
+                        Loc.T("The selected date range contains no working days for your shift. Rest days and public holidays do not count as leave days.")
                     );
                 }
             }
@@ -256,7 +257,7 @@ public class LeaveModel : PageModel
 
         if (string.IsNullOrWhiteSpace(Reason))
         {
-            ModelState.AddModelError("", "Please enter a reason for your leave.");
+            ModelState.AddModelError("", Loc.T("Please enter a reason for your leave."));
         }
 
         var selectedLeaveType = await _context
@@ -268,7 +269,7 @@ public class LeaveModel : PageModel
             );
 
         if (selectedLeaveType == null)
-            ModelState.AddModelError("", "Select a valid leave type.");
+            ModelState.AddModelError("", Loc.T("Select a valid leave type."));
         // =====================================================
         // 4. NOTICE AND SUPPORTING DOCUMENT (set on the leave type)
         // =====================================================
@@ -282,8 +283,8 @@ public class LeaveModel : PageModel
                 {
                     ModelState.AddModelError(
                         "",
-                        $"{selectedLeaveType.Name} needs at least {selectedLeaveType.MinNoticeDays} day(s) notice. "
-                            + $"The earliest start date is {earliest:dd MMM yyyy}."
+                        Loc.T("{0} needs at least {1} day(s) notice. The earliest start date is {2}.",
+                            Loc.T(selectedLeaveType.Name), selectedLeaveType.MinNoticeDays, earliest.ToString("dd MMM yyyy"))
                     );
                 }
             }
@@ -295,7 +296,7 @@ public class LeaveModel : PageModel
             {
                 ModelState.AddModelError(
                     "",
-                    $"A supporting document is required for {selectedLeaveType.Name}."
+                    Loc.T("A supporting document is required for {0}.", Loc.T(selectedLeaveType.Name))
                 );
             }
         }
@@ -308,7 +309,7 @@ public class LeaveModel : PageModel
 
         if (hrManager == null)
         {
-            ModelState.AddModelError("", "No HR manager is available to receive this application.");
+            ModelState.AddModelError("", Loc.T("No HR manager is available to receive this application."));
         }
 
         // =====================================================
@@ -329,9 +330,8 @@ public class LeaveModel : PageModel
             {
                 ModelState.AddModelError(
                     "",
-                    $"Insufficient {LeaveType} balance. "
-                        + $"Remaining balance: {currentLeaveSummary.Remaining} day(s), "
-                        + $"requested: {days} day(s)."
+                    Loc.T("Insufficient {0} balance. Remaining balance: {1} day(s), requested: {2} day(s).",
+                        Loc.T(LeaveType), currentLeaveSummary.Remaining, days)
                 );
             }
         }
@@ -352,7 +352,7 @@ public class LeaveModel : PageModel
             {
                 ModelState.AddModelError(
                     "",
-                    "Only PDF, JPG, and PNG files are allowed for attachments."
+                    Loc.T("Only PDF, JPG, and PNG files are allowed for attachments.")
                 );
             }
             else if (ModelState.IsValid)
@@ -464,8 +464,8 @@ public class LeaveModel : PageModel
             });
 
         TempData["Success"] = followsFlow
-            ? "Leave application submitted. It needs approval from more than one person, in order."
-            : "Leave application submitted successfully.";
+            ? Loc.T("Leave application submitted. It needs approval from more than one person, in order.")
+            : Loc.T("Leave application submitted successfully.");
 
         return RedirectToPage();
     }

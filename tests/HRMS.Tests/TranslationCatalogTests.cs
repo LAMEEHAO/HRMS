@@ -111,7 +111,9 @@ public sealed partial class TranslationCatalogTests
             || path.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}")
             || path.Contains($"{Path.DirectorySeparatorChar}Tools{Path.DirectorySeparatorChar}")
             || path.Contains($"{Path.DirectorySeparatorChar}scratch{Path.DirectorySeparatorChar}")
-            || path.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}");
+            || path.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}")
+            || path.Contains($"{Path.DirectorySeparatorChar}.claude{Path.DirectorySeparatorChar}")
+            || path.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}");
 
         foreach (var file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
         {

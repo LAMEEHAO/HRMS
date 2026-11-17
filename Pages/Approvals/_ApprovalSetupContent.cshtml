@@ -8,37 +8,38 @@
         processes = Model.Processes.Select(p => new
         {
             code = p.Code,
-            name = p.Name,
-            valueLabel = p.ValueLabel,
+            name = L[p.Name].Value,
+            valueLabel = L[p.ValueLabel].Value,
             categoryLabel =
-p.CategoryLabel,
-            categories = p.Categories
+L[p.CategoryLabel].Value,
+            categories = p.Categories,
+            categoryNames = p.Categories.Select(c => L[c].Value)
         }),
         roles = Model.Roles.Select(r => new { code = r.Code, name = r.Name }),
         employees = Model.Employees.Select(e => new { id = e.Id, name = e.Name }),
     });
 }
 <div class="dashboard-enter company-page setup-page module-page approval-flow-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Approvals", (string)Model.PageTitle))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Approvals"].Value, (string)Model.PageTitle))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Approval Setup</span>
+            <span class="page-kicker">@L["Approval Setup"]</span>
             <h1>@Model.PageTitle</h1>
             <p>@Model.PageDescription — @Model.CurrentCompanyName</p>
         </div>
         <div class="company-heading-actions">
             @if (Model.CanEdit)
             {
-                <span class="access-badge">Can edit flows</span>
+                <span class="access-badge">@L["Can edit flows"]</span>
                 <button type="button" class="dashboard-button company-primary-button approval-add-flow-btn"
                         onclick="openFlowPopup(null)">
-                    <span aria-hidden="true">＋</span> Add approval flow
+                    <span aria-hidden="true">＋</span> @L["Add approval flow"]
                 </button>
             }
             else if (Model.CanView)
             {
-                <span class="access-badge">View only</span>
+                <span class="access-badge">@L["View only"]</span>
             }
         </div>
     </header>
@@ -47,8 +48,7 @@ p.CategoryLabel,
     {
         <div class="company-support-note">
             <span aria-hidden="true">!</span>
-            <p><strong>Access required</strong>You do not have access to view the approval flows on this page. Ask your HR
-                Manager or administrator to give you access to <strong>@Model.PageTitle</strong>.</p>
+            <p><strong>@L["Access required"]</strong>@L["You do not have access to view the approval flows on this page. Ask your HR Manager or administrator to give you access to"] <strong>@Model.PageTitle</strong>.</p>
             </div>
             return;
         }
@@ -57,7 +57,7 @@ p.CategoryLabel,
         {
             <div class="company-support-note">
                 <span aria-hidden="true">i</span>
-                <p>You can view these approval flows but not change them.</p>
+                <p>@L["You can view these approval flows but not change them."]</p>
             </div>
         }
 
@@ -73,59 +73,51 @@ p.CategoryLabel,
             <summary>
                 <span class="setup-guidance-icon" aria-hidden="true">i</span>
                 <span class="setup-guidance-heading">
-                    <strong>How multi-level approval works</strong>
-                    <small>A request goes to level 1 first and moves on only when each level approves.</small>
+                    <strong>@L["How multi-level approval works"]</strong>
+                    <small>@L["A request goes to level 1 first and moves on only when each level approves."]</small>
                 </span>
                 <span class="setup-guidance-action" aria-hidden="true"></span>
             </summary>
             <div class="setup-guidance-body">
                 <p>
-                    A request goes to <strong>level 1</strong> first. Only when that approver approves does it move to level
-                    2, and
-                    so on.
-                    It is approved only after the <strong>last level</strong> approves; a rejection at any level ends it.
-                    Approvers decide in <strong>My Approvals</strong>. A request that matches no flow keeps its normal
-                    single
-                    approval,
-                    so you can, for example, @Model.Example.
-                    If a level's approver cannot be found (no department head set, or the applicant is that person), HR
-                    Manager
-                    takes
-                    that level.
+                    @L["A request goes to"] <strong>@L["level 1"]</strong> @L["first. Only when that approver approves does it move to level 2, and so on."]
+                    @L["It is approved only after the"] <strong>@L["last level"]</strong> @L["approves; a rejection at any level ends it."]
+                    @L["Approvers decide in"] <strong>@L["My Approvals"]</strong>. @L["A request that matches no flow keeps its normal single approval, so you can, for example, {0}.", Model.Example]
+                    @L["If a level's approver cannot be found (no department head set, or the applicant is that person), HR Manager takes that level."]
                 </p>
             </div>
         </details>
 
-        <section class="company-metric-grid" aria-label="Approval flow summary">
+        <section class="company-metric-grid" aria-label="@L["Approval flow summary"]">
             <article><span class="company-metric-icon total">AF</span>
-                <div><strong>@Model.Flows.Count</strong><small>Approval flows</small></div>
+                <div><strong>@Model.Flows.Count</strong><small>@L["Approval flows"]</small></div>
             </article>
             <article><span class="company-metric-icon active">✓</span>
-                <div><strong>@Model.Flows.Count(row => row.Flow.IsActive)</strong><small>Active</small></div>
+                <div><strong>@Model.Flows.Count(row => row.Flow.IsActive)</strong><small>@L["Active"]</small></div>
             </article>
             <article><span class="company-metric-icon inactive">–</span>
-                <div><strong>@Model.Flows.Count(row => !row.Flow.IsActive)</strong><small>Inactive</small></div>
+                <div><strong>@Model.Flows.Count(row => !row.Flow.IsActive)</strong><small>@L["Inactive"]</small></div>
             </article>
         </section>
 
         <div class="company-workspace panel-wide">
             <section class="content-card company-list-card">
                 <header class="company-card-header">
-                    <div><span>Approval routing</span>
-                        <h2>Approval flows</h2>
+                    <div><span>@L["Approval routing"]</span>
+                        <h2>@L["Approval flows"]</h2>
                     </div>
-                    <small>@Model.Flows.Count flow@(Model.Flows.Count == 1 ? "" : "s")</small>
+                    <small>@(Model.Flows.Count == 1 ? L["{0} flow", Model.Flows.Count] : L["{0} flows", Model.Flows.Count])</small>
                 </header>
 
                 <div class="company-table-wrap">
                     <table class="company-table approval-setup-table">
                         <thead>
                             <tr>
-                                <th>Flow</th>
-                                <th>Applies to</th>
-                                <th>Approval levels, in order</th>
-                                <th>Status</th>
-                                <th class="num">Actions</th>
+                                <th>@L["Flow"]</th>
+                                <th>@L["Applies to"]</th>
+                                <th>@L["Approval levels, in order"]</th>
+                                <th>@L["Status"]</th>
+                                <th class="num">@L["Actions"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -133,8 +125,7 @@ p.CategoryLabel,
                             {
                                 <tr>
                                     <td colspan="5">
-                                        <div class="company-empty"><span>⌕</span><strong>No approval flows
-                                            yet</strong><small>Click “Add approval flow” to create one.</small></div>
+                                        <div class="company-empty"><span>⌕</span><strong>@L["No approval flows yet"]</strong><small>@L["Click “Add approval flow” to create one."]</small></div>
                                         </td>
                                     </tr>
                                 }
@@ -175,11 +166,11 @@ p.CategoryLabel,
                                         <td>
                                             @if (flow.IsActive)
                                             {
-                                                <span class="company-status active"><i></i>Active</span>
+                                                <span class="company-status active"><i></i>@L["Active"]</span>
                                             }
                                             else
                                             {
-                                                <span class="company-status inactive"><i></i>Inactive</span>
+                                                <span class="company-status inactive"><i></i>@L["Inactive"]</span>
                                             }
                                         </td>
                                         <td class="num actions">
@@ -187,12 +178,12 @@ p.CategoryLabel,
                                             {
                                                 <div class="module-actions end">
                                                     <button type="button" class="ms-mini-button sm primary btn-edit-flow"
-                                                            data-flow="@json">Edit</button>
+                                                            data-flow="@json">@L["Edit"]</button>
                                                     <form method="post" asp-page-handler="Toggle">
                                                         <input type="hidden" name="id" value="@flow.Id" />
                                                         <button type="submit"
                                                                 class="ms-mini-button sm @(flow.IsActive ? "danger" : "")">
-                                                            @(flow.IsActive ? "Turn off" : "Turn on")
+                                                            @(flow.IsActive ? L["Turn off"] : L["Turn on"])
                                                         </button>
                                                     </form>
                                                 </div>
@@ -206,61 +197,55 @@ p.CategoryLabel,
                 </section>
 
                 <aside id="flowPopup" class="content-card company-editor module-panel" data-module-panel
-                       aria-label="Approval flow" style="display:none;">
+                       aria-label="@L["Approval flow"]" style="display:none;">
                     <header>
-                        <div><span>Approval flow</span>
-                            <h2 id="flowPopupTitle">Add approval flow</h2>
+                        <div><span>@L["Approval flow"]</span>
+                            <h2 id="flowPopupTitle">@L["Add approval flow"]</h2>
                         </div>
                         <button type="button" onclick="closeFlowPopup()" data-module-panel-close
-                                aria-label="Close approval flow">×</button>
+                                aria-label="@L["Close approval flow"]">×</button>
                     </header>
                     <form method="post" asp-page-handler="Save" id="flowForm" class="company-form">
                         <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
                         <div class="company-form-grid">
                             <div class="module-field span-two">
-                                <label for="Input_Name">Flow name</label>
+                                <label for="Input_Name">@L["Flow name"]</label>
                                 <input name="Input.Name" id="Input_Name" maxlength="100"
-                                       placeholder="e.g. Claims of RM 100 and above" required />
+                                       placeholder="@L["e.g. Claims of RM 100 and above"]" required />
                             </div>
                             <div class="module-field span-two">
-                                <label for="Input_ProcessCode">Applies to</label>
+                                <label for="Input_ProcessCode">@L["Applies to"]</label>
                                 <select name="Input.ProcessCode" id="Input_ProcessCode"></select>
                             </div>
                             <div class="module-field span-two">
-                                <label for="Input_Category" id="categoryLabel">Type</label>
+                                <label for="Input_Category" id="categoryLabel">@L["Type"]</label>
                                 <select name="Input.Category" id="Input_Category"></select>
                             </div>
                             <div class="module-field">
                                 <label for="Input_MinValue">
-                                    <span class="value-label">Amount</span> from
-                                    (inclusive)
+                                    <span class="value-label">@L["Amount"]</span> @L["from (inclusive)"]
                                 </label>
                                 <input name="Input.MinValue" id="Input_MinValue" type="number" step="0.01" min="0"
-                                       placeholder="No lower limit" />
+                                       placeholder="@L["No lower limit"]" />
                             </div>
                             <div class="module-field">
                                 <label for="Input_MaxValue">
-                                    <span class="value-label">Amount</span> up to (not
-                                    including)
+                                    <span class="value-label">@L["Amount"]</span> @L["up to (not including)"]
                                 </label>
                                 <input name="Input.MaxValue" id="Input_MaxValue" type="number" step="0.01" min="0"
-                                       placeholder="No upper limit" />
+                                       placeholder="@L["No upper limit"]" />
                             </div>
                             <div class="module-field span-two">
                                 <small class="form-text">
-                                    Leave both limits empty to apply to every request. Example: from 100 and no
-                                    upper
-                                    limit = every claim of RM 100 or more.
+                                    @L["Leave both limits empty to apply to every request. Example: from 100 and no upper limit = every claim of RM 100 or more."]
                                 </small>
                             </div>
                         </div>
 
                         <div class="module-panel-section approval-levels-section">
                             <div class="module-levels-head">
-                                <h3>Approval levels <small>(level 1 approves first)</small></h3>
-                                <button type="button" class="ms-mini-button sm" id="addLevelButton">+ Add
-                                    level
-                                </button>
+                                <h3>@L["Approval levels"] <small>@L["(level 1 approves first)"]</small></h3>
+                                <button type="button" class="ms-mini-button sm" id="addLevelButton">@L["+ Add level"]</button>
                             </div>
                             <div id="levelList"></div>
                         </div>
@@ -270,15 +255,13 @@ p.CategoryLabel,
                                    value="true" checked />
                             <span><i></i></span>
                             <input type="hidden" name="Input.IsActive" value="false" />
-                            <p><strong>Active</strong><small>Only active flows apply to new requests. Two active flows cannot
-                                overlap.</small></p>
+                            <p><strong>@L["Active"]</strong><small>@L["Only active flows apply to new requests. Two active flows cannot overlap."]</small></p>
                             </label>
 
                             <footer>
                                 <button type="button" class="dashboard-button company-cancel-button"
-                                        onclick="closeFlowPopup()">Cancel</button>
-                                <button type="submit" class="dashboard-button company-primary-button" id="flowSaveButton">Save
-                                    flow</button>
+                                        onclick="closeFlowPopup()">@L["Cancel"]</button>
+                                <button type="submit" class="dashboard-button company-primary-button" id="flowSaveButton">@L["Save flow"]</button>
                                 </footer>
                             </form>
                         </aside>

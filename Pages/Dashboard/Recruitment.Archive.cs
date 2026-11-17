@@ -2,6 +2,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Pages.Dashboard;
 
 public sealed partial class RecruitmentModel
@@ -36,7 +37,7 @@ public sealed partial class RecruitmentModel
         {
             var rows=ParseArchiveSelections(selections);
             var changed=await archive.ChangeAsync(Section,rows,restore,reason??"",ct);
-            Message=$"{changed} record(s) {(restore?"restored":"archived")}. All documents and linked records are retained.";
+            Message=restore?Loc.T("{0} record(s) restored. All documents and linked records are retained.", changed):Loc.T("{0} record(s) archived. All documents and linked records are retained.", changed);
         }
         catch(Exception e) when(e is EmployeeRuleException or DbUpdateException)
         {ArchiveError=e is EmployeeRuleException?e.Message:"A record changed. Refresh and retry; no partial archive was applied.";}
@@ -44,7 +45,7 @@ public sealed partial class RecruitmentModel
     }
     internal static IReadOnlyList<RecruitmentArchiveSelection> ParseArchiveSelections(string[]? selections)
     {
-        if(selections==null||selections.Length is <1 or >50)throw new EmployeeRuleException("Select 1–50 records.");
-        return selections.Select(value=>{var parts=value.Split(':',2);if(parts.Length!=2||!long.TryParse(parts[0],out var id)||id<=0)throw new EmployeeRuleException("Refresh the selection.");return new RecruitmentArchiveSelection(id,parts[1]);}).ToList();
+        if(selections==null||selections.Length is <1 or >50)throw new EmployeeRuleException(Loc.T("Select 1–50 records."));
+        return selections.Select(value=>{var parts=value.Split(':',2);if(parts.Length!=2||!long.TryParse(parts[0],out var id)||id<=0)throw new EmployeeRuleException(Loc.T("Refresh the selection."));return new RecruitmentArchiveSelection(id,parts[1]);}).ToList();
     }
 }

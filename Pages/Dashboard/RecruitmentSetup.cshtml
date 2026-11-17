@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Dashboard.RecruitmentSetupModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Recruitment Setup";
+    ViewData["Title"] = L["Recruitment Setup"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "recruitment-setup";
 }
@@ -12,13 +12,13 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment</span>
-            <h1>Recruitment Setup Hub</h1>
-            <p>Central configuration for recruitment forms, approval chains, interview templates, reference lists, and delivery monitors.</p>
+            <span class="page-kicker">@L["Recruitment"]</span>
+            <h1>@L["Recruitment Setup Hub"]</h1>
+            <p>@L["Central configuration for recruitment forms, approval chains, interview templates, reference lists, and delivery monitors."]</p>
         </div>
         <div class="header-actions">
             <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOverview", new { roleDashboard = Model.Definition.Slug })">
-                Back to overview
+                @L["Back to overview"]
             </a>
         </div>
     </header>
@@ -32,11 +32,11 @@
                         <h2 style="font-size: 1.15rem; font-weight: 700; margin: 0;">@card.Title</h2>
                         @if (!card.IsAllowed)
                         {
-                            <span class="status-pill status-pill-neutral">No access</span>
+                            <span class="status-pill status-pill-neutral">@L["No access"]</span>
                         }
                         else
                         {
-                            <span class="status-pill status-pill-success">Active</span>
+                            <span class="status-pill status-pill-success">@L["Active"]</span>
                         }
                     </div>
                     <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; line-height: 1.5; margin: 0 0 20px 0;">
@@ -47,13 +47,13 @@
                     @if (card.IsAllowed)
                     {
                         <a class="dashboard-button primary" href="@card.Url" style="width: 100%; text-align: center;">
-                            @card.ButtonLabel
+                            @L[card.ButtonLabel]
                         </a>
                     }
                     else
                     {
                         <button type="button" class="dashboard-button secondary" disabled style="width: 100%; opacity: 0.6; cursor: not-allowed;">
-                            Restricted
+                            @L["Restricted"]
                         </button>
                     }
                 </div>

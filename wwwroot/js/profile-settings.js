@@ -15,7 +15,7 @@
             form.addEventListener('submit', event => {
                 if (!root.isConnected) return;
                 const otherDirty = forms.some(other => other !== form && dirty(other));
-                if (otherDirty && !window.confirm('Saving this section will discard unsaved changes in the other section. Continue?')) { event.preventDefault(); return; }
+                if (otherDirty && !window.confirm(t('Saving this section will discard unsaved changes in the other section. Continue?'))) { event.preventDefault(); return; }
                 submitted = otherDirty ? 'all' : form;
             });
         }
@@ -26,7 +26,7 @@
         if (current?.dirty()) { event.preventDefault(); event.returnValue = ''; }
     });
     document.addEventListener('hrms:before-navigate', event => {
-        if (current?.dirty() && !window.confirm('You have unsaved profile settings. Leave without saving?')) event.preventDefault();
+        if (current?.dirty() && !window.confirm(t('You have unsaved profile settings. Leave without saving?'))) event.preventDefault();
     });
     document.addEventListener('hrms:page-ready', attach);
     window.hrmsProfileSettings = { attach }; attach();

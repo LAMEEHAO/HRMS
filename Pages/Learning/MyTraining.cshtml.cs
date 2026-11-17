@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -233,14 +234,14 @@ public sealed class MyTrainingModel(
 
         if (enrollment is null)
         {
-            ErrorMessage = "You must be enrolled and previously completed to initiate recertification.";
+            ErrorMessage = Loc.T("You must be enrolled and previously completed to initiate recertification.");
             return RedirectToPage();
         }
 
         // Refuse when a recertification is already active (RecertStartedAt has a value)
         if (enrollment.RecertStartedAt.HasValue)
         {
-            ErrorMessage = "A recertification cycle is already in progress for this course.";
+            ErrorMessage = Loc.T("A recertification cycle is already in progress for this course.");
             Message = ErrorMessage;
             return RedirectToPage();
         }
@@ -251,7 +252,7 @@ public sealed class MyTrainingModel(
         // F.2: Recertify is allowed only when the certificate is expired or expires within window (default 60 days)
         if (!CourseCertificateService.IsEligibleForRecertification(activeCert, now))
         {
-            ErrorMessage = "Recertification is only available when your certificate has expired or expires within 60 days.";
+            ErrorMessage = Loc.T("Recertification is only available when your certificate has expired or expires within 60 days.");
             return RedirectToPage();
         }
 
@@ -297,7 +298,7 @@ public sealed class MyTrainingModel(
         );
         await db.SaveChangesAsync(ct);
 
-        Message = $"Refresher enrollment activated for '{course.Title}'. Complete the modules and assessment to renew your certificate.";
+        Message = Loc.T("Refresher enrollment activated for '{0}'. Complete the modules and assessment to renew your certificate.", course.Title);
         return RedirectToPage("/Learning/Player", new { courseId });
     }
 

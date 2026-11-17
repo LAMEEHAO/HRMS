@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -20,19 +21,19 @@ public sealed class WorkingShiftService(HrmsDbContext db)
             var shift = shifts[i];
 
             if (string.IsNullOrWhiteSpace(shift.Name) || shift.Name.Length > 60)
-                return "Each shift needs a name (max 60 characters).";
+                return Loc.T("Each shift needs a name (max 60 characters).");
 
             var start = (int)shift.Start.ToTimeSpan().TotalMinutes;
             var end = (int)shift.End.ToTimeSpan().TotalMinutes;
 
             if (start == end)
-                return $"Shift '{shift.Name}' must have different start and end times.";
+                return Loc.T("Shift '{0}' must have different start and end times.", shift.Name);
 
             if (end < start)
                 end += 1440;
 
             if (shift.BreakMinutes < 0 || shift.BreakMinutes >= end - start)
-                return $"Shift '{shift.Name}' has an invalid break.";
+                return Loc.T("Shift '{0}' has an invalid break.", shift.Name);
 
             spans.Add((i, start, end));
 
@@ -54,14 +55,13 @@ public sealed class WorkingShiftService(HrmsDbContext db)
                     var bEnd = b.End + offset;
 
                     if (a.Start < bEnd && bStart < a.End)
-                        return $"Shifts '{shifts[a.Index].Name}' and "
-                            + $"'{shifts[b.Index].Name}' overlap.";
+                        return Loc.T("Shifts '{0}' and '{1}' overlap.", shifts[a.Index].Name, shifts[b.Index].Name);
                 }
             }
         }
 
         if (hours > 24m)
-            return "A day cannot have more than 24 paid hours of shifts.";
+            return Loc.T("A day cannot have more than 24 paid hours of shifts.");
 
         hours = decimal.Round(hours, 2);
         return null;
