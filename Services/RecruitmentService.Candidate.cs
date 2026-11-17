@@ -136,8 +136,8 @@ public sealed partial class RecruitmentService
             ?? await db.Set<ApplicationInterviewer>().Where(p => p.InterviewId == interview.Id && p.IsLeadInterviewer && p.DeletedAt == null).Select(p => p.InterviewerEmployeeId).FirstOrDefaultAsync(ct);
 
         var interviewerName = interviewerEmployeeId.HasValue
-            ? await db.Employees.Where(e => e.Id == interviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct) ?? "Hiring Interviewer"
-            : "Hiring Team";
+            ? await db.Employees.Where(e => e.Id == interviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct) ?? Loc.T("Hiring Interviewer")
+            : Loc.T("Hiring Team");
 
         var status = await db.ReferenceValues.Where(r => r.Id == interview.StatusId).Select(r => r.ValueCode).FirstOrDefaultAsync(ct) ?? "PENDING_SLOT_SELECTION";
 
@@ -153,9 +153,9 @@ public sealed partial class RecruitmentService
             ApplicationId = app.Id,
             CandidateName = person.FullName,
             CandidateEmail = person.PersonalEmail ?? "",
-            VacancyTitle = vacancy?.Title ?? "Position",
-            PositionTitle = position?.PositionTitle ?? "Position",
-            CompanyName = company?.CompanyName ?? "Company",
+            VacancyTitle = vacancy?.Title ?? Loc.T("Position"),
+            PositionTitle = position?.PositionTitle ?? Loc.T("Position"),
+            CompanyName = company?.CompanyName ?? Loc.T("Company"),
             RoundNo = interview.RoundNo,
             InterviewMode = interview.InterviewMode ?? "VIRTUAL",
             Location = interview.Location,
@@ -226,7 +226,7 @@ public sealed partial class RecruitmentService
                     // Avoid duplicate slot if multiple windows overlap
                     if (daySlots.Any(s => s.StartTime == slotStart)) continue;
 
-                    daySlots.Add(new CandidateBookingSlotItem(slotStart, slotEnd, $"{slotStart:HH\\:mm} - {slotEnd:HH\\:mm} ({duration} mins)", duration));
+                    daySlots.Add(new CandidateBookingSlotItem(slotStart, slotEnd, $"{slotStart:HH\\:mm} - {slotEnd:HH\\:mm} (" + Loc.T("{0} mins", duration) + ")", duration));
                 }
             }
 
