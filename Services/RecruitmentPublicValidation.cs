@@ -59,8 +59,7 @@ public static class RecruitmentPublicValidation
             for (var n = 0; n < entry.Errors.Count; n++)
             {
                 var error = entry.Errors[n];
-                if (error.Exception == null && !error.ErrorMessage.StartsWith("The value", StringComparison.Ordinal)
-                    && !error.ErrorMessage.StartsWith("The supplied value", StringComparison.Ordinal)) continue;
+                if (error.Exception == null && !HrmsLogin.Services.Localization.ModelBindingMessages.IsBindingMessage(error.ErrorMessage)) continue;
                 var field = key.Split('.').Last();
                 var message = field.EndsWith("Id") ? Loc.T("Choose a valid option.")
                     : field.Contains("Date") || field.EndsWith("At") ? Loc.T("Enter a valid date.")
