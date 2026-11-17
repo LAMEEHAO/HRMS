@@ -1,12 +1,12 @@
 @{
-    var title = ViewData["Title"]?.ToString() ?? "Careers";
-    var description = ViewData["MetaDescription"]?.ToString() ?? "Explore career opportunities and job openings.";
+    var title = ViewData["Title"]?.ToString() ?? L["Careers"].Value;
+    var description = ViewData["MetaDescription"]?.ToString() ?? L["Explore career opportunities and job openings."].Value;
     var canonicalUrl = ViewData["CanonicalUrl"]?.ToString() ?? $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.Path}";
     var ogTitle = ViewData["OgTitle"]?.ToString() ?? title;
     var ogDescription = ViewData["OgDescription"]?.ToString() ?? description;
     var ogUrl = ViewData["OgUrl"]?.ToString() ?? canonicalUrl;
     var accentColour = ViewData["AccentColour"]?.ToString() ?? "#0f766e";
-    var companyName = ViewData["CompanyName"]?.ToString() ?? "Careers";
+    var companyName = ViewData["CompanyName"]?.ToString() ?? L["Careers"].Value;
     var companyLogo = ViewData["CompanyLogo"]?.ToString();
     var privacyUrl = ViewData["PrivacyNoticeUrl"]?.ToString();
 }
@@ -41,12 +41,13 @@
             <a class="careers-brand" href="/careers">
                 @if (!string.IsNullOrWhiteSpace(companyLogo))
                 {
-                    <img src="@companyLogo" alt="@companyName logo" class="careers-brand-logo" />
+                    <img src="@companyLogo" alt="@L["{0} logo", companyName]" class="careers-brand-logo" />
                 }
                 <span>@companyName</span>
             </a>
-            <nav aria-label="Main Navigation">
-                <a href="/careers" class="careers-btn careers-btn-secondary" style="font-size: 0.85rem; padding: 6px 14px;">All Openings</a>
+            <nav aria-label="@L["Main Navigation"]" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <partial name="_LanguageSwitcher" />
+                <a href="/careers" class="careers-btn careers-btn-secondary" style="font-size: 0.85rem; padding: 6px 14px;">@L["All Openings"]</a>
             </nav>
         </header>
 
@@ -56,10 +57,10 @@
 
         <footer class="careers-footer" role="contentinfo">
             <p>
-                &copy; @DateTime.UtcNow.Year @companyName. All rights reserved.
+                &copy; @DateTime.UtcNow.Year @companyName. @L["All rights reserved."]
                 @if (!string.IsNullOrWhiteSpace(privacyUrl))
                 {
-                    <span>&middot; <a href="@privacyUrl" target="_blank" rel="noopener noreferrer">Privacy Notice</a></span>
+                    <span>&middot; <a href="@privacyUrl" target="_blank" rel="noopener noreferrer">@L["Privacy Notice"]</a></span>
                 }
             </p>
         </footer>

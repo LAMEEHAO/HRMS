@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Recruitment;
 
@@ -62,14 +63,14 @@ public sealed class CandidateModel(
             if (string.IsNullOrWhiteSpace(Token) && !isExplicitPreview && !Request.Query.ContainsKey("mode") && !string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase))
             {
                 Response.StatusCode = StatusCodes.Status400BadRequest;
-                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                Message = Loc.T("Invalid or expired invitation link. Please check your link or contact HR.");
                 return Page();
             }
 
             if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
             {
                 Response.StatusCode = StatusCodes.Status400BadRequest;
-                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
+                Message = Loc.T("Invalid or expired invitation link. Please check your link or contact HR.");
                 return Page();
             }
 
@@ -199,16 +200,16 @@ public sealed class CandidateModel(
             if (string.IsNullOrWhiteSpace(Token) && !isExplicitPreview && !Request.Query.ContainsKey("mode") && !string.Equals(Request.Query["purpose"], "FILLUP", StringComparison.OrdinalIgnoreCase))
             {
                 Response.StatusCode = StatusCodes.Status400BadRequest;
-                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
-                ModelState.AddModelError(string.Empty, "Invalid or expired invitation link.");
+                Message = Loc.T("Invalid or expired invitation link. Please check your link or contact HR.");
+                ModelState.AddModelError(string.Empty, Loc.T("Invalid or expired invitation link."));
                 return Page();
             }
 
             if (!string.IsNullOrWhiteSpace(Token) && Token.Length < 32 && !isExplicitPreview)
             {
                 Response.StatusCode = StatusCodes.Status400BadRequest;
-                Message = "Invalid or expired invitation link. Please check your link or contact HR.";
-                ModelState.AddModelError(string.Empty, "Invalid or expired invitation link.");
+                Message = Loc.T("Invalid or expired invitation link. Please check your link or contact HR.");
+                ModelState.AddModelError(string.Empty, Loc.T("Invalid or expired invitation link."));
                 return Page();
             }
 
@@ -230,8 +231,8 @@ public sealed class CandidateModel(
                 }
 
                 Response.StatusCode = StatusCodes.Status403Forbidden;
-                Message = "Submissions and drafts are disabled in preview mode.";
-                ModelState.AddModelError(string.Empty, "Submissions and drafts are disabled in preview mode.");
+                Message = Loc.T("Submissions and drafts are disabled in preview mode.");
+                ModelState.AddModelError(string.Empty, Loc.T("Submissions and drafts are disabled in preview mode."));
                 return Page();
             }
 
@@ -245,7 +246,7 @@ public sealed class CandidateModel(
                 Response.StatusCode = StatusCodes.Status403Forbidden;
                 Input = Invitation.Input;
                 ModelState.Clear();
-                throw new EmployeeRuleException("Submissions and drafts are disabled in preview mode.");
+                throw new EmployeeRuleException(Loc.T("Submissions and drafts are disabled in preview mode."));
             }
             References = await service.CandidateReferencesAsync(Token, protection, ct);
             // Status belongs to HR's shared model, not to any public form.
@@ -259,7 +260,7 @@ public sealed class CandidateModel(
             if (operation is "education" or "employment" or "referee" or "emergency" or "dependant" or "sibling" or "child" or "membership" or "relative" or "directorship")
             {
                 if (Invitation.Purpose is not ("APPLICATION" or "FILLUP"))
-                    throw new EmployeeRuleException("This action is unavailable.");
+                    throw new EmployeeRuleException(Loc.T("This action is unavailable."));
                 var atLimit = operation switch
                 {
                     "education" => Input.Education.Count >= 30,
@@ -275,7 +276,7 @@ public sealed class CandidateModel(
                     _ => true,
                 };
                 if (atLimit)
-                    throw new EmployeeRuleException("The repeating-section limit has been reached.");
+                    throw new EmployeeRuleException(Loc.T("The repeating-section limit has been reached."));
                 if (operation == "education")
                     Input.Education.Add(new());
                 else if (operation == "employment")
@@ -307,7 +308,7 @@ public sealed class CandidateModel(
             if (Invitation.Purpose is ("APPLICATION" or "FILLUP") && Cv is not null)
             {
                 if((DocumentKind??"").Trim().ToUpperInvariant() is not ("CV" or "SUPPORTING"))
-                    throw new RecruitmentFieldRuleException(nameof(DocumentKind),"Choose whether this file is the current CV or a supporting document.");
+                    throw new RecruitmentFieldRuleException(nameof(DocumentKind),Loc.T("Choose whether this file is the current CV or a supporting document."));
                 var file = await storage.StoreAsync(Cv, ct);
                 try
                 {
@@ -323,7 +324,7 @@ public sealed class CandidateModel(
             if (operation == "upload")
             {
                 if (!uploaded)
-                    throw new EmployeeRuleException("Choose your CV or supporting document first.");
+                    throw new EmployeeRuleException(Loc.T("Choose your CV or supporting document first."));
                 await service.SubmitCandidateAsync(
                     Token,
                     Input,
@@ -336,7 +337,7 @@ public sealed class CandidateModel(
                 Input = Invitation.Input;
                 ModelState.Clear();
                 Message =
-                    "Document uploaded and your draft was saved. Complete your details, then submit the application.";
+                    Loc.T("Document uploaded and your draft was saved. Complete your details, then submit the application.");
             }
             else
             {
@@ -346,7 +347,7 @@ public sealed class CandidateModel(
                 }
                 else if (Invitation.Purpose == "OFFER" && operation == "decline" && string.IsNullOrWhiteSpace(Input.Reason))
                 {
-                    ModelState.AddModelError("Input.Reason", "Enter a reason for declining the offer.");
+                    ModelState.AddModelError("Input.Reason", Loc.T("Enter a reason for declining the offer."));
                 }
                 RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
                 if (operation != "draft" && !ModelState.IsValid) return Page();
@@ -358,20 +359,20 @@ public sealed class CandidateModel(
                 Finished = operation != "draft";
                 Message = Finished
                     ? (Invitation.Purpose == "FILLUP"
-                        ? "Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview."
+                        ? Loc.T("Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview.")
                         : Invitation.Purpose == "OFFER"
                         ? (operation == "decline"
-                            ? "Thank you. Your offer response has been recorded. You may close this page."
-                            : "Thank you for accepting the employment offer! Your response has been recorded, and a confirmation email outlining the next onboarding steps has been sent to your personal email address. HR will proceed with your employee onboarding.")
-                        : "Thank you. Your response has been recorded. You may close this page.")
-                    : "Draft saved. You can return using this private link before it expires.";
+                            ? Loc.T("Thank you. Your offer response has been recorded. You may close this page.")
+                            : Loc.T("Thank you for accepting the employment offer! Your response has been recorded, and a confirmation email outlining the next onboarding steps has been sent to your personal email address. HR will proceed with your employee onboarding."))
+                        : Loc.T("Thank you. Your response has been recorded. You may close this page."))
+                    : Loc.T("Draft saved. You can return using this private link before it expires.");
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}
             }
         }
         catch (Exception e) when (e is EmployeeRuleException or DbUpdateException)
         {
             if (e is RecruitmentFieldRuleException fieldError) ModelState.AddModelError(fieldError.Field, fieldError.Message);
-            else RecruitmentPublicValidation.AddRuleError(ModelState, e is EmployeeRuleException ? e.Message : "This application changed. Please reload your invitation and try again.");
+            else RecruitmentPublicValidation.AddRuleError(ModelState, e is EmployeeRuleException ? e.Message : Loc.T("This application changed. Please reload your invitation and try again."));
             RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
             try { Invitation=await service.CandidateViewAsync(Token,protection,ct); } catch (EmployeeRuleException) { }
         }

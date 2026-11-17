@@ -51,8 +51,8 @@
         var defOpt = document.createElement('option');
         defOpt.value = '';
         defOpt.textContent = roleCode
-            ? (filteredUsers.length > 0 ? 'Any member in user group' : 'No users in this user group')
-            : 'Select a user group first';
+            ? (filteredUsers.length > 0 ? t('Any member in user group') : t('No users in this user group'))
+            : t('Select a user group first');
         approverSelect.appendChild(defOpt);
 
         var found = false;
@@ -146,7 +146,7 @@
                     if (fromInput) fromInput.value = matched.effectiveFrom || matched.EffectiveFrom || '';
                     if (toInput) toInput.value = matched.effectiveTo || matched.EffectiveTo || '';
                     if (activeCheckbox) activeCheckbox.checked = matched.isActive !== false;
-                    if (headingElem) headingElem.textContent = 'Edit offer approval workflow';
+                    if (headingElem) headingElem.textContent = t('Edit offer approval workflow');
 
                     var steps = matched.steps || matched.Steps || [];
                     var s1 = steps[0] || {};
@@ -168,7 +168,7 @@
                     if (fromInput) fromInput.value = '';
                     if (toInput) toInput.value = '';
                     if (activeCheckbox) activeCheckbox.checked = true;
-                    if (headingElem) headingElem.textContent = 'Configure offer approval workflow';
+                    if (headingElem) headingElem.textContent = t('Configure offer approval workflow');
 
                     if (step1Name) step1Name.value = 'HR / Department Approval';
                     if (role1) role1.value = 'HR_MANAGER';
