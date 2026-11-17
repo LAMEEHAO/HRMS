@@ -2,25 +2,25 @@
 @model HrmsLogin.Pages.Dashboard.CompanyAccessSetupModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Company Access Setup";
+    ViewData["Title"] = L["Company Access Setup"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "company-access-setup";
     var roleDashboard = Model.Definition.Slug;
 }
 
 <div class="dashboard-enter setup-page it-setup-page company-access-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
-        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>Company Access Setup</strong>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
+        <span>›</span><span>@L["System Setup"]</span><span>›</span><span>@L["IT Setup"]</span><span>›</span><strong>@L["Company Access Setup"]</strong>
     </nav>
 
     <header class="page-heading company-page-heading ms-page-heading">
         <div>
-            <span class="page-kicker">IT Setup</span>
-            <h1>Company Access Setup</h1>
-            <p>Assign each user the companies they may enter. Their sign-in company is selected automatically.</p>
+            <span class="page-kicker">@L["IT Setup"]</span>
+            <h1>@L["Company Access Setup"]</h1>
+            <p>@L["Assign each user the companies they may enter. Their sign-in company is selected automatically."]</p>
         </div>
-        <span class="access-badge">@(Model.CanEdit ? "Full control" : "View only")</span>
+        <span class="access-badge">@(Model.CanEdit ? L["Full control"] : L["View only"])</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -34,48 +34,46 @@
 
     <details class="company-support-note setup-guidance" open>
         <summary>
-            <span class="setup-guidance-trigger">Read Guidance</span>
+            <span class="setup-guidance-trigger">@L["Read Guidance"]</span>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
-            <span class="setup-guidance-heading"><strong>How company access works</strong><small>Access is explicit, auditable, and checked on the server.</small></span>
-            <span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span>
+            <span class="setup-guidance-heading"><strong>@L["How company access works"]</strong><small>@L["Access is explicit, auditable, and checked on the server."]</small></span>
+            <span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>Every user keeps access to their employee home company. Add named company grants here, optionally with validity dates.
-                A sole company opens automatically. For multi-company users, HQ Holdings opens first when available; otherwise the saved preference or home company is used.
-                User groups control features inside each company; they no longer create a separate Global workspace.</p>
+            <p>@L["Every user keeps access to their employee home company. Add named company grants here, optionally with validity dates. A sole company opens automatically. For multi-company users, HQ Holdings opens first when available; otherwise the saved preference or home company is used. User groups control features inside each company; they no longer create a separate Global workspace."]</p>
         </div>
     </details>
 
-    <section class="company-metric-grid company-access-metrics" aria-label="Company access summary">
-        <article><span class="company-metric-icon blue">CO</span><div><strong>@Model.Companies.Count</strong><small>Active companies</small></div></article>
-        <article><span class="company-metric-icon green">✓</span><div><strong>@Model.Companies.Count</strong><small>Available for assignment</small></div></article>
-        <article><span class="company-metric-icon amber">US</span><div><strong>@Model.TotalUserCount</strong><small>Active users</small></div></article>
-        <article><span class="company-metric-icon cyan">GR</span><div><strong>@Model.UserGrantCount</strong><small>Personal grants</small></div></article>
+    <section class="company-metric-grid company-access-metrics" aria-label="@L["Company access summary"]">
+        <article><span class="company-metric-icon blue">CO</span><div><strong>@Model.Companies.Count</strong><small>@L["Active companies"]</small></div></article>
+        <article><span class="company-metric-icon green">✓</span><div><strong>@Model.Companies.Count</strong><small>@L["Available for assignment"]</small></div></article>
+        <article><span class="company-metric-icon amber">US</span><div><strong>@Model.TotalUserCount</strong><small>@L["Active users"]</small></div></article>
+        <article><span class="company-metric-icon cyan">GR</span><div><strong>@Model.UserGrantCount</strong><small>@L["Personal grants"]</small></div></article>
     </section>
 
     <div class="company-access-layout">
         <div class="company-access-master">
             <section class="content-card company-access-panel">
                 <header class="company-card-header">
-                    <div><span>Individual access</span><h2>Choose a user</h2><small>Manage extra companies without changing the employee's home company.</small></div>
-                    <span class="company-access-count">@Model.TotalUserCount users</span>
+                    <div><span>@L["Individual access"]</span><h2>@L["Choose a user"]</h2><small>@L["Manage extra companies without changing the employee's home company."]</small></div>
+                    <span class="company-access-count">@(Model.TotalUserCount == 1 ? L["{0} user", Model.TotalUserCount] : L["{0} users", Model.TotalUserCount])</span>
                 </header>
                 <form method="get" asp-page="/Dashboard/CompanyAccessSetup" class="company-access-search">
                     <input type="hidden" name="roleDashboard" value="@roleDashboard" />
                     <label class="company-search-field">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                        <input type="search" name="Query" value="@Model.Query" placeholder="Search name, email or company" />
+                        <input type="search" name="Query" value="@Model.Query" placeholder="@L["Search name, email or company"]" />
                     </label>
-                    <button type="submit" class="company-filter-button">Search</button>
+                    <button type="submit" class="company-filter-button">@L["Search"]</button>
                     @if (!string.IsNullOrWhiteSpace(Model.Query))
                     {
-                        <a class="company-clear-filter" asp-page="/Dashboard/CompanyAccessSetup" asp-route-roleDashboard="@roleDashboard">Clear</a>
+                        <a class="company-clear-filter" asp-page="/Dashboard/CompanyAccessSetup" asp-route-roleDashboard="@roleDashboard">@L["Clear"]</a>
                     }
                 </form>
                 <div class="company-access-user-list">
                     @if (Model.Users.Count == 0)
                     {
-                        <div class="company-empty-state"><strong>No users found</strong><span>Try a different name, email or company.</span></div>
+                        <div class="company-empty-state"><strong>@L["No users found"]</strong><span>@L["Try a different name, email or company."]</span></div>
                     }
                     @foreach (var user in Model.Users)
                     {
@@ -84,7 +82,7 @@
                            asp-route-userId="@user.Id" asp-route-Query="@Model.Query">
                             <span class="company-access-user-avatar">@user.DisplayName[..1].ToUpperInvariant()</span>
                             <span><strong>@user.DisplayName</strong><small>@user.Email</small><em>@user.HomeCompany</em></span>
-                            <b>@user.GrantCount extra</b><i aria-hidden="true">›</i>
+                            <b>@L["{0} extra", user.GrantCount]</b><i aria-hidden="true">›</i>
                         </a>
                     }
                 </div>
@@ -96,28 +94,28 @@
             {
                 <div class="company-access-empty-detail">
                     <span aria-hidden="true">↔</span>
-                    <h2>Select a user</h2>
-                    <p>Choose someone from the list to review their home company, extra access and default sign-in company.</p>
+                    <h2>@L["Select a user"]</h2>
+                    <p>@L["Choose someone from the list to review their home company, extra access and default sign-in company."]</p>
                 </div>
             }
             else
             {
                 <header class="company-access-detail-heading">
-                    <span class="page-kicker">Selected account</span>
+                    <span class="page-kicker">@L["Selected account"]</span>
                     <h2>@selectedUser.DisplayName</h2>
                     <p>@selectedUser.Email</p>
-                    <div><span>Home company</span><strong>@selectedUser.HomeCompany</strong></div>
+                    <div><span>@L["Home company"]</span><strong>@selectedUser.HomeCompany</strong></div>
                 </header>
 
                 <div class="company-access-grant-heading">
-                    <div><strong>Additional companies</strong><small>@Model.Grants.Count explicit grant@(Model.Grants.Count == 1 ? "" : "s")</small></div>
-                    <span>The home company is always available.</span>
+                    <div><strong>@L["Additional companies"]</strong><small>@(Model.Grants.Count == 1 ? L["{0} explicit grant", Model.Grants.Count] : L["{0} explicit grants", Model.Grants.Count])</small></div>
+                    <span>@L["The home company is always available."]</span>
                 </div>
 
                 <div class="company-access-grants">
                     @if (Model.Grants.Count == 0)
                     {
-                        <div class="company-empty-state"><strong>No extra access</strong><span>This user currently relies on their home company and user-group scope.</span></div>
+                        <div class="company-empty-state"><strong>@L["No extra access"]</strong><span>@L["This user currently relies on their home company and user-group scope."]</span></div>
                     }
                     @foreach (var grant in Model.Grants)
                     {
@@ -125,12 +123,12 @@
                             <header>
                                 <span>@grant.CompanyCode[..Math.Min(2, grant.CompanyCode.Length)].ToUpperInvariant()</span>
                                 <div><strong>@grant.CompanyName</strong><small>@grant.CompanyCode</small></div>
-                                <b class="@(grant.IsCurrent ? "active" : string.Empty)">@(grant.IsCurrent ? "Available" : "Inactive")</b>
+                                <b class="@(grant.IsCurrent ? "active" : string.Empty)">@(grant.IsCurrent ? L["Available"] : L["Inactive"])</b>
                             </header>
                             <dl>
-                                <div><dt>Starts</dt><dd>@(grant.ValidFrom?.ToString("dd MMM yyyy") ?? "Immediately")</dd></div>
-                                <div><dt>Ends</dt><dd>@(grant.ValidUntil?.ToString("dd MMM yyyy") ?? "No end date")</dd></div>
-                                <div><dt>Saved preference</dt><dd>@(grant.IsDefault ? "Yes" : "No")</dd></div>
+                                <div><dt>@L["Starts"]</dt><dd>@(grant.ValidFrom?.ToString("dd MMM yyyy") ?? L["Immediately"].Value)</dd></div>
+                                <div><dt>@L["Ends"]</dt><dd>@(grant.ValidUntil?.ToString("dd MMM yyyy") ?? L["No end date"].Value)</dd></div>
+                                <div><dt>@L["Saved preference"]</dt><dd>@(grant.IsDefault ? L["Yes"] : L["No"])</dd></div>
                             </dl>
                             @if (Model.CanEdit || Model.CanDelete)
                             {
@@ -138,14 +136,14 @@
                                     @if (Model.CanEdit)
                                     {
                                         <details class="company-access-inline-edit">
-                                            <summary>Edit access</summary>
+                                            <summary>@L["Edit access"]</summary>
                                             <form method="post" asp-page-handler="Grant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
                                                 <input type="hidden" name="userId" value="@selectedUser.Id" />
                                                 <input type="hidden" name="companyId" value="@grant.CompanyId" />
-                                                <label><span>Valid from</span><input type="date" name="validFrom" value="@(grant.ValidFrom?.ToString("yyyy-MM-dd"))" /></label>
-                                                <label><span>Valid until</span><input type="date" name="validUntil" value="@(grant.ValidUntil?.ToString("yyyy-MM-dd"))" /></label>
-                                                <label class="company-access-check"><input type="checkbox" name="isDefault" value="true" checked="@grant.IsDefault" /><span>Prefer after sign-in when HQ is not assigned</span></label>
-                                                <button type="submit" class="ms-mini-button primary">Save changes</button>
+                                                <label><span>@L["Valid from"]</span><input type="date" name="validFrom" value="@(grant.ValidFrom?.ToString("yyyy-MM-dd"))" /></label>
+                                                <label><span>@L["Valid until"]</span><input type="date" name="validUntil" value="@(grant.ValidUntil?.ToString("yyyy-MM-dd"))" /></label>
+                                                <label class="company-access-check"><input type="checkbox" name="isDefault" value="true" checked="@grant.IsDefault" /><span>@L["Prefer after sign-in when HQ is not assigned"]</span></label>
+                                                <button type="submit" class="ms-mini-button primary">@L["Save changes"]</button>
                                             </form>
                                         </details>
                                     }
@@ -154,7 +152,7 @@
                                         <form method="post" asp-page-handler="Revoke" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
                                             <input type="hidden" name="grantId" value="@grant.Id" />
                                             <input type="hidden" name="userId" value="@selectedUser.Id" />
-                                            <button type="submit" class="company-access-remove">Remove</button>
+                                            <button type="submit" class="company-access-remove">@L["Remove"]</button>
                                         </form>
                                     }
                                 </footer>
@@ -166,20 +164,20 @@
                 @if ((Model.CanCreate || Model.CanEdit) && Model.AvailableCompanies.Count > 0)
                 {
                     <details class="company-access-add" open="@(Model.Grants.Count == 0 ? "open" : null)">
-                        <summary>Add company access <span>＋</span></summary>
+                        <summary>@L["Add company access"] <span>＋</span></summary>
                         <form method="post" asp-page-handler="Grant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="company-access">
                             <input type="hidden" name="userId" value="@selectedUser.Id" />
-                            <label class="span-two"><span>Company</span><select name="companyId" required><option value="">Choose an active company</option>@foreach (var company in Model.AvailableCompanies){<option value="@company.Id">@company.CompanyName (@company.CompanyCode)</option>}</select></label>
-                            <label><span>Valid from</span><input type="date" name="validFrom" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" /></label>
-                            <label><span>Valid until</span><input type="date" name="validUntil" /></label>
-                            <label class="company-access-check span-two"><input type="checkbox" name="isDefault" value="true" /><span>Prefer after sign-in when HQ is not assigned</span></label>
-                            <footer class="span-two"><button type="submit" class="ms-mini-button primary">Add access</button></footer>
+                            <label class="span-two"><span>@L["Company"]</span><select name="companyId" required><option value="">@L["Choose an active company"]</option>@foreach (var company in Model.AvailableCompanies){<option value="@company.Id">@company.CompanyName (@company.CompanyCode)</option>}</select></label>
+                            <label><span>@L["Valid from"]</span><input type="date" name="validFrom" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" /></label>
+                            <label><span>@L["Valid until"]</span><input type="date" name="validUntil" /></label>
+                            <label class="company-access-check span-two"><input type="checkbox" name="isDefault" value="true" /><span>@L["Prefer after sign-in when HQ is not assigned"]</span></label>
+                            <footer class="span-two"><button type="submit" class="ms-mini-button primary">@L["Add access"]</button></footer>
                         </form>
                     </details>
                 }
                 else if ((Model.CanCreate || Model.CanEdit) && Model.AvailableCompanies.Count == 0)
                 {
-                    <p class="company-access-all-assigned">Every available company is already covered for this user.</p>
+                    <p class="company-access-all-assigned">@L["Every available company is already covered for this user."]</p>
                 }
             }
         </aside>

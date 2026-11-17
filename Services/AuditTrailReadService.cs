@@ -31,7 +31,7 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
 {
     public async Task<AuditTrailResult> ReadAsync(ClaimsPrincipal user, string slug, AuditTrailFilter filter, CancellationToken ct = default)
     {
-        var module = AuditTrailCatalog.Find(slug) ?? throw new ArgumentException("Unknown audit module.");
+        var module = AuditTrailCatalog.Find(slug) ?? throw new ArgumentException(HrmsLogin.Services.Localization.Loc.T("Unknown audit module."));
         var company = user.GetCompanyId();
         if (user.Identity?.IsAuthenticated != true || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
             || company is null || !await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct))
@@ -147,7 +147,7 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
             || filter.From > filter.To || filter.Actor is <= 0 || filter.Search?.Length > 100
             || (!string.IsNullOrEmpty(filter.Area) && !module.EntityTypes.Contains(filter.Area))
             || (!string.IsNullOrEmpty(filter.Action) && filter.Action is not ("Created" or "Updated" or "Deleted")))
-            throw new ArgumentException("Use a valid date range, area, recorded action, positive user ID and search of up to 100 characters.");
+            throw new ArgumentException(HrmsLogin.Services.Localization.Loc.T("Use a valid date range, area, recorded action, positive user ID and search of up to 100 characters."));
     }
 
     public static DateTimeOffset Boundary(DateOnly date, TimeZoneInfo zone)

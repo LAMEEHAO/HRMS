@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -210,12 +211,12 @@ public sealed class UserAccessGroupService(
         long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
     {
         if (!canEdit)
-            return UserAccessSaveResult.Fail("You do not have permission to change group assignments.");
+            return UserAccessSaveResult.Fail(Loc.T("You do not have permission to change group assignments."));
 
         var companyId = companyContext.CompanyId;
         var user = await db.EligibleCompanyUsers(companyId)
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
-        if (user is null) return UserAccessSaveResult.Fail("That user no longer exists.");
+        if (user is null) return UserAccessSaveResult.Fail(Loc.T("That user no longer exists."));
 
         var desired = groupIds.Distinct().ToList();
 
@@ -225,7 +226,7 @@ public sealed class UserAccessGroupService(
         var existingIds = existing.Select(ur => ur.RoleId).ToHashSet();
         if (db.CompanyAuthorizationEnabled)
         {
-            if (grantPolicy == null) return UserAccessSaveResult.Fail("Membership authorization is unavailable.");
+            if (grantPolicy == null) return UserAccessSaveResult.Fail(Loc.T("Membership authorization is unavailable."));
             try { foreach (var id in desired.Except(existingIds)) await grantPolicy.RequireMembershipGrantableAsync(id, cancellationToken); }
             catch (EmployeeRuleException ex) { return UserAccessSaveResult.Fail(ex.Message); }
         }
@@ -257,14 +258,14 @@ public sealed class UserAccessGroupService(
         if (unavailableIds.Count > 0)
         {
             return UserAccessSaveResult.Fail(
-                "One or more selected groups are inactive or no longer exist. Reload the page and choose active groups.");
+                Loc.T("One or more selected groups are inactive or no longer exist. Reload the page and choose active groups."));
         }
 
         // Safety rail: an administrator must not strip their own access.
         if (actingUserId is { } acting && acting == userId && validIds.Count == 0)
         {
             return UserAccessSaveResult.Fail(
-                "You cannot remove yourself from every group. Ask another administrator to do it.");
+                Loc.T("You cannot remove yourself from every group. Ask another administrator to do it."));
         }
 
         var toAdd = validIds.Except(existingIds).ToList();
@@ -283,7 +284,7 @@ public sealed class UserAccessGroupService(
         if (wouldLoseLastAdmin)
         {
             return UserAccessSaveResult.Fail(
-                "Cannot remove administrative access from this user. At least one active administrator with Access Right Setup management rights must remain in the system.");
+                Loc.T("Cannot remove administrative access from this user. At least one active administrator with Access Right Setup management rights must remain in the system."));
         }
 
         // Resolve which group should be primary.
@@ -341,7 +342,7 @@ public sealed class UserAccessGroupService(
 
         if (changes.Count == 0 && !primaryChanged)
         {
-            return UserAccessSaveResult.Ok([], "No changes to save.");
+            return UserAccessSaveResult.Ok([], Loc.T("No changes to save."));
         }
 
         if (primaryChanged)
@@ -366,7 +367,7 @@ public sealed class UserAccessGroupService(
             await db.SaveChangesAsync(ct);
 
             return UserAccessSaveResult.Ok(changes,
-                $"Group assignments saved for {user.Email}: {string.Join(", ", changes)}.");
+                Loc.T("Group assignments saved for {0}: {1}.", user.Email, string.Join(", ", changes)));
         }, cancellationToken);
     }
 }
