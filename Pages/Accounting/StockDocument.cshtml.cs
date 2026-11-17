@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -94,8 +95,8 @@ public class StockDocumentModel : AccountingPageModel
         {
             IsSuccess = false;
             Message = IsDo
-                ? "Issue the invoice before creating a delivery order."
-                : "Post the supplier bill before recording goods received.";
+                ? Loc.T("Issue the invoice before creating a delivery order.")
+                : Loc.T("Post the supplier bill before recording goods received.");
             return RedirectToPage("./Document", new { id = Source.Id });
         }
         return null;
@@ -200,7 +201,7 @@ public class StockDocumentModel : AccountingPageModel
 
         var errors = new List<string>();
         if (Input.DocDate.Year < 2000 || Input.DocDate.Year > 2100)
-            errors.Add("Enter a valid date.");
+            errors.Add(Loc.T("Enter a valid date."));
 
         var picks = new List<(AccDocumentLine Src, FormLine In, Row Row)>();
         foreach (var l in Input.Lines)
@@ -209,7 +210,7 @@ public class StockDocumentModel : AccountingPageModel
             var row = Rows.FirstOrDefault(x => x.SourceLineId == l.SourceLineId);
             if (src == null || row == null)
             {
-                errors.Add("A line does not belong to the source document.");
+                errors.Add(Loc.T("A line does not belong to the source document."));
                 continue;
             }
             if (l.Quantity <= 0m)
@@ -217,14 +218,16 @@ public class StockDocumentModel : AccountingPageModel
 
             if (l.Quantity > row.Remaining)
                 errors.Add(
-                    $"“{src.Description}”: {l.Quantity:0.####} is more than the {row.Remaining:0.####} still {(IsDo ? "to deliver" : "to receive")}."
+                    IsDo
+                        ? Loc.T("“{0}”: {1} is more than the {2} still to deliver.", src.Description, l.Quantity.ToString("0.####"), row.Remaining.ToString("0.####"))
+                        : Loc.T("“{0}”: {1} is more than the {2} still to receive.", src.Description, l.Quantity.ToString("0.####"), row.Remaining.ToString("0.####"))
                 );
             if (!Items.Any(i => i.Id == l.ItemId))
-                errors.Add($"“{src.Description}”: choose the stock item.");
+                errors.Add(Loc.T("“{0}”: choose the stock item.", src.Description));
             picks.Add((src, l, row));
         }
         if (picks.Count == 0 && errors.Count == 0)
-            errors.Add("Enter a quantity on at least one line.");
+            errors.Add(Loc.T("Enter a quantity on at least one line."));
 
         if (errors.Count > 0)
         {
@@ -294,14 +297,14 @@ public class StockDocumentModel : AccountingPageModel
         catch (DbUpdateConcurrencyException)
         {
             IsSuccess = false;
-            Message = "Someone else changed this document. Reload it and try again.";
+            Message = Loc.T("Someone else changed this document. Reload it and try again.");
             return RedirectToPage(new { id = doc.Id });
         }
 
         IsSuccess = true;
         Message = creating
-            ? $"{Label} {doc.DocNo} saved as a draft. Check it, then confirm to move stock."
-            : $"{doc.DocNo} saved.";
+            ? Loc.T("{0} {1} saved as a draft. Check it, then confirm to move stock.", Loc.T(Label), doc.DocNo)
+            : Loc.T("{0} saved.", doc.DocNo);
         return RedirectToPage(new { id = doc.Id });
     }
 
@@ -330,8 +333,8 @@ public class StockDocumentModel : AccountingPageModel
 
         IsSuccess = true;
         Message = IsDo
-            ? $"{Doc.DocNo} delivered. Stock and serial numbers updated."
-            : $"{Doc.DocNo} received. Stock and serial numbers updated.";
+            ? Loc.T("{0} delivered. Stock and serial numbers updated.", Doc.DocNo)
+            : Loc.T("{0} received. Stock and serial numbers updated.", Doc.DocNo);
         return RedirectToPage(new { id = Doc.Id });
     }
 
@@ -354,11 +357,11 @@ public class StockDocumentModel : AccountingPageModel
 
         if (!IsDo)
             return Back(
-                "A posted goods received note cannot be cancelled. Use a stock adjustment on the Items page to correct it.",
+                Loc.T("A posted goods received note cannot be cancelled. Use a stock adjustment on the Items page to correct it."),
                 false
             );
         if (string.IsNullOrWhiteSpace(reason))
-            return Back("Enter a reason for cancelling.", false);
+            return Back(Loc.T("Enter a reason for cancelling."), false);
 
         var errors = await _stock.CancelDeliveryAsync(
             CompanyId,
@@ -369,7 +372,7 @@ public class StockDocumentModel : AccountingPageModel
         return errors.Count > 0
             ? Back(string.Join(" ", errors), false)
             : Back(
-                "Delivery order cancelled. The stock and serial numbers are back in stock.",
+                Loc.T("Delivery order cancelled. The stock and serial numbers are back in stock."),
                 true
             );
     }
@@ -386,7 +389,7 @@ public class StockDocumentModel : AccountingPageModel
         if (Doc.Status != "Draft")
         {
             IsSuccess = false;
-            Message = "Only a draft can be deleted.";
+            Message = Loc.T("Only a draft can be deleted.");
             return RedirectToPage(new { id = Doc.Id });
         }
 
@@ -394,7 +397,7 @@ public class StockDocumentModel : AccountingPageModel
         Db.AccStockDocuments.Remove(Doc);
         await Db.SaveChangesAsync();
         IsSuccess = true;
-        Message = "Draft deleted.";
+        Message = Loc.T("Draft deleted.");
         return RedirectToPage("./Document", new { id = sourceId });
     }
 
