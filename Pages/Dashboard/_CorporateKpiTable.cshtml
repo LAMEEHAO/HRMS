@@ -1,9 +1,9 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 @using HrmsLogin.Pages.Dashboard
-<section class="content-card corporate-kpi-table" aria-label="Corporate KPI table">
-    <div class="company-table-wrap" tabindex="0" role="region" aria-label="Scrollable Corporate KPI results">
+<section class="content-card corporate-kpi-table" aria-label="@L["Corporate KPI table"]">
+    <div class="company-table-wrap" tabindex="0" role="region" aria-label="@L["Scrollable Corporate KPI results"]">
         <table class="company-table">
-            <thead><tr><th scope="col">KPI</th><th scope="col">Owner</th><th scope="col">Target</th><th scope="col">Actual</th><th scope="col">Weight</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
+            <thead><tr><th scope="col">KPI</th><th scope="col">@L["Owner"]</th><th scope="col">@L["Target"]</th><th scope="col">@L["Actual"]</th><th scope="col">@L["Weight"]</th><th scope="col">@L["Due"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Details"]</th></tr></thead>
             <tbody>
             @foreach (var row in Model.Objectives)
             {
@@ -13,16 +13,16 @@
                     <td><strong>@row.Version.Title</strong><small>v@(definition.VersionNo)</small></td>
                     <td>@row.Owner</td>
                     <td>@CorporateKpiDisplay.Value(definition.Target, definition.Unit)</td>
-                    <td>@(row.Goal.ProgressActual is decimal actual ? CorporateKpiDisplay.Value(actual, definition.Unit) : "Not recorded")</td>
+                    <td>@(row.Goal.ProgressActual is decimal actual ? CorporateKpiDisplay.Value(actual, definition.Unit) : L["Not recorded"].Value)</td>
                     <td>@CorporateKpiDisplay.Number(definition.Weight)%</td>
                     <td>@definition.DueDate.ToString("dd MMM yyyy")</td>
                     <td>@await Html.PartialAsync("_CorporateKpiStatus", status)</td>
-                    <td><a class="dashboard-button company-cancel-button" aria-label="Open details for @row.Version.Title" href="@Model.Link("objective", row.Goal.Id)" data-kpi-drawer="corporate-kpi-@row.Goal.Id">Details</a></td>
+                    <td><a class="dashboard-button company-cancel-button" aria-label="@L["Open details for {0}", row.Version.Title]" href="@Model.Link("objective", row.Goal.Id)" data-kpi-drawer="corporate-kpi-@row.Goal.Id">@L["Details"]</a></td>
                 </tr>
             }
             @if (Model.Objectives.Count == 0)
             {
-                <tr><td colspan="8" class="appraisal-empty"><strong>No KPIs match your filters</strong><p>Try a different review cycle or search.</p></td></tr>
+                <tr><td colspan="8" class="appraisal-empty"><strong>@L["No KPIs match your filters"]</strong><p>@L["Try a different review cycle or search."]</p></td></tr>
             }
             </tbody>
         </table>

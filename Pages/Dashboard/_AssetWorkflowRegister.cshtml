@@ -10,42 +10,42 @@
 }
 @if(!assignments && Model.Scoped)
 {
-    <section class="content-card asset-panel asset-empty"><strong>Company-wide access required</strong><p>Your current scope does not include the maintenance register.</p></section>
+    <section class="content-card asset-panel asset-empty"><strong>@L["Company-wide access required"]</strong><p>@L["Your current scope does not include the maintenance register."]</p></section>
 }
 else
 {
-    <div class="asset-stats asset-workflow-stats" aria-label="@(assignments ? "Custody summary" : "Service summary")">
-        <div class="content-card asset-stat"><span>Matching records</span><strong>@total</strong><small>With the selected filters</small></div>
-        <div class="content-card asset-stat"><span>@(assignments ? "Currently issued" : "Open service jobs")</span><strong>@(assignments ? Model.ActiveAssignments : Model.OpenJobs)</strong><small>Across matching assets, before status filtering</small></div>
-        @if(assignments){<div class="content-card asset-stat"><span>Overdue returns</span><strong>@Model.OverdueAssignments</strong><small>Expected return date has passed</small></div>}
+    <div class="asset-stats asset-workflow-stats" aria-label="@(assignments ? L["Custody summary"] : L["Service summary"])">
+        <div class="content-card asset-stat"><span>@L["Matching records"]</span><strong>@total</strong><small>@L["With the selected filters"]</small></div>
+        <div class="content-card asset-stat"><span>@(assignments ? L["Currently issued"] : L["Open service jobs"])</span><strong>@(assignments ? Model.ActiveAssignments : Model.OpenJobs)</strong><small>@L["Across matching assets, before status filtering"]</small></div>
+        @if(assignments){<div class="content-card asset-stat"><span>@L["Overdue returns"]</span><strong>@Model.OverdueAssignments</strong><small>@L["Expected return date has passed"]</small></div>}
     </div>
     <section class="content-card asset-panel asset-workflow-register">
-        <header class="asset-section-heading"><div><span>@(assignments ? "Employee custody" : "Repairs & servicing")</span><h2>@(assignments ? "Assignment & return register" : "Maintenance register")</h2><p>@(assignments ? "Track each issue and return, including previous custodians." : "Review reported issues, upcoming service, providers and completed repairs.")</p></div></header>
-        <form method="get" class="asset-filters asset-workflow-filters" aria-label="@(assignments ? "Filter assignments" : "Filter maintenance")">
-            <label><span>Search asset</span><input type="search" name="Search" value="@Model.Search" placeholder="Name, code or serial number" maxlength="150"/></label>
-            <label><span>@(assignments ? "Custody status" : "Service status")</span><select name="WorkStatus"><option value="">All statuses</option>@foreach(var state in statuses){<option value="@state" selected="@(Model.WorkStatus==state)">@AssetsModel.Label(state)</option>}</select></label>
-            <label><span>Category</span><select name="Category"><option value="">All categories</option>@foreach(var category in Model.Categories){<option value="@category.Id" selected="@(Model.Category==category.Id)">@category.Name</option>}</select></label>
-            @if(assignments){<label><span>Employee</span><select name="Employee"><option value="">All employees</option>@foreach(var employee in Model.Employees){<option value="@employee.Id" selected="@(Model.Employee==employee.Id)">@employee.Label</option>}</select></label>}
-            else{<label><span>Service provider</span><input name="Provider" value="@Model.Provider" placeholder="Provider name" maxlength="200"/></label>}
-            <div class="asset-filter-actions"><button type="submit" class="dashboard-button company-primary-button">Apply filters</button><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Clear</a></div>
+        <header class="asset-section-heading"><div><span>@(assignments ? L["Employee custody"] : L["Repairs & servicing"])</span><h2>@(assignments ? L["Assignment & return register"] : L["Maintenance register"])</h2><p>@(assignments ? L["Track each issue and return, including previous custodians."] : L["Review reported issues, upcoming service, providers and completed repairs."])</p></div></header>
+        <form method="get" class="asset-filters asset-workflow-filters" aria-label="@(assignments ? L["Filter assignments"] : L["Filter maintenance"])">
+            <label><span>@L["Search asset"]</span><input type="search" name="Search" value="@Model.Search" placeholder="@L["Name, code or serial number"]" maxlength="150"/></label>
+            <label><span>@(assignments ? L["Custody status"] : L["Service status"])</span><select name="WorkStatus"><option value="">@L["All statuses"]</option>@foreach(var state in statuses){<option value="@state" selected="@(Model.WorkStatus==state)">@AssetsModel.Label(state)</option>}</select></label>
+            <label><span>@L["Category"]</span><select name="Category"><option value="">@L["All categories"]</option>@foreach(var category in Model.Categories){<option value="@category.Id" selected="@(Model.Category==category.Id)">@category.Name</option>}</select></label>
+            @if(assignments){<label><span>@L["Employee"]</span><select name="Employee"><option value="">@L["All employees"]</option>@foreach(var employee in Model.Employees){<option value="@employee.Id" selected="@(Model.Employee==employee.Id)">@employee.Label</option>}</select></label>}
+            else{<label><span>@L["Service provider"]</span><input name="Provider" value="@Model.Provider" placeholder="@L["Provider name"]" maxlength="200"/></label>}
+            <div class="asset-filter-actions"><button type="submit" class="dashboard-button company-primary-button">@L["Apply filters"]</button><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Clear"]</a></div>
         </form>
         @if(total==0)
         {
-            <div class="asset-empty"><strong>@(assignments ? "No matching assignments" : "No matching service jobs")</strong><p>Clear the filters to check other records. Use the action above to choose an existing asset and begin.</p></div>
+            <div class="asset-empty"><strong>@(assignments ? L["No matching assignments"] : L["No matching service jobs"])</strong><p>@L["Clear the filters to check other records. Use the action above to choose an existing asset and begin."]</p></div>
         }
         else
         {
             <div class="company-table-wrap asset-table-wrap"><table class="company-table asset-workflow-table">
-                <thead><tr><th scope="col">Asset</th><th scope="col">@(assignments ? "Employee" : "Service / Provider")</th><th scope="col">@(assignments ? "Issue / Expected return" : "Reported / Service date")</th><th scope="col">@(assignments ? "Return status" : "Status / Cost")</th><th scope="col">Actions</th></tr></thead>
+                <thead><tr><th scope="col">@L["Asset"]</th><th scope="col">@(assignments ? L["Employee"] : L["Service / Provider"])</th><th scope="col">@(assignments ? L["Issue / Expected return"] : L["Reported / Service date"])</th><th scope="col">@(assignments ? L["Return status"] : L["Status / Cost"])</th><th scope="col">@L["Actions"]</th></tr></thead>
                 <tbody>
                 @if(assignments)
                 {
                     @foreach(var row in Model.History)
                     {
                         var overdue=row.Record.ReturnDate==null && row.Record.ExpectedReturnDate<Model.Today;
-                        <tr><td><strong>@row.AssetName</strong><small>@row.AssetCode · Issue #@row.Record.Id</small></td><td><strong>@row.Employee</strong></td><td>@row.Record.AssignedDate.ToString("dd MMM yyyy")<small>Due @(row.Record.ExpectedReturnDate?.ToString("dd MMM yyyy")??"Not set")</small></td><td><span class="asset-status @(overdue?"is-warning":row.Record.ReturnDate.HasValue?"is-positive":"is-info")">@(row.Record.ReturnDate.HasValue?"Returned":overdue?"Overdue":"Currently issued")</span><small>@(row.Record.ReturnDate?.ToString("dd MMM yyyy"))</small></td><td><div class="asset-inline-actions">
-                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"view",row.Record.AssetId)">Asset details</a>
-                            @if(row.Record.ReturnDate==null && row.AssetStatus=="ASSIGNED" && Model.Can("asset-assignments","edit")){<a class="dashboard-button company-primary-button" href="@Model.Link(Model.Section,"return",row.Record.AssetId)">Return asset</a>}
+                        <tr><td><strong>@row.AssetName</strong><small>@row.AssetCode · @L["Issue #{0}", row.Record.Id]</small></td><td><strong>@row.Employee</strong></td><td>@row.Record.AssignedDate.ToString("dd MMM yyyy")<small>@L["Due {0}", row.Record.ExpectedReturnDate?.ToString("dd MMM yyyy")?? L["Not set"].Value]</small></td><td><span class="asset-status @(overdue?"is-warning":row.Record.ReturnDate.HasValue?"is-positive":"is-info")">@(row.Record.ReturnDate.HasValue?L["Returned"].Value:overdue? L["Overdue"] : L["Currently issued"])</span><small>@(row.Record.ReturnDate?.ToString("dd MMM yyyy"))</small></td><td><div class="asset-inline-actions">
+                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"view",row.Record.AssetId)">@L["Asset details"]</a>
+                            @if(row.Record.ReturnDate==null && row.AssetStatus=="ASSIGNED" && Model.Can("asset-assignments","edit")){<a class="dashboard-button company-primary-button" href="@Model.Link(Model.Section,"return",row.Record.AssetId)">@L["Return asset"]</a>}
                         </div></td></tr>
                     }
                 }
@@ -54,13 +54,13 @@ else
                     @foreach(var job in Model.Maintenance)
                     {
                         var asset=Model.MaintenanceAssets.GetValueOrDefault(job.AssetId);
-                        <tr><td><strong>@asset?.Name</strong><small>@asset?.Code · Job #@job.Id</small></td><td><strong>@job.Type</strong><small>@job.Description</small><small>@(job.Provider??"Provider not set")</small></td><td>@job.ReportedDate.ToString("dd MMM yyyy")<small>Service @(job.ServiceDate?.ToString("dd MMM yyyy")??"Not scheduled")</small><small>@(job.CompletionDate.HasValue?"Closed "+job.CompletionDate.Value.ToString("dd MMM yyyy"):null)</small></td><td><span class="asset-status @AssetsModel.StatusClass(job.Status)">@AssetsModel.Label(job.Status)</span><small>@(job.Cost.HasValue?$"{Model.Currency} {job.Cost:N2}":"Cost not recorded")</small></td><td><div class="asset-inline-actions">
-                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"view",job.AssetId)">Asset details</a>
+                        <tr><td><strong>@asset?.Name</strong><small>@asset?.Code · @L["Job #{0}", job.Id]</small></td><td><strong>@job.Type</strong><small>@job.Description</small><small>@(job.Provider?? L["Provider not set"].Value)</small></td><td>@job.ReportedDate.ToString("dd MMM yyyy")<small>@L["Service {0}", job.ServiceDate?.ToString("dd MMM yyyy")?? L["Not scheduled"].Value]</small><small>@(job.CompletionDate.HasValue?L["Closed {0}", job.CompletionDate.Value.ToString("dd MMM yyyy")].Value:null)</small></td><td><span class="asset-status @AssetsModel.StatusClass(job.Status)">@AssetsModel.Label(job.Status)</span><small>@(job.Cost.HasValue?$"{Model.Currency} {job.Cost:N2}":L["Cost not recorded"].Value)</small></td><td><div class="asset-inline-actions">
+                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"view",job.AssetId)">@L["Asset details"]</a>
                             @if(Model.Can("asset-maintenance","edit") && job.Status is "SCHEDULED" or "IN_PROGRESS")
                             {
-                                @if(job.Status=="SCHEDULED"){<a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"start",job.AssetId)">Start service</a>}
-                                <a class="dashboard-button company-primary-button" href="@Model.Link(Model.Section,"complete",job.AssetId)">Complete</a>
-                                <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"cancel",job.AssetId)">Cancel job</a>
+                                @if(job.Status=="SCHEDULED"){<a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"start",job.AssetId)">@L["Start service"]</a>}
+                                <a class="dashboard-button company-primary-button" href="@Model.Link(Model.Section,"complete",job.AssetId)">@L["Complete"]</a>
+                                <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"cancel",job.AssetId)">@L["Cancel job"]</a>
                             }
                         </div></td></tr>
                     }
@@ -68,6 +68,6 @@ else
                 </tbody>
             </table></div>
         }
-        @if(pages>1){<nav class="asset-pagination" aria-label="@(assignments?"Assignment register pages":"Maintenance register pages")"><span>Page @currentPage of @pages · @total records</span><div class="asset-actions">@if(currentPage>1){<a href="@Model.HistoryLink(kind,currentPage-1)">Previous</a>}@if(currentPage<pages){<a href="@Model.HistoryLink(kind,currentPage+1)">Next</a>}</div></nav>}
+        @if(pages>1){<nav class="asset-pagination" aria-label="@(assignments? L["Assignment register pages"] : L["Maintenance register pages"])"><span>@L["Page {0} of {1}", currentPage, pages] · @L["{0} records", total]</span><div class="asset-actions">@if(currentPage>1){<a href="@Model.HistoryLink(kind,currentPage-1)">@L["Previous"]</a>}@if(currentPage<pages){<a href="@Model.HistoryLink(kind,currentPage+1)">@L["Next"]</a>}</div></nav>}
     </section>
 }

@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +12,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
 {
     public string Section => RouteData.Values["section"]?.ToString() ?? "";
     public bool IsHr => Section == "appraisal-360";
-    public string Title => IsHr ? "360° Appraisal" : "Assigned Reviews";
+    public string Title => IsHr ? Loc.T("360° Appraisal") : Loc.T("Assigned Reviews");
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public AppraisalActor Actor { get; private set; } = null!;
     public bool Ready { get; private set; }
@@ -40,7 +41,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     public List<FeedbackSummary> Summaries { get; private set; } = [];
     public FeedbackRound? Round { get; private set; }
     public FeedbackTask? Current { get; private set; }
-    public string Person(long id) => People.FirstOrDefault(p => p.Id == id)?.Name ?? "Former / unavailable employee";
+    public string Person(long id) => People.FirstOrDefault(p => p.Id == id)?.Name ?? Loc.T("Former / unavailable employee");
     public string Link(long? id = null, string? tab = null, long? review = null, string? kind = null) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = Section, Id = id, Tab = tab, Review = review, Kind = kind, CycleFilter })!;
     public static string Label(string code) => AppraisalsModel.Label(code);
     public static string State(FeedbackTask task, DateOnly today) => task.Assignment.SubmittedAt != null ? "Submitted" : task.Round.State == "CANCELLED" ? "Cancelled" : task.Round.DueDate < today ? "Overdue" : task.Assignment.SavedAt != null ? "In progress" : "Not started";
@@ -108,7 +109,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         try
         {
             await Initialize(ct);
-            if (!Ready) return BadRequest("Feedback setup is required.");
+            if (!Ready) return BadRequest(Loc.T("Feedback setup is required."));
             if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
             if (IsHr)
             {
@@ -118,7 +119,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
             }
             else if (Review.HasValue && operation is "save" or "submit") await service.Save(Review.Value, Input.Version ?? "", Input.Answers, operation == "submit", ct);
             else return BadRequest();
-            Message = operation switch { "create" => "Draft round created. Check assignments, then open it when ready.", "open" => "Round opened. Reviewers can now start their tasks.", "save" => "Draft saved. You can return later.", "submit" => "Review submitted. Your answers are now locked.", "release" => "Summary released. It is now visible in the employee’s My Appraisal.", "assign" => "Reviewer added.", "remove" => "Draft assignment removed.", "cancel" => "Round cancelled. Existing responses are retained.", _ => "Changes saved." };
+            Message = operation switch { "create" => Loc.T("Draft round created. Check assignments, then open it when ready."), "open" => Loc.T("Round opened. Reviewers can now start their tasks."), "save" => Loc.T("Draft saved. You can return later."), "submit" => Loc.T("Review submitted. Your answers are now locked."), "release" => Loc.T("Summary released. It is now visible in the employee’s My Appraisal."), "assign" => Loc.T("Reviewer added."), "remove" => Loc.T("Draft assignment removed."), "cancel" => Loc.T("Round cancelled. Existing responses are retained."), _ => Loc.T("Changes saved.") };
             return Redirect(Link(Id, Tab, Review, Kind));
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
@@ -134,7 +135,7 @@ public sealed class FeedbackEdit
     public long Cycle { get; set; }
     public DateOnly Due { get; set; } = DateOnly.FromDateTime(DateTime.Today).AddDays(14);
     public string? Kind { get; set; } = "360";
-    public string? Questions { get; set; } = "Communicates clearly and respectfully\nWorks effectively with others\nFollows through on commitments";
+    public string? Questions { get; set; } = Loc.T("Communicates clearly and respectfully\nWorks effectively with others\nFollows through on commitments");
     public long[] Employees { get; set; } = [];
     public long[] Reviewers { get; set; } = [];
     public long Employee { get; set; }

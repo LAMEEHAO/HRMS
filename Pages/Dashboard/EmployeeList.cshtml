@@ -3,7 +3,7 @@
 @model HrmsLogin.Pages.Dashboard.EmployeeListModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = Model.IsTeamScope ? "My Team" : "Employee List";
+    ViewData["Title"] = Model.IsTeamScope ? L["My Team"] : L["Employee List"];
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.IsTeamScope ? "team-employee-list" : "employee-list";
     var roleDashboard = Model.Definition.Slug;
@@ -15,33 +15,32 @@
 }
 
 <div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
-        <span>›</span><span>Employee Management</span><span>›</span><strong>@(Model.IsTeamScope ? "My Team" : "Employee List")</strong>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
+        <span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@(Model.IsTeamScope ? L["My Team"] : L["Employee List"])</strong>
     </nav>
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">@(Model.IsTeamScope ? "My Team" : "Employee Directory")</span>
-            <h1>@(Model.IsTeamScope ? "My direct reports" : "Employee list")</h1>
+            <span class="page-kicker">@(Model.IsTeamScope ? L["My Team"] : L["Employee Directory"])</span>
+            <h1>@(Model.IsTeamScope ? L["My direct reports"] : L["Employee list"])</h1>
             <p>@(Model.IsTeamScope
-                ? "View the employees who report directly to you in the current company workspace."
-                : "Find and maintain employee records for the current company workspace.")</p>
+                ? L["View the employees who report directly to you in the current company workspace."] : L["Find and maintain employee records for the current company workspace."])</p>
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">@Model.AccessLabel</span>
-            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">Reporting Structure</a>
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">@L["Reporting Structure"]</a>
             @if (Model.CanExport)
             {
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf"
-                   asp-all-route-data="@Model.DirectoryRoutes()" data-smooth-navigation="off" download>Export PDF</a>
+                   asp-all-route-data="@Model.DirectoryRoutes()" data-smooth-navigation="off" download>@L["Export PDF"]</a>
             }
             @if (Model.CanAddEmployee)
             {
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeImport"
-                   asp-route-roleDashboard="@roleDashboard">Import Excel</a>
+                   asp-route-roleDashboard="@roleDashboard">@L["Import Excel"]</a>
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/AddEmployee"
-                   asp-route-roleDashboard="@roleDashboard">+ Add employee</a>
+                   asp-route-roleDashboard="@roleDashboard">@L["+ Add employee"]</a>
             }
         </div>
     </header>
@@ -62,14 +61,14 @@
             <summary>
                 <span class="employee-integrity-icon" aria-hidden="true">!</span>
                 <span class="employee-integrity-summary-copy">
-                    <strong>HR data review</strong>
-                    <small>@Model.IntegrityAffectedEmployees employee record@(Model.IntegrityAffectedEmployees == 1 ? " needs" : "s need") to be corrected.</small>
+                    <strong>@L["HR data review"]</strong>
+                    <small>@(Model.IntegrityAffectedEmployees == 1 ? L["{0} employee record needs to be corrected.", Model.IntegrityAffectedEmployees] : L["{0} employee records need to be corrected.", Model.IntegrityAffectedEmployees])</small>
                 </span>
-                <span class="employee-integrity-count">@Model.IntegrityIssues.Count issue@(Model.IntegrityIssues.Count == 1 ? "" : "s")</span>
+                <span class="employee-integrity-count">@(Model.IntegrityIssues.Count == 1 ? L["{0} issue", Model.IntegrityIssues.Count] : L["{0} issues", Model.IntegrityIssues.Count])</span>
                 <span class="employee-integrity-chevron" aria-hidden="true">⌄</span>
             </summary>
             <div class="employee-integrity-body">
-                <p class="employee-integrity-intro"><strong>What to do</strong><span>Open each employee below and make the change described in that section. The warning disappears after the information is corrected.</span></p>
+                <p class="employee-integrity-intro"><strong>@L["What to do"]</strong><span>@L["Open each employee below and make the change described in that section. The warning disappears after the information is corrected."]</span></p>
                 <div class="employee-integrity-groups">
                     @foreach (var group in Model.IntegrityIssues.GroupBy(issue => issue.IssueCode))
                     {
@@ -94,29 +93,29 @@
                                                       asp-route-roleDashboard="@roleDashboard" asp-route-scope="company" data-smooth-submit>
                                                     <input type="hidden" name="id" value="@issue.EmployeeId" />
                                                     <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(issue.RowVersion)" />
-                                                    <button type="submit">Set to Confirmed <span aria-hidden="true">✓</span></button>
+                                                    <button type="submit">@L["Set to Confirmed"] <span aria-hidden="true">✓</span></button>
                                                 </form>
                                             }
                                             else if (issue.IssueCode == "LEGACY_STATUS" && Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
-                                                   asp-route-mode="edit" asp-route-id="@issue.EmployeeId">Edit status <span aria-hidden="true">→</span></a>
+                                                   asp-route-mode="edit" asp-route-id="@issue.EmployeeId">@L["Edit status"] <span aria-hidden="true">→</span></a>
                                             }
                                             else if (issue.IssueCode == "REPORTING_ROOT" && Model.CanChangeAssignment)
                                             {
                                                 <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="SetCompanyLeader"
                                                       asp-route-roleDashboard="@roleDashboard" asp-route-scope="company" data-smooth-submit
-                                                      onsubmit="return confirm('Choose this employee as the company leader? Other top-level employees will report to this person.');">
+                                                      onsubmit='return confirm(@Json.Serialize(L["Choose this employee as the company leader? Other top-level employees will report to this person."].Value));'>
                                                     <input type="hidden" name="id" value="@issue.EmployeeId" />
                                                     <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(issue.RowVersion)" />
-                                                    <button type="submit">Choose as leader <span aria-hidden="true">✓</span></button>
+                                                    <button type="submit">@L["Choose as leader"] <span aria-hidden="true">✓</span></button>
                                                 </form>
                                             }
                                             else
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
                                                    asp-route-mode="details" asp-route-id="@issue.EmployeeId" asp-fragment="employee-employment">
-                                                    Open employee <span aria-hidden="true">→</span>
+                                                    @L["Open employee"] <span aria-hidden="true">→</span>
                                                 </a>
                                             }
                                         </div>
@@ -131,15 +130,15 @@
     }
     @if (Model.IsTeamScope)
     {
-        <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded.</p></div>
+        <div class="company-support-note"><span>i</span><p><strong>@L["Subordinates-only view"]</strong>@L["Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded."]</p></div>
     }
 
-    <section class="company-metric-grid employee-metric-grid" aria-label="Employee directory views">
+    <section class="company-metric-grid employee-metric-grid" aria-label="@L["Employee directory views"]">
         @foreach (var view in new[] {
-            (Key: "all", Label: Model.IsTeamScope ? "Direct reports" : "Total employees", Count: Model.TotalEmployees, Icon: "ALL", Style: "total"),
-            (Key: "current", Label: "Current employees", Count: Model.CurrentEmployeeCount, Icon: "✓", Style: "active"),
-            (Key: "former", Label: "Former / inactive", Count: Model.FormerEmployeeCount, Icon: "–", Style: "inactive"),
-            (Key: "new-joiners", Label: "Joined in last 30 days", Count: Model.NewJoiners, Icon: "30", Style: "new-joiner") })
+            (Key: "all", Label: Model.IsTeamScope ? L["Direct reports"] : L["Total employees"], Count: Model.TotalEmployees, Icon: "ALL", Style: "total"),
+            (Key: "current", Label: L["Current employees"].Value, Count: Model.CurrentEmployeeCount, Icon: "✓", Style: "active"),
+            (Key: "former", Label: L["Former / inactive"].Value, Count: Model.FormerEmployeeCount, Icon: "–", Style: "inactive"),
+            (Key: "new-joiners", Label: L["Joined in last 30 days"].Value, Count: Model.NewJoiners, Icon: "30", Style: "new-joiner") })
         {
             <article class="employee-summary-card @(Model.DirectoryView == view.Key ? "is-current" : string.Empty)">
                 <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(view.Key, 1)"
@@ -159,23 +158,23 @@
             <article class="content-card employee-profile-hero">
                 <div class="company-details-hero">
                     @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName, "company-detail-logo", employee.Id))
-                    <div><span class="employee-profile-kicker">@employee.EmployeeNo · Employee details</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.EmailLabel)</small></div>
+                    <div><span class="employee-profile-kicker">@employee.EmployeeNo · @L["Employee details"]</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.EmailLabel)</small></div>
                     <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span>
                 </div>
             </article>
-            <nav class="employee-profile-jump" aria-label="Employee detail sections" data-employee-profile-section-nav>
-                <a href="#employee-employment">Employment</a>
-                <a href="#employee-assignments">Assignment history</a>
+            <nav class="employee-profile-jump" aria-label="@L["Employee detail sections"]" data-employee-profile-section-nav>
+                <a href="#employee-employment">@L["Employment"]</a>
+                <a href="#employee-assignments">@L["Assignment history"]</a>
                 @if (Model.ShowProfileCards)
                 {
-                    <a href="#employee-login">Login account</a>
-                    <a href="#employee-personal">Personal</a>
-                    <a href="#employee-contact">Contact</a>
-                    <a href="#employee-emergency">Emergency contacts</a>
-                    @if (Model.ShowSensitiveCards) { <a href="#employee-bank">Bank</a><a href="#employee-statutory">Statutory</a> }
-                    <a href="#employee-dependants">Dependants</a>
-                    <a href="#employee-documents">Documents</a><a href="#employee-skills">Skills (@Model.EarnedSkills.Count)</a>
-                    @if (Model.ShowSensitiveCards) { <a href="#employee-education">Education</a><a href="#employee-previous">Previous employment</a><a href="#employee-languages">Languages</a><a href="#employee-memberships">Memberships</a><a href="#employee-conflicts">Conflicts</a> }
+                    <a href="#employee-login">@L["Login account"]</a>
+                    <a href="#employee-personal">@L["Personal"]</a>
+                    <a href="#employee-contact">@L["Contact"]</a>
+                    <a href="#employee-emergency">@L["Emergency contacts"]</a>
+                    @if (Model.ShowSensitiveCards) { <a href="#employee-bank">@L["Bank"]</a><a href="#employee-statutory">@L["Statutory"]</a> }
+                    <a href="#employee-dependants">@L["Dependants"]</a>
+                    <a href="#employee-documents">@L["Documents"]</a><a href="#employee-skills">@L["Skills ({0})", Model.EarnedSkills.Count]</a>
+                    @if (Model.ShowSensitiveCards) { <a href="#employee-education">@L["Education"]</a><a href="#employee-previous">@L["Previous employment"]</a><a href="#employee-languages">@L["Languages"]</a><a href="#employee-memberships">@L["Memberships"]</a><a href="#employee-conflicts">@L["Conflicts"]</a> }
                 }
             </nav>
             <footer class="employee-profile-actions">
@@ -183,61 +182,61 @@
                 {
                     <form method="post" asp-page-handler="RevealSensitive" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="details" asp-route-id="@employee.Id" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
                         <input type="hidden" name="id" value="@employee.Id" />
-                        <button class="dashboard-button company-cancel-button" type="submit">Show sensitive details</button>
+                        <button class="dashboard-button company-cancel-button" type="submit">@L["Show sensitive details"]</button>
                     </form>
-                    <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">Hide sensitive details</button>
+                    <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">@L["Hide sensitive details"]</button>
                 }
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()">Back to list</a>
-                @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">Change assignment</a> }
-                @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a> }
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()">@L["Back to list"]</a>
+                @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">@L["Change assignment"]</a> }
+                @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">@L["Edit employee"]</a> }
             </footer>
 
             @if (Model.ShowProfileCards && !Model.ShowSensitiveCards)
             {
-                <div class="company-support-note"><span>i</span><p><strong>Sensitive sections hidden</strong>Identity, bank, statutory, dependant IC, salary, education and previous-employment details need View sensitive on Employee List.</p></div>
+                <div class="company-support-note"><span>i</span><p><strong>@L["Sensitive sections hidden"]</strong>@L["Identity, bank, statutory, dependant IC, salary, education and previous-employment details need View sensitive on Employee List."]</p></div>
             }
             @if (Model.MissingRecords.Count > 0)
             {
-                <div class="company-support-note employee-profile-missing" role="status"><span>!</span><p><strong>Still missing</strong>@string.Join(" · ", Model.MissingRecords)</p></div>
+                <div class="company-support-note employee-profile-missing" role="status"><span>!</span><p><strong>@L["Still missing"]</strong>@string.Join(" · ", Model.MissingRecords)</p></div>
             }
 
             <div class="employee-profile-grid">
                 <article class="content-card employee-profile-card span-full" id="employee-employment">
-                    <header class="company-card-header"><div><span>HR-controlled</span><h2>Employment</h2></div></header>
+                    <header class="company-card-header"><div><span>@L["HR-controlled"]</span><h2>@L["Employment"]</h2></div></header>
                     <dl class="my-profile-detail-grid">
-                        <div><dt>Employee ID</dt><dd>@employee.EmployeeNo</dd></div>
-                        <div><dt>Preferred name</dt><dd>@(employee.PreferredName ?? "Not provided")</dd></div>
-                        <div><dt>Employment status</dt><dd>@employee.EmploymentStatusName</dd></div>
-                        <div><dt>Branch / Site</dt><dd>@employee.BranchName</dd></div>
-                        <div><dt>Department</dt><dd>@employee.DepartmentName</dd></div>
-                        <div><dt>Position</dt><dd>@employee.PositionTitle</dd></div>
-                        <div><dt>Job grade</dt><dd>@employee.JobGradeName <small>@employee.JobGradeCode</small></dd></div>
-                        <div><dt>Employment type</dt><dd>@employee.EmploymentTypeName</dd></div>
-                        <div><dt>Reports to</dt><dd>@(Model.SuperiorName ?? "No supervisor (top of reporting line)")</dd></div>
-                        <div><dt>Hire / join date</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
-                        <div><dt>Probation end date</dt><dd>@Model.DateOrDefault(employee.ProbationEndDate, "Not set")</dd></div>
-                        <div><dt>Confirmation date</dt><dd>@Model.DateOrDefault(employee.ConfirmationDate, "Not confirmed")</dd></div>
+                        <div><dt>@L["Employee ID"]</dt><dd>@employee.EmployeeNo</dd></div>
+                        <div><dt>@L["Preferred name"]</dt><dd>@(employee.PreferredName ?? L["Not provided"].Value)</dd></div>
+                        <div><dt>@L["Employment status"]</dt><dd>@employee.EmploymentStatusName</dd></div>
+                        <div><dt>@L["Branch / Site"]</dt><dd>@employee.BranchName</dd></div>
+                        <div><dt>@L["Department"]</dt><dd>@employee.DepartmentName</dd></div>
+                        <div><dt>@L["Position"]</dt><dd>@employee.PositionTitle</dd></div>
+                        <div><dt>@L["Job grade"]</dt><dd>@employee.JobGradeName <small>@employee.JobGradeCode</small></dd></div>
+                        <div><dt>@L["Employment type"]</dt><dd>@employee.EmploymentTypeName</dd></div>
+                        <div><dt>@L["Reports to"]</dt><dd>@(Model.SuperiorName ?? L["No supervisor (top of reporting line)"].Value)</dd></div>
+                        <div><dt>@L["Hire / join date"]</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
+                        <div><dt>@L["Probation end date"]</dt><dd>@Model.DateOrDefault(employee.ProbationEndDate, L["Not set"])</dd></div>
+                        <div><dt>@L["Confirmation date"]</dt><dd>@Model.DateOrDefault(employee.ConfirmationDate, L["Not confirmed"])</dd></div>
                     </dl>
                     @if (Model.ShowSensitiveCards)
                     {
-                        <h3 class="employee-profile-subheading">Salary history <span class="my-profile-protected">Sensitive</span></h3>
+                        <h3 class="employee-profile-subheading">@L["Salary history"] <span class="my-profile-protected">@L["Sensitive"]</span></h3>
                         <div class="my-profile-record-list">
-                            @if (Model.SalaryHistory.Count == 0) { <div class="my-profile-empty"><strong>No salary history recorded</strong></div> }
+                            @if (Model.SalaryHistory.Count == 0) { <div class="my-profile-empty"><strong>@L["No salary history recorded"]</strong></div> }
                             @foreach (var s in Model.SalaryHistory)
                             {
-                                <article class="my-profile-record"><div><span class="my-profile-record-icon">RM</span><p><strong>@s.CurrencyCode @s.BasicSalary.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) · @s.SalaryType</strong><small>@Model.RuntimeParameters.FormatDate(s.From) – @Model.DateOrDefault(s.To, "Current")@(s.Reason is null ? "" : " · " + s.Reason)</small></p></div>@if (!s.To.HasValue) { <span class="my-profile-primary">Current</span> }</article>
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">RM</span><p><strong>@s.CurrencyCode @s.BasicSalary.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) · @s.SalaryType</strong><small>@Model.RuntimeParameters.FormatDate(s.From) – @Model.DateOrDefault(s.To, L["Current"])@(s.Reason is null ? "" : " · " + s.Reason)</small></p></div>@if (!s.To.HasValue) { <span class="my-profile-primary">@L["Current"]</span> }</article>
                             }
                         </div>
                     }
                 </article>
 
                 <article class="content-card employee-profile-card span-full" id="employee-assignments">
-                    <header class="company-card-header"><div><span>Employment history</span><h2>Assignment history</h2></div><small>@Model.AssignmentHistory.Count record@(Model.AssignmentHistory.Count == 1 ? "" : "s")</small></header>
+                    <header class="company-card-header"><div><span>@L["Employment history"]</span><h2>@L["Assignment history"]</h2></div><small>@(Model.AssignmentHistory.Count == 1 ? L["{0} record", Model.AssignmentHistory.Count] : L["{0} records", Model.AssignmentHistory.Count])</small></header>
                     <div class="my-profile-record-list">
-                        @if (Model.AssignmentHistory.Count == 0) { <div class="my-profile-empty"><strong>No assignment history</strong></div> }
+                        @if (Model.AssignmentHistory.Count == 0) { <div class="my-profile-empty"><strong>@L["No assignment history"]</strong></div> }
                         @foreach (var h in Model.AssignmentHistory)
                         {
-                            <article class="my-profile-record"><div><span class="my-profile-record-icon">AS</span><p><strong>@h.Position · @h.Grade</strong><small>@h.Department · @h.Branch · @Model.RuntimeParameters.FormatDate(h.From) – @Model.DateOrDefault(h.To, "Current")@(string.IsNullOrWhiteSpace(h.Remarks) ? "" : " · " + h.Remarks)</small></p></div>@if (!h.To.HasValue) { <span class="my-profile-primary">Current</span> }</article>
+                            <article class="my-profile-record"><div><span class="my-profile-record-icon">AS</span><p><strong>@h.Position · @h.Grade</strong><small>@h.Department · @h.Branch · @Model.RuntimeParameters.FormatDate(h.From) – @Model.DateOrDefault(h.To, L["Current"])@(string.IsNullOrWhiteSpace(h.Remarks) ? "" : " · " + h.Remarks)</small></p></div>@if (!h.To.HasValue) { <span class="my-profile-primary">@L["Current"]</span> }</article>
                         }
                     </div>
                 </article>
@@ -248,17 +247,17 @@
                     @* PART B: Login account card (model: EmployeeListModel.LoginAccount / LoadLoginAccountAsync).
                        Read-only. Shown to anyone who can open details outside team scope. Keep the id for the section link. *@
                     <article class="content-card employee-profile-card" id="employee-login">
-                        <header class="company-card-header"><div><span>Access</span><h2>Login account</h2></div></header>
+                        <header class="company-card-header"><div><span>@L["Access"]</span><h2>@L["Login account"]</h2></div></header>
                         @if (Model.LoginAccount is not null && Model.LoginCreationOpen) { <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div> }
                         @if (Model.LoginAccount is { } login)
                         {
                             <dl class="my-profile-detail-grid two-column">
-                                <div class="span-two"><dt>Login email</dt><dd>@login.Email</dd></div>
-                                <div><dt>Login status</dt><dd>@(!login.IsActive ? "Disabled" : login.LockedAt.HasValue ? "Locked" : "Active")</dd></div>
-                                <div><dt>Primary user group</dt><dd>@(login.PrimaryGroup ?? "No current group")</dd></div>
-                                <div><dt>Must change password</dt><dd>@(login.MustChangePassword ? "Yes, at next sign-in" : "No")</dd></div>
-                                <div><dt>Password changed</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : "Not set yet")</dd></div>
-                                <div class="span-two"><dt>Last sign-in</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : "Never")</dd></div>
+                                <div class="span-two"><dt>@L["Login email"]</dt><dd>@login.Email</dd></div>
+                                <div><dt>@L["Login status"]</dt><dd>@(!login.IsActive ? L["Disabled"] : login.LockedAt.HasValue ? L["Locked"] : L["Active"])</dd></div>
+                                <div><dt>@L["Primary user group"]</dt><dd>@(login.PrimaryGroup ?? L["No current group"].Value)</dd></div>
+                                <div><dt>@L["Must change password"]</dt><dd>@(login.MustChangePassword ? L["Yes, at next sign-in"] : L["No"])</dd></div>
+                                <div><dt>@L["Password changed"]</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : L["Not set yet"].Value)</dd></div>
+                                <div class="span-two"><dt>@L["Last sign-in"]</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : L["Never"].Value)</dd></div>
                             </dl>
                             @if (Model.CanManageLoginAccounts)
                             {
@@ -266,11 +265,11 @@
                                     @if (login.IsActive && login.LockedAt.HasValue)
                                     {
                                         <form method="post" asp-page-handler="UnlockLogin" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id">
-                                            <button class="dashboard-button company-cancel-button" type="submit">Unlock account</button>
+                                            <button class="dashboard-button company-cancel-button" type="submit">@L["Unlock account"]</button>
                                         </form>
                                     }
                                     <form method="post" asp-page-handler="SetLoginState" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id" asp-route-enabled="@(!login.IsActive)">
-                                        <button class="dashboard-button @(login.IsActive ? "company-cancel-button" : "company-primary-button")" type="submit">@(login.IsActive ? "Disable account" : "Enable account")</button>
+                                        <button class="dashboard-button @(login.IsActive ? "company-cancel-button" : "company-primary-button")" type="submit">@(login.IsActive ? L["Disable account"] : L["Enable account"])</button>
                                     </form>
                                 </div>
                             }
@@ -278,34 +277,34 @@
                             {
                                 <div class="employee-login-actions">
                                     <form method="post" asp-page-handler="ResendSetupLink" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id">
-                                        <button class="dashboard-button company-primary-button" type="submit">Resend setup link</button>
+                                        <button class="dashboard-button company-primary-button" type="submit">@L["Resend setup link"]</button>
                                     </form>
-                                    <small>Emails a new 48-hour link to @login.Email. This account has not set a password yet.</small>
+                                    <small>@L["Emails a new 48-hour link to {0}. This account has not set a password yet.", login.Email]</small>
                                 </div>
                             }
                         }
                         else if (employee.LoginAccountArchived)
                         {
-                            <div class="my-profile-empty"><strong>Archived login — review recovery</strong><span>An existing archived account is linked to this employee. Ask an authorized login administrator to review it. A duplicate account will not be created; payroll records are unchanged.</span></div>
+                            <div class="my-profile-empty"><strong>@L["Archived login — review recovery"]</strong><span>@L["An existing archived account is linked to this employee. Ask an authorized login administrator to review it. A duplicate account will not be created; payroll records are unchanged."]</span></div>
                         }
                         else
                         {
-                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>No login account</strong><span>This employee cannot sign in yet. Their employment and payroll records are unaffected.</span></div></div>
+                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>@L["No login account"]</strong><span>@L["This employee cannot sign in yet. Their employment and payroll records are unaffected."]</span></div></div>
                             @if (Model.LoginCreation.Allowed)
                             {
                                 <details class="employee-create-login" open="@Model.LoginCreationOpen">
-                                    <summary><span aria-hidden="true">+</span> Create login account</summary>
+                                    <summary><span aria-hidden="true">+</span> @L["Create login account"]</summary>
                                     <form method="post" asp-page-handler="CreateLogin" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id" asp-route-mode="details">
-                                        <div class="employee-login-create-heading"><strong>Give @employee.FullName individual access</strong><p>This links a login to @employee.EmployeeNo. It does not create another employee or change salary records.</p></div>
+                                        <div class="employee-login-create-heading"><strong>@L["Give {0} individual access", employee.FullName]</strong><p>@L["This links a login to {0}. It does not create another employee or change salary records.", employee.EmployeeNo]</p></div>
                                         <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
                                         <div class="company-form-grid">
-                                            <label><span>Login email <b>*</b></span><input asp-for="CreateLogin.Email" type="email" maxlength="320" autocomplete="off" spellcheck="false" required aria-describedby="employee-login-email-help" /><small id="employee-login-email-help">Use a unique, working mailbox that belongs to this employee. Their private setup link will be sent here.</small><span asp-validation-for="CreateLogin.Email" class="field-validation-message"></span></label>
-                                            <label><span>User group <b>*</b></span><select asp-for="CreateLogin.UserGroupId" required><option value="">Select an authorised user group</option>@foreach (var group in Model.LoginCreation.Groups) { <option value="@group.Id">@group.Name</option> }</select><small>Only groups you are permitted to grant are listed. Administrator groups are excluded.</small><span asp-validation-for="CreateLogin.UserGroupId" class="field-validation-message"></span></label>
+                                            <label><span>@L["Login email"] <b>*</b></span><input asp-for="CreateLogin.Email" type="email" maxlength="320" autocomplete="off" spellcheck="false" required aria-describedby="employee-login-email-help" /><small id="employee-login-email-help">@L["Use a unique, working mailbox that belongs to this employee. Their private setup link will be sent here."]</small><span asp-validation-for="CreateLogin.Email" class="field-validation-message"></span></label>
+                                            <label><span>@L["User group"] <b>*</b></span><select asp-for="CreateLogin.UserGroupId" required><option value="">@L["Select an authorised user group"]</option>@foreach (var group in Model.LoginCreation.Groups) { <option value="@group.Id">@group.Name</option> }</select><small>@L["Only groups you are permitted to grant are listed. Administrator groups are excluded."]</small><span asp-validation-for="CreateLogin.UserGroupId" class="field-validation-message"></span></label>
                                         </div>
-                                        <label class="employee-login-confirm-email"><input asp-for="CreateLogin.ConfirmEmail" required /><span>I have confirmed that this mailbox belongs to @employee.FullName.</span></label>
+                                        <label class="employee-login-confirm-email"><input asp-for="CreateLogin.ConfirmEmail" required /><span>@L["I have confirmed that this mailbox belongs to {0}.", employee.FullName]</span></label>
                                         <span asp-validation-for="CreateLogin.ConfirmEmail" class="field-validation-message"></span>
-                                        <p class="employee-login-setup-note">No shared password is issued. The employee sets their password using a single-use link, valid for 48 hours.</p>
-                                        <footer><button class="dashboard-button company-primary-button" type="submit">Create account &amp; send setup link</button></footer>
+                                        <p class="employee-login-setup-note">@L["No shared password is issued. The employee sets their password using a single-use link, valid for 48 hours."]</p>
+                                        <footer><button class="dashboard-button company-primary-button" type="submit">@L["Create account & send setup link"]</button></footer>
                                     </form>
                                 </details>
                             }
@@ -321,62 +320,62 @@
                     </article>
 
                     <article class="content-card employee-profile-card" id="employee-personal">
-                        <header class="company-card-header"><div><span>Personal data</span><h2>Personal</h2></div></header>
+                        <header class="company-card-header"><div><span>@L["Personal data"]</span><h2>@L["Personal"]</h2></div></header>
                         @if (Model.PersonalProfile is { } personal)
                         {
                             <dl class="my-profile-detail-grid two-column">
                                 @if (Model.ShowSensitiveCards)
                                 {
-                                    <div class="span-two"><dt>NRIC / passport no.</dt><dd><span data-sensitive-mask="@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(personal.EncryptedNricOrPassport)</span> <small>Encrypted at rest; authorized reveal only</small></dd></div>
+                                    <div class="span-two"><dt>@L["NRIC / passport no."]</dt><dd><span data-sensitive-mask="@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(personal.EncryptedNricOrPassport)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
                                 }
-                                <div><dt>Date of birth</dt><dd>@Model.DateOrDefault(personal.DateOfBirth)</dd></div>
-                                <div><dt>Place of birth</dt><dd>@(personal.PlaceOfBirth ?? "Not provided")</dd></div>
-                                <div><dt>Gender</dt><dd>@Model.ReferenceName(personal.GenderId)</dd></div>
-                                <div><dt>Nationality</dt><dd>@Model.ReferenceName(personal.NationalityId)</dd></div>
-                                <div><dt>Marital status</dt><dd>@Model.ReferenceName(personal.MaritalStatusId)</dd></div>
-                                <div><dt>Race</dt><dd>@Model.ReferenceName(personal.RaceId)</dd></div>
-                                <div><dt>Religion</dt><dd>@Model.ReferenceName(personal.ReligionId)</dd></div>
-                                <div><dt>Passport expiry</dt><dd>@Model.DateOrDefault(personal.PassportExpiryDate)</dd></div>
-                                <div><dt>Work pass</dt><dd>@(personal.WorkPassType ?? "Not provided")@if (personal.WorkPassExpiryDate.HasValue){<small>Expires @Model.DateOrDefault(personal.WorkPassExpiryDate)</small>}</dd></div>
-                                <div><dt>Disability / OKU</dt><dd>@(personal.DisabilityStatus ? "Declared" : "No")</dd></div>
-                                <div><dt>Dependants (count)</dt><dd>@personal.DependentsCount</dd></div>
+                                <div><dt>@L["Date of birth"]</dt><dd>@Model.DateOrDefault(personal.DateOfBirth)</dd></div>
+                                <div><dt>@L["Place of birth"]</dt><dd>@(personal.PlaceOfBirth ?? L["Not provided"].Value)</dd></div>
+                                <div><dt>@L["Gender"]</dt><dd>@Model.ReferenceName(personal.GenderId)</dd></div>
+                                <div><dt>@L["Nationality"]</dt><dd>@Model.ReferenceName(personal.NationalityId)</dd></div>
+                                <div><dt>@L["Marital status"]</dt><dd>@Model.ReferenceName(personal.MaritalStatusId)</dd></div>
+                                <div><dt>@L["Race"]</dt><dd>@Model.ReferenceName(personal.RaceId)</dd></div>
+                                <div><dt>@L["Religion"]</dt><dd>@Model.ReferenceName(personal.ReligionId)</dd></div>
+                                <div><dt>@L["Passport expiry"]</dt><dd>@Model.DateOrDefault(personal.PassportExpiryDate)</dd></div>
+                                <div><dt>@L["Work pass"]</dt><dd>@(personal.WorkPassType ?? L["Not provided"].Value)@if (personal.WorkPassExpiryDate.HasValue){<small>@L["Expires {0}", Model.DateOrDefault(personal.WorkPassExpiryDate)]</small>}</dd></div>
+                                <div><dt>@L["Disability / OKU"]</dt><dd>@(personal.DisabilityStatus ? L["Declared"] : L["No"])</dd></div>
+                                <div><dt>@L["Dependants (count)"]</dt><dd>@personal.DependentsCount</dd></div>
                                 @if (!string.IsNullOrWhiteSpace(personal.AcademicHonors))
                                 {
-                                    <div class="span-two"><dt>Academic honors &amp; awards</dt><dd>@personal.AcademicHonors</dd></div>
+                                    <div class="span-two"><dt>@L["Academic honors & awards"]</dt><dd>@personal.AcademicHonors</dd></div>
                                 }
                             </dl>
                         }
                         else
                         {
-                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>No personal profile recorded</strong></div></div>
+                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>@L["No personal profile recorded"]</strong></div></div>
                         }
                     </article>
 
                     <article class="content-card employee-profile-card" id="employee-contact">
-                        <header class="company-card-header"><div><span>Personal data</span><h2>Contact</h2></div></header>
+                        <header class="company-card-header"><div><span>@L["Personal data"]</span><h2>@L["Contact"]</h2></div></header>
                         @if (Model.ContactDetail is { } contact)
                         {
                             <dl class="my-profile-detail-grid two-column">
-                                <div><dt>Mobile number</dt><dd>@(contact.MobileNumber ?? "Not provided")</dd></div>
-                                <div><dt>Home phone</dt><dd>@(contact.HomePhone ?? "Not provided")</dd></div>
-                                <div class="span-two"><dt>Personal email</dt><dd>@(contact.PersonalEmail ?? "Not provided")</dd></div>
-                                <div class="span-two"><dt>Current address</dt><dd>@(contact.CurrentAddress ?? "Not provided")</dd></div>
-                                <div class="span-two"><dt>Permanent address</dt><dd>@(contact.PermanentAddress ?? "Not provided")</dd></div>
+                                <div><dt>@L["Mobile number"]</dt><dd>@(contact.MobileNumber ?? L["Not provided"].Value)</dd></div>
+                                <div><dt>@L["Home phone"]</dt><dd>@(contact.HomePhone ?? L["Not provided"].Value)</dd></div>
+                                <div class="span-two"><dt>@L["Personal email"]</dt><dd>@(contact.PersonalEmail ?? L["Not provided"].Value)</dd></div>
+                                <div class="span-two"><dt>@L["Current address"]</dt><dd>@(contact.CurrentAddress ?? L["Not provided"].Value)</dd></div>
+                                <div class="span-two"><dt>@L["Permanent address"]</dt><dd>@(contact.PermanentAddress ?? L["Not provided"].Value)</dd></div>
                             </dl>
                         }
                         else
                         {
-                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>No contact details recorded</strong></div></div>
+                            <div class="my-profile-record-list"><div class="my-profile-empty"><strong>@L["No contact details recorded"]</strong></div></div>
                         }
                     </article>
 
                     <article class="content-card employee-profile-card" id="employee-emergency">
-                        <header class="company-card-header"><div><span>Personal data</span><h2>Emergency contacts</h2></div><small>@Model.EmergencyContacts.Count</small></header>
+                        <header class="company-card-header"><div><span>@L["Personal data"]</span><h2>@L["Emergency contacts"]</h2></div><small>@Model.EmergencyContacts.Count</small></header>
                         <div class="my-profile-record-list">
-                            @if (Model.EmergencyContacts.Count == 0) { <div class="my-profile-empty"><strong>No emergency contacts</strong></div> }
+                            @if (Model.EmergencyContacts.Count == 0) { <div class="my-profile-empty"><strong>@L["No emergency contacts"]</strong></div> }
                             @foreach (var c in Model.EmergencyContacts)
                             {
-                                <article class="my-profile-record"><div><span class="my-profile-record-icon">EC</span><p><strong>@c.ContactName</strong><small>@Model.ReferenceName(c.RelationshipId) · @(c.ContactNumber ?? "No phone")@(string.IsNullOrWhiteSpace(c.Email) ? "" : " · " + c.Email)</small></p></div>@if (c.IsPrimary) { <span class="my-profile-primary">Primary</span> }</article>
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">EC</span><p><strong>@c.ContactName</strong><small>@Model.ReferenceName(c.RelationshipId) · @(c.ContactNumber ?? L["No phone"].Value)@(string.IsNullOrWhiteSpace(c.Email) ? "" : " · " + c.Email)</small></p></div>@if (c.IsPrimary) { <span class="my-profile-primary">@L["Primary"]</span> }</article>
                             }
                         </div>
                     </article>
@@ -384,47 +383,47 @@
                     @if (Model.ShowSensitiveCards)
                     {
                         <article class="content-card employee-profile-card" id="employee-bank">
-                            <header class="company-card-header"><div><span>Sensitive</span><h2>Bank</h2></div><span class="my-profile-protected">Encrypted at rest</span></header>
+                            <header class="company-card-header"><div><span>@L["Sensitive"]</span><h2>@L["Bank"]</h2></div><span class="my-profile-protected">@L["Encrypted at rest"]</span></header>
                             <div class="my-profile-record-list">
-                                @if (Model.BankAccounts.Count == 0) { <div class="my-profile-empty"><strong>No bank account on file</strong></div> }
+                                @if (Model.BankAccounts.Count == 0) { <div class="my-profile-empty"><strong>@L["No bank account on file"]</strong></div> }
                                 @foreach (var b in Model.BankAccounts)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">BK</span><p><strong>@Model.ReferenceName(b.BankNameId) · <span data-sensitive-mask="••••@(b.AccountNumberLast4 ?? "••••")">@(Model.SensitiveRevealed ? Model.ProtectedValue(b.EncryptedAccountNumber) : "••••" + (b.AccountNumberLast4 ?? "••••"))</span></strong><small>@b.AccountHolderName · @Model.DateOrDefault(b.ValidFrom, "No start date") – @Model.DateOrDefault(b.ValidUntil, "No expiry")</small></p></div>@if (b.IsPrimary) { <span class="my-profile-primary">Primary</span> }</article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">BK</span><p><strong>@Model.ReferenceName(b.BankNameId) · <span data-sensitive-mask="••••@(b.AccountNumberLast4 ?? "••••")">@(Model.SensitiveRevealed ? Model.ProtectedValue(b.EncryptedAccountNumber) : "••••" + (b.AccountNumberLast4 ?? "••••"))</span></strong><small>@b.AccountHolderName · @Model.DateOrDefault(b.ValidFrom, L["No start date"]) – @Model.DateOrDefault(b.ValidUntil, L["No expiry"])</small></p></div>@if (b.IsPrimary) { <span class="my-profile-primary">@L["Primary"]</span> }</article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-statutory">
-                            <header class="company-card-header"><div><span>Sensitive</span><h2>Statutory</h2></div><span class="my-profile-protected">Encrypted at rest</span></header>
+                            <header class="company-card-header"><div><span>@L["Sensitive"]</span><h2>@L["Statutory"]</h2></div><span class="my-profile-protected">@L["Encrypted at rest"]</span></header>
                             @{ var statutory = Model.StatutoryProfile; }
                             <dl class="my-profile-detail-grid two-column">
-                                <div><dt>EPF number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEpfNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedEpfNumber)</span></dd></div>
-                                <div><dt>SOCSO number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedSocsoNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedSocsoNumber)</span></dd></div>
-                                <div><dt>EIS number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEisNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedEisNumber)</span></dd></div>
-                                <div><dt>Income tax number</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• Protected record on file" : "Not provided")">@Model.ProtectedValue(statutory?.EncryptedIncomeTaxNumber)</span></dd></div>
-                                <div class="span-two"><dt>Tax residency</dt><dd>@Model.ReferenceName(statutory?.TaxResidencyId)</dd></div>
+                                <div><dt>@L["EPF number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEpfNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedEpfNumber)</span></dd></div>
+                                <div><dt>@L["SOCSO number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedSocsoNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedSocsoNumber)</span></dd></div>
+                                <div><dt>@L["EIS number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEisNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedEisNumber)</span></dd></div>
+                                <div><dt>@L["Income tax number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedIncomeTaxNumber)</span></dd></div>
+                                <div class="span-two"><dt>@L["Tax residency"]</dt><dd>@Model.ReferenceName(statutory?.TaxResidencyId)</dd></div>
                             </dl>
                         </article>
                     }
 
                     <article class="content-card employee-profile-card" id="employee-dependants">
-                        <header class="company-card-header"><div><span>Family</span><h2>Dependants</h2></div><small>@Model.Dependants.Count</small></header>
+                        <header class="company-card-header"><div><span>@L["Family"]</span><h2>@L["Dependants"]</h2></div><small>@Model.Dependants.Count</small></header>
                         <div class="my-profile-record-list">
-                            @if (Model.Dependants.Count == 0) { <div class="my-profile-empty"><strong>No dependants recorded</strong></div> }
+                            @if (Model.Dependants.Count == 0) { <div class="my-profile-empty"><strong>@L["No dependants recorded"]</strong></div> }
                             @foreach (var d in Model.Dependants)
                             {
-                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DP</span><p><strong>@d.FullName</strong><small>@Model.ReferenceName(d.RelationshipId) · Born @Model.DateOrDefault(d.DateOfBirth, "date not provided")@if (Model.ShowSensitiveCards){<text> · IC / passport: </text><span data-sensitive-mask="@(d.EncryptedIcOrPassport?.Length > 0 ? "•••• protected" : "Not provided")">@Model.ProtectedValue(d.EncryptedIcOrPassport)</span>}</small></p></div>@if (d.IsNominee) { <span class="my-profile-primary">Nominee @(d.NominationPercentage?.ToString("0.##"))%</span> }</article>
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DP</span><p><strong>@d.FullName</strong><small>@Model.ReferenceName(d.RelationshipId) · @L["Born {0}", Model.DateOrDefault(d.DateOfBirth, L["date not provided"])]@if (Model.ShowSensitiveCards){<text> @L["· IC / passport:"] </text><span data-sensitive-mask="@(d.EncryptedIcOrPassport?.Length > 0 ? "•••• " + L["protected"] : L["Not provided"])">@Model.ProtectedValue(d.EncryptedIcOrPassport)</span>}</small></p></div>@if (d.IsNominee) { <span class="my-profile-primary">@L["Nominee {0}%", d.NominationPercentage?.ToString("0.##")]</span> }</article>
                             }
                         </div>
                     </article>
 
                     <article class="content-card employee-profile-card" id="employee-documents">
-                        <header class="company-card-header"><div><span>Metadata only</span><h2>Documents</h2></div><small>@Model.Documents.Count</small></header>
+                        <header class="company-card-header"><div><span>@L["Metadata only"]</span><h2>@L["Documents"]</h2></div><small>@Model.Documents.Count</small></header>
                         <div class="my-profile-record-list">
-                            @if (Model.Documents.Count == 0) { <div class="my-profile-empty"><strong>No documents</strong></div> }
+                            @if (Model.Documents.Count == 0) { <div class="my-profile-empty"><strong>@L["No documents"]</strong></div> }
                             @foreach (var doc in Model.Documents)
                             {
-                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DOC</span><p><strong>@doc.Name</strong><small>@doc.DocumentType · @doc.VerificationStatus · Added @Model.RuntimeParameters.FormatDate(doc.AddedAt)@(doc.ExpiryDate.HasValue ? " · Expires " + Model.DateOrDefault(doc.ExpiryDate) : "")</small></p></div></article>
+                                <article class="my-profile-record"><div><span class="my-profile-record-icon">DOC</span><p><strong>@doc.Name</strong><small>@doc.DocumentType · @doc.VerificationStatus · @L["Added {0}", Model.RuntimeParameters.FormatDate(doc.AddedAt)]@(doc.ExpiryDate.HasValue ? " · " + L["Expires {0}", Model.DateOrDefault(doc.ExpiryDate)] : "")</small></p></div></article>
                             }
                         </div>
                     </article>
@@ -432,64 +431,64 @@
                     @if (Model.ShowSensitiveCards)
                     {
                         <article class="content-card employee-profile-card" id="employee-education">
-                            <header class="company-card-header"><div><span>Background</span><h2>Education</h2></div><small>@Model.Education.Count</small></header>
+                            <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Education"]</h2></div><small>@Model.Education.Count</small></header>
                             <div class="my-profile-record-list">
-                                @if (Model.Education.Count == 0) { <div class="my-profile-empty"><strong>No education recorded</strong></div> }
+                                @if (Model.Education.Count == 0) { <div class="my-profile-empty"><strong>@L["No education recorded"]</strong></div> }
                                 @foreach (var e in Model.Education)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">ED</span><p><strong>@e.Institution</strong><small>@(e.FieldOfStudy ?? "Field not provided")@(string.IsNullOrWhiteSpace(e.GradeOrCgpa) ? "" : " · " + e.GradeOrCgpa)@(string.IsNullOrWhiteSpace(e.HonorsAwards) ? "" : " · " + e.HonorsAwards) · @(e.StartYear?.ToString() ?? "?") – @(e.EndYear?.ToString() ?? "?")</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">ED</span><p><strong>@e.Institution</strong><small>@(e.FieldOfStudy ?? L["Field not provided"].Value)@(string.IsNullOrWhiteSpace(e.GradeOrCgpa) ? "" : " · " + e.GradeOrCgpa)@(string.IsNullOrWhiteSpace(e.HonorsAwards) ? "" : " · " + e.HonorsAwards) · @(e.StartYear?.ToString() ?? "?") – @(e.EndYear?.ToString() ?? "?")</small></p></div></article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-skills">
-                            <header class="company-card-header"><div><span>Learning &amp; Growth</span><h2>Earned Skills &amp; Competencies</h2></div><small>@Model.EarnedSkills.Count</small></header>
+                            <header class="company-card-header"><div><span>@L["Learning & Growth"]</span><h2>@L["Earned Skills & Competencies"]</h2></div><small>@Model.EarnedSkills.Count</small></header>
                             <div class="my-profile-record-list">
-                                @if (Model.EarnedSkills.Count == 0) { <div class="my-profile-empty"><strong>No training skills recorded</strong></div> }
+                                @if (Model.EarnedSkills.Count == 0) { <div class="my-profile-empty"><strong>@L["No training skills recorded"]</strong></div> }
                                 @foreach (var s in Model.EarnedSkills)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span><p><strong>@s.SkillName</strong><small>Verified by @s.CourseTitle · Earned @Model.RuntimeParameters.FormatDate(s.EarnedAt.DateTime)</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span><p><strong>@s.SkillName</strong><small>@L["Verified by {0}", s.CourseTitle] · @L["Earned {0}", Model.RuntimeParameters.FormatDate(s.EarnedAt.DateTime)]</small></p></div></article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-previous">
-                            <header class="company-card-header"><div><span>Background</span><h2>Previous employment</h2></div><small>@Model.PreviousEmployment.Count</small></header>
+                            <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Previous employment"]</h2></div><small>@Model.PreviousEmployment.Count</small></header>
                             <div class="my-profile-record-list">
-                                @if (Model.PreviousEmployment.Count == 0) { <div class="my-profile-empty"><strong>No previous employment recorded</strong></div> }
+                                @if (Model.PreviousEmployment.Count == 0) { <div class="my-profile-empty"><strong>@L["No previous employment recorded"]</strong></div> }
                                 @foreach (var e in Model.PreviousEmployment)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PE</span><p><strong>@e.Position · @e.CompanyName</strong><small>@Model.DateOrDefault(e.StartDate, "?") – @Model.DateOrDefault(e.EndDate, "?")@(e.CommencingSalary.HasValue ? " · Start: RM " + e.CommencingSalary.Value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) : "")@(e.LastSalary.HasValue ? " · Last: RM " + e.LastSalary.Value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) : "")@(string.IsNullOrWhiteSpace(e.ReasonForLeaving) ? "" : " · " + e.ReasonForLeaving)</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PE</span><p><strong>@e.Position · @e.CompanyName</strong><small>@Model.DateOrDefault(e.StartDate, "?") – @Model.DateOrDefault(e.EndDate, "?")@(e.CommencingSalary.HasValue ? " · " + L["Start:"] + " RM " + e.CommencingSalary.Value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) : "")@(e.LastSalary.HasValue ? " · " + L["Last:"] + " RM " + e.LastSalary.Value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) : "")@(string.IsNullOrWhiteSpace(e.ReasonForLeaving) ? "" : " · " + e.ReasonForLeaving)</small></p></div></article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-languages">
-                            <header class="company-card-header"><div><span>Background</span><h2>Languages</h2></div><small>@Model.Languages.Count</small></header>
+                            <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Languages"]</h2></div><small>@Model.Languages.Count</small></header>
                             <div class="my-profile-record-list">
-                                @if (Model.Languages.Count == 0) { <div class="my-profile-empty"><strong>No languages recorded</strong></div> }
+                                @if (Model.Languages.Count == 0) { <div class="my-profile-empty"><strong>@L["No languages recorded"]</strong></div> }
                                 @foreach (var l in Model.Languages)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">LN</span><p><strong>@l.Language</strong><small>Spoken rating: @l.SpokenRating/5 · Written rating: @l.WrittenRating/5</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">LN</span><p><strong>@l.Language</strong><small>@L["Spoken rating: {0}/5", l.SpokenRating] · @L["Written rating: {0}/5", l.WrittenRating]</small></p></div></article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-memberships">
-                            <header class="company-card-header"><div><span>Background</span><h2>Professional memberships</h2></div><small>@Model.ProfessionalMemberships.Count</small></header>
+                            <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Professional memberships"]</h2></div><small>@Model.ProfessionalMemberships.Count</small></header>
                             <div class="my-profile-record-list">
-                                @if (Model.ProfessionalMemberships.Count == 0) { <div class="my-profile-empty"><strong>No professional memberships recorded</strong></div> }
+                                @if (Model.ProfessionalMemberships.Count == 0) { <div class="my-profile-empty"><strong>@L["No professional memberships recorded"]</strong></div> }
                                 @foreach (var m in Model.ProfessionalMemberships)
                                 {
-                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PM</span><p><strong>@m.Institution</strong><small>@(m.GradeOfMembership ?? "Member")@(string.IsNullOrWhiteSpace(m.DateJoined) ? "" : " · Joined " + m.DateJoined)</small></p></div></article>
+                                    <article class="my-profile-record"><div><span class="my-profile-record-icon">PM</span><p><strong>@m.Institution</strong><small>@(m.GradeOfMembership ?? L["Member"].Value)@(string.IsNullOrWhiteSpace(m.DateJoined) ? "" : " · " + L["Joined {0}", m.DateJoined])</small></p></div></article>
                                 }
                             </div>
                         </article>
 
                         <article class="content-card employee-profile-card" id="employee-conflicts">
-                            <header class="company-card-header"><div><span>Background</span><h2>Conflicts of interest &amp; directorships</h2></div><small>@Model.ConflictsOfInterest.Count</small></header>
+                            <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Conflicts of interest & directorships"]</h2></div><small>@Model.ConflictsOfInterest.Count</small></header>
                             <div class="my-profile-record-list">
-                                @if (Model.ConflictsOfInterest.Count == 0) { <div class="my-profile-empty"><strong>No conflicts of interest recorded</strong></div> }
+                                @if (Model.ConflictsOfInterest.Count == 0) { <div class="my-profile-empty"><strong>@L["No conflicts of interest recorded"]</strong></div> }
                                 @foreach (var c in Model.ConflictsOfInterest)
                                 {
                                     <article class="my-profile-record"><div><span class="my-profile-record-icon">CI</span><p><strong>@c.PersonOrEntityName</strong><small>@c.DeclarationType@(string.IsNullOrWhiteSpace(c.RelationshipOrPosition) ? "" : " · " + c.RelationshipOrPosition)@(string.IsNullOrWhiteSpace(c.Details) ? "" : " · " + c.Details)</small></p></div></article>
@@ -506,8 +505,8 @@
     <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>@(Model.IsTeamScope ? "Team directory" : "Company directory")</span><h2>@Model.DirectoryViewLabel</h2></div>
-                <small>@Model.FilteredCount @(Model.FilteredCount == 1 ? "result" : "results")</small>
+                <div><span>@(Model.IsTeamScope ? L["Team directory"] : L["Company directory"])</span><h2>@Model.DirectoryViewLabel</h2></div>
+                <small>@(Model.FilteredCount == 1 ? L["{0} result", Model.FilteredCount] : L["{0} results", Model.FilteredCount])</small>
             </header>
 
             <form method="get" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope"
@@ -515,43 +514,43 @@
                 <input asp-for="DirectoryView" type="hidden" />
                 <div class="employee-directory-search-row">
                 <label class="employee-filter-field employee-search-filter">
-                    <span class="employee-filter-label">Search</span>
+                    <span class="employee-filter-label">@L["Search"]</span>
                     <span class="company-search-field">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <circle cx="11" cy="11" r="7"></circle>
                             <path d="m20 20-4-4"></path>
                         </svg>
-                        <input asp-for="Search" placeholder="Employee ID, name or work email" autocomplete="off" />
+                        <input asp-for="Search" placeholder="@L["Employee ID, name or work email"]" autocomplete="off" />
                     </span>
                 </label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Login access</span><select asp-for="LoginAccess"><option value="all">All login access</option><option value="with-account">Has account</option><option value="no-account">No account</option><option value="disabled">Disabled / locked</option><option value="archived">Archived login</option></select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Login access"]</span><select asp-for="LoginAccess"><option value="all">@L["All login access"]</option><option value="with-account">@L["Has account"]</option><option value="no-account">@L["No account"]</option><option value="disabled">@L["Disabled / locked"]</option><option value="archived">@L["Archived login"]</option></select></label>
                 <div class="company-filter-actions">
-                    <button class="company-filter-button" type="submit">Apply filters</button>
-                    <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-DirectoryView="@Model.DirectoryView">Reset</a>
+                    <button class="company-filter-button" type="submit">@L["Apply filters"]</button>
+                    <a class="company-clear-filter" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-DirectoryView="@Model.DirectoryView">@L["Reset"]</a>
                 </div>
                 </div>
                 <details class="employee-directory-more-filters" open="@Model.HasAdvancedFilters">
-                <summary><span>More filters</span><small>Organisation &amp; employment</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></summary>
+                <summary><span>@L["More filters"]</span><small>@L["Organisation & employment"]</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></summary>
                 <div class="employee-directory-advanced-grid">
-                <label class="employee-filter-field"><span class="employee-filter-label">Branch</span><select asp-for="BranchFilter"><option value="">All branches</option>@foreach (var item in Model.Branches){<option value="@item.Id">@item.SiteName</option>}</select></label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Department</span><select asp-for="DepartmentFilter"><option value="">All departments</option>@foreach (var item in Model.Departments){<option value="@item.Id">@item.DepartmentName</option>}</select></label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Position</span><select asp-for="PositionFilter"><option value="">All positions</option>@foreach (var item in Model.Positions){<option value="@item.Id">@item.PositionTitle</option>}</select></label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Job grade</span><select asp-for="JobGradeFilter"><option value="">All job grades</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select></label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Employment type</span><select asp-for="EmploymentTypeFilter"><option value="">All employment types</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select></label>
-                <label class="employee-filter-field"><span class="employee-filter-label">Record activity</span><select asp-for="Status"><option value="all">All activity states</option><option value="active">Active records</option><option value="inactive">Inactive records</option></select></label>
-                <label class="employee-filter-field employee-confirmation-filter"><span class="employee-filter-label">Review</span><span class="employee-confirmation-control"><input asp-for="ConfirmationDue" type="checkbox" /> <span>Confirmation due</span></span></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Branch"]</span><select asp-for="BranchFilter"><option value="">@L["All branches"]</option>@foreach (var item in Model.Branches){<option value="@item.Id">@item.SiteName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Department"]</span><select asp-for="DepartmentFilter"><option value="">@L["All departments"]</option>@foreach (var item in Model.Departments){<option value="@item.Id">@item.DepartmentName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Position"]</span><select asp-for="PositionFilter"><option value="">@L["All positions"]</option>@foreach (var item in Model.Positions){<option value="@item.Id">@item.PositionTitle</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Job grade"]</span><select asp-for="JobGradeFilter"><option value="">@L["All job grades"]</option>@foreach (var item in Model.JobGrades){<option value="@item.Id">@item.GradeName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Employment type"]</span><select asp-for="EmploymentTypeFilter"><option value="">@L["All employment types"]</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select></label>
+                <label class="employee-filter-field"><span class="employee-filter-label">@L["Record activity"]</span><select asp-for="Status"><option value="all">@L["All activity states"]</option><option value="active">@L["Active records"]</option><option value="inactive">@L["Inactive records"]</option></select></label>
+                <label class="employee-filter-field employee-confirmation-filter"><span class="employee-filter-label">@L["Review"]</span><span class="employee-confirmation-control"><input asp-for="ConfirmationDue" type="checkbox" /> <span>@L["Confirmation due"]</span></span></label>
                 </div>
                 </details>
-                <p class="employee-directory-guidance">@Model.DirectoryViewDescription <span>Staff records do not require a login account.</span></p>
+                <p class="employee-directory-guidance">@Model.DirectoryViewDescription <span>@L["Staff records do not require a login account."]</span></p>
             </form>
 
             <div class="company-table-wrap">
                 <table class="company-table employee-table">
-                    <thead><tr><th>Employee</th><th>Organisation</th><th>Position</th><th>Join date</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                    <thead><tr><th>@L["Employee"]</th><th>@L["Organisation"]</th><th>@L["Position"]</th><th>@L["Join date"]</th><th>@L["Status"]</th><th><span class="visually-hidden">@L["Actions"]</span></th></tr></thead>
                     <tbody>
                     @if (Model.Employees.Count == 0)
                     {
-                        <tr><td colspan="6"><div class="company-empty"><span>◎</span><strong>No employees found</strong><small>Adjust the filters or search term and try again.</small></div></td></tr>
+                        <tr><td colspan="6"><div class="company-empty"><span>◎</span><strong>@L["No employees found"]</strong><small>@L["Adjust the filters or search term and try again."]</small></div></td></tr>
                     }
                     else
                     {
@@ -562,14 +561,14 @@
                                 <td>
                                     <div class="company-identity employee-identity">
                                         @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName, "company-logo", employee.Id))
-                                        <div class="employee-identity-copy"><strong>@employee.FullName</strong><small class="employee-account-meta"><span>@employee.EmployeeNo</span><span class="employee-login-badge @employee.LoginAccessStyle" title="Login access: @employee.LoginAccessLabel">@employee.LoginAccessLabel</span></small>@if (employee.WorkEmail is not null) { <small class="employee-login-email">@employee.WorkEmail</small> }</div>
+                                        <div class="employee-identity-copy"><strong>@employee.FullName</strong><small class="employee-account-meta"><span>@employee.EmployeeNo</span><span class="employee-login-badge @employee.LoginAccessStyle" title="@L["Login access: {0}", employee.LoginAccessLabel]">@employee.LoginAccessLabel</span></small>@if (employee.WorkEmail is not null) { <small class="employee-login-email">@employee.WorkEmail</small> }</div>
                                     </div>
                                 </td>
                                 <td>
                                     <strong class="company-cell-primary">@employee.DepartmentName</strong><small>@employee.BranchName</small>
                                     @if (Model.EmployeeShifts.TryGetValue(employee.Id, out var assignedShift))
                                     {
-                                        <small>Shift: @assignedShift.Name</small>
+                                        <small>@L["Shift: {0}", assignedShift.Name]</small>
                                     }
                                 </td>
                                 <td><strong class="company-cell-primary">@employee.PositionTitle</strong><small>@employee.JobGradeName (@employee.JobGradeCode)</small></td>
@@ -577,26 +576,26 @@
                                 <td><span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span></td>
                                 <td>
                                     <details class="company-row-menu">
-                                        <summary aria-label="Actions for @employee.FullName">•••</summary>
+                                        <summary aria-label="@L["Actions for {0}", employee.FullName]">•••</summary>
                                         <div>
-                                            <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="details" asp-route-id="@employee.Id">View details</a>
-                                            @if (Model.CanChangeAssignment && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-sourceModule="employment-management" asp-route-id="@employee.Id">Change assignment</a> }
-                                            @if (Model.CanExit) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="exit" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">Notice / Exit</a><a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">Reactivate</a> }
+                                            <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="details" asp-route-id="@employee.Id">@L["View details"]</a>
+                                            @if (Model.CanChangeAssignment && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-sourceModule="employment-management" asp-route-id="@employee.Id">@L["Change assignment"]</a> }
+                                            @if (Model.CanExit) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="exit" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@L["Notice / Exit"]</a><a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@L["Reactivate"]</a> }
                                             @if (Model.CanEdit)
                                             {
-                                                <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">Edit employee</a>
+                                                <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">@L["Edit employee"]</a>
                                             }
                                             @if (Model.CanAssignShift && employee.IsActive)
                                             {
                                                 @if (Model.EmployeeShifts.TryGetValue(employee.Id, out var currentShift) && currentShift.AssignmentType == ShiftAssignmentType.Employee)
                                                 {
-                                                    <small>Dedicated shift: @currentShift.Name. Change it in Shifts.</small>
+                                                    <small>@L["Dedicated shift: {0}. Change it in Shifts.", currentShift.Name]</small>
                                                 }
                                                 else
                                                 {
                                                     <details class="employee-shift-dropdown">
                                                         <summary>
-                                                            <span>Assign Shift</span>
+                                                            <span>@L["Assign Shift"]</span>
                                                             <span class="shift-dropdown-arrow">⌄</span>
                                                         </summary>
 
@@ -608,11 +607,11 @@
                                                             class="employee-shift-form">
 
                                                             <label for="shift-@employee.Id">
-                                                                Select Shift
+                                                                @L["Select Shift"]
                                                             </label>
 
                                                             <select id="shift-@employee.Id" name="shiftId">
-                                                                <option value="">No assigned shift</option>
+                                                                <option value="">@L["No assigned shift"]</option>
 
                                                                 @foreach (var option in Model.AssignableShifts)
                                                                 {
@@ -623,7 +622,7 @@
                                                                 }
                                                             </select>
 
-                                                            <button type="submit">Save Shift</button>
+                                                            <button type="submit">@L["Save Shift"]</button>
                                                         </form>
                                                     </details>
                                                 }
@@ -641,10 +640,10 @@
             @if (Model.TotalPages > 1)
             {
                 <footer class="company-pagination">
-                    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+                    <span>@L["Page {0} of {1}", Model.PageNumber, Model.TotalPages]</span>
                     <div>
-                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(pageNumber: Math.Max(1, Model.PageNumber - 1))" aria-label="Previous page">‹</a>
-                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(pageNumber: Math.Min(Model.TotalPages, Model.PageNumber + 1))" aria-label="Next page">›</a>
+                        <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(pageNumber: Math.Max(1, Model.PageNumber - 1))" aria-label="@L["Previous page"]">‹</a>
+                        <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes(pageNumber: Math.Min(Model.TotalPages, Model.PageNumber + 1))" aria-label="@L["Next page"]">›</a>
                     </div>
                 </footer>
             }
@@ -652,27 +651,27 @@
 
         @if (Model.SelectedMode == "edit")
         {
-            <aside class="content-card company-editor" aria-label="Edit employee">
-                <header><div><span>@Model.Input.EmployeeNo</span><h2>Edit employee</h2></div><a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" aria-label="Close form">×</a></header>
+            <aside class="content-card company-editor" aria-label="@L["Edit employee"]">
+                <header><div><span>@Model.Input.EmployeeNo</span><h2>@L["Edit employee"]</h2></div><a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" aria-label="@L["Close form"]">×</a></header>
                 <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-all-route-data="@Model.DirectoryRoutes()" class="company-form" data-employee-form data-smooth-submit>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
                     <div class="company-form-grid">
-                        <label><span>Employee ID <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>Assigned when the employee was added.</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
-                        <label><span>Full Name <b>*</b></span><input asp-for="Input.FullName" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
-                        <label class="span-two"><span>Preferred Name</span><input asp-for="Input.PreferredName" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
+                        <label><span>@L["Employee ID"] <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>@L["Assigned when the employee was added."]</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
+                        <label><span>@L["Full Name"] <b>*</b></span><input asp-for="Input.FullName" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
+                        <label class="span-two"><span>@L["Preferred Name"]</span><input asp-for="Input.PreferredName" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
                         <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
                         <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
                         <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
-                        <div class="employee-readonly-note span-two"><strong>Assignment fields are read-only here</strong><span>Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged.</span></div>
-                        <label><span>Employment Type</span><select asp-for="Input.EmploymentTypeId"><option value="">Not assigned</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
-                        <label><span>Employment Status <b>*</b></span><select asp-for="Input.StatusId" required><option value="">Select a status</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.ValueCode is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.ValueName</option>}</select><small>Choose Probation or Confirmed. Use the exit actions for notice or ended employment.</small><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
-                        <label><span>Probation end date</span><input asp-for="Input.ProbationEndDate" type="date" /><small>Required when the employee is on probation.</small><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
-                        <label><span>Confirmation Date</span><input asp-for="Input.ConfirmationDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>Required for Confirmed status. Use the actual confirmation date; it cannot be later than today.</small><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
+                        <div class="employee-readonly-note span-two"><strong>@L["Assignment fields are read-only here"]</strong><span>@L["Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged."]</span></div>
+                        <label><span>@L["Employment Type"]</span><select asp-for="Input.EmploymentTypeId"><option value="">@L["Not assigned"]</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
+                        <label><span>@L["Employment Status"] <b>*</b></span><select asp-for="Input.StatusId" required><option value="">@L["Select a status"]</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.ValueCode is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.ValueName</option>}</select><small>@L["Choose Probation or Confirmed. Use the exit actions for notice or ended employment."]</small><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
+                        <label><span>@L["Probation end date"]</span><input asp-for="Input.ProbationEndDate" type="date" /><small>@L["Required when the employee is on probation."]</small><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
+                        <label><span>@L["Confirmation Date"]</span><input asp-for="Input.ConfirmationDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>@L["Required for Confirmed status. Use the actual confirmation date; it cannot be later than today."]</small><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
                     </div>
-                    <div class="employee-readonly-note"><strong>Status controls active employment</strong><span>Use the exit and reactivation actions for notice or ended employment.</span></div>
-                    @if(Model.AssignmentHistory.Count > 0) { <div style="padding:24px"><h3>Assignment history</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? "Current")</small></p>}</div> }
-                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()">Cancel</a><button class="dashboard-button company-primary-button" type="submit">Save changes</button></footer>
+                    <div class="employee-readonly-note"><strong>@L["Status controls active employment"]</strong><span>@L["Use the exit and reactivation actions for notice or ended employment."]</span></div>
+                    @if(Model.AssignmentHistory.Count > 0) { <div style="padding:24px"><h3>@L["Assignment history"]</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? L["Current"].Value)</small></p>}</div> }
+                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()">@L["Cancel"]</a><button class="dashboard-button company-primary-button" type="submit">@L["Save changes"]</button></footer>
                 </form>
             </aside>
         }

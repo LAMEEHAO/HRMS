@@ -6,17 +6,17 @@
 <details class="appraisal-eligibility">
     <summary>
         <span class="eligibility-info" aria-hidden="true">i</span>
-        <span class="eligibility-heading"><strong>Review employee eligibility</strong><small>@(blocked.Count==0?"All listed employees meet the initial employee and login checks.":"Check why some employees are unavailable for assignment.")</small></span>
-        <span class="eligibility-count">@blocked.Count needing review</span><span class="eligibility-chevron" aria-hidden="true"></span>
+        <span class="eligibility-heading"><strong>@L["Review employee eligibility"]</strong><small>@(blocked.Count==0? L["All listed employees meet the initial employee and login checks."] : L["Check why some employees are unavailable for assignment."])</small></span>
+        <span class="eligibility-count">@L["{0} needing review", blocked.Count]</span><span class="eligibility-chevron" aria-hidden="true"></span>
     </summary>
     <div class="eligibility-body">
-        @if(blocked.Count==0){<p class="eligibility-empty">No employee eligibility issues found. Reviewer permissions and independence are checked when you assign an appraisal.</p>}
+        @if(blocked.Count==0){<p class="eligibility-empty">@L["No employee eligibility issues found. Reviewer permissions and independence are checked when you assign an appraisal."]</p>}
         else
         {
-            <div class="eligibility-totals" role="group" aria-label="Filter employee eligibility">
-                <button type="button" data-eligibility-filter="all" aria-pressed="true" hidden>All employees</button>
-                <button type="button" data-eligibility-filter="inactive" aria-pressed="false"><strong>@inactive</strong> inactive employees</button>
-                <button type="button" data-eligibility-filter="login" aria-pressed="false"><strong>@(blocked.Count-inactive)</strong> login unavailable</button>
+            <div class="eligibility-totals" role="group" aria-label="@L["Filter employee eligibility"]">
+                <button type="button" data-eligibility-filter="all" aria-pressed="true" hidden>@L["All employees"]</button>
+                <button type="button" data-eligibility-filter="inactive" aria-pressed="false"><strong>@inactive</strong> @L["inactive employees"]</button>
+                <button type="button" data-eligibility-filter="login" aria-pressed="false"><strong>@(blocked.Count-inactive)</strong> @L["login unavailable"]</button>
             </div>
             <p class="eligibility-results" role="status" aria-live="polite">Showing all @blocked.Count employees needing review</p>
             <ul class="eligibility-list">
@@ -26,12 +26,12 @@
                 var isInactive=person.Eligibility=="Inactive employee";
                 <li class="eligibility-person" data-eligibility-category="@(isInactive?"inactive":"login")">
                     <span class="eligibility-avatar" aria-hidden="true">@initials</span>
-                    <div class="eligibility-person-copy"><strong>@person.Name</strong><small>@person.Number</small><p>@person.Eligibility</p></div>
-                    <span class="eligibility-status @(isInactive?"eligibility-status-inactive":"eligibility-status-login")">@(isInactive?"Inactive":"Login unavailable")</span>
+                    <div class="eligibility-person-copy"><strong>@person.Name</strong><small>@person.Number</small><p>@L[person.Eligibility]</p></div>
+                    <span class="eligibility-status @(isInactive?"eligibility-status-inactive":"eligibility-status-login")">@(isInactive? L["Inactive"] : L["Login unavailable"])</span>
                 </li>
             }
             </ul>
-            <p class="eligibility-note">An authorized administrator can review the employee's status and linked login account before assignment. This panel does not change employee records or create accounts.</p>
+            <p class="eligibility-note">@L["An authorized administrator can review the employee's status and linked login account before assignment. This panel does not change employee records or create accounts."]</p>
         }
     </div>
 </details>

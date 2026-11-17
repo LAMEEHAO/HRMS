@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -29,15 +30,15 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     [BindProperty] public LifecycleInput Input { get; set; } = new();
     public string Title => Action switch
     {
-        "exit" => "Exit management & history",
-        "reactivate" => "Reactivate employee",
-        "history" => "Assignment history",
-        _ => "Assignment & history"
+        "exit" => Loc.T("Exit management & history"),
+        "reactivate" => Loc.T("Reactivate employee"),
+        "history" => Loc.T("Assignment history"),
+        _ => Loc.T("Assignment & history")
     };
     public string PrimaryActionLabel => Action switch
     {
-        "reactivate" => "Reactivate employee",
-        "assignment" => "Save assignment change",
+        "reactivate" => Loc.T("Reactivate employee"),
+        "assignment" => Loc.T("Save assignment change"),
         _ => Title
     };
     public sealed record SupervisorOption(long Id, string Label, int GradeLevel, long PositionId);
@@ -124,18 +125,18 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         if (!await AccessAsync(ct) || !CanEdit) return Forbid();
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             if (Action == "assignment") await lifecycle.ChangeAsync(Input, ct);
             else if (Action == "reactivate") await lifecycle.ReactivateAsync(Input, ct);
             else if (Action == "exit" && operation is "notice" or "exit") await lifecycle.ExitAsync(Input, operation == "notice", ct);
             else return BadRequest();
-            TempData["SuccessMessage"] = Action == "reactivate" ? "Employee reactivated. Review linked login access separately." : "Employee lifecycle action saved.";
+            TempData["SuccessMessage"] = Action == "reactivate" ? Loc.T("Employee reactivated. Review linked login access separately.") : Loc.T("Employee lifecycle action saved.");
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company", mode = "details", id = Input.EmployeeId });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This record changed or conflicts with existing history. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This record changed or conflicts with existing history. Refresh and try again."));
             await LoadAsync(Input.EmployeeId, ct);
             return Page();
         }

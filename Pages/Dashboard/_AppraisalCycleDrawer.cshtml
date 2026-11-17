@@ -11,9 +11,9 @@
     var editLink = setup.Link("cycle", cycle.Id);
     var operation = cycle.WorkflowState switch
     {
-        "DRAFT" when setup.Can("edit", "cycle.open") => ("open-cycle", "Open cycle"),
-        "OPEN" when setup.Can("edit", "cycle.close") => ("close-cycle", "Close cycle"),
-        "CLOSED" when setup.Can("edit", "cycle.open") => ("reopen-cycle", "Reopen cycle"),
+        "DRAFT" when setup.Can("edit", "cycle.open") => ("open-cycle", L["Open cycle"].Value),
+        "OPEN" when setup.Can("edit", "cycle.close") => ("close-cycle", L["Close cycle"].Value),
+        "CLOSED" when setup.Can("edit", "cycle.open") => ("reopen-cycle", L["Reopen cycle"].Value),
         _ => ("", "")
     };
 }
@@ -22,62 +22,62 @@
         <div>
             <span class="cycle-modal-code">@cycle.CycleCode</span>
             <h2 id="@titleId" tabindex="-1">@cycle.CycleName</h2>
-            <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? "Historical" : AppraisalsModel.Label(stage))</span>
+            <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? L["Historical"].Value : AppraisalsModel.Label(stage))</span>
         </div>
-        <button class="cycle-modal-close" type="button" data-close-cycle-drawer aria-label="Close cycle summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+        <button class="cycle-modal-close" type="button" data-close-cycle-drawer aria-label="@L["Close cycle summary"]"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
     </header>
-    <section aria-label="Cycle schedule">
-        <h3>Schedule</h3>
+    <section aria-label="@L["Cycle schedule"]">
+        <h3>@L["Schedule"]</h3>
         <dl>
-            <div><dt>Review period</dt><dd>@cycle.PeriodStart.ToString("dd MMM yyyy") – @cycle.PeriodEnd.ToString("dd MMM yyyy")</dd></div>
+            <div><dt>@L["Review period"]</dt><dd>@cycle.PeriodStart.ToString("dd MMM yyyy") – @cycle.PeriodEnd.ToString("dd MMM yyyy")</dd></div>
             @if (!legacy)
             {
-                <div><dt>Goal agreement</dt><dd>@(cycle.GoalsDue?.ToString("dd MMM yyyy") ?? "Not scheduled")</dd></div>
-                <div><dt>Self-assessment</dt><dd>@(cycle.SelfDue?.ToString("dd MMM yyyy") ?? "Not scheduled")</dd></div>
-                <div><dt>Manager review</dt><dd>@(cycle.ManagerDue?.ToString("dd MMM yyyy") ?? "Not scheduled")</dd></div>
-                <div><dt>HR finalization</dt><dd>@(cycle.FinalizationDue?.ToString("dd MMM yyyy") ?? "Not scheduled")</dd></div>
+                <div><dt>@L["Goal agreement"]</dt><dd>@(cycle.GoalsDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
+                <div><dt>@L["Self-assessment"]</dt><dd>@(cycle.SelfDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
+                <div><dt>@L["Manager review"]</dt><dd>@(cycle.ManagerDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
+                <div><dt>@L["HR finalization"]</dt><dd>@(cycle.FinalizationDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
             }
         </dl>
     </section>
-    <section aria-label="Participant progress">
-        <h3>Participant progress</h3>
+    <section aria-label="@L["Participant progress"]">
+        <h3>@L["Participant progress"]</h3>
         @if (legacy)
         {
             <p>@row.Participants historical appraisal(s)</p>
         }
         else
         {
-            <p><strong>@row.Finalized of @row.Participants</strong> finalized · @row.AwaitingAcknowledgement awaiting acknowledgement</p>
+            <p><strong>@L["{0} of {1}", row.Finalized, row.Participants]</strong> @L["finalized"] · @L["{0} awaiting acknowledgement", row.AwaitingAcknowledgement]</p>
             @if (row.Participants > 0)
             {
-                <progress value="@row.Finalized" max="@row.Participants" aria-label="Finalized appraisals"></progress>
+                <progress value="@row.Finalized" max="@row.Participants" aria-label="@L["Finalized appraisals"]"></progress>
             }
         }
     </section>
     <div class="appraisal-actions">
-        <a class="dashboard-button company-cancel-button" href="@editLink">See details</a>
+        <a class="dashboard-button company-cancel-button" href="@editLink">@L["See details"]</a>
         @if (!legacy && active && setup.Can("edit", "assign"))
         {
-            <a class="dashboard-button company-cancel-button" href="@setup.Link("assign", cycle.Id)">Assign employee</a>
+            <a class="dashboard-button company-cancel-button" href="@setup.Link("assign", cycle.Id)">@L["Assign employee"]</a>
         }
     </div>
     @if (!legacy && active && setup.Can("edit", "cycle.manage"))
     {
-        <section data-cycle-shift="@cycle.Id" aria-label="Preview a date change" hidden>
-            <h3>Shift schedule</h3>
-            <p>Move all dates together by up to 30 days. Review the new dates before saving.</p>
-            <label><span>Days earlier or later</span><input type="range" min="-30" max="30" step="1" value="0" aria-valuetext="No change" /></label>
-            <output aria-hidden="true">No change</output>
-            <a class="dashboard-button company-cancel-button" href="@editLink" data-smooth-navigation="off">Review dates</a>
+        <section data-cycle-shift="@cycle.Id" aria-label="@L["Preview a date change"]" hidden>
+            <h3>@L["Shift schedule"]</h3>
+            <p>@L["Move all dates together by up to 30 days. Review the new dates before saving."]</p>
+            <label><span>@L["Days earlier or later"]</span><input type="range" min="-30" max="30" step="1" value="0" aria-valuetext="No change" /></label>
+            <output aria-hidden="true">@L["No change"]</output>
+            <a class="dashboard-button company-cancel-button" href="@editLink" data-smooth-navigation="off">@L["Review dates"]</a>
         </section>
     }
     @if (!legacy && operation.Item1.Length > 0)
     {
-        @if (operation.Item1 == "close-cycle") { <p class="cycle-feedback-warning">Check linked feedback before closing. Feedback rounds are not automatically finished or cancelled.</p><a class="dashboard-button company-cancel-button" href="@editLink">Check cycle and feedback</a> }
-        <form method="post" class="appraisal-form appraisal-roadmap-transition" data-confirm="Change this cycle's state? Participant and completion checks will run before saving.">
+        @if (operation.Item1 == "close-cycle") { <p class="cycle-feedback-warning">@L["Check linked feedback before closing. Feedback rounds are not automatically finished or cancelled."]</p><a class="dashboard-button company-cancel-button" href="@editLink">@L["Check cycle and feedback"]</a> }
+        <form method="post" class="appraisal-form appraisal-roadmap-transition" data-confirm="@L["Change this cycle's state? Participant and completion checks will run before saving."]">
             <input type="hidden" name="Input.Id" value="@cycle.Id" />
             <input type="hidden" name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" />
-            <label><span>Reason for changing stage</span><input name="Input.Reason" required maxlength="1000" /></label>
+            <label><span>@L["Reason for changing stage"]</span><input name="Input.Reason" required maxlength="1000" /></label>
             <button class="dashboard-button company-primary-button" name="operation" value="@operation.Item1">@operation.Item2</button>
         </form>
     }
