@@ -2,6 +2,7 @@ using System.Data;
 using HrmsLogin.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HrmsLogin.Services.Localization;
 
