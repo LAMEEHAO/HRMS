@@ -15,7 +15,7 @@ I18N = os.path.join(ROOT, "Resources", "i18n")
 CULTURES = ["zh-CN", "ms"]
 CS = re.compile(r'(?:(?<![\w.])L\[\s*|\bLoc\.T\(\s*|\bLoc\.(?:For|ForFormat)\([^,()]+,\s*|\bErrorMessage\s*=\s*|\bDisplay\(\s*Name\s*=\s*)"((?:\\.|[^"\\])*)"')
 JS = re.compile(r'''(?<![\w.$])t\(\s*(['"])((?:\\.|(?!\1).)*?)\1\s*[,)]''')
-SKIP = {"bin", "obj", "tests", "Tools", "scratch", "node_modules", ".git"}
+SKIP = {"bin", "obj", "tests", "Tools", "scratch", "node_modules", ".git", ".claude"}
 
 def load(culture, js_only=False):
     folder = os.path.join(I18N, culture, "js" if js_only else "")
