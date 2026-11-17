@@ -1,5 +1,6 @@
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -132,15 +133,15 @@ public sealed partial class RecruitmentService
         bool isActive,
         CancellationToken ct) => await lifecycle.TransactionAsync(async () =>
     {
-        if (roleId <= 0) throw new RecruitmentFieldRuleException("RoleId", "Select a valid user group for the approval rule.");
+        if (roleId <= 0) throw new RecruitmentFieldRuleException("RoleId", Loc.T("Select a valid user group for the approval rule."));
         if (!await db.Roles.AnyAsync(r => r.Id == roleId && r.IsActive && r.DeletedAt == null, ct))
-            throw new RecruitmentFieldRuleException("RoleId", "Selected user group is not active.");
+            throw new RecruitmentFieldRuleException("RoleId", Loc.T("Selected user group is not active."));
 
         if (approverUserId.HasValue && !await security!.IsUserInRoleAsync(approverUserId.Value, roleId, ct))
-            throw new RecruitmentFieldRuleException("ApproverUserId", "Primary approver must belong to the selected user group.");
+            throw new RecruitmentFieldRuleException("ApproverUserId", Loc.T("Primary approver must belong to the selected user group."));
 
         if (alternateUserId.HasValue && !await security!.IsUserInRoleAsync(alternateUserId.Value, roleId, ct))
-            throw new RecruitmentFieldRuleException("AlternateUserId", "Alternate approver must belong to the selected user group.");
+            throw new RecruitmentFieldRuleException("AlternateUserId", Loc.T("Alternate approver must belong to the selected user group."));
 
         InterviewApprovalRule rule;
         bool created = false;
@@ -149,7 +150,7 @@ public sealed partial class RecruitmentService
         {
             var loaded = await db.Set<InterviewApprovalRule>()
                 .SingleOrDefaultAsync(r => r.Id == id.Value && r.CompanyId == Company && r.DeletedAt == null, ct)
-                ?? throw new EmployeeRuleException("Interview approval rule not found.");
+                ?? throw new EmployeeRuleException(Loc.T("Interview approval rule not found."));
 
             if (loaded.DepartmentId == departmentId)
             {

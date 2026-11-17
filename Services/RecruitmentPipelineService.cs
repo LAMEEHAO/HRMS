@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -44,7 +45,7 @@ public sealed class RecruitmentPipelineService(
 
             items.Add(new PipelineStageItem(
                 "requisitions",
-                "Requisitions",
+                Loc.T("Requisitions"),
                 RecruitmentModuleSlugs.Requisitions,
                 count,
                 string.Equals(currentStageCode, "requisitions", StringComparison.OrdinalIgnoreCase)));
@@ -60,7 +61,7 @@ public sealed class RecruitmentPipelineService(
 
             items.Add(new PipelineStageItem(
                 "vacancies",
-                "Vacancies",
+                Loc.T("Vacancies"),
                 RecruitmentModuleSlugs.Vacancies,
                 count,
                 string.Equals(currentStageCode, "vacancies", StringComparison.OrdinalIgnoreCase)));
@@ -76,7 +77,7 @@ public sealed class RecruitmentPipelineService(
 
             items.Add(new PipelineStageItem(
                 "candidates",
-                "Candidates",
+                Loc.T("Candidates"),
                 RecruitmentModuleSlugs.Candidates,
                 count,
                 string.Equals(currentStageCode, "candidates", StringComparison.OrdinalIgnoreCase)));
@@ -95,7 +96,7 @@ public sealed class RecruitmentPipelineService(
 
             items.Add(new PipelineStageItem(
                 "interviews",
-                "Interviews",
+                Loc.T("Interviews"),
                 RecruitmentModuleSlugs.Interviews,
                 count,
                 string.Equals(currentStageCode, "interviews", StringComparison.OrdinalIgnoreCase)));
@@ -118,7 +119,7 @@ public sealed class RecruitmentPipelineService(
 
             items.Add(new PipelineStageItem(
                 "offers",
-                "Offers",
+                Loc.T("Offers"),
                 RecruitmentModuleSlugs.Offers,
                 count,
                 string.Equals(currentStageCode, "offers", StringComparison.OrdinalIgnoreCase)));
@@ -161,9 +162,9 @@ public sealed class RecruitmentPipelineService(
                 items.Add(new NeedsActionItem(
                     rev.RequisitionNo,
                     $"{rev.PositionTitle} ({rev.RequisitionNo})",
-                    "Requisition",
-                    "HR Review",
-                    "Review requisition and approve/assign recruiter",
+                    Loc.T("Requisition"),
+                    Loc.T("HR Review"),
+                    Loc.T("Review requisition and approve/assign recruiter"),
                     $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/recruitment-workflow/requisitions?id={rev.Id}",
                     "warning"));
             }
@@ -189,9 +190,9 @@ public sealed class RecruitmentPipelineService(
                 items.Add(new NeedsActionItem(
                     app.RequisitionNo,
                     $"{app.PositionTitle} ({app.RequisitionNo})",
-                    "Requisition",
-                    "Management Approval",
-                    "Review and approve requisition headcount request",
+                    Loc.T("Requisition"),
+                    Loc.T("Management Approval"),
+                    Loc.T("Review and approve requisition headcount request"),
                     $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/recruitment-workflow/requisitions?id={app.Id}",
                     "warning"));
             }
@@ -222,10 +223,10 @@ public sealed class RecruitmentPipelineService(
             {
                 items.Add(new NeedsActionItem(
                     $"OFF-{off.Id}",
-                    $"Offer for {off.CandidateName}",
-                    "Offer",
-                    "Approval Pending",
-                    "Approve or reject job offer package",
+                    Loc.T("Offer for {0}", off.CandidateName),
+                    Loc.T("Offer"),
+                    Loc.T("Approval Pending"),
+                    Loc.T("Approve or reject job offer package"),
                     $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/recruitment/job-offers?mode=view&id={off.Id}",
                     "warning"));
             }
@@ -254,10 +255,10 @@ public sealed class RecruitmentPipelineService(
             {
                 items.Add(new NeedsActionItem(
                     $"FORM-{form.Id}",
-                    $"Pre-interview questionnaire: {form.CandidateName}",
-                    "Candidate",
-                    "Fill-Up Pending",
-                    $"Form invited, awaiting candidate completion",
+                    Loc.T("Pre-interview questionnaire: {0}", form.CandidateName),
+                    Loc.T("Candidate"),
+                    Loc.T("Fill-Up Pending"),
+                    Loc.T("Form invited, awaiting candidate completion"),
                     $"/Dashboard/RecruitmentCandidates?roleDashboard={roleDashboard}&filter=fill-up-pending",
                     "info"));
             }
@@ -290,10 +291,10 @@ public sealed class RecruitmentPipelineService(
             {
                 items.Add(new NeedsActionItem(
                     $"INT-{sc.Id}",
-                    $"Interview Round {sc.RoundNo}: {sc.CandidateName}",
-                    "Interview",
-                    "Scorecard Due",
-                    "Submit interview scorecard evaluation",
+                    Loc.T("Interview Round {0}: {1}", sc.RoundNo, sc.CandidateName),
+                    Loc.T("Interview"),
+                    Loc.T("Scorecard Due"),
+                    Loc.T("Submit interview scorecard evaluation"),
                     $"/Dashboard/{Uri.EscapeDataString(roleDashboard)}/interviews?Tab=scorecard&Id={sc.Id}",
                     "danger"));
             }

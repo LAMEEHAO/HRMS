@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -122,7 +123,7 @@ public sealed class RecruitmentEmailDeliveryModel(
                 Action = "RETRY"
             };
             await service.RetryEmailAsync(input, ct, RecruitmentModuleSlugs.RecruitmentEmailDelivery);
-            Message = "Email delivery queued for immediate re-attempt.";
+            Message = Loc.T("Email delivery queued for immediate re-attempt.");
         }
         catch (Exception ex)
         {

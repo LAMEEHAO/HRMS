@@ -1,5 +1,6 @@
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Services;
 
 public sealed partial class RecruitmentArchiveService
@@ -45,29 +46,29 @@ public sealed partial class RecruitmentArchiveService
             "job-offers"=>db.Set<JobOffer>().Where(o=>ids.Contains(o.Id)&&o.DeletedAt==null&&apps.Any(a=>a.Id==o.ApplicationId)).Select(o=>new ArchiveCandidate{
                 Id=o.Id,ArchivedAt=o.ArchivedAt,Status=db.ReferenceValues.Where(s=>s.Id==o.StatusId).Select(s=>s.ValueCode).FirstOrDefault(),Accepted=o.AcceptedAt!=null,
                 Converted=apps.Any(a=>a.Id==o.ApplicationId&&a.ConvertedEmployeeId!=null)}),
-            _=>throw new EmployeeRuleException("This record cannot be archived.")
+            _=>throw new EmployeeRuleException(Loc.T("This record cannot be archived."))
         };
         return (await query.AsNoTracking().ToListAsync(ct)).ToDictionary(x=>x.Id,x=>Evaluate(section,x));
     }
     private static RecruitmentArchiveEligibility Evaluate(string section,ArchiveCandidate x)
     {
-        string? reason=x.ArchivedAt!=null?"This record is already archived.":section switch
+        string? reason=x.ArchivedAt!=null?Loc.T("This record is already archived."):section switch
         {
-            "requisitions" when x.Status is not ("DRAFT" or "APPROVED" or "FULFILLED" or "REJECTED" or "CANCELLED")=>"Complete or reject the outstanding approval before archiving.",
-            "requisitions" when x.PendingChildren=>"A linked vacancy or application still needs attention. Related records will not be archived automatically.",
-            "job-vacancies" when x.Status is not ("DRAFT" or "CLOSED" or "CANCELLED")=>"Close or cancel the vacancy before archiving.",
-            "job-vacancies" when x.PendingChildren=>"Linked applications are still in progress.",
-            "job-vacancies" when x.PendingPosting=>"Remove or expire active job postings first.",
-            "candidates-applicants" when !x.ParentClosed=>"Finish screening, reject, withdraw, or complete hiring before archiving the application.",
-            "candidates-applicants" when x.PendingOffer=>"Resolve the outstanding offer or complete its conversion first.",
-            "candidates-applicants" when x.PendingInterview=>"Cancel or finish outstanding interviews and interviewer feedback first.",
-            "employee-fill-up-forms" when x.Status!="READY_FOR_INTERVIEW"&&!x.ParentClosed=>"The form still needs submission, correction, or HR review.",
-            "interviews" when x.Status is not ("COMPLETED" or "CANCELLED" or "NO_SHOW")=>"Finish, cancel, or record the interview as a no-show before archiving.",
-            "interviews" when x.OnHold=>"Resume and resolve the interview hold before archiving.",
-            "interviews" when x.Status=="COMPLETED"&&x.MissingFeedback=>"Complete the outstanding interviewer feedback first.",
-            "interviews" when x.Status=="COMPLETED"&&!x.FeedbackLocked&&!x.ParentClosed=>"Feedback or the hiring decision is still pending.",
-            "job-offers" when x.Status is not ("DRAFT" or "RETURNED_FOR_REVISION" or "REJECTED" or "DECLINED" or "EXPIRED" or "ACCEPTED")=>"Resolve offer approval or the candidate response first.",
-            "job-offers" when (x.Accepted||x.Status=="ACCEPTED")&&!x.Converted=>"Complete employee conversion before archiving an accepted offer.",
+            "requisitions" when x.Status is not ("DRAFT" or "APPROVED" or "FULFILLED" or "REJECTED" or "CANCELLED")=>Loc.T("Complete or reject the outstanding approval before archiving."),
+            "requisitions" when x.PendingChildren=>Loc.T("A linked vacancy or application still needs attention. Related records will not be archived automatically."),
+            "job-vacancies" when x.Status is not ("DRAFT" or "CLOSED" or "CANCELLED")=>Loc.T("Close or cancel the vacancy before archiving."),
+            "job-vacancies" when x.PendingChildren=>Loc.T("Linked applications are still in progress."),
+            "job-vacancies" when x.PendingPosting=>Loc.T("Remove or expire active job postings first."),
+            "candidates-applicants" when !x.ParentClosed=>Loc.T("Finish screening, reject, withdraw, or complete hiring before archiving the application."),
+            "candidates-applicants" when x.PendingOffer=>Loc.T("Resolve the outstanding offer or complete its conversion first."),
+            "candidates-applicants" when x.PendingInterview=>Loc.T("Cancel or finish outstanding interviews and interviewer feedback first."),
+            "employee-fill-up-forms" when x.Status!="READY_FOR_INTERVIEW"&&!x.ParentClosed=>Loc.T("The form still needs submission, correction, or HR review."),
+            "interviews" when x.Status is not ("COMPLETED" or "CANCELLED" or "NO_SHOW")=>Loc.T("Finish, cancel, or record the interview as a no-show before archiving."),
+            "interviews" when x.OnHold=>Loc.T("Resume and resolve the interview hold before archiving."),
+            "interviews" when x.Status=="COMPLETED"&&x.MissingFeedback=>Loc.T("Complete the outstanding interviewer feedback first."),
+            "interviews" when x.Status=="COMPLETED"&&!x.FeedbackLocked&&!x.ParentClosed=>Loc.T("Feedback or the hiring decision is still pending."),
+            "job-offers" when x.Status is not ("DRAFT" or "RETURNED_FOR_REVISION" or "REJECTED" or "DECLINED" or "EXPIRED" or "ACCEPTED")=>Loc.T("Resolve offer approval or the candidate response first."),
+            "job-offers" when (x.Accepted||x.Status=="ACCEPTED")&&!x.Converted=>Loc.T("Complete employee conversion before archiving an accepted offer."),
             _=>null
         };
         return new(reason==null,reason);

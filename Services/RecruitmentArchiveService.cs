@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -24,7 +25,7 @@ public sealed partial class RecruitmentArchiveService(HrmsDbContext db, Recruitm
             "job-offers" => await db.Set<JobOffer>().SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null && db.Set<JobApplication>().Any(a => a.Id == x.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null), ct),
             _ => null
         };
-        return result ?? throw new EmployeeRuleException("This recruitment record is unavailable in your company.");
+        return result ?? throw new EmployeeRuleException(Loc.T("This recruitment record is unavailable in your company."));
     }
     public async Task<RecruitmentArchiveEligibility> EligibilityAsync(IRecruitmentArchivable record, CancellationToken ct)
     {
@@ -36,23 +37,23 @@ public sealed partial class RecruitmentArchiveService(HrmsDbContext db, Recruitm
         };
         var id = Convert.ToInt64(db.Entry(record).Property("Id").CurrentValue);
         return (await EligibilityBatchAsync(section, [id], ct)).GetValueOrDefault(id)
-            ?? new(false, "This record is unavailable.");
+            ?? new(false, Loc.T("This record is unavailable."));
     }
     public Task<int> ChangeAsync(string section, IReadOnlyList<RecruitmentArchiveSelection> selections, bool restore, string reason, CancellationToken ct)
         => lifecycle.TransactionAsync(async () =>
         {
             await security.RequireAsync("delete", ct, RecruitmentStageAccess.ForSection(section));
             var access = await security.AccessAsync(RecruitmentStageAccess.ForSection(section), ct);
-            if (section is not ("requisitions" or "job-vacancies") && !access.CanViewSensitive) throw new EmployeeRuleException("Sensitive recruitment access is required to manage these records.");
+            if (section is not ("requisitions" or "job-vacancies") && !access.CanViewSensitive) throw new EmployeeRuleException(Loc.T("Sensitive recruitment access is required to manage these records."));
             if (!Sections.Contains(section) || selections.Count is < 1 or > 50 || selections.Select(x => x.Id).Distinct().Count() != selections.Count)
-                throw new EmployeeRuleException("Select 1–50 distinct records.");
-            reason = reason.Trim(); if (reason.Length is < 5 or > 1000) throw new EmployeeRuleException("Enter an archive/restore reason (5–1000 characters).");
+                throw new EmployeeRuleException(Loc.T("Select 1–50 distinct records."));
+            reason = reason.Trim(); if (reason.Length is < 5 or > 1000) throw new EmployeeRuleException(Loc.T("Enter an archive/restore reason (5–1000 characters)."));
             var records = new List<IRecruitmentArchivable>();
             foreach (var selected in selections.OrderBy(x => x.Id))
             {
                 var record = await GetAsync(section, selected.Id, ct);
                 recruitment.Version((object)record, selected.Version, allowArchived: true);
-                if (restore && record.ArchivedAt == null) throw new EmployeeRuleException("A selected record is not archived. Refresh the list.");
+                if (restore && record.ArchivedAt == null) throw new EmployeeRuleException(Loc.T("A selected record is not archived. Refresh the list."));
                 records.Add(record);
             }
             if (!restore)

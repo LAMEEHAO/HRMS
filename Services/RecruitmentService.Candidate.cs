@@ -4,6 +4,7 @@ using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -35,7 +36,7 @@ public sealed partial class RecruitmentService
         }
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == formId && f.DeletedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)
-            ?? throw new EmployeeRuleException("Employee fill-up form is unavailable in this company.");
+            ?? throw new EmployeeRuleException(Loc.T("Employee fill-up form is unavailable in this company."));
         var expiry = DateTimeOffset.UtcNow.AddDays(1);
         var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form.Id, form.ApplicationId, expiry.ToUnixTimeSeconds(), Actor));
         audit.Record("ApplicantFillUpForm", AuditAction.Create, form.Id, $"Generated fill-up preview token for application #{form.ApplicationId}", new { formId = form.Id, applicationId = form.ApplicationId, companyId = Company, expiresAt = expiry, createdByUserId = Actor });
@@ -50,7 +51,7 @@ public sealed partial class RecruitmentService
             await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Candidates);
         }
         var app = await db.Set<JobApplication>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == applicationId && a.AppliedCompanyId == Company && a.DeletedAt == null && a.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("This application is unavailable in this company.");
+            ?? throw new EmployeeRuleException(Loc.T("This application is unavailable in this company."));
         var form = await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == applicationId && f.DeletedAt == null, ct);
         var expiry = DateTimeOffset.UtcNow.AddDays(1);
         var payload = JsonSerializer.Serialize(new PublicFillUpPreviewToken(Company, form?.Id ?? 0, app.Id, expiry.ToUnixTimeSeconds(), Actor));
@@ -87,7 +88,7 @@ public sealed partial class RecruitmentService
         var interview = await db.Set<ApplicationInterview>().AsNoTracking()
             .SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null
                 && db.Set<JobApplication>().Any(a => a.Id == i.ApplicationId && a.AppliedCompanyId == currentCompany && a.DeletedAt == null), ct)
-            ?? throw new EmployeeRuleException("Interview is unavailable in this company.");
+            ?? throw new EmployeeRuleException(Loc.T("Interview is unavailable in this company."));
         var expiryDays = settings == null ? 7 : await settings.NumberAsync(currentCompany, "INTERVIEW_SELF_SCHEDULE_EXPIRY_DAYS", 7, 1, 30, ct);
         var expiry = DateTimeOffset.UtcNow.AddDays(expiryDays);
         var payload = JsonSerializer.Serialize(new InterviewSelfScheduleToken(currentCompany, interview.Id, interview.ApplicationId, expiry.ToUnixTimeSeconds()));
@@ -113,19 +114,19 @@ public sealed partial class RecruitmentService
     public async Task<CandidateBookingPortalView> GetCandidateBookingViewAsync(string token, IDataProtectionProvider protection, CancellationToken ct)
     {
         var payload = ReadInterviewBookingToken(token, protection)
-            ?? throw new EmployeeRuleException("This interview scheduling link is invalid or expired. Please contact the hiring team for a new invitation.");
+            ?? throw new EmployeeRuleException(Loc.T("This interview scheduling link is invalid or expired. Please contact the hiring team for a new invitation."));
 
         var interview = await db.Set<ApplicationInterview>().AsNoTracking()
             .SingleOrDefaultAsync(i => i.Id == payload.InterviewId && i.ApplicationId == payload.ApplicationId && i.DeletedAt == null && i.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("Interview is no longer available.");
+            ?? throw new EmployeeRuleException(Loc.T("Interview is no longer available."));
 
         var app = await db.Set<JobApplication>().AsNoTracking()
             .SingleOrDefaultAsync(a => a.Id == interview.ApplicationId && a.AppliedCompanyId == payload.CompanyId && a.DeletedAt == null && a.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("Application is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Application is unavailable."));
 
         var person = await db.Set<ApplicantPersonalDetail>().AsNoTracking()
             .SingleOrDefaultAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Applicant details are unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Applicant details are unavailable."));
 
         var vacancy = await db.Set<JobVacancy>().AsNoTracking().SingleOrDefaultAsync(v => v.Id == app.VacancyId && v.DeletedAt == null, ct);
         var position = await db.Positions.AsNoTracking().SingleOrDefaultAsync(p => p.Id == app.AppliedPositionId, ct);
@@ -135,8 +136,8 @@ public sealed partial class RecruitmentService
             ?? await db.Set<ApplicationInterviewer>().Where(p => p.InterviewId == interview.Id && p.IsLeadInterviewer && p.DeletedAt == null).Select(p => p.InterviewerEmployeeId).FirstOrDefaultAsync(ct);
 
         var interviewerName = interviewerEmployeeId.HasValue
-            ? await db.Employees.Where(e => e.Id == interviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct) ?? "Hiring Interviewer"
-            : "Hiring Team";
+            ? await db.Employees.Where(e => e.Id == interviewerEmployeeId.Value).Select(e => e.FullName).FirstOrDefaultAsync(ct) ?? Loc.T("Hiring Interviewer")
+            : Loc.T("Hiring Team");
 
         var status = await db.ReferenceValues.Where(r => r.Id == interview.StatusId).Select(r => r.ValueCode).FirstOrDefaultAsync(ct) ?? "PENDING_SLOT_SELECTION";
 
@@ -152,9 +153,9 @@ public sealed partial class RecruitmentService
             ApplicationId = app.Id,
             CandidateName = person.FullName,
             CandidateEmail = person.PersonalEmail ?? "",
-            VacancyTitle = vacancy?.Title ?? "Position",
-            PositionTitle = position?.PositionTitle ?? "Position",
-            CompanyName = company?.CompanyName ?? "Company",
+            VacancyTitle = vacancy?.Title ?? Loc.T("Position"),
+            PositionTitle = position?.PositionTitle ?? Loc.T("Position"),
+            CompanyName = company?.CompanyName ?? Loc.T("Company"),
             RoundNo = interview.RoundNo,
             InterviewMode = interview.InterviewMode ?? "VIRTUAL",
             Location = interview.Location,
@@ -225,7 +226,7 @@ public sealed partial class RecruitmentService
                     // Avoid duplicate slot if multiple windows overlap
                     if (daySlots.Any(s => s.StartTime == slotStart)) continue;
 
-                    daySlots.Add(new CandidateBookingSlotItem(slotStart, slotEnd, $"{slotStart:HH\\:mm} - {slotEnd:HH\\:mm} ({duration} mins)", duration));
+                    daySlots.Add(new CandidateBookingSlotItem(slotStart, slotEnd, $"{slotStart:HH\\:mm} - {slotEnd:HH\\:mm} (" + Loc.T("{0} mins", duration) + ")", duration));
                 }
             }
 
@@ -242,7 +243,7 @@ public sealed partial class RecruitmentService
     public async Task<CandidateBookingPortalView> BookInterviewSlotAsync(string token, DateOnly date, TimeOnly slotStartTime, string? candidateIp, IDataProtectionProvider protection, CancellationToken ct)
     {
         var payload = ReadInterviewBookingToken(token, protection)
-            ?? throw new EmployeeRuleException("This scheduling invitation link is invalid or expired. Please contact HR for assistance.");
+            ?? throw new EmployeeRuleException(Loc.T("This scheduling invitation link is invalid or expired. Please contact HR for assistance."));
 
         using var scope = lifecycle.ScopedContext(payload.CompanyId);
         publicCompany = payload.CompanyId;
@@ -251,18 +252,18 @@ public sealed partial class RecruitmentService
             return await lifecycle.TransactionAsync(async () =>
             {
                 var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == payload.InterviewId && i.ApplicationId == payload.ApplicationId && i.DeletedAt == null && i.ArchivedAt == null, ct)
-                    ?? throw new EmployeeRuleException("Interview is unavailable.");
+                    ?? throw new EmployeeRuleException(Loc.T("Interview is unavailable."));
 
                 var currentStatus = await CodeAsync(interview.StatusId, ct);
                 if (currentStatus is not "PENDING_SLOT_SELECTION")
-                    throw new EmployeeRuleException("This interview has already been scheduled or is no longer awaiting slot selection.");
+                    throw new EmployeeRuleException(Loc.T("This interview has already been scheduled or is no longer awaiting slot selection."));
 
                 var company = await db.Companies.SingleAsync(c => c.Id == payload.CompanyId, ct);
                 var zone = CompanyTimeService.Resolve(company.Timezone);
 
                 var interviewerEmployeeId = interview.InterviewerEmployeeId
                     ?? await db.Set<ApplicationInterviewer>().Where(p => p.InterviewId == interview.Id && p.IsLeadInterviewer && p.DeletedAt == null).Select(p => p.InterviewerEmployeeId).FirstOrDefaultAsync(ct)
-                    ?? throw new EmployeeRuleException("No interviewer is assigned to this session.");
+                    ?? throw new EmployeeRuleException(Loc.T("No interviewer is assigned to this session."));
 
                 var dayOfWeekIso = date.DayOfWeek == System.DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
                 var dayWindows = await db.Set<InterviewerAvailability>().AsNoTracking()
@@ -289,7 +290,7 @@ public sealed partial class RecruitmentService
                     if (matchedWindowSlot) break;
                 }
                 if (dayWindows.Count > 0 && !matchedWindowSlot)
-                    throw new EmployeeRuleException("The selected time slot is not part of the interviewer's declared availability.");
+                    throw new EmployeeRuleException(Loc.T("The selected time slot is not part of the interviewer's declared availability."));
 
                 var localStart = date.ToDateTime(slotStartTime);
                 var localEnd = localStart.AddMinutes(slotDurationMinutes);
@@ -297,7 +298,7 @@ public sealed partial class RecruitmentService
                 var slotEndOffset = new DateTimeOffset(localEnd, zone.GetUtcOffset(localEnd)).ToUniversalTime();
 
                 if (slotStartOffset <= DateTimeOffset.UtcNow)
-                    throw new EmployeeRuleException("This time slot has already passed. Please select an upcoming slot.");
+                    throw new EmployeeRuleException(Loc.T("This time slot has already passed. Please select an upcoming slot."));
 
                 // Double-booking check:
                 var clash = await (from other in db.Set<ApplicationInterview>()
@@ -307,7 +308,7 @@ public sealed partial class RecruitmentService
                                    && db.ReferenceValues.Any(r => r.Id == other.StatusId && (r.ValueCode == "SCHEDULED" || r.ValueCode == "RESCHEDULED"))
                                    select other.Id).AnyAsync(ct);
                 if (clash)
-                    throw new EmployeeRuleException("This time slot is no longer available. Please select another slot.");
+                    throw new EmployeeRuleException(Loc.T("This time slot is no longer available. Please select another slot."));
 
                 interview.InterviewerEmployeeId = interviewerEmployeeId;
                 interview.ScheduledStart = slotStartOffset;
@@ -365,45 +366,45 @@ public sealed partial class RecruitmentService
     }
     private async Task<(ApplicationInvitation Invitation, JobApplication Application)> InvitationAsync(string token, CancellationToken ct)
     {
-        if (token.Length is < 32 or > 128) throw new EmployeeRuleException("This link is invalid or expired. Please contact HR for a new invitation.");
+        if (token.Length is < 32 or > 128) throw new EmployeeRuleException(Loc.T("This link is invalid or expired. Please contact HR for a new invitation."));
         var hash = RecruitmentMessaging.Hash(token);
         var now=DateTimeOffset.UtcNow;
         var invitation = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(x => x.TokenHash == hash && x.DeletedAt == null && x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt > now, ct)
-            ?? throw new EmployeeRuleException("This link is invalid, expired or already submitted. Please contact HR for help.");
+            ?? throw new EmployeeRuleException(Loc.T("This link is invalid, expired or already submitted. Please contact HR for help."));
         if (invitation.Purpose is not ("APPLICATION" or "FILLUP" or "OFFER"))
-            throw new EmployeeRuleException("This link does not permit access to candidate details or document changes.");
+            throw new EmployeeRuleException(Loc.T("This link does not permit access to candidate details or document changes."));
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == invitation.ApplicationId && a.DeletedAt == null && a.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("This application is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("This application is unavailable."));
         var vacancy=await db.Set<JobVacancy>().SingleOrDefaultAsync(v=>v.Id==app.VacancyId&&v.CompanyId==app.AppliedCompanyId&&v.DeletedAt==null,ct);
         if(!await db.Companies.AnyAsync(c=>c.Id==app.AppliedCompanyId&&c.IsActive&&c.DeletedAt==null,ct)||vacancy==null||vacancy.ArchivedAt!=null)
-            throw new EmployeeRuleException("This invitation is no longer available. Please contact HR.");
+            throw new EmployeeRuleException(Loc.T("This invitation is no longer available. Please contact HR."));
         var stage = await CodeAsync(app.StatusId, ct);
-        if (RecruitmentRules.IsClosed(stage) || (invitation.Purpose == "APPLICATION" && stage != "INVITED")) throw new EmployeeRuleException("This invitation is no longer available.");
+        if (RecruitmentRules.IsClosed(stage) || (invitation.Purpose == "APPLICATION" && stage != "INVITED")) throw new EmployeeRuleException(Loc.T("This invitation is no longer available."));
         if(invitation.Purpose=="APPLICATION")
         {
             var today=companyTime==null?DateOnly.FromDateTime(DateTime.UtcNow):await companyTime.GetTodayForCompanyAsync(app.AppliedCompanyId,ct);
             var vacancyStatus=await db.ReferenceValues.Where(r=>r.Id==vacancy.StatusId).Select(r=>r.ValueCode).SingleAsync(ct);
             if(!vacancy.IsActive||vacancyStatus!="OPEN"||vacancy.ClosingDate<today)
-                throw new EmployeeRuleException("This vacancy is closed and is no longer accepting applications. Please contact HR.");
+                throw new EmployeeRuleException(Loc.T("This vacancy is closed and is no longer accepting applications. Please contact HR."));
         }
         if (invitation.Purpose is "OFFER")
         {
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);
-            if (offer == null || offer.ArchivedAt != null || await CodeAsync(offer.StatusId, ct) != "SENT") throw new EmployeeRuleException("This invitation is no longer available.");
+            if (offer == null || offer.ArchivedAt != null || await CodeAsync(offer.StatusId, ct) != "SENT") throw new EmployeeRuleException(Loc.T("This invitation is no longer available."));
         }
         if (invitation.Purpose == "FILLUP")
         {
-            if (stage != "SHORTLISTED") throw new EmployeeRuleException("This employee fill-up invitation is no longer available.");
+            if (stage != "SHORTLISTED") throw new EmployeeRuleException(Loc.T("This employee fill-up invitation is no longer available."));
             var form = await db.Set<ApplicantFillUpForm>().SingleOrDefaultAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct);
             if (form == null || form.ArchivedAt != null || !FillUpOpenStatuses.Contains(form.Status) || form.LatestInvitationId != invitation.Id)
-                throw new EmployeeRuleException("This employee fill-up invitation is no longer available. Please contact HR for a fresh link.");
+                throw new EmployeeRuleException(Loc.T("This employee fill-up invitation is no longer available. Please contact HR for a fresh link."));
         }
         return (invitation, app);
     }
     private async Task<CandidateInvitationView> FillUpPreviewCandidateViewAsync(PublicFillUpPreviewToken preview, IDataProtectionProvider dataProtection, CancellationToken ct)
     {
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == preview.ApplicationId && a.AppliedCompanyId == preview.CompanyId && a.DeletedAt == null && a.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("This application is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("This application is unavailable."));
         var form = preview.FormId > 0
             ? await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == preview.FormId && f.ApplicationId == app.Id && f.DeletedAt == null, ct)
             : await db.Set<ApplicantFillUpForm>().AsNoTracking().SingleOrDefaultAsync(f => f.ApplicationId == app.Id && f.DeletedAt == null, ct);
@@ -416,7 +417,7 @@ public sealed partial class RecruitmentService
         {
             var latestInv = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(i => i.Id == form.LatestInvitationId.Value && i.DeletedAt == null, ct);
             if (latestInv == null || (latestInv.RevokedAt != null && form?.Status is not ("READY_FOR_INTERVIEW" or "FILLUP_READY")))
-                throw new EmployeeRuleException("This preview link has been revoked or expired.");
+                throw new EmployeeRuleException(Loc.T("This preview link has been revoked or expired."));
             if (latestInv.DraftCiphertext != null)
             {
                 try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(latestInv.DraftCiphertext)) ?? input; }
@@ -488,7 +489,7 @@ public sealed partial class RecruitmentService
         {
             try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input; }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException)
-            { throw new EmployeeRuleException("The saved draft cannot be opened safely. Contact HR to review the record and encryption keys; your saved information has not been overwritten."); }
+            { throw new EmployeeRuleException(Loc.T("The saved draft cannot be opened safely. Contact HR to review the record and encryption keys; your saved information has not been overwritten.")); }
         }
         else if (inv.Purpose == "FILLUP" && applicationInput != null)
         {
@@ -555,25 +556,25 @@ public sealed partial class RecruitmentService
         {
             if (inv.Purpose == "FILLUP")
             {
-                if (operation is not ("draft" or "submit")) throw new EmployeeRuleException("Use Save draft or Submit to HR for this application form.");
+                if (operation is not ("draft" or "submit")) throw new EmployeeRuleException(Loc.T("Use Save draft or Submit to HR for this application form."));
                 i.PrivacyNoticeVersion = "RECRUITMENT_FILLUP_V1";
             }
             if (inv.Purpose is "APPLICATION")
             {
                 var applicationEmail = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == a.Id && p.DeletedAt == null).Select(p => p.PersonalEmail).SingleAsync(ct);
                 if (RecruitmentRules.Email(i.PersonalEmail) != RecruitmentRules.Email(applicationEmail))
-                    throw new EmployeeRuleException("The application email cannot be changed through this link. Contact HR.");
+                    throw new EmployeeRuleException(Loc.T("The application email cannot be changed through this link. Contact HR."));
             }
             if (operation == "draft" && inv.Purpose != "OFFER")
             {
                 if (inv.Purpose == "APPLICATION") ClearPreHire(i);
                 var json = JsonSerializer.SerializeToUtf8Bytes(i);
-                if (json.Length > 250000) throw new EmployeeRuleException("The draft is too large. Please shorten the text.");
+                if (json.Length > 250000) throw new EmployeeRuleException(Loc.T("The draft is too large. Please shorten the text."));
                 inv.DraftCiphertext = dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(json); inv.UpdatedAt = Now;
                 if (inv.Purpose == "FILLUP")
                 {
                     if (i.EmergencyContacts.Count > 10 || i.Education.Count > 30 || i.Employment.Count > 30 || i.References.Count > 20)
-                        throw new EmployeeRuleException("The repeating-section limit has been reached.");
+                        throw new EmployeeRuleException(Loc.T("The repeating-section limit has been reached."));
                     var form = await db.Set<ApplicantFillUpForm>().SingleAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null, ct);
                     form.Status = "FILLUP_IN_PROGRESS";
                     form.StartedAt ??= Now;
@@ -585,12 +586,12 @@ public sealed partial class RecruitmentService
             }
             if (inv.Purpose == "APPLICATION")
             {
-                if (operation != "submit") throw new EmployeeRuleException("Choose a valid action.");
+                if (operation != "submit") throw new EmployeeRuleException(Loc.T("Choose a valid action."));
                 ClearPreHire(i); i.Id = a.Id; i.VacancyId = a.VacancyId; i.RowVersion = Convert.ToBase64String(a.RowVersion); i.Status = "NEW"; i.Reopen = false;
-                if(string.IsNullOrWhiteSpace(i.MobileNo)||!System.Text.RegularExpressions.Regex.IsMatch(i.MobileNo,@"^[0-9+()\- ]{6,50}$"))throw new EmployeeRuleException("Enter a valid mobile number.");
+                if(string.IsNullOrWhiteSpace(i.MobileNo)||!System.Text.RegularExpressions.Regex.IsMatch(i.MobileNo,@"^[0-9+()\- ]{6,50}$"))throw new EmployeeRuleException(Loc.T("Enter a valid mobile number."));
                 i.PrivacyNoticeVersion = "RECRUITMENT_V1";
                 if (!await db.Set<ApplicantDocument>().AnyAsync(d => d.ApplicationId == a.Id && d.DeletedAt == null && d.Metadata != null && d.Metadata.Contains("CV"), ct))
-                    throw new EmployeeRuleException("Upload your CV before submitting.");
+                    throw new EmployeeRuleException(Loc.T("Upload your CV before submitting."));
                 await ApplicantAsync(i, ct);
                 await db.SaveChangesAsync(ct);
                 var declaration=await db.Set<ApplicantDeclaration>().SingleAsync(d=>d.ApplicationId==a.Id&&d.DeletedAt==null,ct);
@@ -599,7 +600,7 @@ public sealed partial class RecruitmentService
             }
             else if (inv.Purpose == "OFFER")
             {
-                if (operation is not ("accept" or "decline") || !i.DataConsent) throw new EmployeeRuleException("Confirm you have reviewed the offer and choose your response.");
+                if (operation is not ("accept" or "decline") || !i.DataConsent) throw new EmployeeRuleException(Loc.T("Confirm you have reviewed the offer and choose your response."));
                 var o = await db.Set<JobOffer>().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == a.Id && o.DeletedAt == null, ct);
                 var offerOutcome = operation == "accept" ? "ACCEPTED" : "DECLINED";
                 var preHireToken = await DecideOfferAsync(a, o, offerOutcome, i.Reason, ct);
@@ -608,9 +609,9 @@ public sealed partial class RecruitmentService
             }
             else if (inv.Purpose == "FILLUP")
             {
-                if (operation != "submit") throw new EmployeeRuleException("Choose a valid action.");
+                if (operation != "submit") throw new EmployeeRuleException(Loc.T("Choose a valid action."));
                 var submittedDraft = JsonSerializer.SerializeToUtf8Bytes(i);
-                if (submittedDraft.Length > 250000) throw new EmployeeRuleException("The submitted form is too large. Please shorten the text.");
+                if (submittedDraft.Length > 250000) throw new EmployeeRuleException(Loc.T("The submitted form is too large. Please shorten the text."));
                 inv.DraftCiphertext = dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(submittedDraft);
                 var form = await db.Set<ApplicantFillUpForm>().SingleAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null, ct);
                 var prior = form.Status;
@@ -623,7 +624,7 @@ public sealed partial class RecruitmentService
                     await messaging.FillUpSubmittedAsync(Company, a, form.CurrentSubmissionVersion, ct);
                 }
             }
-            else throw new EmployeeRuleException("Invitation purpose is unavailable.");
+            else throw new EmployeeRuleException(Loc.T("Invitation purpose is unavailable."));
             inv.ConsumedAt = Now;
             if(inv.Purpose != "FILLUP")inv.DraftCiphertext = null;
             inv.UpdatedAt = Now;
@@ -641,11 +642,11 @@ public sealed partial class RecruitmentService
         publicCompany=app.AppliedCompanyId;
         try
         {
-            if (inv.Purpose is not ("APPLICATION" or "FILLUP")) throw new EmployeeRuleException("Document uploads are unavailable for this invitation.");
+            if (inv.Purpose is not ("APPLICATION" or "FILLUP")) throw new EmployeeRuleException(Loc.T("Document uploads are unavailable for this invitation."));
             var limit = inv.Purpose == "FILLUP" ? 10 : 5;
-            if (await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct) >= limit) throw new EmployeeRuleException($"At most {limit} documents are allowed. Contact HR for replacements.");
+            if (await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct) >= limit) throw new EmployeeRuleException(Loc.T("At most {0} documents are allowed. Contact HR for replacements.", limit));
             var kind=(documentKind??"").Trim().ToUpperInvariant();
-            if(kind is not ("CV" or "SUPPORTING"))throw new EmployeeRuleException("Choose whether this file is the current CV or a supporting document.");
+            if(kind is not ("CV" or "SUPPORTING"))throw new EmployeeRuleException(Loc.T("Choose whether this file is the current CV or a supporting document."));
             db.Add(new ApplicantDocument { ApplicationId = app.Id, FileObjectKey = file.Key, Checksum = file.Checksum,
                 Metadata = JsonSerializer.Serialize(new { kind, fileName=file.Name, contentType=file.ContentType, scan=file.Scan }), UploadedAt = Now, CreatedAt = Now });
             audit.Record("Applicant document",AuditAction.Create,app.Id,"Candidate uploaded a document",new{companyId=app.AppliedCompanyId,kind,scan=file.Scan});
