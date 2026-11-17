@@ -14,27 +14,27 @@
 
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
-    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+    <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
         <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
-        <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">My Training</a>
+        <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">@L["My Training"]</a>
         <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
         <strong class="lms-breadcrumb-current">@Model.CourseData.Title</strong>
     </nav>
 
     <!-- Player Sticky Header Bar -->
-    <div class="player-top-bar" aria-label="Course Learning Header">
+    <div class="player-top-bar" aria-label="@L["Course Learning Header"]">
         <div>
             <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary sm">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                Back to My Training
+                @L["Back to My Training"]
             </a>
         </div>
         @if (Model.Enrollment != null)
         {
             <div class="player-progress-badge">
                 <span class="progress-badge-text">
-                    Progress: <strong>@Model.Enrollment.ProgressPercentage%</strong>
+                    @L["Progress:"] <strong>@Model.Enrollment.ProgressPercentage%</strong>
                 </span>
                 <div class="lms-progress-bar sm player-progress-track" role="progressbar" aria-valuenow="@Model.Enrollment.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
                     <div class="lms-progress-fill" style="--lms-progress: @(Model.Enrollment.ProgressPercentage)%;"></div>
@@ -61,30 +61,30 @@
     <!-- Enrollment Prompt (when not enrolled) -->
     @if (Model.Enrollment == null)
     {
-        <section class="lms-card" aria-label="Course Enrolment Status">
+        <section class="lms-card" aria-label="@L["Course Enrolment Status"]">
             <div class="lms-empty-state">
                 <div class="lms-empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                 </div>
-                <h2 class="lms-empty-title">Ready to Begin: @Model.CourseData.Title</h2>
+                <h2 class="lms-empty-title">@L["Ready to Begin:"] @Model.CourseData.Title</h2>
                 @if (Model.CanSelfEnroll)
                 {
                     <p class="lms-empty-desc">
-                        You are not currently enrolled in this course. Click below to begin learning and track your completion progress.
+                        @L["You are not currently enrolled in this course. Click below to begin learning and track your completion progress."]
                     </p>
                     <form method="post" asp-page-handler="Start" asp-route-courseId="@Model.CourseData.Id">
                         <button type="submit" class="dashboard-button primary">
-                            Start Course Now &rarr;
+                            @L["Start Course Now"] &rarr;
                         </button>
                     </form>
                 }
                 else
                 {
                     <p class="lms-empty-desc">
-                        This course is targeted to specific departments or staff members and requires assignment by HR before you can participate.
+                        @L["This course is targeted to specific departments or staff members and requires assignment by HR before you can participate."]
                     </p>
                     <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@role" class="dashboard-button secondary">
-                        Browse Other Courses
+                        @L["Browse Other Courses"]
                     </a>
                 }
             </div>
@@ -93,17 +93,17 @@
 
     <!-- Mobile Outline Drawer Toggle Button -->
     <button type="button" class="dashboard-button secondary lms-drawer-toggle" onclick="toggleOutlineSidebar()" aria-expanded="false" aria-controls="playerOutlineSidebar">
-        <span>Course Outline (@Model.CourseData.Modules.Count Modules)</span>
+        <span>@L["Course Outline ({0} Modules)", Model.CourseData.Modules.Count]</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
     </button>
 
     <!-- Two-Column Player Layout -->
     <div class="player-wrap">
         <!-- Sidebar Navigation -->
-        <aside id="playerOutlineSidebar" class="player-sidebar" aria-label="Course Syllabus Outline">
+        <aside id="playerOutlineSidebar" class="player-sidebar" aria-label="@L["Course Syllabus Outline"]">
             <div class="player-nav-title">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-                Course Modules
+                @L["Course Modules"]
             </div>
             <div class="player-nav-list" role="list">
                 @for (var i = 0; i < Model.CourseData.Modules.Count; i++)
@@ -127,7 +127,7 @@
                         </span>
                         <div class="player-nav-info">
                             <div class="module-item-title">@m.Title</div>
-                            <small class="module-item-meta">@m.DurationMinutes mins</small>
+                            <small class="module-item-meta">@L["{0} mins", m.DurationMinutes]</small>
                         </div>
                     </a>
                 }
@@ -152,20 +152,20 @@
                             <div class="player-nav-info">
                                 <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
                                 <small class="module-item-meta">
-                                    Passing score: @Model.CourseData.Quiz.PassingScore%
+                                    @L["Passing score:"] @Model.CourseData.Quiz.PassingScore%
                                 </small>
                             </div>
                         </a>
                     }
                     else
                     {
-                        <div class="player-nav-item quiz-nav-link disabled" title="Complete all modules to unlock the quiz">
+                        <div class="player-nav-item quiz-nav-link disabled" title="@L["Complete all modules to unlock the quiz"]">
                             <span class="player-nav-check" aria-hidden="true">
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                             </span>
                             <div class="player-nav-info">
                                 <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
-                                <small class="module-item-meta">Complete all modules first</small>
+                                <small class="module-item-meta">@L["Complete all modules first"]</small>
                             </div>
                         </div>
                     }
@@ -181,8 +181,8 @@
                     <div class="lms-empty-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                     </div>
-                    <h3 class="lms-empty-title">No Modules Available</h3>
-                    <p class="lms-empty-desc">This course content is currently being prepared by the course instructor.</p>
+                    <h3 class="lms-empty-title">@L["No Modules Available"]</h3>
+                    <p class="lms-empty-desc">@L["This course content is currently being prepared by the course instructor."]</p>
                 </div>
             }
             else
@@ -197,14 +197,14 @@
                         {
                             <span class="lms-status-pill completed">
                                 <span class="lms-status-dot" aria-hidden="true"></span>
-                                Module Completed
+                                @L["Module Completed"]
                             </span>
                         }
                     </div>
                     <div class="player-meta">
                         <span class="lms-due-chip">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                            @Model.ActiveModule.DurationMinutes minutes estimated read / watch time
+                            @L["{0} minutes estimated read / watch time", Model.ActiveModule.DurationMinutes]
                         </span>
                     </div>
                 </header>
@@ -213,7 +213,7 @@
                     @if (Model.ActiveModule.Blocks.Count == 0)
                     {
                         <div class="lms-empty-state">
-                            <p class="lms-empty-desc">No content blocks have been added to this module yet.</p>
+                            <p class="lms-empty-desc">@L["No content blocks have been added to this module yet."]</p>
                         </div>
                     }
 
@@ -227,7 +227,7 @@
                                 {
                                     <div class="lms-video-wrap">
                                         <iframe src="@embedUrl"
-                                                title="@Model.ActiveModule.Title Video"
+                                                title="@L["{0} Video", Model.ActiveModule.Title]"
                                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                                 allowfullscreen>
                                         </iframe>
@@ -238,8 +238,8 @@
                                     <div class="lms-alert error">
                                         <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                                         <div>
-                                            <strong>Video resource unavailable or link scheme not permitted.</strong>
-                                            <p class="lms-help-text">Videos must use https from YouTube, Vimeo, or a direct video URL.</p>
+                                            <strong>@L["Video resource unavailable or link scheme not permitted."]</strong>
+                                            <p class="lms-help-text">@L["Videos must use https from YouTube, Vimeo, or a direct video URL."]</p>
                                         </div>
                                     </div>
                                 }
@@ -250,15 +250,15 @@
                                 <div class="lms-resource-card">
                                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                                     <div class="lms-course-row-main">
-                                        <h4 class="lms-course-row-title">PDF Reference Document</h4>
+                                        <h4 class="lms-course-row-title">@L["PDF Reference Document"]</h4>
                                         @if (!string.IsNullOrWhiteSpace(safeUrl))
                                         {
                                             <p class="lms-help-text">@safeUrl</p>
-                                            <a href="@safeUrl" target="_blank" rel="noopener noreferrer" class="dashboard-button secondary sm">Open Document &nearr;</a>
+                                            <a href="@safeUrl" target="_blank" rel="noopener noreferrer" class="dashboard-button secondary sm">@L["Open Document"] &nearr;</a>
                                         }
                                         else
                                         {
-                                            <p class="lms-field-error">Invalid document URL format (must use https or local upload path).</p>
+                                            <p class="lms-field-error">@L["Invalid document URL format (must use https or local upload path)."]</p>
                                         }
                                     </div>
                                 </div>
@@ -280,7 +280,7 @@
                         {
                             <a class="dashboard-button secondary" asp-page="/Learning/Player" asp-route-roleDashboard="@role"
                                asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@Model.PrevModule.Id">
-                                &larr; Previous Module
+                                &larr; @L["Previous Module"]
                             </a>
                         }
                     </div>
@@ -290,7 +290,7 @@
                         {
                             <a class="dashboard-button ghost" asp-page="/Learning/Player" asp-route-roleDashboard="@role"
                                asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@Model.NextModule.Id">
-                                Next Module &rarr;
+                                @L["Next Module"] &rarr;
                             </a>
                         }
 
@@ -300,7 +300,7 @@
                                   asp-route-courseId="@Model.CourseData.Id"
                                   asp-route-moduleId="@Model.ActiveModule.Id">
                                 <button type="submit" class="dashboard-button primary">
-                                    @(Model.IsActiveModuleCompleted ? "Next Module →" : "Mark as Completed & Continue →")
+                                    @(Model.IsActiveModuleCompleted ? L["Next Module"] : L["Mark as Completed & Continue"]) →
                                 </button>
                             </form>
                         }

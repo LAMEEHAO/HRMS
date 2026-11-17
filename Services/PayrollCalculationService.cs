@@ -3,6 +3,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Pages.Payroll.StatutoryPayments;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -127,8 +128,7 @@ public sealed class PayrollCalculationService
         if (salary == null)
         {
             throw new InvalidOperationException(
-                $"Employee {employeeId} does not have a valid salary record "
-                    + $"effective for {periodStart:yyyy-MM}."
+                Loc.T("Employee {0} does not have a valid salary record effective for {1}.", employeeId, periodStart.ToString("yyyy-MM"))
             );
         }
 
@@ -671,12 +671,12 @@ public sealed class PayrollCalculationService
         {
             var percentage = enrolment.Percentage ?? setup.TabungHajiPercentage;
             amount = basicSalary * percentage / 100m;
-            description = $"{percentage:0.####}% of basic salary RM {basicSalary:N2}";
+            description = Loc.T("{0}% of basic salary RM {1}", percentage.ToString("0.####"), basicSalary.ToString("N2"));
         }
         else
         {
             amount = enrolment.FixedAmount ?? setup.TabungHajiFixedAmount;
-            description = "Fixed monthly amount";
+            description = Loc.T("Fixed monthly amount");
         }
 
         amount = RoundMoney(Math.Max(0m, amount));
@@ -689,13 +689,13 @@ public sealed class PayrollCalculationService
         if (minimum > 0m && amount < minimum)
         {
             amount = RoundMoney(minimum);
-            description += $", raised to the minimum RM {minimum:N2}";
+            description += Loc.T(", raised to the minimum RM {0}", minimum.ToString("N2"));
         }
 
         if (maximum > 0m && amount > maximum)
         {
             amount = RoundMoney(maximum);
-            description += $", limited to the maximum RM {maximum:N2}";
+            description += Loc.T(", limited to the maximum RM {0}", maximum.ToString("N2"));
         }
 
         return new TabungHajiResult(amount, description);
@@ -720,18 +720,18 @@ public sealed class PayrollCalculationService
         switch (basis)
         {
             case LeaveProrationBasis.CalendarDays:
-                return "Calendar days in the month";
+                return Loc.T("Calendar days in the month");
             case LeaveProrationBasis.FixedDays:
-                return $"Fixed {(fixedDays is > 0 ? fixedDays.Value : 26)} days";
+                return Loc.T("Fixed {0} days", fixedDays is > 0 ? fixedDays.Value : 26);
             case LeaveProrationBasis.WorkingDays:
-                return "Working days in the month";
+                return Loc.T("Working days in the month");
             default:
                 return setup.UnpaidLeaveBasis switch
                 {
                     "Fixed" =>
-                        $"Fixed {setup.UnpaidLeaveFixedDays.GetValueOrDefault(26)} days (company default)",
-                    "WorkingDays" => "Working days in the month (company default)",
-                    _ => "Calendar days in the month (company default)",
+                        Loc.T("Fixed {0} days (company default)", setup.UnpaidLeaveFixedDays.GetValueOrDefault(26)),
+                    "WorkingDays" => Loc.T("Working days in the month (company default)"),
+                    _ => Loc.T("Calendar days in the month (company default)"),
                 };
         }
     }

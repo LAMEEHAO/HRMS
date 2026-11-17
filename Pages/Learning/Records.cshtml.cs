@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -192,12 +193,12 @@ public sealed class RecordsModel(
             var completionRate = enrolledCount > 0 ? (int)Math.Round((double)completedCount / enrolledCount * 100) : 0;
 
             var audSummary = isShared
-                ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? "All Employees (Shared)" : "Selected Departments (Shared)")
+                ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? Loc.T("All Employees (Shared)") : Loc.T("Selected Departments (Shared)"))
                 : (c.TargetAudienceType switch
                 {
-                    "DEPARTMENT" => FormatDeptSummary(c.TargetDepartments),
-                    "INDIVIDUAL" => $"{c.TargetEmployees.Count(te => te.DeletedAt == null)} Staff",
-                    _ => "All Employees"
+                    "DEPARTMENT" => FormatDeptSummary(c.TargetDepartments, translate: true),
+                    "INDIVIDUAL" => Loc.T("{0} Staff", c.TargetEmployees.Count(te => te.DeletedAt == null)),
+                    _ => Loc.T("All Employees")
                 });
 
             reportList.Add(new CompanyCourseReportItem(
@@ -478,13 +479,13 @@ public sealed class RecordsModel(
         return query;
     }
 
-    private static string FormatDeptSummary(List<CourseTargetDepartment> targets)
+    private static string FormatDeptSummary(List<CourseTargetDepartment> targets, bool translate = false)
     {
         var active = targets.Where(t => t.DeletedAt == null && t.Department != null).ToList();
-        if (active.Count == 0) return "No Depts";
+        if (active.Count == 0) return translate ? Loc.T("No Depts") : "No Depts";
         if (active.Count <= 2)
             return string.Join(", ", active.Select(d => d.Department!.DepartmentCode));
-        return $"{active.Count} Depts";
+        return translate ? Loc.T("{0} Depts", active.Count) : $"{active.Count} Depts";
     }
 
     private static string EscapeCsv(string value)

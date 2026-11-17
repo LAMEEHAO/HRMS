@@ -2,22 +2,22 @@
 @model HrmsLogin.Pages.Payroll.HistoryModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Payroll History & Records";
+    ViewData["Title"] = L["Payroll History & Records"].Value;
     ViewData["CurrentModule"] = "payroll-records";
 }
 
 <div class="dashboard-enter company-page setup-page module-page payroll-history-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Payroll Records History"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Payroll Records History"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Payroll Records History</h1>
-            <p>View and audit historical finalized payroll runs and breakdown details.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Payroll Records History"]</h1>
+            <p>@L["View and audit historical finalized payroll runs and breakdown details."]</p>
         </div>
         <div class="company-heading-actions">
             <a asp-page="/Payroll/PayrollRun" class="dashboard-button company-cancel-button">
-                <span aria-hidden="true">←</span> Back to Active Payroll
+                <span aria-hidden="true">←</span> @L["Back to Active Payroll"]
             </a>
         </div>
     </header>
@@ -36,13 +36,12 @@
         </div>
     }
 
-    <section class="company-metric-grid cols-2" aria-label="Payroll history summary">
+    <section class="company-metric-grid cols-2" aria-label="@L["Payroll history summary"]">
         <article><span class="company-metric-icon total">PR</span>
-            <div><strong>@Model.CompletedRuns.Count</strong><small>Finalized payroll runs</small></div>
+            <div><strong>@Model.CompletedRuns.Count</strong><small>@L["Finalized payroll runs"]</small></div>
         </article>
         <article><span class="company-metric-icon warn">✎</span>
-            <div><strong>@Model.CompletedRuns.Count(r => r.HasEditsDuringValidation)</strong><small>Edited in
-                validation</small></div>
+            <div><strong>@Model.CompletedRuns.Count(r => r.HasEditsDuringValidation)</strong><small>@L["Edited in validation"]</small></div>
             </article>
         </section>
 
@@ -50,21 +49,21 @@
             <!-- FINALIZED RUNS -->
             <section class="content-card company-list-card">
                 <header class="company-card-header">
-                    <div><span>Historical payroll batches</span>
-                        <h2>Finalized Payroll Runs</h2>
+                    <div><span>@L["Historical payroll batches"]</span>
+                        <h2>@L["Finalized Payroll Runs"]</h2>
                     </div>
-                    <small>@Model.CompletedRuns.Count run@(Model.CompletedRuns.Count == 1 ? "" : "s")</small>
+                    <small>@(Model.CompletedRuns.Count == 1 ? L["{0} run", Model.CompletedRuns.Count] : L["{0} runs", Model.CompletedRuns.Count])</small>
                 </header>
 
                 <div class="company-table-wrap">
                     <table class="company-table payroll-run-table">
                         <thead>
                             <tr>
-                                <th>Payroll Run</th>
-                                <th>Status</th>
-                                <th>Paid</th>
-                                <th class="num">Employees</th>
-                                <th class="num">Net Payout</th>
+                                <th>@L["Payroll Run"]</th>
+                                <th>@L["Status"]</th>
+                                <th>@L["Paid"]</th>
+                                <th class="num">@L["Employees"]</th>
+                                <th class="num">@L["Net Payout"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -72,8 +71,7 @@
                             {
                                 <tr>
                                     <td colspan="5">
-                                        <div class="company-empty"><span>▤</span><strong>No completed payroll
-                                            runs</strong><small>Finalized payroll runs will appear here.</small></div>
+                                        <div class="company-empty"><span>▤</span><strong>@L["No completed payroll runs"]</strong><small>@L["Finalized payroll runs will appear here."]</small></div>
                                         </td>
                                     </tr>
                                 }
@@ -87,16 +85,15 @@
                                             <td>
                                                 <a href="@Url.Page("/Payroll/PayrollRecords", new { selectedRunId = run.PayrollRunID })"
                                                    class="module-link payroll-run-item @(isSelected ? "selected" : "")">
-                                                    Payroll Run — @run.PayPeriod
+                                                    @L["Payroll Run — {0}", run.PayPeriod]
                                                 </a>
                                                 @if (run.HasEditsDuringValidation)
                                                 {
-                                                    <small title="Manual adjustments were made during validation stage">✎ Edited in
-                                                        Validation</small>
+                                                    <small title="@L["Manual adjustments were made during validation stage"]">✎ @L["Edited in Validation"]</small>
                                                     }
                                                 </td>
-                                                <td><span class="company-status approved"><i></i>@run.Status</span></td>
-                                                <td class="nowrap">@(run.PayDate?.ToString("dd MMM yyyy") ?? "N/A")</td>
+                                                <td><span class="company-status approved"><i></i>@L[run.Status ?? ""]</span></td>
+                                                <td class="nowrap">@(run.PayDate?.ToString("dd MMM yyyy") ?? L["N/A"].Value)</td>
                                                 <td class="num">@run.EmployeeCount</td>
                                                 <td class="num"><strong>RM @run.TotalNetPayout.ToString("N2")</strong></td>
                                             </tr>
@@ -111,68 +108,68 @@
                     @if (Model.SelectedRun != null)
                     {
                         <aside class="content-card company-editor module-panel payroll-detail-card" data-module-panel
-                               aria-label="Payroll batch details">
+                               aria-label="@L["Payroll batch details"]">
                             <header>
-                                <div><span>Payroll Batch Details</span>
+                                <div><span>@L["Payroll Batch Details"]</span>
                                     <h2>@Model.SelectedRun.PayPeriod</h2>
                                 </div>
                                 <a href="@Url.Page("/Payroll/PayrollRecords", new { closeDetails = true })"
-                                   class="module-close payroll-detail-close" title="Close" aria-label="Close payroll details">×</a>
+                                   class="module-close payroll-detail-close" title="@L["Close"]" aria-label="@L["Close payroll details"]">×</a>
                             </header>
 
                             <div class="module-panel-body">
                                 <!-- AUDIT / METADATA -->
                                 <div class="module-panel-section">
-                                    <h3>Payroll Information</h3>
-                                    <p>Processing and approval details</p>
+                                    <h3>@L["Payroll Information"]</h3>
+                                    <p>@L["Processing and approval details"]</p>
                                     <dl class="module-kv">
                                         <div>
-                                            <dt>Processed By</dt>
-                                            <dd>@(Model.SelectedRun.CreatedBy ?? "System")</dd>
+                                            <dt>@L["Processed By"]</dt>
+                                            <dd>@(Model.SelectedRun.CreatedBy ?? L["System"].Value)</dd>
                                         </div>
                                         <div>
-                                            <dt>Approved By</dt>
-                                            <dd>@(Model.SelectedRun.ApprovedBy ?? "N/A")</dd>
+                                            <dt>@L["Approved By"]</dt>
+                                            <dd>@(Model.SelectedRun.ApprovedBy ?? L["N/A"].Value)</dd>
                                         </div>
                                         <div>
-                                            <dt>Approval Date &amp; Time</dt>
-                                            <dd>@(Model.SelectedRun.ApprovedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? "N/A")</dd>
+                                            <dt>@L["Approval Date & Time"]</dt>
+                                            <dd>@(Model.SelectedRun.ApprovedAt?.ToString("dd MMM yyyy, hh:mm tt") ?? L["N/A"].Value)</dd>
                                         </div>
                                         <div>
-                                            <dt>Final Payment Date</dt>
-                                            <dd>@(Model.SelectedRun.PayDate?.ToString("dd MMM yyyy, hh:mm tt") ?? "N/A")</dd>
+                                            <dt>@L["Final Payment Date"]</dt>
+                                            <dd>@(Model.SelectedRun.PayDate?.ToString("dd MMM yyyy, hh:mm tt") ?? L["N/A"].Value)</dd>
                                         </div>
                                     </dl>
                                 </div>
 
                                 <!-- FINANCIAL SUMMARY -->
                                 <div class="module-panel-section">
-                                    <h3>Payroll Summary</h3>
-                                    <p>Finalized payroll totals</p>
+                                    <h3>@L["Payroll Summary"]</h3>
+                                    <p>@L["Finalized payroll totals"]</p>
                                     <dl class="module-kv">
                                         <div>
-                                            <dt>Total Gross Salary</dt>
+                                            <dt>@L["Total Gross Salary"]</dt>
                                             <dd>RM @Model.SelectedRun.TotalGross.ToString("N2")</dd>
                                         </div>
                                         <div>
-                                            <dt>Total EPF (EE / ER)</dt>
+                                            <dt>@L["Total EPF (EE / ER)"]</dt>
                                             <dd>RM @(Model.SelectedRun.TotalEpfEmployee + Model.SelectedRun.TotalEpfEmployer)</dd>
                                         </div>
                                         <div>
-                                            <dt>Total Deductions</dt>
+                                            <dt>@L["Total Deductions"]</dt>
                                             <dd class="module-negative">RM @Model.SelectedRun.TotalEmployeeDeductions.ToString("N2")
                                             </dd>
                                         </div>
                                         <div>
-                                            <dt>Total SOCSO (EE / ER)</dt>
+                                            <dt>@L["Total SOCSO (EE / ER)"]</dt>
                                             <dd>RM @(Model.SelectedRun.TotalSocsoEmployee + Model.SelectedRun.TotalSocsoEmployer)</dd>
                                         </div>
                                         <div>
-                                            <dt>Total Net Payout</dt>
+                                            <dt>@L["Total Net Payout"]</dt>
                                             <dd class="module-positive">RM @Model.SelectedRun.TotalNetPayout.ToString("N2")</dd>
                                         </div>
                                         <div>
-                                            <dt>Total PCB / Taxes</dt>
+                                            <dt>@L["Total PCB / Taxes"]</dt>
                                             <dd>RM @Model.SelectedRun.TotalPcb.ToString("N2")</dd>
                                         </div>
                                     </dl>
@@ -182,18 +179,18 @@
                                 @if (Model.AuditLogs.Any())
                                 {
                                     <div class="module-panel-section">
-                                        <h3>Validation Stage Adjustments</h3>
-                                        <p>Manual changes made during payroll validation.</p>
+                                        <h3>@L["Validation Stage Adjustments"]</h3>
+                                        <p>@L["Manual changes made during payroll validation."]</p>
                                         <div class="company-table-wrap">
                                             <table class="company-table compact payroll-audit-table">
                                                 <thead>
                                                     <tr>
-                                                        <th>Employee</th>
-                                                        <th>Field</th>
-                                                        <th class="num">Original</th>
-                                                        <th class="num">Adjusted</th>
-                                                        <th>Modified By</th>
-                                                        <th>Time</th>
+                                                        <th>@L["Employee"]</th>
+                                                        <th>@L["Field"]</th>
+                                                        <th class="num">@L["Original"]</th>
+                                                        <th class="num">@L["Adjusted"]</th>
+                                                        <th>@L["Modified By"]</th>
+                                                        <th>@L["Time"]</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -201,7 +198,7 @@
                                                     {
                                                         <tr>
                                                             <td>@log.EmployeeName</td>
-                                                            <td>@log.FieldName</td>
+                                                            <td>@L[log.FieldName ?? ""]</td>
                                                             <td class="num module-muted">RM @log.OldValue.ToString("N2")</td>
                                                             <td class="num"><strong>RM @log.NewValue.ToString("N2")</strong></td>
                                                             <td>@log.ModifiedBy</td>
@@ -218,17 +215,17 @@
                                 {
                                     <!-- EMPLOYEE BREAKDOWN -->
                                     <div class="module-panel-section">
-                                        <h3>Employee Breakdown</h3>
-                                        <p>Individual finalized payroll amounts · @Model.SelectedRunItems.Count employees</p>
+                                        <h3>@L["Employee Breakdown"]</h3>
+                                        <p>@L["Individual finalized payroll amounts · {0} employees", Model.SelectedRunItems.Count]</p>
                                         <div class="company-table-wrap payroll-breakdown-wrapper">
                                             <table class="company-table compact payroll-breakdown-table">
                                                 <thead>
                                                     <tr>
-                                                        <th>Emp #</th>
-                                                        <th>Name</th>
-                                                        <th class="num">Gross</th>
-                                                        <th class="num">Deductions</th>
-                                                        <th class="num">Net Pay</th>
+                                                        <th>@L["Emp #"]</th>
+                                                        <th>@L["Name"]</th>
+                                                        <th class="num">@L["Gross"]</th>
+                                                        <th class="num">@L["Deductions"]</th>
+                                                        <th class="num">@L["Net Pay"]</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -255,7 +252,7 @@
                                            asp-route-batchId="@Model.SelectedRun.PayrollRunID"
                                            class="ms-mini-button primary payroll-download-button">
                                            <i class="fas fa-file-pdf"></i>
-                                            <span aria-hidden="true">↓</span> Download Bank File
+                                            <span aria-hidden="true">↓</span> @L["Download Bank File"]
                                         </a>
                                     </div>
                                 </div>

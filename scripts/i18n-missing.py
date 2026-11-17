@@ -47,7 +47,7 @@ def main():
     jscat = {c: load(c, True) for c in CULTURES}
     missing = {}
     for f in files(paths):
-        is_js = f.endswith(".js") and os.sep + "wwwroot" + os.sep + "js" in f
+        is_js = f.endswith(".js") and (os.sep + "wwwroot" + os.sep + "js" + os.sep) in (os.sep + os.path.relpath(os.path.abspath(f), ROOT))
         if not (f.endswith(".cs") or f.endswith(".cshtml") or is_js):
             continue
         text = open(f, encoding="utf-8", errors="replace").read()

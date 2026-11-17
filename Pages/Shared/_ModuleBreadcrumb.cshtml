@@ -6,17 +6,17 @@
     // signed-in user's own role dashboard.
     var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted);
 }
-<nav class="breadcrumb" aria-label="Breadcrumb">
+<nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
     @if (definition is not null)
     {
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@definition.Slug">Dashboard</a>
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@definition.Slug">@L["Dashboard"]</a>
     }
     else
     {
-        <span>Dashboard</span>
+        <span>@L["Dashboard"]</span>
     }
     <span aria-hidden="true">›</span>
-    <span>@Model.Section</span>
+    <span>@L[Model.Section]</span>
     <span aria-hidden="true">›</span>
-    <strong>@Model.Page</strong>
+    <strong>@L[Model.Page]</strong>
 </nav>

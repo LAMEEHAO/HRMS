@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -173,12 +174,12 @@ public sealed class ManageModel(
             var mode = c.EnrolmentMode ?? "SELF";
             var audType = isShared ? (c.AudienceScope ?? "ALL") : (c.TargetAudienceType ?? "ALL");
             var audSummary = isShared
-                ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? "All Group Companies" : "Selected Companies")
+                ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? Loc.T("All Group Companies") : Loc.T("Selected Companies"))
                 : (audType switch
                 {
                     "DEPARTMENT" => FormatDeptSummary(c.TargetDepartments),
-                    "INDIVIDUAL" => $"{c.TargetEmployees.Count(te => te.DeletedAt == null)} Staff",
-                    _ => "All Employees"
+                    "INDIVIDUAL" => Loc.T("{0} Staff", c.TargetEmployees.Count(te => te.DeletedAt == null)),
+                    _ => Loc.T("All Employees")
                 });
 
             var canAssignStaff = isShared
@@ -284,12 +285,12 @@ public sealed class ManageModel(
                 var completionRate = enrolledCount > 0 ? (int)Math.Round((double)completedCount / enrolledCount * 100) : 0;
 
                 var audSummary = isShared
-                    ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? "All Employees (Shared)" : "Selected Departments (Shared)")
+                    ? (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ? Loc.T("All Employees (Shared)") : Loc.T("Selected Departments (Shared)"))
                     : (c.TargetAudienceType switch
                     {
                         "DEPARTMENT" => FormatDeptSummary(c.TargetDepartments),
-                        "INDIVIDUAL" => $"{c.TargetEmployees.Count(te => te.DeletedAt == null)} Staff",
-                        _ => "All Employees"
+                        "INDIVIDUAL" => Loc.T("{0} Staff", c.TargetEmployees.Count(te => te.DeletedAt == null)),
+                        _ => Loc.T("All Employees")
                     });
 
                 reportList.Add(new CompanyCourseReportItem(
@@ -358,10 +359,10 @@ public sealed class ManageModel(
                         e.Id,
                         e.EmployeeId,
                         e.Employee?.EmployeeNo ?? $"EMP-{e.EmployeeId}",
-                        e.Employee?.FullName ?? "Unknown Employee",
+                        e.Employee?.FullName ?? Loc.T("Unknown Employee"),
                         e.Employee?.Department?.DepartmentName,
                         e.CourseId,
-                        e.Course?.Title ?? "Course",
+                        e.Course?.Title ?? Loc.T("Course"),
                         e.Status,
                         e.ProgressPercentage,
                         e.QuizScore,
@@ -382,10 +383,10 @@ public sealed class ManageModel(
     private static string FormatDeptSummary(List<CourseTargetDepartment> targets)
     {
         var active = targets.Where(t => t.DeletedAt == null && t.Department != null).ToList();
-        if (active.Count == 0) return "No Depts";
+        if (active.Count == 0) return Loc.T("No Depts");
         if (active.Count <= 2)
             return string.Join(", ", active.Select(d => d.Department!.DepartmentCode));
-        return $"{active.Count} Depts";
+        return Loc.T("{0} Depts", active.Count);
     }
 
     public async Task<IActionResult> OnPostTogglePublishAsync(long courseId, CancellationToken ct)
@@ -403,14 +404,14 @@ public sealed class ManageModel(
 
         if (course is null)
         {
-            ErrorMessage = "Course not found.";
+            ErrorMessage = Loc.T("Course not found.");
             return RedirectToPage();
         }
 
         // B.4: Shared courses (CompanyId NULL) are read-only for company users.
         if (course.CompanyId != companyId.Value)
         {
-            ErrorMessage = "Shared courses are read-only and cannot be modified by company users.";
+            ErrorMessage = Loc.T("Shared courses are read-only and cannot be modified by company users.");
             return RedirectToPage();
         }
 
@@ -443,7 +444,7 @@ public sealed class ManageModel(
 
         await db.SaveChangesAsync(ct);
 
-        Message = $"Course '{course.Title}' is now marked as {course.Status}.";
+        Message = Loc.T("Course '{0}' is now marked as {1}.", course.Title, Loc.T(course.Status));
         return RedirectToPage();
     }
 
@@ -458,13 +459,13 @@ public sealed class ManageModel(
         var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
         if (course is null)
         {
-            ErrorMessage = "Course not found.";
+            ErrorMessage = Loc.T("Course not found.");
             return RedirectToPage();
         }
 
         if (course.CompanyId != companyId.Value)
         {
-            ErrorMessage = "Shared courses cannot be archived by company users.";
+            ErrorMessage = Loc.T("Shared courses cannot be archived by company users.");
             return RedirectToPage();
         }
 
@@ -483,7 +484,7 @@ public sealed class ManageModel(
         );
         await db.SaveChangesAsync(ct);
 
-        Message = $"Course '{course.Title}' has been archived.";
+        Message = Loc.T("Course '{0}' has been archived.", course.Title);
         return RedirectToPage();
     }
 
@@ -513,20 +514,20 @@ public sealed class ManageModel(
 
         if (source is null)
         {
-            ErrorMessage = "Source course not found.";
+            ErrorMessage = Loc.T("Source course not found.");
             return RedirectToPage();
         }
 
         // Global shared courses cannot be duplicated into company workspaces
         if (source.CompanyId == null)
         {
-            ErrorMessage = "Global courses cannot be duplicated into company workspaces.";
+            ErrorMessage = Loc.T("Global courses cannot be duplicated into company workspaces.");
             return RedirectToPage();
         }
 
         if (source.CompanyId != companyId.Value)
         {
-            ErrorMessage = "You can only duplicate courses belonging to your own company.";
+            ErrorMessage = Loc.T("You can only duplicate courses belonging to your own company.");
             return RedirectToPage();
         }
 
@@ -665,7 +666,7 @@ public sealed class ManageModel(
             await tx.CommitAsync(ct);
         });
 
-        Message = $"Course '{source.Title}' duplicated into your company as Draft '{copy.Title}'.";
+        Message = Loc.T("Course '{0}' duplicated into your company as Draft '{1}'.", source.Title, copy.Title);
         return RedirectToPage();
     }
 
@@ -679,7 +680,7 @@ public sealed class ManageModel(
 
         if (selectedEmployeeIds == null || selectedEmployeeIds.Count == 0)
         {
-            ErrorMessage = "Please select at least one employee to assign.";
+            ErrorMessage = Loc.T("Please select at least one employee to assign.");
             return RedirectToPage();
         }
 
@@ -690,7 +691,7 @@ public sealed class ManageModel(
             return RedirectToPage();
         }
 
-        Message = $"Successfully assigned {result.AssignedCount} employee(s).";
+        Message = Loc.T("Successfully assigned {0} employee(s).", result.AssignedCount);
         return RedirectToPage();
     }
 
@@ -706,7 +707,7 @@ public sealed class ManageModel(
 
         if (course is null || (course.CompanyId != null && course.CompanyId != companyId.Value))
         {
-            ErrorMessage = "Course not found in active company.";
+            ErrorMessage = Loc.T("Course not found in active company.");
             return RedirectToPage();
         }
 
@@ -728,8 +729,8 @@ public sealed class ManageModel(
         await db.SaveChangesAsync(ct);
 
         Message = addedCount > 0
-            ? $"Successfully assigned and enrolled {addedCount} target employee(s) in '{course.Title}'."
-            : $"All targeted employees are already enrolled in '{course.Title}'.";
+            ? Loc.T("Successfully assigned and enrolled {0} target employee(s) in '{1}'.", addedCount, course.Title)
+            : Loc.T("All targeted employees are already enrolled in '{0}'.", course.Title);
 
         return RedirectToPage();
     }

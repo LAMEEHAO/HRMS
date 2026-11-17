@@ -2,6 +2,7 @@ using System.Data;
 using HrmsLogin.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HrmsLogin.Services.Localization;
 
@@ -27,7 +28,7 @@ public sealed class UserLanguagePreferenceService(HrmsDbContext db, ILogger<User
 
         await WithConnectionAsync(async connection =>
         {
-            await using var command = connection.CreateCommand();
+            await using var command = CreateCommand(connection);
             command.CommandText = """
                 IF OBJECT_ID(N'dbo.user_preferences', N'U') IS NOT NULL
                     SELECT p.user_id, p.preferred_language
@@ -53,7 +54,7 @@ public sealed class UserLanguagePreferenceService(HrmsDbContext db, ILogger<User
         string? found = null;
         await WithConnectionAsync(async connection =>
         {
-            await using var command = connection.CreateCommand();
+            await using var command = CreateCommand(connection);
             command.CommandText = """
                 IF OBJECT_ID(N'dbo.user_preferences', N'U') IS NOT NULL
                     SELECT TOP (1) p.preferred_language
@@ -73,7 +74,7 @@ public sealed class UserLanguagePreferenceService(HrmsDbContext db, ILogger<User
         var saved = false;
         await WithConnectionAsync(async connection =>
         {
-            await using var command = connection.CreateCommand();
+            await using var command = CreateCommand(connection);
             command.CommandText = """
                 IF OBJECT_ID(N'dbo.user_preferences', N'U') IS NOT NULL
                 BEGIN
@@ -94,6 +95,14 @@ public sealed class UserLanguagePreferenceService(HrmsDbContext db, ILogger<User
         return saved;
     }
 
+    // Joins the caller's EF transaction, if any; SqlClient rejects commands without it.
+    private System.Data.Common.DbCommand CreateCommand(System.Data.Common.DbConnection connection)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        return command;
+    }
+
     private async Task WithConnectionAsync(Func<System.Data.Common.DbConnection, Task> work, CancellationToken cancellationToken)
     {
         var connection = db.Database.GetDbConnection();
@@ -103,7 +112,7 @@ public sealed class UserLanguagePreferenceService(HrmsDbContext db, ILogger<User
             if (openedHere) await connection.OpenAsync(cancellationToken);
             await work(connection);
         }
-        catch (SqlException ex)
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
             logger.LogWarning(ex, "User language preference could not be read or saved.");
         }

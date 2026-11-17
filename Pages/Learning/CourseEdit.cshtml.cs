@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -308,7 +309,7 @@ public sealed class CourseEditModel(
         {
             if (Input.SelectedDepartmentIds == null || Input.SelectedDepartmentIds.Count == 0)
             {
-                ModelState.AddModelError("Input.SelectedDepartmentIds", "At least one department must be selected.");
+                ModelState.AddModelError("Input.SelectedDepartmentIds", Loc.T("At least one department must be selected."));
             }
             else
             {
@@ -319,7 +320,7 @@ public sealed class CourseEditModel(
 
                 if (validDeptIds.Count != Input.SelectedDepartmentIds.Distinct().Count())
                 {
-                    ModelState.AddModelError("Input.SelectedDepartmentIds", "All selected departments must belong to the active company.");
+                    ModelState.AddModelError("Input.SelectedDepartmentIds", Loc.T("All selected departments must belong to the active company."));
                 }
             }
         }
@@ -328,7 +329,7 @@ public sealed class CourseEditModel(
         {
             if (Input.SelectedEmployeeIds == null || Input.SelectedEmployeeIds.Count == 0)
             {
-                ModelState.AddModelError("Input.SelectedEmployeeIds", "At least one employee must be selected.");
+                ModelState.AddModelError("Input.SelectedEmployeeIds", Loc.T("At least one employee must be selected."));
             }
             else
             {
@@ -339,7 +340,7 @@ public sealed class CourseEditModel(
 
                 if (validEmpIds.Count != Input.SelectedEmployeeIds.Distinct().Count())
                 {
-                    ModelState.AddModelError("Input.SelectedEmployeeIds", "All selected employees must belong to the active company.");
+                    ModelState.AddModelError("Input.SelectedEmployeeIds", Loc.T("All selected employees must belong to the active company."));
                 }
             }
         }
@@ -347,7 +348,7 @@ public sealed class CourseEditModel(
         // B.9: Validate URLs
         if (!string.IsNullOrWhiteSpace(Input.ThumbnailUrl) && !LearningUrlValidator.IsValidResourceUrl(Input.ThumbnailUrl))
         {
-            ModelState.AddModelError("Input.ThumbnailUrl", "Thumbnail URL must use https (or a safe local upload path).");
+            ModelState.AddModelError("Input.ThumbnailUrl", Loc.T("Thumbnail URL must use https (or a safe local upload path)."));
         }
 
         var moduleInputs = Input.Modules.Select(m => new ModuleContentInput
@@ -702,8 +703,8 @@ public sealed class CourseEditModel(
         });
 
         Message = isCreating
-            ? $"Course '{course.Title}' created successfully."
-            : $"Course '{course.Title}' updated successfully.";
+            ? Loc.T("Course '{0}' created successfully.", course.Title)
+            : Loc.T("Course '{0}' updated successfully.", course.Title);
 
         return RedirectToPage("/Learning/Manage", new { roleDashboard });
     }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -161,7 +162,7 @@ public sealed class BonusesModel : PageModel
 
         if (setup is null || !setup.BonusEnabled)
         {
-            TempData["Error"] = "Bonus processing is disabled or Payroll Setup is missing.";
+            TempData["Error"] = Loc.T("Bonus processing is disabled or Payroll Setup is missing.");
             return RedirectToPage();
         }
 
@@ -251,10 +252,10 @@ public sealed class BonusesModel : PageModel
         await _context.SaveChangesAsync();
 
         TempData["Success"] =
-            bonus.Status == "Approved" ? "Bonus created and approved."
+            bonus.Status == "Approved" ? Loc.T("Bonus created and approved.")
             : followsFlow
-                ? "Bonus submitted. It needs approval from more than one person, in order."
-            : "Bonus submitted for approval.";
+                ? Loc.T("Bonus submitted. It needs approval from more than one person, in order.")
+            : Loc.T("Bonus submitted for approval.");
 
         return RedirectToPage();
     }
@@ -305,7 +306,7 @@ public sealed class BonusesModel : PageModel
 
         if (bonus.Status != "Draft" || bonus.PayrollRunID != null)
         {
-            TempData["Error"] = "Only draft bonuses can be submitted.";
+            TempData["Error"] = Loc.T("Only draft bonuses can be submitted.");
             return RedirectToPage();
         }
 
@@ -336,10 +337,10 @@ public sealed class BonusesModel : PageModel
             });
 
         TempData["Success"] =
-            !requireApproval ? "Bonus approved."
+            !requireApproval ? Loc.T("Bonus approved.")
             : followsFlow
-                ? "Bonus submitted. It needs approval from more than one person, in order."
-            : "Bonus submitted for approval.";
+                ? Loc.T("Bonus submitted. It needs approval from more than one person, in order.")
+            : Loc.T("Bonus submitted for approval.");
         return RedirectToPage();
     }
 
@@ -354,10 +355,10 @@ public sealed class BonusesModel : PageModel
             .Select(u => u.EmployeeId)
             .FirstOrDefaultAsync();
         if (myEmployeeId.HasValue && myEmployeeId.Value == bonus.EmployeeId)
-            return "You cannot decide a bonus paid to yourself.";
+            return Loc.T("You cannot decide a bonus paid to yourself.");
 
         if (await _approvals.HasRequestAsync(ApprovalProcess.Bonus, bonus.Id))
-            return "This bonus follows a multi-level approval flow. Decide it in My Approvals.";
+            return Loc.T("This bonus follows a multi-level approval flow. Decide it in My Approvals.");
 
         return null;
     }
@@ -378,7 +379,7 @@ public sealed class BonusesModel : PageModel
 
         if (bonus.Status != "PendingApproval" || bonus.PayrollRunID != null)
         {
-            TempData["Error"] = "Only unassigned bonuses pending approval can be approved.";
+            TempData["Error"] = Loc.T("Only unassigned bonuses pending approval can be approved.");
             return RedirectToPage();
         }
 
@@ -425,7 +426,7 @@ public sealed class BonusesModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Bonus approved.";
+        TempData["Success"] = Loc.T("Bonus approved.");
         return RedirectToPage();
     }
 
@@ -436,7 +437,7 @@ public sealed class BonusesModel : PageModel
 
         if (string.IsNullOrWhiteSpace(rejectionReason))
         {
-            TempData["Error"] = "Enter a reason for rejecting the bonus.";
+            TempData["Error"] = Loc.T("Enter a reason for rejecting the bonus.");
             return RedirectToPage();
         }
 
@@ -451,7 +452,7 @@ public sealed class BonusesModel : PageModel
 
         if (bonus.Status != "PendingApproval" || bonus.PayrollRunID != null)
         {
-            TempData["Error"] = "Only unassigned bonuses pending approval can be rejected.";
+            TempData["Error"] = Loc.T("Only unassigned bonuses pending approval can be rejected.");
             return RedirectToPage();
         }
 
@@ -496,7 +497,7 @@ public sealed class BonusesModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Bonus rejected.";
+        TempData["Success"] = Loc.T("Bonus rejected.");
         return RedirectToPage();
     }
 }

@@ -2,46 +2,47 @@
 @model HrmsLogin.Pages.Recruitment.ApplyModel
 @{
     Layout = null;
+    ViewData["LanguageSwitcherClass"] = "language-switcher--auth";
 }
 <!doctype html>
 <html lang="@AppCultures.HtmlLang">
-<head><partial name="_I18nHead" /><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>Apply · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
-<body><main class="candidate-shell">
-<header><p class="eyebrow">HQHRMS · RECRUITMENT</p><h1>@(Model.Vacancy?.Title??"Job application")</h1>@if(Model.Vacancy is{} header){<p>@header.Company · @(header.Site??header.Department)</p>}</header>
+<head><partial name="_I18nHead" /><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>@L["Apply"] · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
+<body><partial name="_LanguageSwitcher" /><main class="candidate-shell">
+<header><p class="eyebrow">HQHRMS · @L["RECRUITMENT"]</p><h1>@(Model.Vacancy?.Title??L["Job application"].Value)</h1>@if(Model.Vacancy is{} header){<p>@header.Company · @(header.Site??header.Department)</p>}</header>
 @await Html.PartialAsync("_RecruitmentPublicValidation", ViewData.ModelState)
 @if(Model.Vacancy is{} vacancy){
-@if(vacancy.IsPreview){<div class="notice" role="status"><strong>Preview mode</strong> · This application page is read-only. No information can be entered or submitted.</div>}
-<section><h2>Vacancy details</h2><dl><dt>Reference</dt><dd>@vacancy.VacancyCode</dd><dt>Status</dt><dd>Open</dd><dt>Position</dt><dd>@vacancy.Position</dd><dt>Department</dt><dd>@vacancy.Department</dd><dt>Site</dt><dd>@(vacancy.Site??"Not specified")</dd><dt>Employment type</dt><dd>@(vacancy.EmploymentType??"Not specified")</dd><dt>Openings</dt><dd>@vacancy.Openings</dd><dt>Applications</dt><dd>@vacancy.OpeningDate.ToString("dd MMM yyyy") – @(vacancy.ClosingDate?.ToString("dd MMM yyyy")??"Until filled")</dd></dl>@if(!string.IsNullOrWhiteSpace(vacancy.Description)){<h3>About the role</h3><p class="preline">@vacancy.Description</p>}@if(!string.IsNullOrWhiteSpace(vacancy.Requirements)){<h3>Requirements</h3><p class="preline">@vacancy.Requirements</p>}</section>
+@if(vacancy.IsPreview){<div class="notice" role="status"><strong>@L["Preview mode"]</strong> · @L["This application page is read-only. No information can be entered or submitted."]</div>}
+<section><h2>@L["Vacancy details"]</h2><dl><dt>@L["Reference"]</dt><dd>@vacancy.VacancyCode</dd><dt>@L["Status"]</dt><dd>@L["Open"]</dd><dt>@L["Position"]</dt><dd>@vacancy.Position</dd><dt>@L["Department"]</dt><dd>@vacancy.Department</dd><dt>@L["Site"]</dt><dd>@(vacancy.Site??L["Not specified"].Value)</dd><dt>@L["Employment type"]</dt><dd>@(vacancy.EmploymentType??L["Not specified"].Value)</dd><dt>@L["Openings"]</dt><dd>@vacancy.Openings</dd><dt>@L["Applications"]</dt><dd>@vacancy.OpeningDate.ToString("dd MMM yyyy") – @(vacancy.ClosingDate?.ToString("dd MMM yyyy")??L["Until filled"].Value)</dd></dl>@if(!string.IsNullOrWhiteSpace(vacancy.Description)){<h3>@L["About the role"]</h3><p class="preline">@vacancy.Description</p>}@if(!string.IsNullOrWhiteSpace(vacancy.Requirements)){<h3>@L["Requirements"]</h3><p class="preline">@vacancy.Requirements</p>}</section>
 <form method="post"><input type="hidden" asp-for="Token"/><input type="hidden" asp-for="RenderTimeToken"/><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1"/>
 <div style="display:none;" aria-hidden="true">
-    <label for="WebsiteUrl">Leave this field blank</label>
+    <label for="WebsiteUrl">@L["Leave this field blank"]</label>
     <input type="text" id="WebsiteUrl" name="WebsiteUrl" value="@Model.WebsiteUrl" tabindex="-1" autocomplete="off" />
 </div>
 <!-- CAPTCHA EXTENSION POINT: Inject third-party CAPTCHA widget (e.g. Cloudflare Turnstile, Google reCAPTCHA) here if enabled -->
 <section><fieldset disabled="@vacancy.IsPreview" class="public-form-fields">
-<h2>Start your application</h2><p>Enter your contact information to continue directly to your application. Each application keeps its own CV and history. The same email can be used for a different vacancy, but not twice for this vacancy.</p><div class="fields">
-<div><label asp-for="Input.FullName">@(Model.FormConfig?.Label("FullName", "Full name") ?? "Full name") *</label><input asp-for="Input.FullName" autocomplete="name"/><span asp-validation-for="Input.FullName"></span></div>
-<div><label asp-for="Input.PersonalEmail">@(Model.FormConfig?.Label("PersonalEmail", "Personal email") ?? "Personal email") *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email"/><span asp-validation-for="Input.PersonalEmail"></span></div>
+<h2>@L["Start your application"]</h2><p>@L["Enter your contact information to continue directly to your application. Each application keeps its own CV and history. The same email can be used for a different vacancy, but not twice for this vacancy."]</p><div class="fields">
+<div><label asp-for="Input.FullName">@L[Model.FormConfig?.Label("FullName", "Full name") ?? "Full name"] *</label><input asp-for="Input.FullName" autocomplete="name"/><span asp-validation-for="Input.FullName"></span></div>
+<div><label asp-for="Input.PersonalEmail">@L[Model.FormConfig?.Label("PersonalEmail", "Personal email") ?? "Personal email"] *</label><input asp-for="Input.PersonalEmail" type="email" autocomplete="email"/><span asp-validation-for="Input.PersonalEmail"></span></div>
 @if(Model.FormConfig?.IsVisible("MobileNo", true) ?? true){
-<div><label asp-for="Input.MobileNo">@(Model.FormConfig?.Label("MobileNo", "Mobile number") ?? "Mobile number") @((Model.FormConfig?.IsRequired("MobileNo", true) ?? true) ? "*" : "")</label><input asp-for="Input.MobileNo" type="tel" autocomplete="tel"/><span asp-validation-for="Input.MobileNo"></span></div>
+<div><label asp-for="Input.MobileNo">@L[Model.FormConfig?.Label("MobileNo", "Mobile number") ?? "Mobile number"] @((Model.FormConfig?.IsRequired("MobileNo", true) ?? true) ? "*" : "")</label><input asp-for="Input.MobileNo" type="tel" autocomplete="tel"/><span asp-validation-for="Input.MobileNo"></span></div>
 }
 @if(Model.FormConfig?.IsVisible("SourceId", true) ?? true){
-<div><label asp-for="Input.SourceId">@(Model.FormConfig?.Label("SourceId", "How did you hear about this role?") ?? "How did you hear about this role?") @((Model.FormConfig?.IsRequired("SourceId") ?? false) ? "*" : "")</label><select asp-for="Input.SourceId"><option value="">Choose…</option>@foreach(var source in vacancy.Sources){<option value="@source.Id">@source.ValueName</option>}</select><span asp-validation-for="Input.SourceId"></span></div>
+<div><label asp-for="Input.SourceId">@L[Model.FormConfig?.Label("SourceId", "How did you hear about this role?") ?? "How did you hear about this role?"] @((Model.FormConfig?.IsRequired("SourceId") ?? false) ? "*" : "")</label><select asp-for="Input.SourceId"><option value="">@L["Choose…"]</option>@foreach(var source in vacancy.Sources){<option value="@source.Id">@source.ValueName</option>}</select><span asp-validation-for="Input.SourceId"></span></div>
 }
 @if(Model.FormConfig?.IsVisible("ExpectedSalary", true) ?? true){
-<div><label asp-for="Input.ExpectedSalary">@(Model.FormConfig?.Label("ExpectedSalary", "Expected monthly salary (RM)") ?? "Expected monthly salary (RM)") @((Model.FormConfig?.IsRequired("ExpectedSalary") ?? false) ? "*" : "")</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.ExpectedSalary"></span></div>
+<div><label asp-for="Input.ExpectedSalary">@L[Model.FormConfig?.Label("ExpectedSalary", "Expected monthly salary (RM)") ?? "Expected monthly salary (RM)"] @((Model.FormConfig?.IsRequired("ExpectedSalary") ?? false) ? "*" : "")</label><input asp-for="Input.ExpectedSalary" type="number" min="0" step="0.01"/><span asp-validation-for="Input.ExpectedSalary"></span></div>
 }
 @if(Model.FormConfig?.IsVisible("NoticePeriodDays", true) ?? true){
-<div><label asp-for="Input.NoticePeriodDays">@(Model.FormConfig?.Label("NoticePeriodDays", "Notice period (days)") ?? "Notice period (days)") @((Model.FormConfig?.IsRequired("NoticePeriodDays") ?? false) ? "*" : "")</label><input asp-for="Input.NoticePeriodDays" type="number" min="0"/><span asp-validation-for="Input.NoticePeriodDays"></span></div>
+<div><label asp-for="Input.NoticePeriodDays">@L[Model.FormConfig?.Label("NoticePeriodDays", "Notice period (days)") ?? "Notice period (days)"] @((Model.FormConfig?.IsRequired("NoticePeriodDays") ?? false) ? "*" : "")</label><input asp-for="Input.NoticePeriodDays" type="number" min="0"/><span asp-validation-for="Input.NoticePeriodDays"></span></div>
 }
 </div>
 @if(Model.FormConfig?.IsVisible("CoverNote", true) ?? true){
-<label asp-for="Input.CoverNote">@(Model.FormConfig?.Label("CoverNote", "Cover note") ?? "Cover note") @((Model.FormConfig?.IsRequired("CoverNote") ?? false) ? "*" : "")</label><textarea asp-for="Input.CoverNote" rows="5" maxlength="2000"></textarea><span asp-validation-for="Input.CoverNote"></span>
+<label asp-for="Input.CoverNote">@L[Model.FormConfig?.Label("CoverNote", "Cover note") ?? "Cover note"] @((Model.FormConfig?.IsRequired("CoverNote") ?? false) ? "*" : "")</label><textarea asp-for="Input.CoverNote" rows="5" maxlength="2000"></textarea><span asp-validation-for="Input.CoverNote"></span>
 }
-<label class="consent"><input asp-for="Input.DataConsent"/><span>@(Model.FormConfig?.Label("DataConsent", "I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.") ?? "I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.")</span></label><span asp-validation-for="Input.DataConsent"></span>
+<label class="consent"><input asp-for="Input.DataConsent"/><span>@L[Model.FormConfig?.Label("DataConsent", "I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage.") ?? "I consent to this company using my information for recruitment. Identity, statutory and bank details are not collected at this stage."]</span></label><span asp-validation-for="Input.DataConsent"></span>
 </fieldset>
-@if(vacancy.IsPreview){<nav class="actions preview-navigation" aria-label="Application preview pages"><a class="primary" asp-page="/Recruitment/Candidate" asp-route-token="@Model.Token">Next page →</a></nav>}
-else{<div class="actions"><button class="primary" type="submit">Continue application</button></div>}</section></form>}
-<footer>Your application is private. Keep your continuation link and do not share it.</footer>
+@if(vacancy.IsPreview){<nav class="actions preview-navigation" aria-label="@L["Application preview pages"]"><a class="primary" asp-page="/Recruitment/Candidate" asp-route-token="@Model.Token">@L["Next page →"]</a></nav>}
+else{<div class="actions"><button class="primary" type="submit">@L["Continue application"]</button></div>}</section></form>}
+<footer>@L["Your application is private. Keep your continuation link and do not share it."]</footer>
 </main><script src="~/js/recruitment-public-validation.js" asp-append-version="true"></script>
 </body></html>

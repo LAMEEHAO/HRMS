@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -32,7 +33,7 @@ public class AllowanceDeductionModel : PageModel
 
         if (!int.TryParse(employeeIdClaim, out var employeeId))
         {
-            TempData["Toast"] = "EmployeeID claim not found.";
+            TempData["Toast"] = Loc.T("EmployeeID claim not found.");
         }
 
         var today = DateTime.Today;

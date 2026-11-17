@@ -4,7 +4,7 @@
 @{
     Layout = "_DashboardLayout";
     
-    ViewData["Title"] = "Overtime Approval";
+    ViewData["Title"] = L["Overtime Approval"].Value;
     ViewData["CurrentModule"] = "overtime-approval";
 }
 
@@ -12,8 +12,8 @@
 
     <div class="page-header">
         <div>
-            <h1>Overtime Approval</h1>
-            <p>Review and approve employee overtime claims.</p>
+            <h1>@L["Overtime Approval"]</h1>
+            <p>@L["Review and approve employee overtime claims."]</p>
         </div>
     </div>
 
@@ -33,7 +33,7 @@
 
     <div class="card payroll-card">
         <div class="card-header">
-            <h2>Overtime Claims</h2>
+            <h2>@L["Overtime Claims"]</h2>
         </div>
 
         <div class="table-responsive">
@@ -42,16 +42,16 @@
 
                 <thead>
                     <tr>
-                        <th>Employee</th>
-                        <th>Date</th>
-                        <th>Type</th>
-                        <th>Hours</th>
-                        <th>Hourly Rate</th>
-                        <th>Multiplier</th>
-                        <th>Amount</th>
-                        <th>Reason</th>
-                        <th>Status</th>
-                        <th>Action</th>
+                        <th>@L["Employee"]</th>
+                        <th>@L["Date"]</th>
+                        <th>@L["Type"]</th>
+                        <th>@L["Hours"]</th>
+                        <th>@L["Hourly Rate"]</th>
+                        <th>@L["Multiplier"]</th>
+                        <th>@L["Amount"]</th>
+                        <th>@L["Reason"]</th>
+                        <th>@L["Status"]</th>
+                        <th>@L["Action"]</th>
                     </tr>
                 </thead>
 
@@ -61,7 +61,7 @@
                     {
                         <tr>
                             <td colspan="10" class="text-center">
-                                No overtime claims found.
+                                @L["No overtime claims found."]
                             </td>
                         </tr>
                     }
@@ -81,7 +81,7 @@
                                 </td>
 
                                 <td>
-                                    @claim.OvertimeType
+                                    @L[claim.OvertimeType ?? ""]
                                 </td>
 
                                 <td>
@@ -112,31 +112,31 @@
                                     @if (claim.Status == "Pending")
                                     {
                                         <span class="status-badge status-pending">
-                                            Pending
+                                            @L["Pending"]
                                         </span>
                                     }
                                     else if (claim.Status == "Approved")
                                     {
                                         <span class="status-badge status-approved">
-                                            Approved
+                                            @L["Approved"]
                                         </span>
                                     }
                                     else if (claim.Status == "Rejected")
                                     {
                                         <span class="status-badge status-rejected">
-                                            Rejected
+                                            @L["Rejected"]
                                         </span>
                                     }
                                     else if (claim.Status == "Cancelled")
                                     {
                                         <span class="status-badge status-cancelled">
-                                            Cancelled
+                                            @L["Cancelled"]
                                         </span>
                                     }
                                     else
                                     {
                                         <span class="status-badge">
-                                            @claim.Status
+                                            @L[claim.Status ?? ""]
                                         </span>
                                     }
                                 </td>
@@ -150,7 +150,7 @@
                                             <form method="post" asp-page-handler="Approve" asp-route-id="@claim.EmployeeOvertimeID">
 
                                                 <button type="submit" class="btn btn-success">
-                                                    Approve
+                                                    @L["Approve"]
                                                 </button>
 
                                             </form>
@@ -158,7 +158,7 @@
                                             <form method="post" asp-page-handler="Reject" asp-route-id="@claim.EmployeeOvertimeID">
 
                                                 <button type="submit" class="btn btn-danger">
-                                                    Reject
+                                                    @L["Reject"]
                                                 </button>
 
                                             </form>
@@ -168,7 +168,7 @@
                                     else
                                     {
                                         <span class="no-action">
-                                            No action
+                                            @L["No action"]
                                         </span>
                                     }
 

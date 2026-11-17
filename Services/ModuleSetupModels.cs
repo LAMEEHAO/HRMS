@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Services;
 
 /// <summary>Constants shared across the Module Setup feature.</summary>
@@ -151,7 +152,7 @@ public sealed class ModuleOperationResult
         new()
         {
             Succeeded = false,
-            Message = "Please correct the highlighted fields.",
+            Message = Loc.T("Please correct the highlighted fields."),
             FieldErrors = errors
         };
 
@@ -160,7 +161,7 @@ public sealed class ModuleOperationResult
         {
             Succeeded = false,
             IsConcurrencyConflict = true,
-            Message = "Someone else changed this module. Reload the page and try again."
+            Message = Loc.T("Someone else changed this module. Reload the page and try again.")
         };
 }
 

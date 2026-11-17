@@ -14,18 +14,18 @@
 <link rel="stylesheet" href="~/css/access-right-setup.css" asp-append-version="true" />
 
 <div class="dashboard-enter setup-page it-setup-page access-right-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">Dashboard</a>
-        <span>›</span><span>System Setup</span><span>›</span><span>IT Setup</span><span>›</span><strong>@Model.PageTitle</strong>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
+        <span>›</span><span>@L["System Setup"]</span><span>›</span><span>@L["IT Setup"]</span><span>›</span><strong>@Model.PageTitle</strong>
     </nav>
 
     <header class="page-heading company-page-heading ms-page-heading">
         <div>
-            <span class="page-kicker">IT Setup</span>
+            <span class="page-kicker">@L["IT Setup"]</span>
             <h1>@Model.ScopeLabel</h1>
-            <p>Decide which modules each user group may see, and what it may do on each one.</p>
+            <p>@L["Decide which modules each user group may see, and what it may do on each one."]</p>
         </div>
-        <span class="access-badge">@(canEdit ? "Full control" : "View only")</span>
+        <span class="access-badge">@(canEdit ? L["Full control"] : L["View only"])</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -39,16 +39,16 @@
 
     <details class="company-support-note setup-guidance" open>
         <summary>
-            <span class="setup-guidance-trigger">Read Guidance</span>
+            <span class="setup-guidance-trigger">@L["Read Guidance"]</span>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
-                <strong>A module limits what can be granted</strong>
-                <small>How permission checkboxes behave</small>
+                <strong>@L["A module limits what can be granted"]</strong>
+                <small>@L["How permission checkboxes behave"]</small>
             </span>
-            <span class="setup-guidance-action"><span>Close</span><span aria-hidden="true">X</span></span>
+            <span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span>
         </summary>
         <div class="setup-guidance-body">
-            <p>This matrix follows Module Setup's hierarchy and order. Archived items are excluded while their saved permissions are retained. Disabled items show their saved grants for review, but cannot be accessed until activated. Unsupported actions are disabled, and selecting an action also grants <strong>View</strong>.</p>
+            <p>@L["This matrix follows Module Setup's hierarchy and order. Archived items are excluded while their saved permissions are retained. Disabled items show their saved grants for review, but cannot be accessed until activated. Unsupported actions are disabled, and selecting an action also grants"] <strong>@L["View"]</strong>.</p>
         </div>
     </details>
 
@@ -56,8 +56,8 @@
     <div class="ms-workspace ar-matrix-open" data-ms-root>
         <section class="content-card ar-group-card">
             <header class="company-card-header">
-                <div><span>Step 1</span><h2>Pick a user group</h2></div>
-                <small>@Model.Groups.Count group@(Model.Groups.Count == 1 ? "" : "s")</small>
+                <div><span>@L["Step 1"]</span><h2>@L["Pick a user group"]</h2></div>
+                <small>@(Model.Groups.Count == 1 ? L["{0} group", Model.Groups.Count] : L["{0} groups", Model.Groups.Count])</small>
             </header>
 
             <ul class="ar-group-list" data-smooth-scroll-key="access-right-groups">
@@ -69,10 +69,10 @@
                            asp-route-groupId="@group.Id" asp-route-permissionEditor="@Model.CurrentModuleSlug">
                             <span class="ar-group-name">@group.GroupName</span>
                             <code>@group.GroupCode</code>
-                            <small>@group.ModuleCount module@(group.ModuleCount == 1 ? "" : "s") · @group.AssignedUserCount member@(group.AssignedUserCount == 1 ? "" : "s")</small>
+                            <small>@(group.ModuleCount == 1 ? L["{0} module", group.ModuleCount] : L["{0} modules", group.ModuleCount]) · @(group.AssignedUserCount == 1 ? L["{0} member", group.AssignedUserCount] : L["{0} members", group.AssignedUserCount])</small>
                             @if (!group.IsActive)
                             {
-                                <span class="ms-badge ms-badge-inactive">Inactive</span>
+                                <span class="ms-badge ms-badge-inactive">@L["Inactive"]</span>
                             }
                         </a>
                     </li>
@@ -82,39 +82,39 @@
 
         @if (matrix is null)
         {
-            <aside class="content-card ms-editor ms-empty-editor" aria-label="No group selected">
+            <aside class="content-card ms-editor ms-empty-editor" aria-label="@L["No group selected"]">
                 <div class="ms-empty-state">
                     <span aria-hidden="true">🔑</span>
-                    <strong>Select a user group</strong>
-                    <p>Choose a group on the left to edit which modules it can reach.</p>
+                    <strong>@L["Select a user group"]</strong>
+                    <p>@L["Choose a group on the left to edit which modules it can reach."]</p>
                 </div>
             </aside>
         }
         else
         {
-            <section class="content-card ar-matrix-card" aria-label="Access rights">
-                <div class="company-support-note"><span>i</span><p><strong>Sensitive access</strong>Allows authorized users to reveal protected values on this page, within their company and record scope. Data remains encrypted at rest. This applies to every member of the selected group; permissions from multiple groups are combined. Sensitive does not grant Edit, Export or document-download access.</p></div>
+            <section class="content-card ar-matrix-card" aria-label="@L["Access rights"]">
+                <div class="company-support-note"><span>i</span><p><strong>@L["Sensitive access"]</strong>@L["Allows authorized users to reveal protected values on this page, within their company and record scope. Data remains encrypted at rest. This applies to every member of the selected group; permissions from multiple groups are combined. Sensitive does not grant Edit, Export or document-download access."]</p></div>
                 <header class="company-card-header">
                     <div>
                         <span>@matrix.GroupCode</span>
                         <h2>@matrix.GroupName</h2>
                         <small>
-                            @matrix.ViewableCount of @matrix.Rows.Count modules viewable ·
-                            @matrix.MemberCount member@(matrix.MemberCount == 1 ? "" : "s")
+                            @L["{0} of {1} modules viewable", matrix.ViewableCount, matrix.Rows.Count] ·
+                            @(matrix.MemberCount == 1 ? L["{0} member", matrix.MemberCount] : L["{0} members", matrix.MemberCount])
                         </small>
                     </div>
                     <div class="ar-header-badges">
                         @if (!matrix.IsGroupActive)
                         {
-                            <span class="ms-badge ms-badge-inactive">Group inactive</span>
+                            <span class="ms-badge ms-badge-inactive">@L["Group inactive"]</span>
                         }
                         @if (matrix.IsProtected)
                         {
-                            <span class="ms-badge ms-badge-system" title="Built-in platform group">Protected</span>
+                            <span class="ms-badge ms-badge-system" title="@L["Built-in platform group"]">@L["Protected"]</span>
                         }
                         @if (matrix.HasSoleFullAccessRight)
                         {
-                            <span class="ms-badge ms-badge-system" title="This group is the only group with full Access Right Setup management permissions">Sole Admin Group</span>
+                            <span class="ms-badge ms-badge-system" title="@L["This group is the only group with full Access Right Setup management permissions"]">@L["Sole Admin Group"]</span>
                         }
                     </div>
                 </header>
@@ -122,15 +122,15 @@
                 @if (matrix.HasSoleFullAccessRight)
                 {
                     <div class="ar-sole-admin-banner" style="margin: 0.75rem 0 0.5rem; padding: 0.75rem 1rem; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 0.875rem; line-height: 1.5; color: #1e293b; display: flex; align-items: flex-start; gap: 0.65rem;">
-                        <span style="font-weight: 700; color: #1e3a8a; white-space: nowrap;">🔒 Lockout Protection:</span>
-                        <span style="color: #1e293b; font-weight: 500;">This is the only active user group with full management rights for <strong style="color: #0f172a; font-weight: 700;">Access Right Setup</strong>@(matrix.EligibleAdminCount > 0 ? $" ({matrix.EligibleAdminCount} active administrator{(matrix.EligibleAdminCount == 1 ? "" : "s")})" : ""). View and Edit permissions on Access Right Setup cannot be unchecked to prevent administrative lockout.</span>
+                        <span style="font-weight: 700; color: #1e3a8a; white-space: nowrap;">🔒 @L["Lockout Protection:"]</span>
+                        <span style="color: #1e293b; font-weight: 500;">@L["This is the only active user group with full management rights for"] <strong style="color: #0f172a; font-weight: 700;">@L["Access Right Setup"]</strong>@(matrix.EligibleAdminCount > 0 ? " " + (matrix.EligibleAdminCount == 1 ? L["({0} active administrator)", matrix.EligibleAdminCount] : L["({0} active administrators)", matrix.EligibleAdminCount]) : ""). @L["View and Edit permissions on Access Right Setup cannot be unchecked to prevent administrative lockout."]</span>
                     </div>
                 }
                 @if (matrix.EligibleAdminCount == 1)
                 {
                     <div class="ar-sole-admin-warning" style="margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; font-size: 0.875rem; line-height: 1.5; color: #92400e; display: flex; align-items: flex-start; gap: 0.65rem;">
-                        <span style="font-weight: 700; color: #b45309; white-space: nowrap;">⚠️ Redundancy Notice:</span>
-                        <span style="color: #92400e; font-weight: 500;">There is currently only <strong>1 active administrator</strong> holding full Access Right Setup management rights in the system. It is strongly recommended to assign at least 2 active administrators for backup and redundancy.</span>
+                        <span style="font-weight: 700; color: #b45309; white-space: nowrap;">⚠️ @L["Redundancy Notice:"]</span>
+                        <span style="color: #92400e; font-weight: 500;">@L["There is currently only 1 active administrator holding full Access Right Setup management rights in the system. It is strongly recommended to assign at least 2 active administrators for backup and redundancy."]</span>
                     </div>
                 }
 
@@ -142,18 +142,18 @@
                         <input type="hidden" name="groupId" value="@matrix.GroupId" />
                         <input type="hidden" name="EditorScope" value="@Model.EditorScope" />
                         <label>
-                            <span class="sr-only">Copy rights from</span>
+                            <span class="sr-only">@L["Copy rights from"]</span>
                             <select name="sourceGroupId" required>
-                                <option value="">Copy rights from another group…</option>
+                                <option value="">@L["Copy rights from another group…"]</option>
                                 @foreach (var group in Model.Groups.Where(g => g.Id != matrix.GroupId))
                                 {
-                                    <option value="@group.Id">@group.GroupName (@group.ModuleCount modules)</option>
+                                    <option value="@group.Id">@group.GroupName (@L["{0} modules", group.ModuleCount])</option>
                                 }
                             </select>
                         </label>
                         <button type="submit" class="ms-mini-button"
-                                data-ms-confirm="Replace @matrix.GroupName's access rights with the selected group's rights? Current rights for this group will be overwritten.">
-                            Copy
+                                data-ms-confirm="@L["Replace {0}'s access rights with the selected group's rights? Current rights for this group will be overwritten.", matrix.GroupName]">
+                            @L["Copy"]
                         </button>
                     </form>
                 }
@@ -166,17 +166,17 @@
                     @if (canEdit)
                     {
                         <div class="ar-bulk-bar">
-                            <button type="button" class="ms-mini-button" data-ar-check-column="view">Grant view to all</button>
-                            <button type="button" class="ms-mini-button" data-ar-clear-all>Clear everything</button>
-                            <span class="ar-history-actions" aria-label="Change history">
-                                <button type="button" class="ms-mini-button" data-ar-undo disabled title="Undo the last unsaved change">↶ Undo</button>
-                                <button type="button" class="ms-mini-button" data-ar-redo disabled title="Redo the last undone change">↷ Redo</button>
+                            <button type="button" class="ms-mini-button" data-ar-check-column="view">@L["Grant view to all"]</button>
+                            <button type="button" class="ms-mini-button" data-ar-clear-all>@L["Clear everything"]</button>
+                            <span class="ar-history-actions" aria-label="@L["Change history"]">
+                                <button type="button" class="ms-mini-button" data-ar-undo disabled title="@L["Undo the last unsaved change"]">↶ @L["Undo"]</button>
+                                <button type="button" class="ms-mini-button" data-ar-redo disabled title="@L["Redo the last undone change"]">↷ @L["Redo"]</button>
                             </span>
                             <span class="sr-only" data-ar-history-status aria-live="polite"></span>
-                            <span class="ms-field-hint">Unsupported actions stay disabled.</span>
+                            <span class="ms-field-hint">@L["Unsupported actions stay disabled."]</span>
                             <strong class="ar-live-count" role="status" aria-live="polite">
                                 <span data-ar-view-count>@matrix.Rows.Count(r => r.Flags.CanView)</span>
-                                of @matrix.Rows.Count modules ticked for View
+                                @L["of {0} modules ticked for View", matrix.Rows.Count]
                             </strong>
                         </div>
                     }
@@ -185,14 +185,14 @@
                         <table class="ar-table">
                             <thead>
                                 <tr>
-                                    <th class="ar-module-col">Module</th>
-                                    <th>View</th>
-                                    <th>Create</th>
-                                    <th>Edit</th>
-                                    <th>Delete</th>
-                                    <th>Approve</th>
-                                    <th>Export</th>
-                                    <th title="View and Sensitive are required to reveal protected information. Does not grant editing or export.">Sensitive</th>
+                                    <th class="ar-module-col">@L["Module"]</th>
+                                    <th>@L["View"]</th>
+                                    <th>@L["Create"]</th>
+                                    <th>@L["Edit"]</th>
+                                    <th>@L["Delete"]</th>
+                                    <th>@L["Approve"]</th>
+                                    <th>@L["Export"]</th>
+                                    <th title="@L["View and Sensitive are required to reveal protected information. Does not grant editing or export."]">@L["Sensitive"]</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -208,16 +208,16 @@
                                             <span class="ar-module-name">@row.ModuleName</span>
                                             @if (row.IsLockedSoleFullAccess)
                                             {
-                                                <span class="ms-badge ms-badge-system" title="At least one user group must maintain full access to Access Right Setup to prevent lockout.">Required</span>
+                                                <span class="ms-badge ms-badge-system" title="@L["At least one user group must maintain full access to Access Right Setup to prevent lockout."]">@L["Required"]</span>
                                             }
-                                            <span class="ms-badge ms-badge-type @(row.IsGroup ? "group" : "page")">@(row.IsGroup ? "Group" : "Page")</span>
+                                            <span class="ms-badge ms-badge-type @(row.IsGroup ? "group" : "page")">@(row.IsGroup ? L["Group"] : L["Page"])</span>
                                             @if (row.IsSensitive)
                                             {
-                                                <span class="ms-badge ms-badge-sensitive">Sensitive</span>
+                                                <span class="ms-badge ms-badge-sensitive">@L["Sensitive"]</span>
                                             }
                                             @if (!row.IsModuleActive)
                                             {
-                                                <span class="ms-badge ms-badge-inactive" title="Saved permissions do not grant access while this branch is disabled">@(row.IsDisabledByParent ? "Disabled by parent" : "Disabled")</span>
+                                                <span class="ms-badge ms-badge-inactive" title="@L["Saved permissions do not grant access while this branch is disabled"]">@(row.IsDisabledByParent ? L["Disabled by parent"] : L["Disabled"])</span>
                                             }
                                             @if (!string.IsNullOrWhiteSpace(row.RouteSlug))
                                             {
@@ -229,7 +229,7 @@
                                     <td>
                                         @if (row.IsLockedSoleFullAccess)
                                         {
-                                            <input type="checkbox" checked disabled data-ar-locked title="This group is the only group with full Access Right Setup permissions; View cannot be unchecked." />
+                                            <input type="checkbox" checked disabled data-ar-locked title="@L["This group is the only group with full Access Right Setup permissions; View cannot be unchecked."]" />
                                             <input type="hidden" name="viewIds" value="@row.ModuleId" />
                                         }
                                         else if (canEdit)
@@ -259,12 +259,12 @@
                                         <td>
                                             @if (row.IsLockedSoleFullAccess && col.Name == "editIds")
                                             {
-                                                <input type="checkbox" checked disabled data-ar-locked title="This group is the only group with full Access Right Setup permissions; Edit cannot be unchecked." />
+                                                <input type="checkbox" checked disabled data-ar-locked title="@L["This group is the only group with full Access Right Setup permissions; Edit cannot be unchecked."]" />
                                                 <input type="hidden" name="editIds" value="@row.ModuleId" />
                                             }
                                             else if (!col.Supported)
                                             {
-                                                <span class="ar-unsupported" title="This module does not support that action">—</span>
+                                                <span class="ar-unsupported" title="@L["This module does not support that action"]">—</span>
                                             }
                                             else if (canEdit)
                                             {
@@ -284,10 +284,10 @@
                                         <td colspan="8">
                                             <div class="ar-actions-wrapper" style="--ms-depth: @(row.Depth + 1);">
                                                 <div class="ar-actions-heading">
-                                                    <span class="ar-actions-title">Specific actions</span>
-                                                    <span class="ar-actions-count">@row.Actions.Count @(row.Actions.Count == 1 ? "action" : "actions")</span>
+                                                    <span class="ar-actions-title">@L["Specific actions"]</span>
+                                                    <span class="ar-actions-count">@(row.Actions.Count == 1 ? L["{0} action", row.Actions.Count] : L["{0} actions", row.Actions.Count])</span>
                                                 </div>
-                                                <div class="ar-actions-items" role="group" aria-label="@(row.ModuleName + " specific actions")">
+                                                <div class="ar-actions-items" role="group" aria-label="@L["{0} specific actions", row.ModuleName]">
                                                     @foreach (var act in row.Actions)
                                                     {
                                                         <label class="ar-action-item @(!canEdit ? "is-readonly" : string.Empty) @(!canEdit && act.IsAllowed ? "is-allowed" : string.Empty)" title="@act.Description">
@@ -320,19 +320,16 @@
                     {
                         <footer class="ar-save-bar">
                             <p class="ms-field-hint">
-                                Clearing <strong>View</strong> on a module removes its permission row entirely.
-                                Nothing is saved until you press Save, and the banner afterwards reports
-                                exactly how many rows changed.
+                                @L["Clearing View on a module removes its permission row entirely. Nothing is saved until you press Save, and the banner afterwards reports exactly how many rows changed."]
                             </p>
                             <p class="ar-empty-warning" data-ar-empty-warning hidden>
                                 <span aria-hidden="true">!</span>
-                                No module is ticked for View. Saving now leaves this group with an empty
-                                sidebar &mdash; only the Dashboard link will remain.
+                                @L["No module is ticked for View. Saving now leaves this group with an empty sidebar — only the Dashboard link will remain."]
                             </p>
                             <div>
                                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AccessRightSetup"
-                                   asp-route-roleDashboard="@roleDashboard" asp-route-groupId="@matrix.GroupId" asp-route-permissionEditor="@Model.CurrentModuleSlug">Reset</a>
-                                <button type="submit" class="dashboard-button company-primary-button">Save access rights</button>
+                                   asp-route-roleDashboard="@roleDashboard" asp-route-groupId="@matrix.GroupId" asp-route-permissionEditor="@Model.CurrentModuleSlug">@L["Reset"]</a>
+                                <button type="submit" class="dashboard-button company-primary-button">@L["Save access rights"]</button>
                             </div>
                         </footer>
                     }

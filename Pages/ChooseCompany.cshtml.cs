@@ -29,7 +29,7 @@ public sealed class ChooseCompanyModel(
 
     public string? ScopeNoticeMessage => ScopeNotice switch
     {
-        "company-required" => "Choose the company whose records you want to work with.",
+        "company-required" => HrmsLogin.Services.Localization.Loc.T("Choose the company whose records you want to work with."),
         _ => null
     };
 

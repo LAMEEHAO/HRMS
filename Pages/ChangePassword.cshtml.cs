@@ -58,7 +58,7 @@ public sealed class ChangePasswordModel(
         var result = await passwords.ChangeAsync(userId, CurrentPassword, NewPassword, ConfirmPassword, cancellationToken);
         if (!result.Succeeded)
         {
-            ErrorMessage = result.Error;
+            ErrorMessage = result.Error is null ? null : HrmsLogin.Services.Localization.Loc.T(result.Error);
             if (result.AccountLocked)
             {
                 // The session ends with the lock, exactly as a locked sign-in would.

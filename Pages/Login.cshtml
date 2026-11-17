@@ -2,14 +2,14 @@
 @model LoginModel
 @inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
-    ViewData["Title"] = "Sign in";
+    ViewData["Title"] = L["Sign in"].Value;
     var systemName = (await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted)).SystemName;
 }
 
 <main class="auth-page">
     <section class="auth-card" aria-labelledby="login-title">
-        <aside class="brand-panel" aria-label="@systemName introduction">
-            <a class="brand" href="/" aria-label="@systemName home">
+        <aside class="brand-panel" aria-label="@L["{0} introduction", systemName]">
+            <a class="brand" href="/" aria-label="@L["{0} home", systemName]">
                 <span class="brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 42 42" role="img">
                         <path d="M21 4.5 25.4 8l5.6-.3 1.8 5.3 4.7 3-.9 5.5 2.5 5-4 3.9-.5 5.6-5.5.9-3.4 4.4-5.2-2-5.2 2-3.4-4.4-5.5-.9-.5-5.6-4-3.9 2.5-5-.9-5.5 4.7-3L11 7.7l5.6.3L21 4.5Z" fill="currentColor"/>
@@ -45,59 +45,59 @@
                 </svg>
             </div>
 
-            <div class="brand-carousel" data-brand-carousel aria-roledescription="carousel" aria-label="@systemName highlights">
+            <div class="brand-carousel" data-brand-carousel aria-roledescription="carousel" aria-label="@L["{0} highlights", systemName]">
                 <div class="carousel-slides">
                     <section class="brand-slide is-current" data-carousel-slide aria-hidden="false">
                         <div class="brand-copy">
-                            <h2>Your people. Your<br />team. Your way.</h2>
-                            <p>Manage your people and streamline workflows to help every team succeed.</p>
+                            <h2>@L["Your people."]<br />@L["Your team. Your way."]</h2>
+                            <p>@L["Manage your people and streamline workflows to help every team succeed."]</p>
                         </div>
                         <div class="brand-quote">
-                            <strong>Power Up Your Day</strong>
-                            <p>Secure access to the tools, insights and workflows that move your organisation forward.</p>
+                            <strong>@L["Power Up Your Day"]</strong>
+                            <p>@L["Secure access to the tools, insights and workflows that move your organisation forward."]</p>
                         </div>
                     </section>
 
                     <section class="brand-slide" data-carousel-slide aria-hidden="true">
                         <div class="brand-copy">
-                            <h2>Smarter HR.<br />Stronger teams.</h2>
-                            <p>Bring employee management, performance and daily HR tasks together in one connected workspace.</p>
+                            <h2>@L["Smarter HR."]<br />@L["Stronger teams."]</h2>
+                            <p>@L["Bring employee management, performance and daily HR tasks together in one connected workspace."]</p>
                         </div>
                         <div class="brand-quote">
-                            <strong>Work Smarter Together</strong>
-                            <p>Simplify everyday processes and give your team the tools they need to stay productive.</p>
+                            <strong>@L["Work Smarter Together"]</strong>
+                            <p>@L["Simplify everyday processes and give your team the tools they need to stay productive."]</p>
                         </div>
                     </section>
 
                     <section class="brand-slide" data-carousel-slide aria-hidden="true">
                         <div class="brand-copy">
-                            <h2>Grow people.<br />Grow performance.</h2>
-                            <p>Support your employees with better insights, clearer goals and organised HR workflows.</p>
+                            <h2>@L["Grow people."]<br />@L["Grow performance."]</h2>
+                            <p>@L["Support your employees with better insights, clearer goals and organised HR workflows."]</p>
                         </div>
                         <div class="brand-quote">
-                            <strong>Build Better Teams</strong>
-                            <p>Track progress, manage performance and help every employee move forward.</p>
+                            <strong>@L["Build Better Teams"]</strong>
+                            <p>@L["Track progress, manage performance and help every employee move forward."]</p>
                         </div>
                     </section>
                 </div>
 
-                <div class="carousel-dots" role="tablist" aria-label="Choose a highlight">
-                    <button class="current" type="button" role="tab" aria-label="Show slide 1" aria-selected="true" data-carousel-dot="0"></button>
-                    <button type="button" role="tab" aria-label="Show slide 2" aria-selected="false" data-carousel-dot="1"></button>
-                    <button type="button" role="tab" aria-label="Show slide 3" aria-selected="false" data-carousel-dot="2"></button>
+                <div class="carousel-dots" role="tablist" aria-label="@L["Choose a highlight"]">
+                    <button class="current" type="button" role="tab" aria-label="@L["Show slide {0}", 1]" aria-selected="true" data-carousel-dot="0"></button>
+                    <button type="button" role="tab" aria-label="@L["Show slide {0}", 2]" aria-selected="false" data-carousel-dot="1"></button>
+                    <button type="button" role="tab" aria-label="@L["Show slide {0}", 3]" aria-selected="false" data-carousel-dot="2"></button>
                 </div>
-                <span class="sr-only" aria-live="polite" data-carousel-status>Slide 1 of 3</span>
+                <span class="sr-only" aria-live="polite" data-carousel-status>@L["Slide {0} of {1}", 1, 3]</span>
             </div>
         </aside>
 
         <div class="form-panel">
             <div class="form-shell">
                 <header class="form-heading">
-                    <h1 id="login-title">Let’s get started!</h1>
-                    <p>Sign in with your HRMS account to continue to your workspace.</p>
+                    <h1 id="login-title">@L["Let’s get started!"]</h1>
+                    <p>@L["Sign in with your HRMS account to continue to your workspace."]</p>
                 </header>
 
-                <div class="progress-track" data-login-progress data-step="@(Model.SignInSucceeded ? 3 : 1)" aria-label="Login completion: step @(Model.SignInSucceeded ? 3 : 1) of 3">
+                <div class="progress-track" data-login-progress data-step="@(Model.SignInSucceeded ? 3 : 1)" aria-label="@L["Login completion: step {0} of {1}", Model.SignInSucceeded ? 3 : 1, 3]">
                     <span class="progress-active-marker" aria-hidden="true"><i></i></span>
                     <span class="progress-node" data-progress-node="1"><i></i></span>
                     <span class="progress-line" data-progress-line="2"></span>
@@ -109,8 +109,8 @@
                 @if (Model.SignInSucceeded && !string.IsNullOrWhiteSpace(Model.RedirectUrl))
                 {
                     <div class="login-success-state sr-only" role="status" data-login-success data-redirect-url="@Model.RedirectUrl">
-                        Sign in successful. Opening your dashboard.
-                        <noscript><a href="@Model.RedirectUrl">Continue to Dashboard</a></noscript>
+                        @L["Sign in successful. Opening your dashboard."]
+                        <noscript><a href="@Model.RedirectUrl">@L["Continue to Dashboard"]</a></noscript>
                     </div>
                 }
 
@@ -128,19 +128,19 @@
                     }
 
                     <div class="field-group">
-                        <label asp-for="Email">Email Address</label>
+                        <label asp-for="Email">@L["Email Address"]</label>
                         <input asp-for="Email" class="form-input" type="email" autocomplete="username" placeholder="name@company.com" data-email-input aria-describedby="email-error" />
                         <span asp-validation-for="Email" class="field-error" id="email-error"></span>
                     </div>
 
                     <div class="field-group">
                         <div class="label-row">
-                            <label asp-for="Password">Password</label>
-                            <a asp-page="/ForgotPassword">Forgot Password?</a>
+                            <label asp-for="Password">@L["Password"]</label>
+                            <a asp-page="/ForgotPassword">@L["Forgot Password?"]</a>
                         </div>
                         <div class="password-field">
-                            <input asp-for="Password" class="form-input" type="password" autocomplete="current-password" placeholder="Enter your password" data-password-input aria-describedby="password-error" />
-                            <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-pressed="false">
+                            <input asp-for="Password" class="form-input" type="password" autocomplete="current-password" placeholder="@L["Enter your password"]" data-password-input aria-describedby="password-error" />
+                            <button type="button" class="password-toggle" data-password-toggle aria-label="@L["Show password"]" aria-pressed="false">
                                 <svg class="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A10.7 10.7 0 0 1 12 4.9c6 0 9.5 7.1 9.5 7.1a15.8 15.8 0 0 1-2.1 3.2M6.2 6.2C3.8 8 2.5 12 2.5 12S6 19.1 12 19.1c1.5 0 2.9-.4 4.1-1" />
                                 </svg>
@@ -153,12 +153,12 @@
                         <span asp-validation-for="Password" class="field-error" id="password-error"></span>
                     </div>
 
-                    <button class="submit-button" type="submit" data-sign-in-button>Sign In</button>
+                    <button class="submit-button" type="submit" data-sign-in-button>@L["Sign In"]</button>
                 </form>
 
                 <p class="security-note">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.8 8.7 7 10 4.2-1.3 7-5.3 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-                    Protected by secure, encrypted authentication
+                    @L["Protected by secure, encrypted authentication"]
                 </p>
             </div>
         </div>

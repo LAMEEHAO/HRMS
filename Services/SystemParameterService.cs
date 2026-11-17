@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -277,7 +278,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         var metadata = ReadMetadata(effective.ValueJson);
         var actorId = effective.UpdatedBy ?? effective.CreatedBy;
         var actor = actorId.HasValue && userNames is not null && userNames.TryGetValue(actorId.Value, out var name)
-            ? name : actorId.HasValue ? $"User #{actorId}" : "System";
+            ? name : actorId.HasValue ? Loc.T("User #{0}", actorId) : Loc.T("System");
         return new SystemParameterView(
             identity.Id, definition.Code, metadata.Name ?? definition.Name,
             metadata.Category ?? definition.Category, metadata.Value ?? string.Empty,
@@ -291,24 +292,24 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     public string? ValidateValue(SystemParameterView parameter, string? value)
     {
         var normalized = value?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(normalized)) return parameter.Code == "DEFAULT_COMPANY" ? null : "A parameter value is required.";
-        if (normalized.Length > 200) return "The value cannot exceed 200 characters.";
+        if (string.IsNullOrWhiteSpace(normalized)) return parameter.Code == "DEFAULT_COMPANY" ? null : Loc.T("A parameter value is required.");
+        if (normalized.Length > 200) return Loc.T("The value cannot exceed 200 characters.");
 
         return parameter.DataType switch
         {
-            "Integer" when !int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) => "Enter a whole number.",
-            "Minutes" when !int.TryParse(normalized, out var minutes) || minutes is < 5 or > 1440 => "Enter a session timeout from 5 to 1,440 minutes.",
-            "Year" when !int.TryParse(normalized, out var year) || year is < 2000 or > 2100 => "Enter a year from 2000 to 2100.",
-            "Currency" when !Regex.IsMatch(normalized, "^[A-Za-z]{3}$") => "Enter a 3-letter ISO currency code, for example MYR.",
-            "Prefix" when !Regex.IsMatch(normalized, "^[A-Za-z0-9-]{1,10}$") => "Use 1–10 letters, numbers, or hyphens.",
-            "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => "Enter a valid country name.",
-            "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => "Choose one of the supported date formats.",
+            "Integer" when !int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) => Loc.T("Enter a whole number."),
+            "Minutes" when !int.TryParse(normalized, out var minutes) || minutes is < 5 or > 1440 => Loc.T("Enter a session timeout from 5 to 1,440 minutes."),
+            "Year" when !int.TryParse(normalized, out var year) || year is < 2000 or > 2100 => Loc.T("Enter a year from 2000 to 2100."),
+            "Currency" when !Regex.IsMatch(normalized, "^[A-Za-z]{3}$") => Loc.T("Enter a 3-letter ISO currency code, for example MYR."),
+            "Prefix" when !Regex.IsMatch(normalized, "^[A-Za-z0-9-]{1,10}$") => Loc.T("Use 1–10 letters, numbers, or hyphens."),
+            "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => Loc.T("Enter a valid country name."),
+            "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => Loc.T("Choose one of the supported date formats."),
             "Company" when normalized.Length > 0 && (!long.TryParse(normalized, out var companyId)
                 || (!parameter.ScopeLabel.Equals("Global default", StringComparison.OrdinalIgnoreCase)
                     && companyId != companyContext.CompanyId)
-                || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => "Choose the active company workspace.",
-            "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => "Enter a page size from 10 to 200.",
-            "Integer" when parameter.Code is "RECRUITMENT_INVITATION_DAYS" or "RECRUITMENT_DECISION_DAYS" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 1 or > 30 => "Enter between 1 and 30 days.",
+                || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => Loc.T("Choose the active company workspace."),
+            "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => Loc.T("Enter a page size from 10 to 200."),
+            "Integer" when parameter.Code is "RECRUITMENT_INVITATION_DAYS" or "RECRUITMENT_DECISION_DAYS" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 1 or > 30 => Loc.T("Enter between 1 and 30 days."),
             _ => null
         };
     }

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -39,7 +40,7 @@ public sealed class DepartmentModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
-    public string AccessLabel { get; private set; } = "View only";
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public bool IsSupportOnly { get; private set; }
     public bool IsOwnDepartmentOnly { get; private set; }
     public int TotalDepartments { get; private set; }
@@ -211,7 +212,7 @@ public sealed class DepartmentModel(
         {
             ModelState.AddModelError(
                 string.Empty,
-                "This department was updated by another user. Refresh and try again."
+                Loc.T("This department was updated by another user. Refresh and try again.")
             );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
@@ -223,7 +224,7 @@ public sealed class DepartmentModel(
         {
             ModelState.AddModelError(
                 "Input.DepartmentCode",
-                "This Department Code already exists for the selected company."
+                Loc.T("This Department Code already exists for the selected company.")
             );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
@@ -233,8 +234,8 @@ public sealed class DepartmentModel(
         }
 
         SuccessMessage = isNew
-            ? $"{department.DepartmentName} was added successfully."
-            : $"{department.DepartmentName} was updated successfully.";
+            ? Loc.T("{0} was added successfully.", department.DepartmentName)
+            : Loc.T("{0} was updated successfully.", department.DepartmentName);
         return RedirectToPage("/Dashboard/Department", new { roleDashboard });
     }
 
@@ -258,7 +259,7 @@ public sealed class DepartmentModel(
 
         if (!HrMasterConcurrency.Apply(db.Entry(department), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
             return RedirectToPage("/Dashboard/Department", new { roleDashboard });
         }
 
@@ -270,7 +271,7 @@ public sealed class DepartmentModel(
         {
             await setupWriter.SaveAsync(cancellationToken);
             SuccessMessage =
-                $"{department.DepartmentName} is now {(department.IsActive ? "active" : "inactive")}.";
+                department.IsActive ? Loc.T("{0} is now active.", department.DepartmentName) : Loc.T("{0} is now inactive.", department.DepartmentName);
         }
         catch (EmployeeRuleException ex)
         {
@@ -280,7 +281,7 @@ public sealed class DepartmentModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The department was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The department was changed by another user. Refresh and try again.");
         }
 
         return RedirectToPage("/Dashboard/Department", new { roleDashboard });
@@ -326,10 +327,10 @@ public sealed class DepartmentModel(
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsOwnDepartmentOnly = _roleCode == "MANAGER_SUPERVISOR";
         AccessLabel =
-            CanManage ? "View / Manage"
-            : IsSupportOnly ? "Technical support / View"
-            : IsOwnDepartmentOnly ? "Own department / View"
-            : "View only";
+            CanManage ? Loc.T("View / Manage")
+            : IsSupportOnly ? Loc.T("Technical support / View")
+            : IsOwnDepartmentOnly ? Loc.T("Own department / View")
+            : Loc.T("View only");
 
         _companyId = User.GetCompanyId();
         if (!_companyId.HasValue)
@@ -501,11 +502,11 @@ public sealed class DepartmentModel(
                 cancellationToken
             );
         if (company is null)
-            ModelState.AddModelError("Input.CompanyId", "Select an existing company.");
+            ModelState.AddModelError("Input.CompanyId", Loc.T("Select an existing company."));
         else if (!company.IsActive && !Input.Id.HasValue)
             ModelState.AddModelError(
                 "Input.CompanyId",
-                "New departments can only be added to an active company."
+                Loc.T("New departments can only be added to an active company.")
             );
 
         var branchIsValid = await db
@@ -521,7 +522,7 @@ public sealed class DepartmentModel(
         if (!branchIsValid)
             ModelState.AddModelError(
                 "Input.BranchId",
-                "Select a branch / site that belongs to the selected company."
+                Loc.T("Select a branch / site that belongs to the selected company.")
             );
 
         if (
@@ -537,7 +538,7 @@ public sealed class DepartmentModel(
         {
             ModelState.AddModelError(
                 "Input.DepartmentCode",
-                "This Department Code already exists for the selected company."
+                Loc.T("This Department Code already exists for the selected company.")
             );
         }
 
@@ -561,7 +562,7 @@ public sealed class DepartmentModel(
             {
                 ModelState.AddModelError(
                     "Input.ParentDepartmentId",
-                    "Select a department from the same company and branch / site."
+                    Loc.T("Select a department from the same company and branch / site.")
                 );
             }
             else
@@ -574,7 +575,7 @@ public sealed class DepartmentModel(
                     {
                         ModelState.AddModelError(
                             "Input.ParentDepartmentId",
-                            "A department hierarchy cannot contain a cycle."
+                            Loc.T("A department hierarchy cannot contain a cycle.")
                         );
                         break;
                     }
@@ -599,7 +600,7 @@ public sealed class DepartmentModel(
             if (!validHead)
                 ModelState.AddModelError(
                     "Input.DepartmentHeadId",
-                    "Select an active employee from the chosen company and branch / site."
+                    Loc.T("Select an active employee from the chosen company and branch / site.")
                 );
         }
     }
@@ -629,7 +630,7 @@ public sealed class DepartmentModel(
     private bool TrySetSubmittedRowVersion(Department department)
     {
         if (HrMasterConcurrency.Apply(db.Entry(department), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        ModelState.AddModelError(string.Empty, Loc.T("Refresh this record before saving. A valid version is required."));
         return false;
     }
 

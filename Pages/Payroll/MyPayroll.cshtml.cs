@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -128,7 +129,7 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
         if (valid.Length == 0 || description.Length == 0 || description.Length > 2000)
         {
             TempData["Toast"] =
-                "Select at least one section and describe the issue (max 2000 characters).";
+                Loc.T("Select at least one section and describe the issue (max 2000 characters).");
             return RedirectToPage();
         }
         var record = await context.PayrollItems.FirstOrDefaultAsync(x =>
@@ -142,7 +143,7 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
             )
         )
         {
-            TempData["Toast"] = "You already have a report awaiting review for this payroll.";
+            TempData["Toast"] = Loc.T("You already have a report awaiting review for this payroll.");
             return RedirectToPage();
         }
         context.PayrollErrorReports.Add(
@@ -158,7 +159,7 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
             }
         );
         await context.SaveChangesAsync(); // emits the notification event to approvers
-        TempData["Toast"] = "Your report has been sent to payroll for review.";
+        TempData["Toast"] = Loc.T("Your report has been sent to payroll for review.");
         return RedirectToPage();
     }
 

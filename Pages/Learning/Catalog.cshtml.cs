@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -244,19 +245,19 @@ public sealed class CatalogModel(
         var employeeId = GetCurrentEmployeeId();
         if (!companyId.HasValue || !employeeId.HasValue)
         {
-            ErrorMessage = "You must be linked to an employee record in the current company to enroll.";
+            ErrorMessage = Loc.T("You must be linked to an employee record in the current company to enroll.");
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
         var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, ct);
         if (access.IsNotFound)
         {
-            ErrorMessage = "Course is not available for enrollment.";
+            ErrorMessage = Loc.T("Course is not available for enrollment.");
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
         if (access.IsForbidden || !access.IsAllowed)
         {
-            ErrorMessage = access.FailureReason ?? "Access denied.";
+            ErrorMessage = access.FailureReason ?? Loc.T("Access denied.");
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
@@ -267,11 +268,11 @@ public sealed class CatalogModel(
         {
             if (course.CompanyId != null && !string.Equals(course.TargetAudienceType ?? "ALL", "ALL", StringComparison.OrdinalIgnoreCase))
             {
-                ErrorMessage = "Targeted courses are entered only through assignment.";
+                ErrorMessage = Loc.T("Targeted courses are entered only through assignment.");
             }
             else
             {
-                ErrorMessage = "This course is not open for self-enrolment.";
+                ErrorMessage = Loc.T("This course is not open for self-enrolment.");
             }
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
@@ -279,11 +280,11 @@ public sealed class CatalogModel(
         var enrollment = await courseAccess.EnrollAsync(courseId, User, ct);
         if (enrollment is null)
         {
-            ErrorMessage = "Unable to enroll in course.";
+            ErrorMessage = Loc.T("Unable to enroll in course.");
             return RedirectToPage(new { category = SelectedCategory, q = SearchQuery });
         }
 
-        Message = $"Successfully enrolled in '{course.Title}'! You can begin learning now.";
+        Message = Loc.T("Successfully enrolled in '{0}'! You can begin learning now.", course.Title);
         return RedirectToPage("/Learning/Player", new { courseId });
     }
 
