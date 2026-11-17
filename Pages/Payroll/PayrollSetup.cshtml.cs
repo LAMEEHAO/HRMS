@@ -393,6 +393,8 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.TabungHajiPercentage)] = setup.TabungHajiPercentage,
             [nameof(PayrollSetup.TabungHajiMinimumAmount)] = setup.TabungHajiMinimumAmount,
             [nameof(PayrollSetup.TabungHajiMaximumAmount)] = setup.TabungHajiMaximumAmount,
+            [nameof(PayrollSetup.EpfEmployeeRateAge60Plus)] = setup.EpfEmployeeRateAge60Plus,
+            [nameof(PayrollSetup.EpfEmployerRateAge60Plus)] = setup.EpfEmployerRateAge60Plus,
         };
     }
 

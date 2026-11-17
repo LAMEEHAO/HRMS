@@ -278,7 +278,7 @@ public sealed class PayrollCalculationService
             .OrderByDescending(x => x.EffectiveFrom)
             .FirstOrDefaultAsync(cancellationToken);
         var isMalaysianOrPr = epfSetting?.IsMalaysianOrPr ?? true;
-        var age60Above = epfSetting?.Age60Above ?? true;
+        var age60Above = epfSetting?.Age60Above ?? false;
 
         var epfWageRegular = Math.Max(
             0m,
