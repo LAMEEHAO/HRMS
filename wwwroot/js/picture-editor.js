@@ -39,14 +39,14 @@
                 const selected = file.files?.[0]; image = null; if (objectUrl) URL.revokeObjectURL(objectUrl); objectUrl = null;
                 status.textContent = ''; reset(); const current = ++sequence;
                 if (!selected) return;
-                if (!/\.(jpe?g|png|webp)$/i.test(selected.name) || selected.size > 5 * 1024 * 1024 || selected.size === 0) { status.textContent = 'Choose a JPG, PNG or WebP image up to 5 MB.'; return; }
+                if (!/\.(jpe?g|png|webp)$/i.test(selected.name) || selected.size > 5 * 1024 * 1024 || selected.size === 0) { status.textContent = t('Choose a JPG, PNG or WebP image up to 5 MB.'); return; }
                 const candidate = new Image(); objectUrl = URL.createObjectURL(selected);
                 candidate.onload = () => {
                     if (current !== sequence) return;
-                    if (candidate.naturalWidth < 32 || candidate.naturalHeight < 32 || candidate.naturalWidth > 8000 || candidate.naturalHeight > 8000 || candidate.naturalWidth * candidate.naturalHeight > 16000000) { status.textContent = 'Choose an image from 32 to 8,000 pixels per side, up to 16 megapixels.'; return; }
+                    if (candidate.naturalWidth < 32 || candidate.naturalHeight < 32 || candidate.naturalWidth > 8000 || candidate.naturalHeight > 8000 || candidate.naturalWidth * candidate.naturalHeight > 16000000) { status.textContent = t('Choose an image from 32 to 8,000 pixels per side, up to 16 megapixels.'); return; }
                     image = candidate; draw();
                 };
-                candidate.onerror = () => { if (current === sequence) status.textContent = 'This image cannot be opened. Try another JPG, PNG or WebP.'; };
+                candidate.onerror = () => { if (current === sequence) status.textContent = t('This image cannot be opened. Try another JPG, PNG or WebP.'); };
                 candidate.src = objectUrl;
             });
             for (const input of [zoom, panX, panY, fit, wide].filter(Boolean)) input.addEventListener('input', draw);
@@ -57,18 +57,18 @@
             for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, () => drag = null);
             form.addEventListener('submit', async event => {
                 event.preventDefault(); event.stopPropagation(); if (!image || busy) return;
-                const data = new FormData(form); setBusy(true); status.textContent = 'Validating and saving picture…';
+                const data = new FormData(form); setBusy(true); status.textContent = t('Validating and saving picture…');
                 try {
                     const response = await fetch(form.action, { method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json' } });
                     if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Your session or access changed. Refresh the page and sign in again if needed.');
-                    const result = await response.json(); if (!response.ok) throw new Error(result.error || 'The picture could not be saved. Check your permissions and try again.');
-                    if (!/^\/ProfileImages\/[a-f0-9]{32}$/.test(result.url)) throw new Error('Unexpected picture response. Refresh the page to check its status.');
+                    const result = await response.json(); if (!response.ok) throw new Error(result.error || t('The picture could not be saved. Check your permissions and try again.'));
+                    if (!/^\/ProfileImages\/[a-f0-9]{32}$/.test(result.url)) throw new Error(t('Unexpected picture response. Refresh the page to check its status.'));
                     if (!root.isConnected) return;
                     const owner = root.dataset.pictureKind + '-' + root.dataset.pictureId;
                     for (const target of document.querySelectorAll('[data-picture-owner="' + owner + '"]')) {
                         const picture = document.createElement('img'); picture.src = result.url; picture.alt = ''; picture.referrerPolicy = 'no-referrer';
                         target.replaceChildren(picture); target.classList.remove('initials'); target.classList.add('has-image');
-                        if (target.tagName === 'BUTTON') { target.disabled = false; target.title = 'View full picture'; }
+                        if (target.tagName === 'BUTTON') { target.disabled = false; target.title = t('View full picture'); }
                     }
                     form.querySelector('[name="version"]').value = result.version;
                     if (root.dataset.pictureKind === 'company') {
@@ -78,7 +78,7 @@
                     }
                     find('feedback').textContent = root.dataset.pictureKind === 'company' ? 'Company logo updated.' : 'Profile picture updated.';
                     setBusy(false); dialog.close();
-                } catch (error) { status.textContent = error.message || 'Could not confirm the upload. Refresh the page to check the saved picture.'; }
+                } catch (error) { status.textContent = error.message || t('Could not confirm the upload. Refresh the page to check the saved picture.'); }
                 finally { setBusy(false); }
             });
             window.addEventListener('pagehide', () => { if (objectUrl) URL.revokeObjectURL(objectUrl); });

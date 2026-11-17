@@ -31,7 +31,7 @@
         if (!source) return;
         event.preventDefault(); event.stopPropagation(); cleanup(); trigger = button;
         const current = sequence; const name = button.dataset.photoName || 'Employee';
-        title.textContent = name; image.alt = 'Profile picture for ' + name; status.textContent = 'Loading picture…';
+        title.textContent = name; image.alt = t('Profile picture for {0}', name); status.textContent = t('Loading picture…');
         image.onload = () => {
             if (current !== sequence || !dialog.open) return;
             loaded = true; image.hidden = false; status.textContent = ''; zoom.disabled = fit.disabled = false; size();
@@ -39,7 +39,7 @@
         image.onerror = () => {
             if (current !== sequence || !dialog.open) return;
             image.hidden = true; loaded = false; zoom.disabled = fit.disabled = true;
-            status.textContent = 'This picture is unavailable or your access has changed. Refresh the page and try again.';
+            status.textContent = t('This picture is unavailable or your access has changed. Refresh the page and try again.');
         };
         dialog.showModal(); dialog.querySelector('[data-photo-close]').focus(); image.src = source;
     });

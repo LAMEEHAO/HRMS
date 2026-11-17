@@ -63,7 +63,7 @@ public sealed class ForgotPasswordModel(
             await Task.Delay(remaining, cancellationToken);
         }
 
-        Message = ResponseMessage;
+        Message = HrmsLogin.Services.Localization.Loc.T(ResponseMessage);
         Email = string.Empty;
         ModelState.Clear();
         return Page();
