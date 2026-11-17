@@ -1590,7 +1590,7 @@ namespace HrmsLogin.Pages.Payroll
                     {
                         page.Size(PageSizes.A4);
                         page.Margin(30);
-                        page.DefaultTextStyle(x => x.FontSize(9));
+                        page.DefaultTextStyle(x => x.FontSize(9).FontFamily(HrmsLogin.Services.PdfFonts.Families));
 
                         page.Header()
                             .Column(col =>
