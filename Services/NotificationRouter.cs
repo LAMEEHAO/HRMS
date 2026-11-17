@@ -861,7 +861,8 @@ public sealed partial class NotificationRouter(
         );
         if (!existingEmail && preference?.EmailEnabled != false)
         {
-            var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(category,false),company,ct);
+            // Pin the recipient's language version now so the queued e-mail is stable.
+            var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(category,false),company,ct,await EmailLanguage.ForUserAsync(db,user,ct));
             db.NotificationDeliveries.Add(
                 new NotificationDelivery
                 {
