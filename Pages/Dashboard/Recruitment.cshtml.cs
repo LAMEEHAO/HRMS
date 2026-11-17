@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Json;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -25,7 +26,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public bool EmailConfigured => EmailConfigurationIssue == null;
     public static readonly Dictionary<string,string> Sections = new() { ["job-vacancies"]="Job vacancies", ["candidates-applicants"]="Candidates / Applicants", ["employee-fill-up-forms"]="Employee Fill-Up Forms", ["interviews"]="Interviews", ["job-offers"]="Job offers", ["form-fields"]="Form Fields Setup" };
     public Dictionary<string,string> AllowedSections { get; } = [];
-    public string Title => Sections.GetValueOrDefault(Section,"Recruitment");
+    public string Title => Loc.T(Sections.GetValueOrDefault(Section,"Recruitment"));
     [BindProperty(SupportsGet=true)] public string Section { get; set; } = "job-vacancies";
     [BindProperty(SupportsGet=true)] public string? Mode { get; set; }
     public bool IsRecordOpen => Mode != null || Input.Id.HasValue;
@@ -115,7 +116,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public List<InterviewScorecardTemplate> ScorecardTemplates { get; private set; } = [];
     public List<JobPosting> VacancyPostings { get; private set; } = [];
     public DateOnly CompanyToday { get; private set; }
-    public string CompanyName { get; private set; } = "Current company";
+    public string CompanyName { get; private set; } = Loc.T("Current company");
     public int ApprovedHeadcount { get; private set; }
     public int AllocatedHeadcount { get; private set; }
     public int RemainingHeadcount { get; private set; }
@@ -158,7 +159,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try { return System.Text.Encoding.UTF8.GetString(protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(ciphertext)); }
         catch (System.Security.Cryptography.CryptographicException) { return null; }
     }
-    public string StatusDisplay(string status) => References.FirstOrDefault(r=>r.ReferenceType?.TypeCode=="APPLICATION_STATUS"&&r.ValueCode==status)?.ValueName??(status=="NEW"?"Unprocessed":status.Replace('_',' '));
+    public string StatusDisplay(string status) => Loc.T(References.FirstOrDefault(r=>r.ReferenceType?.TypeCode=="APPLICATION_STATUS"&&r.ValueCode==status)?.ValueName??(status=="NEW"?"Unprocessed":status.Replace('_',' ')));
     public string[] Statuses => Section switch { "job-vacancies" when !Input.Id.HasValue=>["DRAFT","OPEN"], "job-vacancies"=>Input.Status switch { "DRAFT"=>["DRAFT","OPEN","CANCELLED"],"OPEN"=>["OPEN","CLOSED","CANCELLED"],"CLOSED"=>["CLOSED"],"CANCELLED"=>["CANCELLED"],_=>["DRAFT"] },"candidates-applicants"=>["INVITED","NEW","SCREENING","SHORTLISTED","ON_HOLD","READY_FOR_INTERVIEW","INTERVIEW","OFFER","HIRED","REJECTED","WITHDRAWN"],"employee-fill-up-forms"=>["FILLUP_INVITED","FILLUP_IN_PROGRESS","FILLUP_SUBMITTED","FILLUP_CORRECTION_REQUIRED","READY_FOR_INTERVIEW"],"interviews"=>["PENDING_SLOT_SELECTION","SCHEDULED","COMPLETED","CANCELLED","NO_SHOW"],"job-offers"=>["DRAFT","PENDING_APPROVAL","RETURNED_FOR_REVISION","APPROVED","SENT","ACCEPTED","DECLINED","REJECTED","EXPIRED"],_=>[] };
     public bool CanSave => Mode=="convert" ? CanConvert : (Section is "candidates-applicants" or "job-offers")&&!Access.CanViewSensitive ? false : Mode=="add" ? Access.CanCreate : Access.CanEdit;
     public bool CanConvert { get; private set; }
@@ -298,7 +299,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         if(scope is "SELF" or "TEAM" or "ASSIGNED")return false;
         foreach(var pair in Sections)
             if(await navigation.GetRecruitmentAccessAsync(User,RecruitmentStageAccess.ForSection(pair.Key),ct)!=null)
-                AllowedSections.Add(pair.Key,pair.Value);
+                AllowedSections.Add(pair.Key,Loc.T(pair.Value));
         CanConvert=Section=="job-offers"&&await RecruitmentConversionReadiness.CanConvertAsync(navigation,User,ct);
         return true;
     }
@@ -311,7 +312,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try
         {
             await service.DecisionAsync(DecisionInput.ToWorkflowInput(),ct);
-            Message="Hiring decision recorded.";
+            Message=Loc.T("Hiring decision recorded.");
             if(DecisionInput.Action is "OFFER" or "NEXT_ROUND")
                 return RedirectToPage(new{roleDashboard=Definition.Slug,section=DecisionInput.Action=="OFFER"?"job-offers":"interviews",mode="add",applicationId=DecisionInput.ApplicationId});
             return RedirectToPage(new{roleDashboard=Definition.Slug,section="candidates-applicants",mode="view",id=DecisionInput.ApplicationId});
@@ -319,7 +320,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This application changed. Refresh before recording the decision.");
+            ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:Loc.T("This application changed. Refresh before recording the decision."));
             await LoadAsync(ct);
             if(!await LoadInputAsync(decisionRecordId,ct))return NotFound();
             return Page();
@@ -333,12 +334,12 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try
         {
             await service.ScreenApplicationAsync(ScreeningInput,ct);
-            Message=ScreeningInput.Action=="ASSESS"?"Screening assessment recorded.":"Application stage updated.";
+            Message=ScreeningInput.Action=="ASSESS"?Loc.T("Screening assessment recorded."):Loc.T("Application stage updated.");
             return RedirectToPage(new{roleDashboard=Definition.Slug,section=Section,mode="view",id=ScreeningInput.ApplicationId});
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {
-            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This application changed. Refresh and try again.");
+            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:Loc.T("This application changed. Refresh and try again."));
             await LoadAsync(ct);if(!await LoadInputAsync(ScreeningInput.ApplicationId,ct))return NotFound();return Page();
         }
     }
@@ -350,12 +351,12 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try
         {
             var id=await service.InviteFillUpAsync(applicationId,applicationVersion,ct);
-            Message="Employee fill-up invitation queued.";
+            Message=Loc.T("Employee fill-up invitation queued.");
             return RedirectToPage(new{roleDashboard=Definition.Slug,section="employee-fill-up-forms",mode="view",id});
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {
-            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This application changed. Refresh and try again.");
+            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:Loc.T("This application changed. Refresh and try again."));
             await LoadAsync(ct);if(!await LoadInputAsync(applicationId,ct))return NotFound();return Page();
         }
     }
@@ -369,15 +370,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             await service.UpdateFillUpAsync(FillUpAction,ct);
             Message=FillUpAction.Action switch
             {
-                "READY" => "The form is ready and interview scheduling is now available.",
-                "RESEND" => "A new invitation was queued for immediate email delivery.",
-                _ => "Employee fill-up workflow updated."
+                "READY" => Loc.T("The form is ready and interview scheduling is now available."),
+                "RESEND" => Loc.T("A new invitation was queued for immediate email delivery."),
+                _ => Loc.T("Employee fill-up workflow updated.")
             };
             return RedirectToPage(new{roleDashboard=Definition.Slug,section=Section,mode="view",id=FillUpAction.FormId});
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {
-            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This form changed. Refresh and try again.");
+            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:Loc.T("This form changed. Refresh and try again."));
             await LoadAsync(ct);if(!await LoadInputAsync(FillUpAction.FormId,ct))return NotFound();return Page();
         }
     }
@@ -480,12 +481,12 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                                 join a in Apps on o.ApplicationId equals a.Id
                                 where o.Id == Input.Id.Value
                                 select a.ConvertedEmployeeId != null).FirstOrDefaultAsync(ct);
-            if (isConv) throw new EmployeeRuleException("This candidate has already been converted to an employee.");
+            if (isConv) throw new EmployeeRuleException(Loc.T("This candidate has already been converted to an employee."));
             await service.ResendOfferLinkAsync(Input.Id.Value,Input.RowVersion,ct);
-            Message="A fresh candidate link has been queued. Previous unused links are revoked.";
+            Message=Loc.T("A fresh candidate link has been queued. Previous unused links are revoked.");
         }
         catch(EmployeeRuleException e){Message=e.Message;}
-        catch(DbUpdateException){Message="This offer changed. Refresh and try again.";}
+        catch(DbUpdateException){Message=Loc.T("This offer changed. Refresh and try again.");}
         return RedirectToPage(new{roleDashboard=Definition.Slug,Section,mode="view",id=Input.Id});
     }
 
@@ -499,17 +500,17 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             await service.DecideOfferApprovalAsync(OfferDecisionInput, ct);
             Message = OfferDecisionInput.Decision.ToUpperInvariant() switch
             {
-                "APPROVE" => "Approval decision recorded.",
-                "RETURN_FOR_REVISION" => "Job offer returned to HR for revision.",
-                "REJECT" => "Job offer approval rejected.",
-                _ => "Approval decision recorded."
+                "APPROVE" => Loc.T("Approval decision recorded."),
+                "RETURN_FOR_REVISION" => Loc.T("Job offer returned to HR for revision."),
+                "REJECT" => Loc.T("Job offer approval rejected."),
+                _ => Loc.T("Approval decision recorded.")
             };
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", mode = "view", id = OfferDecisionInput.OfferId, RecordView });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This offer changed. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This offer changed. Refresh and try again."));
             await LoadAsync(ct);
             if (!await LoadInputAsync(OfferDecisionInput.OfferId, ct)) return NotFound();
             return Page();
@@ -524,15 +525,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try
         {
             if (string.IsNullOrWhiteSpace(OfferReassignInput.Reason) || OfferReassignInput.Reason.Trim().Length < 5)
-                throw new EmployeeRuleException("Enter a reassignment explanation (at least 5 characters).");
+                throw new EmployeeRuleException(Loc.T("Enter a reassignment explanation (at least 5 characters)."));
             await service.ReassignOfferApprovalTaskAsync(OfferReassignInput, ct);
-            Message = "Approval step reassigned and the new approver has been notified.";
+            Message = Loc.T("Approval step reassigned and the new approver has been notified.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", mode = "view", id = OfferReassignInput.OfferId, RecordView });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This approval task changed. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This approval task changed. Refresh and try again."));
             await LoadAsync(ct);
             if (!await LoadInputAsync(OfferReassignInput.OfferId, ct)) return NotFound();
             return Page();
@@ -547,15 +548,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try
         {
             if (!confirmSendOffer)
-                throw new EmployeeRuleException("Confirm that you have reviewed the final approved offer letter before sending it to the candidate.");
+                throw new EmployeeRuleException(Loc.T("Confirm that you have reviewed the final approved offer letter before sending it to the candidate."));
             var doc = await service.SendApprovedOfferAsync(offerId, rowVersion, ct);
-            Message = $"Offer letter (Version {doc.VersionNo}) has been generated and sent to {doc.SentToEmail}.";
+            Message = Loc.T("Offer letter (Version {0}) has been generated and sent to {1}.", doc.VersionNo, doc.SentToEmail);
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", mode = "view", id = offerId, RecordView });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This offer changed. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This offer changed. Refresh and try again."));
             await LoadAsync(ct);
             if (!await LoadInputAsync(offerId, ct)) return NotFound();
             return Page();
@@ -570,13 +571,13 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         try
         {
             var doc = await service.RetrySendOfferAsync(offerId, rowVersion, ct);
-            Message = $"Offer email delivery succeeded on retry (Version {doc.VersionNo}). Offer status is now Sent.";
+            Message = Loc.T("Offer email delivery succeeded on retry (Version {0}). Offer status is now Sent.", doc.VersionNo);
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", mode = "view", id = offerId, RecordView });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Retry failed. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("Retry failed. Refresh and try again."));
             await LoadAsync(ct);
             if (!await LoadInputAsync(offerId, ct)) return NotFound();
             return Page();
@@ -600,13 +601,13 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     .ToList();
             }
             await service.SaveOfferApprovalWorkflowAsync(OfferWorkflowInput, ct);
-            Message = "Company Job Offer approval workflow configuration saved.";
+            Message = Loc.T("Company Job Offer approval workflow configuration saved.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", RecordView });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Workflow configuration could not be saved.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("Workflow configuration could not be saved."));
             await LoadAsync(ct);
             return Page();
         }
@@ -637,7 +638,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             var bookingUrl = BuildBookingUrl(token);
             await service.ResendInterviewBookingInvitationAsync(interviewId, bookingUrl, ct);
             BookingUrl = bookingUrl;
-            Message = "Self-scheduling link resent to candidate.";
+            Message = Loc.T("Self-scheduling link resent to candidate.");
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {
@@ -654,7 +655,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         {
             var reason = string.IsNullOrWhiteSpace(cancelReason) ? "Interview cancelled by HR." : cancelReason.Trim();
             await service.CancelInterviewAsync(interviewId, reason, ct);
-            Message = "Interview session cancelled.";
+            Message = Loc.T("Interview session cancelled.");
         }
         catch(Exception ex) when(ex is EmployeeRuleException or DbUpdateException)
         {
@@ -673,14 +674,14 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             {
                 var actorId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (long?)null;
                 await formConfigService.SaveFormConfigAsync(_company, FormTab, FormFieldsInput, actorId, ct);
-                Message = "Form field configuration saved successfully.";
+                Message = Loc.T("Form field configuration saved successfully.");
             }
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "form-fields", FormTab });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Configuration could not be saved. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("Configuration could not be saved. Refresh and try again."));
             await LoadAsync(ct);
             return Page();
         }
@@ -696,14 +697,14 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             {
                 var actorId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (long?)null;
                 await formConfigService.ResetFormConfigAsync(_company, FormTab, actorId, ct);
-                Message = "Form field configuration reset to default settings.";
+                Message = Loc.T("Form field configuration reset to default settings.");
             }
             return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "form-fields", FormTab });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Configuration could not be reset.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("Configuration could not be reset."));
             await LoadAsync(ct);
             return Page();
         }
@@ -764,7 +765,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                             .AnyAsync(w => w.CompanyId == _company && w.ProcessCode == RecruitmentService.JobOfferProcessCode && w.IsActive && w.DeletedAt == null, ct);
                         if (!hasActiveWf)
                         {
-                            throw new EmployeeRuleException($"Cannot submit job offer for approval: there is no active job offer approval workflow configured for {CompanyName}. Please configure and activate an approval workflow before submitting.");
+                            throw new EmployeeRuleException(Loc.T("Cannot submit job offer for approval: there is no active job offer approval workflow configured for {0}. Please configure and activate an approval workflow before submitting.", CompanyName));
                         }
                     }
                     Input.Status=string.Equals(offerAction,"submit",StringComparison.OrdinalIgnoreCase)?"PENDING_APPROVAL":"DRAFT";
@@ -785,9 +786,9 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 ModelState.Remove("Input.ScheduledStart");
                 ModelState.Remove("Input.ScheduledEnd");
                 if(Input.ApplicationId <= 0)
-                    throw new EmployeeRuleException("Select a candidate application.");
+                    throw new EmployeeRuleException(Loc.T("Select a candidate application."));
                 if(!Input.LeadInterviewerId.HasValue||Input.LeadInterviewerId==0)
-                    throw new EmployeeRuleException("Select an assigned interviewer.");
+                    throw new EmployeeRuleException(Loc.T("Select an assigned interviewer."));
                 Input.InterviewerIds=[Input.LeadInterviewerId.Value];
                 Input.Status="PENDING_SLOT_SELECTION";
                 if(Input.RoundNo<1)Input.RoundNo=1;
@@ -801,7 +802,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 var bookingUrl=BuildBookingUrl(token);
                 await service.ResendInterviewBookingInvitationAsync(savedId,bookingUrl,ct);
                 BookingUrl=bookingUrl;
-                Message="Interview self-scheduling invitation sent to candidate. Booking link generated.";
+                Message=Loc.T("Interview self-scheduling invitation sent to candidate. Booking link generated.");
                 return RedirectToPage(new{roleDashboard=Definition.Slug,Section="interviews",Mode=(string?)null});
             }
 
@@ -810,7 +811,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 ModelState.Remove("Input.Status");
                 Input.Status="SCHEDULED";
             }
-            if(!ModelState.IsValid)throw new EmployeeRuleException("Review the highlighted fields.");
+            if(!ModelState.IsValid)throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             if(Section=="interviews")
             {
                 if(Input.LeadInterviewerId.HasValue&&(Input.InterviewerIds==null||Input.InterviewerIds.Count==0))
@@ -818,7 +819,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 var zone=await companyTime.GetTimeZoneAsync(ct);
                 var start=DateTime.SpecifyKind(Input.ScheduledStart.DateTime,DateTimeKind.Unspecified);
                 var end=DateTime.SpecifyKind(Input.ScheduledEnd.DateTime,DateTimeKind.Unspecified);
-                if(zone.IsInvalidTime(start)||zone.IsInvalidTime(end)||zone.IsAmbiguousTime(start)||zone.IsAmbiguousTime(end))throw new EmployeeRuleException("Choose an unambiguous company-local interview time.");
+                if(zone.IsInvalidTime(start)||zone.IsInvalidTime(end)||zone.IsAmbiguousTime(start)||zone.IsAmbiguousTime(end))throw new EmployeeRuleException(Loc.T("Choose an unambiguous company-local interview time."));
                 Input.ScheduledStart=new DateTimeOffset(start,zone.GetUtcOffset(start));Input.ScheduledEnd=new DateTimeOffset(end,zone.GetUtcOffset(end));
             }
             if (Mode == "convert")
@@ -835,35 +836,35 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 }
 
                 if (string.IsNullOrWhiteSpace(Input.LoginEmail))
-                    throw new EmployeeRuleException("Enter a company email address for the employee.");
+                    throw new EmployeeRuleException(Loc.T("Enter a company email address for the employee."));
                 var trimmedEmail = Input.LoginEmail.Trim();
                 if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$") || trimmedEmail.Length > 320)
-                    throw new EmployeeRuleException("Enter a valid company email address (at most 320 characters).");
+                    throw new EmployeeRuleException(Loc.T("Enter a valid company email address (at most 320 characters)."));
                 var normalizedEmail = trimmedEmail.ToLowerInvariant();
                 if (await db.Users.AnyAsync(u => u.Email == normalizedEmail, ct))
-                    throw new EmployeeRuleException($"The company email '{trimmedEmail}' is already in use by another user in HRMS. Please enter a different email address.");
+                    throw new EmployeeRuleException(Loc.T("The company email '{0}' is already in use by another user in HRMS. Please enter a different email address.", trimmedEmail));
                 if (!Input.UserGroupId.HasValue || Input.UserGroupId <= 0)
-                    throw new EmployeeRuleException("Select an HRMS User Group for the employee.");
+                    throw new EmployeeRuleException(Loc.T("Select an HRMS User Group for the employee."));
 
                 Input.LoginEmail = normalizedEmail;
                 var result = await service.ConvertAsync(Input, ct);
-                TempData["SuccessMessage"] = $"Employee {result.EmployeeNo} created. Company email ({result.LoginEmail}) instructions were sent to their personal email, and the HRMS setup link was sent to {result.LoginEmail}.";
+                TempData["SuccessMessage"] = Loc.T("Employee {0} created. Company email ({1}) instructions were sent to their personal email, and the HRMS setup link was sent to {2}.", result.EmployeeNo, result.LoginEmail, result.LoginEmail);
                 TempData["WarningMessage"] = result.Warning;
                 return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, mode = "details", id = result.EmployeeId });
             }
             var saved=await service.SaveAsync(Section,Input,ct);
             Message=Section=="job-offers"&&Input.Status=="PENDING_APPROVAL"
-                ?"Job offer submitted for approval and routed through the company approval workflow."
+                ?Loc.T("Job offer submitted for approval and routed through the company approval workflow.")
                 :Section=="job-offers"&&Input.Status=="DRAFT"
-                    ?"Job offer draft saved without sending."
-                    :"Changes saved.";
+                    ?Loc.T("Job offer draft saved without sending.")
+                    :Loc.T("Changes saved.");
             if(Section=="interviews"&&Uri.TryCreate(Input.MeetingUrl,UriKind.Absolute,out var meeting)&&!meeting.Host.Equals("zoom.us",StringComparison.OrdinalIgnoreCase)&&!meeting.Host.EndsWith(".zoom.us",StringComparison.OrdinalIgnoreCase))
-                Message+=" This is not a Zoom link. Confirm the meeting provider and joining instructions with all participants.";
+                Message+=" "+Loc.T("This is not a Zoom link. Confirm the meeting provider and joining instructions with all participants.");
             if(Section=="interviews"&&Mode=="add")
                 return RedirectToPage("/Dashboard/RecruitmentInterviews",new{roleDashboard=Definition.Slug});
             if(Section=="job-vacancies")
             {
-                TempData["Message"] = "Vacancy updated successfully.";
+                TempData["Message"] = Loc.T("Vacancy updated successfully.");
                 return RedirectToPage("/Dashboard/RecruitmentVacancies",new{roleDashboard=Definition.Slug});
             }
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode="view",id=saved});
@@ -878,7 +879,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 ModelState.Remove("Input.DuplicateAcknowledgementToken");
                 ModelState.Remove("Input.AcknowledgeDuplicate");
             }
-            ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:"This record changed or conflicts with another record. Refresh and try again.");
+            ModelState.AddModelError("",ex is EmployeeRuleException?ex.Message:Loc.T("This record changed or conflicts with another record. Refresh and try again."));
             if(!Input.Id.HasValue)Mode="add";
             await LoadAsync(ct);
             if (Input.Id.HasValue)
@@ -933,7 +934,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 Name=p.FullName,
                 Email=p.PersonalEmail,
                 Mobile=p.MobileNo,
-                Detail=v!=null?v.Title:"Interview round",
+                Detail=v!=null?v.Title:Loc.T("Interview round"),
                 VacancyTitle=v!=null?v.Title:null,
                 VacancyId=a.VacancyId,
                 PositionTitle=pos!=null?pos.PositionTitle:null,
@@ -1097,7 +1098,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         {
             var ids=Rows.Select(r=>r.Id).ToArray();var today=await companyTime.GetTodayAsync(ct);
             var pending=await db.Set<ApplicationInterview>().AsNoTracking().Where(i=>i.DeletedAt==null&&i.DecisionDueDate!=null&&i.FeedbackLockedAt==null&&(Section=="interviews"?ids.Contains(i.Id):ids.Contains(i.ApplicationId))&&Apps.Any(a=>a.Id==i.ApplicationId)).ToListAsync(ct);
-            foreach(var row in Rows){var interview=pending.Where(i=>Section=="interviews"?i.Id==row.Id:i.ApplicationId==row.Id).OrderByDescending(i=>i.RoundNo).FirstOrDefault();if(interview!=null)row.DecisionNotice=(interview.DecisionDueDate<today?"Overdue":"Awaiting decision")+" · "+interview.DecisionDueDate?.ToString("dd MMM yyyy");}
+            foreach(var row in Rows){var interview=pending.Where(i=>Section=="interviews"?i.Id==row.Id:i.ApplicationId==row.Id).OrderByDescending(i=>i.RoundNo).FirstOrDefault();if(interview!=null)row.DecisionNotice=(interview.DecisionDueDate<today?Loc.T("Overdue"):Loc.T("Awaiting decision"))+" · "+interview.DecisionDueDate?.ToString("dd MMM yyyy");}
         }
         if(Section=="interviews")
         {
@@ -1144,7 +1145,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 a.ApplicationNo,
                 p.FullName,
                 StatusCode = st != null ? st.ValueCode : "",
-                StatusLabel = st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? "Ready for Interview" : (st != null && st.ValueCode == "INTERVIEW" ? "Interview (In Progress)" : (st != null ? st.ValueName : "")),
+                StatusLabel = st != null && st.ValueCode == "READY_FOR_INTERVIEW" ? Loc.T("Ready for Interview") : (st != null && st.ValueCode == "INTERVIEW" ? Loc.T("Interview (In Progress)") : (st != null ? st.ValueName : "")),
                 PositionTitle = pos != null && !string.IsNullOrWhiteSpace(pos.PositionTitle)
                     ? pos.PositionTitle
                     : (v != null && !string.IsNullOrWhiteSpace(v.Title) ? v.Title : "Unspecified Position")
@@ -1677,15 +1678,15 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         var interview=await db.Set<ApplicationInterview>().AsNoTracking()
             .Where(i=>i.ApplicationId==application.Id&&i.DeletedAt==null)
             .OrderByDescending(i=>i.RoundNo).ThenByDescending(i=>i.Id).FirstOrDefaultAsync(ct);
-        if(interview==null){DecisionReadiness="Schedule an interview before recording a hiring decision.";return;}
+        if(interview==null){DecisionReadiness=Loc.T("Schedule an interview before recording a hiring decision.");return;}
         DecisionFeedback=await service.VisibleInterviewFeedbackAsync(interview,ct);
         var interviewStatus=References.FirstOrDefault(r=>r.Id==interview.StatusId)?.ValueCode;
         var allResolved=await service.AllInterviewEvaluationsResolvedAsync(interview.Id,ct);
         var readyForDecision=interviewStatus=="COMPLETED"||(interviewStatus is "SCHEDULED" or "RESCHEDULED"&&interview.ScheduledStart<=DateTimeOffset.UtcNow&&allResolved&&interview.EvaluationsReleasedAt!=null);
-        if(!readyForDecision&&interviewStatus!="COMPLETED")DecisionReadiness="Complete the latest interview, resolve required evaluations and release the round before deciding.";
-        else if(!allResolved||interview.EvaluationsReleasedAt==null)DecisionReadiness="Open Interviews to resolve required evaluations and release the round before deciding.";
-        else if(interview.FeedbackLockedAt!=null||interview.OnHoldAt!=null)DecisionReadiness="Open Interviews to review the recorded decision or resume a hold.";
-        else {CanRecordDecision=await service.CanReviewInterviewAsync(interview,ct);DecisionReadiness="All required interview feedback is resolved and released.";}
+        if(!readyForDecision&&interviewStatus!="COMPLETED")DecisionReadiness=Loc.T("Complete the latest interview, resolve required evaluations and release the round before deciding.");
+        else if(!allResolved||interview.EvaluationsReleasedAt==null)DecisionReadiness=Loc.T("Open Interviews to resolve required evaluations and release the round before deciding.");
+        else if(interview.FeedbackLockedAt!=null||interview.OnHoldAt!=null)DecisionReadiness=Loc.T("Open Interviews to review the recorded decision or resume a hold.");
+        else {CanRecordDecision=await service.CanReviewInterviewAsync(interview,ct);DecisionReadiness=Loc.T("All required interview feedback is resolved and released.");}
     }
 
     private async Task LoadJobOffersWorkflowSetupAsync(CancellationToken ct)

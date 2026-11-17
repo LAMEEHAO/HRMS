@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -95,7 +96,7 @@ public sealed class RecruitmentUserGroupsSetupModel(
 
         if (activeRoleIds.Count > 0 && assignableSet.Count == 0)
         {
-            ModelState.AddModelError(string.Empty, "Keep at least one assignable user group for candidate conversion.");
+            ModelState.AddModelError(string.Empty, Loc.T("Keep at least one assignable user group for candidate conversion."));
             await LoadAsync(ct, overrideRestrictedIds: activeRoleSet);
             return Page();
         }
@@ -145,7 +146,7 @@ public sealed class RecruitmentUserGroupsSetupModel(
 
         await db.SaveChangesAsync(ct);
 
-        Message = "Onboarding user group settings saved.";
+        Message = Loc.T("Onboarding user group settings saved.");
         return RedirectToPage(new { roleDashboard = Definition.Slug });
     }
 

@@ -1,30 +1,30 @@
 @model IReadOnlyList<HrmsLogin.Models.RecruitmentHistoryEntry>
 @using HrmsLogin.Models
 @if(Model.Count == 0){
-    <p class="recruitment-history-empty">No history recorded yet.</p>
+    <p class="recruitment-history-empty">@L["No history recorded yet."]</p>
 }else{
 <ol class="recruitment-history-timeline" role="list">
 @foreach(var entry in Model){
     <li class="recruitment-history-entry">
         <article class="recruitment-history-card">
             <header class="recruitment-history-heading">
-                <strong>@entry.Title</strong>
+                <strong>@L[entry.Title]</strong>
                 <time datetime="@entry.OccurredAt?.ToString("O")">@entry.When</time>
             </header>
             @if(!string.IsNullOrWhiteSpace(entry.FromStatus) || !string.IsNullOrWhiteSpace(entry.ToStatus) || !string.IsNullOrWhiteSpace(entry.Actor)){
             <div class="recruitment-history-tags">
                 @if(!string.IsNullOrWhiteSpace(entry.FromStatus)){
-                    <span class="recruitment-history-state">@RecruitmentHistoryEntry.Label(entry.FromStatus)</span>
-                    @if(!string.IsNullOrWhiteSpace(entry.ToStatus)){<span class="recruitment-history-arrow" aria-hidden="true">→</span><span class="sr-only">changed to</span>}
+                    <span class="recruitment-history-state">@L[RecruitmentHistoryEntry.Label(entry.FromStatus)]</span>
+                    @if(!string.IsNullOrWhiteSpace(entry.ToStatus)){<span class="recruitment-history-arrow" aria-hidden="true">→</span><span class="sr-only">@L["changed to"]</span>}
                 }
-                @if(!string.IsNullOrWhiteSpace(entry.ToStatus)){<span class="recruitment-history-state is-@entry.Tone">@RecruitmentHistoryEntry.Label(entry.ToStatus)</span>}
+                @if(!string.IsNullOrWhiteSpace(entry.ToStatus)){<span class="recruitment-history-state is-@entry.Tone">@L[RecruitmentHistoryEntry.Label(entry.ToStatus)]</span>}
                 @if(!string.IsNullOrWhiteSpace(entry.Actor)){<span class="recruitment-history-actor"><span aria-hidden="true">•</span> @entry.Actor</span>}
             </div>
             }
             @if(!string.IsNullOrWhiteSpace(entry.Metadata)){<p class="recruitment-history-metadata">@entry.Metadata</p>}
             @if(!string.IsNullOrWhiteSpace(entry.Note)){<p class="recruitment-history-note">@entry.Note</p>}
             @if(entry.Fields.Count > 0){
-                <dl class="recruitment-history-fields">@foreach(var field in entry.Fields){<div><dt>@field.Key</dt><dd>@(string.IsNullOrWhiteSpace(field.Value) ? "Not provided" : field.Value)</dd></div>}</dl>
+                <dl class="recruitment-history-fields">@foreach(var field in entry.Fields){<div><dt>@L[field.Key]</dt><dd>@(string.IsNullOrWhiteSpace(field.Value) ? L["Not provided"].Value : field.Value)</dd></div>}</dl>
             }
         </article>
     </li>

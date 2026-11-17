@@ -2,6 +2,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Pages.Dashboard;
 public sealed partial class RecruitmentWorkflowModel
 {
@@ -23,7 +24,7 @@ public sealed partial class RecruitmentWorkflowModel
     {
         try {await AuthorizeAsync(ct);}catch(EmployeeRuleException){return Forbid();}
         if(Section!="requisitions"||!Access.CanDelete||archive==null)return Forbid();
-        try {var count=await archive.ChangeAsync("requisitions",RecruitmentModel.ParseArchiveSelections(selections),restore,reason??"",ct);Message=$"{count} requisition(s) {(restore?"restored":"archived")}. No linked records were removed.";}
+        try {var count=await archive.ChangeAsync("requisitions",RecruitmentModel.ParseArchiveSelections(selections),restore,reason??"",ct);Message=restore?Loc.T("{0} requisition(s) restored. No linked records were removed.", count):Loc.T("{0} requisition(s) archived. No linked records were removed.", count);}
         catch(Exception e)when(e is EmployeeRuleException or DbUpdateException){ArchiveError=e is EmployeeRuleException?e.Message:"A record changed. Refresh and retry; no partial archive was applied.";}
         return RedirectToPage(new{roleDashboard=Definition.Slug,section=Section,RecordView=restore?"all":"archived",Tab="all"});
     }

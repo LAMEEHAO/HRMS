@@ -1,5 +1,6 @@
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -17,15 +18,15 @@ public sealed partial class RecruitmentService
     {
         var previous=await CodeAsync(a.StatusId,ct);
         if(previous==status)return;
-        if(!RecruitmentRules.CanMoveApplication(previous,status,reopen))throw new EmployeeRuleException($"An application in {previous} cannot move to {status}.");
+        if(!RecruitmentRules.CanMoveApplication(previous,status,reopen))throw new EmployeeRuleException(Loc.T("An application in {0} cannot move to {1}.", previous, status));
         if(status is "ON_HOLD" or "REJECTED" or "WITHDRAWN" || reopen)
-            if(string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for this decision.");
+            if(string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException(Loc.T("Enter a reason for this decision."));
         if(reopen)
         {
-            if(security==null || publicCompany.HasValue)throw new EmployeeRuleException("Reopening requires recruitment approval permission.");
+            if(security==null || publicCompany.HasValue)throw new EmployeeRuleException(Loc.T("Reopening requires recruitment approval permission."));
             await security.RequireAsync("approve",ct,RecruitmentModuleSlugs.Candidates);
             if(await db.Set<JobOffer>().AnyAsync(o=>o.ApplicationId==a.Id&&o.DeletedAt==null&&o.AcceptedAt!=null,ct))
-                throw new EmployeeRuleException("This application already has an accepted offer.");
+                throw new EmployeeRuleException(Loc.T("This application already has an accepted offer."));
         }
         a.StatusId=await RefAsync("APPLICATION_STATUS",status,ct);
         a.RejectionReason=status is "REJECTED" or "WITHDRAWN"?reason:null;
@@ -46,7 +47,7 @@ public sealed partial class RecruitmentService
         if(email.Length>0&&await db.Set<JobApplication>().AnyAsync(a=>a.AppliedCompanyId==Company&&a.VacancyId==i.VacancyId&&a.Id!=i.Id
             &&(db.Set<ApplicantPersonalDetail>().Any(p=>p.ApplicationId==a.Id&&p.PersonalEmail!=null&&p.PersonalEmail.Trim().ToUpper()==email)
                 ||db.Set<RecruitmentCandidateIdentity>().Any(c=>c.Id==a.CandidateIdentityId&&c.CompanyId==Company&&c.NormalizedEmail==email)),ct))
-            throw new RecruitmentFieldRuleException("Input.PersonalEmail","This email has already been used for this job vacancy. Use your original private link or contact HR. You can apply to a different vacancy with the same email.");
+            throw new RecruitmentFieldRuleException("Input.PersonalEmail",Loc.T("This email has already been used for this job vacancy. Use your original private link or contact HR. You can apply to a different vacancy with the same email."));
         var phone=RecruitmentRules.Phone(i.MobileNo);
         var candidates=await (from a in db.Set<JobApplication>() join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
             where a.AppliedCompanyId==Company&&a.Id!=i.Id&&a.DeletedAt==null&&p.DeletedAt==null
@@ -59,54 +60,54 @@ public sealed partial class RecruitmentService
             ?"An application may already exist. Contact the recruitment team for help."
             :"This person already has an application for this vacancy. Open the existing record.");
         if(!publicCompany.HasValue && matches.Count>0&&!i.AcknowledgeRecruitmentDuplicate)
-            throw new EmployeeRuleException("Possible previous applicant: another application matches this email, phone or identity. Review and acknowledge before saving.");
+            throw new EmployeeRuleException(Loc.T("Possible previous applicant: another application matches this email, phone or identity. Review and acknowledge before saving."));
         if(!publicCompany.HasValue&&index!=null&&!i.AcknowledgeRecruitmentDuplicate
             &&await db.Employees.AnyAsync(e=>e.CompanyId==Company&&e.DeletedAt==null&&db.EmployeePersonalProfiles.Any(p=>p.EmployeeId==e.Id&&p.DeletedAt==null&&p.NricOrPassportBlindIndex==index),ct))
-            throw new EmployeeRuleException("This identity matches an employee. Review the possible rehire and acknowledge before saving.");
+            throw new EmployeeRuleException(Loc.T("This identity matches an employee. Review the possible rehire and acknowledge before saving."));
     }
     private async Task ValidateVacancyAsync(JobVacancy v,Position p,RecruitmentInput i,string oldStatus,CancellationToken ct)
     {
         await OptionalReference(i.VacancyEmploymentTypeId,"EMPLOYMENT_TYPE",ct);
         if(i.VacancyBranchId.HasValue&&!await db.BranchSites.AnyAsync(b=>b.Id==i.VacancyBranchId&&b.CompanyId==Company&&b.IsActive&&b.DeletedAt==null,ct))
-            throw new EmployeeRuleException("Select a branch in this company.");
-        if(i.SalaryMinimum<0||i.SalaryMaximum<0||i.SalaryMaximum<i.SalaryMinimum)throw new EmployeeRuleException("Review the vacancy salary range.");
+            throw new EmployeeRuleException(Loc.T("Select a branch in this company."));
+        if(i.SalaryMinimum<0||i.SalaryMaximum<0||i.SalaryMaximum<i.SalaryMinimum)throw new EmployeeRuleException(Loc.T("Review the vacancy salary range."));
         var band = await db.CompanyJobGrades.AsNoTracking().FirstOrDefaultAsync(g => g.CompanyId == Company && g.JobGradeId == p.JobGradeId && g.IsActive && g.DeletedAt == null, ct);
         if (band != null)
         {
             if (i.SalaryMinimum.HasValue && i.SalaryMinimum.Value < band.MinimumSalary)
-                throw new RecruitmentFieldRuleException("Input.SalaryMinimum", $"Proposed salary minimum cannot be less than the job grade minimum of RM {band.MinimumSalary:N2}.");
+                throw new RecruitmentFieldRuleException("Input.SalaryMinimum", Loc.T("Proposed salary minimum cannot be less than the job grade minimum of RM {0:N2}.", band.MinimumSalary));
             if (i.SalaryMaximum.HasValue && i.SalaryMaximum.Value > band.MaximumSalary)
-                throw new RecruitmentFieldRuleException("Input.SalaryMaximum", $"Proposed salary maximum cannot exceed the job grade maximum of RM {band.MaximumSalary:N2}.");
+                throw new RecruitmentFieldRuleException("Input.SalaryMaximum", Loc.T("Proposed salary maximum cannot exceed the job grade maximum of RM {0:N2}.", band.MaximumSalary));
         }
-        if(i.Id.HasValue&&v.RequisitionId!=i.RequisitionId)throw new EmployeeRuleException("An existing vacancy cannot change its hiring request.");
+        if(i.Id.HasValue&&v.RequisitionId!=i.RequisitionId)throw new EmployeeRuleException(Loc.T("An existing vacancy cannot change its hiring request."));
         if(!i.RequisitionId.HasValue)
         {
-            if(!i.Id.HasValue)throw new EmployeeRuleException("Select an approved hiring requisition before creating a vacancy.");
-            if(i.Status=="OPEN")throw new EmployeeRuleException("This legacy vacancy is not linked to an approved requisition and cannot be opened.");
+            if(!i.Id.HasValue)throw new EmployeeRuleException(Loc.T("Select an approved hiring requisition before creating a vacancy."));
+            if(i.Status=="OPEN")throw new EmployeeRuleException(Loc.T("This legacy vacancy is not linked to an approved requisition and cannot be opened."));
         }
         else
         {
             var r=await db.Set<JobRequisition>().SingleOrDefaultAsync(r=>r.Id==i.RequisitionId&&r.CompanyId==Company&&r.DeletedAt==null&&r.ArchivedAt==null,ct)
-                ??throw new EmployeeRuleException("Hiring request is unavailable.");
+                ??throw new EmployeeRuleException(Loc.T("Hiring request is unavailable."));
             var requestStatus=await CodeAsync(r.StatusId,ct);
-            if((requestStatus!="APPROVED"&&!(i.Id.HasValue&&requestStatus=="FULFILLED"))||r.PositionId!=p.Id)throw new EmployeeRuleException("Choose an approved request for this position.");
+            if((requestStatus!="APPROVED"&&!(i.Id.HasValue&&requestStatus=="FULFILLED"))||r.PositionId!=p.Id)throw new EmployeeRuleException(Loc.T("Choose an approved request for this position."));
             var allocated=await db.Set<JobVacancy>().Where(x=>x.RequisitionId==r.Id&&x.DeletedAt==null&&x.Id!=v.Id
                 &&!db.ReferenceValues.Any(s=>s.Id==x.StatusId&&s.ValueCode=="CANCELLED")).SumAsync(x=>(int?)x.Openings,ct)??0;
             var proposed=i.Status=="CANCELLED"?0:i.Openings;
-            if(allocated+proposed>r.Headcount)throw new EmployeeRuleException($"Only {Math.Max(0,r.Headcount-allocated)} approved opening(s) remain on this requisition.");
+            if(allocated+proposed>r.Headcount)throw new EmployeeRuleException(Loc.T("Only {0} approved opening(s) remain on this requisition.", Math.Max(0,r.Headcount-allocated)));
             i.TargetStartDate=r.TargetStartDate;
         }
         var committed=await ReservedOpeningsAsync(v.Id,ct);
-        if(i.Openings<committed)throw new EmployeeRuleException("Openings cannot be fewer than accepted offers and completed hires.");
+        if(i.Openings<committed)throw new EmployeeRuleException(Loc.T("Openings cannot be fewer than accepted offers and completed hires."));
         if(i.Status is "CLOSED" or "CANCELLED"&&i.Id.HasValue&&oldStatus!=i.Status)
         {
             if(!i.ConfirmVacancyClosure&&await db.Set<JobApplication>().AnyAsync(a=>a.VacancyId==v.Id&&a.DeletedAt==null&&a.ConvertedEmployeeId==null
                 &&db.ReferenceValues.Any(r=>r.Id==a.StatusId&&r.ValueCode!="REJECTED"&&r.ValueCode!="WITHDRAWN"),ct))
-                throw new EmployeeRuleException("This vacancy has applications in progress. Confirm closure; their records remain available for HR follow-up.");
+                throw new EmployeeRuleException(Loc.T("This vacancy has applications in progress. Confirm closure; their records remain available for HR follow-up."));
             var today=await TodayAsync(ct);
             if(await db.Set<JobPosting>().AnyAsync(posting=>posting.VacancyId==v.Id&&posting.DeletedAt==null&&posting.Status=="ACTIVE"
                 &&(posting.ExpiryDate==null||posting.ExpiryDate>=today),ct))
-                throw new EmployeeRuleException("Remove or expire every active job posting before closing or cancelling this vacancy.");
+                throw new EmployeeRuleException(Loc.T("Remove or expire every active job posting before closing or cancelling this vacancy."));
         }
         if(i.Status=="OPEN"&&p.MaximumHeadcount.HasValue)
         {
@@ -118,7 +119,7 @@ public sealed partial class RecruitmentService
             var filled=await db.Set<JobApplication>().CountAsync(a=>a.VacancyId==v.Id&&a.ConvertedEmployeeId!=null&&a.DeletedAt==null,ct);
             if(occupied+other+i.Openings-filled>p.MaximumHeadcount)
             {
-                if(string.IsNullOrWhiteSpace(i.OverrideReason)||security==null)throw new EmployeeRuleException("This vacancy exceeds the position headcount limit. An approver must enter an override reason.");
+                if(string.IsNullOrWhiteSpace(i.OverrideReason)||security==null)throw new EmployeeRuleException(Loc.T("This vacancy exceeds the position headcount limit. An approver must enter an override reason."));
                 await security.RequireAsync("approve",ct,RecruitmentModuleSlugs.Vacancies);
             }
         }
@@ -149,26 +150,26 @@ public sealed partial class RecruitmentService
         var directInterview = stage == "SHORTLISTED" && settings?.RequireFillUpBeforeInterview == false;
         var formSubmitted = stage == "SHORTLISTED" && await db.Set<ApplicantFillUpForm>().AnyAsync(f => f.ApplicationId == a.Id && f.DeletedAt == null && (f.Status == "FILLUP_SUBMITTED" || f.Status == "SUBMITTED"), ct);
         if(!directInterview && !formSubmitted && stage is not ("READY_FOR_INTERVIEW" or "INTERVIEW"))
-            throw new EmployeeRuleException("The applicant must complete the employee fill-up form and be marked Ready for Interview before an interview can be scheduled.");
-        if(i.Status=="COMPLETED"&&!i.OutcomeId.HasValue)throw new EmployeeRuleException("Record an outcome before completing the interview.");
+            throw new EmployeeRuleException(Loc.T("The applicant must complete the employee fill-up form and be marked Ready for Interview before an interview can be scheduled."));
+        if(i.Status=="COMPLETED"&&!i.OutcomeId.HasValue)throw new EmployeeRuleException(Loc.T("Record an outcome before completing the interview."));
         RecruitmentRules.Https(i.MeetingUrl);
         if(i.InterviewerIds.Count==0||i.InterviewerIds.Count>20||i.InterviewerIds.Distinct().Count()!=i.InterviewerIds.Count
             ||!i.LeadInterviewerId.HasValue||!i.InterviewerIds.Contains(i.LeadInterviewerId.Value))
-            throw new EmployeeRuleException("Choose interviewers and one lead interviewer.");
+            throw new EmployeeRuleException(Loc.T("Choose interviewers and one lead interviewer."));
         if(await db.Employees.CountAsync(e=>i.InterviewerIds.Contains(e.Id)&&e.CompanyId==Company&&e.IsActive&&e.DeletedAt==null,ct)!=i.InterviewerIds.Count)
-            throw new EmployeeRuleException("Every interviewer must be an active employee in this company.");
+            throw new EmployeeRuleException(Loc.T("Every interviewer must be an active employee in this company."));
         var other=db.Set<ApplicationInterview>().Where(x=>x.Id!=i.Id&&x.DeletedAt==null);
         // Rule 2: A cancelled interview is retained as history; only non-cancelled appointments occupy the round slot.
         if(await other.AnyAsync(x=>x.ApplicationId==a.Id&&x.RoundNo==i.RoundNo&&x.CancelledAt==null&&!db.ReferenceValues.Any(r=>r.Id==x.StatusId&&r.ValueCode=="CANCELLED"),ct))
-            throw new EmployeeRuleException("This interview round already has an active or completed appointment.");
+            throw new EmployeeRuleException(Loc.T("This interview round already has an active or completed appointment."));
         if(i.Status is "SCHEDULED" or "RESCHEDULED")
         {
             var busy=other.Where(x=>x.ScheduledStart<i.ScheduledEnd&&x.ScheduledEnd>i.ScheduledStart
                 &&db.ReferenceValues.Any(r=>r.Id==x.StatusId&&(r.ValueCode=="SCHEDULED"||r.ValueCode=="RESCHEDULED")));
-            if(await busy.AnyAsync(x=>x.ApplicationId==a.Id,ct))throw new EmployeeRuleException("This applicant already has an overlapping interview.");
+            if(await busy.AnyAsync(x=>x.ApplicationId==a.Id,ct))throw new EmployeeRuleException(Loc.T("This applicant already has an overlapping interview."));
             if(await busy.AnyAsync(x=>db.Set<ApplicationInterviewer>().Any(p=>p.InterviewId==x.Id&&p.DeletedAt==null&&i.InterviewerIds.Contains(p.InterviewerEmployeeId??0)),ct))
             {
-                if(!i.AcknowledgeInterviewClash)throw new EmployeeRuleException("An interviewer has another appointment at this time. Review the clash before continuing.");
+                if(!i.AcknowledgeInterviewClash)throw new EmployeeRuleException(Loc.T("An interviewer has another appointment at this time. Review the clash before continuing."));
                 InterviewReason(i.OverrideReason);await security!.RequireInterviewCoordinatorAsync(ct);
                 audit.Record("Recruitment interview",AuditAction.Update,i.Id??0,"Scheduling conflict override",new{companyId=Company,reason=i.OverrideReason});
             }
@@ -202,23 +203,23 @@ public sealed partial class RecruitmentService
     {
         string? preHireToken = null;
         if(decision=="ACCEPTED"&&!publicCompany.HasValue&&security!=null)await security.RequireAsync("approve",ct,RecruitmentModuleSlugs.Offers);
-        if(decision=="EXPIRED"&&o.ExpiryDate>=await TodayAsync(ct))throw new EmployeeRuleException("An offer cannot be marked expired before its expiry date.");
+        if(decision=="EXPIRED"&&o.ExpiryDate>=await TodayAsync(ct))throw new EmployeeRuleException(Loc.T("An offer cannot be marked expired before its expiry date."));
         if(await CodeAsync(o.StatusId,ct)!="SENT"||await CodeAsync(a.StatusId,ct)!="OFFER")
-            throw new EmployeeRuleException("This offer is no longer awaiting a response.");
+            throw new EmployeeRuleException(Loc.T("This offer is no longer awaiting a response."));
         if(decision=="ACCEPTED")
         {
-            if(o.ExpiryDate<await TodayAsync(ct))throw new EmployeeRuleException("The offer has expired.");
+            if(o.ExpiryDate<await TodayAsync(ct))throw new EmployeeRuleException(Loc.T("The offer has expired."));
             if(await db.Set<JobOffer>().AnyAsync(x=>x.ApplicationId==a.Id&&x.Id!=o.Id&&x.AcceptedAt!=null&&x.DeletedAt==null,ct))
-                throw new EmployeeRuleException("This application already has an accepted offer.");
+                throw new EmployeeRuleException(Loc.T("This application already has an accepted offer."));
             var vacancy=await db.Set<JobVacancy>().SingleAsync(v=>v.Id==a.VacancyId&&v.CompanyId==Company&&v.DeletedAt==null,ct);
-            if(await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)throw new EmployeeRuleException("All vacancy openings have been committed.");
+            if(await ReservedOpeningsAsync(vacancy.Id,ct)>=vacancy.Openings)throw new EmployeeRuleException(Loc.T("All vacancy openings have been committed."));
             o.AcceptedAt=Now;
             audit.Record("Job offer",AuditAction.Update,o.Id,"Offer accepted",new{companyId=Company,applicationId=a.Id,offerNo=o.OfferNo});
         }
         else
         {
             // Keep the application in the OFFER stage when an offer is declined or expires so HR can determine the next action.
-            if(decision is "REJECTED" or "DECLINED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException("Enter a reason for declining the offer.");
+            if(decision is "REJECTED" or "DECLINED"&&string.IsNullOrWhiteSpace(reason))throw new EmployeeRuleException(Loc.T("Enter a reason for declining the offer."));
             o.RejectedAt=decision is "REJECTED" or "DECLINED"?Now:null;
             o.RejectionReason=reason?.Trim() ?? (decision=="EXPIRED"?"Offer expired":null);
             foreach(var inv in await db.Set<ApplicationInvitation>().Where(x=>x.ApplicationId==a.Id&&x.OfferId==o.Id&&x.ConsumedAt==null&&x.RevokedAt==null).ToListAsync(ct))

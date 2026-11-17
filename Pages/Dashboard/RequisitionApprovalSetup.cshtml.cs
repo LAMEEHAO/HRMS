@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -84,33 +85,33 @@ public sealed class RequisitionApprovalSetupModel(HrmsDbContext db, RecruitmentS
         try
         {
             if (Step1RoleId <= 0)
-                ModelState.AddModelError("Step1RoleId", "Select a valid user group for Step 1.");
+                ModelState.AddModelError("Step1RoleId", Loc.T("Select a valid user group for Step 1."));
             if (Step2RoleId <= 0)
-                ModelState.AddModelError("Step2RoleId", "Select a valid user group for Step 2.");
+                ModelState.AddModelError("Step2RoleId", Loc.T("Select a valid user group for Step 2."));
 
             if (ReviewerId.HasValue && !await security.IsUserInRoleAsync(ReviewerId.Value, Step1RoleId, ct))
-                ModelState.AddModelError("ReviewerId", "The primary reviewer must belong to the selected Step 1 user group.");
+                ModelState.AddModelError("ReviewerId", Loc.T("The primary reviewer must belong to the selected Step 1 user group."));
             if (AlternateId.HasValue && !await security.IsUserInRoleAsync(AlternateId.Value, Step1RoleId, ct))
-                ModelState.AddModelError("AlternateId", "The alternate reviewer must belong to the selected Step 1 user group.");
+                ModelState.AddModelError("AlternateId", Loc.T("The alternate reviewer must belong to the selected Step 1 user group."));
 
             if (Step2ReviewerId.HasValue && !await security.IsUserInRoleAsync(Step2ReviewerId.Value, Step2RoleId, ct))
-                ModelState.AddModelError("Step2ReviewerId", "The primary approver must belong to the selected Step 2 user group.");
+                ModelState.AddModelError("Step2ReviewerId", Loc.T("The primary approver must belong to the selected Step 2 user group."));
             if (Step2AlternateId.HasValue && !await security.IsUserInRoleAsync(Step2AlternateId.Value, Step2RoleId, ct))
-                ModelState.AddModelError("Step2AlternateId", "The alternate approver must belong to the selected Step 2 user group.");
+                ModelState.AddModelError("Step2AlternateId", Loc.T("The alternate approver must belong to the selected Step 2 user group."));
 
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var id = await service.SaveHrRuleAsync(
                 Id, RowVersion, DepartmentId,
                 Step1RoleId, ReviewerId, AlternateId,
                 Step2RoleId, Step2ReviewerId, Step2AlternateId,
                 IsActive, ct);
-            Message = "Approval route saved. Pending requests retain their existing assigned reviewers.";
+            Message = Loc.T("Approval route saved. Pending requests retain their existing assigned reviewers.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, id });
         }
         catch (Exception e) when (e is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError(e is RecruitmentFieldRuleException f ? f.Field : "", e is EmployeeRuleException ? e.Message : "This rule changed. Reload before saving.");
+            ModelState.AddModelError(e is RecruitmentFieldRuleException f ? f.Field : "", e is EmployeeRuleException ? e.Message : Loc.T("This rule changed. Reload before saving."));
             await LoadAsync(ct); return Page();
         }
     }
