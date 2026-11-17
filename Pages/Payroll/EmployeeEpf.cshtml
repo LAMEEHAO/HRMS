@@ -113,6 +113,7 @@
                             <th>Employee</th>
                             <th>Branch / Department</th>
                             <th>EPF today</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -127,11 +128,7 @@
                             var active = Model.SelectedEmployeeId == e.Id;
                             <tr class="@(active ? "epf-selected-row is-selected" : "")">
                                 <td>
-                                    <a asp-page="./EmployeeEpf" asp-route-employee="@e.Id" asp-route-BranchId="@Model.BranchId"
-                                       asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
-                                       asp-route-PageNumber="@Model.PageNumber" class="module-link epf-employee-link">
-                                        @e.Name
-                                    </a>
+                                    <strong class="company-cell-primary">@e.Name</strong>
                                     <small>@e.EmployeeNo</small>
                                 </td>
                                 <td>
@@ -140,6 +137,15 @@
                                 </td>
                                 <td>
                                     @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(e.Current)
+                                </td>
+                                <td class="actions">
+                                    <a asp-page="./EmployeeEpf" asp-route-employee="@e.Id" asp-route-BranchId="@Model.BranchId"
+                                    asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                                    asp-route-PageNumber="@Model.PageNumber"
+                                    class="ms-mini-button sm @(active ? "primary" : "")"
+                                    aria-label="@(Model.CanEdit ? "View or edit" : "View") EPF settings for @e.Name">
+                                        @(Model.CanEdit ? "View / Edit" : "View")
+                                    </a>
                                 </td>
                             </tr>
                         }
