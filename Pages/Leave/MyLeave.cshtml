@@ -524,17 +524,17 @@
                             if (!option) { typeNote.textContent = ""; }
                             else if (unpaid) {
                                 const fixed = option.dataset.basisKey === "FixedDays" && option.dataset.fixed
-                                    ? " " + @Json.Serialize(L["({0} days)"].Value).replace("{0}", option.dataset.fixed) : "";
+                                    ? " " + @(Json.Serialize(L["({0} days)"].Value)).replace("{0}", option.dataset.fixed) : "";
                                 const method = option.dataset.basisKey === "PayrollDefault"
                                     ? @Json.Serialize(L["the company payroll default"].Value)
                                     : option.dataset.basis.toLowerCase() + fixed;
-                                typeNote.textContent = @Json.Serialize(L["Unpaid leave: salary is deducted using {0}, with the days taken from your shift."].Value).replace("{0}", method);
+                                typeNote.textContent = @(Json.Serialize(L["Unpaid leave: salary is deducted using {0}, with the days taken from your shift."].Value)).replace("{0}", method);
                             } else {
                                 typeNote.textContent = @Json.Serialize(L["Paid leave: working days on your shift are taken from your balance."].Value);
                             }
                             
                             if (option && notice > 0) {
-                                typeNote.textContent += " " + @Json.Serialize(L["Needs at least {0} day(s) notice."].Value).replace("{0}", notice);
+                                typeNote.textContent += " " + @(Json.Serialize(L["Needs at least {0} day(s) notice."].Value)).replace("{0}", notice);
                             }
 
                             const from = parseDate(fromDate.value), to = parseDate(toDate.value);
@@ -554,9 +554,9 @@
                                 return;
                             }
                             const counted = half ? 0.5 : result.working;
-                            let text = @Json.Serialize(L["Counts as {0} leave day(s) on your shift."].Value).replace("{0}", counted);
+                            let text = @(Json.Serialize(L["Counts as {0} leave day(s) on your shift."].Value)).replace("{0}", counted);
                             if (unpaid && !half && result.deduct !== result.working) {
-                                text += " " + @Json.Serialize(L["Salary deduction: {0} day(s) including rest days/holidays inside the leave."].Value).replace("{0}", Number(result.deduct.toFixed(2)));
+                                text += " " + @(Json.Serialize(L["Salary deduction: {0} day(s) including rest days/holidays inside the leave."].Value)).replace("{0}", Number(result.deduct.toFixed(2)));
                             }
                             daysPreview.textContent = text;
                         }
