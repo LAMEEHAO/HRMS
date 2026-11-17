@@ -14,7 +14,7 @@
         <li class="approval-step @css" title="@step.Comment">
             <span class="approval-step-name">@step.LevelOrder. @step.LevelName</span>
             <span class="approval-step-who">@(step.DecidedByName ?? step.AssignedLabel)</span>
-            <span class="approval-step-state">@step.Status</span>
+            <span class="approval-step-state">@L[step.Status ?? ""]</span>
         </li>
     }
 </ol>

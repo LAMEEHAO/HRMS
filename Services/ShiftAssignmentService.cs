@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -85,18 +86,18 @@ public sealed class ShiftAssignmentService
             .Select(x => new { x.Id, x.FullName })
             .FirstOrDefaultAsync(ct);
         if (employee == null)
-            return new(false, "Employee not found in the current company.");
+            return new(false, Loc.T("Employee not found in the current company."));
 
         var shift = await _context.DepartmentShifts.FirstOrDefaultAsync(
             x => x.Id == shiftId && x.CompanyId == companyId,
             ct
         );
         if (shift == null || !shift.IsActive)
-            return new(false, "Shift not found or no longer active.");
+            return new(false, Loc.T("Shift not found or no longer active."));
         if (shift.AssignmentType != ShiftAssignmentType.None)
             return new(
                 false,
-                "Only shifts that are not assigned to a department or a specific employee can be assigned here."
+                Loc.T("Only shifts that are not assigned to a department or a specific employee can be assigned here.")
             );
 
         var existing = await (
@@ -115,10 +116,10 @@ public sealed class ShiftAssignmentService
             )
                 return new(
                     false,
-                    $"{employee.FullName} has a dedicated shift ('{existing.Shift.Name}'). Change it in Shift setup."
+                    Loc.T("{0} has a dedicated shift ('{1}'). Change it in Shift setup.", employee.FullName, existing.Shift.Name)
                 );
             if (existing.Shift.Id == shiftId)
-                return new(true, $"{employee.FullName} is already on '{shift.Name}'.");
+                return new(true, Loc.T("{0} is already on '{1}'.", employee.FullName, shift.Name));
 
             previousName = existing.Shift.Name;
             _context.DepartmentShiftEmployees.Remove(existing.Assignment);
@@ -154,7 +155,7 @@ public sealed class ShiftAssignmentService
             }
         );
         await _context.SaveChangesAsync(ct);
-        return new(true, $"{employee.FullName} now follows the shift '{shift.Name}'.");
+        return new(true, Loc.T("{0} now follows the shift '{1}'.", employee.FullName, shift.Name));
     }
 
     public async Task<ShiftAssignmentResult> UnassignAsync(
@@ -169,7 +170,7 @@ public sealed class ShiftAssignmentService
             .Select(x => new { x.Id, x.FullName })
             .FirstOrDefaultAsync(ct);
         if (employee == null)
-            return new(false, "Employee not found in the current company.");
+            return new(false, Loc.T("Employee not found in the current company."));
 
         var existing = await (
             from assignment in _context.DepartmentShiftEmployees
@@ -179,11 +180,11 @@ public sealed class ShiftAssignmentService
         ).FirstOrDefaultAsync(ct);
 
         if (existing == null)
-            return new(true, $"{employee.FullName} has no assigned shift.");
+            return new(true, Loc.T("{0} has no assigned shift.", employee.FullName));
         if (existing.Shift.AssignmentType == ShiftAssignmentType.Employee)
             return new(
                 false,
-                $"'{existing.Shift.Name}' is a dedicated shift for this employee. Change it in Shift setup."
+                Loc.T("'{0}' is a dedicated shift for this employee. Change it in Shift setup.", existing.Shift.Name)
             );
 
         _context.DepartmentShiftEmployees.Remove(existing.Assignment);
@@ -207,7 +208,7 @@ public sealed class ShiftAssignmentService
         await _context.SaveChangesAsync(ct);
         return new(
             true,
-            $"{employee.FullName} no longer has an assigned shift and follows the department or company calendar."
+            Loc.T("{0} no longer has an assigned shift and follows the department or company calendar.", employee.FullName)
         );
     }
 }

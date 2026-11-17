@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.HolidayCalendar;
 
@@ -113,8 +114,8 @@ public class HolidayCalendarModel : PageModel
 
     public string PatternSourceText =>
         SelectedEmployeeName == null
-            ? "Company default calendar"
-            : $"{SelectedEmployeeName} · {ViewPattern.Source}";
+            ? Loc.T("Company default calendar")
+            : $"{SelectedEmployeeName} · {Loc.T(ViewPattern.Source)}";
 
     // =========================================================
     // DATA
@@ -181,7 +182,7 @@ public class HolidayCalendarModel : PageModel
 
     public int SelectedMonth { get; set; }
 
-    public string MonthYear => new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy");
+    public string MonthYear => new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy", CultureInfo.CurrentUICulture);
 
     // =========================================================
     // STATUS
@@ -318,7 +319,7 @@ public class HolidayCalendarModel : PageModel
         EmployeeOptions = rows.Select(e => new EmployeeOption
             {
                 Id = e.Id,
-                Name = string.IsNullOrWhiteSpace(e.FullName) ? $"Employee #{e.Id}" : e.FullName!,
+                Name = string.IsNullOrWhiteSpace(e.FullName) ? Loc.T("Employee #{0}", e.Id) : e.FullName!,
                 Department = departmentNames.GetValueOrDefault(e.DepartmentId, string.Empty),
             })
             .ToList();
@@ -394,7 +395,7 @@ public class HolidayCalendarModel : PageModel
 
         if (!await IsValidBranchAsync(companyId, Input.BranchId))
         {
-            StatusMessage = "Please select an active branch belonging to your company.";
+            StatusMessage = Loc.T("Please select an active branch belonging to your company.");
             IsSuccess = false;
             return RedirectToPage(
                 new
@@ -413,7 +414,7 @@ public class HolidayCalendarModel : PageModel
 
         if (!companyExists)
         {
-            StatusMessage = "Company not found or inactive.";
+            StatusMessage = Loc.T("Company not found or inactive.");
             IsSuccess = false;
             return RedirectToPage(new { tab = "settings" });
         }
@@ -441,7 +442,7 @@ public class HolidayCalendarModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        StatusMessage = $"Holiday '{holiday.Name}' added successfully!";
+        StatusMessage = Loc.T("Holiday '{0}' added successfully!", holiday.Name);
         IsSuccess = true;
 
         return RedirectToPage(
@@ -469,14 +470,14 @@ public class HolidayCalendarModel : PageModel
 
         if (holiday == null)
         {
-            StatusMessage = "Holiday not found.";
+            StatusMessage = Loc.T("Holiday not found.");
             IsSuccess = false;
             return RedirectToPage(new { companyId, tab = "settings" });
         }
 
         if (!await IsValidBranchAsync(companyId, Input.BranchId))
         {
-            StatusMessage = "Please select an active branch belonging to your company.";
+            StatusMessage = Loc.T("Please select an active branch belonging to your company.");
             IsSuccess = false;
             return RedirectToPage(
                 new
@@ -515,7 +516,7 @@ public class HolidayCalendarModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        StatusMessage = $"Holiday '{holiday.Name}' updated successfully!";
+        StatusMessage = Loc.T("Holiday '{0}' updated successfully!", holiday.Name);
         IsSuccess = true;
 
         return RedirectToPage(
@@ -561,12 +562,12 @@ public class HolidayCalendarModel : PageModel
 
             await _context.SaveChangesAsync();
 
-            StatusMessage = "Holiday deleted successfully.";
+            StatusMessage = Loc.T("Holiday deleted successfully.");
             IsSuccess = true;
         }
         else
         {
-            StatusMessage = "Holiday not found.";
+            StatusMessage = Loc.T("Holiday not found.");
             IsSuccess = false;
         }
 
@@ -726,20 +727,20 @@ public class HolidayCalendarModel : PageModel
             || shiftEnd.Count != count
             || shiftBreak.Count != count
         )
-            return Back("The shift form was incomplete. Please try again.", false);
+            return Back(Loc.T("The shift form was incomplete. Please try again."), false);
 
         var week = Enum.GetValues<DayOfWeek>().ToDictionary(d => d, _ => new List<ShiftInput>());
 
         for (var i = 0; i < count; i++)
         {
             if (shiftDay[i] < 0 || shiftDay[i] > 6)
-                return Back("A shift referred to an invalid weekday.", false);
+                return Back(Loc.T("A shift referred to an invalid weekday."), false);
 
             if (
                 !TimeOnly.TryParse(shiftStart[i], CultureInfo.InvariantCulture, out var start)
                 || !TimeOnly.TryParse(shiftEnd[i], CultureInfo.InvariantCulture, out var end)
             )
-                return Back($"Shift '{shiftName[i]}' needs a valid start and end time.", false);
+                return Back(Loc.T("Shift '{0}' needs a valid start and end time.", shiftName[i]), false);
 
             week[(DayOfWeek)shiftDay[i]]
                 .Add(
@@ -751,9 +752,9 @@ public class HolidayCalendarModel : PageModel
         {
             var error = WorkingShiftService.Validate(shifts, out var hours);
             if (error == null && hours > 24m)
-                error = "A day cannot have more than 24 paid hours of shifts.";
+                error = Loc.T("A day cannot have more than 24 paid hours of shifts.");
             if (error != null)
-                return Back($"{day}: {error}", false);
+                return Back($"{Loc.T(day.ToString())}: {error}", false);
         }
 
         // Describe the "before" state for the audit trail.
@@ -796,7 +797,7 @@ public class HolidayCalendarModel : PageModel
             || (removed > 0 && !CanDeleteHolidays)
         )
             return Back(
-                "You do not have permission to make this kind of change to the company shifts.",
+                Loc.T("You do not have permission to make this kind of change to the company shifts."),
                 false
             );
         var before = ShiftDays.ToDictionary(d => d.Day, d => Describe(d.Shifts));
@@ -847,7 +848,7 @@ public class HolidayCalendarModel : PageModel
             await _context.SaveChangesAsync();
         }
 
-        return Back("Company working shifts updated successfully.", true);
+        return Back(Loc.T("Company working shifts updated successfully."), true);
     }
 
     // =========================================================
