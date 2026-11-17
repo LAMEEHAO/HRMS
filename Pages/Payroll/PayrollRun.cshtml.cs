@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll
 {
@@ -199,7 +200,7 @@ namespace HrmsLogin.Pages.Payroll
                         Report = report,
                         EmployeeName =
                             items.GetValueOrDefault(report.PayrollItemId)
-                            ?? $"Employee {report.EmployeeId}",
+                            ?? Loc.T("Employee {0}", report.EmployeeId),
                         PayPeriod = run?.PayPeriod ?? "",
                         RunStatus = status,
                         ItemId = report.PayrollItemId,
@@ -362,7 +363,7 @@ namespace HrmsLogin.Pages.Payroll
 
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
 
@@ -388,7 +389,7 @@ namespace HrmsLogin.Pages.Payroll
             if (existingPayroll != null)
             {
                 TempData["Toast"] =
-                    $"A payroll run already exists for {period}. and cannot be recalculated. Please delete the existing run first if you wish to recalculate.";
+                    Loc.T("A payroll run already exists for {0} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.", period);
                 //+ $"Payroll Run #{existingPayroll.PayrollRunID} is currently '{existingPayroll.Status}'.";
 
                 return RedirectToPage();
@@ -423,7 +424,7 @@ namespace HrmsLogin.Pages.Payroll
             if (!employees.Any())
             {
                 TempData["Toast"] =
-                    "No employees with valid salary records were found. Payroll cannot be calculated.";
+                    Loc.T("No employees with valid salary records were found. Payroll cannot be calculated.");
 
                 return RedirectToPage();
             }
@@ -436,7 +437,7 @@ namespace HrmsLogin.Pages.Payroll
 
             if (setup == null)
             {
-                TempData["Toast"] = "Payroll Setup has not been configured.";
+                TempData["Toast"] = Loc.T("Payroll Setup has not been configured.");
 
                 return RedirectToPage();
             }
@@ -553,7 +554,7 @@ namespace HrmsLogin.Pages.Payroll
                 await _context.SaveChangesAsync();
 
                 TempData["Toast"] =
-                    "Payroll calculation failed. " + string.Join(" | ", calculationErrors.Take(3));
+                    Loc.T("Payroll calculation failed.") + " " + string.Join(" | ", calculationErrors.Take(3));
 
                 return RedirectToPage();
             }
@@ -589,7 +590,7 @@ namespace HrmsLogin.Pages.Payroll
             await _context.SaveChangesAsync();
 
             TempData["Toast"] =
-                "Payroll batch calculated successfully, including approved overtime and approved unpaid leave.";
+                Loc.T("Payroll batch calculated successfully, including approved overtime and approved unpaid leave.");
 
             return RedirectToPage();
         }
@@ -607,7 +608,7 @@ namespace HrmsLogin.Pages.Payroll
             var setup = await PayrollSettings.LoadAsync(_context, batch.CompanyId);
             if (setup == null)
             {
-                errors.Add("Payroll Setup has not been configured.");
+                errors.Add(Loc.T("Payroll Setup has not been configured."));
                 return (0, 0, errors);
             }
 
@@ -694,7 +695,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
 
@@ -706,15 +707,15 @@ namespace HrmsLogin.Pages.Payroll
             if (batch.Status != "Calculated")
             {
                 TempData["Toast"] =
-                    "Payroll can only be refreshed while it is in Calculated status.";
+                    Loc.T("Payroll can only be refreshed while it is in Calculated status.");
                 return RedirectToPage();
             }
 
             var (refreshed, skipped, errors) = await RefreshRunAsync(batch);
             TempData["Toast"] =
                 errors.Count > 0
-                    ? "Refresh completed with errors: " + string.Join(" | ", errors.Take(3))
-                    : $"Payroll refreshed. {refreshed} recalculated, {skipped} manually adjusted or excluded left unchanged.";
+                    ? Loc.T("Refresh completed with errors:") + " " + string.Join(" | ", errors.Take(3))
+                    : Loc.T("Payroll refreshed. {0} recalculated, {1} manually adjusted or excluded left unchanged.", refreshed, skipped);
             return RedirectToPage();
         }
 
@@ -722,16 +723,16 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
             var sent = await _review.SendRemindersAsync(batchId);
             TempData["Toast"] = sent switch
             {
-                < 0 => "Reminders can only be sent before the bank file is generated.",
+                < 0 => Loc.T("Reminders can only be sent before the bank file is generated."),
                 0 =>
-                    "No reminders sent: everyone has reviewed their payroll or was reminded recently.",
-                _ => $"Reminder sent to {sent} employee(s).",
+                    Loc.T("No reminders sent: everyone has reviewed their payroll or was reminded recently."),
+                _ => Loc.T("Reminder sent to {0} employee(s).", sent),
             };
             return RedirectToPage();
         }
@@ -752,7 +753,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
             var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
@@ -766,7 +767,7 @@ namespace HrmsLogin.Pages.Payroll
                     );
             if (report == null || run == null)
             {
-                TempData["Toast"] = "Report not found or already handled.";
+                TempData["Toast"] = Loc.T("Report not found or already handled.");
                 return RedirectToPage();
             }
 
@@ -779,7 +780,7 @@ namespace HrmsLogin.Pages.Payroll
                 if (code == null || amount is null or 0)
                 {
                     TempData["Toast"] =
-                        "Choose the section and enter the amount to carry over (positive = pay the employee, negative = deduct).";
+                        Loc.T("Choose the section and enter the amount to carry over (positive = pay the employee, negative = deduct).");
                     return RedirectToPage();
                 }
 
@@ -802,19 +803,19 @@ namespace HrmsLogin.Pages.Payroll
                 report.Status = "CarriedOver";
                 report.ResolutionType = "CarryOver";
                 TempData["Toast"] =
-                    $"Carried over RM {amount.Value:N2} ({PayrollReview.LabelFor(code)}). It will be added to the employee's next payroll run.";
+                    Loc.T("Carried over RM {0} ({1}). It will be added to the employee's next payroll run.", amount.Value.ToString("N2"), Loc.T(PayrollReview.LabelFor(code)));
             }
             else
             {
                 if (!PayrollReview.OpenStatuses.Contains(run.Status ?? ""))
                 {
                     TempData["Toast"] =
-                        "This payroll is already past the point where it can be corrected. Carry the correction over to the next run instead.";
+                        Loc.T("This payroll is already past the point where it can be corrected. Carry the correction over to the next run instead.");
                     return RedirectToPage();
                 }
                 report.Status = "Amended";
                 report.ResolutionType = "Amended";
-                TempData["Toast"] = "Report marked as corrected.";
+                TempData["Toast"] = Loc.T("Report marked as corrected.");
             }
 
             report.AdminRemarks = remarks;
@@ -828,7 +829,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
             var report = await _context.PayrollErrorReports.FirstOrDefaultAsync(x =>
@@ -836,7 +837,7 @@ namespace HrmsLogin.Pages.Payroll
             );
             if (report == null || string.IsNullOrWhiteSpace(remarks))
             {
-                TempData["Toast"] = "Remarks are required to reject a report.";
+                TempData["Toast"] = Loc.T("Remarks are required to reject a report.");
                 return RedirectToPage();
             }
             report.Status = "Rejected";
@@ -855,7 +856,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
             CurrentBatch = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
@@ -864,14 +865,14 @@ namespace HrmsLogin.Pages.Payroll
 
             if (CurrentBatch == null)
             {
-                TempData["Toast"] = "Payroll run not found.";
+                TempData["Toast"] = Loc.T("Payroll run not found.");
                 return RedirectToPage();
             }
 
             if (CurrentBatch.Status is not ("Calculated" or "Validated"))
             {
                 TempData["Toast"] =
-                    "Only a Calculated or previously Validated payroll run can be approved.";
+                    Loc.T("Only a Calculated or previously Validated payroll run can be approved.");
                 return RedirectToPage();
             }
 
@@ -882,7 +883,7 @@ namespace HrmsLogin.Pages.Payroll
             if (Records.Count == 0)
             {
                 TempData["Toast"] =
-                    "Cannot approve this payroll run because it has no payroll items.";
+                    Loc.T("Cannot approve this payroll run because it has no payroll items.");
                 return RedirectToPage();
             }
 
@@ -891,7 +892,7 @@ namespace HrmsLogin.Pages.Payroll
             if (ValidationErrors.Count > 0)
             {
                 TempData["Toast"] =
-                    "Payroll validation failed. Review the listed errors and correct the payroll items.";
+                    Loc.T("Payroll validation failed. Review the listed errors and correct the payroll items.");
                 return RedirectToPage();
             }
 
@@ -903,7 +904,7 @@ namespace HrmsLogin.Pages.Payroll
             )
             {
                 TempData["Toast"] =
-                    "This run cannot be approved while employee reports are unresolved. Edit the payslip, carry the correction over to the next run, or reject the report.";
+                    Loc.T("This run cannot be approved while employee reports are unresolved. Edit the payslip, carry the correction over to the next run, or reject the report.");
                 return RedirectToPage();
             }
 
@@ -913,7 +914,7 @@ namespace HrmsLogin.Pages.Payroll
 
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] = "Payroll validated and approved. It is locked for processing.";
+            TempData["Toast"] = Loc.T("Payroll validated and approved. It is locked for processing.");
             return RedirectToPage();
         }
 
@@ -925,7 +926,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
 
@@ -947,7 +948,7 @@ namespace HrmsLogin.Pages.Payroll
 
             if (!records.Any())
             {
-                TempData["Toast"] = "Cannot generate bank file because no payroll items exist.";
+                TempData["Toast"] = Loc.T("Cannot generate bank file because no payroll items exist.");
 
                 return RedirectToPage();
             }
@@ -956,7 +957,7 @@ namespace HrmsLogin.Pages.Payroll
 
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] = "Bank file generated successfully.";
+            TempData["Toast"] = Loc.T("Bank file generated successfully.");
 
             return RedirectToPage();
         }
@@ -987,7 +988,7 @@ namespace HrmsLogin.Pages.Payroll
 
             // Available once the bank file has been generated, and after sending / payment.
             if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
-                return BadRequest("The bank file has not been generated for this payroll run yet.");
+                return BadRequest(Loc.T("The bank file has not been generated for this payroll run yet."));
 
             var companyId = _companyContext.RequireCompanyId();
 
@@ -1000,7 +1001,7 @@ namespace HrmsLogin.Pages.Payroll
             ).ToListAsync();
 
             if (!records.Any())
-                return NotFound("No payroll items were found for this payroll run.");
+                return NotFound(Loc.T("No payroll items were found for this payroll run."));
 
             var sb = new StringBuilder();
             sb.AppendLine($"HEADER|HQHRMS|{batch.PayPeriod}|{DateTime.Now:yyyyMMddHHmmss}");
@@ -1023,7 +1024,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
 
@@ -1037,7 +1038,7 @@ namespace HrmsLogin.Pages.Payroll
 
                 await _context.SaveChangesAsync();
 
-                TempData["Toast"] = "Bank file marked as uploaded to corporate banking portal.";
+                TempData["Toast"] = Loc.T("Bank file marked as uploaded to corporate banking portal.");
             }
 
             return RedirectToPage();
@@ -1051,7 +1052,7 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
 
@@ -1085,7 +1086,7 @@ namespace HrmsLogin.Pages.Payroll
 
             await _context.SaveChangesAsync();
 
-            TempData["Toast"] = "Payroll finalized! Funds marked as Paid and payslips published.";
+            TempData["Toast"] = Loc.T("Payroll finalized! Funds marked as Paid and payslips published.");
 
             return RedirectToPage();
         }
@@ -1098,14 +1099,14 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
             var record = await _context.PayrollItems.FirstOrDefaultAsync(x => x.Id == recordId);
 
             if (record == null)
             {
-                TempData["Toast"] = "Payroll record could not be found.";
+                TempData["Toast"] = Loc.T("Payroll record could not be found.");
                 return RedirectToPage();
             }
 
@@ -1119,14 +1120,14 @@ namespace HrmsLogin.Pages.Payroll
             if (!PayrollReview.OpenStatuses.Contains(batch.Status ?? ""))
             {
                 TempData["Toast"] =
-                    "This payroll record is locked (bank file already generated). Carry the correction over to the next run instead.";
+                    Loc.T("This payroll record is locked (bank file already generated). Carry the correction over to the next run instead.");
                 return RedirectToPage();
             }
 
             if (batch.Status != "Calculated")
             {
                 TempData["Toast"] =
-                    "Only a calculated payroll run can be edited. Carry the correction over to the next run instead.";
+                    Loc.T("Only a calculated payroll run can be edited. Carry the correction over to the next run instead.");
                 return RedirectToPage();
             }
 
@@ -1179,12 +1180,12 @@ namespace HrmsLogin.Pages.Payroll
         {
             if (!IsHrOrAdmin())
             {
-                TempData["Toast"] = "You don't have access to do this.";
+                TempData["Toast"] = Loc.T("You don't have access to do this.");
                 return RedirectToPage();
             }
             if (EditForm == null)
             {
-                TempData["Toast"] = "No payroll record was selected.";
+                TempData["Toast"] = Loc.T("No payroll record was selected.");
 
                 return RedirectToPage();
             }
@@ -1195,7 +1196,7 @@ namespace HrmsLogin.Pages.Payroll
 
             if (record == null)
             {
-                TempData["Toast"] = "Payroll record could not be found.";
+                TempData["Toast"] = Loc.T("Payroll record could not be found.");
 
                 return RedirectToPage();
             }
@@ -1209,7 +1210,7 @@ namespace HrmsLogin.Pages.Payroll
 
             if (batch.Status != "Calculated")
             {
-                TempData["Toast"] = "Only a calculated payroll run can be edited.";
+                TempData["Toast"] = Loc.T("Only a calculated payroll run can be edited.");
                 return RedirectToPage();
             }
 
@@ -1230,7 +1231,7 @@ namespace HrmsLogin.Pages.Payroll
                 }.Any(x => x < 0 || x > 999999999m)
             )
             {
-                TempData["Toast"] = "Amounts cannot be negative.";
+                TempData["Toast"] = Loc.T("Amounts cannot be negative.");
                 return RedirectToPage();
             }
 
@@ -1291,8 +1292,8 @@ namespace HrmsLogin.Pages.Payroll
             await _context.SaveChangesAsync();
 
             TempData["Toast"] =
-                $"Updated payroll record for {record.EmployeeName}."
-                + (closed ? " The employee's report was marked as corrected." : "");
+                Loc.T("Updated payroll record for {0}.", record.EmployeeName)
+                + (closed ? Loc.T(" The employee's report was marked as corrected.") : "");
 
             return RedirectToPage();
         }
@@ -1347,35 +1348,34 @@ namespace HrmsLogin.Pages.Payroll
                 if (r.BasicSalary <= 0)
                 {
                     ValidationErrors.Add(
-                        $"[Error] Employee {r.EmployeeId} does not have a valid basic salary."
+                        Loc.T("[Error] Employee {0} does not have a valid basic salary.", r.EmployeeId)
                     );
                 }
 
                 if (r.GrossSalary <= 0)
                 {
                     ValidationErrors.Add(
-                        $"[Error] Employee {r.EmployeeId} has zero or negative gross salary."
+                        Loc.T("[Error] Employee {0} has zero or negative gross salary.", r.EmployeeId)
                     );
                 }
 
                 if (r.TotalDeductions < 0)
                 {
                     ValidationErrors.Add(
-                        $"[Error] Employee {r.EmployeeId} has invalid deductions."
+                        Loc.T("[Error] Employee {0} has invalid deductions.", r.EmployeeId)
                     );
                 }
 
                 if (r.NetSalary < 0)
                 {
                     ValidationErrors.Add(
-                        $"[Error] Employee {r.EmployeeId} has negative net pay "
-                            + $"(RM {r.NetSalary:N2})."
+                        Loc.T("[Error] Employee {0} has negative net pay (RM {1}).", r.EmployeeId, r.NetSalary.ToString("N2"))
                     );
                 }
 
                 if (r.NetSalary == 0)
                 {
-                    ValidationErrors.Add($"[Error] Employee {r.EmployeeId} has zero net pay.");
+                    ValidationErrors.Add(Loc.T("[Error] Employee {0} has zero net pay.", r.EmployeeId));
                 }
             }
         }
@@ -1489,7 +1489,7 @@ namespace HrmsLogin.Pages.Payroll
                 return NotFound();
 
             if (batch.Status is not ("Bank File Generated" or "Bank File Sent" or "Paid"))
-                return BadRequest("The bank file has not been generated for this payroll run yet.");
+                return BadRequest(Loc.T("The bank file has not been generated for this payroll run yet."));
 
             var companyId = _companyContext.RequireCompanyId();
 
@@ -1515,7 +1515,7 @@ namespace HrmsLogin.Pages.Payroll
             ).ToListAsync();
 
             if (items.Count == 0)
-                return NotFound("No payroll items were found for this payroll run.");
+                return NotFound(Loc.T("No payroll items were found for this payroll run."));
 
             var employeeIds = items.Select(i => i.EmployeeId).Distinct().ToList();
             var today = DateOnly.FromDateTime(DateTime.Today);
@@ -1574,7 +1574,7 @@ namespace HrmsLogin.Pages.Payroll
                 .ToList();
 
             if (rows.Count == 0)
-                return NotFound("No payroll items were found for this payroll run.");
+                return NotFound(Loc.T("No payroll items were found for this payroll run."));
 
             var total = rows.Sum(r => r.NetSalary);
             var printedBy = await CurrentUserNameAsync();
@@ -1597,7 +1597,7 @@ namespace HrmsLogin.Pages.Payroll
                             {
                                 col.Item().Text(companyName).Bold().FontSize(14);
                                 col.Item()
-                                    .Text("Salary Bank Payment List")
+                                    .Text(Loc.T("Salary Bank Payment List"))
                                     .FontSize(11)
                                     .FontColor(Colors.Grey.Darken2);
                                 col.Item()
@@ -1610,7 +1610,7 @@ namespace HrmsLogin.Pages.Payroll
                                             .Column(c =>
                                             {
                                                 c.Item()
-                                                    .Text("PAY PERIOD")
+                                                    .Text(Loc.T("PAY PERIOD"))
                                                     .FontSize(7)
                                                     .FontColor(Colors.Grey.Darken1);
                                                 c.Item().Text(batch.PayPeriod).Bold();
@@ -1619,7 +1619,7 @@ namespace HrmsLogin.Pages.Payroll
                                             .Column(c =>
                                             {
                                                 c.Item()
-                                                    .Text("RUN REFERENCE")
+                                                    .Text(Loc.T("RUN REFERENCE"))
                                                     .FontSize(7)
                                                     .FontColor(Colors.Grey.Darken1);
                                                 c.Item().Text($"PR-{batch.PayrollRunID}").Bold();
@@ -1628,7 +1628,7 @@ namespace HrmsLogin.Pages.Payroll
                                             .Column(c =>
                                             {
                                                 c.Item()
-                                                    .Text("NO. OF PAYMENTS")
+                                                    .Text(Loc.T("NO. OF PAYMENTS"))
                                                     .FontSize(7)
                                                     .FontColor(Colors.Grey.Darken1);
                                                 c.Item().Text(rows.Count.ToString()).Bold();
@@ -1637,7 +1637,7 @@ namespace HrmsLogin.Pages.Payroll
                                             .Column(c =>
                                             {
                                                 c.Item()
-                                                    .Text("TOTAL (RM)")
+                                                    .Text(Loc.T("TOTAL (RM)"))
                                                     .FontSize(7)
                                                     .FontColor(Colors.Grey.Darken1);
                                                 c.Item().Text(total.ToString("N2")).Bold();
@@ -1664,18 +1664,18 @@ namespace HrmsLogin.Pages.Payroll
 
                                         table.Header(h =>
                                         {
-                                            h.Cell().Element(HeaderCell).Text("No.").Bold();
-                                            h.Cell().Element(HeaderCell).Text("Emp No.").Bold();
+                                            h.Cell().Element(HeaderCell).Text(Loc.T("No.")).Bold();
+                                            h.Cell().Element(HeaderCell).Text(Loc.T("Emp No.")).Bold();
                                             h.Cell()
                                                 .Element(HeaderCell)
-                                                .Text("Employee name")
+                                                .Text(Loc.T("Employee name"))
                                                 .Bold();
-                                            h.Cell().Element(HeaderCell).Text("Bank").Bold();
-                                            h.Cell().Element(HeaderCell).Text("Account no.").Bold();
+                                            h.Cell().Element(HeaderCell).Text(Loc.T("Bank")).Bold();
+                                            h.Cell().Element(HeaderCell).Text(Loc.T("Account no.")).Bold();
                                             h.Cell()
                                                 .Element(HeaderCell)
                                                 .AlignRight()
-                                                .Text("Net pay (RM)")
+                                                .Text(Loc.T("Net pay (RM)"))
                                                 .Bold();
                                         });
 
@@ -1708,7 +1708,7 @@ namespace HrmsLogin.Pages.Payroll
                                                 table
                                                     .Cell()
                                                     .Element(BodyCell)
-                                                    .Text("MISSING")
+                                                    .Text(Loc.T("MISSING"))
                                                     .Bold()
                                                     .FontColor(Colors.Red.Darken2);
                                             else
@@ -1728,7 +1728,7 @@ namespace HrmsLogin.Pages.Payroll
                                             .ColumnSpan(5)
                                             .Element(TotalCell)
                                             .AlignRight()
-                                            .Text($"TOTAL ({rows.Count} payments)")
+                                            .Text(Loc.T("TOTAL ({0} payments)", rows.Count))
                                             .Bold();
                                         table
                                             .Cell()
@@ -1750,7 +1750,7 @@ namespace HrmsLogin.Pages.Payroll
                                                     .BorderTop(0.5f)
                                                     .PaddingTop(3)
                                                     .AlignCenter()
-                                                    .Text("Prepared by");
+                                                    .Text(Loc.T("Prepared by"));
                                                 c.Item().AlignCenter().Text(preparedByName);
                                             });
                                         row.ConstantItem(24);
@@ -1761,7 +1761,7 @@ namespace HrmsLogin.Pages.Payroll
                                                     .BorderTop(0.5f)
                                                     .PaddingTop(3)
                                                     .AlignCenter()
-                                                    .Text("Approved by");
+                                                    .Text(Loc.T("Approved by"));
                                                 c.Item().AlignCenter().Text(approvedByName);
                                                 c.Item()
                                                     .AlignCenter()
@@ -1778,7 +1778,7 @@ namespace HrmsLogin.Pages.Payroll
                                                     .BorderTop(0.5f)
                                                     .PaddingTop(3)
                                                     .AlignCenter()
-                                                    .Text("Bank authorised signatory");
+                                                    .Text(Loc.T("Bank authorised signatory"));
                                             });
                                     });
                             });
@@ -1788,7 +1788,7 @@ namespace HrmsLogin.Pages.Payroll
                             {
                                 row.RelativeItem()
                                     .Text(
-                                        $"Printed {DateTime.Now:dd MMM yyyy HH:mm} by {printedBy}. Confidential: contains bank account details."
+                                        Loc.T("Printed {0} by {1}. Confidential: contains bank account details.", DateTime.Now.ToString("dd MMM yyyy HH:mm"), printedBy)
                                     )
                                     .FontSize(7)
                                     .FontColor(Colors.Grey.Darken1);
@@ -1796,9 +1796,9 @@ namespace HrmsLogin.Pages.Payroll
                                     .Text(t =>
                                     {
                                         t.DefaultTextStyle(x => x.FontSize(8));
-                                        t.Span("Page ");
+                                        t.Span(Loc.T("Page") + " ");
                                         t.CurrentPageNumber();
-                                        t.Span(" of ");
+                                        t.Span(" " + Loc.T("of") + " ");
                                         t.TotalPages();
                                     });
                             });
