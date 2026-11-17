@@ -616,7 +616,7 @@ public sealed class NavigationPermissionService(
             groups.Add(new DashboardNavGroup(
                 group.ModuleName,
                 DashboardIconCatalog.ForModule(group.ModuleCode, group.IconKey),
-                items));
+                items) { ModuleCode = group.ModuleCode });
         }
 
         // Dashboard is rendered by the layout itself. Every other permitted,

@@ -243,6 +243,18 @@ public sealed class AccessRightSetupService(
 
         Walk(0, 0);
 
+        // Workspace containers are organisational, not new permission grants.
+        // Reflect existing child access so saving an unchanged matrix cannot
+        // clear moved pages merely because a new parent has no saved grant.
+        foreach (var row in rows.AsEnumerable().Reverse())
+        {
+            if (row.ModuleType == ModuleSetupConstants.TypeGroup
+                && (row.ModuleCode is "MY_SPACE" or "MY_TEAM"
+                    || row.ModuleCode.StartsWith("SPACE_", StringComparison.Ordinal)
+                    || row.ModuleCode.StartsWith("TEAM_", StringComparison.Ordinal)))
+                row.Flags.CanView = rows.Any(child => child.ParentModuleId == row.ModuleId && child.Flags.CanView);
+        }
+
         return new AccessRightMatrix
         {
             GroupId = group.Id,

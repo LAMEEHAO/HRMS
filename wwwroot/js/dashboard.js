@@ -60,11 +60,11 @@
     // new tab starts fresh and just reveals the current page.
     const navScroller = shell.querySelector("[data-sidebar-navigation]");
     const navScrollKey = "hq-hrms-sidebar-scroll";
-    const navGroupsKey = "hq-hrms-sidebar-groups";
+    const navGroupsKey = "hq-hrms-sidebar-groups-v2:" + (shell.dataset.navigationUser || "anonymous");
     const readTabState = (key) => { try { return window.sessionStorage.getItem(key); } catch { return null; } };
     const writeTabState = (key, value) => { try { window.sessionStorage.setItem(key, value); } catch { } };
     const navGroupName = (group) =>
-        group.querySelector(":scope > .nav-group-summary .nav-label")?.textContent.trim() ?? "";
+        group.dataset.navGroupCode || group.querySelector(":scope > .nav-group-summary .nav-label")?.textContent.trim() || "";
 
     const saveNavGroups = () => {
         // Searching opens every matching group. That is a view of the results,
@@ -73,7 +73,7 @@
         const open = [...shell.querySelectorAll(".nav-group")].filter(group =>
             group.querySelector(".sb-submenu-motion") ? group.classList.contains("sb-expanded") : group.open
         ).map(navGroupName).filter(Boolean);
-        writeTabState(navGroupsKey, JSON.stringify(open));
+        try { window.localStorage.setItem(navGroupsKey, JSON.stringify(open)); } catch { }
     };
 
     const saveNavScroll = () => {
@@ -96,10 +96,11 @@
     // Groups first: the saved offset was measured with them open. Groups are only
     // ever opened here, never closed, so the server's active group stays open.
     try {
-        const savedGroups = JSON.parse(readTabState(navGroupsKey) || "[]");
+        const savedValue = window.localStorage.getItem(navGroupsKey);
+        const savedGroups = savedValue ? JSON.parse(savedValue) : null;
         if (Array.isArray(savedGroups)) {
             shell.querySelectorAll(".nav-group").forEach((group) => {
-                if (savedGroups.includes(navGroupName(group))) group.open = true;
+                group.open = !!group.querySelector("a.active") || savedGroups.includes(navGroupName(group));
             });
         }
     } catch { }

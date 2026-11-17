@@ -57,9 +57,10 @@
  let flyout=null,flyoutTrigger=null;
  const isRail=()=>shell.classList.contains('sidebar-collapsed')&&innerWidth>920;
  const closeFlyout=(restore=false)=>{if(!flyout)return;flyout.hidePopover();flyout.removeAttribute('popover');flyout.classList.remove('sb-flyout');flyout=null;flyoutTrigger?.setAttribute('aria-expanded','false');if(restore)flyoutTrigger?.focus();};
- const savedGroups=()=>{try{return JSON.parse(localStorage.getItem('hrms-sidebar-groups')||'{}');}catch{return {};}};
- const groupKey=g=>g.querySelector('a[href]')?.getAttribute('href')||g.querySelector('.nav-label').textContent;
- const setGroup=(g,open,persist=true)=>{g.classList.toggle('sb-expanded',open);g.querySelector('summary').setAttribute('aria-expanded',String(open));g.querySelector('.nav-submenu').inert=!open&&!isRail();if(persist){const state=savedGroups();state[groupKey(g)]=open;try{localStorage.setItem('hrms-sidebar-groups',JSON.stringify(state));}catch{}}};
+ const groupStorageKey='hrms-sidebar-groups-v2:'+(shell.dataset.navigationUser||'anonymous');
+ const savedGroups=()=>{try{return JSON.parse(localStorage.getItem(groupStorageKey)||'{}');}catch{return {};}};
+ const groupKey=g=>g.dataset.navGroupCode||g.querySelector('a[href]')?.getAttribute('href')||g.querySelector('.nav-label').textContent;
+ const setGroup=(g,open,persist=true)=>{g.classList.toggle('sb-expanded',open);g.querySelector('summary').setAttribute('aria-expanded',String(open));g.querySelector('.nav-submenu').inert=!open&&!isRail();if(persist){const state=savedGroups();state[groupKey(g)]=open;try{localStorage.setItem(groupStorageKey,JSON.stringify(state));}catch{}}};
  groups.forEach((g,index)=>{
   const summary=g.querySelector(':scope > summary'),sub=g.querySelector('.nav-submenu');
   const initial=!!sub.querySelector('a.active')||(savedGroups()[groupKey(g)]??g.open);
