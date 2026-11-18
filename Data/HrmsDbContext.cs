@@ -146,6 +146,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
     public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
     public DbSet<PcbTaxYear> PcbTaxYears { get; set; } = null!;
+    public DbSet<ApprovalBackup> ApprovalBackups => Set<ApprovalBackup>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

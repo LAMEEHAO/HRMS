@@ -16,6 +16,9 @@ public class LeaveApprovalsModel : PageModel
     private readonly ICurrentCompanyContext _currentCompanyContext;
     private readonly ApprovalFlowService _approvals;
 
+    // Application id -> the approver being covered, when the signed-in user decides as their backup.
+    public Dictionary<int, string> DecidingAsBackup { get; private set; } = new();
+
     public LeaveApprovalsModel(
         HrmsDbContext context,
         ILeaveBalanceService leaveBalances,
@@ -82,6 +85,12 @@ public class LeaveApprovalsModel : PageModel
                 DecidedEarlier.Add(application.Id);
             else if (ApprovalFlowService.CanAct(me, request, step))
                 CanDecide.Add(application.Id);
+            else if (ApprovalFlowService.CanAct(me, request, step))
+            {
+                CanDecide.Add(application.Id);
+                if (step.AssignedUserId is long a && me.BackupForUserIds?.Contains(a) == true)
+                    DecidingAsBackup[application.Id] = step.AssignedLabel;
+            }
         }
     }
 

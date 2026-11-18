@@ -20,6 +20,9 @@
             </p>
         </div>
         <div class="company-heading-actions">
+            <a asp-page="/Approvals/ApprovalBackups" class="dashboard-button company-cancel-button">
+                Going away? Choose a backup approver →
+            </a>
             <span class="access-badge">@Model.Inbox.Count awaiting your decision</span>
         </div>
     </header>
@@ -86,6 +89,10 @@
                                             @item.Request.TotalLevels
                                         </span>
                                         <small>@item.Step.LevelName</small>
+                                        @if (Model.BackupFor.TryGetValue(item.Request.Id, out var coveredFor))
+                                        {
+                                            <small>Deciding as backup for @coveredFor</small>
+                                        }
                                     </td>
                                     <td class="nowrap">
                                         <strong
