@@ -1,5 +1,6 @@
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -12,7 +13,7 @@ public sealed partial class RecruitmentService
     private async Task<RecruitmentCandidateIdentity> CandidateIdentityAsync(string email, CancellationToken ct)
     {
         var normalized = RecruitmentRules.Email(email);
-        if (normalized.Length is 0 or > 320) throw new EmployeeRuleException("Review the candidate email.");
+        if (normalized.Length is 0 or > 320) throw new EmployeeRuleException(Loc.T("Review the candidate email."));
         var identity = await db.Set<RecruitmentCandidateIdentity>().FromSqlInterpolated(
             $"SELECT * FROM dbo.recruitment_candidate_identities WITH (UPDLOCK,HOLDLOCK) WHERE CompanyId={Company} AND NormalizedEmail={normalized}")
             .SingleOrDefaultAsync(ct);
@@ -25,7 +26,7 @@ public sealed partial class RecruitmentService
     }
     public async Task<PublicApplicationStatusView> PublicApplicationStatusAsync(string token, CancellationToken ct)
     {
-        if(string.IsNullOrWhiteSpace(token)||token.Length>128)throw new EmployeeRuleException("This application status link is unavailable.");
+        if(string.IsNullOrWhiteSpace(token)||token.Length>128)throw new EmployeeRuleException(Loc.T("This application status link is unavailable."));
         var hash = RecruitmentMessaging.Hash(token); var now = Now;
         var result = await (from invitation in db.Set<ApplicationInvitation>().AsNoTracking()
             join app in db.Set<JobApplication>() on invitation.ApplicationId equals app.Id
@@ -35,6 +36,6 @@ public sealed partial class RecruitmentService
             where invitation.TokenHash == hash && invitation.Purpose == "APPLICATION_STATUS" && invitation.DeletedAt == null
                 && invitation.RevokedAt == null && invitation.ExpiresAt > now && app.DeletedAt == null && company.IsActive && company.DeletedAt == null
             select new PublicApplicationStatusView(company.CompanyName, vacancy.Title, app.ApplicationNo, status.ValueName)).SingleOrDefaultAsync(ct);
-        return result ?? throw new EmployeeRuleException("This application status link is unavailable.");
+        return result ?? throw new EmployeeRuleException(Loc.T("This application status link is unavailable."));
     }
 }

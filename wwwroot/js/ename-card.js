@@ -43,7 +43,7 @@
     function updateFlipButtonText() {
         const btnText = document.getElementById('flipBtnText');
         if (btnText) {
-            btnText.textContent = currentFlipped ? 'Flip to Brand Side' : 'Flip to Contact Side';
+            btnText.textContent = currentFlipped ? t('Flip to Brand Side') : t('Flip to Contact Side');
         }
     }
 

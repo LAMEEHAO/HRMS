@@ -1,4 +1,4 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('./helpers/localized-vm.cjs');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../../wwwroot/js/appraisals.js'),'utf8');
 test('HR choices exclude the employee, reviewer and every selected bulk participant',()=>{
  let changed;let selected=[{value:'1'},{value:'2'}];

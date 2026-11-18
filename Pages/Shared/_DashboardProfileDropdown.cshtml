@@ -11,15 +11,16 @@
             <small class="sb-account-email" title="@Model.Email">@Model.Email</small>
         </p>
     </div>
-    <span class="sb-account-label">Account options</span>
+    <span class="sb-account-label">@L["Account options"]</span>
     @if (Model.ProfileDashboardSlug is not null)
     {
-        <a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">My account <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a>
+        <a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">@L["My account"] <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a>
         @if (Model.CanCustomize)
         {
-            <a asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">Settings <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a>
+            <a asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">@L["Settings"] <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a>
         }
     }
 
-    <form method="post" asp-page="/Logout"><button type="submit" data-signout-trigger>Sign out <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg></button></form>
+    <partial name="_LanguageSwitcher" view-data='@(new ViewDataDictionary(ViewData) { ["LanguageSwitcherClass"] = "language-switcher--menu" })' />
+    <form method="post" asp-page="/Logout" data-signout-form><button type="submit" data-signout-trigger>@L["Sign out"] <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg></button></form>
 </div>

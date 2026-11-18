@@ -12,7 +12,7 @@ test('compact interview actions retain their protected destinations and accessib
     assert.ok(action,tab);
     assert.match(action,/asp-page="\/Dashboard\/Interviews"/);
     assert.match(action,/asp-route-Id="@row.Id"/);
-    assert.match(action,/aria-label="[^"\n]+@row.Name"/);
+    assert.match(action,/aria-label="@L\["[^"\n]+", row.Name\]"/);
     assert.match(action,/<svg[^>]*aria-hidden="true"/);
     assert.match(action,/<span class="sr-only">/);
   }

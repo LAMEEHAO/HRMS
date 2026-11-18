@@ -2,39 +2,39 @@
 @model HrmsLogin.Pages.Leave.TeamLeaveModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Team Leave";
+    ViewData["Title"] = L["Team Leave"].Value;
     ViewData["CurrentModule"] = "team-leave";
 }
 
 <div class="dashboard-enter company-page setup-page module-page team-leave-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Team Leave"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Team Leave"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Leave</span>
-            <h1>Team Leave</h1>
-            <p>Team leaves calendar</p>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Team Leave"]</h1>
+            <p>@L["Team leaves calendar"]</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@DateTime.Today.ToString("MMMM yyyy")</span>
+            <span class="access-badge">@DateTime.Today.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentUICulture)</span>
         </div>
     </header>
 
     <section class="content-card company-list-card module-calendar-card">
         <header class="company-card-header">
-            <div><span>Coverage calendar</span><h2>Team Leave Calendar — @DateTime.Today.ToString("Y")</h2></div>
+            <div><span>@L["Coverage calendar"]</span><h2>@L["Team Leave Calendar — {0}", DateTime.Today.ToString("Y", System.Globalization.CultureInfo.CurrentUICulture)]</h2></div>
         </header>
 
         <div class="module-calendar-scroll">
             <div class="module-calendar">
                 <div class="module-calendar-weekdays">
-                    <div>MON</div>
-                    <div>TUE</div>
-                    <div>WED</div>
-                    <div>THU</div>
-                    <div>FRI</div>
-                    <div>SAT</div>
-                    <div>SUN</div>
+                    <div>@L["MON"]</div>
+                    <div>@L["TUE"]</div>
+                    <div>@L["WED"]</div>
+                    <div>@L["THU"]</div>
+                    <div>@L["FRI"]</div>
+                    <div>@L["SAT"]</div>
+                    <div>@L["SUN"]</div>
                 </div>
 
                 <div class="module-calendar-grid">
@@ -73,7 +73,7 @@
                                     @day
                                     @if (day == DateTime.Today.Day)
                                     {
-                                        <span>Today</span>
+                                        <span>@L["Today"]</span>
                                     }
                                 </div>
 
@@ -150,18 +150,18 @@
 
                         <div class="module-legend-item">
                             <span class="module-legend-box" style="background-color: @color;"></span>
-                            @leaveType.Name
+                            @L[leaveType.Name]
                         </div>
                     }
 
                     <div class="module-legend-item">
                         <span class="module-legend-box" style="background-color: #2563EB;"></span>
-                        Other Leaves
+                        @L["Other Leaves"]
                     </div>
 
                     <div class="module-legend-item">
                         <span class="module-legend-box" style="background-color: #DC2626;"></span>
-                        Unpaid Leaves
+                        @L["Unpaid Leaves"]
                     </div>
                 </div>
             </div>

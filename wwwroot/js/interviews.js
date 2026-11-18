@@ -51,7 +51,7 @@
                     const score = Number(rating.value), w = Number(item.dataset.weight);
                     if (!omitted && score >= 1 && score <= 5 && w > 0) { sum += score * w; weight += w; }
                 });
-                form.querySelector('[data-score-average]').textContent = weight ? (sum / weight).toFixed(2) + ' / 5' : 'Not assessed';
+                form.querySelector('[data-score-average]').textContent = weight ? (sum / weight).toFixed(2) + ' / 5' : t('Not assessed');
             };
             form.addEventListener('change', update); update();
         });
@@ -84,18 +84,18 @@
             details.addEventListener('toggle', async () => {
                 if (!details.open || details.dataset.loaded) return;
                 details.dataset.loaded = 'true';
-                const status = details.querySelector('[data-cv-status]'); status.textContent = 'Checking and loading document…';
+                const status = details.querySelector('[data-cv-status]'); status.textContent = t('Checking and loading document…');
                 try {
                     const response = await fetch(details.dataset.cvUrl, { credentials: 'same-origin', cache: 'no-store' });
                     if (!response.ok || response.redirected) {
-                        const messages = { 404:'The document file is missing.', 403:'You no longer have access to this CV.', 409:'Document integrity verification failed.', 503:'The document is quarantined or scanning is unavailable. Contact your administrator.' };
-                        throw new Error(messages[response.status] || 'Document access is unavailable. Sign in again or contact your administrator.');
+                        const messages = { 404:t('The document file is missing.'), 403:t('You no longer have access to this CV.'), 409:t('Document integrity verification failed.'), 503:t('The document is quarantined or scanning is unavailable. Contact your administrator.') };
+                        throw new Error(messages[response.status] || t('Document access is unavailable. Sign in again or contact your administrator.'));
                     }
                     const type = response.headers.get('Content-Type')?.split(';')[0];
-                    if (!['application/pdf','image/jpeg','image/png'].includes(type)) throw new Error('Preview is unavailable for this file type. Use Download CV.');
+                    if (!['application/pdf','image/jpeg','image/png'].includes(type)) throw new Error(t('Preview is unavailable for this file type. Use Download CV.'));
                     const url = URL.createObjectURL(await response.blob());
                     const preview = document.createElement(type === 'application/pdf' ? 'iframe' : 'img');
-                    preview.src = url; preview.title = 'Candidate CV'; preview.alt = 'Candidate CV';
+                    preview.src = url; preview.title = t('Candidate CV'); preview.alt = t('Candidate CV');
                     details.querySelector('[data-cv-content]').replaceChildren(preview); status.textContent = '';
                     const observer = new MutationObserver(() => { if (!details.isConnected) { URL.revokeObjectURL(url); observer.disconnect(); } });
                     observer.observe(document.body, {childList:true,subtree:true});
@@ -117,7 +117,7 @@
                 const endVal = endTimeInput.value;
                 const duration = Math.max(15, parseInt(durationSelect?.value || '30', 10) || 30);
                 if (previewHeading) {
-                    previewHeading.textContent = `Partitioned ${duration}-min slots preview:`;
+                    previewHeading.textContent = t('Partitioned {0}-min slots preview:', duration);
                 }
                 previewContainer.innerHTML = '';
                 if (!startVal || !endVal) return;
@@ -128,7 +128,7 @@
                 const endMinutes = endH * 60 + endM;
                 
                 if (endMinutes <= startMinutes) {
-                    previewContainer.innerHTML = '<span style="color:#b62323;">End time must be after start time</span>';
+                    previewContainer.innerHTML = '<span style="color:#b62323;"></span>'; previewContainer.firstChild.textContent = t('End time must be after start time');
                     return;
                 }
                 
@@ -149,7 +149,7 @@
                     startMinutes = nextMinutes;
                 }
                 if (count === 0) {
-                    previewContainer.innerHTML = `<span style="color:#b62323;">Window must be at least ${duration} minutes</span>`;
+                    previewContainer.innerHTML = '<span style="color:#b62323;"></span>'; previewContainer.firstChild.textContent = t('Window must be at least {0} minutes', duration);
                 }
             };
             
@@ -347,56 +347,57 @@
                 modal.setAttribute('role', 'dialog');
                 modal.setAttribute('aria-modal', 'true');
                 modal.setAttribute('aria-labelledby', 'calModalDateTitle');
+                const esc = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
                 modal.innerHTML = `
                     <div class="cal-modal-dialog">
                         <div class="cal-modal-header">
                             <div>
-                                <span class="eyebrow" style="text-transform:uppercase; font-size:0.75rem; letter-spacing:0.04em; color:var(--text-muted,#64748b);">Day Schedule & Details</span>
-                                <h3 id="calModalDateTitle" class="cal-modal-title">Selected Date</h3>
+                                <span class="eyebrow" style="text-transform:uppercase; font-size:0.75rem; letter-spacing:0.04em; color:var(--text-muted,#64748b);">${esc(t('Day Schedule & Details'))}</span>
+                                <h3 id="calModalDateTitle" class="cal-modal-title">${esc(t('Selected Date'))}</h3>
                             </div>
-                            <button type="button" class="cal-modal-close-btn" id="calModalCloseBtn" aria-label="Close dialog">&times;</button>
+                            <button type="button" class="cal-modal-close-btn" id="calModalCloseBtn" aria-label="${esc(t('Close dialog'))}">&times;</button>
                         </div>
                         <div class="cal-modal-body">
                             <div class="cal-modal-summary" id="calModalSummary">
                                 <span class="cal-summary-pill open" id="calModalOpenBadge">
                                     <span class="legend-dot available"></span>
-                                    <span id="calModalOpenText">0 Open Slots</span>
+                                    <span id="calModalOpenText">${esc(t('{0} Open Slots', 0))}</span>
                                 </span>
                                 <span class="cal-summary-pill booked" id="calModalBookedBadge">
                                     <span class="legend-dot booked"></span>
-                                    <span id="calModalBookedText">0 Confirmed Interviews</span>
+                                    <span id="calModalBookedText">${esc(t('{0} Confirmed Interviews', 0))}</span>
                                 </span>
                             </div>
                             <div class="cal-modal-section" id="calModalBookedSection" style="display:none;">
                                 <h4 class="cal-section-heading">
-                                    <span class="legend-dot booked"></span> Scheduled & Confirmed Interviews
+                                    <span class="legend-dot booked"></span> ${esc(t('Scheduled & Confirmed Interviews'))}
                                 </h4>
                                 <div id="calModalBookedList" class="cal-booked-list"></div>
                             </div>
                             <div class="cal-modal-section" id="calModalAvailableSection" style="display:none;">
                                 <h4 class="cal-section-heading">
-                                    <span class="legend-dot available"></span> Available Interview Slots (30 mins)
+                                    <span class="legend-dot available"></span> ${esc(t('Available Interview Slots (30 mins)'))}
                                 </h4>
                                 <div id="calModalAvailableGrid" class="cal-available-grid"></div>
                             </div>
                             <div class="cal-modal-section" id="calModalPastSection" style="display:none;">
                                 <h4 class="cal-section-heading">
-                                    <span class="legend-dot past"></span> Past Slots
+                                    <span class="legend-dot past"></span> ${esc(t('Past Slots'))}
                                 </h4>
                                 <div id="calModalPastGrid" class="cal-available-grid"></div>
                             </div>
                             <div id="calModalEmptyState" class="cal-modal-empty" style="display:none;">
                                 <div class="cal-empty-icon">&#128197;</div>
-                                <p style="margin:0 0 0.4rem; font-weight:600;">No interviews or availability slots on this day.</p>
-                                <p class="interview-muted" style="margin:0;">You can declare available hours for this date so candidates can book online slots.</p>
+                                <p style="margin:0 0 0.4rem; font-weight:600;">${esc(t('No interviews or availability slots on this day.'))}</p>
+                                <p class="interview-muted" style="margin:0;">${esc(t('You can declare available hours for this date so candidates can book online slots.'))}</p>
                             </div>
                         </div>
                         <div class="cal-modal-footer">
                             <button type="button" class="dashboard-button company-primary-button" id="calModalAddAvailBtn">
-                                + Add availability on this date
+                                + ${esc(t('Add availability on this date'))}
                             </button>
                             <button type="button" class="dashboard-button company-cancel-button" id="calModalCloseBtn2">
-                                Close
+                                ${esc(t('Close'))}
                             </button>
                         </div>
                     </div>
@@ -544,10 +545,10 @@
                 const bookedCount = dayData.bookedCount || 0;
 
                 if (modalOpenText) {
-                    modalOpenText.textContent = `${openCount} Open Slot${openCount === 1 ? '' : 's'}`;
+                    modalOpenText.textContent = openCount === 1 ? t('{0} Open Slot', openCount) : t('{0} Open Slots', openCount);
                 }
                 if (modalBookedText) {
-                    modalBookedText.textContent = `${bookedCount} Confirmed Interview${bookedCount === 1 ? '' : 's'}`;
+                    modalBookedText.textContent = bookedCount === 1 ? t('{0} Confirmed Interview', bookedCount) : t('{0} Confirmed Interviews', bookedCount);
                 }
 
                 const slots = dayData.slots || [];
@@ -569,13 +570,13 @@
 
                             const time = document.createElement('span');
                             time.className = 'cal-booked-time';
-                            const durLabel = s.durationMinutes ? `${s.durationMinutes} mins` : 'Booked';
+                            const durLabel = s.durationMinutes ? t('{0} mins', s.durationMinutes) : t('Booked');
                             time.textContent = s.end ? `${s.start} – ${s.end} (${durLabel})` : s.start;
                             info.appendChild(time);
 
                             const cand = document.createElement('span');
                             cand.className = 'cal-booked-candidate';
-                            cand.textContent = `${s.candidateName || 'Candidate'}${s.roundNo ? ` · Round ${s.roundNo}` : ''}`;
+                            cand.textContent = `${s.candidateName || t('Candidate')}${s.roundNo ? ` · ${t('Round {0}', s.roundNo)}` : ''}`;
                             info.appendChild(cand);
 
                             if (s.vacancyTitle) {
@@ -592,7 +593,7 @@
                                 const link = document.createElement('a');
                                 link.href = s.detailUrl;
                                 link.className = 'dashboard-button company-primary-button';
-                                link.textContent = 'View & Score';
+                                link.textContent = t('View & Score');
                                 action.appendChild(link);
                                 card.appendChild(action);
                             }
@@ -614,7 +615,7 @@
                             const span = document.createElement('span');
                             span.textContent = s.end ? `${s.start} – ${s.end}` : s.start;
                             const small = document.createElement('small');
-                            small.textContent = `Available · ${s.durationMinutes || 30}m`;
+                            small.textContent = t('Available · {0}m', s.durationMinutes || 30);
                             chip.appendChild(span);
                             chip.appendChild(small);
                             modalAvailableGrid.appendChild(chip);
@@ -635,7 +636,7 @@
                             const span = document.createElement('span');
                             span.textContent = s.end ? `${s.start} – ${s.end}` : s.start;
                             const small = document.createElement('small');
-                            small.textContent = 'Past slot';
+                            small.textContent = t('Past slot');
                             chip.appendChild(span);
                             chip.appendChild(small);
                             modalPastGrid.appendChild(chip);
@@ -670,7 +671,7 @@
 
                 if (titleDate) titleDate.textContent = dayData.dayFormatted;
                 if (summaryBadge) {
-                    summaryBadge.textContent = `${dayData.totalSlots} total slots (${dayData.openCount} available, ${dayData.bookedCount} booked)`;
+                    summaryBadge.textContent = t('{0} total slots ({1} available, {2} booked)', dayData.totalSlots, dayData.openCount, dayData.bookedCount);
                 }
 
                 slotsContainer.innerHTML = '';
@@ -678,7 +679,7 @@
                     const emptyP = document.createElement('p');
                     emptyP.className = 'interview-muted';
                     emptyP.id = 'inspectorEmptyMsg';
-                    emptyP.textContent = 'No availability blocks or scheduled interviews on this date. Click on another day or configure availability windows above.';
+                    emptyP.textContent = t('No availability blocks or scheduled interviews on this date. Click on another day or configure availability windows above.');
                     slotsContainer.appendChild(emptyP);
                     return;
                 }
@@ -688,7 +689,7 @@
                         const a = document.createElement('a');
                         a.className = 'slot-pill booked';
                         if (slot.detailUrl) a.href = slot.detailUrl;
-                        a.title = 'Click to view interview details and scorecard';
+                        a.title = t('Click to view interview details and scorecard');
 
                         const strong = document.createElement('strong');
                         strong.textContent = `${slot.start} – ${slot.end}`;
@@ -696,7 +697,7 @@
 
                         const span = document.createElement('span');
                         span.className = 'pill-candidate';
-                        span.textContent = `${slot.candidateName || 'Candidate'} (R${slot.roundNo || 1})`;
+                        span.textContent = `${slot.candidateName || t('Candidate')} (${t('R{0}', slot.roundNo || 1)})`;
                         a.appendChild(span);
 
                         if (slot.vacancyTitle) {
@@ -713,7 +714,7 @@
                         strong.textContent = `${slot.start} – ${slot.end}`;
                         div.appendChild(strong);
                         const span = document.createElement('span');
-                        span.textContent = 'Past Slot';
+                        span.textContent = t('Past Slot');
                         div.appendChild(span);
                         slotsContainer.appendChild(div);
                     } else {
@@ -723,7 +724,7 @@
                         strong.textContent = `${slot.start} – ${slot.end}`;
                         div.appendChild(strong);
                         const span = document.createElement('span');
-                        span.textContent = 'Available · Open';
+                        span.textContent = t('Available · Open');
                         div.appendChild(span);
                         slotsContainer.appendChild(div);
                     }

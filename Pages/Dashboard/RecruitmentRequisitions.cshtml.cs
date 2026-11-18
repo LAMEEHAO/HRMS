@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -157,13 +158,13 @@ public sealed class RecruitmentRequisitionsModel(
                           || ((x.HrStage is "PENDING_MANAGEMENT" or "PENDING_MGMT") && (x.ManagementUserId == actorId || Access.IsSystemAccount));
             var stageDisplay = x.HrStage switch
             {
-                "PENDING_HR" => "Pending HR review",
-                "PENDING_MANAGEMENT" or "PENDING_MGMT" => "Pending management approval",
-                "RETURNED" => "Returned for changes",
-                "APPROVED" => "Approved",
-                "REJECTED" => "Rejected",
-                "CANCELLED" => "Cancelled",
-                _ => x.StatusName
+                "PENDING_HR" => Loc.T("Pending HR review"),
+                "PENDING_MANAGEMENT" or "PENDING_MGMT" => Loc.T("Pending management approval"),
+                "RETURNED" => Loc.T("Returned for changes"),
+                "APPROVED" => Loc.T("Approved"),
+                "REJECTED" => Loc.T("Rejected"),
+                "CANCELLED" => Loc.T("Cancelled"),
+                _ => Loc.T(x.StatusName ?? "")
             };
             return new RequisitionRow(
                 x.Id,

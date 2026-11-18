@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -74,7 +75,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         await DemandAccessAsync(ct);
         await ExpireAsync(db, ct);
         if (!string.Equals(Path.GetExtension(fileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
-            throw new EmployeeRuleException("Upload an .xlsx workbook using the downloaded template.");
+            throw new EmployeeRuleException(Loc.T("Upload an .xlsx workbook using the downloaded template."));
         IReadOnlyList<EmployeeImportRow>? rows = null;
         EmployeeImportPayload? mapping = null;
         try
@@ -89,7 +90,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                     {
                         var value = source.Rows[0].Cells[field]; if(value.Length==0) continue;
                         var matches = choices.References.Where(x=>x.ReferenceType.TypeCode==type && (string.Equals(x.ValueName,value,StringComparison.OrdinalIgnoreCase)||string.Equals(x.ValueCode,value,StringComparison.OrdinalIgnoreCase))).Select(x=>x.ValueCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                        if(matches.Length!=1) throw new EmployeeRuleException($"Choose an available {EmployeeImportWorkbook.Headers[field]} in a fresh candidate form.");
+                        if(matches.Length!=1) throw new EmployeeRuleException(Loc.T("Choose an available {0} in a fresh candidate form.", EmployeeImportWorkbook.Headers[field]));
                         source.Rows[0].Cells[field]=matches[0];
                     }
                     mapping = new(source, Enumerable.Range(0,33).Select(i=>(int?)i).ToArray(), CandidateForm:true);
@@ -109,7 +110,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         return await lifecycle.TransactionAsync(async () =>
         {
             if (await Owned().CountAsync(x => x.Status == "Preview", ct) >= 5)
-                throw new EmployeeRuleException("You have five pending previews. Cancel one before uploading another.");
+                throw new EmployeeRuleException(Loc.T("You have five pending previews. Cancel one before uploading another."));
             db.Add(batch);
             audit.Record("EmployeeImport", AuditAction.Create, 0, "Employee Excel preview uploaded; no employees created.",
                 new { batchId = batch.Id, companyId = batch.CompanyId, rows = count, mappingRequired = mapping != null, invalidRows = validation.Count(x => x.Errors.Count > 0) });
@@ -128,7 +129,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     public async Task<EmployeeImportPreview> PreviewAsync(Guid id, CancellationToken ct)
     {
         await DemandAccessAsync(ct); await ExpireAsync(db, ct);
-        var batch = await Owned().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException("This import is unavailable in your current workspace.");
+        var batch = await Owned().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException(Loc.T("This import is unavailable in your current workspace."));
         if (batch.Status != "Preview") return new(batch, []);
         var content = ReadContent(batch);
         var rows = content.Mapping is { Mapping: null } or { CandidateForm: true, HrValues: null } ? null : ReadPayload(batch);
@@ -139,10 +140,10 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         var content = ReadContent(batch);
         if (content.Mapping is { } payload)
         {
-            var rows = EmployeeImportColumnMapping.Apply(payload.Source, payload.Mapping ?? throw new EmployeeRuleException("Match the columns and review the validation preview before confirming."));
+            var rows = EmployeeImportColumnMapping.Apply(payload.Source, payload.Mapping ?? throw new EmployeeRuleException(Loc.T("Match the columns and review the validation preview before confirming.")));
             if(payload.CandidateForm)
             {
-                if(payload.HrValues is not {Length:33}) throw new EmployeeRuleException("Complete HR details and review the validation preview before confirming.");
+                if(payload.HrValues is not {Length:33}) throw new EmployeeRuleException(Loc.T("Complete HR details and review the validation preview before confirming."));
                 foreach(var row in rows) foreach(var field in EmployeeCandidateForm.HrFields) row.Cells[field]=payload.HrValues[field];
             }
             return rows;
@@ -152,7 +153,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     private (IReadOnlyList<EmployeeImportRow>? Rows, EmployeeImportPayload? Mapping) ReadContent(EmployeeImportBatch batch)
     {
         if (batch.Status != "Preview" || batch.ExpiresAt <= DateTimeOffset.UtcNow || batch.ProtectedPayload == null)
-            throw new EmployeeRuleException("This preview has expired. Upload the workbook again.");
+            throw new EmployeeRuleException(Loc.T("This preview has expired. Upload the workbook again."));
         try
         {
             var plain = Protector(batch.Id).Unprotect(batch.ProtectedPayload);
@@ -165,7 +166,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
             }
             finally { CryptographicOperations.ZeroMemory(plain); }
         }
-        catch (CryptographicException) { throw new EmployeeRuleException("The preview cannot be decrypted. Cancel it and upload a fresh workbook."); }
+        catch (CryptographicException) { throw new EmployeeRuleException(Loc.T("The preview cannot be decrypted. Cancel it and upload a fresh workbook.")); }
     }
 
     public async Task ApplyMappingAsync(Guid id, string? version, int?[] mapping, CancellationToken ct)
@@ -173,10 +174,10 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         await DemandAccessAsync(ct);
         await lifecycle.TransactionAsync(async () =>
         {
-            var batch = await Owned().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException("This import is unavailable in your current workspace.");
+            var batch = await Owned().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException(Loc.T("This import is unavailable in your current workspace."));
             RequireVersion(batch, version);
-            var payload = ReadContent(batch).Mapping ?? throw new EmployeeRuleException("This template already uses the standard HRMS columns.");
-            if(payload.CandidateForm) throw new EmployeeRuleException("Candidate forms use fixed fields. Complete HR details instead.");
+            var payload = ReadContent(batch).Mapping ?? throw new EmployeeRuleException(Loc.T("This template already uses the standard HRMS columns."));
+            if(payload.CandidateForm) throw new EmployeeRuleException(Loc.T("Candidate forms use fixed fields. Complete HR details instead."));
             EmployeeImportColumnMapping.Apply(payload.Source, mapping); // structural/type checks before saving
             batch.ProtectedPayload = Protector(id).Protect(JsonSerializer.SerializeToUtf8Bytes(payload with { Mapping = mapping }));
             audit.Record("EmployeeImport", AuditAction.Update, 0, "Employee import column mapping reviewed; no employees created.",
@@ -190,12 +191,12 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         await DemandAccessAsync(ct);
         if(values.Length!=33 || values.Any(x=>x?.Length>1000)
             || Enumerable.Range(0,33).Any(i=>!EmployeeCandidateForm.HrFields.Contains(i) && !string.IsNullOrWhiteSpace(values[i])))
-            throw new EmployeeRuleException("Only HR employment and account fields can be changed here.");
+            throw new EmployeeRuleException(Loc.T("Only HR employment and account fields can be changed here."));
         await lifecycle.TransactionAsync(async () => {
-            var batch=await Owned().SingleOrDefaultAsync(x=>x.Id==id,ct) ?? throw new EmployeeRuleException("This import is unavailable in your current workspace.");
+            var batch=await Owned().SingleOrDefaultAsync(x=>x.Id==id,ct) ?? throw new EmployeeRuleException(Loc.T("This import is unavailable in your current workspace."));
             RequireVersion(batch,version);
             var payload=ReadContent(batch).Mapping;
-            if(payload is not {CandidateForm:true}) throw new EmployeeRuleException("This upload is not a candidate form.");
+            if(payload is not {CandidateForm:true}) throw new EmployeeRuleException(Loc.T("This upload is not a candidate form."));
             batch.ProtectedPayload=Protector(id).Protect(JsonSerializer.SerializeToUtf8Bytes(payload with {HrValues=values.Select(x=>x?.Trim() ?? "").ToArray()}));
             audit.Record("EmployeeImport",AuditAction.Update,0,"Candidate form HR details supplied for validation; no employee created.",new {batchId=id,companyId=batch.CompanyId});
             return true;
@@ -205,18 +206,18 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     public async Task<IReadOnlyList<EmployeeImportResult>> ConfirmAsync(Guid id, string? rowVersion, bool confirmed, CancellationToken ct)
     {
         await DemandAccessAsync(ct);
-        if (!confirmed) throw new EmployeeRuleException("Confirm that you reviewed every row before importing.");
+        if (!confirmed) throw new EmployeeRuleException(Loc.T("Confirm that you reviewed every row before importing."));
         var committed = false;
         try
         {
             var outcome = await lifecycle.TransactionAsync(async () =>
             {
                 await DemandAccessAsync(ct); // live permissions and account status rechecked inside the transaction
-                var batch = await Owned().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException("This import is unavailable in your current workspace.");
+                var batch = await Owned().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException(Loc.T("This import is unavailable in your current workspace."));
                 if (batch.Status == "Completed") return (Results: Results(batch), New: false);
                 RequireVersion(batch, rowVersion);
                 var rows = await ValidateAsync(ReadPayload(batch), ct);
-                if (rows.Any(x => x.Errors.Count > 0)) throw new EmployeeRuleException("The data or permissions changed. Review the preview, correct the workbook and upload it again. Nothing was imported.");
+                if (rows.Any(x => x.Errors.Count > 0)) throw new EmployeeRuleException(Loc.T("The data or permissions changed. Review the preview, correct the workbook and upload it again. Nothing was imported."));
                 var results = new List<EmployeeImportResult>();
                 foreach (var row in rows)
                 {
@@ -224,7 +225,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                     var employee = await creation.CreateAsync(row.Input!, ct, new(Source: "EMPLOYEE_EXCEL_IMPORT"));
                     results.Add(new(employee.EmployeeId, employee.EmployeeNo, employee.FullName, employee.UserId,
                         string.Join(" ", new[] { employee.Warning, employee.LoginWarning }.Where(x => !string.IsNullOrWhiteSpace(x))),
-                        employee.UserId.HasValue ? "Setup email pending; use the employee Login account card to resend if needed." : null));
+                        employee.UserId.HasValue ? Loc.T("Setup email pending; use the employee Login account card to resend if needed.") : null));
                 }
                 batch.Status = "Completed"; batch.CompletedAt = DateTimeOffset.UtcNow; batch.ProtectedPayload = null;
                 batch.ResultsJson = JsonSerializer.Serialize(results);
@@ -241,8 +242,8 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                 var setup = row.SetupStatus;
                 if (row.UserId is { } userId)
                 {
-                    try { setup = await passwordLinks.SendSetupLinkAsync(userId, ct) == SetupLinkResult.Sent ? "Setup email sent." : "Setup email failed. Resend from the employee's Login account card."; }
-                    catch (Exception ex) when (ex is not OperationCanceledException) { setup = "Setup email could not be confirmed. Check the employee's Login account card before resending."; }
+                    try { setup = await passwordLinks.SendSetupLinkAsync(userId, ct) == SetupLinkResult.Sent ? Loc.T("Setup email sent.") : Loc.T("Setup email failed. Resend from the employee's Login account card."); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { setup = Loc.T("Setup email could not be confirmed. Check the employee's Login account card before resending."); }
                 }
                 final.Add(row with { SetupStatus = setup });
             }
@@ -255,7 +256,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         {
             db.ChangeTracker.Clear();
             await RecordFailureAsync(id, ex is EmployeeRuleException ? "Validation" : "Conflict", ct);
-            throw new EmployeeRuleException(ex is Microsoft.Data.SqlClient.SqlException ? "The database could not complete the import. Nothing was imported. Refresh the preview before retrying." : ex is EmployeeRuleException ? ex.Message : "The import conflicted with changed data. Nothing was imported. Refresh the preview before retrying.");
+            throw new EmployeeRuleException(ex is Microsoft.Data.SqlClient.SqlException ? Loc.T("The database could not complete the import. Nothing was imported. Refresh the preview before retrying.") : ex is EmployeeRuleException ? ex.Message : Loc.T("The import conflicted with changed data. Nothing was imported. Refresh the preview before retrying."));
         }
     }
     public async Task CancelAsync(Guid id, string? rowVersion, CancellationToken ct)
@@ -263,9 +264,9 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         await DemandAccessAsync(ct);
         await lifecycle.TransactionAsync(async () =>
         {
-            var batch = await Owned().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException("This import is unavailable in your current workspace.");
+            var batch = await Owned().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new EmployeeRuleException(Loc.T("This import is unavailable in your current workspace."));
             RequireVersion(batch, rowVersion);
-            if (batch.Status != "Preview") throw new EmployeeRuleException("This import is no longer pending.");
+            if (batch.Status != "Preview") throw new EmployeeRuleException(Loc.T("This import is no longer pending."));
             batch.Status = "Cancelled"; batch.ProtectedPayload = null;
             audit.Record("EmployeeImport", AuditAction.Update, 0, "Employee import preview cancelled.", new { batchId = id, companyId = batch.CompanyId });
             return true;
@@ -273,7 +274,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     }
     private static void RequireVersion(EmployeeImportBatch batch, string? version)
     {
-        if (Convert.ToBase64String(batch.RowVersion) != version) throw new EmployeeRuleException("This preview changed. Refresh it before continuing.");
+        if (Convert.ToBase64String(batch.RowVersion) != version) throw new EmployeeRuleException(Loc.T("This preview changed. Refresh it before continuing."));
     }
     public static IReadOnlyList<EmployeeImportResult> Results(EmployeeImportBatch batch) =>
         batch.ResultsJson == null ? [] : JsonSerializer.Deserialize<List<EmployeeImportResult>>(batch.ResultsJson) ?? [];
@@ -311,9 +312,9 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         foreach (var row in rows)
         {
             var errors = new List<string>(); EmployeeCreationInput? input = null; string? warning = null;
-            if (identityCounts[CanonicalIdentity(row.Cells[11])] > 1) errors.Add("Identity is repeated in this workbook.");
-            if (row.Cells[31].Length > 0 && emailCounts[row.Cells[31]] > 1) errors.Add("Login email is repeated in this workbook.");
-            if (roots > 1 && row.Cells[4].Length == 0) errors.Add("Only one employee can be the company leader. Supply an existing supervisor for the other rows.");
+            if (identityCounts[CanonicalIdentity(row.Cells[11])] > 1) errors.Add(Loc.T("Identity is repeated in this workbook."));
+            if (row.Cells[31].Length > 0 && emailCounts[row.Cells[31]] > 1) errors.Add(Loc.T("Login email is repeated in this workbook."));
+            if (roots > 1 && row.Cells[4].Length == 0) errors.Add(Loc.T("Only one employee can be the company leader. Supply an existing supervisor for the other rows."));
             try
             {
                 input = Map(row, choices);
@@ -324,7 +325,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                 {
                     var occupied = await db.Employees.CountAsync(x => x.CompanyId == Scope.Company && x.PositionId == position.Id && x.IsActive && x.DeletedAt == null, ct);
                     var incoming = rows.Count(x => string.Equals(x.Cells[3], position.PositionCode, StringComparison.OrdinalIgnoreCase));
-                    if (occupied + incoming > position.MaximumHeadcount) warning = $"This batch brings position headcount to {occupied + incoming}, above the limit of {position.MaximumHeadcount}.";
+                    if (occupied + incoming > position.MaximumHeadcount) warning = Loc.T("This batch brings position headcount to {0}, above the limit of {1}.", occupied + incoming, position.MaximumHeadcount);
                 }
             }
             catch (EmployeeRuleException ex) { errors.Add(ex.Message); }
@@ -337,21 +338,21 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     {
         var c = row.Cells;
         string? Text(int i) => string.IsNullOrWhiteSpace(c[i]) ? null : c[i].Trim();
-        DateOnly? Date(int i) => Text(i) == null ? null : DateOnly.TryParseExact(c[i], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) ? value : throw new EmployeeRuleException($"{EmployeeImportWorkbook.Headers[i]} must use YYYY-MM-DD.");
+        DateOnly? Date(int i) => Text(i) == null ? null : DateOnly.TryParseExact(c[i], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) ? value : throw new EmployeeRuleException(Loc.T("{0} must use YYYY-MM-DD.", EmployeeImportWorkbook.Headers[i]));
         long? Ref(int i, string type, bool required = false)
         {
             if (Text(i) == null && !required) return null;
             return choices.References.FirstOrDefault(x => x.ReferenceType.TypeCode == type && string.Equals(x.ValueCode, c[i], StringComparison.OrdinalIgnoreCase))?.Id
-                ?? throw new EmployeeRuleException($"Choose a valid {EmployeeImportWorkbook.Headers[i]} from the Reference sheet.");
+                ?? throw new EmployeeRuleException(Loc.T("Choose a valid {0} from the Reference sheet.", EmployeeImportWorkbook.Headers[i]));
         }
-        var branch = choices.Branches.SingleOrDefault(x => string.Equals(x.SiteCode, c[2], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException("Branch code is unavailable in this company.");
-        var position = choices.Positions.SingleOrDefault(x => string.Equals(x.PositionCode, c[3], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException("Position code is unavailable in this company.");
-        var supervisor = Text(4) == null ? null : choices.Superiors.SingleOrDefault(x => string.Equals(x.EmployeeNo, c[4], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException("Supervisor must be an existing active employee in this company.");
-        if (!decimal.TryParse(c[10], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var salary)) throw new EmployeeRuleException("Enter basic monthly salary as a positive number without currency symbols or separators.");
+        var branch = choices.Branches.SingleOrDefault(x => string.Equals(x.SiteCode, c[2], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException(Loc.T("Branch code is unavailable in this company."));
+        var position = choices.Positions.SingleOrDefault(x => string.Equals(x.PositionCode, c[3], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException(Loc.T("Position code is unavailable in this company."));
+        var supervisor = Text(4) == null ? null : choices.Superiors.SingleOrDefault(x => string.Equals(x.EmployeeNo, c[4], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException(Loc.T("Supervisor must be an existing active employee in this company."));
+        if (!decimal.TryParse(c[10], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var salary)) throw new EmployeeRuleException(Loc.T("Enter basic monthly salary as a positive number without currency symbols or separators."));
         NewEmployeeLoginAccount? login = null;
         if (Text(31) != null || Text(32) != null)
         {
-            var group = choices.Groups.SingleOrDefault(x => string.Equals(x.Code, c[32], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException("Login group is unavailable or you cannot grant its permissions.");
+            var group = choices.Groups.SingleOrDefault(x => string.Equals(x.Code, c[32], StringComparison.OrdinalIgnoreCase)) ?? throw new EmployeeRuleException(Loc.T("Login group is unavailable or you cannot grant its permissions."));
             login = new() { CreateLogin = true, LoginEmail = Text(31), UserGroupId = group.Id };
         }
         return new() {

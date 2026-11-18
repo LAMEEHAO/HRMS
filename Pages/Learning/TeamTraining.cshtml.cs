@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -180,8 +181,8 @@ public sealed class TeamTrainingModel(
             {
                 EmployeeId = emp.Id,
                 EmployeeNo = emp.EmployeeNo ?? $"EMP-{emp.Id}",
-                FullName = emp.FullName ?? "Unnamed Employee",
-                DepartmentName = emp.Department?.DepartmentName ?? "General",
+                FullName = emp.FullName ?? Loc.T("Unnamed Employee"),
+                DepartmentName = emp.Department?.DepartmentName ?? Loc.T("General"),
                 Courses = courses
             };
         }).ToList();
@@ -215,7 +216,7 @@ public sealed class TeamTrainingModel(
 
         if (targetEmp == null || course == null)
         {
-            ErrorMessage = "Target employee or course not found in current company.";
+            ErrorMessage = Loc.T("Target employee or course not found in current company.");
             return RedirectToPage(new { Search });
         }
 
@@ -227,7 +228,7 @@ public sealed class TeamTrainingModel(
 
             if (!isDirectReport)
             {
-                ErrorMessage = "Target employee is outside your direct reporting scope.";
+                ErrorMessage = Loc.T("Target employee is outside your direct reporting scope.");
                 return RedirectToPage(new { Search });
             }
         }
@@ -238,20 +239,20 @@ public sealed class TeamTrainingModel(
 
         if (enrollment is null)
         {
-            ErrorMessage = $"Course '{course.Title}' is not assigned to {targetEmp.FullName}.";
+            ErrorMessage = Loc.T("Course '{0}' is not assigned to {1}.", course.Title, targetEmp.FullName);
             return RedirectToPage(new { Search });
         }
 
         if (enrollment.Status == "Completed")
         {
-            ErrorMessage = $"{targetEmp.FullName} has already completed '{course.Title}'.";
+            ErrorMessage = Loc.T("{0} has already completed '{1}'.", targetEmp.FullName, course.Title);
             return RedirectToPage(new { Search });
         }
 
         var targetUser = await db.Users.FirstOrDefaultAsync(u => u.EmployeeId == targetEmp.Id && u.DeletedAt == null, ct);
         if (targetUser == null)
         {
-            ErrorMessage = $"Cannot send reminder: No active login account is associated with {targetEmp.FullName}.";
+            ErrorMessage = Loc.T("Cannot send reminder: No active login account is associated with {0}.", targetEmp.FullName);
             return RedirectToPage(new { Search });
         }
 
@@ -267,7 +268,7 @@ public sealed class TeamTrainingModel(
 
         if (recentReminderExists)
         {
-            ErrorMessage = $"A reminder for '{course.Title}' was already sent to {targetEmp.FullName} within the last 24 hours.";
+            ErrorMessage = Loc.T("A reminder for '{0}' was already sent to {1} within the last 24 hours.", course.Title, targetEmp.FullName);
             return RedirectToPage(new { Search });
         }
 
@@ -333,7 +334,8 @@ public sealed class TeamTrainingModel(
                     ? $"{Request.Scheme}://{Request.Host}/Learning/MyTraining"
                     : "https://hrms.local/Learning/MyTraining";
 
-                var supervisorName = User.Identity?.Name ?? "Your Supervisor";
+                var recipientCulture = await HrmsLogin.Services.EmailLanguage.ForUserAsync(db, targetUser.Id, ct);
+                var supervisorName = User.Identity?.Name ?? HrmsLogin.Services.Localization.Loc.For(recipientCulture, "Your Supervisor");
                 if (callerEmployeeId.HasValue)
                 {
                     var callerFullName = await db.Employees
@@ -348,7 +350,7 @@ public sealed class TeamTrainingModel(
 
                 var dueDateStr = enrollment.DueDate.HasValue
                     ? enrollment.DueDate.Value.ToString("dd MMM yyyy")
-                    : "No specific deadline";
+                    : HrmsLogin.Services.Localization.Loc.For(recipientCulture, "No specific deadline");
 
                 var templateValues = new Dictionary<string, string>
                 {
@@ -367,7 +369,7 @@ public sealed class TeamTrainingModel(
 
                 if (templates != null)
                 {
-                    var rendered = await templates.RenderAsync("TRAINING_REMINDER", templateValues, ct, companyId.Value);
+                    var rendered = await templates.RenderAsync("TRAINING_REMINDER", templateValues, ct, companyId.Value, recipientCulture);
                     subject = rendered.Subject;
                     textBody = rendered.Text;
                     htmlBody = rendered.Html;
@@ -399,15 +401,15 @@ public sealed class TeamTrainingModel(
 
         if (emailSent)
         {
-            Message = $"Reminder notification and email delivered to {targetEmp.FullName} ({targetUser.Email}) for '{course.Title}'.";
+            Message = Loc.T("Reminder notification and email delivered to {0} ({1}) for '{2}'.", targetEmp.FullName, targetUser.Email, course.Title);
         }
         else if (emailError != null)
         {
-            Message = $"In-system reminder notification delivered to {targetEmp.FullName}. (Email note: {emailError})";
+            Message = Loc.T("In-system reminder notification delivered to {0}. (Email note: {1})", targetEmp.FullName, emailError);
         }
         else
         {
-            Message = $"Reminder notification delivered to {targetEmp.FullName} for '{course.Title}'.";
+            Message = Loc.T("Reminder notification delivered to {0} for '{1}'.", targetEmp.FullName, course.Title);
         }
 
         return RedirectToPage(new { Search });

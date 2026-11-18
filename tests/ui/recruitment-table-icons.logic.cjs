@@ -10,12 +10,12 @@ test('table View and Edit icons retain record-specific routes, labels and toolti
   assert.equal(actions.length,2);
   for(const [i,action] of actions.entries()){
     const label=i===0?'View':'Edit';
-    assert.ok(action.includes(`title="${label} @row.Code"`));
-    assert.ok(action.includes(`aria-label="${label} @row.Code"`));
+    assert.ok(action.includes(`title="@L["${label} {0}", row.Code]"`));
+    assert.ok(action.includes(`aria-label="@L["${label} {0}", row.Code]"`));
     assert.ok(action.includes(`asp-route-mode="${label.toLowerCase()}"`));
     assert.match(action,/asp-route-id="@row.Id"/);
     assert.match(action,/<svg[^>]*aria-hidden="true"/);
-    assert.ok(action.includes(`<span class="sr-only">${label}</span>`));
+    assert.ok(action.includes(`<span class="sr-only">@L["${label}"]</span>`));
   }
 });
 test('edit eligibility and vacancy column alignment remain unchanged',()=>{

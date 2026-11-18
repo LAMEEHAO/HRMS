@@ -3,6 +3,7 @@ using System.Text.Json;
 using HrmsLogin.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -22,9 +23,9 @@ public sealed partial class RecruitmentService
             var application = await ApplicationAsync(applicationId, ct);
             Version(application, applicationVersion);
             if (!application.IsActive || application.ConvertedEmployeeId.HasValue || await CodeAsync(application.StatusId, ct) != "SHORTLISTED")
-                throw new EmployeeRuleException("Only an active shortlisted candidate can receive the employee fill-up form.");
+                throw new EmployeeRuleException(Loc.T("Only an active shortlisted candidate can receive the employee fill-up form."));
             if (await db.Set<ApplicantFillUpForm>().AnyAsync(x => x.ApplicationId == application.Id && x.DeletedAt == null, ct))
-                throw new EmployeeRuleException("This candidate already has an employee fill-up form. Open it from the Employee Fill-Up Forms tab.");
+                throw new EmployeeRuleException(Loc.T("This candidate already has an employee fill-up form. Open it from the Employee Fill-Up Forms tab."));
 
             var recruiter = await db.Set<JobVacancy>().Where(v => v.Id == application.VacancyId && v.CompanyId == Company && v.DeletedAt == null)
                 .Select(v => v.RecruiterUserId).SingleAsync(ct);
@@ -55,7 +56,7 @@ public sealed partial class RecruitmentService
         }
         var form = await db.Set<ApplicantFillUpForm>().SingleOrDefaultAsync(f => f.Id == input.FormId && f.DeletedAt == null
             && db.Set<JobApplication>().Any(a => a.Id == f.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null), ct)
-            ?? throw new EmployeeRuleException("Employee fill-up form is unavailable in this company.");
+            ?? throw new EmployeeRuleException(Loc.T("Employee fill-up form is unavailable in this company."));
         Version(form, input.RowVersion);
         var application = await ApplicationAsync(form.ApplicationId, ct);
         var action = (input.Action ?? "").Trim().ToUpperInvariant();
@@ -64,23 +65,23 @@ public sealed partial class RecruitmentService
         if (action == "RESEND")
         {
             if (!FillUpOpenStatuses.Contains(form.Status) || await CodeAsync(application.StatusId, ct) != "SHORTLISTED")
-                throw new EmployeeRuleException("Only an outstanding employee fill-up form can be resent.");
+                throw new EmployeeRuleException(Loc.T("Only an outstanding employee fill-up form can be resent."));
             await IssueFillUpLinkAsync(form, application, ct);
             form.InvitedAt = Now;
         }
         else if (action == "REVOKE")
         {
             if (!FillUpOpenStatuses.Contains(form.Status))
-                throw new EmployeeRuleException("Only an outstanding employee fill-up link can be revoked.");
+                throw new EmployeeRuleException(Loc.T("Only an outstanding employee fill-up link can be revoked."));
             await RevokeFillUpLinksAsync(application.Id, ct);
             form.LatestInvitationId = null;
         }
         else if (action is "CORRECTION" or "REOPEN")
         {
             if (form.Status != "FILLUP_SUBMITTED")
-                throw new EmployeeRuleException("Only the latest submitted form can be reopened for correction.");
+                throw new EmployeeRuleException(Loc.T("Only the latest submitted form can be reopened for correction."));
             if (string.IsNullOrWhiteSpace(input.Reason))
-                throw new EmployeeRuleException("Enter the correction required before reopening the form.");
+                throw new EmployeeRuleException(Loc.T("Enter the correction required before reopening the form."));
             form.Status = "FILLUP_CORRECTION_REQUIRED";
             form.CorrectionReason = input.Reason.Trim();
             form.ReviewedAt = Now;
@@ -89,17 +90,17 @@ public sealed partial class RecruitmentService
         else if (action == "READY")
         {
             if (form.Status != "FILLUP_SUBMITTED" || form.CurrentSubmissionVersion < 1)
-                throw new EmployeeRuleException("Review the latest submitted form before marking it ready for interview.");
+                throw new EmployeeRuleException(Loc.T("Review the latest submitted form before marking it ready for interview."));
             if (!await db.Set<ApplicantFillUpSubmission>().AnyAsync(s => s.FillUpFormId == form.Id
                 && s.VersionNo == form.CurrentSubmissionVersion && s.DeletedAt == null, ct))
-                throw new EmployeeRuleException("The latest immutable submission is unavailable. Contact the system administrator.");
+                throw new EmployeeRuleException(Loc.T("The latest immutable submission is unavailable. Contact the system administrator."));
             form.Status = "READY_FOR_INTERVIEW";
             form.CorrectionReason = null;
             form.ReviewedAt = form.ReadyAt = Now;
             await RevokeFillUpLinksAsync(application.Id, ct);
             await MoveApplicationAsync(application, "READY_FOR_INTERVIEW", "Employee fill-up form reviewed and approved.", ct);
         }
-        else throw new EmployeeRuleException("Choose a valid employee fill-up action.");
+        else throw new EmployeeRuleException(Loc.T("Choose a valid employee fill-up action."));
 
         Stamp(form, false);
         AddHistory(application.Id, null, previous, form.Status,
@@ -111,7 +112,7 @@ public sealed partial class RecruitmentService
 
     private async Task IssueFillUpLinkAsync(ApplicantFillUpForm form, JobApplication application, CancellationToken ct)
     {
-        if (messaging == null) throw new EmployeeRuleException("Recruitment messaging is unavailable.");
+        if (messaging == null) throw new EmployeeRuleException(Loc.T("Recruitment messaging is unavailable."));
         _ = await messaging.InviteAsync(Company, application, "FILLUP", null, ct);
         await db.SaveChangesAsync(ct);
         var invitation = await db.Set<ApplicationInvitation>().Where(i => i.ApplicationId == application.Id && i.Purpose == "FILLUP"
@@ -232,30 +233,30 @@ public sealed partial class RecruitmentService
         IDataProtectionProvider protection, string? ip, CancellationToken ct)
     {
         // 1. Validation
-        if (string.IsNullOrWhiteSpace(input.FullName)) throw new RecruitmentFieldRuleException("Input.FullName", "Full name as per NRIC is required.");
+        if (string.IsNullOrWhiteSpace(input.FullName)) throw new RecruitmentFieldRuleException("Input.FullName", Loc.T("Full name as per NRIC is required."));
         if (string.IsNullOrWhiteSpace(input.PersonalEmail) || !new EmailAddressAttribute().IsValid(input.PersonalEmail))
-            throw new RecruitmentFieldRuleException("Input.PersonalEmail", "Enter a valid personal email address.");
+            throw new RecruitmentFieldRuleException("Input.PersonalEmail", Loc.T("Enter a valid personal email address."));
         if (string.IsNullOrWhiteSpace(input.MobileNo) || !System.Text.RegularExpressions.Regex.IsMatch(input.MobileNo, @"^[0-9+()\- ]{6,50}$"))
-            throw new RecruitmentFieldRuleException("Input.MobileNo", "Enter a valid mobile phone number.");
+            throw new RecruitmentFieldRuleException("Input.MobileNo", Loc.T("Enter a valid mobile phone number."));
         if (string.IsNullOrWhiteSpace(input.Address))
-            throw new RecruitmentFieldRuleException("Input.Address", "Residential address is required.");
+            throw new RecruitmentFieldRuleException("Input.Address", Loc.T("Residential address is required."));
         if (string.IsNullOrWhiteSpace(input.IdentityNumber) || !System.Text.RegularExpressions.Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"))
-            throw new RecruitmentFieldRuleException("Input.IdentityNumber", "Enter a valid identity card / passport number (5–30 characters).");
+            throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Enter a valid identity card / passport number (5–30 characters)."));
         var today = await TodayAsync(ct);
         if (!input.DateOfBirth.HasValue || input.DateOfBirth.Value >= today || input.DateOfBirth.Value < new DateOnly(1900, 1, 1))
-            throw new RecruitmentFieldRuleException("Input.DateOfBirth", "Enter a valid date of birth.");
+            throw new RecruitmentFieldRuleException("Input.DateOfBirth", Loc.T("Enter a valid date of birth."));
         var resolvedBankId = await ResolveBankIdAsync(input.BankName, input.BankId, application.AppliedCompanyId, ct);
         if (resolvedBankId <= 0)
-            throw new RecruitmentFieldRuleException("Input.BankName", "The entered bank name is not recognized. Please select or enter a valid bank name.");
+            throw new RecruitmentFieldRuleException("Input.BankName", Loc.T("The entered bank name is not recognized. Please select or enter a valid bank name."));
         await ValidateRefAsync(resolvedBankId, "BANK", ct);
         var rawBankNo = input.BankAccountNumber?.Trim() ?? "";
         var bankDigits = string.Concat(rawBankNo.Where(char.IsDigit));
         if (string.IsNullOrWhiteSpace(rawBankNo) || bankDigits.Length is < 4 or > 40)
-            throw new RecruitmentFieldRuleException("Input.BankAccountNumber", "Enter a valid bank account number (4–40 digits).");
+            throw new RecruitmentFieldRuleException("Input.BankAccountNumber", Loc.T("Enter a valid bank account number (4–40 digits)."));
         if (!input.EmergencyContacts.Any(x => !string.IsNullOrWhiteSpace(x.ContactName) && !string.IsNullOrWhiteSpace(x.ContactNo)))
-            throw new RecruitmentFieldRuleException("Input.EmergencyContacts", "Add at least one emergency contact with a name and phone number.");
+            throw new RecruitmentFieldRuleException("Input.EmergencyContacts", Loc.T("Add at least one emergency contact with a name and phone number."));
         if (!input.InformationDeclaration || !input.DataConsent)
-            throw new RecruitmentFieldRuleException("Input.InformationDeclaration", "Confirm the applicant declaration and recruitment privacy consent.");
+            throw new RecruitmentFieldRuleException("Input.InformationDeclaration", Loc.T("Confirm the applicant declaration and recruitment privacy consent."));
 
         // 2. Personal Detail
         var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == application.Id && p.DeletedAt == null, ct);
@@ -356,7 +357,7 @@ public sealed partial class RecruitmentService
         {
             var entity = row.Id.HasValue
                 ? await db.Set<ApplicantEmergencyContact>().SingleOrDefaultAsync(x => x.Id == row.Id && x.ApplicationId == application.Id && x.DeletedAt == null, ct)
-                    ?? throw new EmployeeRuleException("An emergency contact entry is unavailable.")
+                    ?? throw new EmployeeRuleException(Loc.T("An emergency contact entry is unavailable."))
                 : new ApplicantEmergencyContact { ApplicationId = application.Id };
             if (!row.Id.HasValue) db.Add(entity);
             if (!row.RelationshipId.HasValue || row.RelationshipId.Value <= 0)
@@ -407,7 +408,7 @@ public sealed partial class RecruitmentService
         {
             var depEntity = dep.Id.HasValue
                 ? await db.Set<ApplicantDependent>().SingleOrDefaultAsync(x => x.Id == dep.Id && x.ApplicationId == application.Id && x.DeletedAt == null, ct)
-                    ?? throw new EmployeeRuleException("A dependant entry is unavailable.")
+                    ?? throw new EmployeeRuleException(Loc.T("A dependant entry is unavailable."))
                 : new ApplicantDependent { ApplicationId = application.Id };
             if (!dep.Id.HasValue) db.Add(depEntity);
             depEntity.FullName = dep.FullName!.Trim();
@@ -436,7 +437,7 @@ public sealed partial class RecruitmentService
 
         // 8. Encrypted Submission Payload & Retention Policy
         var payload = JsonSerializer.SerializeToUtf8Bytes(input);
-        if (payload.Length > 250_000) throw new EmployeeRuleException("The submitted form is too large. Shorten long text entries.");
+        if (payload.Length > 250_000) throw new EmployeeRuleException(Loc.T("The submitted form is too large. Shorten long text entries."));
         var nextVersion = form.CurrentSubmissionVersion + 1;
         db.Add(new ApplicantFillUpSubmission
         {
@@ -487,7 +488,7 @@ public sealed partial class RecruitmentService
     {
         ct.ThrowIfCancellationRequested();
         var payload = JsonSerializer.SerializeToUtf8Bytes(input);
-        if (payload.Length > 250_000) throw new EmployeeRuleException("The submitted form is too large. Shorten long text entries.");
+        if (payload.Length > 250_000) throw new EmployeeRuleException(Loc.T("The submitted form is too large. Shorten long text entries."));
         var nextVersion = form.CurrentSubmissionVersion + 1;
         db.Add(new ApplicantFillUpSubmission { FillUpFormId = form.Id, ApplicationId = application.Id, VersionNo = nextVersion,
             ProtectedPayload = protection.CreateProtector("Recruitment.FillUpSubmission.v1").Protect(payload), SubmittedAt = Now, CreatedAt = Now, CreatedBy = null });
@@ -743,7 +744,7 @@ public sealed partial class RecruitmentService
             }
             catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or JsonException)
             {
-                decryptionError = "The latest protected submission could not be opened. Check the shared Data Protection keys.";
+                decryptionError = Loc.T("The latest protected submission could not be opened. Check the shared Data Protection keys.");
             }
         }
 

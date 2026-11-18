@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -86,7 +87,7 @@ public sealed class AddEmployeeModel(
         if (denied is not null) return denied;
         if (!await ConsumeSubmissionTokenAsync(ct))
         {
-            ModelState.AddModelError(string.Empty, "This form was already submitted or has expired. Check the Employee List before adding this employee again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This form was already submitted or has expired. Check the Employee List before adding this employee again."));
             KeepAcknowledgementOnlyForSameIdentity();
             return await RenderAsync(ct);
         }
@@ -98,7 +99,7 @@ public sealed class AddEmployeeModel(
 
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var result = await creation.CreateAsync(Input, ct);
             // The employee and login are committed. Only now is the setup link created and emailed
             // (never inside the transaction). SendSetupLinkAsync does not throw on delivery failure.
@@ -106,11 +107,11 @@ public sealed class AddEmployeeModel(
                 ? await passwordLinks.SendSetupLinkAsync(newUserId, ct)
                 : SetupLinkResult.NotEligible;
             SuccessMessage = result.LoginEmail is { } loginEmail
-                ? $"{result.FullName} was added as {result.EmployeeNo}. A login was created for {loginEmail} in group {result.UserGroupName}."
-                    + (setup == SetupLinkResult.Sent ? " A password setup link (valid for 48 hours) was emailed to that address." : string.Empty)
-                : $"{result.FullName} was added as {result.EmployeeNo}. No login account was created.";
+                ? Loc.T("{0} was added as {1}. A login was created for {2} in group {3}.", result.FullName, result.EmployeeNo, loginEmail, result.UserGroupName)
+                    + (setup == SetupLinkResult.Sent ? " " + Loc.T("A password setup link (valid for 48 hours) was emailed to that address.") : string.Empty)
+                : Loc.T("{0} was added as {1}. No login account was created.", result.FullName, result.EmployeeNo);
             var setupWarning = result.UserId.HasValue && setup != SetupLinkResult.Sent
-                ? "The setup email could not be sent, so the employee cannot sign in yet. Open the employee's Login account card and choose Resend setup link once email delivery works."
+                ? Loc.T("The setup email could not be sent, so the employee cannot sign in yet. Open the employee's Login account card and choose Resend setup link once email delivery works.")
                 : null;
             var warnings = new[] { result.Warning, result.LoginWarning, setupWarning }.Where(w => !string.IsNullOrWhiteSpace(w)).ToArray();
             WarningMessage = warnings.Length == 0 ? null : string.Join(" ", warnings);
@@ -124,7 +125,7 @@ public sealed class AddEmployeeModel(
             // Nothing was saved. The message never contains submitted values.
             db.ChangeTracker.Clear();
             ModelState.AddModelError(string.Empty, ex is EmployeeRuleException ? ex.Message
-                : "The employee could not be saved because the data changed or conflicts with existing records. Nothing was saved; review and try again.");
+                : Loc.T("The employee could not be saved because the data changed or conflicts with existing records. Nothing was saved; review and try again."));
             if (ex is DuplicateIdentityException duplicate)
             {
                 // A fresh warning for the identity just checked: issue its token and

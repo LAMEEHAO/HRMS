@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -160,21 +161,21 @@ public sealed class OfferApprovalSetupModel(
             var s1 = allSteps.FirstOrDefault(s => s.WorkflowDefinitionId == w.Id && s.StepOrder == 1);
             var s2 = allSteps.FirstOrDefault(s => s.WorkflowDefinitionId == w.Id && s.StepOrder == 2);
             var s1Group = UserGroups.FirstOrDefault(g => string.Equals(g.RoleCode, s1?.ApproverRoleCode, StringComparison.OrdinalIgnoreCase))?.RoleName ?? s1?.ApproverRoleCode ?? "HR Manager";
-            var s1User = s1?.ApproverUserId.HasValue == true ? GroupUsers.FirstOrDefault(u => u.Id == s1.ApproverUserId.Value)?.Label ?? "Assigned" : "Any member in user group";
+            var s1User = s1?.ApproverUserId.HasValue == true ? GroupUsers.FirstOrDefault(u => u.Id == s1.ApproverUserId.Value)?.Label ?? Loc.T("Assigned") : Loc.T("Any member in user group");
             var s2Group = UserGroups.FirstOrDefault(g => string.Equals(g.RoleCode, s2?.ApproverRoleCode, StringComparison.OrdinalIgnoreCase))?.RoleName ?? s2?.ApproverRoleCode ?? "Super Admin";
-            var s2User = s2?.ApproverUserId.HasValue == true ? GroupUsers.FirstOrDefault(u => u.Id == s2.ApproverUserId.Value)?.Label ?? "Assigned" : "Any member in user group";
+            var s2User = s2?.ApproverUserId.HasValue == true ? GroupUsers.FirstOrDefault(u => u.Id == s2.ApproverUserId.Value)?.Label ?? Loc.T("Assigned") : Loc.T("Any member in user group");
 
             var scope = w.DepartmentId.HasValue
-                ? Departments.FirstOrDefault(d => d.Id == w.DepartmentId.Value)?.Label ?? "Unavailable department"
-                : "Company default";
+                ? Departments.FirstOrDefault(d => d.Id == w.DepartmentId.Value)?.Label ?? Loc.T("Unavailable department")
+                : Loc.T("Company default");
 
             return new WorkflowRouteRow(
                 w.Id,
                 w.DepartmentId,
                 scope,
                 w.WorkflowName,
-                $"{s1Group} ({s1User})" + (s1?.IsRequired == true ? " · Required" : " · Optional"),
-                $"{s2Group} ({s2User})" + (s2?.IsRequired == true ? " · Required" : " · Optional"),
+                $"{s1Group} ({s1User})" + (s1?.IsRequired == true ? " · " + Loc.T("Required") : " · " + Loc.T("Optional")),
+                $"{s2Group} ({s2User})" + (s2?.IsRequired == true ? " · " + Loc.T("Required") : " · " + Loc.T("Optional")),
                 w.VersionNo,
                 w.IsActive,
                 Convert.ToBase64String(w.RowVersion)
@@ -326,7 +327,7 @@ public sealed class OfferApprovalSetupModel(
 
                     if (string.IsNullOrWhiteSpace(s.ApproverRoleCode))
                     {
-                        ModelState.AddModelError($"OfferWorkflowInput.Steps[{i}].ApproverRoleCode", $"Select a valid user group for Step {i + 1}.");
+                        ModelState.AddModelError($"OfferWorkflowInput.Steps[{i}].ApproverRoleCode", Loc.T("Select a valid user group for Step {0}.", i + 1));
                     }
 
                     if (s.ApproverUserId.HasValue && s.ApproverUserId.Value > 0)
@@ -355,14 +356,14 @@ public sealed class OfferApprovalSetupModel(
 
             await service.SaveOfferApprovalWorkflowAsync(OfferWorkflowInput, ct);
             Message = DepartmentId.HasValue
-                ? "Job offer approval workflow for department saved successfully."
-                : "Company default job offer approval workflow saved successfully.";
+                ? Loc.T("Job offer approval workflow for department saved successfully.")
+                : Loc.T("Company default job offer approval workflow saved successfully.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, dept = DepartmentId });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "Workflow configuration could not be saved.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("Workflow configuration could not be saved."));
             await LoadAsync(ct, OfferWorkflowInput.Id, DepartmentId);
             return Page();
         }

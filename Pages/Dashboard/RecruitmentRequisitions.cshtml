@@ -3,20 +3,20 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Job Requisitions";
+    ViewData["Title"] = L["Job Requisitions"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "recruitment-requisitions";
     var role = Model.Definition.Slug;
 
     var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
     {
-        ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
-        ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
-        ("Pending HR", "pending-hr", null, Model.Filter == "pending-hr"),
-        ("Pending Management", "pending-management", null, Model.Filter == "pending-management"),
-        ("Approved", "approved", null, Model.Filter == "approved"),
-        ("Fulfilled", "fulfilled", null, Model.Filter == "fulfilled"),
-        ("Archived", "archived", null, Model.Filter == "archived")
+        (L["All"].Value, "", null, string.IsNullOrEmpty(Model.Filter)),
+        (L["Needs action"].Value, "needs-action", null, Model.Filter == "needs-action"),
+        (L["Pending HR"].Value, "pending-hr", null, Model.Filter == "pending-hr"),
+        (L["Pending Management"].Value, "pending-management", null, Model.Filter == "pending-management"),
+        (L["Approved"].Value, "approved", null, Model.Filter == "approved"),
+        (L["Fulfilled"].Value, "fulfilled", null, Model.Filter == "fulfilled"),
+        (L["Archived"].Value, "archived", null, Model.Filter == "archived")
     };
     var baseUrl = Url.Page("/Dashboard/RecruitmentRequisitions", new { roleDashboard = role });
 }
@@ -26,15 +26,15 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment Pipeline</span>
-            <h1>Job Requisitions</h1>
-            <p>Department hiring requests, internal HR review routing, and management approval progress.</p>
+            <span class="page-kicker">@L["Recruitment Pipeline"]</span>
+            <h1>@L["Job Requisitions"]</h1>
+            <p>@L["Department hiring requests, internal HR review routing, and management approval progress."]</p>
         </div>
         <div class="header-actions">
             @if (Model.Access.CanCreate)
             {
                 <a class="dashboard-button primary" href="@Url.Page("/Dashboard/RecruitmentWorkflow", new { roleDashboard = role, section = "requisitions", mode = "add" })">
-                    + New requisition
+                    @L["+ New requisition"]
                 </a>
             }
         </div>
@@ -59,8 +59,8 @@
             <form method="get" style="display: flex; gap: 8px;">
                 <input type="hidden" name="roleDashboard" value="@role" />
                 <input type="hidden" name="filter" value="@Model.Filter" />
-                <input type="search" name="search" value="@Model.Search" placeholder="Search requisition # or position..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
-                <button type="submit" class="dashboard-button secondary small">Search</button>
+                <input type="search" name="search" value="@Model.Search" placeholder="@L["Search requisition # or position..."]" class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                <button type="submit" class="dashboard-button secondary small">@L["Search"]</button>
             </form>
         </div>
 
@@ -68,14 +68,14 @@
             <table class="recruitment-table" style="width: 100%; border-collapse: collapse; min-width: 800px;">
                 <thead>
                     <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
-                        <th style="padding: 12px;">Requisition</th>
-                        <th style="padding: 12px;">Position / Dept</th>
-                        <th style="padding: 12px;">Headcount</th>
-                        <th style="padding: 12px;">HR Reviewer</th>
-                        <th style="padding: 12px;">Stage</th>
-                        <th style="padding: 12px;">Next step</th>
-                        <th style="padding: 12px;">Status</th>
-                        <th style="padding: 12px; text-align: right;">Action</th>
+                        <th style="padding: 12px;">@L["Requisition"]</th>
+                        <th style="padding: 12px;">@L["Position / Dept"]</th>
+                        <th style="padding: 12px;">@L["Headcount"]</th>
+                        <th style="padding: 12px;">@L["HR Reviewer"]</th>
+                        <th style="padding: 12px;">@L["Stage"]</th>
+                        <th style="padding: 12px;">@L["Next step"]</th>
+                        <th style="padding: 12px;">@L["Status"]</th>
+                        <th style="padding: 12px; text-align: right;">@L["Action"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -83,7 +83,7 @@
                     {
                         <tr>
                             <td colspan="8" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">
-                                No job requisitions found matching the selected filter.
+                                @L["No job requisitions found matching the selected filter."]
                             </td>
                         </tr>
                     }
@@ -104,10 +104,10 @@
                                 </td>
                                 <td style="padding: 12px;">@r.Headcount</td>
                                 <td style="padding: 12px; font-size: 0.85rem;">
-                                    @(r.ReviewerName ?? "Unassigned")
+                                    @(r.ReviewerName ?? L["Unassigned"].Value)
                                 </td>
                                 <td style="padding: 12px; font-size: 0.9rem;">
-                                    <span style="font-weight: 500;">@r.Stage</span>
+                                    <span style="font-weight: 500;">@L[r.Stage]</span>
                                 </td>
                                 <td style="padding: 12px; font-size: 0.85rem; color: var(--dash-muted, #475569);">
                                     @r.NextStep
@@ -117,7 +117,7 @@
                                 </td>
                                 <td style="padding: 12px; text-align: right;">
                                     <a class="dashboard-button small secondary" href="@Url.Page("/Dashboard/RecruitmentWorkflow", new { roleDashboard = role, section = "requisitions", id = r.Id })">
-                                        Review
+                                        @L["Review"]
                                     </a>
                                 </td>
                             </tr>

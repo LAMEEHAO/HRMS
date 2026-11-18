@@ -6,6 +6,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -23,7 +24,7 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
             ?? await navigation.GetRecruitmentAccessAsync(User,RecruitmentModuleSlugs.Interviews,ct);
         JsonDocument metadata;
         try{metadata=JsonDocument.Parse(d.Metadata??"{}");}
-        catch(JsonException){return StatusCode(503,"Document metadata is unavailable. Contact the administrator.");}
+        catch(JsonException){return StatusCode(503,Loc.T("Document metadata is unavailable. Contact the administrator."));}
         using(metadata)
         {
         if(access?.CanViewSensitive!=true||access.DataScope is not ("COMPANY" or "ORGANIZATION")||recruitment!=null&&await recruitment.BlindInterviewAsync(d.ApplicationId,ct)!=null)
@@ -35,10 +36,10 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
         Response.Headers.CacheControl="no-store";Response.Headers["X-Content-Type-Options"]="nosniff";
         try
         {
-            if(!files.Exists(d.FileObjectKey))return NotFound("The document file was not found in storage.");
-            if(!await files.ScanAsync(d.FileObjectKey,ct))return StatusCode(503,"Document is quarantined. Ask the administrator to configure the malware scanner or investigate this file.");
+            if(!files.Exists(d.FileObjectKey))return NotFound(Loc.T("The document file was not found in storage."));
+            if(!await files.ScanAsync(d.FileObjectKey,ct))return StatusCode(503,Loc.T("Document is quarantined. Ask the administrator to configure the malware scanner or investigate this file."));
             using var stream=files.Read(d.FileObjectKey);using var buffer=new MemoryStream();await stream.CopyToAsync(buffer,ct);var bytes=buffer.ToArray();
-            if(!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),d.Checksum,StringComparison.OrdinalIgnoreCase))return StatusCode(409,"Document integrity verification failed.");
+            if(!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),d.Checksum,StringComparison.OrdinalIgnoreCase))return StatusCode(409,Loc.T("Document integrity verification failed."));
             await lifecycle.TransactionAsync(async()=>{audit.Record("Applicant document",AuditAction.Update,d.Id,"Document viewed/downloaded",new{companyId=security.Company,applicationId=d.ApplicationId});await Task.CompletedTask;return true;},ct);
             var name=metadata.RootElement.TryGetProperty("fileName",out var fileName)?fileName.GetString():"document";
             var type=metadata.RootElement.TryGetProperty("contentType",out var contentType)?contentType.GetString():"application/octet-stream";
@@ -52,8 +53,8 @@ public sealed class RecruitmentDocumentModel(HrmsDbContext db,RecruitmentSecurit
             }
             return File(bytes,type??"application/octet-stream",safeName);
         }
-        catch(FileNotFoundException){return NotFound("The document file was not found in storage.");}
-        catch(Exception e)when(e is IOException or System.ComponentModel.Win32Exception or EmployeeRuleException || e is OperationCanceledException&&!ct.IsCancellationRequested){return StatusCode(503,"Document storage or malware scanning is unavailable. Contact the administrator.");}
+        catch(FileNotFoundException){return NotFound(Loc.T("The document file was not found in storage."));}
+        catch(Exception e)when(e is IOException or System.ComponentModel.Win32Exception or EmployeeRuleException || e is OperationCanceledException&&!ct.IsCancellationRequested){return StatusCode(503,Loc.T("Document storage or malware scanning is unavailable. Contact the administrator."));}
         }
     }
 }

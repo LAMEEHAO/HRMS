@@ -3,4 +3,4 @@
 @{
     var colourClass = RecruitmentStatusRegistry.ToCssClass(Model.Colour);
 }
-<span class="status-pill @colourClass" data-status-code="@Model.Code" data-stage="@Model.Stage" title="@Model.Label">@Model.Label</span>
+<span class="status-pill @colourClass" data-status-code="@Model.Code" data-stage="@Model.Stage" title="@L[Model.Label]">@L[Model.Label]</span>

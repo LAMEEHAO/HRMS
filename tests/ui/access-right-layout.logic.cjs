@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/localized-vm.cjs');
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
 
 test('access-right action rows load their own versioned styles, without recruitment dependencies', () => {
@@ -15,7 +15,7 @@ test('access-right action rows load their own versioned styles, without recruitm
 
 test('named actions have a grouped label, aligned text and existing form bindings', () => {
   const view = read('Pages/Dashboard/AccessRightSetup.cshtml');
-  assert.match(view, /role="group" aria-label="@\(row.ModuleName \+ " specific actions"\)"/);
+  assert.match(view, /role="group" aria-label="@L\["\{0\} specific actions", row.ModuleName\]"/);
   assert.match(view, /class="ar-action-copy"[\s\S]*class="ar-action-label"[\s\S]*class="ar-action-code"/);
   const checkbox = view.match(/<input type="checkbox" name="actionIds"[^>]+>/)?.[0];
   assert.ok(checkbox);

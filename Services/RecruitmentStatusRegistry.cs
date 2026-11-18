@@ -1,3 +1,5 @@
+using HrmsLogin.Services.Localization;
+
 namespace HrmsLogin.Services;
 
 public enum StatusColour
@@ -121,7 +123,7 @@ public static class RecruitmentStatusRegistry
     {
         if (string.IsNullOrWhiteSpace(code))
         {
-            return new RecruitmentStatusDefinition("UNKNOWN", "Unknown", stage ?? "General", StatusColour.Neutral);
+            return new RecruitmentStatusDefinition("UNKNOWN", Loc.T("Unknown"), stage ?? "General", StatusColour.Neutral);
         }
 
         var normalized = code.Trim().ToUpperInvariant();
@@ -129,14 +131,14 @@ public static class RecruitmentStatusRegistry
         {
             if (!string.IsNullOrWhiteSpace(dbOverrideLabel))
             {
-                return def with { Label = dbOverrideLabel.Trim() };
+                return def with { Label = Loc.T(dbOverrideLabel.Trim()) };
             }
-            return def;
+            return def with { Label = Loc.T(def.Label) };
         }
 
         // Unknown or custom code: render a visible neutral pill with the raw code, never blank or "Not provided"
         var label = !string.IsNullOrWhiteSpace(dbOverrideLabel) ? dbOverrideLabel.Trim() : code.Trim().Replace('_', ' ');
-        return new RecruitmentStatusDefinition(code.Trim(), label, stage ?? "General", StatusColour.Neutral);
+        return new RecruitmentStatusDefinition(code.Trim(), Loc.T(label), stage ?? "General", StatusColour.Neutral);
     }
 
     public static string ToCssClass(StatusColour colour) => colour switch

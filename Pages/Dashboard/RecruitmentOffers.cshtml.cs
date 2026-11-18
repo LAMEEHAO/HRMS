@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -213,15 +214,15 @@ public sealed class RecruitmentOffersModel(
                 var draftNeededApps=await draftNeededQuery.OrderByDescending(x=>x.Id).Skip((PageNumber-1)*PageSize).Take(PageSize).ToListAsync(ct);
                 pendingDraftOffers = draftNeededApps.Select(a => new OfferRow(
                     0,
-                    "(Draft required)",
+                    Loc.T("(Draft required)"),
                     a.Id,
                     a.CandidateName,
                     a.PositionTitle,
                     null,
                     "OFFER_PREPARATION",
                     "Offers",
-                    "Hiring decision: Offer · Prepare job offer",
-                    "Not started",
+                    Loc.T("Hiring decision: Offer · Prepare job offer"),
+                    Loc.T("Not started"),
                     DateOnly.FromDateTime(a.ApplicationDate.DateTime),
                     null,
                     null,
@@ -251,11 +252,11 @@ public sealed class RecruitmentOffersModel(
             var currentStep = currentTask?.StepOrder ?? (totalSteps > 0 ? totalSteps : 1);
             var approver = currentTask != null ? (currentTask.AssignedRoleCode ?? "Approver") : null;
 
-            var approvalProgress = x.StatusCode is "REJECTED" or "RETURNED_FOR_REVISION" ? (x.StatusCode=="REJECTED"?"Rejected":"Returned for revision") : totalSteps switch
+            var approvalProgress = x.StatusCode is "REJECTED" or "RETURNED_FOR_REVISION" ? (x.StatusCode=="REJECTED"?Loc.T("Rejected"):Loc.T("Returned for revision")) : totalSteps switch
             {
-                0 => "No workflow",
-                1 => currentTask != null ? $"Step 1 of 1 ({approver})" : tasks!.All(t=>t.Status=="APPROVED")?"Approved":"No pending approval",
-                _ => currentTask != null ? $"Step {currentStep} of {totalSteps} ({approver})" : tasks!.All(t=>t.Status=="APPROVED")?"Approved":"No pending approval"
+                0 => Loc.T("No workflow"),
+                1 => currentTask != null ? Loc.T("Step {0} of {1} ({2})", 1, 1, approver) : tasks!.All(t=>t.Status=="APPROVED")?Loc.T("Approved"):Loc.T("No pending approval"),
+                _ => currentTask != null ? Loc.T("Step {0} of {1} ({2})", currentStep, totalSteps, approver) : tasks!.All(t=>t.Status=="APPROVED")?Loc.T("Approved"):Loc.T("No pending approval")
             };
 
             var isPreHireSubmitted = x.IsPreHireSubmitted;

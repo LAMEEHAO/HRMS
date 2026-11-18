@@ -2,28 +2,28 @@
 @using HrmsLogin.Services
 <div class="my-review-workspace">
 @await Html.PartialAsync("_MyAppraisalHero",Model)
-@if(Model.Cycles.Count>1){<section class="content-card my-review-filters" aria-label="Filter your appraisals">
+@if(Model.Cycles.Count>1){<section class="content-card my-review-filters" aria-label="@L["Filter your appraisals"]">
     <form method="get" class="appraisal-filters" data-my-review-filters>
-        <label for="workspace-search"><span>Search</span><span class="my-search-control">@await Html.PartialAsync("_AppraisalUiIcon","search")<input id="workspace-search" name="Search" value="@Model.Search" maxlength="150" placeholder="Cycle name" /></span></label>
-        <label for="workspace-cycle"><span>Cycle</span><select id="workspace-cycle" name="CycleFilter"><option value="">All cycles</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label>
-        <label for="workspace-state"><span>Stage</span><select id="workspace-state" name="State"><option value="">All stages</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
-        <div class="appraisal-actions"><noscript><button class="dashboard-button company-cancel-button">Apply</button></noscript><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">Clear</a></div>
+        <label for="workspace-search"><span>@L["Search"]</span><span class="my-search-control">@await Html.PartialAsync("_AppraisalUiIcon","search")<input id="workspace-search" name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Cycle name"]" /></span></label>
+        <label for="workspace-cycle"><span>@L["Cycle"]</span><select id="workspace-cycle" name="CycleFilter"><option value="">@L["All cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label>
+        <label for="workspace-state"><span>@L["Stage"]</span><select id="workspace-state" name="State"><option value="">@L["All stages"]</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
+        <div class="appraisal-actions"><noscript><button class="dashboard-button company-cancel-button">@L["Apply"]</button></noscript><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">@L["Clear"]</a></div>
     </form>
 
 </section>}
 <section class="my-review-section" aria-labelledby="official-appraisal-title">
-<header class="my-review-section-title"><div><h2 id="official-appraisal-title">Official appraisals</h2><p>Your goals, manager review and HR-finalized results.</p></div><span class="appraisal-badge">@Model.Total @(Model.Total==1?"review":"reviews")</span></header>
+<header class="my-review-section-title"><div><h2 id="official-appraisal-title">@L["Official appraisals"]</h2><p>@L["Your goals, manager review and HR-finalized results."]</p></div><span class="appraisal-badge">@(Model.Total==1?L["{0} review", Model.Total]:L["{0} reviews", Model.Total])</span></header>
 <div class="my-review-records">
 @foreach(var row in Model.Rows.Where(r=>r.State!="CANCELLED")){@await Html.PartialAsync("_MyAppraisalRow",(Model,row))}
 @if(Model.Rows.Any(r=>r.State=="CANCELLED")){
 <details class="my-cancelled-group" data-my-disclosure><summary aria-expanded="false">Cancelled (@Model.Rows.Count(r=>r.State=="CANCELLED")) @await Html.PartialAsync("_AppraisalUiIcon","chevron")</summary><div>@foreach(var row in Model.Rows.Where(r=>r.State=="CANCELLED")){@await Html.PartialAsync("_MyAppraisalRow",(Model,row))}</div></details>
 }
-@if(Model.Rows.Count==0){<div class="content-card my-review-empty"><h3>No matching official appraisals</h3><p>Try another filter. Your released feedback is available below.</p></div>}
+@if(Model.Rows.Count==0){<div class="content-card my-review-empty"><h3>@L["No matching official appraisals"]</h3><p>@L["Try another filter. Your released feedback is available below."]</p></div>}
 </div>
-@if(Model.Pages>1){<nav class="appraisal-pagination" aria-label="Official appraisal pages"><span>Page @Model.PageNumber of @Model.Pages</span><div>@if(Model.PageNumber>1){<a href="@Model.Link(page:Model.PageNumber-1)">Previous</a>}@if(Model.PageNumber<Model.Pages){<a href="@Model.Link(page:Model.PageNumber+1)">Next</a>}</div></nav>}
+@if(Model.Pages>1){<nav class="appraisal-pagination" aria-label="@L["Official appraisal pages"]"><span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span><div>@if(Model.PageNumber>1){<a href="@Model.Link(page:Model.PageNumber-1)">@L["Previous"]</a>}@if(Model.PageNumber<Model.Pages){<a href="@Model.Link(page:Model.PageNumber+1)">@L["Next"]</a>}</div></nav>}
 </section>
 <section class="my-review-section" aria-labelledby="released-feedback-title">
-<header class="my-review-section-title"><div><h2 id="released-feedback-title">Released feedback</h2><p>Peer and 360° summaries support your development. They do not change your official score.</p></div><span class="appraisal-badge">@Model.FeedbackSummaries.Count @(Model.FeedbackSummaries.Count==1?"summary":"summaries")</span></header>
-@if(Model.FeedbackSummaries.Count>0){@await Html.PartialAsync("_FeedbackSummaryList",Model.FeedbackSummaries)}else{<div class="content-card my-review-empty"><h3>No released feedback yet</h3><p>HR-released summaries for the selected cycle will appear here.</p></div>}
+<header class="my-review-section-title"><div><h2 id="released-feedback-title">@L["Released feedback"]</h2><p>@L["Peer and 360° summaries support your development. They do not change your official score."]</p></div><span class="appraisal-badge">@(Model.FeedbackSummaries.Count==1?L["{0} summary", Model.FeedbackSummaries.Count]:L["{0} summaries", Model.FeedbackSummaries.Count])</span></header>
+@if(Model.FeedbackSummaries.Count>0){@await Html.PartialAsync("_FeedbackSummaryList",Model.FeedbackSummaries)}else{<div class="content-card my-review-empty"><h3>@L["No released feedback yet"]</h3><p>@L["HR-released summaries for the selected cycle will appear here."]</p></div>}
 </section>
 </div>

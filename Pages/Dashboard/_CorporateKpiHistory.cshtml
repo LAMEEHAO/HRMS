@@ -13,10 +13,10 @@
     double Y(decimal value) => maximum > 0 ? 110 - (double)(value / maximum) * 95 : 110;
 }
 <section class="corporate-kpi-history">
-    <h3>Progress history</h3>
+    <h3>@L["Progress history"]</h3>
     @if (points.Count > 1)
     {
-        <svg class="corporate-kpi-chart" viewBox="0 0 340 125" role="group" aria-label="Actual results over time for the published version">
+        <svg class="corporate-kpi-chart" viewBox="0 0 340 125" role="group" aria-label="@L["Actual results over time for the published version"]">
             <line x1="15" x2="325" y1="@Number(Y(points[0].Target))" y2="@Number(Y(points[0].Target))" class="corporate-kpi-chart-target" />
             <polyline points="@string.Join(" ", points.Select(point => $"{Number(X(point.RecordedAt))},{Number(Y(point.Actual!.Value))}"))" />
             @foreach (var point in points)
@@ -24,34 +24,34 @@
                 var date = TimeZoneInfo.ConvertTime(point.RecordedAt, Model.Page.CompanyZone).ToString("dd MMM yyyy HH:mm");
                 var actualText = CorporateKpiDisplay.Value(point.Actual!.Value, unit);
                 var targetText = CorporateKpiDisplay.Value(point.Target, unit);
-                <circle cx="@Number(X(point.RecordedAt))" cy="@Number(Y(point.Actual!.Value))" r="5" tabindex="0" data-kpi-reading="@date · Actual @actualText · Target @targetText"
-                        aria-label="@date, actual @actualText, target @targetText">
-                    <title>@date · Actual @actualText · Target @targetText</title>
+                <circle cx="@Number(X(point.RecordedAt))" cy="@Number(Y(point.Actual!.Value))" r="5" tabindex="0" data-kpi-reading="@L["{0} · Actual {1} · Target {2}", date, actualText, targetText]"
+                        aria-label="@L["{0}, actual {1}, target {2}", date, actualText, targetText]">
+                    <title>@L["{0} · Actual {1} · Target {2}", date, actualText, targetText]</title>
                 </circle>
             }
         </svg>
-        <p data-kpi-reading-output aria-live="polite">Target @CorporateKpiDisplay.Value(points[0].Target, unit) · Focus or hover on a point for details.</p>
+        <p data-kpi-reading-output aria-live="polite">@L["Target {0}", CorporateKpiDisplay.Value(points[0].Target, unit)] · @L["Focus or hover on a point for details."]</p>
     }
     else if (points.Count == 1)
     {
         var latest = points[0];
-        <p class="corporate-kpi-latest"><strong>Latest reading · @CorporateKpiDisplay.Value(latest.Actual!.Value, unit)</strong>
+        <p class="corporate-kpi-latest"><strong>@L["Latest reading"] · @CorporateKpiDisplay.Value(latest.Actual!.Value, unit)</strong>
             <small>@Model.Page.Local(latest.RecordedAt) · v@(latest.Version)</small></p>
     }
     else
     {
-        <p>No dated actuals for this version yet.</p>
+        <p>@L["No dated actuals for this version yet."]</p>
     }
     @if (readings.Count > 0)
     {
         <details class="corporate-kpi-readings">
-            <summary>Recent readings across versions</summary>
+            <summary>@L["Recent readings across versions"]</summary>
             <ul>
                 @foreach (var reading in readings)
                 {
                     <li>
-                        <span><time datetime="@reading.RecordedAt.ToString("O")">@Model.Page.Local(reading.RecordedAt)</time><small>Version @reading.Version</small></span>
-                        <strong>@(reading.Actual is decimal value ? (reading.VersionId == Model.Row.Goal.PublishedVersionId ? CorporateKpiDisplay.Value(value, unit) : CorporateKpiDisplay.Number(value)) : "Actual cleared")</strong>
+                        <span><time datetime="@reading.RecordedAt.ToString("O")">@Model.Page.Local(reading.RecordedAt)</time><small>@L["Version {0}", reading.Version]</small></span>
+                        <strong>@(reading.Actual is decimal value ? (reading.VersionId == Model.Row.Goal.PublishedVersionId ? CorporateKpiDisplay.Value(value, unit) : CorporateKpiDisplay.Number(value)) : L["Actual cleared"].Value)</strong>
                     </li>
                 }
             </ul>

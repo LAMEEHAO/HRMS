@@ -10,7 +10,7 @@
     var today = form.dataset.today || "";
 
     function formatDate(value) {
-        if (!value) return "the last working date";
+        if (!value) return t("the last working date");
         var parts = value.split("-");
         if (parts.length !== 3) return value;
         var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
@@ -37,10 +37,9 @@
 
             if (guidance) guidance.hidden = canComplete;
             if (future && guidanceText) {
-                guidanceText.textContent = "Save the notice period now. Complete Employee Exit becomes available on "
-                    + formatDate(selectedDate) + ". To complete the exit today, select today only if it is the employee's actual last day.";
+                guidanceText.textContent = t("Save the notice period now. Complete Employee Exit becomes available on {0}. To complete the exit today, select today only if it is the employee's actual last day.", formatDate(selectedDate));
             } else if (!selectedDate && guidanceText) {
-                guidanceText.textContent = "Select the employee's actual last working date before completing the exit.";
+                guidanceText.textContent = t("Select the employee's actual last working date before completing the exit.");
             }
         }
 
@@ -68,16 +67,15 @@
 
             if (!guidanceText) return;
             if (!selectedDate) {
-                guidanceText.textContent = "Choose an effective date before reactivating this employee.";
+                guidanceText.textContent = t("Choose an effective date before reactivating this employee.");
             } else if (beforeEarliest) {
-                guidanceText.textContent = "The selected date overlaps the previous employment period. The earliest valid reactivation date is "
-                    + formatDate(earliest) + ".";
+                guidanceText.textContent = t("The selected date overlaps the previous employment period. The earliest valid reactivation date is {0}.", formatDate(earliest));
             } else if (future) {
                 guidanceText.textContent = earliest > today
-                    ? "The earliest valid date is " + formatDate(earliest) + ". Reactivation will be available on that date."
-                    : "A reactivation cannot be future-dated. Choose today or an earlier valid date.";
+                    ? t("The earliest valid date is {0}. Reactivation will be available on that date.", formatDate(earliest))
+                    : t("A reactivation cannot be future-dated. Choose today or an earlier valid date.");
             } else {
-                guidanceText.textContent = "The employee will return to active employment from " + formatDate(selectedDate) + ".";
+                guidanceText.textContent = t("The employee will return to active employment from {0}.", formatDate(selectedDate));
             }
 
             if (guidance) guidance.dataset.valid = canReactivate ? "true" : "false";
@@ -167,13 +165,13 @@
             var canBeLeader = !reportsToPosId && (!hasOtherLeader || posGrade >= leaderGradeLevel);
             if (leaderOption) {
                 leaderOption.textContent = canBeLeader
-                    ? (leaderLabel ? "Company leader (no supervisor — replaces " + leaderLabel + " as top leader)" : "Company leader (one per company)")
-                    : "Select supervisor…";
+                    ? (leaderLabel ? t("Company leader (no supervisor — replaces {0} as top leader)", leaderLabel) : t("Company leader (one per company)"))
+                    : t("Select supervisor…");
             }
             if (labelSpan) {
                 labelSpan.textContent = canBeLeader
-                    ? "Supervisor (blank only for the company leader)"
-                    : "Supervisor *";
+                    ? t("Supervisor (blank only for the company leader)")
+                    : t("Supervisor *");
             }
             supervisorSelect.required = !canBeLeader;
             supervisorSelect.value = valueStillEligible ? previousValue : "";

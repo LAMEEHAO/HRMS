@@ -2,145 +2,145 @@
 @model HrmsLogin.Pages.Dashboard.RoleModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = $"{Model.Definition.RoleName} Dashboard";
+    ViewData["Title"] = L["{0} Dashboard", Model.Definition.RoleName].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
 }
 
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Dashboard</span>
-            <h1>@Model.Definition.RoleName workspace</h1>
-            <p>@Model.Definition.ScopeLabel</p>
+            <span class="page-kicker">@L["Dashboard"]</span>
+            <h1>@L["{0} workspace", Model.Definition.RoleName]</h1>
+            <p>@L[Model.Definition.ScopeLabel]</p>
         </div>
         <span class="role-pill">@Model.Definition.RoleName</span>
     </header>
 
-    <section class="welcome-banner" data-dashboard-highlights aria-roledescription="carousel" aria-label="Workspace highlights">
+    <section class="welcome-banner" data-dashboard-highlights aria-roledescription="carousel" aria-label="@L["Workspace highlights"]">
         <div class="welcome-copy">
             <div class="welcome-slides">
                 <article class="welcome-slide is-current" data-dashboard-slide aria-hidden="false">
-                    <span>@Model.Definition.Eyebrow</span>
-                    <h2>@Model.Definition.WelcomeTitle</h2>
-                    <p>@Model.Definition.Description</p>
+                    <span>@L[Model.Definition.Eyebrow]</span>
+                    <h2>@L[Model.Definition.WelcomeTitle]</h2>
+                    <p>@L[Model.Definition.Description]</p>
                     <div class="welcome-actions">
                         @if (Model.FeaturedShortcuts.Count > 0)
                         {
                             <a class="dashboard-button primary" asp-page="/Dashboard/Module"
                                asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[0].Slug">
-                                Open @Model.FeaturedShortcuts[0].GroupTitle
+                                @L["Open {0}", Model.FeaturedShortcuts[0].GroupTitle]
                             </a>
                         }
                         @if (Model.ModuleSetupSlug is not null)
                         {
                             <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">View modules</a>
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">@L["View modules"]</a>
                         }
                         else
                         {
                             <a class="dashboard-button secondary" href="#module-overview"
-                               data-dashboard-section-target="module-overview" aria-controls="module-overview">View modules</a>
+                               data-dashboard-section-target="module-overview" aria-controls="module-overview">@L["View modules"]</a>
                         }
                     </div>
                 </article>
 
                 <article class="welcome-slide" data-dashboard-slide aria-hidden="true">
-                    <span>Access at a glance</span>
-                    <h2>@Model.PageCount pages, organised around your role.</h2>
-                    <p>Your workspace only shows modules available to @Model.Definition.RoleName, keeping daily work focused and easier to navigate.</p>
+                    <span>@L["Access at a glance"]</span>
+                    <h2>@L["{0} pages, organised around your role.", Model.PageCount]</h2>
+                    <p>@L["Your workspace only shows modules available to {0}, keeping daily work focused and easier to navigate.", Model.Definition.RoleName]</p>
                     <div class="welcome-actions">
                         @if (Model.FeaturedShortcuts.Count > 1)
                         {
                             <a class="dashboard-button primary" asp-page="/Dashboard/Module"
                                asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[1].Slug">
-                                Open @Model.FeaturedShortcuts[1].GroupTitle
+                                @L["Open {0}", Model.FeaturedShortcuts[1].GroupTitle]
                             </a>
                         }
                         else
                         {
-                            <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
+                            <a class="dashboard-button primary" href="#module-overview">@L["Explore my modules"]</a>
                         }
                         @if (Model.AccessRightSetupSlug is not null)
                         {
                             <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.AccessRightSetupSlug">Review access</a>
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.AccessRightSetupSlug">@L["Review access"]</a>
                         }
                         else
                         {
                             <a class="dashboard-button secondary" href="#access-details"
-                               data-dashboard-section-target="access-details" aria-controls="access-details">Review access</a>
+                               data-dashboard-section-target="access-details" aria-controls="access-details">@L["Review access"]</a>
                         }
                     </div>
                 </article>
 
                 <article class="welcome-slide" data-dashboard-slide aria-hidden="true">
-                    <span>Connected workspace</span>
-                    <h2>Move from setup to people operations with fewer steps.</h2>
-                    <p>Use the live shortcuts to jump into an available area. Every destination follows the same database-driven access rules as the sidebar.</p>
+                    <span>@L["Connected workspace"]</span>
+                    <h2>@L["Move from setup to people operations with fewer steps."]</h2>
+                    <p>@L["Use the live shortcuts to jump into an available area. Every destination follows the same database-driven access rules as the sidebar."]</p>
                     <div class="welcome-actions">
                         @if (Model.FeaturedShortcuts.Count > 2)
                         {
                             <a class="dashboard-button primary" asp-page="/Dashboard/Module"
                                asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.FeaturedShortcuts[2].Slug">
-                                Open @Model.FeaturedShortcuts[2].GroupTitle
+                                @L["Open {0}", Model.FeaturedShortcuts[2].GroupTitle]
                             </a>
                         }
                         else
                         {
-                            <a class="dashboard-button primary" href="#module-overview">Explore my modules</a>
+                            <a class="dashboard-button primary" href="#module-overview">@L["Explore my modules"]</a>
                         }
                         @if (Model.ModuleSetupSlug is not null)
                         {
                             <a class="dashboard-button secondary" asp-page="/Dashboard/Module"
-                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">View all modules</a>
+                               asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@Model.ModuleSetupSlug">@L["View all modules"]</a>
                         }
                         else
                         {
                             <a class="dashboard-button secondary" href="#module-overview"
-                               data-dashboard-section-target="module-overview" aria-controls="module-overview">View all modules</a>
+                               data-dashboard-section-target="module-overview" aria-controls="module-overview">@L["View all modules"]</a>
                         }
                     </div>
                 </article>
             </div>
 
-            <div class="welcome-carousel-controls" aria-label="Choose a workspace highlight">
-                <button type="button" class="welcome-carousel-arrow" data-dashboard-previous aria-label="Previous highlight">←</button>
+            <div class="welcome-carousel-controls" aria-label="@L["Choose a workspace highlight"]">
+                <button type="button" class="welcome-carousel-arrow" data-dashboard-previous aria-label="@L["Previous highlight"]">←</button>
                 <div class="welcome-carousel-dots" role="tablist">
-                    <button type="button" class="is-current" role="tab" aria-label="Show highlight 1" aria-selected="true" data-dashboard-dot="0"></button>
-                    <button type="button" role="tab" aria-label="Show highlight 2" aria-selected="false" data-dashboard-dot="1"></button>
-                    <button type="button" role="tab" aria-label="Show highlight 3" aria-selected="false" data-dashboard-dot="2"></button>
+                    <button type="button" class="is-current" role="tab" aria-label="@L["Show highlight 1"]" aria-selected="true" data-dashboard-dot="0"></button>
+                    <button type="button" role="tab" aria-label="@L["Show highlight 2"]" aria-selected="false" data-dashboard-dot="1"></button>
+                    <button type="button" role="tab" aria-label="@L["Show highlight 3"]" aria-selected="false" data-dashboard-dot="2"></button>
                 </div>
-                <button type="button" class="welcome-carousel-arrow" data-dashboard-next aria-label="Next highlight">→</button>
-                <span class="sr-only" aria-live="polite" data-dashboard-status>Highlight 1 of 3</span>
+                <button type="button" class="welcome-carousel-arrow" data-dashboard-next aria-label="@L["Next highlight"]">→</button>
+                <span class="sr-only" aria-live="polite" data-dashboard-status>@L["Highlight 1 of 3"]</span>
             </div>
         </div>
 
-        <nav class="welcome-visual" aria-label="Quick module shortcuts">
+        <nav class="welcome-visual" aria-label="@L["Quick module shortcuts"]">
             <span class="orbit orbit-one" aria-hidden="true"></span>
             <span class="orbit orbit-two" aria-hidden="true"></span>
             @foreach (var shortcut in Model.FeaturedShortcuts)
             {
                 <a class="people-card" asp-page="/Dashboard/Module"
                    asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@shortcut.Slug"
-                   data-highlight-card="@shortcut.Index" aria-label="Open @shortcut.GroupTitle">
-                    <i>@shortcut.Initial</i><b>@shortcut.GroupTitle</b><small>Open →</small>
+                   data-highlight-card="@shortcut.Index" aria-label="@L["Open {0}", shortcut.GroupTitle]">
+                    <i>@shortcut.Initial</i><b>@shortcut.GroupTitle</b><small>@L["Open"] →</small>
                 </a>
             }
         </nav>
     </section>
 
-        <section class="metric-grid" aria-label="Workspace summary">
-            <article class="metric-card hoverable blue"><span class="metric-icon">▦</span><div><strong>@Model.ModuleCount</strong><span>Module groups</span></div></article>
-            <article class="metric-card hoverable green"><span class="metric-icon">✓</span><div><strong>@Model.PageCount</strong><span>Available pages</span></div></article>
-            <article class="metric-card hoverable amber scope-card"><span class="metric-icon">◎</span><div><strong>@Model.Definition.ScopeLabel</strong><span>Primary data scope</span></div></article>
-            <article class="metric-card hoverable cyan"><span class="metric-icon session-pulse">◷</span><div><strong>Active</strong><span>Secure session</span></div></article>
+        <section class="metric-grid" aria-label="@L["Workspace summary"]">
+            <article class="metric-card hoverable blue"><span class="metric-icon">▦</span><div><strong>@Model.ModuleCount</strong><span>@L["Module groups"]</span></div></article>
+            <article class="metric-card hoverable green"><span class="metric-icon">✓</span><div><strong>@Model.PageCount</strong><span>@L["Available pages"]</span></div></article>
+            <article class="metric-card hoverable amber scope-card"><span class="metric-icon">◎</span><div><strong>@L[Model.Definition.ScopeLabel]</strong><span>@L["Primary data scope"]</span></div></article>
+            <article class="metric-card hoverable cyan"><span class="metric-icon session-pulse">◷</span><div><strong>@L["Active"]</strong><span>@L["Secure session"]</span></div></article>
         </section>
 
     <section class="dashboard-content-grid" id="module-overview">
         <div class="content-card module-overview-card">
             <header class="card-heading">
-                <div><span>Access overview</span><h2>Your HRMS modules</h2></div>
-                <small>Based on @Model.Definition.RoleName access</small>
+                <div><span>@L["Access overview"]</span><h2>@L["Your HRMS modules"]</h2></div>
+                <small>@L["Based on {0} access", Model.Definition.RoleName]</small>
             </header>
             <div class="module-card-grid" data-module-results>
                 @foreach (var summary in Model.ModuleSummaries)
@@ -149,25 +149,25 @@
                         <span class="module-summary-icon">@summary.Initial</span>
                         <div>
                             <h3>@summary.Title</h3>
-                            <p>@summary.PageCount pages available</p>
+                            <p>@L["{0} pages available", summary.PageCount]</p>
                         </div>
                         <a asp-page="/Dashboard/Module" asp-route-roleDashboard="@Model.Definition.Slug"
-                           asp-route-moduleSlug="@summary.FirstPageSlug" aria-label="Open @summary.Title">→</a>
+                           asp-route-moduleSlug="@summary.FirstPageSlug" aria-label="@L["Open {0}", summary.Title]">→</a>
                     </article>
                 }
             </div>
         </div>
 
         <aside class="content-card access-card" id="access-details">
-            <header class="card-heading"><div><span>Signed-in profile</span><h2>Access details</h2></div></header>
+            <header class="card-heading"><div><span>@L["Signed-in profile"]</span><h2>@L["Access details"]</h2></div></header>
             <dl class="access-details">
-                <div><dt>Email</dt><dd>@Model.Email</dd></div>
-                <div><dt>User ID</dt><dd>@Model.UserId</dd></div>
-                <div><dt>Employee ID</dt><dd>@(Model.EmployeeId?.ToString() ?? "Not linked")</dd></div>
-                <div><dt>Role</dt><dd>@Model.Definition.RoleName</dd></div>
-                <div><dt>Scope</dt><dd>@Model.Definition.ScopeLabel</dd></div>
+                <div><dt>@L["Email"]</dt><dd>@Model.Email</dd></div>
+                <div><dt>@L["User ID"]</dt><dd>@Model.UserId</dd></div>
+                <div><dt>@L["Employee ID"]</dt><dd>@(Model.EmployeeId?.ToString() ?? L["Not linked"].Value)</dd></div>
+                <div><dt>@L["Role"]</dt><dd>@Model.Definition.RoleName</dd></div>
+                <div><dt>@L["Scope"]</dt><dd>@L[Model.Definition.ScopeLabel]</dd></div>
             </dl>
-            <p class="access-note"><span>i</span> Menu visibility and page access come from your user group's permissions in Access Right Setup.</p>
+            <p class="access-note"><span>i</span> @L["Menu visibility and page access come from your user group's permissions in Access Right Setup."]</p>
         </aside>
     </section>
 </div>

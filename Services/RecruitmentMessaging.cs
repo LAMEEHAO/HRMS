@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,8 @@ namespace HrmsLogin.Services;
 public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null,
     long? NotificationUserId = null, string? NotificationEntityType = null, long? NotificationEntityId = null,
     string? NotificationState = null, bool NotificationAction = false,
-    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null, bool TemplateResolved = false);
+    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null, bool TemplateResolved = false,
+    string? Culture = null);
 
 // Coalesces outbox wake-ups so a newly queued message is picked up promptly without
 // continuously polling the database. A periodic fallback in the worker still handles
@@ -47,7 +49,8 @@ public sealed class RecruitmentOutboxSignal
 
 // Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
 public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
-    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null, EmailTemplateRenderer? templates = null)
+    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null, EmailTemplateRenderer? templates = null,
+    IHttpContextAccessor? http = null)
 {
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
     public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
@@ -67,11 +70,23 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var key=mail.TemplateKey??EmailTemplateCatalog.RecruitmentKey(code,mail.NotificationUserId.HasValue);
         if(templates!=null && EmailTemplateCatalog.All.Any(d=>d.Code==key))
         {
-            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct,company);
-            mail=mail with{Subject=rendered.Subject,Body=rendered.Text,Html=rendered.Html,TemplateVersionId=rendered.VersionId,TemplateKey=key};
+            // The message goes out in the recipient's language (their saved preference, or the
+            // candidate's own browser language when they triggered it themselves); otherwise English.
+            var culture=mail.Culture??await RecipientCultureAsync(mail,ct);
+            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct,company,culture);
+            mail=mail with{Subject=rendered.Subject,Body=rendered.Text,Html=rendered.Html,TemplateVersionId=rendered.VersionId,TemplateKey=key,Culture=culture};
         }
         // Never persist a second copy of runtime values; resolved text/HTML stays in the existing encrypted payload.
         return mail with{TemplateValues=null,TemplateResolved=true};
+    }
+    private async Task<string?> RecipientCultureAsync(RecruitmentMail mail,CancellationToken ct)
+    {
+        var saved=await EmailLanguage.ResolveAsync(db,mail.NotificationUserId,mail.To,ct);
+        if(saved!=null||mail.NotificationUserId.HasValue)return saved;
+        // External candidates have no account. When the candidate's own action on a public
+        // recruitment page queues the message, that request's language is theirs.
+        var path=http?.HttpContext?.Request.Path??PathString.Empty;
+        return path.StartsWithSegments("/Recruitment")||path.StartsWithSegments("/careers")?EmailLanguage.NonDefault(AppCultures.Current):null;
     }
     public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
@@ -194,8 +209,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var positionTitle = await db.Positions.Where(p => p.Id == offer.PositionId).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct) ?? "Position";
         var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Company";
         var users = await db.Users.Where(u => approverUserIds.Contains(u.Id) && u.IsActive && u.DeletedAt == null).Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        var languages = await EmailLanguage.ForUsersAsync(db, users.Select(u => u.Id), ct);
         foreach (var u in users)
         {
+            var culture = languages.GetValueOrDefault(u.Id);
             var key = $"offer-approval:{request.Id}:step:{task.StepOrder}:user:{u.Id}";
             var subject = $"Job Offer Approval Required · {offer.OfferNo} ({personName})";
             var body = $"Hello,\n\nJob offer {offer.OfferNo} for {personName} ({positionTitle} at {companyName}) requires your approval at Step {task.StepOrder} ({task.StepName}).\n\nProposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\nOffer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\nPlease sign in to HRMS Recruitment Management (Job Offers) to review the full employment terms and record your decision.";
@@ -206,7 +223,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                     NotificationEntityId: app.Id,
                     NotificationState: "job-offers:" + offer.Id,
                     NotificationAction: true,TemplateValues:new Dictionary<string,string>{{"OfferNo",offer.OfferNo},{"CandidateName",personName},{"PositionTitle",positionTitle},{"CompanyName",companyName},
-                        {"StepOrder",task.StepOrder.ToString()},{"StepName",task.StepName},{"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"}}), ct);
+                        {"StepOrder",task.StepOrder.ToString()},{"StepName",task.StepName},{"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??Loc.For(culture,"TBD")},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??Loc.For(culture,"TBD")}},Culture:culture), ct);
         }
     }
 

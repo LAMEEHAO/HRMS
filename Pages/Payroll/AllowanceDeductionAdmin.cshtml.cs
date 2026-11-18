@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -355,28 +356,28 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         if (employeeId <= 0)
         {
-            return RedirectWithError("Invalid employee.");
+            return RedirectWithError(Loc.T("Invalid employee."));
         }
 
         if (string.IsNullOrWhiteSpace(allowanceName))
         {
-            return RedirectWithError("Allowance name is required.");
+            return RedirectWithError(Loc.T("Allowance name is required."));
         }
 
         if (amount <= 0)
         {
-            return RedirectWithError("Allowance amount must be greater than zero.");
+            return RedirectWithError(Loc.T("Allowance amount must be greater than zero."));
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError("Invalid allowance frequency.");
+            return RedirectWithError(Loc.T("Invalid allowance frequency."));
         }
 
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Allowance effective end date cannot be earlier than the start date."
+                Loc.T("Allowance effective end date cannot be earlier than the start date.")
             );
         }
 
@@ -384,7 +385,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (!employeeExists)
         {
-            return RedirectWithError("Employee could not be found.");
+            return RedirectWithError(Loc.T("Employee could not be found."));
         }
 
         var allowance = new EmployeeAllowance
@@ -406,7 +407,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Allowance added successfully.";
+        TempData["Success"] = Loc.T("Allowance added successfully.");
 
         return RedirectToPage();
     }
@@ -431,7 +432,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (allowance == null)
         {
-            return RedirectWithError("Allowance could not be found.");
+            return RedirectWithError(Loc.T("Allowance could not be found."));
         }
 
         if (allowance.GeneralPayrollItemID != null)
@@ -441,23 +442,23 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (string.IsNullOrWhiteSpace(allowanceName))
         {
-            return RedirectWithError("Allowance name is required.");
+            return RedirectWithError(Loc.T("Allowance name is required."));
         }
 
         if (amount <= 0)
         {
-            return RedirectWithError("Allowance amount must be greater than zero.");
+            return RedirectWithError(Loc.T("Allowance amount must be greater than zero."));
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError("Invalid allowance frequency.");
+            return RedirectWithError(Loc.T("Invalid allowance frequency."));
         }
 
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Allowance effective end date cannot be earlier than the start date."
+                Loc.T("Allowance effective end date cannot be earlier than the start date.")
             );
         }
 
@@ -473,7 +474,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Allowance updated successfully.";
+        TempData["Success"] = Loc.T("Allowance updated successfully.");
 
         return RedirectToPage();
     }
@@ -490,7 +491,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (allowance == null)
         {
-            return RedirectWithError("Allowance could not be found.");
+            return RedirectWithError(Loc.T("Allowance could not be found."));
         }
 
         if (allowance.GeneralPayrollItemID != null)
@@ -506,7 +507,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Allowance deactivated successfully.";
+        TempData["Success"] = Loc.T("Allowance deactivated successfully.");
 
         return RedirectToPage();
     }
@@ -528,28 +529,28 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         if (employeeId <= 0)
         {
-            return RedirectWithError("Invalid employee.");
+            return RedirectWithError(Loc.T("Invalid employee."));
         }
 
         if (string.IsNullOrWhiteSpace(deductionName))
         {
-            return RedirectWithError("Deduction name is required.");
+            return RedirectWithError(Loc.T("Deduction name is required."));
         }
 
         if (amount <= 0)
         {
-            return RedirectWithError("Deduction amount must be greater than zero.");
+            return RedirectWithError(Loc.T("Deduction amount must be greater than zero."));
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError("Invalid deduction frequency.");
+            return RedirectWithError(Loc.T("Invalid deduction frequency."));
         }
 
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Deduction effective end date cannot be earlier than the start date."
+                Loc.T("Deduction effective end date cannot be earlier than the start date.")
             );
         }
 
@@ -557,7 +558,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (!employeeExists)
         {
-            return RedirectWithError("Employee could not be found.");
+            return RedirectWithError(Loc.T("Employee could not be found."));
         }
 
         var deduction = new EmployeeDeduction
@@ -589,7 +590,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Deduction added successfully.";
+        TempData["Success"] = Loc.T("Deduction added successfully.");
 
         return RedirectToPage();
     }
@@ -615,7 +616,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (deduction == null)
         {
-            return RedirectWithError("Deduction could not be found.");
+            return RedirectWithError(Loc.T("Deduction could not be found."));
         }
 
         if (deduction.GeneralPayrollItemID != null)
@@ -625,23 +626,23 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (string.IsNullOrWhiteSpace(deductionName))
         {
-            return RedirectWithError("Deduction name is required.");
+            return RedirectWithError(Loc.T("Deduction name is required."));
         }
 
         if (amount <= 0)
         {
-            return RedirectWithError("Deduction amount must be greater than zero.");
+            return RedirectWithError(Loc.T("Deduction amount must be greater than zero."));
         }
 
         if (!IsValidFrequency(frequency))
         {
-            return RedirectWithError("Invalid deduction frequency.");
+            return RedirectWithError(Loc.T("Invalid deduction frequency."));
         }
 
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
         {
             return RedirectWithError(
-                "Deduction effective end date cannot be earlier than the start date."
+                Loc.T("Deduction effective end date cannot be earlier than the start date.")
             );
         }
 
@@ -664,7 +665,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Deduction updated successfully.";
+        TempData["Success"] = Loc.T("Deduction updated successfully.");
 
         return RedirectToPage();
     }
@@ -681,7 +682,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         if (deduction == null)
         {
-            return RedirectWithError("Deduction could not be found.");
+            return RedirectWithError(Loc.T("Deduction could not be found."));
         }
 
         if (deduction.GeneralPayrollItemID != null)
@@ -699,7 +700,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Deduction deactivated successfully.";
+        TempData["Success"] = Loc.T("Deduction deactivated successfully.");
 
         return RedirectToPage();
     }
@@ -725,31 +726,31 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         var isAllowance = itemType == "Allowance";
         if (!isAllowance && itemType != "Deduction")
-            return RedirectWithError("Choose Allowance or Deduction.");
+            return RedirectWithError(Loc.T("Choose Allowance or Deduction."));
 
         var label = isAllowance ? "Allowance" : "Deduction";
 
         if (string.IsNullOrWhiteSpace(itemName))
-            return RedirectWithError($"{label} name is required.");
+            return RedirectWithError(Loc.T("{0} name is required.", Loc.T(label)));
 
         if (amount <= 0)
-            return RedirectWithError($"{label} amount must be greater than zero.");
+            return RedirectWithError(Loc.T("{0} amount must be greater than zero.", Loc.T(label)));
 
         if (!IsValidFrequency(frequency))
-            return RedirectWithError($"Invalid {label.ToLower()} frequency.");
+            return RedirectWithError(Loc.T("Invalid {0} frequency.", Loc.T(label).ToLower()));
 
         if (effectiveFrom == default)
-            return RedirectWithError("Enter the effective from date.");
+            return RedirectWithError(Loc.T("Enter the effective from date."));
 
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
-            return RedirectWithError("The end date cannot be earlier than the start date.");
+            return RedirectWithError(Loc.T("The end date cannot be earlier than the start date."));
 
         if (scope != "All" && scope != "Departments")
-            return RedirectWithError("Choose who this applies to.");
+            return RedirectWithError(Loc.T("Choose who this applies to."));
 
         var selectedDepartments = (departmentIds ?? new()).Distinct().ToList();
         if (scope == "Departments" && selectedDepartments.Count == 0)
-            return RedirectWithError("Select at least one department.");
+            return RedirectWithError(Loc.T("Select at least one department."));
 
         // Active employees of the current company only.
         var companyId = _companyContext.RequireCompanyId();
@@ -762,7 +763,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         var employeeIds = await query.Select(e => e.Id).ToListAsync();
         if (employeeIds.Count == 0)
-            return RedirectWithError("No active employees match the selection.");
+            return RedirectWithError(Loc.T("No active employees match the selection."));
 
         var name = itemName.Trim();
         var nameLower = name.ToLower();
@@ -852,8 +853,8 @@ public class AllowanceDeductionAdminModel : PageModel
 
         var skipped = employeeIds.Count - targets.Count;
         TempData["Success"] =
-            $"{label} \"{name}\" added for {targets.Count} employee(s)."
-            + (skipped > 0 ? $" {skipped} already had it and were skipped." : "");
+            Loc.T("{0} \"{1}\" added for {2} employee(s).", Loc.T(label), name, targets.Count)
+            + (skipped > 0 ? Loc.T(" {0} already had it and were skipped.", skipped) : "");
 
         return RedirectToPage();
     }
@@ -878,35 +879,35 @@ public class AllowanceDeductionAdminModel : PageModel
     )
     {
         if (!GeneralPayrollItemTypes.IsValid(itemType))
-            return RedirectWithError("Choose Allowance or Deduction.");
+            return RedirectWithError(Loc.T("Choose Allowance or Deduction."));
 
         var isAllowance = itemType == GeneralPayrollItemTypes.Allowance;
         var label = isAllowance ? "Allowance" : "Deduction";
 
         if (string.IsNullOrWhiteSpace(itemName))
-            return RedirectWithError($"{label} name is required.");
+            return RedirectWithError(Loc.T("{0} name is required.", Loc.T(label)));
 
         if (itemName.Trim().Length > 100)
-            return RedirectWithError($"{label} name must be 100 characters or fewer.");
+            return RedirectWithError(Loc.T("{0} name must be 100 characters or fewer.", Loc.T(label)));
 
         if (amount <= 0)
-            return RedirectWithError($"{label} amount must be greater than zero.");
+            return RedirectWithError(Loc.T("{0} amount must be greater than zero.", Loc.T(label)));
 
         if (!IsValidFrequency(frequency))
-            return RedirectWithError($"Invalid {label.ToLower()} frequency.");
+            return RedirectWithError(Loc.T("Invalid {0} frequency.", Loc.T(label).ToLower()));
 
         if (effectiveFrom == default)
-            return RedirectWithError("Enter the effective from date.");
+            return RedirectWithError(Loc.T("Enter the effective from date."));
 
         if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
-            return RedirectWithError("The end date cannot be earlier than the start date.");
+            return RedirectWithError(Loc.T("The end date cannot be earlier than the start date."));
 
         if (scope != "All" && scope != "Departments")
-            return RedirectWithError("Choose who this applies to.");
+            return RedirectWithError(Loc.T("Choose who this applies to."));
 
         var selectedDepartments = (departmentIds ?? new()).Distinct().ToList();
         if (scope == "Departments" && selectedDepartments.Count == 0)
-            return RedirectWithError("Select at least one department.");
+            return RedirectWithError(Loc.T("Select at least one department."));
 
         var companyId = _companyContext.RequireCompanyId();
         var user = CurrentUserName();
@@ -933,14 +934,14 @@ public class AllowanceDeductionAdminModel : PageModel
             );
 
             if (existing == null)
-                return RedirectWithError("General item could not be found.");
+                return RedirectWithError(Loc.T("General item could not be found."));
 
             if (existing.ItemType != itemType)
-                return RedirectWithError("The type of an existing general item cannot be changed.");
+                return RedirectWithError(Loc.T("The type of an existing general item cannot be changed."));
 
             if (!existing.IsActive)
                 return RedirectWithError(
-                    "This general item is deactivated. Create a new one instead."
+                    Loc.T("This general item is deactivated. Create a new one instead.")
                 );
 
             item = existing;
@@ -966,13 +967,12 @@ public class AllowanceDeductionAdminModel : PageModel
         await _context.SaveChangesAsync();
 
         TempData["Success"] = isNew
-            ? $"General {label.ToLower()} \"{item.Name}\" created for {result.Added} employee(s)."
-            : $"General {label.ToLower()} \"{item.Name}\" updated: {result.Updated} employee(s) updated, "
-                + $"{result.Added} added, {result.Removed} removed.";
+            ? Loc.T("General {0} \"{1}\" created for {2} employee(s).", Loc.T(label).ToLower(), item.Name, result.Added)
+            : Loc.T("General {0} \"{1}\" updated: {2} employee(s) updated, {3} added, {4} removed.", Loc.T(label).ToLower(), item.Name, result.Updated, result.Added, result.Removed);
 
         if (result.Skipped > 0)
             TempData["Success"] +=
-                $" {result.Skipped} employee(s) already had a separate {label.ToLower()} with the same name and were skipped.";
+                Loc.T(" {0} employee(s) already had a separate {1} with the same name and were skipped.", result.Skipped, Loc.T(label).ToLower());
 
         return RedirectToPage();
     }
@@ -987,17 +987,16 @@ public class AllowanceDeductionAdminModel : PageModel
         );
 
         if (item == null)
-            return RedirectWithError("General item could not be found.");
+            return RedirectWithError(Loc.T("General item could not be found."));
 
         if (!item.IsActive)
-            return RedirectWithError("This general item is deactivated.");
+            return RedirectWithError(Loc.T("This general item is deactivated."));
 
         var result = await ApplyGeneralItemAsync(item, CurrentUserName());
         await _context.SaveChangesAsync();
 
         TempData["Success"] =
-            $"\"{item.Name}\" synced: {result.Added} added, {result.Updated} already up to date, "
-            + $"{result.Removed} removed (no longer covered).";
+            Loc.T("\"{0}\" synced: {1} added, {2} already up to date, {3} removed (no longer covered).", item.Name, result.Added, result.Updated, result.Removed);
 
         return RedirectToPage();
     }
@@ -1012,7 +1011,7 @@ public class AllowanceDeductionAdminModel : PageModel
         );
 
         if (item == null)
-            return RedirectWithError("General item could not be found.");
+            return RedirectWithError(Loc.T("General item could not be found."));
 
         var user = CurrentUserName();
         item.IsActive = false;
@@ -1023,7 +1022,7 @@ public class AllowanceDeductionAdminModel : PageModel
         await _context.SaveChangesAsync();
 
         TempData["Success"] =
-            $"General {item.ItemType.ToLower()} \"{item.Name}\" deactivated for {result.Removed} employee(s).";
+            Loc.T("General {0} \"{1}\" deactivated for {2} employee(s).", Loc.T(item.ItemType).ToLower(), item.Name, result.Removed);
 
         return RedirectToPage();
     }
@@ -1259,8 +1258,9 @@ public class AllowanceDeductionAdminModel : PageModel
         today < effectiveFrom.Date ? effectiveFrom.Date : today;
 
     private static string GeneralManagedMessage(string kind) =>
-        $"This {kind} comes from a general item, so it is edited once for everyone. "
-        + "Change it under General allowances & deductions.";
+        kind == "allowance"
+            ? Loc.T("This allowance comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions.")
+            : Loc.T("This deduction comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions.");
 
     // ============================================================
     // HELPERS

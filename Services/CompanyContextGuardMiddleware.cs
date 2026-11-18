@@ -22,6 +22,7 @@ public sealed class CompanyContextGuardMiddleware(RequestDelegate next)
             || context.Request.Path.StartsWithSegments("/Login")
             || context.Request.Path.StartsWithSegments("/ForgotPassword")
             || context.Request.Path.StartsWithSegments("/ResetPassword")
+            || context.Request.Path.StartsWithSegments("/Language")
         )
         {
             await next(context);

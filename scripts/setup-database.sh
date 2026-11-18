@@ -157,6 +157,8 @@ run_sql_file Database/120_InterviewOneStepUserGroupApproval.sql
 run_sql_file Database/121_OfferApprovalDepartmentRouting.sql
 run_sql_file Database/122_RetireOnboarding.sql
 run_sql_file Database/133_RecruitmentFormVersioning.sql
+run_sql_file Database/189_UserLanguagePreference.sql
+run_sql_file Database/190_EmailTemplateLanguages.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

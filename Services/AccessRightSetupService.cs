@@ -1,5 +1,6 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -280,11 +281,11 @@ public sealed class AccessRightSetupService(
         long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
     {
         if (!canEdit)
-            return AccessRightSaveResult.Fail("You do not have permission to change access rights.");
+            return AccessRightSaveResult.Fail(Loc.T("You do not have permission to change access rights."));
 
         var matrix = await GetMatrixAsync(groupId, cancellationToken);
         if (matrix is null)
-            return AccessRightSaveResult.Fail("This user group no longer exists.");
+            return AccessRightSaveResult.Fail(Loc.T("This user group no longer exists."));
 
         var rowByModule = matrix.Rows.ToDictionary(r => r.ModuleId);
         var postedByModule = rows
@@ -345,7 +346,7 @@ public sealed class AccessRightSetupService(
             {
                 var admins = await ScopedAdministrationSafety.AdministratorsAsync(db, ManagementCompanyId, cancellationToken);
                 if (admins.Count > 0 && !admins.Any(a => a.RoleId != groupId))
-                    return AccessRightSaveResult.Fail("Assign another usable administrator in this scope before removing these permissions.");
+                    return AccessRightSaveResult.Fail(Loc.T("Assign another usable administrator in this scope before removing these permissions."));
             }
         }
         if (accessRightSetupRow is not null && accessRightSetupRow.Flags.CanView && accessRightSetupRow.Flags.CanEdit)
@@ -370,7 +371,7 @@ public sealed class AccessRightSetupService(
                 if (!otherGroupHasFullAccess)
                 {
                     return AccessRightSaveResult.Fail(
-                        "Cannot remove Access Right Setup from this group. At least one active user group must retain full access (View and Edit) to Access Right Setup to prevent administrative lockout.");
+                        Loc.T("Cannot remove Access Right Setup from this group. At least one active user group must retain full access (View and Edit) to Access Right Setup to prevent administrative lockout."));
                 }
             }
         }
@@ -509,7 +510,7 @@ public sealed class AccessRightSetupService(
 
         if (added == 0 && updated == 0 && removed == 0)
         {
-            return AccessRightSaveResult.Ok(0, 0, 0, [], "No changes to save.");
+            return AccessRightSaveResult.Ok(0, 0, 0, [], Loc.T("No changes to save."));
         }
 
         return await ExecuteInTransactionAsync(async ct =>
@@ -535,7 +536,7 @@ public sealed class AccessRightSetupService(
             navigationCache.Invalidate();
 
             return AccessRightSaveResult.Ok(added, updated, removed, changes,
-                $"Access rights saved for {matrix.GroupName}: {added} added, {updated} changed, {removed} removed.");
+                Loc.T("Access rights saved for {0}: {1} added, {2} changed, {3} removed.", matrix.GroupName, added, updated, removed));
         }, cancellationToken);
     }
 
@@ -548,12 +549,12 @@ public sealed class AccessRightSetupService(
         long? actingUserId, bool canEdit, CancellationToken cancellationToken = default)
     {
         if (!canEdit)
-            return AccessRightSaveResult.Fail("You do not have permission to change access rights.");
+            return AccessRightSaveResult.Fail(Loc.T("You do not have permission to change access rights."));
         if (targetGroupId == sourceGroupId)
-            return AccessRightSaveResult.Fail("Choose a different group to copy from.");
+            return AccessRightSaveResult.Fail(Loc.T("Choose a different group to copy from."));
 
         var source = await GetMatrixAsync(sourceGroupId, cancellationToken);
-        if (source is null) return AccessRightSaveResult.Fail("The group to copy from no longer exists.");
+        if (source is null) return AccessRightSaveResult.Fail(Loc.T("The group to copy from no longer exists."));
 
         var posted = source.Rows
             .Where(r => r.Flags.GrantsAnything || r.Actions.Any(a => a.IsAllowed))
@@ -574,7 +575,7 @@ public sealed class AccessRightSetupService(
         var result = await SaveAsync(targetGroupId, posted, actingUserId, canEdit, cancellationToken);
         return result.Succeeded
             ? AccessRightSaveResult.Ok(result.AddedRows, result.UpdatedRows, result.RemovedRows,
-                result.Changes, $"Copied access rights from {source.GroupName}.")
+                result.Changes, Loc.T("Copied access rights from {0}.", source.GroupName))
             : result;
     }
 }

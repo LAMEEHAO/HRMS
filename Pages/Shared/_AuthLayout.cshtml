@@ -7,15 +7,17 @@
     var systemName = runtimeParameters.SystemName;
 }
 <!DOCTYPE html>
-<html lang="en" data-theme="@themeState.Theme" data-system-name="@systemName" style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
+<html lang="@AppCultures.HtmlLang" data-theme="@themeState.Theme" data-system-name="@systemName" style="--custom-accent: @themeState.CustomColor; --custom-accent-rgb: @themeState.CustomColorRgb">
 <head>
+    <partial name="_I18nHead" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] - @systemName</title>
-    <meta name="description" content="Secure @systemName account access" />
+    <meta name="description" content="@L["Secure {0} account access", systemName]" />
     <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
 </head>
 <body>
+    <partial name="_LanguageSwitcher" view-data='@(new ViewDataDictionary(ViewData) { ["LanguageSwitcherClass"] = "language-switcher--auth" })' />
     @RenderBody()
     <script src="~/js/auth.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

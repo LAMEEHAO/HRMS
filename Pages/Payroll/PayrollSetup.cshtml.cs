@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -143,7 +144,7 @@ public class PayrollSetupModel : PageModel
         {
             ActiveTab = GetTabFromSection(section);
 
-            TempData["Error"] = "Invalid data submitted. Please check the values.";
+            TempData["Error"] = Loc.T("Invalid data submitted. Please check the values.");
 
             return Page();
         }
@@ -175,7 +176,7 @@ public class PayrollSetupModel : PageModel
                 || !DivisorBases.Contains(Input.UnpaidLeaveBasis)
             )
             {
-                return InvalidGeneral("Select a valid divisor basis.");
+                return InvalidGeneral(Loc.T("Select a valid divisor basis."));
             }
 
             if (
@@ -183,7 +184,7 @@ public class PayrollSetupModel : PageModel
                 && Input.OrdinaryRateFixedDays is null or < 1 or > 31
             )
             {
-                return InvalidGeneral("Enter the ordinary rate fixed days (1 to 31).");
+                return InvalidGeneral(Loc.T("Enter the ordinary rate fixed days (1 to 31)."));
             }
 
             if (
@@ -191,7 +192,7 @@ public class PayrollSetupModel : PageModel
                 && Input.UnpaidLeaveFixedDays is null or < 1 or > 31
             )
             {
-                return InvalidGeneral("Enter the unpaid leave fixed days (1 to 31).");
+                return InvalidGeneral(Loc.T("Enter the unpaid leave fixed days (1 to 31)."));
             }
 
             setup.OrdinaryRateBasis = Input.OrdinaryRateBasis;
@@ -215,7 +216,7 @@ public class PayrollSetupModel : PageModel
             )
             {
                 ActiveTab = "epfTab";
-                TempData["Error"] = "EPF rates must be between 0 and 1 (for example 0.04 for 4%).";
+                TempData["Error"] = Loc.T("EPF rates must be between 0 and 1 (for example 0.04 for 4%).");
                 return Page();
             }
 
@@ -254,23 +255,23 @@ public class PayrollSetupModel : PageModel
         else if (section == "tabunghaji")
         {
             if (!TabungHajiMethods.IsValid(Input.TabungHajiMethod))
-                return InvalidTabungHaji("Select a valid Tabung Haji calculation method.");
+                return InvalidTabungHaji(Loc.T("Select a valid Tabung Haji calculation method."));
 
             if (
                 Input.TabungHajiFixedAmount < 0
                 || Input.TabungHajiMinimumAmount < 0
                 || Input.TabungHajiMaximumAmount < 0
             )
-                return InvalidTabungHaji("Tabung Haji amounts cannot be negative.");
+                return InvalidTabungHaji(Loc.T("Tabung Haji amounts cannot be negative."));
 
             if (Input.TabungHajiPercentage < 0 || Input.TabungHajiPercentage > 100)
-                return InvalidTabungHaji("Tabung Haji percentage must be between 0 and 100.");
+                return InvalidTabungHaji(Loc.T("Tabung Haji percentage must be between 0 and 100."));
 
             if (
                 Input.TabungHajiMaximumAmount > 0
                 && Input.TabungHajiMinimumAmount > Input.TabungHajiMaximumAmount
             )
-                return InvalidTabungHaji("The minimum deduction cannot be more than the maximum.");
+                return InvalidTabungHaji(Loc.T("The minimum deduction cannot be more than the maximum."));
 
             setup.TabungHajiEnabled = Input.TabungHajiEnabled;
             setup.TabungHajiMethod = Input.TabungHajiMethod;
@@ -281,7 +282,7 @@ public class PayrollSetupModel : PageModel
         }
         else
         {
-            TempData["Error"] = "Invalid payroll setup section.";
+            TempData["Error"] = Loc.T("Invalid payroll setup section.");
 
             return RedirectToPage();
         }
@@ -319,13 +320,13 @@ public class PayrollSetupModel : PageModel
                 await _context.SaveChangesAsync();
             }
 
-            TempData["Success"] = "Payroll setup saved successfully.";
+            TempData["Success"] = Loc.T("Payroll setup saved successfully.");
 
             return RedirectToPage(new { tab = GetTabFromSection(section) });
         }
         catch (Exception)
         {
-            TempData["Error"] = "Unable to save payroll setup.";
+            TempData["Error"] = Loc.T("Unable to save payroll setup.");
 
             ActiveTab = GetTabFromSection(section);
 

@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -15,7 +16,7 @@ namespace HrmsLogin.Services;
 /// identity that triggered the warning; it never contains the identity in readable form.
 /// </summary>
 public sealed class DuplicateIdentityException(string acknowledgementToken)
-    : EmployeeRuleException(EmployeeCreationService.DuplicateIdentityMessage)
+    : EmployeeRuleException(Loc.T(EmployeeCreationService.DuplicateIdentityMessage))
 {
     public string AcknowledgementToken { get; } = acknowledgementToken;
 }
@@ -272,7 +273,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning);
 
             var loginWarning = joined > today
-                ? $"The login will work before the join date ({joined.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)})."
+                ? Loc.T("The login will work before the join date ({0}).", joined.ToString("dd MMM yyyy", CultureInfo.InvariantCulture))
                 : null;
             return new EmployeeCreationResult(e.Id, e.EmployeeNo!, e.FullName!, warning, account.Id, account.Email, group.Name, loginWarning);
         }, ct);
@@ -287,7 +288,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// </summary>
     internal async Task<UserAccount> CreateLoginAsync(Employee employee, LoginPlan login, GrantableUserGroup group, CancellationToken ct, string source = "Add Employee")
     {
-        if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(EmployeeAlreadyLinkedMessage);
+        if (await db.Users.AnyAsync(u => u.EmployeeId == employee.Id, ct)) throw new EmployeeRuleException(Loc.T(EmployeeAlreadyLinkedMessage));
 
         var account = new UserAccount
         {
@@ -305,7 +306,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         catch (DbUpdateException ex) when (UniqueIndex(ex) is { } index)
         {
             // A concurrent save won the unique index. The transaction rolls back; nothing is saved.
-            throw new EmployeeRuleException(index == "UX_users_employee" ? EmployeeAlreadyLinkedMessage : DuplicateLoginEmailMessage);
+            throw new EmployeeRuleException(Loc.T(index == "UX_users_employee" ? EmployeeAlreadyLinkedMessage : DuplicateLoginEmailMessage));
         }
 
         // Ids and flags; the email is included as in the existing user-group audit entries.
@@ -352,11 +353,11 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     {
         if (request is not { CreateLogin: true }) return null;
         var email = Clean(request.LoginEmail);
-        if (email == null) throw new EmployeeRuleException("Enter the login email for the new account.");
+        if (email == null) throw new EmployeeRuleException(Loc.T("Enter the login email for the new account."));
         var atSign = email.LastIndexOf('@');
         if (email.Length > MaxEmailLength || !EmailRule.IsValid(email) || atSign < 1 || !email[(atSign + 1)..].Contains('.')
             || email.Any(char.IsWhiteSpace))
-            throw new EmployeeRuleException(InvalidLoginEmailMessage);
+            throw new EmployeeRuleException(Loc.T(InvalidLoginEmailMessage));
         if (request.UserGroupId is not > 0) throw new EmployeeRuleException(UserGroupGrantService.SelectGroupMessage);
         request.LoginEmail = email.ToLowerInvariant();
         return new LoginPlan(request.LoginEmail, request.UserGroupId);
@@ -373,7 +374,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     internal async Task EnsureLoginEmailFreeAsync(string email, CancellationToken ct)
     {
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            throw new EmployeeRuleException(DuplicateLoginEmailMessage);
+            throw new EmployeeRuleException(Loc.T(DuplicateLoginEmailMessage));
     }
 
     /// <summary>
@@ -404,23 +405,23 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         var isAddEmployeePage = (options?.Source ?? "ADD_EMPLOYEE_PAGE") == "ADD_EMPLOYEE_PAGE";
         if (input.EmergencyContacts.Count > MaxRows || input.Dependants.Count > MaxRows
             || input.Education.Count > MaxRows || input.EmploymentHistory.Count > MaxRows)
-            throw new EmployeeRuleException("Use at most 30 entries in each section.");
+            throw new EmployeeRuleException(Loc.T("Use at most 30 entries in each section."));
 
         var employment = input.Employment;
         employment.FullName = Clean(employment.FullName);
         employment.PreferredName = Clean(employment.PreferredName);
-        if (employment.FullName == null) throw new EmployeeRuleException("Full name is required.");
-        if (!employment.DateOfJoining.HasValue || employment.DateOfJoining < Earliest) throw new EmployeeRuleException("Enter a valid hire date.");
+        if (employment.FullName == null) throw new EmployeeRuleException(Loc.T("Full name is required."));
+        if (!employment.DateOfJoining.HasValue || employment.DateOfJoining < Earliest) throw new EmployeeRuleException(Loc.T("Enter a valid hire date."));
         if (employment.BasicSalary is not { } salary || salary <= 0 || salary > 999999999999.99m || decimal.Round(salary, 2) != salary)
-            throw new EmployeeRuleException("Enter a monthly basic salary greater than zero with at most two decimal places.");
+            throw new EmployeeRuleException(Loc.T("Enter a monthly basic salary greater than zero with at most two decimal places."));
 
         var personal = input.Personal;
         personal.IdentityNumber = Clean(personal.IdentityNumber)?.ToUpperInvariant();
         personal.WorkPassType = Clean(personal.WorkPassType);
         if (options?.Identity == null && (personal.IdentityNumber == null || !IdentityPattern().IsMatch(personal.IdentityNumber)))
-            throw new EmployeeRuleException("Enter an NRIC or passport number of 5 to 30 letters, digits or hyphens.");
+            throw new EmployeeRuleException(Loc.T("Enter an NRIC or passport number of 5 to 30 letters, digits or hyphens."));
         if (!personal.DateOfBirth.HasValue || personal.DateOfBirth < Earliest || personal.DateOfBirth >= today)
-            throw new EmployeeRuleException("Enter a date of birth in the past.");
+            throw new EmployeeRuleException(Loc.T("Enter a date of birth in the past."));
 
         var contact = input.Contact;
         contact.PersonalEmail = Clean(contact.PersonalEmail);
@@ -428,11 +429,11 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         contact.HomePhone = Clean(contact.HomePhone);
         contact.CurrentAddress = Clean(contact.CurrentAddress);
         contact.PermanentAddress = contact.PermanentSameAsCurrent ? contact.CurrentAddress : Clean(contact.PermanentAddress);
-        if (contact.MobileNumber == null) throw new EmployeeRuleException("Mobile number is required.");
-        if (!ValidPhone(contact.MobileNumber)) throw new EmployeeRuleException("Enter a valid mobile number.");
-        if (isAddEmployeePage && contact.CurrentAddress == null) throw new EmployeeRuleException("Current address is required.");
-        if (contact.HomePhone != null && !ValidPhone(contact.HomePhone)) throw new EmployeeRuleException("Enter a valid home phone number.");
-        if (contact.PersonalEmail != null && !EmailRule.IsValid(contact.PersonalEmail)) throw new EmployeeRuleException("Enter a valid personal email.");
+        if (contact.MobileNumber == null) throw new EmployeeRuleException(Loc.T("Mobile number is required."));
+        if (!ValidPhone(contact.MobileNumber)) throw new EmployeeRuleException(Loc.T("Enter a valid mobile number."));
+        if (isAddEmployeePage && contact.CurrentAddress == null) throw new EmployeeRuleException(Loc.T("Current address is required."));
+        if (contact.HomePhone != null && !ValidPhone(contact.HomePhone)) throw new EmployeeRuleException(Loc.T("Enter a valid home phone number."));
+        if (contact.PersonalEmail != null && !EmailRule.IsValid(contact.PersonalEmail)) throw new EmployeeRuleException(Loc.T("Enter a valid personal email."));
 
         var statutory = input.Statutory;
         statutory.EpfNumber = Clean(statutory.EpfNumber);
@@ -441,7 +442,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         statutory.IncomeTaxNumber = Clean(statutory.IncomeTaxNumber);
         foreach (var number in new[] { statutory.EpfNumber, statutory.SocsoNumber, statutory.EisNumber, statutory.IncomeTaxNumber })
             if (number != null && !StatutoryPattern().IsMatch(number))
-                throw new EmployeeRuleException("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens.");
+                throw new EmployeeRuleException(Loc.T("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens."));
         var hasStatutory = options?.Statutory is not null || statutory.EpfNumber != null || statutory.SocsoNumber != null || statutory.EisNumber != null
             || statutory.IncomeTaxNumber != null || statutory.TaxResidencyId.HasValue;
 
@@ -454,10 +455,10 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         if (isAddEmployeePage || hasBankSelection || bank.AccountHolder != null || bank.AccountNumber != null)
         {
             if (!hasBankSelection || bank.AccountHolder == null || bank.AccountNumber == null)
-                throw new EmployeeRuleException("Bank, account holder and account number are required.");
+                throw new EmployeeRuleException(Loc.T("Bank, account holder and account number are required."));
             digits = string.Concat(bank.AccountNumber.Where(char.IsDigit));
             if (!AccountPattern().IsMatch(bank.AccountNumber) || digits.Length is < 4 or > 40)
-                throw new EmployeeRuleException("Enter a valid bank account number.");
+                throw new EmployeeRuleException(Loc.T("Enter a valid bank account number."));
         }
 
         var emergency = new List<NewEmployeeEmergencyContact>();
@@ -477,8 +478,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             if (isAddEmployeePage && !row.RelationshipId.HasValue)
                 throw new EmployeeRuleException("Select a relationship for each emergency contact.");
             if (row.ContactNumber == null || !ValidPhone(row.ContactNumber))
-                throw new EmployeeRuleException("Enter a valid phone number for each emergency contact.");
-            if (row.Email != null && !EmailRule.IsValid(row.Email)) throw new EmployeeRuleException("Enter a valid email for each emergency contact.");
+                throw new EmployeeRuleException(Loc.T("Enter a valid phone number for each emergency contact."));
+            if (row.Email != null && !EmailRule.IsValid(row.Email)) throw new EmployeeRuleException(Loc.T("Enter a valid email for each emergency contact."));
             if (index == input.PrimaryEmergencyContact) primary = emergency.Count;
             emergency.Add(row);
         }
@@ -494,9 +495,9 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.IcOrPassport = Clean(row.IcOrPassport)?.ToUpperInvariant();
             if (row.FullName == null) continue;
             if (row.DateOfBirth > today || row.DateOfBirth < Earliest)
-                throw new EmployeeRuleException("Enter a valid date of birth for each dependant; it cannot be in the future.");
+                throw new EmployeeRuleException(Loc.T("Enter a valid date of birth for each dependant; it cannot be in the future."));
             if (row.IcOrPassport != null && !IdentityPattern().IsMatch(row.IcOrPassport))
-                throw new EmployeeRuleException("A dependant's IC or passport must be 5 to 30 letters, digits or hyphens.");
+                throw new EmployeeRuleException(Loc.T("A dependant's IC or passport must be 5 to 30 letters, digits or hyphens."));
             dependants.Add(row);
         }
 
@@ -507,9 +508,9 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.FieldOfStudy = Clean(row.FieldOfStudy);
             row.GradeOrCgpa = Clean(row.GradeOrCgpa);
             if (row.Institution == null) continue;
-            if (!row.EducationLevelId.HasValue) throw new EmployeeRuleException("Select an education level for each education entry.");
+            if (!row.EducationLevelId.HasValue) throw new EmployeeRuleException(Loc.T("Select an education level for each education entry."));
             if (row.StartYear is < 1900 || row.EndYear < row.StartYear || row.EndYear > today.Year + 10)
-                throw new EmployeeRuleException("Review education years.");
+                throw new EmployeeRuleException(Loc.T("Review education years."));
             education.Add(row);
         }
 
@@ -521,7 +522,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.ReasonForLeaving = Clean(row.ReasonForLeaving);
             if (row.CompanyName == null) continue;
             if (row.Position == null || row.EndDate < row.StartDate || row.LastSalary < 0)
-                throw new EmployeeRuleException("Review employment position, dates and salary.");
+                throw new EmployeeRuleException(Loc.T("Review employment position, dates and salary."));
             history.Add(row);
         }
 

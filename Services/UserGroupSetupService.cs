@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -207,7 +208,7 @@ public sealed partial class UserGroupSetupService(
         UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (!canEditStructure)
-            return UserGroupOperationResult.Fail("You do not have permission to create user groups.");
+            return UserGroupOperationResult.Fail(Loc.T("You do not have permission to create user groups."));
 
         Normalize(input);
         if (await IsProtectedFromActorAsync(input.GroupCode, cancellationToken))
@@ -241,7 +242,7 @@ public sealed partial class UserGroupSetupService(
             {
                 db.ChangeTracker.Clear();
                 return UserGroupOperationResult.FieldFail(
-                    nameof(input.GroupCode), "This code is already in use.");
+                    nameof(input.GroupCode), Loc.T("This code is already in use."));
             }
 
             audit.Record(EntityType, AuditAction.Create, role.Id,
@@ -258,7 +259,7 @@ public sealed partial class UserGroupSetupService(
                 });
             await db.SaveChangesAsync(ct);
 
-            return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was created.");
+            return UserGroupOperationResult.Ok(role.Id, Loc.T("{0} was created.", role.RoleName));
         }, cancellationToken);
     }
 
@@ -269,10 +270,10 @@ public sealed partial class UserGroupSetupService(
         UserGroupSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (input.Id is not { } id)
-            return UserGroupOperationResult.Fail("The user group to update was not specified.");
+            return UserGroupOperationResult.Fail(Loc.T("The user group to update was not specified."));
 
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
-        if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (role is null) return UserGroupOperationResult.Fail(Loc.T("This user group no longer exists."));
         if (await IsProtectedFromActorAsync(role.RoleCode, cancellationToken))
             return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
@@ -285,15 +286,15 @@ public sealed partial class UserGroupSetupService(
         // Code never changes after creation. The cross-company flag is structural.
         var errors = new Dictionary<string, string>();
         if (string.IsNullOrWhiteSpace(input.GroupName) || input.GroupName.Length > UserGroupSetupConstants.NameMaxLength)
-            errors[nameof(input.GroupName)] = $"Name is required and must be {UserGroupSetupConstants.NameMaxLength} characters or fewer.";
+            errors[nameof(input.GroupName)] = Loc.T("Name is required and must be {0} characters or fewer.", UserGroupSetupConstants.NameMaxLength);
         if (input.Description is { Length: > UserGroupSetupConstants.DescriptionMaxLength })
-            errors[nameof(input.Description)] = $"Description must be {UserGroupSetupConstants.DescriptionMaxLength} characters or fewer.";
+            errors[nameof(input.Description)] = Loc.T("Description must be {0} characters or fewer.", UserGroupSetupConstants.DescriptionMaxLength);
         if (errors.Count > 0) return UserGroupOperationResult.FieldFail(errors);
 
         if (!input.IsActive && role.IsActive && await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(role.Id, cancellationToken))
         {
             return UserGroupOperationResult.Fail(
-                "Cannot deactivate this user group because it contains the only active administrator(s) with Access Right Setup rights in the system.");
+                Loc.T("Cannot deactivate this user group because it contains the only active administrator(s) with Access Right Setup rights in the system."));
         }
 
         var before = Snapshot(role);
@@ -317,7 +318,7 @@ public sealed partial class UserGroupSetupService(
             return UserGroupOperationResult.Conflict();
         }
 
-        return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was saved.");
+        return UserGroupOperationResult.Ok(role.Id, Loc.T("{0} was saved.", role.RoleName));
     }
 
     public Task<UserGroupOperationResult> SetActiveAsync(long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default) =>
@@ -327,7 +328,7 @@ public sealed partial class UserGroupSetupService(
         long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default)
     {
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
-        if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (role is null) return UserGroupOperationResult.Fail(Loc.T("This user group no longer exists."));
         if (await IsProtectedFromActorAsync(role.RoleCode, cancellationToken))
             return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
@@ -335,12 +336,12 @@ public sealed partial class UserGroupSetupService(
             return rowVersionError!;
 
         if (role.IsActive == isActive)
-            return UserGroupOperationResult.Ok(role.Id, "No change.");
+            return UserGroupOperationResult.Ok(role.Id, Loc.T("No change."));
 
         if (!isActive && await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(role.Id, cancellationToken))
         {
             return UserGroupOperationResult.Fail(
-                "Cannot deactivate this user group because it contains the only active administrator(s) with Access Right Setup rights in the system.");
+                Loc.T("Cannot deactivate this user group because it contains the only active administrator(s) with Access Right Setup rights in the system."));
         }
 
         role.IsActive = isActive;
@@ -371,24 +372,24 @@ public sealed partial class UserGroupSetupService(
         long id, string? rowVersion, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (!canEditStructure)
-            return UserGroupOperationResult.Fail("You do not have permission to delete user groups.");
+            return UserGroupOperationResult.Fail(Loc.T("You do not have permission to delete user groups."));
 
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == id && r.DeletedAt == null, cancellationToken);
-        if (role is null) return UserGroupOperationResult.Fail("This user group no longer exists.");
+        if (role is null) return UserGroupOperationResult.Fail(Loc.T("This user group no longer exists."));
         if (await IsProtectedFromActorAsync(role.RoleCode, cancellationToken))
             return UserGroupOperationResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
 
         if (role.IsSystemRole)
             return UserGroupOperationResult.Fail(
-                "Built-in user groups cannot be deleted. Deactivate it instead.");
+                Loc.T("Built-in user groups cannot be deleted. Deactivate it instead."));
         if (db.CompanyAuthorizationEnabled && (await db.UserRoles.IgnoreQueryFilters().AnyAsync(r => r.RoleId == id, cancellationToken)
             || await db.PlatformUserRoles.AnyAsync(r => r.RoleId == id, cancellationToken)))
-            return UserGroupOperationResult.Fail("This global group still has company or platform memberships. Review all scopes before deleting it.");
+            return UserGroupOperationResult.Fail(Loc.T("This global group still has company or platform memberships. Review all scopes before deleting it."));
 
         if (await _lockoutGuard.WouldGroupActionRemoveLastEligibleAdminAsync(id, cancellationToken))
         {
             return UserGroupOperationResult.Fail(
-                "Cannot delete this user group because it contains the only active administrator(s) with Access Right Setup rights in the system.");
+                Loc.T("Cannot delete this user group because it contains the only active administrator(s) with Access Right Setup rights in the system."));
         }
 
         // Use exactly the member set the page shows (CompanyUserIds), so a group the
@@ -401,7 +402,7 @@ public sealed partial class UserGroupSetupService(
             ur => ur.RoleId == id && companyUserIds.Contains(ur.UserId), cancellationToken);
         if (assigned > 0)
             return UserGroupOperationResult.Fail(
-                $"{assigned} user{(assigned == 1 ? " is" : "s are")} still assigned to this group. Remove them first, or deactivate the group instead.");
+                assigned == 1 ? Loc.T("{0} user is still assigned to this group. Remove them first, or deactivate the group instead.", assigned) : Loc.T("{0} users are still assigned to this group. Remove them first, or deactivate the group instead.", assigned));
         var hiddenMemberships = await db.UserRoles.CountAsync(
             ur => ur.RoleId == id && !companyUserIds.Contains(ur.UserId), cancellationToken);
 
@@ -432,7 +433,7 @@ public sealed partial class UserGroupSetupService(
                 return UserGroupOperationResult.Conflict();
             }
 
-            return UserGroupOperationResult.Ok(role.Id, $"{role.RoleName} was deleted.");
+            return UserGroupOperationResult.Ok(role.Id, Loc.T("{0} was deleted.", role.RoleName));
         }, cancellationToken);
     }
 
@@ -657,15 +658,15 @@ public sealed partial class UserGroupSetupService(
         long? actingUserId, bool canManage, CancellationToken cancellationToken = default)
     {
         if (!canManage)
-            return MemberAssignResult.Fail("You do not have permission to change group members.");
+            return MemberAssignResult.Fail(Loc.T("You do not have permission to change group members."));
 
         if (userIds.Count == 0)
-            return MemberAssignResult.Fail("Select at least one employee to add.");
+            return MemberAssignResult.Fail(Loc.T("Select at least one employee to add."));
 
         var group = await db.Roles.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
         if (group is null)
-            return MemberAssignResult.Fail("This user group no longer exists.");
+            return MemberAssignResult.Fail(Loc.T("This user group no longer exists."));
         var actorIsSystemAccount = await systemAccounts.ActorIsSystemAccountAsync(cancellationToken);
         if (!actorIsSystemAccount && systemAccounts.IsSystemRoleCode(group.RoleCode))
             return MemberAssignResult.Fail(SystemAccountGuard.ProtectedGroupMessage);
@@ -673,7 +674,7 @@ public sealed partial class UserGroupSetupService(
         var distinctIds = userIds.Distinct().ToList();
         if (db.CompanyAuthorizationEnabled)
         {
-            if (grantPolicy == null) return MemberAssignResult.Fail("Membership authorization is unavailable.");
+            if (grantPolicy == null) return MemberAssignResult.Fail(Loc.T("Membership authorization is unavailable."));
             try { await grantPolicy.RequireMembershipGrantableAsync(groupId, cancellationToken); }
             catch (EmployeeRuleException ex) { return MemberAssignResult.Fail(ex.Message); }
         }
@@ -694,11 +695,11 @@ public sealed partial class UserGroupSetupService(
 
         foreach (var missing in distinctIds.Where(id => validUsers.All(u => u.Id != id)))
         {
-            skipped.Add($"user {missing}: no login account found");
+            skipped.Add(Loc.T("user {0}: no login account found", missing));
         }
         foreach (var dupe in validUsers.Where(u => alreadyMembers.Contains(u.Id)))
         {
-            skipped.Add($"{dupe.Email}: already a member");
+            skipped.Add(Loc.T("{0}: already a member", dupe.Email));
         }
 
         // A person holding a system-account group can only be changed by a system account.
@@ -707,14 +708,14 @@ public sealed partial class UserGroupSetupService(
             : await systemAccounts.SystemAccountUserIdsAsync(validUsers.Select(u => u.Id).ToList(), cancellationToken);
         foreach (var locked in validUsers.Where(u => protectedUsers.Contains(u.Id) && !alreadyMembers.Contains(u.Id)))
         {
-            skipped.Add($"{locked.Email}: system account, only a system account can change it");
+            skipped.Add(Loc.T("{0}: system account, only a system account can change it", locked.Email));
         }
 
         var toAdd = validUsers.Where(u => !alreadyMembers.Contains(u.Id) && !protectedUsers.Contains(u.Id)).ToList();
         if (toAdd.Count == 0)
         {
             return MemberAssignResult.Ok(0, skipped.Count, skipped,
-                "Nothing to add. Everyone selected is already a member.");
+                Loc.T("Nothing to add. Everyone selected is already a member."));
         }
 
         var result = await ExecuteInTransactionAsync(async ct =>
@@ -734,7 +735,7 @@ public sealed partial class UserGroupSetupService(
                     if (await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(user.Id, null, ct))
                     {
                         return UserGroupOperationResult.Fail(
-                            $"Cannot move {user.Email}. This user is the last active administrator with Access Right Setup management rights in the system.");
+                            Loc.T("Cannot move {0}. This user is the last active administrator with Access Right Setup management rights in the system.", user.Email));
                     }
 
                     var rowsToRemove = await db.UserRoles
@@ -774,11 +775,12 @@ public sealed partial class UserGroupSetupService(
         }, cancellationToken);
 
         if (!result.Succeeded)
-            return MemberAssignResult.Fail(result.Message ?? "Could not add members.");
+            return MemberAssignResult.Fail(result.Message ?? Loc.T("Could not add members."));
 
-        var verb = mode == MemberAssignMode.Replace ? "moved to" : "added to";
-        var message = $"{toAdd.Count} member{(toAdd.Count == 1 ? "" : "s")} {verb} {group.RoleName}."
-            + (skipped.Count > 0 ? $" {skipped.Count} skipped." : string.Empty);
+        var message = (mode == MemberAssignMode.Replace
+                ? toAdd.Count == 1 ? Loc.T("{0} member moved to {1}.", toAdd.Count, group.RoleName) : Loc.T("{0} members moved to {1}.", toAdd.Count, group.RoleName)
+                : toAdd.Count == 1 ? Loc.T("{0} member added to {1}.", toAdd.Count, group.RoleName) : Loc.T("{0} members added to {1}.", toAdd.Count, group.RoleName))
+            + (skipped.Count > 0 ? " " + Loc.T("{0} skipped.", skipped.Count) : string.Empty);
 
         return MemberAssignResult.Ok(toAdd.Count, skipped.Count, skipped, message);
     }
@@ -790,17 +792,17 @@ public sealed partial class UserGroupSetupService(
         long groupId, long userId, long? actingUserId, bool canManage, CancellationToken cancellationToken = default)
     {
         if (!canManage)
-            return UserGroupOperationResult.Fail("You do not have permission to change group members.");
+            return UserGroupOperationResult.Fail(Loc.T("You do not have permission to change group members."));
 
         // Safety rail: do not let an administrator remove their own access.
         if (actingUserId is { } acting && acting == userId)
             return UserGroupOperationResult.Fail(
-                "You cannot remove yourself from a user group. Ask another administrator to do it.");
+                Loc.T("You cannot remove yourself from a user group. Ask another administrator to do it."));
 
         var group = await db.Roles.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
         if (group is null)
-            return UserGroupOperationResult.Fail("This user group no longer exists.");
+            return UserGroupOperationResult.Fail(Loc.T("This user group no longer exists."));
         if (!await systemAccounts.ActorIsSystemAccountAsync(cancellationToken))
         {
             if (systemAccounts.IsSystemRoleCode(group.RoleCode))
@@ -812,12 +814,12 @@ public sealed partial class UserGroupSetupService(
         var companyId = companyContext.CompanyId;
         var belongsToCompany = await db.EligibleCompanyUsers(companyId).AnyAsync(user => user.Id == userId, cancellationToken);
         if (!belongsToCompany)
-            return UserGroupOperationResult.Fail("That user is not part of the active company workspace.");
+            return UserGroupOperationResult.Fail(Loc.T("That user is not part of the active company workspace."));
 
         var row = await db.UserRoles
             .FirstOrDefaultAsync(ur => ur.RoleId == groupId && ur.UserId == userId, cancellationToken);
         if (row is null)
-            return UserGroupOperationResult.Fail("That user is not a member of this group.");
+            return UserGroupOperationResult.Fail(Loc.T("That user is not a member of this group."));
 
         var email = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
@@ -827,7 +829,7 @@ public sealed partial class UserGroupSetupService(
         if (await _lockoutGuard.WouldRemoveLastEligibleAdminAsync(userId, groupId, cancellationToken))
         {
             return UserGroupOperationResult.Fail(
-                "Cannot remove this member. This is the last active administrator with Access Right Setup management rights in the system. Assign another administrator first.");
+                Loc.T("Cannot remove this member. This is the last active administrator with Access Right Setup management rights in the system. Assign another administrator first."));
         }
 
         return await ExecuteInTransactionAsync(async ct =>
@@ -847,7 +849,7 @@ public sealed partial class UserGroupSetupService(
                 });
 
             await db.SaveChangesAsync(ct);
-            return UserGroupOperationResult.Ok(groupId, $"{email} was removed from {group.RoleName}.");
+            return UserGroupOperationResult.Ok(groupId, Loc.T("{0} was removed from {1}.", email, group.RoleName));
         }, cancellationToken);
     }
 
@@ -866,22 +868,22 @@ public sealed partial class UserGroupSetupService(
         var errors = new Dictionary<string, string>();
 
         if (string.IsNullOrWhiteSpace(input.GroupName) || input.GroupName.Length > UserGroupSetupConstants.NameMaxLength)
-            errors[nameof(input.GroupName)] = $"Name is required and must be {UserGroupSetupConstants.NameMaxLength} characters or fewer.";
+            errors[nameof(input.GroupName)] = Loc.T("Name is required and must be {0} characters or fewer.", UserGroupSetupConstants.NameMaxLength);
 
         if (!CodeRegex().IsMatch(input.GroupCode))
         {
             errors[nameof(input.GroupCode)] =
-                $"Code must be {UserGroupSetupConstants.CodeMinLength}-{UserGroupSetupConstants.CodeMaxLength} characters: start with a letter, then uppercase letters, digits or underscores.";
+                Loc.T("Code must be {0}-{1} characters: start with a letter, then uppercase letters, digits or underscores.", UserGroupSetupConstants.CodeMinLength, UserGroupSetupConstants.CodeMaxLength);
         }
         else if (isNew && await db.Roles.AnyAsync(r => r.RoleCode == input.GroupCode, cancellationToken))
         {
             // Uniqueness includes soft-deleted rows, because permissions and later
             // code may still reference the code.
-            errors[nameof(input.GroupCode)] = "This code is already in use.";
+            errors[nameof(input.GroupCode)] = Loc.T("This code is already in use.");
         }
 
         if (input.Description is { Length: > UserGroupSetupConstants.DescriptionMaxLength })
-            errors[nameof(input.Description)] = $"Description must be {UserGroupSetupConstants.DescriptionMaxLength} characters or fewer.";
+            errors[nameof(input.Description)] = Loc.T("Description must be {0} characters or fewer.", UserGroupSetupConstants.DescriptionMaxLength);
 
         return errors;
     }

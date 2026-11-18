@@ -25,7 +25,7 @@ test('coverage, current-label limitations, no-match states and summary access re
 
 test('audit layout uses the system theme, native keyboard details and responsive filters', () => {
   for (const text of ['--dash-blue', '--dash-surface', '--dash-ink', ':focus-visible', '@media(max-width:600px)', 'overflow-x:auto', 'min-height:44px']) assert.ok(css.includes(text));
-  assert.match(view, /aria-label="Audit events" tabindex="0"/);
+  assert.match(view, /aria-label="@L\["Audit events"\]" tabindex="0"/);
   assert.doesNotMatch(view, /onclick=|javascript:/i);
 });
 

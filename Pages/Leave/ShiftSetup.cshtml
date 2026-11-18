@@ -4,7 +4,7 @@
 @model HrmsLogin.Pages.Leave.ShiftSetupModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Shifts";
+    ViewData["Title"] = L["Shifts"].Value;
     ViewData["CurrentModule"] = "department-shifts";
     var dayNames = HrmsLogin.Pages.Leave.ShiftSetupModel.WeekOrder;
     var employeesJson = JsonSerializer.Serialize(Model.Employees.Select(e => new
@@ -20,22 +20,20 @@
 }
 
 <div class="dashboard-enter company-page setup-page module-page shift-setup-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Shifts"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Shifts"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Leave</span>
-            <h1>Shifts</h1>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Shifts"]</h1>
             <p>
-                Set working times, rest days and holiday rules, and assign shifts by department or to a specific
-                employee of
-                @Model.CurrentCompanyName
+                @L["Set working times, rest days and holiday rules, and assign shifts by department or to a specific employee of {0}", Model.CurrentCompanyName]
             </p>
         </div>
         <div class="company-heading-actions">
-            <a class="dashboard-button company-cancel-button" asp-page="/Leave/LeaveSetupAudit">View Audit Trail</a>
+            <a class="dashboard-button company-cancel-button" asp-page="/Leave/LeaveSetupAudit">@L["View Audit Trail"]</a>
             <button type="button" class="dashboard-button company-primary-button" onclick="openChooser()">
-                <span aria-hidden="true">＋</span> Add Shift
+                <span aria-hidden="true">＋</span> @L["Add Shift"]
             </button>
         </div>
     </header>
@@ -52,56 +50,50 @@
         <summary>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
-                <strong>How shifts are assigned</strong>
-                <small>By department, by employee, or none.</small>
+                <strong>@L["How shifts are assigned"]</strong>
+                <small>@L["By department, by employee, or none."]</small>
             </span>
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
         <div class="setup-guidance-body">
             <p>
-                A shift is assigned <strong> by department</strong> (every employee of the department), to a
-                <strong>specific employee</strong>, or to <strong>none</strong> (a general shift you can give to
-                individual
-                employees from the Employee List). An employee's own shift wins over their department's shift; without
-                either,
-                the company working calendar applies.
-                Working hours are calculated from each day's start and end time. A <strong>rest day</strong> or
-                <strong>holiday</strong> between two working days of an unpaid leave is deducted at the factor set on
-                the shift
-                (0 = not deducted, 1 = a full day, 0.5 = half a day).
+                @L["A shift is assigned"] <strong> @L["by department"]</strong> @L["(every employee of the department), to a"]
+                <strong>@L["specific employee"]</strong>@L[", or to"] <strong>@L["none"]</strong> @L["(a general shift you can give to individual employees from the Employee List). An employee's own shift wins over their department's shift; without either, the company working calendar applies."]
+                @L["Working hours are calculated from each day's start and end time. A"] <strong>@L["rest day"]</strong> @L["or"]
+                <strong>@L["holiday"]</strong> @L["between two working days of an unpaid leave is deducted at the factor set on the shift (0 = not deducted, 1 = a full day, 0.5 = half a day)."]
             </p>
         </div>
     </details>
 
-    <section class="company-metric-grid" aria-label="Shift summary">
+    <section class="company-metric-grid" aria-label="@L["Shift summary"]">
         <article><span class="company-metric-icon total">SH</span>
-            <div><strong>@Model.Shifts.Count</strong><small>Shifts</small></div>
+            <div><strong>@Model.Shifts.Count</strong><small>@L["Shifts"]</small></div>
         </article>
         <article><span class="company-metric-icon active">✓</span>
-            <div><strong>@Model.Shifts.Count(r => r.Shift.IsActive)</strong><small>Active</small></div>
+            <div><strong>@Model.Shifts.Count(r => r.Shift.IsActive)</strong><small>@L["Active"]</small></div>
         </article>
         <article><span class="company-metric-icon inactive">–</span>
-            <div><strong>@Model.Shifts.Count(r => !r.Shift.IsActive)</strong><small>Inactive</small></div>
+            <div><strong>@Model.Shifts.Count(r => !r.Shift.IsActive)</strong><small>@L["Inactive"]</small></div>
         </article>
     </section>
 
     <div class="company-workspace panel-wide">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Working time</span>
-                    <h2>Shifts</h2>
+                <div><span>@L["Working time"]</span>
+                    <h2>@L["Shifts"]</h2>
                 </div>
                 <small id="shiftCount"></small>
             </header>
 
             <div class="company-filter-bar module-filter-bar single">
                 <label>
-                    <span class="sr-only">Assigned by</span>
-                    <select id="assignmentFilter" aria-label="Assigned by">
-                        <option value="">All shifts</option>
-                        <option value="Department">By department</option>
-                        <option value="Employee">By employee</option>
-                        <option value="None">None</option>
+                    <span class="sr-only">@L["Assigned by"]</span>
+                    <select id="assignmentFilter" aria-label="@L["Assigned by"]">
+                        <option value="">@L["All shifts"]</option>
+                        <option value="Department">@L["By department"]</option>
+                        <option value="Employee">@L["By employee"]</option>
+                        <option value="None">@L["None"]</option>
                     </select>
                 </label>
             </div>
@@ -110,13 +102,13 @@
                 <table class="company-table shift-table">
                     <thead>
                         <tr>
-                            <th>Shift</th>
-                            <th>Assigned by</th>
-                            <th>Week pattern</th>
-                            <th>Holidays</th>
-                            <th>Deduction inside unpaid leave</th>
-                            <th>Status</th>
-                            <th class="num">Actions</th>
+                            <th>@L["Shift"]</th>
+                            <th>@L["Assigned by"]</th>
+                            <th>@L["Week pattern"]</th>
+                            <th>@L["Holidays"]</th>
+                            <th>@L["Deduction inside unpaid leave"]</th>
+                            <th>@L["Status"]</th>
+                            <th class="num">@L["Actions"]</th>
                         </tr>
                     </thead>
                     <tbody id="shiftRows">
@@ -124,8 +116,7 @@
                         {
                             <tr id="noShiftsRow">
                                 <td colspan="7">
-                                    <div class="company-empty"><span>⌕</span><strong>No shifts yet</strong><small>Click “Add
-                                        Shift” to create one.</small></div>
+                                    <div class="company-empty"><span>⌕</span><strong>@L["No shifts yet"]</strong><small>@L["Click “Add Shift” to create one."]</small></div>
                                     </td>
                                 </tr>
                             }
@@ -164,60 +155,60 @@
                                         <span
                                             class="company-status @(shift.IsDefault ? "active" : row.AssignmentType == ShiftAssignmentType.Department ? "info" : row.AssignmentType == ShiftAssignmentType.Employee ? "warn" : "neutral")">
                                             <i></i>
-                                            @(shift.IsDefault ? "Default Shift" : ShiftAssignmentType.Label(row.AssignmentType))
+                                            @(shift.IsDefault ? L["Default Shift"] : L[ShiftAssignmentType.Label(row.AssignmentType)])
                                         </span>
                                         <small>
                                             @if (row.AssignmentType == ShiftAssignmentType.Department)
                                             {
-                                                @(row.DepartmentNames.Count == 0 ? "No departments" : string.Join(", ",
+                                                @(row.DepartmentNames.Count == 0 ? L["No departments"].Value : string.Join(", ",
                                         row.DepartmentNames))
                                             }
                                             else if (row.AssignmentType == ShiftAssignmentType.Employee)
                                             {
-                                                @(row.EmployeeNames.Count == 0 ? "No employee" : string.Join(", ",
+                                                @(row.EmployeeNames.Count == 0 ? L["No employee"].Value : string.Join(", ",
                                         row.EmployeeNames))
                                             }
                                             else if (shift.IsDefault)
                                             {
-                                                <span>Company default shift</span>
+                                                <span>@L["Company default shift"]</span>
                                             }
                                             else if (row.EmployeeNames.Count > 0)
                                             {
-                                                <span>Assigned to @row.EmployeeNames.Count employee(s)</span>
+                                                <span>@L["Assigned to {0} employee(s)", row.EmployeeNames.Count]</span>
                                             }
                                             else
                                             {
-                                                <span>General shift — available from Employee List</span>
+                                                <span>@L["General shift — available from Employee List"]</span>
                                             }
                                         </small>
                                     </td>
                                     <td class="shift-pattern-cell">@row.WorkingSummary</td>
-                                    <td>@(shift.ObservePublicHolidays ? "Observed" : "Not observed")</td>
+                                    <td>@(shift.ObservePublicHolidays ? L["Observed"] : L["Not observed"])</td>
                                     <td class="nowrap">
-                                        Rest day: @shift.RestDayDeductionDays.ToString("0.##") day<br />
-                                        Holiday: @shift.HolidayDeductionDays.ToString("0.##") day
+                                        @L["Rest day: {0} day", shift.RestDayDeductionDays.ToString("0.##")]<br />
+                                        @L["Holiday: {0} day", shift.HolidayDeductionDays.ToString("0.##")]
                                     </td>
                                     <td>
                                         @if (shift.IsActive)
                                         {
-                                            <span class="company-status active"><i></i>Active</span>
+                                            <span class="company-status active"><i></i>@L["Active"]</span>
                                         }
                                         else
                                         {
-                                            <span class="company-status inactive"><i></i>Inactive</span>
+                                            <span class="company-status inactive"><i></i>@L["Inactive"]</span>
                                         }
                                     </td>
                                     <td class="num actions">
                                         <div class="module-actions end">
                                             <button type="button" class="ms-mini-button sm btn-edit-shift"
-                                                    data-shift="@json">Edit</button>
+                                                    data-shift="@json">@L["Edit"]</button>
                                             @if (shift.IsActive)
                                             {
                                                 <form method="post" asp-page-handler="Delete"
-                                                      onsubmit="return confirm('Deactivate this shift? Its departments and employees will go back to the next applicable shift or the company working calendar.');">
+                                                      onsubmit='return confirm(@Json.Serialize(L["Deactivate this shift? Its departments and employees will go back to the next applicable shift or the company working calendar."].Value));'>
                                                     <input type="hidden" name="id" value="@shift.Id" />
                                                     <button type="submit"
-                                                            class="ms-mini-button sm danger btn-delete">Deactivate</button>
+                                                            class="ms-mini-button sm danger btn-delete">@L["Deactivate"]</button>
                                                 </form>
                                             }
                                         </div>
@@ -226,8 +217,7 @@
                             }
                             <tr id="noMatchRow" style="display:none;">
                                 <td colspan="7">
-                                    <div class="company-empty"><span>⌕</span><strong>No matches</strong><small>No shifts
-                                        match this assignment type.</small></div>
+                                    <div class="company-empty"><span>⌕</span><strong>@L["No matches"]</strong><small>@L["No shifts match this assignment type."]</small></div>
                                     </td>
                                 </tr>
                             </tbody>
@@ -236,14 +226,14 @@
                 </section>
 
                 <!-- ADD / EDIT SHIFT PANEL -->
-                <aside id="shiftPopup" class="content-card company-editor module-panel" data-module-panel aria-label="Shift"
+                <aside id="shiftPopup" class="content-card company-editor module-panel" data-module-panel aria-label="@L["Shift"]"
                        style="display:none;">
                     <header>
-                        <div><span>Shift</span>
-                            <h2 id="shiftPopupTitle">Add Shift</h2>
+                        <div><span>@L["Shift"]</span>
+                            <h2 id="shiftPopupTitle">@L["Add Shift"]</h2>
                         </div>
                         <button type="button" onclick="closeShiftPopup()" data-module-panel-close
-                                aria-label="Close shift panel">×</button>
+                                aria-label="@L["Close shift panel"]">×</button>
                     </header>
 
                     <form method="post" asp-page-handler="Save" id="shiftForm" class="company-form">
@@ -251,27 +241,27 @@
 
                         <div class="company-form-grid">
                             <div class="module-field span-two">
-                                <label for="Input_Name">Shift Name</label>
+                                <label for="Input_Name">@L["Shift Name"]</label>
                                 <input name="Input.Name" id="Input_Name" maxlength="100"
-                                       placeholder="e.g. Office Hours (Mon–Fri)" required />
+                                       placeholder="@L["e.g. Office Hours (Mon–Fri)"]" required />
                             </div>
                             <div class="module-field span-two">
-                                <label for="Input_Description">Description (Optional)</label>
+                                <label for="Input_Description">@L["Description (Optional)"]</label>
                                 <input name="Input.Description" id="Input_Description" maxlength="500" />
                             </div>
                         </div>
 
                         <div class="module-panel-section">
-                            <h3>Weekly pattern</h3>
+                            <h3>@L["Weekly pattern"]</h3>
                             <div class="company-table-wrap shift-week-wrap">
                                 <table class="company-table compact shift-week-table">
                                     <thead>
                                         <tr>
-                                            <th>Day</th>
-                                            <th>Type</th>
-                                            <th>Start</th>
-                                            <th>End</th>
-                                            <th>Hours</th>
+                                            <th>@L["Day"]</th>
+                                            <th>@L["Type"]</th>
+                                            <th>@L["Start"]</th>
+                                            <th>@L["End"]</th>
+                                            <th>@L["Hours"]</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -279,15 +269,15 @@
                                         {
                                             <tr>
                                                 <td>
-                                                    @dayNames[i]
+                                                    @L[dayNames[i].ToString()]
                                                     <input type="hidden" name="Input.Days[@i].DayOfWeek"
                                                            value="@((int)dayNames[i])" />
                                                 </td>
                                                 <td>
                                                     <select name="Input.Days[@i].IsWorkingDay" class="module-cell-input day-type"
                                                             data-day="@((int)dayNames[i])">
-                                                        <option value="true">Working day</option>
-                                                        <option value="false">Rest day</option>
+                                                        <option value="true">@L["Working day"]</option>
+                                                        <option value="false">@L["Rest day"]</option>
                                                     </select>
                                                 </td>
                                                 <td>
@@ -307,8 +297,7 @@
                                 </table>
                             </div>
                             <p>
-                                Hours are calculated from the start and end time. An end time earlier than the
-                                start (for example 22:00 to 06:00) means the shift finishes the next day.
+                                @L["Hours are calculated from the start and end time. An end time earlier than the start (for example 22:00 to 06:00) means the shift finishes the next day."]
                             </p>
                         </div>
 
@@ -316,42 +305,41 @@
                             <input type="checkbox" name="Input.ObservePublicHolidays" id="Input_ObservePublicHolidays"
                                    value="true" checked />
                             <span><i></i></span>
-                            <p><strong>Observe public holidays</strong><small>Public holidays from Holiday Calendar are treated
-                                as holidays for this shift.</small></p>
+                            <p><strong>@L["Observe public holidays"]</strong><small>@L["Public holidays from Holiday Calendar are treated as holidays for this shift."]</small></p>
                                 <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
                             </label>
 
                             <div class="company-form-grid module-panel-section">
                                 <div class="module-field">
-                                    <label for="Input_RestDayDeductionDays">Rest day deduction (days)</label>
+                                    <label for="Input_RestDayDeductionDays">@L["Rest day deduction (days)"]</label>
                                     <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" type="number"
                                            step="0.25" min="0" max="1" value="0" />
-                                    <small>Salary days deducted for each rest day between two unpaid-leave working days.</small>
+                                    <small>@L["Salary days deducted for each rest day between two unpaid-leave working days."]</small>
                                 </div>
                                 <div class="module-field">
-                                    <label for="Input_HolidayDeductionDays">Holiday deduction (days)</label>
+                                    <label for="Input_HolidayDeductionDays">@L["Holiday deduction (days)"]</label>
                                     <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" type="number"
                                            step="0.25" min="0" max="1" value="0" />
-                                    <small>Salary days deducted for each holiday between two unpaid-leave working days.</small>
+                                    <small>@L["Salary days deducted for each holiday between two unpaid-leave working days."]</small>
                                 </div>
                             </div>
 
                             <!-- ASSIGNMENT -->
                             <div class="module-panel-section">
                                 <div class="module-field">
-                                    <label for="Input_AssignmentType">Assigned by</label>
+                                    <label for="Input_AssignmentType">@L["Assigned by"]</label>
                                     <select name="Input.AssignmentType" id="Input_AssignmentType">
-                                        <option value="Department">By department</option>
-                                        <option value="Employee">By employee</option>
-                                        <option value="None">None</option>
+                                        <option value="Department">@L["By department"]</option>
+                                        <option value="Employee">@L["By employee"]</option>
+                                        <option value="None">@L["None"]</option>
                                     </select>
                                 </div>
 
                                 <!-- SHARED EMPLOYEE BRANCH FILTER -->
                                 <div id="employeeBranchFilterPanel" class="module-field" style="display:none;">
-                                    <label for="employeeBranchFilter">Filter by branch</label>
+                                    <label for="employeeBranchFilter">@L["Filter by branch"]</label>
                                     <select id="employeeBranchFilter">
-                                        <option value="">All branches</option>
+                                        <option value="">@L["All branches"]</option>
                                         @foreach (var branch in Model.Branches)
                                         {
                                             <option value="@branch.Id">@branch.Name</option>
@@ -361,12 +349,12 @@
 
                                 <!-- DEPARTMENT ASSIGNMENT -->
                                 <div id="panelDepartment" class="module-field">
-                                    <span class="module-label">Applies to departments</span>
+                                    <span class="module-label">@L["Applies to departments"]</span>
 
                                     <div class="module-check-list">
                                         @if (Model.Departments.Count == 0)
                                         {
-                                            <span class="module-muted">No active departments found for this company.</span>
+                                            <span class="module-muted">@L["No active departments found for this company."]</span>
                                         }
 
                                         @foreach (var dept in Model.Departments)
@@ -379,7 +367,7 @@
                                                     @dept.Name
                                                     @if (dept.ShiftName != null)
                                                     {
-                                                        <small>(currently: @dept.ShiftName)</small>
+                                                        <small>@L["(currently: {0})", dept.ShiftName]</small>
                                                     }
                                                 </span>
                                             </label>
@@ -387,8 +375,7 @@
                                     </div>
 
                                     <small>
-                                        A department can only follow one shift. Departments already in another active
-                                        shift are disabled — remove them from that shift first.
+                                        @L["A department can only follow one shift. Departments already in another active shift are disabled — remove them from that shift first."]
                                     </small>
                                 </div>
 
@@ -396,12 +383,11 @@
                                 <div id="panelEmployee" style="display:none;">
                                     <div class="company-form-grid">
                                         <div class="module-field span-two">
-                                            <label for="Input_EmployeeId">Employee</label>
+                                            <label for="Input_EmployeeId">@L["Employee"]</label>
                                             <select name="Input.EmployeeId" id="Input_EmployeeId"></select>
 
                                             <small>
-                                                An employee can only have one dedicated shift. Employees who already have one are
-                                                disabled — change it in that shift first.
+                                                @L["An employee can only have one dedicated shift. Employees who already have one are disabled — change it in that shift first."]
                                             </small>
                                         </div>
                                     </div>
@@ -417,10 +403,9 @@
                                             <span><i></i></span>
 
                                             <p>
-                                                <strong>Default Shift</strong>
+                                                <strong>@L["Default Shift"]</strong>
                                                 <small>
-                                                    Use this shift as the company's default working shift when an employee
-                                                    has no dedicated employee or department shift.
+                                                    @L["Use this shift as the company's default working shift when an employee has no dedicated employee or department shift."]
                                                 </small>
                                             </p>
 
@@ -428,7 +413,7 @@
                                         </label>
 
                                         <div id="panelNoneEmployees" class="module-field" style="display:none;">
-                                            <label>Assign to employees (Optional)</label>
+                                            <label>@L["Assign to employees (Optional)"]</label>
 
                                             <div class="company-form-grid">
                                                 <div class="module-field span-two">
@@ -437,10 +422,7 @@
                                                     </div>
 
                                                     <small>
-                                                        Select the employees who should use this shift.
-                                                        Employees already assigned to another dedicated shift cannot be selected.
-                                                        Leave all employees unchecked to keep the shift generally available from
-                                                        Employee List.
+                                                        @L["Select the employees who should use this shift. Employees already assigned to another dedicated shift cannot be selected. Leave all employees unchecked to keep the shift generally available from Employee List."]
                                                     </small>
                                                 </div>
                                             </div>
@@ -452,16 +434,14 @@
                             <label class="company-status-toggle">
                                 <input type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true" checked />
                                 <span><i></i></span>
-                                <p><strong>Active</strong><small>Inactive shifts no longer apply to departments or
-                                    employees.</small></p>
+                                <p><strong>@L["Active"]</strong><small>@L["Inactive shifts no longer apply to departments or employees."]</small></p>
                                     <input type="hidden" name="Input.IsActive" value="false" />
                                 </label>
 
                                 <footer>
                                     <button type="button" class="dashboard-button company-cancel-button"
-                                            onclick="closeShiftPopup()">Cancel</button>
-                                    <button type="submit" class="dashboard-button company-primary-button" id="shiftSaveButton">Save
-                                        Shift</button>
+                                            onclick="closeShiftPopup()">@L["Cancel"]</button>
+                                    <button type="submit" class="dashboard-button company-primary-button" id="shiftSaveButton">@L["Save Shift"]</button>
                                     </footer>
                                 </form>
                             </aside>
@@ -470,6 +450,20 @@
 
                     @section Scripts {
                         <script>
+                            const i18n = {
+                                ofShifts: @Json.Serialize(L["{0} of {1} shift(s)"].Value),
+                                restDay: @Json.Serialize(L["Rest day"].Value),
+                                invalid: @Json.Serialize(L["Invalid"].Value),
+                                hours: @Json.Serialize(L["{0} h"].Value),
+                                nextDay: @Json.Serialize(L["(+1 day)"].Value),
+                                noEmployees: @Json.Serialize(L["No employees are available. Please check the employee records for this company."].Value),
+                                noBranchEmployees: @Json.Serialize(L["No employees found for this branch."].Value),
+                                hasShift: @Json.Serialize(L["has shift: {0}"].Value),
+                                selectEmployee: @Json.Serialize(L["Select an employee"].Value),
+                                addShift: @Json.Serialize(L["Add Shift"].Value),
+                                editShift: @Json.Serialize(L["Edit Shift"].Value),
+                                updateShift: @Json.Serialize(L["Update Shift"].Value)
+                            };
                             const employees = @Html.Raw(employeesJson);
                             const defaultWeek = [1, 2, 3, 4, 5, 6, 0].map(d => ({
                                 day: d, working: d >= 1 && d <= 5, start: '09:00', end: '18:00'
@@ -486,7 +480,7 @@
                                 });
                                 const total = document.querySelectorAll('tr.shift-row').length;
                                 document.getElementById('noMatchRow').style.display = total > 0 && visible === 0 ? '' : 'none';
-                                document.getElementById('shiftCount').innerText = total > 0 ? visible + ' of ' + total + ' shift(s)' : '';
+                                document.getElementById('shiftCount').innerText = total > 0 ? i18n.ofShifts.replace('{0}', visible).replace('{1}', total) : '';
                             }
 
                             function minutes(value) {
@@ -504,14 +498,14 @@
                                     start.disabled = !working;
                                     end.disabled = !working;
                                     label.classList.remove('invalid');
-                                    if (!working) { label.textContent = 'Rest day'; return; }
+                                    if (!working) { label.textContent = i18n.restDay; return; }
                                     const s = minutes(start.value), e = minutes(end.value);
                                     if (s === null || e === null) { label.textContent = '—'; return; }
                                     let diff = e - s;
                                     if (diff < 0) diff += 24 * 60;
-                                    if (diff === 0) { label.textContent = 'Invalid'; label.classList.add('invalid'); return; }
+                                    if (diff === 0) { label.textContent = i18n.invalid; label.classList.add('invalid'); return; }
                                     const hours = Math.round(diff / 60 * 100) / 100;
-                                    label.textContent = hours + ' h' + (e <= s ? ' (+1 day)' : '');
+                                    label.textContent = i18n.hours.replace('{0}', hours) + (e <= s ? ' ' + i18n.nextDay : '');
                                 });
                             }
 
@@ -571,8 +565,8 @@
                                         const empty = document.createElement('span');
                                         empty.className = 'module-muted';
                                         empty.textContent = employees.length === 0
-                                            ? 'No employees are available. Please check the employee records for this company.'
-                                            : 'No employees found for this branch.';
+                                            ? i18n.noEmployees
+                                            : i18n.noBranchEmployees;
 
                                         container.appendChild(empty);
                                         return;
@@ -599,7 +593,7 @@
                                             e.name +
                                             (e.department ? ' — ' + e.department : '') +
                                             (e.branch ? ' (' + e.branch + ')' : '') +
-                                            (taken ? ' — has shift: ' + e.shiftName : '');
+                                            (taken ? ' — ' + i18n.hasShift.replace('{0}', e.shiftName) : '');
 
                                         label.appendChild(checkbox);
                                         label.appendChild(text);
@@ -617,7 +611,7 @@
 
                                 const placeholder = document.createElement('option');
                                 placeholder.value = '';
-                                placeholder.textContent = 'Select an employee';
+                                placeholder.textContent = i18n.selectEmployee;
                                 select.appendChild(placeholder);
 
                                 employees
@@ -636,7 +630,7 @@
                                             e.name +
                                             (e.department ? ' — ' + e.department : '') +
                                             (e.branch ? ' (' + e.branch + ')' : '') +
-                                            (taken ? ' — has shift: ' + e.shiftName : '');
+                                            (taken ? ' — ' + i18n.hasShift.replace('{0}', e.shiftName) : '');
 
                                         option.disabled = !!taken;
                                         option.selected = selectedSet.has(Number(e.id));
@@ -669,8 +663,8 @@
                                     days: defaultWeek
                                 };
                                 editingShiftId = s.id;
-                                document.getElementById('shiftPopupTitle').innerText = s.id === 0 ? 'Add Shift' : 'Edit Shift';
-                                document.getElementById('shiftSaveButton').innerText = s.id === 0 ? 'Add Shift' : 'Update Shift';
+                                document.getElementById('shiftPopupTitle').innerText = s.id === 0 ? i18n.addShift : i18n.editShift;
+                                document.getElementById('shiftSaveButton').innerText = s.id === 0 ? i18n.addShift : i18n.updateShift;
                                 document.getElementById('Input_Id').value = s.id;
                                 document.getElementById('Input_Name').value = s.name || '';
                                 document.getElementById('Input_Description').value = s.description || '';

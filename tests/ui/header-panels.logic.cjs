@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/localized-vm.cjs');
 const read = file => fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
 
 class Element {

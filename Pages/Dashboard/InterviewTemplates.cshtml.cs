@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -26,7 +27,7 @@ public sealed class InterviewTemplatesModel(HrmsDbContext db, RecruitmentService
             ?? await security.AccessAsync(RecruitmentModuleSlugs.Tools, ct);
 
         if (Access == null || (!Access.CanApprove && !Access.IsSystemAccount))
-            throw new EmployeeRuleException("Recruitment Tools approval access is required.");
+            throw new EmployeeRuleException(Loc.T("Recruitment Tools approval access is required."));
 
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         Response.Headers.CacheControl = "no-store";
@@ -73,9 +74,9 @@ public sealed class InterviewTemplatesModel(HrmsDbContext db, RecruitmentService
         try { await AuthorizeAsync(ct); } catch (EmployeeRuleException) { return Forbid(); }
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var id = await service.SaveInterviewTemplateAsync(Input, ct);
-            Message = "Template saved. Existing rounds keep their original criteria.";
+            Message = Loc.T("Template saved. Existing rounds keep their original criteria.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, id });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
@@ -84,7 +85,7 @@ public sealed class InterviewTemplatesModel(HrmsDbContext db, RecruitmentService
             if (ex is InterviewValidationException validation)
                 foreach (var error in validation.Errors) ModelState.AddModelError("Input." + error.Field, error.Message);
             else
-                ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "The template changed or its name is already used. Reload and try again.");
+                ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("The template changed or its name is already used. Reload and try again."));
             if (Input.Criteria.Count == 0) Input.Criteria = InterviewScorecards.DefaultCriteria();
             foreach (var criterion in Input.Criteria)
                 while (criterion.Anchors.Count < 5) criterion.Anchors.Add("");

@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Text.Json;
@@ -91,13 +92,13 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
                                                                                      select v.Id).SingleAsync(ct);
     private static string Required(string? value, string label, int max = 1000)
     {
-        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > max || value.Any(c => char.IsControl(c) && c != '\r' && c != '\n' && c != '\t')) throw new AppraisalRuleException($"Enter {label} (up to {max} characters).");
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > max || value.Any(c => char.IsControl(c) && c != '\r' && c != '\n' && c != '\t')) throw new AppraisalRuleException(Loc.T("Enter {0} (up to {1} characters).", label, max));
         return value.Trim();
     }
     private static void CheckVersion(byte[] actual, string? expected)
     {
         if (string.IsNullOrEmpty(expected) || !string.Equals(Convert.ToBase64String(actual), expected, StringComparison.Ordinal))
-            throw new AppraisalRuleException("This record changed. Refresh it before saving; your changes have not been applied.");
+            throw new AppraisalRuleException(Loc.T("This record changed. Refresh it before saving; your changes have not been applied."));
     }
     private void Stamp(object entity, AppraisalActor actor, bool created = false)
     {
@@ -116,17 +117,17 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
         AppraisalAuthorization.Record(actor, a); return a;
     }
     private static void NewWorkflow(Appraisal a)
-    { if (a.WorkflowVersion != 2) throw new AppraisalRuleException("Historical appraisals are read-only. Create a new cycle for the new workflow."); }
+    { if (a.WorkflowVersion != 2) throw new AppraisalRuleException(Loc.T("Historical appraisals are read-only. Create a new cycle for the new workflow.")); }
     private async Task ActiveStaff(long employee, long company, CancellationToken ct)
     {
         if (!await db.Employees.AnyAsync(e => e.Id == employee && e.CompanyId == company && e.IsActive && e.DeletedAt == null, ct)
             || !await db.Users.AnyAsync(u => u.EmployeeId == employee && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct))
-            throw new AppraisalRuleException("Choose an active company employee with an active, unlocked linked login account.");
+            throw new AppraisalRuleException(Loc.T("Choose an active company employee with an active, unlocked linked login account."));
     }
     public async Task<long> ExecuteAsync(string slug, string operation, AppraisalEdit input, CancellationToken ct = default)
     {
         Validator.ValidateObject(input, new ValidationContext(input), true);
-        if (!Enabled || !await ReadyAsync(ct)) throw new AppraisalRuleException("The KPI workflow is not enabled or its approved migration has not been installed.");
+        if (!Enabled || !await ReadyAsync(ct)) throw new AppraisalRuleException(Loc.T("The KPI workflow is not enabled or its approved migration has not been installed."));
         long result = 0;
         try
         {
@@ -135,7 +136,7 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
                 db.ChangeTracker.Clear(); await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
                 var actor = await AccessAsync(slug, ct);
                 // A committed transition can be safely retried with the same form operation ID.
-                if (input.OperationId == Guid.Empty) throw new AppraisalRuleException("Refresh this form before submitting.");
+                if (input.OperationId == Guid.Empty) throw new AppraisalRuleException(Loc.T("Refresh this form before submitting."));
                 var prior = await db.Set<AppraisalReviewVersion>().AsNoTracking().SingleOrDefaultAsync(v => v.OperationId == input.OperationId, ct);
                 if (prior != null)
                 {
@@ -175,14 +176,14 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
             db.ChangeTracker.Clear(); audit.Record("Appraisal", AuditAction.Update, input.Id, "Appraisal operation rejected", new { slug, operation, outcome = "Rejected" });
             await db.SaveChangesAsync(ct); throw;
         }
-        catch (DbUpdateConcurrencyException) { throw new AppraisalRuleException("Another user changed this record. Refresh before trying again."); }
+        catch (DbUpdateConcurrencyException) { throw new AppraisalRuleException(Loc.T("Another user changed this record. Refresh before trying again.")); }
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException sql && sql.Number is 2601 or 2627)
-        { throw new AppraisalRuleException("A matching record already exists or this form was already submitted. Refresh the list before trying again."); }
+        { throw new AppraisalRuleException(Loc.T("A matching record already exists or this form was already submitted. Refresh the list before trying again.")); }
     }
     private async Task SetState(Appraisal a, string next, AppraisalActor actor, string reason, CancellationToken ct)
     {
         var old = a.WorkflowState; var oldStatus = a.StatusId; a.WorkflowState = next; a.StatusId = await Status(next, ct); Stamp(a, actor);
-        db.Add(new AppraisalStatusHistory { AppraisalId = a.Id, OldStatusId = oldStatus, NewStatusId = a.StatusId, ChangedBy = actor.UserId, Remarks = Required(reason, "a transition reason"), ChangedAt = DateTimeOffset.UtcNow });
+        db.Add(new AppraisalStatusHistory { AppraisalId = a.Id, OldStatusId = oldStatus, NewStatusId = a.StatusId, ChangedBy = actor.UserId, Remarks = Required(reason, Loc.T("a transition reason")), ChangedAt = DateTimeOffset.UtcNow });
         Audit("Appraisal", a.Id, next, actor, new { state = old, revision = a.ReviewRevision }, new { state = next, revision = a.ReviewRevision, reason });
         db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{next}", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
     }

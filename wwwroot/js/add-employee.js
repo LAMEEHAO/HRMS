@@ -271,7 +271,7 @@
             if (number) number.textContent = String(index + 1);
             var remove = row.querySelector("[data-repeat-remove]");
             if (remove) {
-                remove.setAttribute("aria-label", (remove.dataset.removeLabel || "Remove row") + " " + (index + 1));
+                remove.setAttribute("aria-label", (remove.dataset.removeLabel || t("Remove row")) + " " + (index + 1));
                 remove.disabled = rows.length <= min;
             }
         });
@@ -298,7 +298,7 @@
                 var row = fragment.querySelector("[data-repeat-row]");
                 container.appendChild(fragment);
                 reindex(list);
-                announce(list, "Row added");
+                announce(list, t("Row added"));
                 var first = row && row.querySelector("input, select, textarea");
                 if (first) first.focus();
             });
@@ -312,7 +312,7 @@
             if (!row) return;
             row.remove();
             reindex(list);
-            announce(list, "Row removed");
+            announce(list, t("Row removed"));
             if (add) add.focus();
         });
         reindex(list);
@@ -360,7 +360,7 @@
             var joined = parseInt(parts[1], 10) * 10000 + parseInt(parts[2], 10) * 100 + parseInt(parts[3], 10);
             if (joined > today) {
                 show = true;
-                joinWarningText.textContent = "The login will work before the join date (" + parts[3] + " " + months[parseInt(parts[2], 10) - 1] + " " + parts[1] + ").";
+                joinWarningText.textContent = t("The login will work before the join date ({0}).", parts[3] + " " + months[parseInt(parts[2], 10) - 1] + " " + parts[1]);
             }
         }
         joinWarning.hidden = !show;

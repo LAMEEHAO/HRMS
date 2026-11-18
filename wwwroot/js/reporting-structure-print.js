@@ -6,7 +6,7 @@
     const status = page.querySelector('[data-reporting-print-status]');
     button.addEventListener('click', async () => {
         button.disabled = true;
-        status.textContent = 'Preparing report…';
+        status.textContent = t('Preparing report…');
         let frame;
         try {
             await document.fonts.ready;
@@ -18,7 +18,7 @@
             chart.querySelectorAll('.reporting-toggle').forEach(toggle => {
                 const label = document.createElement('span');
                 label.className = 'reporting-print-branch-label';
-                label.textContent = toggle.getAttribute('aria-expanded') === 'false' ? 'Reports collapsed' : 'Reports expanded';
+                label.textContent = toggle.getAttribute('aria-expanded') === 'false' ? t('Reports collapsed') : t('Reports expanded');
                 toggle.replaceWith(label);
             });
             chart.querySelectorAll('button').forEach(node => {
@@ -28,7 +28,7 @@
             document.querySelector('[data-reporting-print-frame]')?.remove();
             frame = document.createElement('iframe');
             frame.dataset.reportingPrintFrame = '';
-            frame.title = 'Reporting Structure print preview';
+            frame.title = t('Reporting Structure print preview');
             // Keep rendered geometry available for measurement without changing the live chart.
             Object.assign(frame.style, { position: 'fixed', left: '-20000px', top: '0', width: '1200px', height: '900px', border: '0' });
             document.body.append(frame);
@@ -70,7 +70,7 @@
             const canvas = doc.createElement('section'); canvas.className = 'reporting-print-canvas';
             canvas.append(chart); sheet.append(canvas);
             const footer = doc.createElement('footer'); footer.className = 'reporting-print-footer';
-            footer.textContent = `Generated ${new Date().toLocaleString()} · Current visible branches only · Read-only reporting structure`;
+            footer.textContent = t('Generated {0} · Current visible branches only · Read-only reporting structure', new Date().toLocaleString());
             sheet.append(footer); doc.body.append(sheet);
             await Promise.all([...doc.querySelectorAll('link[rel="stylesheet"]')].map(link => link.sheet ? Promise.resolve() : new Promise(resolve => { link.onload = resolve; link.onerror = resolve; setTimeout(resolve, 5000); })));
             await doc.fonts.ready;
@@ -82,7 +82,7 @@
                 throw new Error('This chart is too large. Collapse some branches and download again.');
             sheet.style.width = `${width}px`;
             const renderScale = Math.min(2, 15000 / Math.max(width,height), Math.sqrt(24000000 / (width*height)));
-            status.textContent = 'Creating PDF…';
+            status.textContent = t('Creating PDF…');
             // Resolve modern theme color functions to rgb() for the bundled renderer.
             const probe = doc.createElement('canvas'); probe.width = probe.height = 1;
             const context = probe.getContext('2d', { willReadFrequently: true });
@@ -107,10 +107,10 @@
             document.body.append(link); link.click(); link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 60000);
             frame.remove();
-            status.textContent = `PDF downloaded · ${count} employees.`;
+            status.textContent = t('PDF downloaded · {0} employees.', count);
         } catch (error) {
             frame?.remove();
-            status.textContent = (error.message?.startsWith('This chart is too large') || error.message?.startsWith('The company logo')) ? error.message : 'The PDF could not be created. Please try again.';
+            status.textContent = error.message?.startsWith('This chart is too large') ? t('This chart is too large. Collapse some branches and download again.') : error.message?.startsWith('The company logo') ? t('The company logo could not be loaded. Check its image in Company setup and try again.') : error.message === 'No reporting data to print.' ? t('No reporting data to print.') : t('The PDF could not be created. Please try again.');
         } finally {
             button.disabled = false;
         }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Leave.LeaveSetup;
 
@@ -196,7 +197,7 @@ public class LeaveSetupModel : PageModel
                 .Companies.Where(c => c.Id == companyId)
                 .Select(c => c.CompanyName)
                 .FirstOrDefaultAsync()
-            ?? "Current Company";
+            ?? Loc.T("Current Company");
 
         if (ActiveTab == "balances")
         {
@@ -371,7 +372,7 @@ public class LeaveSetupModel : PageModel
         if (year < 2000 || year > 2100)
         {
             IsSuccess = false;
-            Message = "Enter a valid year.";
+            Message = Loc.T("Enter a valid year.");
             return BalancesBack(employeeId);
         }
 
@@ -390,7 +391,7 @@ public class LeaveSetupModel : PageModel
         {
             IsSuccess = false;
             Message =
-                "The submitted form contains duplicate balance rows. Please refresh and try again.";
+                Loc.T("The submitted form contains duplicate balance rows. Please refresh and try again.");
             return BalancesBack(employeeId);
         }
 
@@ -406,14 +407,14 @@ public class LeaveSetupModel : PageModel
             )
             {
                 IsSuccess = false;
-                Message = "One or more selected balances do not belong to this company.";
+                Message = Loc.T("One or more selected balances do not belong to this company.");
                 return BalancesBack(employeeId);
             }
 
             if (!leaveType.IsActive || balance.LeaveTypeIsActive == false)
             {
                 IsSuccess = false;
-                Message = $"{leaveType.Name}: inactive leave types cannot be adjusted.";
+                Message = Loc.T("{0}: inactive leave types cannot be adjusted.", Loc.T(leaveType.Name));
                 return BalancesBack(employeeId);
             }
 
@@ -423,7 +424,7 @@ public class LeaveSetupModel : PageModel
             if (total < 0 || total > 365)
             {
                 IsSuccess = false;
-                Message = $"{leaveType.Name}: total days must be 0 to 365.";
+                Message = Loc.T("{0}: total days must be 0 to 365.", Loc.T(leaveType.Name));
                 return BalancesBack(employeeId);
             }
 
@@ -431,7 +432,7 @@ public class LeaveSetupModel : PageModel
             {
                 IsSuccess = false;
                 Message =
-                    $"{leaveType.Name}: total cannot be less than the {used:0.##} days already used.";
+                    Loc.T("{0}: total cannot be less than the {1} days already used.", Loc.T(leaveType.Name), used.ToString("0.##"));
                 return BalancesBack(employeeId);
             }
 
@@ -442,14 +443,14 @@ public class LeaveSetupModel : PageModel
         if (changes.Count == 0)
         {
             IsSuccess = true;
-            Message = "No changes to save.";
+            Message = Loc.T("No changes to save.");
             return BalancesBack(employeeId);
         }
 
         if (string.IsNullOrWhiteSpace(remark))
         {
             IsSuccess = false;
-            Message = "Please enter an adjustment remark before saving changes.";
+            Message = Loc.T("Please enter an adjustment remark before saving changes.");
             return BalancesBack(employeeId);
         }
 
@@ -461,7 +462,7 @@ public class LeaveSetupModel : PageModel
         if (string.IsNullOrWhiteSpace(adjustedBy))
         {
             IsSuccess = false;
-            Message = "Unable to identify the user making this adjustment.";
+            Message = Loc.T("Unable to identify the user making this adjustment.");
             return BalancesBack(employeeId);
         }
 
@@ -515,7 +516,7 @@ public class LeaveSetupModel : PageModel
         });
 
         IsSuccess = true;
-        Message = $"{changes.Count} balance(s) updated.";
+        Message = Loc.T("{0} balance(s) updated.", changes.Count);
         return BalancesBack(employeeId);
     }
 
@@ -530,7 +531,7 @@ public class LeaveSetupModel : PageModel
         Year = year;
         await _balances.EnsureBalancesAsync(employeeId, year);
         IsSuccess = true;
-        Message = "Missing balances created.";
+        Message = Loc.T("Missing balances created.");
         return BalancesBack(employeeId);
     }
 
@@ -555,7 +556,7 @@ public class LeaveSetupModel : PageModel
         {
             ModelState.AddModelError(
                 "Input.Name",
-                $"A leave type named '{trimmedName}' already exists in this company."
+                Loc.T("A leave type named '{0}' already exists in this company.", trimmedName)
             );
         }
 
@@ -568,14 +569,14 @@ public class LeaveSetupModel : PageModel
             {
                 ModelState.AddModelError(
                     "Input.ColorCode",
-                    "A color must be selected for a standard leave."
+                    Loc.T("A color must be selected for a standard leave.")
                 );
             }
             else if (color == UnpaidLeaveColor || color == OtherLeaveColor)
             {
                 ModelState.AddModelError(
                     "Input.ColorCode",
-                    "This color is reserved for Unpaid Leave or Other Leaves."
+                    Loc.T("This color is reserved for Unpaid Leave or Other Leaves.")
                 );
             }
             else
@@ -593,7 +594,7 @@ public class LeaveSetupModel : PageModel
                 {
                     ModelState.AddModelError(
                         "Input.ColorCode",
-                        "This color is already being used by another standard leave type in this company."
+                        Loc.T("This color is already being used by another standard leave type in this company.")
                     );
                 }
             }
@@ -612,7 +613,7 @@ public class LeaveSetupModel : PageModel
             {
                 ModelState.AddModelError(
                     "Input.ProrationFixedDays",
-                    "Enter the fixed number of days (1 to 31) used to prorate this leave."
+                    Loc.T("Enter the fixed number of days (1 to 31) used to prorate this leave.")
                 );
             }
         }
@@ -624,12 +625,12 @@ public class LeaveSetupModel : PageModel
         if (tierInputs.Any(t => t.MinYearsOfService is < 0 or > 60 || t.Days is < 0 or > 365))
             ModelState.AddModelError(
                 "Input.Tiers",
-                "Tier years must be 0 to 60 and days 0 to 365."
+                Loc.T("Tier years must be 0 to 60 and days 0 to 365.")
             );
         if (tierInputs.GroupBy(t => t.MinYearsOfService).Any(g => g.Count() > 1))
             ModelState.AddModelError(
                 "Input.Tiers",
-                "Each years-of-service value can only appear once."
+                Loc.T("Each years-of-service value can only appear once.")
             );
         var validCategories = new[]
         {
@@ -655,17 +656,17 @@ public class LeaveSetupModel : PageModel
         };
 
         if (!validCategories.Contains(Input.Category))
-            ModelState.AddModelError("Input.Category", "Select a valid leave category.");
+            ModelState.AddModelError("Input.Category", Loc.T("Select a valid leave category."));
 
         if (!validAccrualMethods.Contains(Input.AccrualMethod))
-            ModelState.AddModelError("Input.AccrualMethod", "Select a valid accrual method.");
+            ModelState.AddModelError("Input.AccrualMethod", Loc.T("Select a valid accrual method."));
 
         if (!validEntitlementBases.Contains(Input.EntitlementBasis))
-            ModelState.AddModelError("Input.EntitlementBasis", "Select a valid entitlement basis.");
+            ModelState.AddModelError("Input.EntitlementBasis", Loc.T("Select a valid entitlement basis."));
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
-            Message = "Please check your inputs and try again.";
+            Message = Loc.T("Please check your inputs and try again.");
 
             await OnGetAsync();
             return Page();
@@ -714,7 +715,7 @@ public class LeaveSetupModel : PageModel
                 LeaveTypeChanges(null, newLeave)
             );
 
-            Message = "Leave type created successfully.";
+            Message = Loc.T("Leave type created successfully.");
         }
         else
         {
@@ -766,7 +767,7 @@ public class LeaveSetupModel : PageModel
                 LeaveTypeChanges(before, existing)
             );
 
-            Message = "Leave type updated successfully.";
+            Message = Loc.T("Leave type updated successfully.");
         }
 
         await _context.SaveChangesAsync();
@@ -791,7 +792,7 @@ public class LeaveSetupModel : PageModel
         if (leaveType == null)
         {
             IsSuccess = false;
-            Message = "Leave type not found.";
+            Message = Loc.T("Leave type not found.");
             return RedirectToPage();
         }
 
@@ -819,8 +820,8 @@ public class LeaveSetupModel : PageModel
 
         IsSuccess = true;
         Message = leaveType.IsActive
-            ? $"Leave type '{leaveType.Name}' has been reactivated."
-            : $"Leave type '{leaveType.Name}' has been deactivated.";
+            ? Loc.T("Leave type '{0}' has been reactivated.", Loc.T(leaveType.Name))
+            : Loc.T("Leave type '{0}' has been deactivated.", Loc.T(leaveType.Name));
 
         return RedirectToPage();
     }
@@ -849,11 +850,11 @@ public class LeaveSetupModel : PageModel
 
         string? error = null;
         if (minYears < 0 || minYears > 60)
-            error = "From (years) must be 0 to 60.";
+            error = Loc.T("From (years) must be 0 to 60.");
         else if (maxYears.HasValue && maxYears.Value <= minYears)
-            error = "Up to must be higher than From.";
+            error = Loc.T("Up to must be higher than From.");
         else if (days < 0 || days > 365)
-            error = "Entitlement must be 0 to 365 days.";
+            error = Loc.T("Entitlement must be 0 to 365 days.");
 
         if (error != null)
         {
@@ -909,7 +910,7 @@ public class LeaveSetupModel : PageModel
 
         await _context.SaveChangesAsync();
         IsSuccess = true;
-        Message = "Rule saved. It applies to balances generated from now on.";
+        Message = Loc.T("Rule saved. It applies to balances generated from now on.");
         return RedirectToPage(new { tab = "types", rules = leaveTypeId });
     }
 
@@ -948,7 +949,7 @@ public class LeaveSetupModel : PageModel
         _context.LeaveEntitlementRules.Remove(rule);
         await _context.SaveChangesAsync();
         IsSuccess = true;
-        Message = "Rule removed.";
+        Message = Loc.T("Rule removed.");
         return RedirectToPage(new { tab = "types", rules = leaveTypeId });
     }
 
@@ -1088,7 +1089,7 @@ public class LeaveSetupModel : PageModel
         if (year < 2000 || year > 2100)
         {
             IsSuccess = false;
-            Message = "Enter a valid year.";
+            Message = Loc.T("Enter a valid year.");
             return BalancesBack(null);
         }
 
@@ -1115,8 +1116,8 @@ public class LeaveSetupModel : PageModel
         IsSuccess = true;
         Message =
             created == 0
-                ? $"All {year} balances already exist. Nothing was created."
-                : $"{year} leave balances generated: {created} created. Existing balances were not changed.";
+                ? Loc.T("All {0} balances already exist. Nothing was created.", year)
+                : Loc.T("{0} leave balances generated: {1} created. Existing balances were not changed.", year, created);
         return BalancesBack(null);
     }
 

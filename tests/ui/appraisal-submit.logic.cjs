@@ -1,4 +1,4 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('./helpers/localized-vm.cjs');const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../wwwroot/js/appraisals.js'),'utf8');
 function setup(){let current;const globalHandlers=[],pageshow=[];class Form{constructor(page){this.page=page;this.dataset={};this.attributes={};}closest(){return this.page;}setAttribute(k,v){this.attributes[k]=v;}removeAttribute(k){delete this.attributes[k];}}
  const document={documentElement:{dataset:{}},querySelector:s=>s==='.kpi-appraisal-page'?current:null,querySelectorAll:()=>[],addEventListener:(n,fn)=>{if(n==='submit')globalHandlers.push(fn);}};

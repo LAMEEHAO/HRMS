@@ -1,18 +1,18 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
-<nav class="appraisal-pagination appraisal-register-footer" aria-label="Register pages">
-    <span class="appraisal-result-count"><strong>@Model.Total</strong> matching @(Model.Total == 1 ? "record" : "records")</span>
+<nav class="appraisal-pagination appraisal-register-footer" aria-label="@L["Register pages"]">
+    <span class="appraisal-result-count"><strong>@Model.Total</strong> @(Model.Total == 1 ? L["matching record"] : L["matching records"])</span>
     <div class="appraisal-page-controls">
         @if (Model.PageNumber > 1)
         {
-            <a href="@Model.Link(Model.Mode, page: Model.PageNumber - 1)" rel="prev">‹ Previous</a>
+            <a href="@Model.Link(Model.Mode, page: Model.PageNumber - 1)" rel="prev">@L["‹ Previous"]</a>
         }
         @if (Model.Mode != "templates" || Model.Pages > 1)
         {
-            <span>Page <strong>@Model.PageNumber</strong> of @Model.Pages</span>
+            <span>@L["Page"] <strong>@Model.PageNumber</strong> of @Model.Pages</span>
         }
         @if (Model.PageNumber < Model.Pages)
         {
-            <a href="@Model.Link(Model.Mode, page: Model.PageNumber + 1)" rel="next">Next ›</a>
+            <a href="@Model.Link(Model.Mode, page: Model.PageNumber + 1)" rel="next">@L["Next ›"]</a>
         }
     </div>
 </nav>

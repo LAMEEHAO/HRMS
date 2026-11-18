@@ -21,7 +21,7 @@
         shell.querySelector(".sidebar-profile-menu")?.removeAttribute("open");
         shell.classList.toggle("sidebar-collapsed", collapsed);
         collapseButton?.setAttribute("aria-expanded", (!collapsed).toString());
-        const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+        const label = collapsed ? t('Expand sidebar') : t('Collapse sidebar');
         collapseButton?.setAttribute("aria-label", label);
         collapseButton?.setAttribute("title", label);
         try { window.localStorage.setItem(storageKey, collapsed ? "true" : "false"); } catch { }
@@ -184,7 +184,7 @@
         options.forEach((option) => { option.disabled = true; });
         if (themeStatus) {
             themeStatus.classList.remove("is-error");
-            themeStatus.textContent = "Applying theme…";
+            themeStatus.textContent = t('Applying theme…');
         }
 
         try {
@@ -221,16 +221,16 @@
             }
 
             if (themeStatus) {
-                themeStatus.textContent = window.hrmsToast ? "" : "Theme applied across HRMS.";
+                themeStatus.textContent = window.hrmsToast ? "" : t('Theme applied across HRMS.');
             }
-            window.hrmsToast?.show({ type: "success", message: "Theme applied across HRMS." });
+            window.hrmsToast?.show({ type: "success", message: t('Theme applied across HRMS.') });
             window.setTimeout(() => themeMenu?.removeAttribute("open"), 700);
         } catch {
             if (themeStatus) {
                 themeStatus.classList.add("is-error");
-                themeStatus.textContent = window.hrmsToast ? "" : "Unable to save the theme. Please try again.";
+                themeStatus.textContent = window.hrmsToast ? "" : t('Unable to save the theme. Please try again.');
             }
-            window.hrmsToast?.show({ type: "error", message: "Unable to save the theme. Please try again." });
+            window.hrmsToast?.show({ type: "error", message: t('Unable to save the theme. Please try again.') });
         } finally {
             options.forEach((option) => { option.disabled = false; });
         }
@@ -285,7 +285,7 @@
 
     const showNavigationNotice = (message, retry, options = {}) => {
         clearNavigationNotice();
-        const { title: noticeTitle = "Connection interrupted", type = "error", actionLabel = "Try again" } = options;
+        const { title: noticeTitle = t('Connection interrupted'), type = "error", actionLabel = t('Try again') } = options;
         if (window.hrmsToast) {
             navigationNotice = window.hrmsToast.show({
                 type, title: noticeTitle, message, action: retry, actionLabel
@@ -325,7 +325,7 @@
         const closeButton = document.createElement("button");
         closeButton.type = "button";
         closeButton.className = "dashboard-navigation-notice-close";
-        closeButton.setAttribute("aria-label", "Dismiss navigation message");
+        closeButton.setAttribute("aria-label", t('Dismiss navigation message'));
         closeButton.textContent = "×";
         closeButton.addEventListener("click", clearNavigationNotice, { once: true });
         actions.appendChild(closeButton);
@@ -534,16 +534,16 @@
             if (!response.ok) {
                 const status = response.status;
                 const message = status === 401
-                    ? "Your session has expired. Sign in again to open this page."
+                    ? t('Your session has expired. Sign in again to open this page.')
                     : status === 403
-                        ? "Your account does not have access to this page in the current company. Ask an administrator to review your assigned permissions."
+                        ? t('Your account does not have access to this page in the current company. Ask an administrator to review your assigned permissions.')
                         : status === 404
-                            ? "This page is no longer available. Refresh your dashboard to update the menu."
+                            ? t('This page is no longer available. Refresh your dashboard to update the menu.')
                             : status >= 500
-                                ? "The server could not open this page. Your current page is still here. Please try again later."
-                                : "This page could not be opened. Your current page is still here.";
+                                ? t('The server could not open this page. Your current page is still here. Please try again later.')
+                                : t('This page could not be opened. Your current page is still here.');
                 showNavigationNotice(message, status >= 500 ? () => navigateDashboard(requestedUrl.href, options) : null, {
-                    title: status === 401 ? "Sign-in required" : status === 403 ? "Access unavailable" : status === 404 ? "Page unavailable" : "Page could not open",
+                    title: status === 401 ? t('Sign-in required') : status === 403 ? t('Access unavailable') : status === 404 ? t('Page unavailable') : t('Page could not open'),
                     type: status >= 500 ? "error" : "warning"
                 });
                 return;
@@ -641,12 +641,12 @@
         } catch (error) {
             if (error?.name === "AbortError" || sequence !== navigationSequence) return;
             if (contentUpdated) {
-                showNavigationNotice("The page opened, but some controls could not load. Reload the page before using them.",
-                    () => window.location.reload(), { title: "Page controls unavailable", type: "warning", actionLabel: "Reload page" });
+                showNavigationNotice(t('The page opened, but some controls could not load. Reload the page before using them.'),
+                    () => window.location.reload(), { title: t('Page controls unavailable'), type: "warning", actionLabel: t('Reload page') });
                 return;
             }
             showNavigationNotice(
-                "The HRMS server did not respond. Your current page is still open, so no information was lost.",
+                t('The HRMS server did not respond. Your current page is still open, so no information was lost.'),
                 () => navigateDashboard(requestedUrl.href, options));
         } finally {
             if (sequence === navigationSequence) {
@@ -804,7 +804,7 @@
         } catch (error) {
             if (error?.name === "AbortError" || sequence !== navigationSequence) return;
             showNavigationNotice(
-                "The server did not confirm the save. Your form is still here; check the record status before submitting again.");
+                t('The server did not confirm the save. Your form is still here; check the record status before submitting again.'));
         } finally {
             if (form.isConnected) {
                 delete form.dataset.smoothSubmitting;
@@ -895,7 +895,7 @@
                     dot.classList.toggle("is-current", current);
                     dot.setAttribute("aria-selected", current.toString());
                 });
-                if (status) status.textContent = `Highlight ${currentIndex + 1} of ${slides.length}`;
+                if (status) status.textContent = t('Highlight {0} of {1}', currentIndex + 1, slides.length);
             };
 
             const scheduleNext = () => {

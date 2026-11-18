@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Dashboard.RecruitmentOverviewModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Recruitment Overview";
+    ViewData["Title"] = L["Recruitment Overview"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "recruitment-overview";
 }
@@ -12,13 +12,13 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment</span>
-            <h1>Overview &amp; Pipeline</h1>
-            <p>High-level view of your recruitment workflow stages, active candidates, and items requiring your attention.</p>
+            <span class="page-kicker">@L["Recruitment"]</span>
+            <h1>@L["Overview & Pipeline"]</h1>
+            <p>@L["High-level view of your recruitment workflow stages, active candidates, and items requiring your attention."]</p>
         </div>
         <div class="header-actions">
             <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = Model.Definition.Slug })">
-                Recruitment setup
+                @L["Recruitment setup"]
             </a>
         </div>
     </header>
@@ -29,16 +29,16 @@
         <section class="dash-card">
             <div class="dash-card-header">
                 <div>
-                    <h2>Needs action</h2>
-                    <p class="dash-card-subhead">Tasks assigned to you or waiting on your decision.</p>
+                    <h2>@L["Needs action"]</h2>
+                    <p class="dash-card-subhead">@L["Tasks assigned to you or waiting on your decision."]</p>
                 </div>
-                <span class="status-pill status-pill-info">@Model.NeedsActionItems.Count pending</span>
+                <span class="status-pill status-pill-info">@L["{0} pending", Model.NeedsActionItems.Count]</span>
             </div>
 
             @if (Model.NeedsActionItems.Count == 0)
             {
                 <div class="empty-state" style="padding: 32px 16px; text-align: center; color: var(--dash-muted, #677287);">
-                    <p>All caught up! There are currently no recruitment items requiring your action.</p>
+                    <p>@L["All caught up! There are currently no recruitment items requiring your action."]</p>
                 </div>
             }
             else
@@ -47,10 +47,10 @@
                     <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
                         <thead>
                             <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left;">
-                                <th style="padding: 10px 12px;">Item</th>
-                                <th style="padding: 10px 12px;">Stage</th>
-                                <th style="padding: 10px 12px;">Next step</th>
-                                <th style="padding: 10px 12px; text-align: right;">Action</th>
+                                <th style="padding: 10px 12px;">@L["Item"]</th>
+                                <th style="padding: 10px 12px;">@L["Stage"]</th>
+                                <th style="padding: 10px 12px;">@L["Next step"]</th>
+                                <th style="padding: 10px 12px; text-align: right;">@L["Action"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -68,7 +68,7 @@
                                         <span>@item.NextStep</span>
                                     </td>
                                     <td style="padding: 12px; text-align: right;">
-                                        <a class="dashboard-button small primary" href="@item.ActionUrl">Respond</a>
+                                        <a class="dashboard-button small primary" href="@item.ActionUrl">@L["Respond"]</a>
                                     </td>
                                 </tr>
                             }
@@ -81,8 +81,8 @@
         <section class="dash-card">
             <div class="dash-card-header">
                 <div>
-                    <h2>Recruitment stages</h2>
-                    <p class="dash-card-subhead">Quick navigation to module stages.</p>
+                    <h2>@L["Recruitment stages"]</h2>
+                    <p class="dash-card-subhead">@L["Quick navigation to module stages."]</p>
                 </div>
             </div>
             <div class="stage-nav-list" style="display: flex; flex-direction: column; gap: 8px;">
@@ -102,7 +102,7 @@
                        style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 10px; text-decoration: none; color: inherit; transition: background 0.15s ease;">
                         <div>
                             <strong>@stage.StageName</strong>
-                            <div style="font-size: 0.8rem; color: var(--dash-muted, #677287);">Manage @stage.StageName.ToLowerInvariant()</div>
+                            <div style="font-size: 0.8rem; color: var(--dash-muted, #677287);">@L["Manage {0}", stage.StageName.ToLowerInvariant()]</div>
                         </div>
                         <span class="status-pill status-pill-neutral">@stage.Count</span>
                     </a>

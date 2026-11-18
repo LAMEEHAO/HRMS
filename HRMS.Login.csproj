@@ -42,4 +42,9 @@
     <InternalsVisibleTo Include="HRMS.Tests" />
     <EmbeddedResource Include="Data/Templates/EmployeeCandidateForm.xlsx" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- PDF fonts (Noto Sans SC, SIL OFL) registered at start-up by Services/PdfFonts.cs. -->
+    <None Update="Resources/fonts/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

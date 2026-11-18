@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HrmsLogin.Data;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -22,9 +23,9 @@ public sealed class RecruitmentSettings(HrmsDbContext db, IConfiguration config)
     {
         var root = config["Recruitment:PublicBaseUrl"];
         if (!Uri.TryCreate(root, UriKind.Absolute, out var uri) || uri.UserInfo.Length>0 || uri.Query.Length>0 || uri.Fragment.Length>0 || (uri.Scheme != "https" && !(uri.IsLoopback && uri.Scheme == "http")))
-            throw new EmployeeRuleException("Candidate emails are not ready. Ask your administrator to configure the public recruitment website address.");
+            throw new EmployeeRuleException(Loc.T("Candidate emails are not ready. Ask your administrator to configure the public recruitment website address."));
         if (uri.IsLoopback && !config.GetValue("Recruitment:AllowLoopbackEmailLinks", false))
-            throw new EmployeeRuleException("Candidate emails are not ready because the recruitment website address points to localhost. Configure Recruitment:PublicBaseUrl with the externally reachable HTTPS address of this HRMS server.");
+            throw new EmployeeRuleException(Loc.T("Candidate emails are not ready because the recruitment website address points to localhost. Configure Recruitment:PublicBaseUrl with the externally reachable HTTPS address of this HRMS server."));
         return root!.TrimEnd('/') + path;
     }
 

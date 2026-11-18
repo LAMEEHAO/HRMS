@@ -16,12 +16,12 @@ public static class DashboardHelpContent
         var items = (menu?.Groups.SelectMany(x => x.Items) ?? []).Concat(menu?.TopLevelItems ?? [])
             .Where(x => !x.IsSection && Regex.IsMatch(x.Slug, "^[a-z0-9][a-z0-9-]*$", RegexOptions.CultureInvariant))
             .DistinctBy(x => x.Slug).ToDictionary(x => x.Slug, StringComparer.OrdinalIgnoreCase);
-        var steps = Steps(module ?? "");
+        var steps = Translate(Steps(module ?? ""));
         var guides = new List<DashboardHelpGuide>();
         foreach (var slug in new[] { module, "course-catalogue", "my-training", "team-training", "courses-training", "training-records", "learning-audit-trail", "shared-course-library", "my-leave", "my-payslip", "employee-list", RecruitmentModuleSlugs.Requisitions, "interview-schedules", RecruitmentModuleSlugs.Interviews, "email-templates", "asset-exit-clearance" }.Where(x => x != null).Distinct())
         {
             if (!items.TryGetValue(slug!, out var item) || menu == null) continue;
-            guides.Add(new(item.Title, Steps(item.Slug)[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
+            guides.Add(new(HrmsLogin.Services.Localization.Loc.T(item.Title), Translate(Steps(item.Slug))[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
             if (guides.Count == 4) break;
         }
         var contacts = new List<DashboardSupportContact>();
@@ -31,10 +31,14 @@ public static class DashboardHelpContent
             var value = config["Help:" + key]?.Trim();
             if (value is { Length: > 0 and <= 254 } && !value.Any(char.IsControl) && value.IndexOfAny(['?', '#', '%', '&', '/', '\\', ':']) < 0
                 && MailAddress.TryCreate(value, out var address) && address.DisplayName.Length == 0
-                && string.Equals(value, address.Address, StringComparison.OrdinalIgnoreCase)) contacts.Add(new(label, address.Address));
+                && string.Equals(value, address.Address, StringComparison.OrdinalIgnoreCase)) contacts.Add(new(HrmsLogin.Services.Localization.Loc.T(label), address.Address));
         }
-        return new(string.IsNullOrWhiteSpace(title) ? "Your workspace" : title, "A quick guide to the page you are viewing.", steps, guides, contacts);
+        return new(string.IsNullOrWhiteSpace(title) ? HrmsLogin.Services.Localization.Loc.T("Your workspace") : HrmsLogin.Services.Localization.Loc.T(title), HrmsLogin.Services.Localization.Loc.T("A quick guide to the page you are viewing."), steps, guides, contacts);
     }
+
+    // Each line of a step (heading and instructions) is translated on its own; the keys are the English lines below.
+    private static string[] Translate(string[] steps) =>
+        steps.Select(step => string.Join('\n', step.Split('\n').Select(HrmsLogin.Services.Localization.Loc.T))).ToArray();
 
     private static string[] Steps(string slug) => (slug switch
     {

@@ -3,7 +3,7 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Email Delivery Status";
+    ViewData["Title"] = L["Email Delivery Status"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "recruitment-email-delivery";
     var role = Model.Definition.Slug;
@@ -14,9 +14,9 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">System Setup · System Configuration</span>
-            <h1>Email Delivery Status</h1>
-            <p>Monitor outgoing system notifications, onboarding welcome emails, recruitment messages, and SMTP delivery attempts.</p>
+            <span class="page-kicker">@L["System Setup · System Configuration"]</span>
+            <h1>@L["Email Delivery Status"]</h1>
+            <p>@L["Monitor outgoing system notifications, onboarding welcome emails, recruitment messages, and SMTP delivery attempts."]</p>
         </div>
         <div class="header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
             @if (Model.CanOpenCompanyTemplates)
@@ -50,8 +50,8 @@
     <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
         <div class="dash-card-header" style="margin-bottom: 16px;">
             <div>
-                <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">Recent Email Queue Entries</h2>
-                <p class="dash-card-subhead" style="color: var(--dash-muted, #677287); margin: 4px 0 0;">Last 100 queued and delivered messages.</p>
+                <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">@L["Recent Email Queue Entries"]</h2>
+                <p class="dash-card-subhead" style="color: var(--dash-muted, #677287); margin: 4px 0 0;">@L["Last 100 queued and delivered messages."]</p>
             </div>
         </div>
 
@@ -59,13 +59,13 @@
             <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
                 <thead>
                     <tr style="border-bottom: 2px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-surface-soft, #f8fafc);">
-                        <th style="padding: 10px 12px;">ID</th>
-                        <th style="padding: 10px 12px;">Recipient</th>
-                        <th style="padding: 10px 12px;">Template / Subject</th>
-                        <th style="padding: 10px 12px;">Status</th>
-                        <th style="padding: 10px 12px;">Attempts</th>
-                        <th style="padding: 10px 12px;">Created</th>
-                        <th style="padding: 10px 12px; text-align: right;">Action</th>
+                        <th style="padding: 10px 12px;">@L["ID"]</th>
+                        <th style="padding: 10px 12px;">@L["Recipient"]</th>
+                        <th style="padding: 10px 12px;">@L["Template / Subject"]</th>
+                        <th style="padding: 10px 12px;">@L["Status"]</th>
+                        <th style="padding: 10px 12px;">@L["Attempts"]</th>
+                        <th style="padding: 10px 12px;">@L["Created"]</th>
+                        <th style="padding: 10px 12px; text-align: right;">@L["Action"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -73,7 +73,7 @@
                     {
                         <tr>
                             <td colspan="7" style="padding: 24px; text-align: center; color: var(--dash-muted, #677287);">
-                                No queued or sent emails found in this company.
+                                @L["No queued or sent emails found in this company."]
                             </td>
                         </tr>
                     }
@@ -88,7 +88,7 @@
                                     <strong>@row.RecipientEmail</strong>
                                     @if (row.ApplicationId.HasValue)
                                     {
-                                        <div style="font-size: 0.8rem; color: var(--dash-muted, #677287);">App #@row.ApplicationId.Value</div>
+                                        <div style="font-size: 0.8rem; color: var(--dash-muted, #677287);">@L["App #{0}", row.ApplicationId.Value]</div>
                                     }
                                 </td>
                                 <td style="padding: 12px;">
@@ -96,7 +96,7 @@
                                     <small style="color: var(--dash-muted, #677287); font-family: monospace;">@row.TemplateCode</small>
                                     @if (!string.IsNullOrEmpty(row.LastError))
                                     {
-                                        <div style="font-size: 0.8rem; color: #b91c1c; margin-top: 2px;">Error: @row.LastError</div>
+                                        <div style="font-size: 0.8rem; color: #b91c1c; margin-top: 2px;">@L["Error: {0}", row.LastError]</div>
                                     }
                                 </td>
                                 <td style="padding: 12px;">
@@ -110,7 +110,7 @@
                                         <form method="post" asp-page-handler="Retry" asp-route-roleDashboard="@role" style="display: inline;">
                                             <input type="hidden" name="id" value="@row.Id" />
                                             <input type="hidden" name="rowVersion" value="@row.RowVersion" />
-                                            <button type="submit" class="dashboard-button small secondary">Retry</button>
+                                            <button type="submit" class="dashboard-button small secondary">@L["Retry"]</button>
                                         </form>
                                     }
                                 </td>

@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Learning.TeamTrainingModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Team Training";
+    ViewData["Title"] = L["Team Training"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "team-training";
     var role = Model.Definition.Slug;
@@ -12,10 +12,10 @@
 
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
-    <nav class="lms-breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+    <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
         <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
-        <strong class="lms-breadcrumb-current">Team Training</strong>
+        <strong class="lms-breadcrumb-current">@L["Team Training"]</strong>
     </nav>
 
     <!-- Page Header -->
@@ -23,21 +23,21 @@
         <div class="lms-header-main">
             <span class="lms-header-kicker">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                Supervisor Oversight
+                @L["Supervisor Oversight"]
             </span>
-            <h1>Team Training &amp; Compliance</h1>
-            <p>Supervise training assignments, monitor compliance rates, track overdue certifications, and send reminder nudges to direct reports.</p>
+            <h1>@L["Team Training & Compliance"]</h1>
+            <p>@L["Supervise training assignments, monitor compliance rates, track overdue certifications, and send reminder nudges to direct reports."]</p>
         </div>
         <div class="lms-header-actions">
             <a class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-                My Own Training
+                @L["My Own Training"]
             </a>
             @if (Model.CanManage)
             {
                 <a class="dashboard-button primary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-                    Course Management
+                    @L["Course Management"]
                 </a>
             }
         </div>
@@ -59,47 +59,47 @@
     }
 
     <!-- LMS Secondary Navigation -->
-    <nav class="lms-tabs" aria-label="Learning Portal Sections">
+    <nav class="lms-tabs" aria-label="@L["Learning Portal Sections"]">
         <a class="lms-tab-link" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            Course Catalogue
+            @L["Course Catalogue"]
         </a>
         <a class="lms-tab-link" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-            My Training
+            @L["My Training"]
         </a>
         <a class="lms-tab-link active" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role" aria-current="page">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            Team Training
+            @L["Team Training"]
         </a>
         @if (Model.CanManage)
         {
             <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-                Course Management
+                @L["Course Management"]
             </a>
             <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                Training Records
+                @L["Training Records"]
             </a>
             <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                Audit Trail
+                @L["Audit Trail"]
             </a>
         }
     </nav>
 
-    <div class="company-support-note"><span>i</span><p><strong>Subordinates-only view</strong>Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded.</p></div>
+    <div class="company-support-note"><span>i</span><p><strong>@L["Subordinates-only view"]</strong>@L["Only employees whose Reports to field points directly to you are shown. Indirect reports are excluded."]</p></div>
 
     <!-- KPI Metric Summary -->
-    <section class="learning-metrics-grid" aria-label="Team Oversight Metrics">
+    <section class="learning-metrics-grid" aria-label="@L["Team Oversight Metrics"]">
         <article class="metric-card hoverable blue">
             <div class="metric-icon" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             </div>
             <div>
                 <strong>@Model.TotalTeamMembers</strong>
-                <span>Direct Reports</span>
+                <span>@L["Direct Reports"]</span>
             </div>
         </article>
         <article class="metric-card hoverable @(Model.TeamComplianceRate >= 80 ? "green" : "amber")">
@@ -108,7 +108,7 @@
             </div>
             <div>
                 <strong>@Model.TeamComplianceRate%</strong>
-                <span>Team Compliance Rate</span>
+                <span>@L["Team Compliance Rate"]</span>
             </div>
         </article>
         <article class="metric-card hoverable cyan">
@@ -117,7 +117,7 @@
             </div>
             <div>
                 <strong>@Model.TotalIncompleteCourses</strong>
-                <span>Courses In Progress</span>
+                <span>@L["Courses In Progress"]</span>
             </div>
         </article>
         <article class="metric-card hoverable @(Model.TotalOverdueCourses > 0 ? "rose" : "green")">
@@ -133,37 +133,37 @@
             </div>
             <div>
                 <strong>@Model.TotalOverdueCourses</strong>
-                <span>Overdue Deadlines</span>
+                <span>@L["Overdue Deadlines"]</span>
             </div>
         </article>
     </section>
 
     <!-- Toolbar: Search Filter -->
-    <section class="lms-toolbar" aria-label="Team Filters">
+    <section class="lms-toolbar" aria-label="@L["Team Filters"]">
         <div class="lms-toolbar-row">
             <form method="get" class="lms-search-box">
                 <input type="hidden" name="roleDashboard" value="@role" />
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="Search direct reports by name, ID, or department..." aria-label="Filter direct reports" />
+                <input type="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="@L["Search direct reports by name, ID, or department..."]" aria-label="@L["Filter direct reports"]" />
             </form>
             @if (!string.IsNullOrWhiteSpace(Model.Search))
             {
                 <a asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role" class="dashboard-button ghost sm">
-                    Clear Filter
+                    @L["Clear Filter"]
                 </a>
             }
         </div>
     </section>
 
     <!-- Team Members List -->
-    <section class="lms-card" aria-label="Team Members Progress List">
+    <section class="lms-card" aria-label="@L["Team Members Progress List"]">
         <header class="lms-card-header">
             <div>
-                <span class="lms-header-kicker">Direct Reports Progress</span>
-                <h2>Direct Reports Course Status</h2>
+                <span class="lms-header-kicker">@L["Direct Reports Progress"]</span>
+                <h2>@L["Direct Reports Course Status"]</h2>
             </div>
             <span class="lms-due-chip">
-                Showing @Model.TeamMembers.Count direct report(s)
+                @L["Showing {0} direct report(s)", Model.TeamMembers.Count]
             </span>
         </header>
 
@@ -173,15 +173,15 @@
                 <div class="lms-empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 </div>
-                <h3 class="lms-empty-title">No Direct Reports Found</h3>
+                <h3 class="lms-empty-title">@L["No Direct Reports Found"]</h3>
                 <p class="lms-empty-desc">
                     @if (!string.IsNullOrWhiteSpace(Model.Search))
                     {
-                        <span>No direct reports matched "@Model.Search". Try clearing your search filter.</span>
+                        <span>@L["No direct reports matched \"{0}\". Try clearing your search filter.", Model.Search]</span>
                     }
                     else
                     {
-                        <span>You do not have any active direct reports assigned under your supervisor profile.</span>
+                        <span>@L["You do not have any active direct reports assigned under your supervisor profile."]</span>
                     }
                 </p>
             </div>
@@ -208,13 +208,13 @@
 
                             <div class="lms-course-row-actions">
                                 <span class="lms-due-chip">
-                                    Compliance: <strong>@member.CompletedCount / @member.TotalCourses (@member.CompletionRate%)</strong>
+                                    @L["Compliance:"] <strong>@member.CompletedCount / @member.TotalCourses (@member.CompletionRate%)</strong>
                                 </span>
                                 @if (member.OverdueCount > 0)
                                 {
                                     <span class="lms-status-pill overdue">
                                         <span class="lms-status-dot" aria-hidden="true"></span>
-                                        @member.OverdueCount Overdue
+                                        @L["{0} Overdue", member.OverdueCount]
                                     </span>
                                 }
                             </div>
@@ -222,7 +222,7 @@
 
                         @if (member.Courses.Count == 0)
                         {
-                            <p class="lms-help-text">No courses assigned or enrolled for this employee yet.</p>
+                            <p class="lms-help-text">@L["No courses assigned or enrolled for this employee yet."]</p>
                         }
                         else
                         {
@@ -233,23 +233,23 @@
                                         <div class="lms-subrow-main">
                                             <strong class="lms-course-row-title">@course.Title</strong>
                                             <div class="lms-course-row-meta">
-                                                <span class="lms-badge badge-company">@(course.Category ?? "General")</span>
+                                                <span class="lms-badge badge-company">@(course.Category ?? L["General"].Value)</span>
                                                 @if (course.DueDate.HasValue)
                                                 {
                                                     <span class="lms-due-chip @(course.IsOverdue ? "is-overdue" : "")">
                                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                                                        Due: @course.DueDate.Value.ToString("dd MMM yyyy") @(course.IsOverdue ? "(Overdue)" : "")
+                                                        @L["Due:"] @course.DueDate.Value.ToString("dd MMM yyyy") @(course.IsOverdue ? L["(Overdue)"].Value : "")
                                                     </span>
                                                 }
                                                 @if (course.QuizScore.HasValue)
                                                 {
-                                                    <span class="lms-badge @(course.QuizPassed == true ? "success" : "danger")">@(course.QuizPassed == true ? "Passed" : "Failed") (@course.QuizScore%)</span>
+                                                    <span class="lms-badge @(course.QuizPassed == true ? "success" : "danger")">@(course.QuizPassed == true ? L["Passed"] : L["Failed"]) (@course.QuizScore%)</span>
                                                 }
                                                 @if (course.IsCertificateExpired)
                                                 {
                                                     <span class="lms-status-pill overdue">
                                                         <span class="lms-status-dot" aria-hidden="true"></span>
-                                                        Expired Refresher Needed
+                                                        @L["Expired Refresher Needed"]
                                                     </span>
                                                 }
                                             </div>
@@ -261,7 +261,7 @@
                                                     <div class="lms-progress-fill" style="--lms-progress: @(course.ProgressPercentage)%;"></div>
                                                 </div>
                                                 <div class="lms-progress-meta">
-                                                    <span>@(course.ProgressPercentage)% (@course.Status)</span>
+                                                    <span>@(course.ProgressPercentage)% (@L[course.Status])</span>
                                                 </div>
                                             </div>
 
@@ -270,15 +270,15 @@
                                                 {
                                                     <span class="lms-status-pill completed">
                                                         <span class="lms-status-dot" aria-hidden="true"></span>
-                                                        Completed
+                                                        @L["Completed"]
                                                     </span>
                                                 }
                                                 else
                                                 {
                                                     <form method="post" asp-page-handler="SendReminder" asp-route-employeeId="@member.EmployeeId" asp-route-courseId="@course.CourseId">
-                                                        <button type="submit" class="dashboard-button secondary sm" title="Send in-app reminder notification to this employee">
+                                                        <button type="submit" class="dashboard-button secondary sm" title="@L["Send in-app reminder notification to this employee"]">
                                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                                                            Remind
+                                                            @L["Remind"]
                                                         </button>
                                                     </form>
                                                 }

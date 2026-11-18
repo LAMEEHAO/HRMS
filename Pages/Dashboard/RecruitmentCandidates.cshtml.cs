@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -117,7 +118,7 @@ public sealed class RecruitmentCandidatesModel(
                         LatestInterviewId=db.Set<ApplicationInterview>().Where(i=>i.ApplicationId==a.Id&&i.DeletedAt==null&&i.ArchivedAt==null).OrderByDescending(i=>i.Id).Select(i=>(long?)i.Id).FirstOrDefault(),
                         LatestOfferStatus=(from offer in db.Set<JobOffer>() join state in db.ReferenceValues on offer.StatusId equals state.Id where offer.ApplicationId==a.Id&&offer.DeletedAt==null orderby offer.Id descending select state.ValueCode).FirstOrDefault(),
                         NeedsInterviewDecision=db.Set<ApplicationInterview>().Any(i=>i.ApplicationId==a.Id&&i.DeletedAt==null&&i.ArchivedAt==null&&i.CancelledAt==null&&i.EvaluationsReleasedAt!=null&&!db.Set<ApplicationDecision>().Any(d=>d.InterviewId==i.Id&&d.DeletedAt==null)),
-                        VacancyTitle = v != null ? v.Title : "General Application",
+                        VacancyTitle = v != null ? v.Title : Loc.T("General Application"),
                         AppliedPositionId = (long?)a.AppliedPositionId,
                         VacancyPositionId = v != null ? (long?)v.PositionId : null,
                         PositionTitle = pos != null ? pos.PositionTitle : (v != null ? v.Title : "Unspecified Position"),
@@ -265,7 +266,7 @@ public sealed class RecruitmentCandidatesModel(
                 isConverted:x.ConvertedEmployeeId!=null
             );
 
-            if(x.NeedsInterviewDecision&&next.Stage=="Interviews")next=next with{NextStep="Interview evaluations released · Record hiring decision"};
+            if(x.NeedsInterviewDecision&&next.Stage=="Interviews")next=next with{NextStep=Loc.T("Interview evaluations released · Record hiring decision")};
             var displayStatusCode = x.StatusCode;
             if (x.StatusCode == "HIRED" || x.ConvertedEmployeeId!=null)
             {

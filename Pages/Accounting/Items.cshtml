@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Accounting.ItemsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Items and stock";
+    ViewData["Title"] = L["Items and stock"].Value;
     ViewData["CurrentModule"] = "acc-items";
     var sel = Model.Selected;
 }
@@ -10,20 +10,19 @@
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
 
 <div class="dashboard-enter company-page setup-page module-page acc-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting", "Items and stock"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Accounting"].Value, L["Items and stock"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Accounting · Stock</span>
-            <h1>Items and stock</h1>
-            <p>Items you buy or sell. Stock goes up with goods received and down with delivery orders; nothing else
-                changes it except an audited adjustment.</p>
+            <span class="page-kicker">@L["Accounting"] · @L["Stock"]</span>
+            <h1>@L["Items and stock"]</h1>
+            <p>@L["Items you buy or sell. Stock goes up with goods received and down with delivery orders; nothing else changes it except an audited adjustment."]</p>
             </div>
             <div class="company-heading-actions">
                 @if (Model.CanCreate)
                 {
                     <a class="dashboard-button company-primary-button" asp-page="./Items" asp-route-mode="add">
-                        <span aria-hidden="true">＋</span> Add item
+                        <span aria-hidden="true">＋</span> @L["Add item"]
                     </a>
                 }
             </div>
@@ -39,7 +38,7 @@
         @if (Model.Errors.Any())
         {
             <div class="company-alert error" role="alert"><span>!</span>
-                <div><strong>The adjustment was not saved</strong>
+                <div><strong>@L["The adjustment was not saved"]</strong>
                     <ul class="module-alert-list">@foreach (var e in Model.Errors) {
                         <li>@e</li>
                     }
@@ -51,27 +50,27 @@
     <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Items</span>
-                    <h2>Item list</h2>
+                <div><span>@L["Items"]</span>
+                    <h2>@L["Item list"]</h2>
                 </div>
-                <small>@Model.Total item@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of @Model.Pages</small>
+                <small>@(Model.Total == 1 ? L["{0} item", Model.Total] : L["{0} items", Model.Total]) · @L["Page {0} of {1}", Model.PageNumber, Model.Pages]</small>
             </header>
 
             <form method="get" class="company-filter-bar module-filter-bar">
                 <input type="hidden" name="PageNumber" value="1" />
                 <label class="company-search-field span-2">
-                    <span class="sr-only">Search</span>
+                    <span class="sr-only">@L["Search"]</span>
                     <input type="search" name="Search" value="@Model.Search" maxlength="100"
-                           placeholder="Code or name" />
+                           placeholder="@L["Code or name"]" />
                 </label>
                 <label class="module-check acc-inline-check">
                     <input type="checkbox" name="ShowInactive" value="true" checked="@Model.ShowInactive"
                            onchange="this.form.submit()" />
-                    <span>Show inactive</span>
+                    <span>@L["Show inactive"]</span>
                 </label>
                 <div class="company-filter-actions">
-                    <button type="submit" class="company-filter-button">Search</button>
-                    <a class="company-clear-filter" asp-page="./Items">Clear</a>
+                    <button type="submit" class="company-filter-button">@L["Search"]</button>
+                    <a class="company-clear-filter" asp-page="./Items">@L["Clear"]</a>
                 </div>
             </form>
 
@@ -79,11 +78,11 @@
                 <table class="company-table">
                     <thead>
                         <tr>
-                            <th>Item</th>
-                            <th>Tracking</th>
-                            <th class="num">On hand</th>
-                            <th>Status</th>
-                            <th class="num">Actions</th>
+                            <th>@L["Item"]</th>
+                            <th>@L["Tracking"]</th>
+                            <th class="num">@L["On hand"]</th>
+                            <th>@L["Status"]</th>
+                            <th class="num">@L["Actions"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -92,8 +91,7 @@
                             <tr>
                                 <td colspan="5">
                                     <div class="company-empty">
-                                        <span>▤</span><strong>No items yet</strong><small>Add the
-                                        items you stock before recording goods received.</small>
+                                        <span>▤</span><strong>@L["No items yet"]</strong><small>@L["Add the items you stock before recording goods received."]</small>
                                     </div>
                                 </td>
                             </tr>
@@ -107,40 +105,40 @@
                                     <strong class="company-cell-primary">@i.Code</strong><small>@i.Name</small>
                                 </td>
                                 <td class="module-muted">
-                                    @(!i.TracksStock ? "Not stocked" : i.TracksSerial ? "Serial numbers" : "Quantity")
+                                    @(!i.TracksStock ? L["Not stocked"] : i.TracksSerial ? L["Serial numbers"] : L["Quantity"])
                                 </td>
                                 <td class="num nowrap @(low ? "module-negative" : "")">
                                     @(i.TracksStock ? oh.ToString("0.####") + " " + i.Unit : "—")
                                     @if (low)
                                     {
-                                        <small class="module-negative">At or below reorder level</small>
+                                        <small class="module-negative">@L["At or below reorder level"]</small>
                                     }
                                 </td>
                                 <td>
                                     @if (i.IsActive)
                                     {
-                                        <span class="company-status active"><i></i>Active</span>
+                                        <span class="company-status active"><i></i>@L["Active"]</span>
                                     }
                                     else
                                     {
-                                        <span class="company-status inactive"><i></i>Inactive</span>
+                                        <span class="company-status inactive"><i></i>@L["Inactive"]</span>
                                     }
                                 </td>
                                 <td class="num actions">
                                     <div class="module-actions end">
                                         <a class="ms-mini-button sm primary" asp-page="./Items" asp-route-item="@i.Id"
                                            asp-route-Search="@Model.Search"
-                                           asp-route-PageNumber="@Model.PageNumber">Stock</a>
+                                           asp-route-PageNumber="@Model.PageNumber">@L["Stock"]</a>
                                         @if (Model.CanEdit)
                                         {
-                                            <a class="ms-mini-button sm" asp-page="./Items" asp-route-edit="@i.Id">Edit</a>
+                                            <a class="ms-mini-button sm" asp-page="./Items" asp-route-edit="@i.Id">@L["Edit"]</a>
                                             <form method="post" asp-page-handler="Toggle"
-                                                  onsubmit="return confirm('@(i.IsActive ? "Deactivate" : "Reactivate") this item?');">
+                                                  onsubmit='return confirm(@Json.Serialize((i.IsActive ? L["Deactivate this item?"] : L["Reactivate this item?"]).Value));'>
                                                 <input type="hidden" name="id" value="@i.Id" />
                                                 <button type="submit"
                                                         class="ms-mini-button sm @(i.IsActive ? "danger" : "success")">
                                                     @(i.IsActive
-                                                    ? "Deactivate" : "Reactivate")
+                                                    ? L["Deactivate"] : L["Reactivate"])
                                                 </button>
                                             </form>
                                         }
@@ -155,7 +153,7 @@
             @if (Model.Pages > 1)
             {
                 <footer class="company-pagination">
-                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                    <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
                     <div>
                         <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./Items"
                            asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
@@ -170,62 +168,61 @@
 
         @if (Model.PanelOpen)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="Item">
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Item"]">
                 <header>
-                    <div><span>Item</span>
-                        <h2>@(Model.Input.Id == 0 ? "Add item" : "Edit item")</h2>
+                    <div><span>@L["Item"]</span>
+                        <h2>@(Model.Input.Id == 0 ? L["Add item"] : L["Edit item"])</h2>
                     </div>
-                    <a class="module-close" asp-page="./Items" aria-label="Close">&times;</a>
+                    <a class="module-close" asp-page="./Items" aria-label="@L["Close"]">&times;</a>
                 </header>
                 <form method="post" asp-page-handler="Save" class="company-form">
                     <input type="hidden" asp-for="Input.Id" />
                     <div class="company-form-grid">
                         <div class="module-field">
-                            <label asp-for="Input.Code">Code <b>*</b></label>
+                            <label asp-for="Input.Code">@L["Code"] <b>*</b></label>
                             <input asp-for="Input.Code" maxlength="40" required />
                             <span asp-validation-for="Input.Code" class="text-danger"></span>
                         </div>
                         <div class="module-field">
-                            <label asp-for="Input.Unit">Unit</label>
-                            <input asp-for="Input.Unit" maxlength="20" placeholder="pcs" />
+                            <label asp-for="Input.Unit">@L["Unit"]</label>
+                            <input asp-for="Input.Unit" maxlength="20" placeholder="@L["pcs"]" />
                         </div>
                         <div class="module-field span-two">
-                            <label asp-for="Input.Name">Name <b>*</b></label>
+                            <label asp-for="Input.Name">@L["Name"] <b>*</b></label>
                             <input asp-for="Input.Name" maxlength="200" required />
                             <span asp-validation-for="Input.Name" class="text-danger"></span>
                         </div>
                         <div class="module-field span-two">
-                            <label asp-for="Input.Description">Description</label>
+                            <label asp-for="Input.Description">@L["Description"]</label>
                             <input asp-for="Input.Description" maxlength="500" />
                         </div>
-                        <div class="module-field"><label asp-for="Input.DefaultCost">Default cost</label>
+                        <div class="module-field"><label asp-for="Input.DefaultCost">@L["Default cost"]</label>
                             <input asp-for="Input.DefaultCost" type="number" step="0.01" min="0" />
                         </div>
-                        <div class="module-field"><label asp-for="Input.DefaultPrice">Default price</label>
+                        <div class="module-field"><label asp-for="Input.DefaultPrice">@L["Default price"]</label>
                             <input asp-for="Input.DefaultPrice" type="number" step="0.01" min="0" />
                         </div>
                         <div class="module-field span-two">
-                            <label asp-for="Input.ReorderLevel">Reorder level <span class="optional">Optional</span></label>
+                            <label asp-for="Input.ReorderLevel">@L["Reorder level"] <span class="optional">@L["Optional"]</span></label>
                             <input asp-for="Input.ReorderLevel" type="number" step="any" min="0" />
                         </div>
                     </div>
                     <label class="company-status-toggle">
                         <input asp-for="Input.TracksStock" type="checkbox" />
                         <span><i></i></span>
-                        <p><strong>Track stock</strong><small>Turn off for services.</small></p>
+                        <p><strong>@L["Track stock"]</strong><small>@L["Turn off for services."]</small></p>
                     </label>
                     <label class="company-status-toggle">
                         <input asp-for="Input.TracksSerial" type="checkbox" />
                         <span><i></i></span>
                         <p>
-                            <strong>Record serial numbers</strong><small>Each unit is received and delivered by its serial
-                            number. Cannot change once the item has stock history.</small>
+                            <strong>@L["Record serial numbers"]</strong><small>@L["Each unit is received and delivered by its serial number. Cannot change once the item has stock history."]</small>
                         </p>
                     </label>
                     <span asp-validation-for="Input.TracksSerial" class="text-danger"></span>
                     <footer>
-                        <a class="dashboard-button company-cancel-button" asp-page="./Items">Cancel</a>
-                        <button type="submit" class="dashboard-button company-primary-button">Save item</button>
+                        <a class="dashboard-button company-cancel-button" asp-page="./Items">@L["Cancel"]</a>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Save item"]</button>
                     </footer>
                 </form>
             </aside>
@@ -240,48 +237,46 @@
                 <div><span>@sel.Code</span>
                     <h2>@sel.Name</h2>
                 </div>
-                <small>On hand: <strong>@selOnHand.ToString("0.####") @sel.Unit</strong></small>
+                <small>@L["On hand:"] <strong>@selOnHand.ToString("0.####") @sel.Unit</strong></small>
             </header>
 
             @if (Model.CanApprove && sel.TracksStock && sel.IsActive)
             {
                 <form method="post" asp-page-handler="Adjust" class="company-form acc-payment-form">
-                    <h3>Stock adjustment</h3>
+                    <h3>@L["Stock adjustment"]</h3>
                     <p class="module-note">
-                        Use this for opening stock or to correct a count. It is audited and needs a reason.
-                        Delivering stock that is not on hand is blocked, so record goods received or adjust first.
+                        @L["Use this for opening stock or to correct a count. It is audited and needs a reason. Delivering stock that is not on hand is blocked, so record goods received or adjust first."]
                     </p>
                     <input type="hidden" name="Adjust.ItemId" value="@sel.Id" />
                     <div class="company-form-grid">
-                        <div class="module-field"><label>Direction</label>
+                        <div class="module-field"><label>@L["Direction"]</label>
                             <select name="Adjust.Direction">
-                                <option value="In">Add stock</option>
-                                <option value="Out">Remove stock</option>
+                                <option value="In">@L["Add stock"]</option>
+                                <option value="Out">@L["Remove stock"]</option>
                             </select>
                         </div>
                         <div class="module-field">
-                            <label>Quantity</label>
+                            <label>@L["Quantity"]</label>
                             <input type="number" name="Adjust.Quantity" step="any" min="0.0001" required />
                         </div>
                         <div class="module-field">
-                            <label>Date</label>
+                            <label>@L["Date"]</label>
                             <input type="date" name="Adjust.Date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
                         </div>
                         <div class="module-field">
-                            <label>Reason <b>*</b></label>
+                            <label>@L["Reason"] <b>*</b></label>
                             <input type="text" name="Adjust.Reason" maxlength="300" required />
                         </div>
                         @if (sel.TracksSerial)
                         {
-                            <div class="module-field span-two"><label>Serial numbers (one per line, same count as the
-                                quantity)</label>
+                            <div class="module-field span-two"><label>@L["Serial numbers (one per line, same count as the quantity)"]</label>
                                 <textarea name="Adjust.Serials" rows="4"></textarea>
                             </div>
                         }
                     </div>
                     <div class="module-actions end">
                         <button type="submit" class="ms-mini-button primary">
-                            Record adjustment
+                            @L["Record adjustment"]
                         </button>
                     </div>
                 </form>
@@ -289,21 +284,21 @@
 
             @if (sel.TracksSerial)
             {
-                <h3 class="pad">In stock by serial number (@Model.Serials.Count@(Model.Serials.Count == 200 ? "+" : ""))</h3>
-                <p class="module-note">@(Model.Serials.Any() ? string.Join(" · ", Model.Serials.Select(s => s.SerialNo)) : "No serial numbers in stock.")</p>
+                <h3 class="pad">@L["In stock by serial number ({0})", Model.Serials.Count + (Model.Serials.Count == 200 ? "+" : "")]</h3>
+                <p class="module-note">@(Model.Serials.Any() ? string.Join(" · ", Model.Serials.Select(s => s.SerialNo)) : L["No serial numbers in stock."].Value)</p>
             }
 
-            <h3 class="pad">Recent movements</h3>
+            <h3 class="pad">@L["Recent movements"]</h3>
             <div class="company-table-wrap">
                 <table class="company-table compact">
                     <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>Type</th>
-                            <th class="num">Qty</th>
-                            <th>Source</th>
-                            <th>Note</th>
-                            <th>By</th>
+                            <th>@L["Date"]</th>
+                            <th>@L["Type"]</th>
+                            <th class="num">@L["Qty"]</th>
+                            <th>@L["Source"]</th>
+                            <th>@L["Note"]</th>
+                            <th>@L["By"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -311,7 +306,7 @@
                         {
                             <tr>
                                 <td class="nowrap">@m.MovementDate.ToString("dd MMM yyyy")</td>
-                                <td>@m.MovementType</td>
+                                <td>@L[m.MovementType ?? ""]</td>
                                 <td class="num @(m.Quantity < 0 ? "module-negative" : "module-positive")">
                                     @m.Quantity.ToString("+0.####;-0.####")
                                 </td>
@@ -323,7 +318,7 @@
                         @if (!Model.Movements.Any())
                         {
                             <tr>
-                                <td colspan="6" class="module-muted">No movements yet.</td>
+                                <td colspan="6" class="module-muted">@L["No movements yet."]</td>
                             </tr>
                         }
                     </tbody>

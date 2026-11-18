@@ -53,18 +53,18 @@ public sealed class ProfileSettingsModel(HrmsDbContext db, INavigationPermission
         try
         {
             await names.SaveAsync(User, displayName, expectedName, ct);
-            SuccessMessage = "Display name updated. Your login email and employee/payroll name are unchanged.";
+            SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Display name updated. Your login email and employee/payroll name are unchanged.");
             return RedirectToPage(new { roleDashboard, section = ProfileSection });
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (ProfileNameRuleException e) { DisplayNameDraft = displayName; ModelState.AddModelError("displayName", e.Message); return Page(); }
+        catch (ProfileNameRuleException e) { DisplayNameDraft = displayName; ModelState.AddModelError("displayName", HrmsLogin.Services.Localization.Loc.T(e.Message)); return Page(); }
     }
     public async Task<IActionResult> OnPostChangePasswordAsync(string roleDashboard, string? section, string? currentPassword, string? newPassword, string? confirmPassword, CancellationToken ct)
     {
         var denied = await Prepare(roleDashboard, section, ct); if (denied is not null) return denied;
-        if (string.IsNullOrEmpty(currentPassword)) ModelState.AddModelError("currentPassword", "Enter your current password.");
-        if (string.IsNullOrEmpty(newPassword)) ModelState.AddModelError("newPassword", "Enter a new password.");
-        if (string.IsNullOrEmpty(confirmPassword)) ModelState.AddModelError("confirmPassword", "Confirm your new password.");
+        if (string.IsNullOrEmpty(currentPassword)) ModelState.AddModelError("currentPassword", HrmsLogin.Services.Localization.Loc.T("Enter your current password."));
+        if (string.IsNullOrEmpty(newPassword)) ModelState.AddModelError("newPassword", HrmsLogin.Services.Localization.Loc.T("Enter a new password."));
+        if (string.IsNullOrEmpty(confirmPassword)) ModelState.AddModelError("confirmPassword", HrmsLogin.Services.Localization.Loc.T("Confirm your new password."));
         if (!ModelState.IsValid) return Page();
         // Only the authenticated account ID is used. Never bind a posted account, role or employee ID.
         var result = await passwords.ChangeAsync(Account.Id, currentPassword, newPassword, confirmPassword, ct);
@@ -76,13 +76,13 @@ public sealed class ProfileSettingsModel(HrmsDbContext db, INavigationPermission
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return LocalRedirect("/Login");
             }
-            ModelState.AddModelError("passwordChange", result.Error ?? "Your password could not be changed."); return Page();
+            ModelState.AddModelError("passwordChange", result.Error is null ? HrmsLogin.Services.Localization.Loc.T("Your password could not be changed.") : HrmsLogin.Services.Localization.Loc.T(result.Error)); return Page();
         }
         if (!await PasswordChangeSession.RefreshAsync(HttpContext, db, Account.Id, ct))
         {
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme); return LocalRedirect("/Login");
         }
-        SuccessMessage = "Password updated. This session stays signed in; other sessions will need to sign in again.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Password updated. This session stays signed in; other sessions will need to sign in again.");
         return RedirectToPage(new { roleDashboard, section = ProfileSection });
     }
 }

@@ -3,66 +3,66 @@
 @model HrmsLogin.Pages.Dashboard.EmployeeImportModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Import employees";
+    ViewData["Title"] = L["Import employees"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "add-employee";
     var role = Model.Definition.Slug;
 }
 <link rel="stylesheet" href="~/css/employee-import.css" asp-append-version="true" />
 <div class="dashboard-enter company-page setup-page employee-management-page employee-import-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a><span>›</span><span>Employee Management</span><span>›</span><strong>Import employees</strong></nav>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["Import employees"]</strong></nav>
     <header class="page-heading company-page-heading">
-        <div><span class="page-kicker">Employee onboarding</span><h1>Import employees</h1><p>Review a completed candidate form or import a group of employees from Excel.</p></div>
-        @if (Model.CanOpenEmployeeList) { <div class="company-heading-actions"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">Employee list</a></div> }
+        <div><span class="page-kicker">@L["Employee onboarding"]</span><h1>@L["Import employees"]</h1><p>@L["Review a completed candidate form or import a group of employees from Excel."]</p></div>
+        @if (Model.CanOpenEmployeeList) { <div class="company-heading-actions"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">@L["Employee list"]</a></div> }
     </header>
     @if (Model.ErrorMessage != null) { <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div> }
-    <ol class="import-steps" aria-label="Import steps"><li><span>1</span> Upload Excel</li><li><span>2</span> Review details</li><li><span>3</span> Preview &amp; confirm</li></ol>
+    <ol class="import-steps" aria-label="@L["Import steps"]"><li><span>1</span> @L["Upload Excel"]</li><li><span>2</span> @L["Review details"]</li><li><span>3</span> @L["Preview & confirm"]</li></ol>
     <section class="content-card import-upload" aria-labelledby="upload-title">
-        <div class="import-upload-copy"><span class="page-kicker">Start here</span><h2 id="upload-title">Choose the right template</h2><p><strong>For candidates:</strong> download the organized employee information form. Each candidate fills one workbook and returns it to HR. Upload it here, then complete employment, salary and optional login details.</p>
-            <a class="dashboard-button company-primary-button" asp-page-handler="CandidateTemplate" asp-route-roleDashboard="@role" data-smooth-navigation="off">↓ Download candidate form</a>
-            <p><strong>For HR bulk entry:</strong> keep one employee per row, or upload an existing spreadsheet and match its columns. Existing employees are never overwritten.</p>
-            <a class="dashboard-button company-cancel-button" asp-page-handler="Template" asp-route-roleDashboard="@role" download="Employee-import-template.xlsx">↓ Download bulk template</a>
+        <div class="import-upload-copy"><span class="page-kicker">@L["Start here"]</span><h2 id="upload-title">@L["Choose the right template"]</h2><p><strong>@L["For candidates:"]</strong> @L["download the organized employee information form. Each candidate fills one workbook and returns it to HR. Upload it here, then complete employment, salary and optional login details."]</p>
+            <a class="dashboard-button company-primary-button" asp-page-handler="CandidateTemplate" asp-route-roleDashboard="@role" data-smooth-navigation="off">@L["↓ Download candidate form"]</a>
+            <p><strong>@L["For HR bulk entry:"]</strong> @L["keep one employee per row, or upload an existing spreadsheet and match its columns. Existing employees are never overwritten."]</p>
+            <a class="dashboard-button company-cancel-button" asp-page-handler="Template" asp-route-roleDashboard="@role" download="Employee-import-template.xlsx">@L["↓ Download bulk template"]</a>
         </div>
         <form method="post" enctype="multipart/form-data" asp-page-handler="Upload" asp-route-roleDashboard="@role" class="import-upload-form">
-            <label for="Workbook">Excel workbook <span>.xlsx · up to 2 MB · 100 employees</span></label>
+            <label for="Workbook">@L["Excel workbook"] <span>@L[".xlsx · up to 2 MB · 100 employees"]</span></label>
             <input asp-for="Workbook" type="file" accept=".xlsx" required />
-            <p>Uploading creates a private preview only. Employee, salary and login records are added after you confirm.</p>
-            <button class="dashboard-button company-primary-button" type="submit">Upload &amp; preview</button>
+            <p>@L["Uploading creates a private preview only. Employee, salary and login records are added after you confirm."]</p>
+            <button class="dashboard-button company-primary-button" type="submit">@L["Upload & preview"]</button>
         </form>
     </section>
     @if (Model.Preview is { } preview)
     {
         <section class="content-card import-preview" aria-labelledby="preview-title">
-            <header class="import-section-heading"><div><span class="page-kicker">@preview.Batch.Status</span><h2 id="preview-title">@(preview.Batch.Status == "Completed" ? "Import complete" : "Review your import")</h2><p>@preview.Batch.RowCount @(preview.Batch.RowCount == 1 ? "employee row" : "employee rows") · Uploaded @Model.DisplayTime(preview.Batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")</p></div><span class="import-count">@preview.Batch.RowCount @(preview.Batch.RowCount == 1 ? "row" : "rows")</span></header>
+            <header class="import-section-heading"><div><span class="page-kicker">@L[preview.Batch.Status]</span><h2 id="preview-title">@(preview.Batch.Status == "Completed" ? L["Import complete"] : L["Review your import"])</h2><p>@(preview.Batch.RowCount == 1 ? L["{0} employee row", preview.Batch.RowCount] : L["{0} employee rows", preview.Batch.RowCount]) · @L["Uploaded {0}", Model.DisplayTime(preview.Batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")]</p></div><span class="import-count">@(preview.Batch.RowCount == 1 ? L["{0} row", preview.Batch.RowCount] : L["{0} rows", preview.Batch.RowCount])</span></header>
             @if (preview.Batch.Status == "Preview" && preview.Mapping is { CandidateForm:false } mappingPayload)
             {
                 <form method="post" asp-page-handler="Mapping" asp-route-roleDashboard="@role" class="import-mapping-form">
                     <input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" />
-                    <h3>Match your columns</h3>
-                    <p>Worksheet: <strong>@mappingPayload.Source.SheetName</strong>. Review suggested matches. Each source column can be used once. Unselected columns are ignored, including passwords. Dates must be YYYY-MM-DD or Excel dates; code fields still require valid HRMS codes from the template's Reference sheet.</p>
+                    <h3>@L["Match your columns"]</h3>
+                    <p>@L["Worksheet:"] <strong>@mappingPayload.Source.SheetName</strong>. @L["Review suggested matches. Each source column can be used once. Unselected columns are ignored, including passwords. Dates must be YYYY-MM-DD or Excel dates; code fields still require valid HRMS codes from the template's Reference sheet."]</p>
                     <div class="import-mapping-grid">
                     @for (var field = 0; field < EmployeeImportWorkbook.Headers.Length; field++)
                     {
                         <label for="map-@field"><span>@EmployeeImportWorkbook.Headers[field] @(EmployeeImportWorkbook.RequiredColumns.Contains(field) ? "*" : "")</span>
                             <select id="map-@field" name="ColumnMap[@field]" required="@EmployeeImportWorkbook.RequiredColumns.Contains(field)">
-                                <option value="">@(EmployeeImportWorkbook.RequiredColumns.Contains(field) ? "Select a column" : "Not imported")</option>
+                                <option value="">@(EmployeeImportWorkbook.RequiredColumns.Contains(field) ? L["Select a column"] : L["Not imported"])</option>
                                 @for (var col = 0; col < mappingPayload.Source.Headers.Length; col++)
-                                { <option value="@col" selected="@(Model.ColumnMap[field] == col)">Column @(col + 1): @(string.IsNullOrEmpty(mappingPayload.Source.Headers[col]) ? "(no heading)" : mappingPayload.Source.Headers[col])</option> }
+                                { <option value="@col" selected="@(Model.ColumnMap[field] == col)">@L["Column {0}:", col + 1] @(string.IsNullOrEmpty(mappingPayload.Source.Headers[col]) ? L["(no heading)"].Value : mappingPayload.Source.Headers[col])</option> }
                             </select>
                         </label>
                     }
                     </div>
-                    <details class="import-source-sample"><summary>View uploaded sample rows</summary><p>First three rows, before mapping. Only mapped fields will enter HRMS.</p><div class="import-table-scroll"><table class="company-table"><thead><tr><th>Excel row</th>@foreach (var heading in mappingPayload.Source.Headers) { <th>@heading</th> }</tr></thead><tbody>@foreach (var row in mappingPayload.Source.Rows.Take(3)) { <tr><td>@row.Number</td>@for (var col = 0; col < mappingPayload.Source.Headers.Length; col++) { <td>@row.Cells[col]</td> }</tr> }</tbody></table></div></details>
-                    <button class="dashboard-button company-primary-button" type="submit">Apply mapping &amp; validate</button>
+                    <details class="import-source-sample"><summary>@L["View uploaded sample rows"]</summary><p>@L["First three rows, before mapping. Only mapped fields will enter HRMS."]</p><div class="import-table-scroll"><table class="company-table"><thead><tr><th>@L["Excel row"]</th>@foreach (var heading in mappingPayload.Source.Headers) { <th>@heading</th> }</tr></thead><tbody>@foreach (var row in mappingPayload.Source.Rows.Take(3)) { <tr><td>@row.Number</td>@for (var col = 0; col < mappingPayload.Source.Headers.Length; col++) { <td>@row.Cells[col]</td> }</tr> }</tbody></table></div></details>
+                    <button class="dashboard-button company-primary-button" type="submit">@L["Apply mapping & validate"]</button>
                 </form>
             }
             @if (preview.Batch.Status == "Preview" && preview.Mapping is { CandidateForm:true } candidate)
             {
                 <form method="post" asp-page-handler="HrDetails" asp-route-roleDashboard="@role" class="import-mapping-form">
                     <input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" />
-                    <h3>Candidate information</h3><p>Review the submitted details below. Correct personal details in the candidate workbook and upload again if needed.</p>
+                    <h3>@L["Candidate information"]</h3><p>@L["Review the submitted details below. Correct personal details in the candidate workbook and upload again if needed."]</p>
                     <dl class="import-candidate-data">@foreach(var (field,_,label) in EmployeeCandidateForm.Fields) { <div><dt>@label.TrimEnd(' ','*')</dt><dd>@(string.IsNullOrWhiteSpace(candidate.Source.Rows[0].Cells[field]) ? "—" : candidate.Source.Rows[0].Cells[field])</dd></div> }</dl>
-                    <h3>HR employment &amp; account details</h3><p>These fields are completed by HR. Choose current-company codes from the lists. Leave both login fields blank to create an employee record without a login. Required fields are marked *.</p>
+                    <h3>@L["HR employment & account details"]</h3><p>@L["These fields are completed by HR. Choose current-company codes from the lists. Leave both login fields blank to create an employee record without a login. Required fields are marked *."]</p>
                     <div class="import-mapping-grid">
                     @for(var field=0;field<33;field++)
                     {
@@ -70,52 +70,52 @@
                         var required=EmployeeImportWorkbook.RequiredColumns.Contains(field);
                         <label for="hr-@field"><span>@EmployeeImportWorkbook.Headers[field] @(required ? "*" : "")</span>
                         @if(Model.HrChoices.TryGetValue(field,out var options))
-                        { <select id="hr-@field" name="HrValues[@field]" required="@required"><option value="">Choose @(required ? "a value" : "if applicable")</option>@foreach(var option in options) { <option value="@option.Code" selected="@(Model.HrValues[field]==option.Code)">@option.Name (@option.Code)</option> }</select> }
-                        else { <input id="hr-@field" name="HrValues[@field]" value="@Model.HrValues[field]" type="@(EmployeeImportWorkbook.Dates.Contains(field) ? "date" : field==31 ? "email" : "text")" required="@required" maxlength="1000" placeholder="@(field==10 ? "e.g. 3500.00" : "")" /> }
+                        { <select id="hr-@field" name="HrValues[@field]" required="@required"><option value="">@(required ? L["Choose a value"] : L["Choose if applicable"])</option>@foreach(var option in options) { <option value="@option.Code" selected="@(Model.HrValues[field]==option.Code)">@option.Name (@option.Code)</option> }</select> }
+                        else { <input id="hr-@field" name="HrValues[@field]" value="@Model.HrValues[field]" type="@(EmployeeImportWorkbook.Dates.Contains(field) ? "date" : field==31 ? "email" : "text")" required="@required" maxlength="1000" placeholder="@(field==10 ? L["e.g. 3500.00"].Value : "")" /> }
                         </label>
                     }
-                    </div><button class="dashboard-button company-primary-button" type="submit">Apply HR details &amp; validate</button>
+                    </div><button class="dashboard-button company-primary-button" type="submit">@L["Apply HR details & validate"]</button>
                 </form>
             }
             @if (preview.Batch.Status == "Preview" && (preview.Mapping == null || (preview.Mapping.Mapping != null && (!preview.Mapping.CandidateForm || preview.Mapping.HrValues != null))))
             {
                 var invalid = preview.Rows.Count(x => x.Errors.Count > 0);
-                <div class="import-summary" role="status"><strong>@(preview.Rows.Count - invalid) ready</strong><span class="@(invalid > 0 ? "import-error-text" : "")">@invalid need attention</span><span>Preview expires @Model.DisplayTime(preview.Batch.ExpiresAt).ToString("HH:mm")</span></div>
-                <p class="import-explanation">Open “All fields” to review every uploaded value. Correct errors in Excel and upload again. Existing employees are never overwritten. Login columns may be left blank.</p>
-                <div class="import-table-scroll" role="region" aria-label="Uploaded employee preview" tabindex="0">
-                    <table class="company-table"><thead><tr><th scope="col">Excel row</th><th scope="col">Employee</th><th scope="col">Assignment</th><th scope="col">Review</th><th scope="col">Uploaded data</th></tr></thead><tbody>
+                <div class="import-summary" role="status"><strong>@L["{0} ready", preview.Rows.Count - invalid]</strong><span class="@(invalid > 0 ? "import-error-text" : "")">@L["{0} need attention", invalid]</span><span>@L["Preview expires {0}", Model.DisplayTime(preview.Batch.ExpiresAt).ToString("HH:mm")]</span></div>
+                <p class="import-explanation">@L["Open “All fields” to review every uploaded value. Correct errors in Excel and upload again. Existing employees are never overwritten. Login columns may be left blank."]</p>
+                <div class="import-table-scroll" role="region" aria-label="@L["Uploaded employee preview"]" tabindex="0">
+                    <table class="company-table"><thead><tr><th scope="col">@L["Excel row"]</th><th scope="col">@L["Employee"]</th><th scope="col">@L["Assignment"]</th><th scope="col">@L["Review"]</th><th scope="col">@L["Uploaded data"]</th></tr></thead><tbody>
                     @foreach (var row in preview.Rows)
                     {
-                        <tr><td>@row.Uploaded.Number</td><td><strong>@row.Uploaded.Cells[0]</strong><small>Hire date: @row.Uploaded.Cells[5]</small><small>Monthly basic salary: @row.Uploaded.Cells[10]</small></td><td><strong>@row.Uploaded.Cells[3]</strong><small>Branch: @row.Uploaded.Cells[2]</small></td>
-                            <td>@if (row.Errors.Count == 0) { <span class="import-status is-ready">Ready</span> } else { <span class="import-status is-error">Needs attention</span><ul class="import-errors">@foreach (var error in row.Errors) { <li>@error</li> }</ul> } @if (row.Warning != null) { <p class="import-warning">@row.Warning</p> }</td>
-                            <td><details class="import-row-details"><summary>All fields <span aria-hidden="true">⌄</span></summary><dl>@for (var i = 0; i < EmployeeImportWorkbook.Headers.Length; i++) { <div><dt>@EmployeeImportWorkbook.Headers[i]</dt><dd>@(string.IsNullOrWhiteSpace(row.Uploaded.Cells[i]) ? "—" : row.Uploaded.Cells[i])</dd></div> }</dl></details></td></tr>
+                        <tr><td>@row.Uploaded.Number</td><td><strong>@row.Uploaded.Cells[0]</strong><small>@L["Hire date: {0}", row.Uploaded.Cells[5]]</small><small>@L["Monthly basic salary: {0}", row.Uploaded.Cells[10]]</small></td><td><strong>@row.Uploaded.Cells[3]</strong><small>@L["Branch: {0}", row.Uploaded.Cells[2]]</small></td>
+                            <td>@if (row.Errors.Count == 0) { <span class="import-status is-ready">@L["Ready"]</span> } else { <span class="import-status is-error">@L["Needs attention"]</span><ul class="import-errors">@foreach (var error in row.Errors) { <li>@error</li> }</ul> } @if (row.Warning != null) { <p class="import-warning">@row.Warning</p> }</td>
+                            <td><details class="import-row-details"><summary>@L["All fields"] <span aria-hidden="true">⌄</span></summary><dl>@for (var i = 0; i < EmployeeImportWorkbook.Headers.Length; i++) { <div><dt>@EmployeeImportWorkbook.Headers[i]</dt><dd>@(string.IsNullOrWhiteSpace(row.Uploaded.Cells[i]) ? "—" : row.Uploaded.Cells[i])</dd></div> }</dl></details></td></tr>
                     }
                     </tbody></table>
                 </div>
                 <div class="import-confirm-area">
                     <form method="post" asp-page-handler="Confirm" asp-route-roleDashboard="@role">
                         <input type="hidden" asp-for="BatchId" /><input type="hidden" asp-for="RowVersion" />
-                        <label class="import-confirm-check"><input asp-for="ConfirmReviewed" required disabled="@(!preview.CanConfirm)" /> <span>I reviewed all rows, salary amounts and optional login details, and approve creating these employees in the current company.</span></label>
-                        <button class="dashboard-button company-primary-button" type="submit" disabled="@(!preview.CanConfirm)">Confirm import · @preview.Batch.RowCount @(preview.Batch.RowCount == 1 ? "employee" : "employees")</button>
+                        <label class="import-confirm-check"><input asp-for="ConfirmReviewed" required disabled="@(!preview.CanConfirm)" /> <span>@L["I reviewed all rows, salary amounts and optional login details, and approve creating these employees in the current company."]</span></label>
+                        <button class="dashboard-button company-primary-button" type="submit" disabled="@(!preview.CanConfirm)">@(preview.Batch.RowCount == 1 ? L["Confirm import · {0} employee", preview.Batch.RowCount] : L["Confirm import · {0} employees", preview.Batch.RowCount])</button>
                     </form>
-                    <form method="post" asp-page-handler="Cancel" asp-route-roleDashboard="@role"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">Cancel preview</button></form>
+                    <form method="post" asp-page-handler="Cancel" asp-route-roleDashboard="@role"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">@L["Cancel preview"]</button></form>
                 </div>
             }
             else if (preview.Batch.Status == "Completed")
             {
-                <div class="company-alert success" role="status"><span>✓</span><p>@preview.Batch.RowCount @(preview.Batch.RowCount == 1 ? "employee was" : "employees were") added. The uploaded preview data has been removed.</p></div>
-                <div class="import-table-scroll" role="region" aria-label="Import results" tabindex="0"><table class="company-table"><thead><tr><th scope="col">Employee number</th><th scope="col">Employee</th><th scope="col">Outcome</th></tr></thead><tbody>
-                @foreach (var row in Model.Results) { <tr><td>@row.EmployeeNo</td><td>@row.FullName</td><td>Employee and initial salary created.<small>@(row.UserId.HasValue ? row.SetupStatus : "No login requested. You can create one from the employee's Login account card.")</small>@if (!string.IsNullOrWhiteSpace(row.Warning)) { <small class="import-warning">@row.Warning</small> }</td></tr> }
+                <div class="company-alert success" role="status"><span>✓</span><p>@(preview.Batch.RowCount == 1 ? L["{0} employee was added. The uploaded preview data has been removed.", preview.Batch.RowCount] : L["{0} employees were added. The uploaded preview data has been removed.", preview.Batch.RowCount])</p></div>
+                <div class="import-table-scroll" role="region" aria-label="@L["Import results"]" tabindex="0"><table class="company-table"><thead><tr><th scope="col">@L["Employee number"]</th><th scope="col">@L["Employee"]</th><th scope="col">@L["Outcome"]</th></tr></thead><tbody>
+                @foreach (var row in Model.Results) { <tr><td>@row.EmployeeNo</td><td>@row.FullName</td><td>@L["Employee and initial salary created."]<small>@(row.UserId.HasValue ? row.SetupStatus : L["No login requested. You can create one from the employee's Login account card."].Value)</small>@if (!string.IsNullOrWhiteSpace(row.Warning)) { <small class="import-warning">@row.Warning</small> }</td></tr> }
                 </tbody></table></div>
             }
             else if (preview.Batch.Status == "Preview")
-            { <form method="post" asp-page-handler="Cancel" asp-route-roleDashboard="@role" class="import-confirm-area"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">Cancel upload</button></form> }
-            else { <p class="import-explanation">This preview is @preview.Batch.Status.ToLowerInvariant(). Its uploaded data has been removed. No employee records were created from it.</p> }
+            { <form method="post" asp-page-handler="Cancel" asp-route-roleDashboard="@role" class="import-confirm-area"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">@L["Cancel upload"]</button></form> }
+            else { <p class="import-explanation">@L["This preview is {0}. Its uploaded data has been removed. No employee records were created from it.", L[preview.Batch.Status].Value.ToLowerInvariant()]</p> }
         </section>
     }
     <section class="content-card import-history" aria-labelledby="history-title">
-        <header class="import-section-heading"><div><span class="page-kicker">Your activity</span><h2 id="history-title">Recent imports</h2><p>Your last 20 uploads in this company. Completed imports remain here for reference.</p></div></header>
-        @if (Model.History.Count == 0) { <div class="import-empty"><strong>No imports yet</strong><p>Start by downloading the Excel template above.</p></div> }
-        else { <div class="import-table-scroll"><table class="company-table"><thead><tr><th scope="col">Uploaded</th><th scope="col">Rows</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>@foreach (var batch in Model.History) { <tr><td>@Model.DisplayTime(batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")</td><td>@batch.RowCount</td><td><span class="import-status @(batch.Status == "Completed" ? "is-ready" : "")">@batch.Status</span></td><td><a asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@role" asp-route-id="@batch.Id">@(batch.Status == "Preview" ? "Review preview" : "View outcome") →</a></td></tr> }</tbody></table></div> }
+        <header class="import-section-heading"><div><span class="page-kicker">@L["Your activity"]</span><h2 id="history-title">@L["Recent imports"]</h2><p>@L["Your last 20 uploads in this company. Completed imports remain here for reference."]</p></div></header>
+        @if (Model.History.Count == 0) { <div class="import-empty"><strong>@L["No imports yet"]</strong><p>@L["Start by downloading the Excel template above."]</p></div> }
+        else { <div class="import-table-scroll"><table class="company-table"><thead><tr><th scope="col">@L["Uploaded"]</th><th scope="col">@L["Rows"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>@foreach (var batch in Model.History) { <tr><td>@Model.DisplayTime(batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")</td><td>@batch.RowCount</td><td><span class="import-status @(batch.Status == "Completed" ? "is-ready" : "")">@L[batch.Status]</span></td><td><a asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@role" asp-route-id="@batch.Id">@(batch.Status == "Preview" ? L["Review preview"] : L["View outcome"]) →</a></td></tr> }</tbody></table></div> }
     </section>
 </div>

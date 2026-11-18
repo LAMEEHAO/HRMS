@@ -3,7 +3,7 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Offer Letter Templates";
+    ViewData["Title"] = L["Offer Letter Templates"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = RecruitmentModuleSlugs.OfferLetterTemplates;
     var role = Model.Definition.Slug;
@@ -122,27 +122,27 @@
 <div class="dashboard-enter recruitment-page">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment Setup · @Model.CompanyName</span>
-            <h1>Offer Letter Templates</h1>
-            <p>Preview the 3 built-in formal employment offer letter formats with sample candidate and compensation data before preparing an offer.</p>
+            <span class="page-kicker">@L["Recruitment Setup"] · @Model.CompanyName</span>
+            <h1>@L["Offer Letter Templates"]</h1>
+            <p>@L["Preview the 3 built-in formal employment offer letter formats with sample candidate and compensation data before preparing an offer."]</p>
         </div>
         <div class="header-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
             @if (Model.CanOpenEmailTemplates)
             {
                 <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/CompanyEmailTemplates", new { roleDashboard = role, Code = "OFFER_LETTER" })">
-                    Email Notification Wording (OFFER_LETTER)
+                    @L["Email Notification Wording"] (OFFER_LETTER)
                 </a>
             }
             <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
-                Job Offers
+                @L["Job Offers"]
             </a>
             <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
-                Back to Recruitment Setup
+                @L["Back to Recruitment Setup"]
             </a>
         </div>
     </header>
 
-    <div class="offer-tpl-selector-grid" role="tablist" aria-label="Offer letter template previews" data-offer-template-tabs>
+    <div class="offer-tpl-selector-grid" role="tablist" aria-label="@L["Offer letter template previews"]" data-offer-template-tabs>
         @foreach (var item in Model.Templates)
         {
             var isActive = item.Code == Model.ActiveTemplateCode;
@@ -170,10 +170,10 @@
                  data-tpl-panel="@item.Code">
             <header class="company-card-header">
                 <div>
-                    <span>Sample Preview · @item.EmploymentTypeLabel</span>
+                    <span>@L["Sample Preview"] · @item.EmploymentTypeLabel</span>
                     <h2>@item.Title</h2>
                 </div>
-                <span class="recruitment-status-badge status-approved">Built-in Code: @item.Code</span>
+                <span class="recruitment-status-badge status-approved">@L["Built-in Code: {0}", item.Code]</span>
             </header>
             <div class="company-form">
                 <div class="offer-tpl-sheet-wrap">

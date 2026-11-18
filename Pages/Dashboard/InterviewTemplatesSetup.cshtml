@@ -3,7 +3,7 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Interview scorecard templates";
+    ViewData["Title"] = L["Interview scorecard templates"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = RecruitmentModuleSlugs.InterviewTemplatesSetup;
     var role = Model.Definition.Slug;
@@ -14,13 +14,13 @@
 <div class="recruitment-page interview-page dashboard-enter">
     <header class="company-page-header">
         <div>
-            <span class="eyebrow">Recruitment Setup</span>
-            <h1>Interview Scorecard Templates</h1>
-            <p>Define job-related criteria and clear evidence anchors. Each scheduled round keeps its own copy.</p>
+            <span class="eyebrow">@L["Recruitment Setup"]</span>
+            <h1>@L["Interview Scorecard Templates"]</h1>
+            <p>@L["Define job-related criteria and clear evidence anchors. Each scheduled round keeps its own copy."]</p>
         </div>
         <div style="display:flex;gap:10px;">
-            <a asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role" class="dashboard-button company-cancel-button">Back to setup hub</a>
-            <a asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" class="dashboard-button secondary">Back to interviews</a>
+            <a asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role" class="dashboard-button company-cancel-button">@L["Back to setup hub"]</a>
+            <a asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" class="dashboard-button secondary">@L["Back to interviews"]</a>
         </div>
     </header>
 
@@ -33,7 +33,7 @@
 
     <section class="content-card">
         <header class="company-card-header">
-            <h2>@(Model.Input.Id.HasValue ? "Edit template" : "New template")</h2>
+            <h2>@(Model.Input.Id.HasValue ? L["Edit template"] : L["New template"])</h2>
         </header>
         <form method="post" class="company-form" data-interview-form data-template-form>
             <input asp-for="Input.Id" type="hidden" />
@@ -41,14 +41,14 @@
             <fieldset disabled="@(Model.Input.Id.HasValue ? !Model.Access.CanEdit : !Model.Access.CanCreate)">
                 <div class="company-form-grid">
                     <label>
-                        <span>Template name</span>
+                        <span>@L["Template name"]</span>
                         <input asp-for="Input.Name" required maxlength="150" />
                         <span asp-validation-for="Input.Name"></span>
                     </label>
                     <label>
-                        <span>Position</span>
+                        <span>@L["Position"]</span>
                         <select asp-for="Input.PositionId">
-                            <option value="">Any position</option>
+                            <option value="">@L["Any position"]</option>
                             @foreach (var p in Model.Positions)
                             {
                                 <option value="@p.Id">@p.Label</option>
@@ -56,9 +56,9 @@
                         </select>
                     </label>
                     <label>
-                        <span>Vacancy</span>
+                        <span>@L["Vacancy"]</span>
                         <select asp-for="Input.VacancyId">
-                            <option value="">Any vacancy</option>
+                            <option value="">@L["Any vacancy"]</option>
                             @foreach (var v in Model.Vacancies)
                             {
                                 <option value="@v.Id">@v.Label</option>
@@ -66,13 +66,13 @@
                         </select>
                     </label>
                     <label>
-                        <span>Round</span>
+                        <span>@L["Round"]</span>
                         <input asp-for="Input.RoundNo" type="number" min="1" max="100" />
-                        <small>Leave blank for any round.</small>
+                        <small>@L["Leave blank for any round."]</small>
                     </label>
                     <label class="interview-check">
                         <input asp-for="Input.IsActive" />
-                        <span>Available for new rounds</span>
+                        <span>@L["Available for new rounds"]</span>
                     </label>
                 </div>
 
@@ -82,23 +82,23 @@
                         <section class="interview-criterion" data-template-criterion>
                             <input asp-for="Input.Criteria[n].Key" type="hidden" data-criterion-key />
                             <label>
-                                <span>Criterion name</span>
+                                <span>@L["Criterion name"]</span>
                                 <input asp-for="Input.Criteria[n].Name" required maxlength="150" />
                                 <span asp-validation-for="Input.Criteria[n].Name"></span>
                             </label>
                             <label>
-                                <span>Description</span>
+                                <span>@L["Description"]</span>
                                 <textarea asp-for="Input.Criteria[n].Description" required maxlength="1000" rows="2"></textarea>
                                 <span asp-validation-for="Input.Criteria[n].Description"></span>
                             </label>
                             <label>
-                                <span>Suggested question / evidence prompt</span>
+                                <span>@L["Suggested question / evidence prompt"]</span>
                                 <textarea asp-for="Input.Criteria[n].EvidencePrompt" required maxlength="1000" rows="2"></textarea>
                                 <span asp-validation-for="Input.Criteria[n].EvidencePrompt"></span>
                             </label>
                             <div class="company-form-grid">
                                 <label>
-                                    <span>Weight</span>
+                                    <span>@L["Weight"]</span>
                                     <input asp-for="Input.Criteria[n].Weight" type="number" min="0.01" max="100" step="0.01" required />
                                     <span asp-validation-for="Input.Criteria[n].Weight"></span>
                                 </label>
@@ -106,29 +106,29 @@
                                     <label class="interview-check">
                                         <input type="checkbox" name="Input.Criteria[@n].Required" value="true" checked="@Model.Input.Criteria[n].Required" />
                                         <input type="hidden" name="Input.Criteria[@n].Required" value="false" />
-                                        <span>Required criterion</span>
+                                        <span>@L["Required criterion"]</span>
                                     </label>
                                     <label class="interview-check">
                                         <input type="checkbox" name="Input.Criteria[@n].AllowNotAssessed" value="true" checked="@Model.Input.Criteria[n].AllowNotAssessed" />
                                         <input type="hidden" name="Input.Criteria[@n].AllowNotAssessed" value="false" />
-                                        <span>Allow Not assessed with explanation</span>
+                                        <span>@L["Allow Not assessed with explanation"]</span>
                                     </label>
                                 </div>
                             </div>
                             @for (var a = 0; a < 5; a++)
                             {
                                 <label>
-                                    <span>Rating @(a + 1) · evidence anchor</span>
+                                    <span>@L["Rating {0} · evidence anchor", a + 1]</span>
                                     <input asp-for="Input.Criteria[n].Anchors[a]" required maxlength="500" />
                                 </label>
                             }
-                            <button type="button" class="dashboard-button company-cancel-button" data-remove-criterion>Remove criterion</button>
+                            <button type="button" class="dashboard-button company-cancel-button" data-remove-criterion>@L["Remove criterion"]</button>
                         </section>
                     }
                 </div>
                 <div class="company-form-actions">
-                    <button type="button" class="dashboard-button company-cancel-button" data-add-criterion>Add criterion</button>
-                    <button class="dashboard-button company-primary-button">Save template</button>
+                    <button type="button" class="dashboard-button company-cancel-button" data-add-criterion>@L["Add criterion"]</button>
+                    <button class="dashboard-button company-primary-button">@L["Save template"]</button>
                 </div>
             </fieldset>
         </form>
@@ -136,18 +136,18 @@
 
     <section class="content-card">
         <header class="company-card-header">
-            <h2>Company templates</h2>
-            <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role">New template</a>
+            <h2>@L["Company templates"]</h2>
+            <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role">@L["New template"]</a>
         </header>
         <div class="company-table-wrap">
             <table class="company-table">
                 <thead>
                     <tr>
-                        <th>Name</th>
-                        <th>Position / vacancy</th>
-                        <th>Round</th>
-                        <th>Status</th>
-                        <th>Action</th>
+                        <th>@L["Name"]</th>
+                        <th>@L["Position / vacancy"]</th>
+                        <th>@L["Round"]</th>
+                        <th>@L["Status"]</th>
+                        <th>@L["Action"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -156,13 +156,13 @@
                         <tr>
                             <td>@t.Name</td>
                             <td>
-                                @(Model.Positions.FirstOrDefault(p => p.Id == t.PositionId)?.Label ?? "Any position")
-                                <small>@(Model.Vacancies.FirstOrDefault(v => v.Id == t.VacancyId)?.Label ?? "Any vacancy")</small>
+                                @(Model.Positions.FirstOrDefault(p => p.Id == t.PositionId)?.Label ?? L["Any position"].Value)
+                                <small>@(Model.Vacancies.FirstOrDefault(v => v.Id == t.VacancyId)?.Label ?? L["Any vacancy"].Value)</small>
                             </td>
-                            <td>@(t.RoundNo?.ToString() ?? "Any")</td>
-                            <td>@(t.IsActive ? "Active" : "Inactive")</td>
+                            <td>@(t.RoundNo?.ToString() ?? L["Any"].Value)</td>
+                            <td>@(t.IsActive ? L["Active"] : L["Inactive"])</td>
                             <td>
-                                <a asp-route-roleDashboard="@role" asp-route-id="@t.Id">Review / edit</a>
+                                <a asp-route-roleDashboard="@role" asp-route-id="@t.Id">@L["Review / edit"]</a>
                             </td>
                         </tr>
                     }

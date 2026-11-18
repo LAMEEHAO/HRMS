@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
+const vm=require('./helpers/localized-vm.cjs');
 const root=path.resolve(__dirname,'../..');
 const script=fs.readFileSync(path.join(root,'wwwroot/js/dashboard-back-to-top.js'),'utf8');
 
@@ -69,7 +69,7 @@ test('safe when absent, singleton initialization, accessible layout and responsi
     const s=setup(); vm.runInNewContext(script,s.context); assert.equal(s.frames.length,0);
     const layout=fs.readFileSync(path.join(root,'Pages/Shared/_DashboardLayout.cshtml'),'utf8');
     assert.equal((layout.match(/data-back-to-top/g)||[]).length,1);
-    assert.match(layout,/type="button"\s+data-back-to-top\s+disabled\s+tabindex="-1"\s+aria-hidden="true"\s+aria-label="Back to top"/);
+    assert.match(layout,/type="button"\s+data-back-to-top\s+disabled\s+tabindex="-1"\s+aria-hidden="true"\s+aria-label="@L\["Back to top"\]"/);
     const css=fs.readFileSync(path.join(root,'wwwroot/css/dashboard-back-to-top.css'),'utf8');
     assert.match(css,/border-radius: 50%/); assert.match(css,/prefers-reduced-motion/); assert.match(css,/:focus-visible/); assert.match(css,/width: 44px/);
 });
