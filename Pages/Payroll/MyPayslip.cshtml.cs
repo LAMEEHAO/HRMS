@@ -731,7 +731,14 @@ public class PayslipModel : PageModel
                                     .Bold()
                                     .FontSize(16);
                             });
+                        column
+                            .Item()
+                            .PaddingTop(4)
+                            .Text($"Net pay before PCB: RM {payslip.NetPay + payslip.Pcb:N2}")
+                            .FontSize(8)
+                            .FontColor("#64748B");
 
+                        
                         // PCB
                         if (payslip.TaxablePay > 0m)
                             column

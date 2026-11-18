@@ -272,6 +272,10 @@
                     <small>Net Pay</small>
                     <strong id="modalNetPay">RM 0.00</strong>
                 </div>
+                <div class="module-payslip-line">
+                    <small>Net pay before PCB</small>
+                    <small id="modalNetBeforeTax"></small>
+                </div>
 
                 <!-- EMPLOYER CONTRIBUTIONS -->
                 <div class="module-panel-section">
@@ -512,6 +516,7 @@
             document.getElementById("modalYtdPcb").textContent =
                 formatRM(payslip.ytdPcb);
 
+            document.getElementById("modalNetBeforeTax").textContent = formatRM(Number(payslip.netPay) + Number(payslip.pcb));
 
             // -------------------------------------------------
             // PDF LINK
