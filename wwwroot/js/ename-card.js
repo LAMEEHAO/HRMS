@@ -3,6 +3,10 @@
  * HQHRMS - Executive Digital Business Card
  */
 (function () {
+    const translate = key => typeof window.t === 'function' ? window.t(key) : key;
+
+    class CardLogoError extends Error {}
+
     let currentFlipped = true; // Default to Contact side (back)
 
     window.openEnameCardModal = function () {
@@ -43,11 +47,11 @@
     function updateFlipButtonText() {
         const downloadButton = document.getElementById('enameDownloadSide');
         if (downloadButton) {
-            downloadButton.textContent = currentFlipped ? t('Download Back') : t('Download Front');
+            downloadButton.textContent = currentFlipped ? translate('Download Back') : translate('Download Front');
         }
         const btnText = document.getElementById('flipBtnText');
         if (btnText) {
-            btnText.textContent = currentFlipped ? t('Flip to Brand Side') : t('Flip to Contact Side');
+            btnText.textContent = currentFlipped ? translate('Flip to Brand Side') : translate('Flip to Contact Side');
         }
     }
 
@@ -104,8 +108,9 @@
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch {
-            error.textContent = t('Could not download the business card. Please try again.');
+        } catch (failure) {
+            error.textContent = failure instanceof CardLogoError
+                ? translate('The company logo could not be loaded. Check its image in Company setup and try again.') : translate('Could not download the business card. Please try again.');
             error.hidden = false;
         } finally {
             controls.forEach(control => { control.disabled = false; });
@@ -130,7 +135,11 @@
 
         // Rasterize once before capture so both faces use the same decoded logo.
         // The profile endpoint also handles company URLs that do not allow CORS.
-        for (const url of new Set([source.currentSrc || source.src, source.dataset.exportLogo])) {
+        const original = source.currentSrc || source.src;
+        const exportUrl = source.dataset.exportLogo;
+        const urls = original && new URL(original, document.baseURI).origin === location.origin
+            ? [original, exportUrl] : [exportUrl, original];
+        for (const url of new Set(urls)) {
             if (!url) continue;
             try {
                 const image = new Image();
@@ -146,7 +155,7 @@
                 // Try the next authorized image source.
             }
         }
-        throw new Error('Company logo unavailable');
+        throw new CardLogoError();
     }
 
     async function renderCardImage(face, isJpeg, logo) {
@@ -159,8 +168,14 @@
             logging: false,
             async onclone(clone, clonedFace) {
                 const clonedFlipper = clone.getElementById('enameCardFlipper');
-                clonedFlipper.style.transform = 'none';
-                clonedFace.style.transform = 'none';
+                // The live flipper animates for 650 ms. Remove the animation in the
+                // clone before measuring so the logo cannot be mirrored or measured edge-on.
+                for (const element of [clonedFlipper.closest('.ename-card-scene'), clonedFlipper, clonedFace]) {
+                    if (!element) continue;
+                    element.style.setProperty('transition', 'none', 'important');
+                    element.style.setProperty('transform', 'none', 'important');
+                    element.style.setProperty('perspective', 'none', 'important');
+                }
                 clonedFace.style.backfaceVisibility = 'visible';
 
                 const logoImage = clonedFace.querySelector('[data-export-logo]');
@@ -169,17 +184,26 @@
                     logoImage.removeAttribute('srcset');
                     logoImage.src = logo;
                     await logoImage.decode();
-                    logoImage.style.removeProperty('display');
+                    logoImage.style.setProperty('display', 'block', 'important');
                     logoImage.nextElementSibling?.style.setProperty('display', 'none');
 
-                    // Composite the logo explicitly after html2canvas renders the card.
+                    // Position the raster logo inside the reserved brand box.
+                    // Replaced image bounds in the clone can differ from the captured layout.
                     const cardBounds = clonedFace.getBoundingClientRect();
-                    const logoBounds = logoImage.getBoundingClientRect();
+                    const box = logoImage.parentElement.getBoundingClientRect();
+                    if (!(cardBounds.width > 0 && cardBounds.height > 0
+                        && box.width > 0 && box.height > 0)) {
+                        throw new CardLogoError();
+                    }
+                    const fit = Math.min(box.width / logoImage.naturalWidth, box.height / logoImage.naturalHeight);
+                    const width = logoImage.naturalWidth * fit;
+                    const height = logoImage.naturalHeight * fit;
+                    const centered = clonedFace.classList.contains('ename-card-face-back');
                     logoPlacement = {
-                        x: logoBounds.left - cardBounds.left,
-                        y: logoBounds.top - cardBounds.top,
-                        width: logoBounds.width,
-                        height: logoBounds.height
+                        x: (box.left - cardBounds.left + (centered ? (box.width - width) / 2 : 0)) / cardBounds.width,
+                        y: (box.top - cardBounds.top + (box.height - height) / 2) / cardBounds.height,
+                        width: width / cardBounds.width,
+                        height: height / cardBounds.height
                     };
                     logoImage.style.visibility = 'hidden';
                 }
@@ -205,7 +229,13 @@
             image.src = logo;
             await image.decode();
             const { x, y, width, height } = logoPlacement;
-            canvas.getContext('2d').drawImage(image, x * scale, y * scale, width * scale, height * scale);
+            const context = canvas.getContext('2d');
+            // html2canvas leaves a scaled and translated drawing context.
+            // The placement above is already expressed in output pixels.
+            context.save();
+            context.resetTransform();
+            context.drawImage(image, x * canvas.width, y * canvas.height, width * canvas.width, height * canvas.height);
+            context.restore();
         }
         return canvas;
     }

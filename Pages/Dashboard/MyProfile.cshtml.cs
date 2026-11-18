@@ -135,7 +135,7 @@ public sealed class MyProfileModel(
         {
             var logo = await CandidateFormLogo.LoadAsync(db,
                 HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
-                company.Id, company.LogoUrl,
+                company.Id, EnameCard?.CompanyLogoUrl,
                 HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath, ct);
             return logo is null ? NotFound() : File(logo.Bytes, "image/png");
         }
@@ -813,7 +813,10 @@ public sealed class MyProfileModel(
             var empNo = Employee.EmployeeNo ?? string.Empty;
             var compName = Employee.Company?.CompanyName ?? "Company";
             var compRegNo = Employee.Company?.RegistrationNumber;
-            var compLogo = HrmsLogin.Services.ProfileImageService.SafeSource(Employee.Company?.LogoUrl) ?? Employee.Company?.LogoUrl;
+            var compLogo = new CompanyChoice(companyId, string.Empty, compName, false, false)
+            {
+                LogoUrl = Employee.Company?.LogoUrl
+            }.DisplayLogoUrl;
             var compWeb = Employee.Company?.Website ?? string.Empty;
             var email = Account?.Email ?? ContactDetail?.PersonalEmail ?? Employee.Company?.Email ?? string.Empty;
             var phone = ContactDetail?.MobileNumber ?? Employee.Branch?.Phone ?? Employee.Company?.Phone ?? string.Empty;

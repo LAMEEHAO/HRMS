@@ -582,7 +582,7 @@
                                 <div class="ename-brand-logo-wrap">
                                     @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
                                     {
-                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard = Model.Definition.Slug })" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard, section = Model.Section })" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
                                         <svg class="ename-brand-logo-svg ename-fallback-logo" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
                                             <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
@@ -633,7 +633,7 @@
                                 <div class="ename-back-logo-wrap">
                                     @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
                                     {
-                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard = Model.Definition.Slug })" alt="@card.CompanyName" class="ename-back-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard, section = Model.Section })" alt="@card.CompanyName" class="ename-back-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
                                         <svg class="ename-back-logo-svg ename-fallback-logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <rect x="5" y="5" width="30" height="30" rx="7" transform="rotate(45 20 20)" fill="currentColor" fill-opacity="0.14"></rect>
                                             <path d="M14 22L20 15L26 22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"></path>
