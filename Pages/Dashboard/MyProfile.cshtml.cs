@@ -125,6 +125,23 @@ public sealed class MyProfileModel(
         return result ?? Page();
     }
 
+    public async Task<IActionResult> OnGetCardLogoAsync(string roleDashboard, string? section, CancellationToken ct)
+    {
+        var result = await PrepareAsync(roleDashboard, section, ct);
+        if (result is not null) return result;
+        if (Employee?.Company is not { } company) return NotFound();
+
+        try
+        {
+            var logo = await CandidateFormLogo.LoadAsync(db,
+                HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                company.Id, company.LogoUrl,
+                HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath, ct);
+            return logo is null ? NotFound() : File(logo.Bytes, "image/png");
+        }
+        catch (EmployeeRuleException) { return NotFound(); }
+    }
+
     public async Task<IActionResult> OnPostSavePersonalAsync(
         string roleDashboard,
         PersonalForm personal,

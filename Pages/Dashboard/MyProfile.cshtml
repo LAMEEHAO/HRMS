@@ -582,7 +582,7 @@
                                 <div class="ename-brand-logo-wrap">
                                     @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
                                     {
-                                        <img src="@card.CompanyLogoUrl" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard = Model.Definition.Slug })" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
                                         <svg class="ename-brand-logo-svg ename-fallback-logo" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
                                             <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
@@ -633,7 +633,7 @@
                                 <div class="ename-back-logo-wrap">
                                     @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
                                     {
-                                        <img src="@card.CompanyLogoUrl" alt="@card.CompanyName" class="ename-back-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard = Model.Definition.Slug })" alt="@card.CompanyName" class="ename-back-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
                                         <svg class="ename-back-logo-svg ename-fallback-logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <rect x="5" y="5" width="30" height="30" rx="7" transform="rotate(45 20 20)" fill="currentColor" fill-opacity="0.14"></rect>
                                             <path d="M14 22L20 15L26 22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"></path>
@@ -704,6 +704,7 @@
                 </p>
             </div>
 
+            <p class="ename-export-error" role="alert" hidden></p>
             <div class="ename-modal-footer">
                 <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="toggleCardFlip()">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
@@ -711,11 +712,24 @@
                 </button>
 
                 <div class="ename-btn-group">
+                    <label class="ename-export-format">
+                        @L["Image format"]
+                        <select class="ename-card-btn ename-card-btn-outline" id="enameExportFormat" data-ename-export>
+                            <option value="png">PNG</option>
+                            <option value="jpeg">JPEG</option>
+                        </select>
+                    </label>
+                    <button type="button" class="ename-card-btn ename-card-btn-primary" id="enameDownloadSide" data-ename-export onclick="downloadEnameCardImage(this)">
+                        @L["Download Back"]
+                    </button>
+                    <button type="button" class="ename-card-btn ename-card-btn-outline" data-ename-export onclick="downloadEnameCardImage(this, true)" title="@L["Downloads one image with the front above the back."]">
+                        @L["Download Both"]
+                    </button>
                     <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="printEnameCard()" title="@L["Print physical card"]">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
                         <span>@L["Print"]</span>
                     </button>
-                    <button type="button" class="ename-card-btn ename-card-btn-primary" onclick="downloadVCardFile()" title="@L["Download phone contact file"]">
+                    <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="downloadVCardFile()" title="@L["Download phone contact file"]">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>@L["Save Contact (.vcf)"]</span>
                     </button>
@@ -727,5 +741,6 @@
 
 @section Scripts {
     <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
+    <script src="~/vendor/html2canvas/html2canvas-1.4.1.min.js" asp-append-version="true"></script>
     <script src="~/js/ename-card.js" asp-append-version="true"></script>
 }
