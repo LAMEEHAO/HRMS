@@ -7,7 +7,11 @@ if(typeof document==='undefined')return;
 if(window.hrmsTimeline){window.hrmsTimeline();return;}
 window.hrmsTimeline=()=>{
  const root=document.querySelector('.appraisal-roadmap'),grid=root?.querySelector('.appraisal-roadmap-grid'),view=root?.querySelector('.appraisal-roadmap-scroll');
- if(!grid||root.dataset.timelineReady)return;root.dataset.timelineReady='true';root.classList.add('interactive-roadmap');
+ if(!grid||root.dataset.timelineReady)return;
+ // Initialize even if the shared translation script is unavailable.
+ const t=(key,...args)=>typeof window.t==='function'
+  ? window.t(key,...args)
+  : key.replace(/\{(\d+)\}/g,(token,index)=>args[index]??token);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),axis=grid.querySelector('.appraisal-roadmap-axis');
  let rows=[...grid.querySelectorAll('.appraisal-roadmap-lane')].map((lane,i)=>({lane,label:lane.previousElementSibling,start:parse(lane.dataset.start),end:parse(lane.dataset.end)+DAY,index:i}));
  grid.querySelectorAll('.appraisal-cycle-drawer').forEach(d=>root.append(d));
@@ -132,7 +136,8 @@ window.hrmsTimeline=()=>{
    if(rows.length){const relevant=rows.filter(r=>r.lane.dataset.historical!=='true');const chosen=relevant.length?relevant:rows;const a=Math.min(...chosen.map(r=>r.start)),b=Math.max(...chosen.map(r=>r.end));const n=Math.max(7*DAY,(b-a)*1.1);fitStart=a-(n-b+a)/2;fitSpan=n;setRange(fitStart,fitSpan);}else schedule();
  });
  root.querySelector('.appraisal-filters').addEventListener('change',e=>{if(e.target.name==='State'||e.target.name==='Search')e.currentTarget.requestSubmit();});
- root.classList.add('timeline-loading');requestAnimationFrame(()=>{render();root.classList.remove('timeline-loading');});
+ root.dataset.timelineReady='true';
+ root.classList.add('interactive-roadmap','timeline-loading');requestAnimationFrame(()=>{render();root.classList.remove('timeline-loading');});
 };
 document.addEventListener('hrms:page-ready',window.hrmsTimeline);window.hrmsTimeline();
 })();
