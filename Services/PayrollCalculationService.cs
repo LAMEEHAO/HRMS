@@ -396,33 +396,38 @@ public sealed class PayrollCalculationService
         var year = periodStart.Year;
         var month = periodStart.Month;
 
-        var brackets = await _context
+        // The year must have been verified on Payroll > PCB Tax Tables before PCB is calculated.
+        var taxYear = await _context
+            .Set<PcbTaxYear>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(y => y.TaxYear == year, ct);
+        if (taxYear is not { IsVerified: true })
+            throw new InvalidOperationException(
+                $"The {year} PCB tax tables have not been verified. Open Payroll > PCB Tax Tables, "
+                    + "check them against LHDN's schedule and verify the year."
+            );
+
+        // One set of bands per year (the LHDN table is the same for every company).
+        var ownerId = await _context
             .Set<PcbTaxBracket>()
             .AsNoTracking()
-            .Where(b => b.IsActive && b.TaxYear == year && b.PayrollSetupId == setupId)
-            .OrderBy(b => b.BracketOrder)
-            .ToListAsync(ct);
+            .Where(b => b.IsActive && b.TaxYear == year)
+            .OrderBy(b => b.PayrollSetupId)
+            .Select(b => (int?)b.PayrollSetupId)
+            .FirstOrDefaultAsync(ct);
 
-        // The LHDN table is the same for every company, so fall back to any setup that has it.
-        if (brackets.Count == 0)
-        {
-            var anySetupId = await _context
-                .Set<PcbTaxBracket>()
-                .AsNoTracking()
-                .Where(b => b.IsActive && b.TaxYear == year)
-                .OrderBy(b => b.PayrollSetupId)
-                .Select(b => (int?)b.PayrollSetupId)
-                .FirstOrDefaultAsync(ct);
-
-            if (anySetupId != null)
-                brackets = await _context
+        var brackets =
+            ownerId == null
+                ? new List<PcbTaxBracket>()
+                : await _context
                     .Set<PcbTaxBracket>()
                     .AsNoTracking()
-                    .Where(b => b.IsActive && b.TaxYear == year && b.PayrollSetupId == anySetupId)
-                    .OrderBy(b => b.BracketOrder)
+                    .Where(b => b.IsActive && b.TaxYear == year && b.PayrollSetupId == ownerId)
+                    .OrderBy(b => b.LowerLimit)
                     .ToListAsync(ct);
-        }
 
+        if (brackets.Count == 0)
+            throw new InvalidOperationException($"No PCB tax brackets are set up for {year}.");
         var profile = await _context
             .Set<EmployeePcbProfile>()
             .AsNoTracking()

@@ -416,6 +416,35 @@ public sealed class ModuleModel(
             );
         }
 
+if (moduleSlug.Equals("pcb-tax-tables", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/TaxTables",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
+if (moduleSlug.Equals("my-tax-reliefs", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/MyTaxReliefs",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
+if (moduleSlug.Equals("pcb-claims", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/PcbClaims",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
+
+        if (moduleSlug.Equals("pcb-profiles", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage(
+                "/Payroll/PcbProfiles",
+                new { roleDashboard, scope = "Full" }
+            );
+        }
         if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard });

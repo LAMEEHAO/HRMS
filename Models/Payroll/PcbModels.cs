@@ -213,3 +213,19 @@ public class EmployeePcbHistory
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+[Table("PcbTaxYears")]
+public class PcbTaxYear
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public int TaxYear { get; set; }
+    public bool IsVerified { get; set; }
+
+    [MaxLength(200)]
+    public string? VerifiedBy { get; set; }
+    public DateTime? VerifiedAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    [MaxLength(200)]
+    public string? CreatedBy { get; set; }
+}

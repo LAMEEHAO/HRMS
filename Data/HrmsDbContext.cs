@@ -145,6 +145,7 @@ public sealed partial class HrmsDbContext(
         Set<CourseEnrollmentProgress>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
     public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
+    public DbSet<PcbTaxYear> PcbTaxYears { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -1845,7 +1846,7 @@ public sealed partial class HrmsDbContext(
         });
 
         builder.Entity<PayrollRun>().HasIndex(x => new { x.CompanyId, x.PayPeriod }).IsUnique();
-        
+
         builder.Entity<PcbTaxRelief>().HasIndex(r => new { r.TaxYear, r.Code }).IsUnique();
         builder
             .Entity<EmployeePcbProfile>()
