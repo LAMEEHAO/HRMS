@@ -26,9 +26,9 @@ public sealed class EmailTemplateInput
 public sealed record EmailTemplateState(EmailTemplateDefinition Definition,SystemEmailTemplate? Head,SystemEmailTemplateVersion? Draft,
     SystemEmailTemplateVersion? Published,IReadOnlyList<SystemEmailTemplateVersion> History,int HistoryCount);
 
-public sealed class EmailTemplateAdminService(HrmsDbContext db,INavigationPermissionService navigation,IHttpContextAccessor http,RecruitmentMessaging messaging,EmailTemplateRenderer? templates=null)
+public sealed partial class EmailTemplateAdminService(HrmsDbContext db,INavigationPermissionService navigation,IHttpContextAccessor http,RecruitmentMessaging messaging,EmailTemplateRenderer? templates=null,Microsoft.AspNetCore.DataProtection.IDataProtectionProvider? protection=null)
 {
-    private EmailTemplateRenderer Templates=>templates??new(db,Microsoft.Extensions.Logging.Abstractions.NullLogger<EmailTemplateRenderer>.Instance);
+    private EmailTemplateRenderer Templates=>templates??new(db,Microsoft.Extensions.Logging.Abstractions.NullLogger<EmailTemplateRenderer>.Instance,protection);
     public const string Slug="email-templates";
     public const string CompanySlug="company-email-templates";
     private ClaimsPrincipal User=>http.HttpContext?.User??new();
@@ -101,17 +101,20 @@ public sealed class EmailTemplateAdminService(HrmsDbContext db,INavigationPermis
             if(action=="test")
             {
                 EmailTemplateRenderer.Validate(definition,input.Subject,input.Body);
+                await EnsureImagesInScopeAsync(input.Body,templateCompany,ct);
                 if(string.IsNullOrWhiteSpace(input.TestRecipient)||input.TestRecipient.Any(char.IsControl)||
                     !System.Net.Mail.MailAddress.TryCreate(input.TestRecipient,out var recipient)||recipient.Address!=input.TestRecipient.Trim())throw new EmailTemplateRuleException("Enter one valid test email address.");
                 var prefix=$"template-test:{Actor}:";var since=DateTimeOffset.UtcNow.AddMinutes(-1);
                 if(await db.Set<RecruitmentEmail>().AnyAsync(m=>m.TemplateCode=="EMAIL_TEMPLATE_TEST"&&m.DeduplicationKey.StartsWith(prefix)&&m.CreatedAt>=since,ct))
                     throw new EmailTemplateRuleException("Wait one minute before requesting another test email.");
                 var companyName=templateCompany.HasValue?await db.Companies.Where(c=>c.Id==templateCompany).Select(c=>c.CompanyName).SingleAsync(ct):null;
-                var rendered=EmailTemplateRenderer.Render(definition,input.Subject,input.Body,EmailTemplateCatalog.Sample(definition,companyName),culture:culture);
+                var inlineImages=await Templates.LoadInlineImagesAsync(EmailTemplateRenderer.ImageIds(input.Body),templateCompany,ct);
+                var rendered=EmailTemplateRenderer.Render(definition,input.Subject,input.Body,EmailTemplateCatalog.Sample(definition,companyName),null,culture,inlineImages,embedAsDataUri:false);
+                var imageIds=rendered.Images is{Count:>0}?rendered.Images.Select(x=>x.Id).ToArray():null;
                 var company=User.GetCompanyId()??await db.Companies.Where(c=>c.IsActive&&c.DeletedAt==null).OrderBy(c=>c.Id).Select(c=>c.Id).FirstOrDefaultAsync(ct);
                 if(company==0)throw new UnauthorizedAccessException();
                 await messaging.QueueAsync(company,null,"EMAIL_TEMPLATE_TEST",prefix+Guid.NewGuid().ToString("N"),
-                    new(input.TestRecipient.Trim(),Loc.For(culture,"[TEST · fictional data]")+" "+rendered.Subject,rendered.Text,Html:rendered.Html),ct);
+                    new(input.TestRecipient.Trim(),Loc.For(culture,"[TEST · fictional data]")+" "+rendered.Subject,rendered.Text,Html:rendered.Html,InlineImageIds:imageIds),ct);
                 Audit(action,head?.Id??0,new{Code=headCode,operation=action,outcome="Queued",sampleOnly=true},templateCompany);
             }
             else
@@ -132,6 +135,7 @@ public sealed class EmailTemplateAdminService(HrmsDbContext db,INavigationPermis
                     var draft=await db.Set<SystemEmailTemplateVersion>().AsNoTracking().SingleOrDefaultAsync(v=>v.Id==head.DraftVersionId&&v.TemplateId==head.Id,ct)
                         ??throw new EmailTemplateRuleException("There is no saved draft to publish.");
                     EmailTemplateRenderer.Validate(definition,draft.Subject,draft.Body);
+                    await EnsureImagesInScopeAsync(draft.Body,templateCompany,ct);
                     if(string.IsNullOrWhiteSpace(input.Reason))throw new EmailTemplateRuleException("Enter a reason for publishing this change.");
                     var old=head.PublishedVersionId;
                     var oldNumber=await db.Set<SystemEmailTemplateVersion>().Where(v=>v.Id==old&&v.TemplateId==head.Id).Select(v=>(int?)v.VersionNo).SingleOrDefaultAsync(ct);
@@ -156,6 +160,7 @@ public sealed class EmailTemplateAdminService(HrmsDbContext db,INavigationPermis
                         subject=source.Subject;body=source.Body;defaults=source.UsesDefault;
                     }
                     EmailTemplateRenderer.Validate(definition,subject,body);
+                    await EnsureImagesInScopeAsync(body,templateCompany,ct);
                     var next=(await db.Set<SystemEmailTemplateVersion>().Where(v=>v.TemplateId==head.Id).MaxAsync(v=>(int?)v.VersionNo,ct)??0)+1;
                     var revision=new SystemEmailTemplateVersion{TemplateId=head.Id,VersionNo=next,Subject=subject,Body=body,UsesDefault=defaults,CreatedAt=DateTimeOffset.UtcNow,CreatedBy=Actor};
                     db.Add(revision);await db.SaveChangesAsync(ct);head.DraftVersionId=revision.Id;
@@ -166,6 +171,7 @@ public sealed class EmailTemplateAdminService(HrmsDbContext db,INavigationPermis
             }
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         });
+        if(action=="test")messaging.NotifyOutbox();
     }
     private void Audit(string action,long id,object metadata,long? company)=>db.AuditLogs.Add(new AuditLog{UserId=Actor,CompanyId=company,EntityType=company.HasValue?"CompanyEmailTemplate":"EmailTemplate",EntityId=id==0?null:id,
         ActionTypeId=159,ActionDescription="Email templates: "+action,MetadataJson=JsonSerializer.Serialize(metadata),CreatedAt=DateTimeOffset.UtcNow,

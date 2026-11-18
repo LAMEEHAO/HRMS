@@ -57,7 +57,7 @@ public sealed class PasswordLinkService(
                 var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
                 var culture=await EmailLanguage.ForUserAsync(db,user.Id,ct); // the account holder's saved language
                 var rendered=await templates.RenderAsync("PASSWORD_RESET",new Dictionary<string,string>{{"ActionLink",link}},ct,home,culture);
-                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html),ct);
+                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images),ct);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -96,7 +96,7 @@ public sealed class PasswordLinkService(
                 var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
                 var culture=await EmailLanguage.ForUserAsync(db,userId,ct);
                 var rendered=await templates.RenderAsync("PASSWORD_SETUP",new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",BuildLink(root,user.Email,token)}},ct,home,culture);
-                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html),ct);
+                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images),ct);
             }
             return SetupLinkResult.Sent;
         }

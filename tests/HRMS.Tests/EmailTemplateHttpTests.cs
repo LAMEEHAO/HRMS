@@ -40,6 +40,13 @@ public sealed partial class EmailTemplateTests
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(EmailTemplatesModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development"});
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");builder.Services.AddSingleton(new WebIdentity(b.Identity.User,denied.Identity.User));
         builder.Services.AddAuthentication("TemplateFixture").AddScheme<AuthenticationSchemeOptions,TemplateAuthentication>("TemplateFixture",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
+        var translationCatalog=new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root,"Resources","i18n"));
+        HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+        builder.Services.AddSingleton(translationCatalog);
+        builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory,HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+        builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>),typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+        builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(sp=>sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+        builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(EmailTemplatesModel).Assembly);builder.Services.AddScoped(_=>fixture.NewContext());
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();builder.Services.AddSingleton<ISystemThemeService,TemplateTheme>();
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();
