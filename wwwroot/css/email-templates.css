@@ -67,3 +67,6 @@
 .email-image-width-input { width:64px;text-align:center; }
 .email-image-actions button { min-height:32px;padding:.25rem .65rem;font-size:.78rem;border:1px solid var(--dash-border);border-radius:8px;background:var(--dash-surface,#fff);color:var(--dash-blue-dark);cursor:pointer;font-weight:600; }
 .email-image-actions .email-image-delete { color:#991b1b;margin-left:auto; }
+.email-format-toolbar .email-toolbar-divider { width:1px;height:24px;background:var(--dash-border);margin:0 .15rem;flex-shrink:0; }
+.email-test-status { margin-top:.75rem;padding:.6rem .85rem;border-radius:10px;font-size:.86rem;background:#eaf8f1;color:#16724f;border:1px solid #cfeedd; }
+.email-test-status.is-error { background:#fef2f2;color:#991b1b;border-color:#fecaca; }

@@ -279,5 +279,9 @@
   "Text size": "文字大小",
   "Text size must be between 10 and 36 pixels.": "文字大小必须介于 10 至 36 像素之间。",
   "Text size tags cannot be used in email subjects.": "电子邮件主题中不能使用字号标记。",
-  "Underline selected text": "为所选文本添加下划线"
+  "Underline selected text": "为所选文本添加下划线",
+  "Undo (Ctrl+Z)": "撤销 (Ctrl+Z)",
+  "Redo (Ctrl+Y)": "重做 (Ctrl+Y)",
+  "Queuing test email…": "正在将测试邮件加入队列…",
+  "Could not queue test email.": "无法将测试邮件加入队列。"
 }

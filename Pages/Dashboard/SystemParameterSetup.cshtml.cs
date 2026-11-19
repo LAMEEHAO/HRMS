@@ -20,7 +20,6 @@ public sealed class SystemParameterSetupModel(
     IRoleDashboardCatalog catalog,
     IRoleDashboardResolver dashboardResolver,
     INavigationPermissionService navigation,
-    ICompanyContextService companyContext,
     ISystemParameterService parameters,
     IManageableOnboardingPasswordProvider onboardingPassword,
     IHrmsAuditWriter audit) : PageModel
@@ -33,7 +32,6 @@ public sealed class SystemParameterSetupModel(
     public IReadOnlyList<string> Categories => parameters.Categories;
     public IReadOnlyList<string> VisibleCategories => parameters.Categories
         .Where(value => !IsHrManager || parameters.HrCategories.Contains(value)).ToArray();
-    public IReadOnlyList<(long Id, string Name)> Companies { get; private set; } = [];
     public SystemParameterView? SelectedParameter { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
     public bool CanEdit { get; private set; }
@@ -162,15 +160,6 @@ public sealed class SystemParameterSetupModel(
 
         var validationError = parameters.ValidateValue(parameter, Input.Value);
         if (validationError is not null) ModelState.AddModelError("Input.Value", validationError);
-        if (parameter.DataType == "Company" && long.TryParse(Input.Value, out var submittedCompanyId))
-        {
-            var userId = CurrentUserId();
-            IReadOnlyList<long> allowed = userId.HasValue
-                ? await companyContext.GetAuthorizedCompanyIdsAsync(userId.Value, cancellationToken: cancellationToken)
-                : [];
-            if (!allowed.Contains(submittedCompanyId))
-                ModelState.AddModelError("Input.Value", Loc.T("Choose a company assigned to your account."));
-        }
         if (!TryApplyRowVersion(setting, Input.RowVersion))
             ModelState.AddModelError(string.Empty, Loc.T("The parameter version is invalid. Refresh and try again."));
 
@@ -379,19 +368,6 @@ public sealed class SystemParameterSetupModel(
                 || Status == "inactive" && !DefaultPasswordStatus.IsConfigured;
             DefaultPasswordVisible = matchesSearch && matchesCategory && matchesStatus;
         }
-
-        var companyId = User.GetCompanyId();
-        var userId = CurrentUserId();
-        IReadOnlyList<long> authorizedCompanyIds = IsGlobalDefaults && userId.HasValue
-            ? await companyContext.GetAuthorizedCompanyIdsAsync(userId.Value, cancellationToken: cancellationToken)
-            : companyId.HasValue ? [companyId.Value] : [];
-        Companies = (await db.Companies.AsNoTracking()
-            .Where(value => value.DeletedAt == null && value.IsActive
-                && authorizedCompanyIds.Contains(value.Id))
-            .OrderBy(value => value.CompanyName)
-            .Select(value => new { value.Id, value.CompanyName })
-            .ToListAsync(cancellationToken))
-            .Select(value => (value.Id, value.CompanyName)).ToArray();
     }
 
     private async Task LoadFailedEditorAsync(long id, CancellationToken cancellationToken)

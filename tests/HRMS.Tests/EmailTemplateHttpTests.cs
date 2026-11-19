@@ -67,9 +67,16 @@ public sealed partial class EmailTemplateTests
             var form=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",definition.Body},{"operation","draft"},{"__RequestVerificationToken",csrf}};
             Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync(detail,new FormUrlEncodedContent(new Dictionary<string,string>{{"operation","draft"}}))).StatusCode);
             var preview=await client.PostAsync(detail+"&handler=Preview",new FormUrlEncodedContent(form));Assert.Equal(HttpStatusCode.OK,preview.StatusCode);Assert.Contains("HTTP template preview",await preview.Content.ReadAsStringAsync());Assert.Null((await b.Admin.ReadAsync(definition.Code)).Head);
-            var testForm=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",definition.Body},{"Input.TestRecipient","alex@example.invalid"},{"operation","test"},{"__RequestVerificationToken",csrf}};
-            var testResponse=await client.PostAsync(detail,new FormUrlEncodedContent(testForm));Assert.Equal(HttpStatusCode.Redirect,testResponse.StatusCode);
+            var unsavedTestBody="Unsaved test edit\n"+definition.Body;
+            var testForm=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",unsavedTestBody},{"Input.TestRecipient","alex@example.invalid"},{"operation","test"},{"__RequestVerificationToken",csrf}};
+            var testResponse=await client.PostAsync(detail,new FormUrlEncodedContent(testForm));
+            var testHtml=await testResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK,testResponse.StatusCode);
+            Assert.Contains("Test email queued with sample data.",testHtml);
+            Assert.Contains("HTTP template preview",testHtml);
+            Assert.Contains("Unsaved test edit",testHtml);
             Assert.NotNull(await db.Set<RecruitmentEmail>().AsNoTracking().SingleOrDefaultAsync(m=>m.TemplateCode=="EMAIL_TEMPLATE_TEST"&&m.DeduplicationKey.StartsWith("template-test:"+b.Identity.UserId+":")));
+            using(var ajaxTest=new HttpRequestMessage(HttpMethod.Post,detail){Content=new FormUrlEncodedContent(testForm)}){ajaxTest.Headers.Add("X-Requested-With","XMLHttpRequest");var ajaxResp=await client.SendAsync(ajaxTest);Assert.Equal(HttpStatusCode.BadRequest,ajaxResp.StatusCode);Assert.Contains("\"error\":",await ajaxResp.Content.ReadAsStringAsync());}
             using(var deniedPost=new HttpRequestMessage(HttpMethod.Post,detail){Content=new FormUrlEncodedContent(form)}){deniedPost.Headers.Add("X-Denied","true");Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(deniedPost)).StatusCode);}
             Assert.Equal(HttpStatusCode.Redirect,(await client.PostAsync(detail,new FormUrlEncodedContent(form))).StatusCode);
             var state=await b.Admin.ReadAsync(definition.Code);var draft=state.Draft!;

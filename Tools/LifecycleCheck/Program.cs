@@ -149,13 +149,17 @@ Assert(
 var hqCompany = new CompanyChoice(1, "HQ", "HQ Holdings Sdn Bhd", false, false);
 var savedOther = new CompanyChoice(2, "OI", "Original Intelligence Sdn Bhd", true, true);
 Assert(
-    CompanyContextService.SelectDefault([savedOther, hqCompany])?.Id == hqCompany.Id,
-    "HQ Holdings is the login default when the user has multiple assigned companies"
+    CompanyContextService.SelectDefault([hqCompany, savedOther])?.Id == savedOther.Id,
+    "home company is the login default even when HQ Holdings is also assigned"
 );
 var configuredOther = new CompanyChoice(3, "IR", "i-Ruma", true, false);
 Assert(
-    CompanyContextService.SelectDefault([onlyCompany, configuredOther])?.Id == configuredOther.Id,
-    "configured default remains effective for a multi-company user without HQ"
+    CompanyContextService.SelectDefault([onlyCompany, configuredOther])?.Id == onlyCompany.Id,
+    "home company remains the login default when another grant is marked default"
+);
+Assert(
+    CompanyContextService.SelectDefault([new CompanyChoice(4, "ALT", "Alternate", false, false), configuredOther])?.Id == configuredOther.Id,
+    "configured default remains the fallback when no active home company is present"
 );
 Assert(
     CompanyContextService.SelectDefault([]) == null,
@@ -178,17 +182,14 @@ foreach (var loginId in activeLoginIds)
     persistedCompanyRulesValid &= choices.All(choice => authorized.Contains(choice.Id));
     if (choices.Count > 0)
         persistedCompanyRulesValid &= choices.Count(choice => choice.IsDefault) == 1;
-    if (
-        choices.Count > 1
-        && choices.Any(choice => choice.Code.Equals("HQ", StringComparison.OrdinalIgnoreCase))
-    )
+    if (choices.Any(choice => choice.IsHomeCompany))
         persistedCompanyRulesValid &= choices
             .Single(choice => choice.IsDefault)
-            .Code.Equals("HQ", StringComparison.OrdinalIgnoreCase);
+            .IsHomeCompany;
 }
 Assert(
     persistedCompanyRulesValid,
-    "all current users resolve one authorized default and multi-company HQ users default to HQ"
+    "all current users resolve one authorized default matching their home company when present"
 );
 foreach (
     var type in new[]

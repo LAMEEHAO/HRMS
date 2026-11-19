@@ -38,7 +38,10 @@ public sealed class ModuleModel(
 
         // Preserve the original sidebar/bookmark URL; the destination enforces live HR access.
         if (moduleSlug.Equals("360-appraisal", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Dashboard/Feedback", new { roleDashboard, section = "appraisal-360" });
+            return RedirectToPage(
+                "/Dashboard/Feedback",
+                new { roleDashboard, section = "appraisal-360" }
+            );
 
         // The target page performs its own access check, including the rule that
         // SYSTEM_DEVELOPER and SUPER_ADMIN system accounts are always allowed.
@@ -118,16 +121,25 @@ public sealed class ModuleModel(
         if (moduleSlug == EmailTemplateAdminService.CompanySlug)
             return RedirectToPage("/Dashboard/CompanyEmailTemplates", new { roleDashboard });
 
-        if (moduleSlug == "compensation-reviews") return RedirectToPage("/Dashboard/CompensationReviews", new { roleDashboard });
+        if (moduleSlug == "compensation-reviews")
+            return RedirectToPage("/Dashboard/CompensationReviews", new { roleDashboard });
 
         if (AppraisalAuthorization.FeedbackSlugs.Contains(moduleSlug))
-            return RedirectToPage("/Dashboard/Feedback", new { roleDashboard, section = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/Feedback",
+                new { roleDashboard, section = moduleSlug }
+            );
 
         if (AppraisalAuthorization.Slugs.Contains(moduleSlug))
-            return RedirectToPage("/Dashboard/Appraisals", new { roleDashboard, section = moduleSlug });
-        if (moduleSlug.Equals("learning-audit-trail", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("learning-audit", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("training-audit", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Dashboard/Appraisals",
+                new { roleDashboard, section = moduleSlug }
+            );
+        if (
+            moduleSlug.Equals("learning-audit-trail", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("learning-audit", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("training-audit", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return RedirectToPage("/Learning/Audit", new { roleDashboard });
         }
@@ -248,36 +260,46 @@ public sealed class ModuleModel(
         }
 
         // Learning (LMS) navigation redirects
-        if (moduleSlug.Equals("course-catalogue", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("recommend-training", StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals("course-catalogue", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("recommend-training", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return RedirectToPage("/Learning/Catalog", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals("my-training", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("my-enrollment", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("my-training-progress", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("my-training-history", StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals("my-training", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("my-enrollment", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("my-training-progress", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("my-training-history", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return RedirectToPage("/Learning/MyTraining", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals("courses-training", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("training-assignment", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("enrollment", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("course-index", StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals("courses-training", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("training-assignment", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("enrollment", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("course-index", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return RedirectToPage("/Learning/Manage", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals("team-training", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("team-training-progress", StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals("team-training", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("team-training-progress", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return RedirectToPage("/Learning/TeamTraining", new { roleDashboard });
         }
 
-        if (moduleSlug.Equals("training-records", StringComparison.OrdinalIgnoreCase) ||
-            moduleSlug.Equals("training-progress", StringComparison.OrdinalIgnoreCase))
+        if (
+            moduleSlug.Equals("training-records", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("training-progress", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return RedirectToPage("/Learning/Records", new { roleDashboard });
         }
@@ -415,7 +437,30 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
+        
+        if (moduleSlug.Equals("approval-backups", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(
+                "/Approvals/ApprovalBackups",
+                new { roleDashboard, scope = "own" }
+            );
 
+        if (moduleSlug.Equals("pcb-tax-tables", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/TaxTables", new { roleDashboard, scope = "Full" });
+        }
+        if (moduleSlug.Equals("my-tax-reliefs", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyTaxReliefs", new { roleDashboard, scope = "Full" });
+        }
+        if (moduleSlug.Equals("pcb-claims", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PcbClaims", new { roleDashboard, scope = "Full" });
+        }
+
+        if (moduleSlug.Equals("pcb-profiles", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/PcbProfiles", new { roleDashboard, scope = "Full" });
+        }
         if (moduleSlug.Equals("leave-setup-audit", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/LeaveSetupAudit", new { roleDashboard });

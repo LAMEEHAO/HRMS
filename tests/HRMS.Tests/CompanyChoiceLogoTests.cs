@@ -24,4 +24,18 @@ public sealed class CompanyLogoSourceTests
         Assert.Equal(expected, choice.DisplayLogoUrl);
         Assert.DoesNotContain(CompanyClaims.Build(choice, true), x => x.Value == source && x.Type.Contains("logo"));
     }
+
+    [Fact]
+    public void SelectDefault_prefers_employee_home_company_before_hq_or_extra_grants()
+    {
+        var hq = new CompanyChoice(1, "HQ", "HQ Holdings Sdn Bhd", true, false);
+        var extra = new CompanyChoice(2, "IR", "i-Ruma", true, false);
+        var home = new CompanyChoice(3, "OI", "Original Intelligence Sdn Bhd", false, true);
+
+        Assert.Equal(home.Id, CompanyContextService.SelectDefault([hq, extra, home])!.Id);
+        Assert.Equal(home.Id, CompanyContextService.SelectDefault([home])!.Id);
+        Assert.Equal(extra.Id, CompanyContextService.SelectDefault([hq with { IsDefault = false }, extra])!.Id);
+        Assert.Equal(10, CompanyContextService.SelectDefault([new(10, "A", "Alpha", false, false), new(11, "B", "Beta", false, false)])!.Id);
+        Assert.Null(CompanyContextService.SelectDefault([]));
+    }
 }

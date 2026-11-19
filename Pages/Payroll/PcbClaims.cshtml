@@ -1,0 +1,133 @@
+@page
+@model HrmsLogin.Pages.Payroll.PcbClaimsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "PCB Relief Claims";
+    ViewData["CurrentModule"] = "pcb-claims";
+}
+
+<div class="dashboard-enter company-page setup-page module-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "PCB Relief Claims"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Payroll</span>
+            <h1>PCB Relief Claims</h1>
+            <p>TP1 claims from employees. An approved claim reduces PCB from the month you choose. @Model.PendingCount
+                pending in @Model.Year.</p>
+            </div>
+        </header>
+
+        @if (!string.IsNullOrEmpty(Model.Message))
+        {
+            <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status"><span>@(Model.IsSuccess ? "✓" :
+                      "!")</span>
+                <p>@Model.Message</p>
+            </div>
+        }
+
+        <section class="content-card company-list-card">
+            <form method="get" class="company-filter-bar module-filter-bar">
+                <input type="hidden" name="PageNumber" value="1" />
+                <input type="number" name="Year" value="@Model.Year" min="2000" max="2100" style="width:90px"
+                       aria-label="Year" />
+                <select name="Status" onchange="this.form.submit()" aria-label="Status">
+                    <option value="">All statuses</option>
+                    @foreach (var s in new[] { "Pending", "Approved", "Rejected" })
+                    {
+                        <option value="@s"
+                                selected="@(Model.Status == s)">@s</option>
+                    }
+                </select>
+                <input type="search" name="Search" value="@Model.Search" placeholder="Employee name or number" />
+                <button type="submit" class="company-filter-button">Search</button>
+            </form>
+
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Claim</th>
+                            <th class="num">Amount (RM)</th>
+                            <th>Status</th>
+                            <th class="num">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Rows.Any())
+                        {
+                            <tr>
+                                <td colspan="5">
+                                    <div class="company-empty"><span>▤</span><strong>No claims found</strong></div>
+                                </td>
+                            </tr>
+                        }
+                        @foreach (var r in Model.Rows)
+                        {
+                            <tr>
+                                <td><strong class="company-cell-primary">@r.EmployeeName</strong><small>@r.EmployeeNo</small>
+                                </td>
+                                <td>@r.Relief<small>@r.Description@(string.IsNullOrEmpty(r.Reference) ? "" : " · ref " +
+                                                                    r.Reference) · submitted @r.SubmittedAt.ToLocalTime().ToString("dd MMM yyyy")</small>
+                                </td>
+                                <td class="num">@r.Amount.ToString("N2")</td>
+                                <td><span
+                                    class="company-status @(r.Status == "Approved" ? "approved" : r.Status == "Rejected" ? "rejected" : "pending")"><i></i>@r.Status</span>
+                                    @if (r.Status == "Approved")
+                                    {
+                                        <small>from month @r.Month</small>
+                                    }
+                                    @if (r.Status == "Rejected" && !string.IsNullOrEmpty(r.Reason))
+                                    {
+                                        <small>@r.Reason</small>
+                                    }
+                                </td>
+                                <td class="num actions">
+                                    @if (Model.CanApprove && r.Status == "Pending")
+                                    {
+                                        <div class="module-actions end">
+                                            <form method="post" asp-page-handler="Approve" class="module-actions">
+                                                <input type="hidden" name="id" value="@r.Id" />
+                                                <select name="month" aria-label="Applies from month">
+                                                    @for (var m = 1; m <= 12; m++)
+                                                    {
+                                                        <option value="@m"
+                                                                selected="@(m == DateTime.Today.Month)">
+                                                            @System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(m)
+                                                        </option>
+                                                    }
+                                                </select>
+                                                <button type="submit" class="ms-mini-button sm primary">Approve</button>
+                                            </form>
+                                            <form method="post" asp-page-handler="Reject" class="module-actions">
+                                                <input type="hidden" name="id" value="@r.Id" />
+                                                <input type="text" name="reason" maxlength="300" placeholder="Reason" required
+                                                       style="width:140px" />
+                                                <button type="submit" class="ms-mini-button sm danger">Reject</button>
+                                            </form>
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.Pages > 1)
+            {
+                <footer class="company-pagination">
+                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                    <div>
+                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./PcbClaims" asp-route-Year="@Model.Year"
+                           asp-route-Status="@Model.Status" asp-route-Search="@Model.Search"
+                           asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./PcbClaims"
+                           asp-route-Year="@Model.Year" asp-route-Status="@Model.Status" asp-route-Search="@Model.Search"
+                           asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                    </div>
+                </footer>
+            }
+        </section>
+    </div>
