@@ -1148,12 +1148,11 @@ namespace HrmsLogin.Pages.Payroll
             // The bonuses in this run have now been paid out.
             var paidBonuses = await _context
                 .EmployeeBonuses.Where(x =>
-                    x.PayrollRunID == batch.PayrollRunID && x.Status == "Approved"
+                    x.PayrollRunID == batch.PayrollRunID
                 )
                 .ToListAsync();
             foreach (var bonus in paidBonuses)
             {
-                bonus.Status = "Paid";
                 bonus.PaidAt = DateTime.Now;
             }
 

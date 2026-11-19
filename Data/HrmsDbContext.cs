@@ -735,14 +735,11 @@ public sealed partial class HrmsDbContext(
 
             entity.Property(x => x.PayPeriod).HasMaxLength(7).IsRequired();
 
-            entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
-
             entity.HasIndex(x => new
             {
                 x.CompanyId,
                 x.EmployeeId,
                 x.PayPeriod,
-                x.Status,
             });
 
             // Prevent accidental reuse of a bonus across payroll runs.

@@ -4,12 +4,12 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -19,14 +19,29 @@ public sealed class BonusesModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
     private readonly IHrmsAuditWriter _audit;
-    private readonly ApprovalFlowService _approvals;
     private readonly INavigationPermissionService _navigation;
+
+    public sealed record SalaryInfo(decimal Salary, DateOnly From);
+
+    public Dictionary<long, SalaryInfo> CurrentSalaries { get; private set; } = new();
+
+    public sealed record SalaryChangeRow(
+        string EmployeeNo,
+        string EmployeeName,
+        decimal? Previous,
+        decimal NewSalary,
+        DateOnly EffectiveFrom,
+        DateTimeOffset ChangedAt,
+        string ChangedBy,
+        string? Reason
+    );
+
+    public List<SalaryChangeRow> SalaryChanges { get; private set; } = new();
 
     public BonusesModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
         IHrmsAuditWriter audit,
-        ApprovalFlowService approvals,
         INavigationPermissionService navigation
     )
     {
@@ -34,7 +49,6 @@ public sealed class BonusesModel : PageModel
         _context = context;
         _companyContext = companyContext;
         _audit = audit;
-        _approvals = approvals;
     }
 
     public List<EmployeeBonus> Bonuses { get; private set; } = new();
@@ -123,8 +137,6 @@ public sealed class BonusesModel : PageModel
     {
         var companyId = _companyContext.RequireCompanyId();
 
-        // IMPORTANT: this comparison assumes RequireCompanyId() returns
-        // the same numeric type as Employee.CompanyId.
         Employees = await _context
             .Employees.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.IsActive)
@@ -143,6 +155,258 @@ public sealed class BonusesModel : PageModel
             .OrderByDescending(x => x.PayPeriod)
             .ThenBy(x => x.EmployeeId)
             .ToListAsync();
+
+        if (CanAssignSalary)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var ids = Employees.Select(e => e.Id).ToList();
+            var rows = await _context
+                .Set<EmployeeSalaryHistory>()
+                .AsNoTracking()
+                .Where(h =>
+                    ids.Contains(h.EmployeeId)
+                    && h.EffectiveFrom <= today
+                    && (h.EffectiveTo == null || h.EffectiveTo >= today)
+                )
+                .ToListAsync();
+            CurrentSalaries = rows.GroupBy(h => h.EmployeeId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var r = g.OrderByDescending(h => h.EffectiveFrom).First();
+                        return new SalaryInfo(r.BasicSalary, r.EffectiveFrom);
+                    }
+                );
+            var all = await _context
+                .Set<EmployeeSalaryHistory>()
+                .AsNoTracking()
+                .Where(h => ids.Contains(h.EmployeeId))
+                .ToListAsync();
+
+            var creatorIds = all.Where(h => h.CreatedBy.HasValue)
+                .Select(h => h.CreatedBy!.Value)
+                .Distinct()
+                .ToList();
+            var creators = await _context
+                .Users.AsNoTracking()
+                .Where(u => creatorIds.Contains(u.Id))
+                .Select(u => new
+                {
+                    u.Id,
+                    u.Email,
+                    u.EmployeeId,
+                })
+                .ToListAsync();
+            var empIds = creators
+                .Where(c => c.EmployeeId.HasValue)
+                .Select(c => c.EmployeeId!.Value)
+                .ToList();
+            var empNames = await _context
+                .Employees.AsNoTracking()
+                .Where(e => empIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.FullName);
+            string Who(long? id)
+            {
+                if (id == null)
+                    return "System";
+                var u = creators.FirstOrDefault(c => c.Id == id.Value);
+                if (u == null)
+                    return $"User {id}";
+                return
+                    u.EmployeeId.HasValue
+                    && empNames.TryGetValue(u.EmployeeId.Value, out var n)
+                    && !string.IsNullOrWhiteSpace(n)
+                    ? n
+                    : u.Email;
+            }
+
+            var people = Employees.ToDictionary(e => e.Id);
+            var rowsOut = new List<SalaryChangeRow>();
+
+            foreach (var g in all.GroupBy(h => h.EmployeeId))
+            {
+                var ordered = g.OrderBy(h => h.EffectiveFrom).ToList();
+
+                for (var i = 1; i < ordered.Count; i++)
+                {
+                    var previous = ordered[i - 1];
+                    var current = ordered[i];
+
+                    // Only show changes from an existing, positive salary.
+                    // Initial salary assignments are excluded.
+                    if (previous.BasicSalary <= 0)
+                        continue;
+
+                    people.TryGetValue(current.EmployeeId, out var p);
+
+                    rowsOut.Add(
+                        new SalaryChangeRow(
+                            p?.EmployeeNo ?? "",
+                            p?.Name ?? $"Employee {current.EmployeeId}",
+                            previous.BasicSalary,
+                            current.BasicSalary,
+                            current.EffectiveFrom,
+                            current.CreatedAt,
+                            Who(current.CreatedBy),
+                            current.Remarks
+                        )
+                    );
+                }
+            }
+
+            SalaryChanges = rowsOut.OrderByDescending(r => r.ChangedAt).ToList();
+        }
+    }
+
+    public async Task<IActionResult> OnPostAssignSalaryAsync()
+    {
+        if (!CanAssignSalary)
+            return Forbid();
+
+        var companyId = _companyContext.RequireCompanyId();
+        var effective = Salary.EffectiveDate;
+        var newSalary = decimal.Round(Salary.NewSalary, 2);
+
+        string? Fail(string m)
+        {
+            TempData["Error"] = Loc.T(m);
+            return m;
+        }
+
+        if (
+            Salary.EmployeeId <= 0
+            || newSalary <= 0
+            || newSalary > 999999999.99m
+            || effective == default
+        )
+        {
+            Fail("Choose an employee, a salary above zero and an effective date.");
+            return RedirectToPage();
+        }
+
+        var employee = await _context
+            .Employees.AsNoTracking()
+            .Where(e =>
+                e.Id == Salary.EmployeeId
+                && e.CompanyId == companyId
+                && e.IsActive
+                && e.DeletedAt == null
+            )
+            .Select(e => new { e.Id, e.FullName })
+            .FirstOrDefaultAsync();
+        if (employee == null)
+            return NotFound();
+
+        if (await IsOwnRecordAsync(employee.Id))
+        {
+            Fail("You cannot change your own salary.");
+            return RedirectToPage();
+        }
+
+        // Payroll already approved or paid for that month or later would not match the new salary.
+        var period = effective.ToString("yyyy-MM");
+        if (
+            await _context.PayrollRuns.AnyAsync(r =>
+                r.CompanyId == companyId
+                && string.Compare(r.PayPeriod, period) >= 0
+                && r.Status != "Calculated"
+            )
+        )
+        {
+            Fail(
+                "Payroll for that month or later is already approved or paid. Choose a later effective date."
+            );
+            return RedirectToPage();
+        }
+
+        var history = _context.Set<EmployeeSalaryHistory>();
+        var rows = await history.Where(h => h.EmployeeId == employee.Id).ToListAsync();
+
+        if (rows.Any(h => h.EffectiveFrom >= effective))
+        {
+            Fail("A salary already starts on or after that date. Choose a later date.");
+            return RedirectToPage();
+        }
+
+        var current = rows.Where(h =>
+                h.EffectiveFrom < effective && (h.EffectiveTo == null || h.EffectiveTo >= effective)
+            )
+            .OrderByDescending(h => h.EffectiveFrom)
+            .FirstOrDefault();
+        if (current != null && current.BasicSalary == newSalary)
+        {
+            Fail("That is already the employee's salary on that date.");
+            return RedirectToPage();
+        }
+
+        var template = current ?? rows.OrderByDescending(h => h.EffectiveFrom).FirstOrDefault();
+        if (template == null)
+        {
+            Fail(
+                "This employee has no salary record to copy the salary type from. Add their first salary on the employee profile."
+            );
+            return RedirectToPage();
+        }
+
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId);
+
+        var oldSalary = current?.BasicSalary;
+        if (current != null)
+            current.EffectiveTo = effective.AddDays(-1);
+
+        history.Add(
+            new EmployeeSalaryHistory
+            {
+                EmployeeId = employee.Id,
+                BasicSalary = newSalary,
+                EffectiveFrom = effective,
+                EffectiveTo = null,
+                SalaryTypeId = template.SalaryTypeId,
+                CurrencyCode = template.CurrencyCode,
+                ApprovedBy = actorId == 0 ? null : actorId,
+                ApprovedAt = DateTimeOffset.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedBy = actorId == 0 ? null : actorId,
+                Remarks = string.IsNullOrWhiteSpace(Salary.Reason)
+                    ? null
+                    : Salary.Reason.Trim()[..Math.Min(500, Salary.Reason.Trim().Length)],
+            }
+        );
+
+        _audit.RecordChanges(
+            "EmployeeSalary",
+            AuditAction.Update,
+            employee.Id,
+            $"Assigned new basic salary for {employee.FullName} effective {effective:yyyy-MM-dd}."
+                + (
+                    string.IsNullOrWhiteSpace(Salary.Reason)
+                        ? ""
+                        : $" Reason: {Salary.Reason.Trim()}"
+                ),
+            "Employee Salary",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Basic salary",
+                    OldValue = oldSalary,
+                    NewValue = newSalary,
+                },
+                new()
+                {
+                    Field = "Effective from",
+                    OldValue = null,
+                    NewValue = effective.ToString("yyyy-MM-dd"),
+                },
+            }
+        );
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] = Loc.T(
+            "New salary assigned. Payroll uses it from the effective date."
+        );
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostCreateAsync()
@@ -159,7 +423,6 @@ public sealed class BonusesModel : PageModel
         var companyId = _companyContext.RequireCompanyId();
 
         var setup = await PayrollSettings.LoadAsync(_context, companyId);
-
         if (setup is null || !setup.BonusEnabled)
         {
             TempData["Error"] = Loc.T("Bonus processing is disabled or Payroll Setup is missing.");
@@ -169,14 +432,15 @@ public sealed class BonusesModel : PageModel
         var employeeExists = await _context.Employees.AnyAsync(e =>
             e.Id == Input.EmployeeId && e.CompanyId == companyId && e.IsActive
         );
-
         if (!employeeExists)
             return NotFound();
 
-        // Payroll Setup decides whether a bonus needs approval at all. When it does, the bonus is
-        // submitted straight away and follows the company's approval flow (Approval Setup) or, when
-        // no flow matches, the single-step approval on this page.
-        var requireApproval = setup.BonusRequireApproval;
+        // With no approval step, nobody may assign a bonus to themselves.
+        if (await IsOwnRecordAsync(Input.EmployeeId))
+        {
+            TempData["Error"] = Loc.T("You cannot assign a bonus to yourself.");
+            return RedirectToPage();
+        }
 
         var bonus = new EmployeeBonus
         {
@@ -187,39 +451,20 @@ public sealed class BonusesModel : PageModel
                 ? "Year-End Bonus"
                 : Input.BonusType.Trim(),
             Amount = decimal.Round(Input.Amount, 2),
-            Status = requireApproval ? "PendingApproval" : "Approved",
             Reason = string.IsNullOrWhiteSpace(Input.Reason) ? null : Input.Reason.Trim(),
             CreatedBy = CurrentActor,
             CreatedAt = DateTime.UtcNow,
-            ApprovedBy = requireApproval ? null : CurrentActor,
-            ApprovedAt = requireApproval ? null : DateTime.UtcNow,
-
-            // Do not assign RowVersion.
         };
 
-        var followsFlow = false;
-        await _context
-            .Database.CreateExecutionStrategy()
-            .ExecuteAsync(async () =>
-            {
-                _context.ChangeTracker.Clear();
-                await using var transaction = await _context.Database.BeginTransactionAsync();
-
-                _context.EmployeeBonuses.Add(bonus);
-                await _context.SaveChangesAsync();
-
-                if (requireApproval)
-                    followsFlow = await StartApprovalFlowAsync(bonus, companyId);
-
-                await transaction.CommitAsync();
-            });
+        _context.EmployeeBonuses.Add(bonus);
+        await _context.SaveChangesAsync();
 
         _audit.RecordChanges(
             "EmployeeBonus",
             AuditAction.Create,
             bonus.Id,
-            $"Created bonus for payroll period {bonus.PayPeriod}.",
-            bonus.Status,
+            $"Assigned bonus for payroll period {bonus.PayPeriod}.",
+            bonus.PayPeriod,
             new List<AuditChange>
             {
                 new()
@@ -240,264 +485,37 @@ public sealed class BonusesModel : PageModel
                     OldValue = null,
                     NewValue = bonus.Amount,
                 },
-                new()
-                {
-                    Field = nameof(EmployeeBonus.Status),
-                    OldValue = null,
-                    NewValue = bonus.Status,
-                },
             }
         );
-
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            bonus.Status == "Approved" ? Loc.T("Bonus created and approved.")
-            : followsFlow
-                ? Loc.T("Bonus submitted. It needs approval from more than one person, in order.")
-            : Loc.T("Bonus submitted for approval.");
-
+        TempData["Success"] = Loc.T("Bonus assigned. It will be included in the next payroll run.");
         return RedirectToPage();
     }
 
-    // Starts the multi-level approval chain for a pending bonus, when a flow matches. The bonus is
-    // attributed to the employee who receives it, so their own supervisor / department head are
-    // the approvers and they can never approve their own bonus. Saves when a chain was started.
-    private async Task<bool> StartApprovalFlowAsync(EmployeeBonus bonus, long companyId)
+    public bool CanAssignSalary => _canApprove; // HR-level only; change if you want a different right
+
+    [BindProperty]
+    public SalaryChangeInput Salary { get; set; } = new();
+
+    // No DataAnnotations on purpose: they would make Create's ModelState.IsValid fail
+    // whenever this form's fields are absent. It is validated manually below.
+    public sealed class SalaryChangeInput
     {
-        var recipientUserId = await _context
-            .Users.AsNoTracking()
-            .Where(u => u.EmployeeId == bonus.EmployeeId && u.IsActive && u.DeletedAt == null)
-            .OrderBy(u => u.Id)
-            .Select(u => u.Id)
-            .FirstOrDefaultAsync(); // 0 when the employee has no login
-
-        var request = await _approvals.StartAsync(
-            new ApprovalStartInput(
-                companyId,
-                ApprovalProcess.Bonus,
-                bonus.Id,
-                recipientUserId,
-                bonus.EmployeeId,
-                bonus.BonusType,
-                bonus.Amount,
-                $"{bonus.BonusType} RM {bonus.Amount:N2} for {bonus.PayPeriod}"
-            )
-        );
-        if (request == null)
-            return false;
-
-        await _context.SaveChangesAsync();
-        return true;
+        public long EmployeeId { get; set; }
+        public decimal NewSalary { get; set; }
+        public DateOnly EffectiveDate { get; set; }
+        public string? Reason { get; set; }
     }
 
-    // Bonuses created before the approval flow was connected are stuck in "Draft". This submits them.
-    public async Task<IActionResult> OnPostSubmitAsync(long id)
-    {
-        if (!CanManageBonuses)
-            return Forbid();
-
-        var companyId = _companyContext.RequireCompanyId();
-        var bonus = await _context.EmployeeBonuses.FirstOrDefaultAsync(x =>
-            x.Id == id && x.CompanyId == companyId
-        );
-        if (bonus is null)
-            return NotFound();
-
-        if (bonus.Status != "Draft" || bonus.PayrollRunID != null)
-        {
-            TempData["Error"] = Loc.T("Only draft bonuses can be submitted.");
-            return RedirectToPage();
-        }
-
-        var setup = await PayrollSettings.LoadAsync(_context, companyId);
-        var requireApproval = setup?.BonusRequireApproval ?? true;
-        var followsFlow = false;
-
-        await _context
-            .Database.CreateExecutionStrategy()
-            .ExecuteAsync(async () =>
-            {
-                _context.ChangeTracker.Clear();
-                await using var transaction = await _context.Database.BeginTransactionAsync();
-
-                var tracked = await _context.EmployeeBonuses.FirstAsync(x => x.Id == id);
-                tracked.Status = requireApproval ? "PendingApproval" : "Approved";
-                if (!requireApproval)
-                {
-                    tracked.ApprovedBy = CurrentActor;
-                    tracked.ApprovedAt = DateTime.UtcNow;
-                }
-                await _context.SaveChangesAsync();
-
-                if (requireApproval)
-                    followsFlow = await StartApprovalFlowAsync(tracked, companyId);
-
-                await transaction.CommitAsync();
-            });
-
-        TempData["Success"] =
-            !requireApproval ? Loc.T("Bonus approved.")
-            : followsFlow
-                ? Loc.T("Bonus submitted. It needs approval from more than one person, in order.")
-            : Loc.T("Bonus submitted for approval.");
-        return RedirectToPage();
-    }
-
-    // The single-step Approve/Reject on this page must not skip a multi-level chain, and nobody
-    // may decide a bonus paid to themselves.
-    private async Task<string?> BlockedDecisionAsync(EmployeeBonus bonus)
+    private async Task<bool> IsOwnRecordAsync(long employeeId)
     {
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
-        var myEmployeeId = await _context
+        var mine = await _context
             .Users.AsNoTracking()
             .Where(u => u.Id == userId)
             .Select(u => u.EmployeeId)
             .FirstOrDefaultAsync();
-        if (myEmployeeId.HasValue && myEmployeeId.Value == bonus.EmployeeId)
-            return Loc.T("You cannot decide a bonus paid to yourself.");
-
-        if (await _approvals.HasRequestAsync(ApprovalProcess.Bonus, bonus.Id))
-            return Loc.T("This bonus follows a multi-level approval flow. Decide it in My Approvals.");
-
-        return null;
-    }
-
-    public async Task<IActionResult> OnPostApproveAsync(long id)
-    {
-        if (!CanApproveBonuses)
-            return Forbid();
-
-        var companyId = _companyContext.RequireCompanyId();
-
-        var bonus = await _context.EmployeeBonuses.FirstOrDefaultAsync(x =>
-            x.Id == id && x.CompanyId == companyId
-        );
-
-        if (bonus is null)
-            return NotFound();
-
-        if (bonus.Status != "PendingApproval" || bonus.PayrollRunID != null)
-        {
-            TempData["Error"] = Loc.T("Only unassigned bonuses pending approval can be approved.");
-            return RedirectToPage();
-        }
-
-        var blocked = await BlockedDecisionAsync(bonus);
-        if (blocked != null)
-        {
-            TempData["Error"] = blocked;
-            return RedirectToPage();
-        }
-
-        var oldStatus = bonus.Status;
-
-        bonus.Status = "Approved";
-        bonus.ApprovedBy = CurrentActor;
-        bonus.ApprovedAt = DateTime.UtcNow;
-        bonus.RejectedBy = null;
-        bonus.RejectedAt = null;
-        bonus.RejectionReason = null;
-
-        await _context.SaveChangesAsync();
-
-        _audit.RecordChanges(
-            "EmployeeBonus",
-            AuditAction.Update,
-            bonus.Id,
-            "Approved employee bonus.",
-            bonus.PayPeriod,
-            new List<AuditChange>
-            {
-                new()
-                {
-                    Field = nameof(EmployeeBonus.Status),
-                    OldValue = oldStatus,
-                    NewValue = bonus.Status,
-                },
-                new()
-                {
-                    Field = nameof(EmployeeBonus.ApprovedBy),
-                    OldValue = null,
-                    NewValue = bonus.ApprovedBy,
-                },
-            }
-        );
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] = Loc.T("Bonus approved.");
-        return RedirectToPage();
-    }
-
-    public async Task<IActionResult> OnPostRejectAsync(long id, string rejectionReason)
-    {
-        if (!CanApproveBonuses)
-            return Forbid();
-
-        if (string.IsNullOrWhiteSpace(rejectionReason))
-        {
-            TempData["Error"] = Loc.T("Enter a reason for rejecting the bonus.");
-            return RedirectToPage();
-        }
-
-        var companyId = _companyContext.RequireCompanyId();
-
-        var bonus = await _context.EmployeeBonuses.FirstOrDefaultAsync(x =>
-            x.Id == id && x.CompanyId == companyId
-        );
-
-        if (bonus is null)
-            return NotFound();
-
-        if (bonus.Status != "PendingApproval" || bonus.PayrollRunID != null)
-        {
-            TempData["Error"] = Loc.T("Only unassigned bonuses pending approval can be rejected.");
-            return RedirectToPage();
-        }
-
-        var blocked = await BlockedDecisionAsync(bonus);
-        if (blocked != null)
-        {
-            TempData["Error"] = blocked;
-            return RedirectToPage();
-        }
-
-        var oldStatus = bonus.Status;
-
-        bonus.Status = "Rejected";
-        bonus.RejectedBy = CurrentActor;
-        bonus.RejectedAt = DateTime.UtcNow;
-        bonus.RejectionReason = rejectionReason.Trim();
-
-        await _context.SaveChangesAsync();
-
-        _audit.RecordChanges(
-            "EmployeeBonus",
-            AuditAction.Update,
-            bonus.Id,
-            "Rejected employee bonus.",
-            bonus.PayPeriod,
-            new List<AuditChange>
-            {
-                new()
-                {
-                    Field = nameof(EmployeeBonus.Status),
-                    OldValue = oldStatus,
-                    NewValue = bonus.Status,
-                },
-                new()
-                {
-                    Field = nameof(EmployeeBonus.RejectionReason),
-                    OldValue = null,
-                    NewValue = bonus.RejectionReason,
-                },
-            }
-        );
-
-        await _context.SaveChangesAsync();
-
-        TempData["Success"] = Loc.T("Bonus rejected.");
-        return RedirectToPage();
+        return mine.HasValue && mine.Value == employeeId;
     }
 }

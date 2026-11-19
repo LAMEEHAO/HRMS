@@ -14,7 +14,6 @@ namespace HrmsLogin.Services;
 //                  balance is checked and consumed. Unpaid leave (LeaveType.IsPaid = false) never
 //                  touches a balance - it is deducted by payroll instead.
 //   * Overtime  -> Approved: the claim becomes payable and is picked up by the next payroll run.
-//   * Bonus     -> Approved: the bonus becomes payable and is picked up by the next payroll run.
 //
 // Handlers must only change tracked entities: the engine saves the decision and the outcome in one
 // SaveChanges, so a failed outcome rolls the whole decision back.
@@ -254,13 +253,9 @@ public sealed class BonusApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOut
         var bonus = await db.EmployeeBonuses.FirstOrDefaultAsync(x => x.Id == request.EntityId, ct);
         if (bonus == null)
             return Loc.T("The bonus no longer exists.");
-        if (bonus.Status != "PendingApproval" || bonus.PayrollRunID != null)
-            return Loc.T("This bonus is no longer pending approval.");
-
         var actor = await ApprovalHandlerSupport.ActorNameAsync(db, decidedByUserId, ct);
         if (approved)
         {
-            bonus.Status = "Approved";
             bonus.ApprovedBy = actor;
             bonus.ApprovedAt = DateTime.UtcNow;
             bonus.RejectedBy = null;
@@ -269,7 +264,6 @@ public sealed class BonusApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOut
         }
         else
         {
-            bonus.Status = "Rejected";
             bonus.RejectedBy = actor;
             bonus.RejectedAt = DateTime.UtcNow;
             bonus.RejectionReason = ApprovalHandlerSupport.CleanComment(comment);

@@ -237,13 +237,12 @@ public sealed class PayrollCalculationService
             overtimeTotal += claim.Amount;
         }
 
-        // ---------------- approved bonuses (unchanged) ----------------
+        // ----------------  bonuses ----------------
         var payPeriodKey = periodStart.ToString("yyyy-MM");
         var bonuses = await _context
             .EmployeeBonuses.AsNoTracking()
             .Where(x =>
                 x.EmployeeId == employeeId
-                && x.Status == "Approved"
                 && (x.PayrollRunID == null || x.PayrollRunID == payrollRunId)
                 && string.Compare(x.PayPeriod, payPeriodKey) <= 0
             )
@@ -649,7 +648,6 @@ public sealed class PayrollCalculationService
         var bonuses = await _context
             .EmployeeBonuses.Where(x =>
                 employeeIds.Contains(x.EmployeeId)
-                && x.Status == "Approved"
                 && x.PayrollRunID == null
                 && string.Compare(x.PayPeriod, payPeriodKey) <= 0
             )
