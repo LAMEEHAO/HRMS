@@ -206,7 +206,7 @@
                         <span>@L["Basic Salary"]</span>
                         <strong id="modalBasicSalary"></strong>
                     </div>
-                    <div class="module-payslip-line">
+                    <div class="module-payslip-line" id="modalAllowanceRow">
                         <span>@L["Fixed Allowance"]</span>
                         <strong id="modalAllowance"></strong>
                     </div>
@@ -222,386 +222,393 @@
                     <div class="module-payslip-line" id="modalBonusRow" style="display:none;">
                         <span>Bonus</span><strong id="modalBonus"></strong>
                     </div>
-                     <div class="module-payslip-line total-line">
+                    <div class="module-payslip-line total-line">
                         <span>@L["Gross Pay"]</span>
                         <strong id="modalGross"></strong>
+                    </div>
+
                     <div class="module-payslip-line" id="modalTaxablePayRow" style="display:none;">
-                        <small>Taxable pay used for PCB</small><small id="modalTaxablePay"></small>
+                        <small>Taxable pay used for PCB</small>
+                        <small id="modalTaxablePay"></small>
+                    </div>
+
+                    <!-- DEDUCTIONS -->
+                    <div class="module-panel-section">
+                        <h3 class="module-title-negative">@L["Deductions"]</h3>
+                        <div class="module-payslip-line">
+                            <span>@L["EPF — Employee"] (<span id="modalEpfRate">11%</span>)</span>
+                            <strong id="modalEpf"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["SOCSO — Employee"]</span>
+                            <strong id="modalSocso"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["EIS — Employee"]</span>
+                            <strong id="modalEis"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["PCB (Income Tax)"]</span>
+                            <strong id="modalPcb"></strong>
+                        </div>
+                        <div class="module-payslip-line" id="modalUnpaidLeaveRow" style="display:none;">
+                            <span>@L["Unpaid Leave"] (<span id="modalUnpaidLeaveDays">0</span> @L["day(s)"])</span>
+                            <strong id="modalUnpaidLeave"></strong>
+                        </div>
+                        <div class="module-payslip-line" id="modalOtherDedRow" style="display:none;">
+                            <span>@L["Other Deductions"]</span>
+                            <strong id="modalOtherDed"></strong>
+                        </div>
+                        <div class="module-payslip-line" id="modalTaxDedRow" style="display:none;">
+                            <span>Other deductions — taxable</span><strong id="modalTaxDed"></strong>
+                        </div>
+                        <div class="module-payslip-line" id="modalNonTaxDedRow" style="display:none;">
+                            <span>Other deductions — non-taxable</span><strong id="modalNonTaxDed"></strong>
+                        </div>
+                        <div class="module-payslip-line total-line">
+                            <span>@L["Total Deductions"]</span>
+                            <strong id="modalTotalDeductions"></strong>
+                        </div>
+                    </div>
+
+                    <!-- NET PAY -->
+                    <div class="module-highlight module-netpay">
+                        <small>@L["Net Pay"]</small>
+                        <strong id="modalNetPay">RM 0.00</strong>
+                    </div>
+                    <div class="module-payslip-line">
+                        <small>Net pay before PCB</small>
+                        <small id="modalNetBeforeTax"></small>
+                    </div>
+
+                    <!-- EMPLOYER CONTRIBUTIONS -->
+                    <div class="module-panel-section">
+                        <h3>@L["Employer Contributions"]</h3>
+                        <div class="module-payslip-line">
+                            <span>@L["EPF — Employer"] (<span id="modalEmployerEpfRate">13%</span>)</span>
+                            <strong id="modalEmployerEpf"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["SOCSO — Employer"]</span>
+                            <strong id="modalEmployerSocso"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["EIS — Employer"]</span>
+                            <strong id="modalEmployerEis"></strong>
+                        </div>
+                    </div>
+
+                    <!-- YEAR TO DATE -->
+                    <div class="module-panel-section">
+                        <h3 id="modalYtdTitle">@L["Year to Date"]</h3>
+                        <div class="module-payslip-line">
+                            <span>@L["Gross"]</span>
+                            <strong id="modalYtdGross"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["EPF (Employee)"]</span>
+                            <strong id="modalYtdEpf"></strong>
+                        </div>
+                        <div class="module-payslip-line">
+                            <span>@L["PCB"]</span>
+                            <strong id="modalYtdPcb"></strong>
+                        </div>
                     </div>
                 </div>
 
-                <!-- DEDUCTIONS -->
-                <div class="module-panel-section">
-                    <h3 class="module-title-negative">@L["Deductions"]</h3>
-                    <div class="module-payslip-line">
-                        <span>@L["EPF — Employee"] (<span id="modalEpfRate">11%</span>)</span>
-                        <strong id="modalEpf"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["SOCSO — Employee"]</span>
-                        <strong id="modalSocso"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["EIS — Employee"]</span>
-                        <strong id="modalEis"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["PCB (Income Tax)"]</span>
-                        <strong id="modalPcb"></strong>
-                    </div>
-                    <div class="module-payslip-line" id="modalUnpaidLeaveRow" style="display:none;">
-                        <span>@L["Unpaid Leave"] (<span id="modalUnpaidLeaveDays">0</span> @L["day(s)"])</span>
-                        <strong id="modalUnpaidLeave"></strong>
-                    </div>
-                    <div class="module-payslip-line" id="modalOtherDedRow" style="display:none;">
-                        <span>@L["Other Deductions"]</span>
-                        <strong id="modalOtherDed"></strong>
-                    </div>
-                    <div class="module-payslip-line" id="modalTaxDedRow" style="display:none;">
-                        <span>Other deductions — taxable</span><strong id="modalTaxDed"></strong>
-                    </div>
-                    <div class="module-payslip-line" id="modalNonTaxDedRow" style="display:none;">
-                        <span>Other deductions — non-taxable</span><strong id="modalNonTaxDed"></strong>
-                    </div>
-                    <div class="module-payslip-line total-line">
-                        <span>@L["Total Deductions"]</span>
-                        <strong id="modalTotalDeductions"></strong>
-                    </div>
+                <!-- FOOTER -->
+                <div class="module-panel-footer">
+                    <button type="button" class="dashboard-button company-cancel-button"
+                            onclick="closePayslip()">@L["Close"]</button>
+                    <a id="modalDownloadButton" href="#"
+                       class="dashboard-button company-primary-button payslip-download-button">
+                        @L["Download PDF"]
+                    </a>
                 </div>
-
-                <!-- NET PAY -->
-                <div class="module-highlight module-netpay">
-                    <small>@L["Net Pay"]</small>
-                    <strong id="modalNetPay">RM 0.00</strong>
-                </div>
-                <div class="module-payslip-line">
-                    <small>Net pay before PCB</small>
-                    <small id="modalNetBeforeTax"></small>
-                </div>
-
-                <!-- EMPLOYER CONTRIBUTIONS -->
-                <div class="module-panel-section">
-                    <h3>@L["Employer Contributions"]</h3>
-                    <div class="module-payslip-line">
-                        <span>@L["EPF — Employer"] (<span id="modalEmployerEpfRate">13%</span>)</span>
-                        <strong id="modalEmployerEpf"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["SOCSO — Employer"]</span>
-                        <strong id="modalEmployerSocso"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["EIS — Employer"]</span>
-                        <strong id="modalEmployerEis"></strong>
-                    </div>
-                </div>
-
-                <!-- YEAR TO DATE -->
-                <div class="module-panel-section">
-                    <h3 id="modalYtdTitle">@L["Year to Date"]</h3>
-                    <div class="module-payslip-line">
-                        <span>@L["Gross"]</span>
-                        <strong id="modalYtdGross"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["EPF (Employee)"]</span>
-                        <strong id="modalYtdEpf"></strong>
-                    </div>
-                    <div class="module-payslip-line">
-                        <span>@L["PCB"]</span>
-                        <strong id="modalYtdPcb"></strong>
-                    </div>
-                </div>
-            </div>
-
-            <!-- FOOTER -->
-            <div class="module-panel-footer">
-                <button type="button" class="dashboard-button company-cancel-button"
-                        onclick="closePayslip()">@L["Close"]</button>
-                <a id="modalDownloadButton" href="#"
-                   class="dashboard-button company-primary-button payslip-download-button">
-                    @L["Download PDF"]
-                </a>
-            </div>
-        </aside>
+            </aside>
+        </div>
     </div>
-</div>
 
-<!-- JAVASCRIPT -->
+    <!-- JAVASCRIPT -->
 
-<script>
+    <script>
 
-    const payslipText = {
-        title: @Json.Serialize(L["Payslip — {0} {1}"].Value),
-        paid: @Json.Serialize(L["Paid"].Value),
-        processing: @Json.Serialize(L["Processing"].Value),
-        ytd: @Json.Serialize(L["Year to Date ({0})"].Value),
-        loadError: @Json.Serialize(L["Unable to load payslip details."].Value)
-    };
+        const payslipText = {
+            title: @Json.Serialize(L["Payslip — {0} {1}"].Value),
+            paid: @Json.Serialize(L["Paid"].Value),
+            processing: @Json.Serialize(L["Processing"].Value),
+            ytd: @Json.Serialize(L["Year to Date ({0})"].Value),
+            loadError: @Json.Serialize(L["Unable to load payslip details."].Value)
+            };
 
-    function payslipFormat(text) {
-        const args = Array.prototype.slice.call(arguments, 1);
-        return String(text).replace(/\{(\d+)\}/g, function (m, i) { return args[+i] === undefined ? m : args[+i]; });
-    }
+        function payslipFormat(text) {
+            const args = Array.prototype.slice.call(arguments, 1);
+            return String(text).replace(/\{(\d+)\}/g, function (m, i) { return args[+i] === undefined ? m : args[+i]; });
+        }
 
-    async function openPayslip(id) {
+        async function openPayslip(id) {
 
-        try {
-            const response =
-                await fetch(`?handler=Details&id=${id}`);
+            try {
+                const response =
+                    await fetch(`?handler=Details&id=${id}`);
 
-            if (!response.ok) {
-                throw new Error("Unable to load payslip.");
-            }
+                if (!response.ok) {
+                    throw new Error("Unable to load payslip.");
+                }
 
-            const payslip =
-                await response.json();
+                const payslip =
+                    await response.json();
 
-            // HEADER
+                // HEADER
 
-            document.getElementById("modalTitle").textContent =
-                payslipFormat(payslipText.title, payslip.month, payslip.year);
+                document.getElementById("modalTitle").textContent =
+                    payslipFormat(payslipText.title, payslip.month, payslip.year);
 
-            document.getElementById("modalSubtitle").textContent =
-                payslipFormat(payslipText.title, payslip.month, payslip.year);
+                document.getElementById("modalSubtitle").textContent =
+                    payslipFormat(payslipText.title, payslip.month, payslip.year);
 
-            // EPF percentages from Payroll Setup
-            document.getElementById("modalEpfRate").textContent =
-                payslip.epfEmployeeRate;
+                // EPF percentages from Payroll Setup
+                document.getElementById("modalEpfRate").textContent =
+                    payslip.epfEmployeeRate;
 
-            document.getElementById("modalEmployerEpfRate").textContent =
-                payslip.epfEmployerRate;
+                document.getElementById("modalEmployerEpfRate").textContent =
+                    payslip.epfEmployerRate;
                     
-            document.getElementById("modalCompany").textContent = payslip.companyName || "";
-            const logo = document.getElementById("modalLogo");
-            const fallback = document.getElementById("modalLogoFallback");
-            if (payslip.logoUrl) {
-                logo.src = payslip.logoUrl;
-                logo.style.display = "";
-                fallback.style.display = "none";
-                logo.onerror = function () { logo.style.display = "none"; fallback.style.display = ""; };
-            } else {
-                logo.style.display = "none";
-                fallback.style.display = "";
+                document.getElementById("modalCompany").textContent = payslip.companyName || "";
+                const logo = document.getElementById("modalLogo");
+                const fallback = document.getElementById("modalLogoFallback");
+                if (payslip.logoUrl) {
+                    logo.src = payslip.logoUrl;
+                    logo.style.display = "";
+                    fallback.style.display = "none";
+                    logo.onerror = function () { logo.style.display = "none"; fallback.style.display = ""; };
+                } else {
+                    logo.style.display = "none";
+                    fallback.style.display = "";
+                }
+                // STATUS
+
+                const status =
+                    document.getElementById("modalStatus");
+
+                if (payslip.status === "Paid") {
+
+                    status.innerHTML = `<span class="status-dot"></span> `;
+                    status.appendChild(document.createTextNode(payslipText.paid));
+
+                    status.className =
+                        "modal-paid-status";
+
+                }
+                else {
+
+                    status.innerHTML = `<span class="status-dot"></span> `;
+                    status.appendChild(document.createTextNode(payslipText.processing));
+
+                    status.className =
+                        "modal-processing-status";
+
+                }
+
+
+                // -------------------------------------------------
+                // EMPLOYEE INFORMATION
+                // -------------------------------------------------
+
+                document.getElementById("modalEmployee").textContent =
+                    `${payslip.employeeName} (${payslip.employeeId})`;
+
+                document.getElementById("modalPosition").textContent =
+                    `${payslip.position} · ${payslip.location}`;
+
+                document.getElementById("modalBank").textContent =
+                    payslip.bank;
+
+
+                // -------------------------------------------------
+                // EARNINGS
+                // -------------------------------------------------
+
+                const show = (id, on) => document.getElementById(id).style.display = on ? "" : "none";
+
+                const taxAllow = Number(payslip.taxableAllowance || 0);
+                const nonTaxAllow = Number(payslip.nonTaxableAllowance || 0);
+                const split = taxAllow + nonTaxAllow > 0;
+                
+                document.getElementById("modalBasicSalary").textContent =
+                    formatRM(payslip.basicSalary || 0);
+                document.getElementById("modalGross").textContent =
+                    formatRM(payslip.grossPay || 0);
+                document.getElementById("modalAllowance").textContent = formatRM(payslip.fixedAllowance);
+                show("modalAllowanceRow", !split);
+                show("modalTaxAllowRow", split && taxAllow > 0);
+                show("modalNonTaxAllowRow", split && nonTaxAllow > 0);
+                document.getElementById("modalTaxAllow").textContent = formatRM(taxAllow);
+                document.getElementById("modalNonTaxAllow").textContent = formatRM(nonTaxAllow);
+
+                document.getElementById("modalOvertime").textContent = formatRM(payslip.overtime || 0);
+                show("modalOvertimeRow", (payslip.overtime || 0) > 0);
+                document.getElementById("modalBonus").textContent = formatRM(payslip.bonus || 0);
+                show("modalBonusRow", (payslip.bonus || 0) > 0);
+
+                document.getElementById("modalTaxablePay").textContent = formatRM(payslip.taxablePay || 0);
+                show("modalTaxablePayRow", (payslip.taxablePay || 0) > 0);
+
+
+
+
+                // -------------------------------------------------
+                // DEDUCTIONS
+                // -------------------------------------------------
+
+                document.getElementById("modalEpf").textContent =
+                    formatRM(payslip.epfEmployee);
+
+                document.getElementById("modalSocso").textContent =
+                    formatRM(payslip.socsoEmployee);
+
+                document.getElementById("modalEis").textContent =
+                    formatRM(payslip.eisEmployee);
+
+                document.getElementById("modalPcb").textContent =
+                    formatRM(payslip.pcb);
+
+                // Unpaid leave / other deductions: only shown when there is an amount
+                const unpaidRow = document.getElementById("modalUnpaidLeaveRow");
+                if ((payslip.unpaidLeaveDeduction || 0) > 0) {
+                    document.getElementById("modalUnpaidLeaveDays").textContent =
+                        Number(payslip.unpaidLeaveDays || 0).toString();
+                    document.getElementById("modalUnpaidLeave").textContent =
+                        formatRM(payslip.unpaidLeaveDeduction);
+                    unpaidRow.style.display = "";
+                } else {
+                    unpaidRow.style.display = "none";
+                }
+
+                // Other deductions
+                const taxDed = Number(payslip.taxableDeductions || 0);
+                const nonTaxDed = Number(payslip.nonTaxableDeductions || 0);
+                const splitDed = taxDed + nonTaxDed > 0;
+                document.getElementById("modalTaxDed").textContent = formatRM(taxDed);
+                document.getElementById("modalNonTaxDed").textContent = formatRM(nonTaxDed);
+                document.getElementById("modalOtherDed").textContent = formatRM(payslip.otherDeductions || 0);
+                show("modalTaxDedRow", splitDed && taxDed > 0);
+                show("modalNonTaxDedRow", splitDed && nonTaxDed > 0);
+                show("modalOtherDedRow", !splitDed && (payslip.otherDeductions || 0) > 0);
+
+                document.getElementById("modalTotalDeductions").textContent =
+                    `− ${formatRM(payslip.totalDeductions)}`;
+
+
+                // -------------------------------------------------
+                // NET PAY
+                // -------------------------------------------------
+
+                document.getElementById("modalNetPay").textContent =
+                    formatRM(payslip.netPay);
+
+
+                // -------------------------------------------------
+                // EMPLOYER CONTRIBUTIONS
+                // -------------------------------------------------
+
+                document.getElementById("modalEmployerEpf").textContent =
+                    formatRM(payslip.epfEmployer);
+
+                document.getElementById("modalEmployerSocso").textContent =
+                    formatRM(payslip.socsoEmployer);
+
+                document.getElementById("modalEmployerEis").textContent =
+                    formatRM(payslip.eisEmployer);
+
+
+                // -------------------------------------------------
+                // YEAR TO DATE
+                // -------------------------------------------------
+
+                document.getElementById("modalYtdTitle").textContent =
+                    payslipFormat(payslipText.ytd, payslip.year);
+
+                document.getElementById("modalYtdGross").textContent =
+                    formatRM(payslip.ytdGross);
+
+                document.getElementById("modalYtdEpf").textContent =
+                    formatRM(payslip.ytdEpf);
+
+                document.getElementById("modalYtdPcb").textContent =
+                    formatRM(payslip.ytdPcb);
+
+                document.getElementById("modalNetBeforeTax").textContent = formatRM(Number(payslip.netPay) + Number(payslip.pcb));
+
+                // -------------------------------------------------
+                // PDF LINK
+                // -------------------------------------------------
+
+                document.getElementById("modalDownloadButton").href =
+                    `?handler=DownloadPdf&id=${id}`;
+
+
+                // -------------------------------------------------
+                // OPEN MODAL
+                // -------------------------------------------------
+
+                const modal =
+                    document.getElementById("payslipModal");
+
+                modal.classList.add("show");
+
+                modal.setAttribute("aria-hidden", "false");
+
+                document.body.classList.add("modal-open");
+
             }
-            // STATUS
+            catch (error) {
 
-            const status =
-                document.getElementById("modalStatus");
+                console.error(error);
 
-            if (payslip.status === "Paid") {
-
-                status.innerHTML = `<span class="status-dot"></span> `;
-                status.appendChild(document.createTextNode(payslipText.paid));
-
-                status.className =
-                    "modal-paid-status";
-
-            }
-            else {
-
-                status.innerHTML = `<span class="status-dot"></span> `;
-                status.appendChild(document.createTextNode(payslipText.processing));
-
-                status.className =
-                    "modal-processing-status";
+                if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: payslipText.loadError });
+                else alert(payslipText.loadError);
 
             }
 
-
-            // -------------------------------------------------
-            // EMPLOYEE INFORMATION
-            // -------------------------------------------------
-
-            document.getElementById("modalEmployee").textContent =
-                `${payslip.employeeName} (${payslip.employeeId})`;
-
-            document.getElementById("modalPosition").textContent =
-                `${payslip.position} · ${payslip.location}`;
-
-            document.getElementById("modalBank").textContent =
-                payslip.bank;
+        }
 
 
-            // -------------------------------------------------
-            // EARNINGS
-            // -------------------------------------------------
-
-            const show = (id, on) => document.getElementById(id).style.display = on ? "" : "none";
-
-            const taxAllow = Number(payslip.taxableAllowance || 0);
-            const nonTaxAllow = Number(payslip.nonTaxableAllowance || 0);
-            const split = taxAllow + nonTaxAllow > 0;
-            document.getElementById("modalAllowance").textContent = formatRM(payslip.fixedAllowance);
-            show("modalAllowanceRow", !split);
-            show("modalTaxAllowRow", split && taxAllow > 0);
-            show("modalNonTaxAllowRow", split && nonTaxAllow > 0);
-            document.getElementById("modalTaxAllow").textContent = formatRM(taxAllow);
-            document.getElementById("modalNonTaxAllow").textContent = formatRM(nonTaxAllow);
-
-            document.getElementById("modalOvertime").textContent = formatRM(payslip.overtime || 0);
-            show("modalOvertimeRow", (payslip.overtime || 0) > 0);
-            document.getElementById("modalBonus").textContent = formatRM(payslip.bonus || 0);
-            show("modalBonusRow", (payslip.bonus || 0) > 0);
-
-            document.getElementById("modalTaxablePay").textContent = formatRM(payslip.taxablePay || 0);
-            show("modalTaxablePayRow", (payslip.taxablePay || 0) > 0);
-
-
-
-
-            // -------------------------------------------------
-            // DEDUCTIONS
-            // -------------------------------------------------
-
-            document.getElementById("modalEpf").textContent =
-                formatRM(payslip.epfEmployee);
-
-            document.getElementById("modalSocso").textContent =
-                formatRM(payslip.socsoEmployee);
-
-            document.getElementById("modalEis").textContent =
-                formatRM(payslip.eisEmployee);
-
-            document.getElementById("modalPcb").textContent =
-                formatRM(payslip.pcb);
-
-            // Unpaid leave / other deductions: only shown when there is an amount
-            const unpaidRow = document.getElementById("modalUnpaidLeaveRow");
-            if ((payslip.unpaidLeaveDeduction || 0) > 0) {
-                document.getElementById("modalUnpaidLeaveDays").textContent =
-                    Number(payslip.unpaidLeaveDays || 0).toString();
-                document.getElementById("modalUnpaidLeave").textContent =
-                    formatRM(payslip.unpaidLeaveDeduction);
-                unpaidRow.style.display = "";
-            } else {
-                unpaidRow.style.display = "none";
-            }
-
-            // Other deductions
-            const taxDed = Number(payslip.taxableDeductions || 0);
-            const nonTaxDed = Number(payslip.nonTaxableDeductions || 0);
-            const splitDed = taxDed + nonTaxDed > 0;
-            document.getElementById("modalTaxDed").textContent = formatRM(taxDed);
-            document.getElementById("modalNonTaxDed").textContent = formatRM(nonTaxDed);
-            document.getElementById("modalOtherDed").textContent = formatRM(payslip.otherDeductions || 0);
-            show("modalTaxDedRow", splitDed && taxDed > 0);
-            show("modalNonTaxDedRow", splitDed && nonTaxDed > 0);
-            show("modalOtherDedRow", !splitDed && (payslip.otherDeductions || 0) > 0);
-
-            document.getElementById("modalTotalDeductions").textContent =
-                `− ${formatRM(payslip.totalDeductions)}`;
-
-
-            // -------------------------------------------------
-            // NET PAY
-            // -------------------------------------------------
-
-            document.getElementById("modalNetPay").textContent =
-                formatRM(payslip.netPay);
-
-
-            // -------------------------------------------------
-            // EMPLOYER CONTRIBUTIONS
-            // -------------------------------------------------
-
-            document.getElementById("modalEmployerEpf").textContent =
-                formatRM(payslip.epfEmployer);
-
-            document.getElementById("modalEmployerSocso").textContent =
-                formatRM(payslip.socsoEmployer);
-
-            document.getElementById("modalEmployerEis").textContent =
-                formatRM(payslip.eisEmployer);
-
-
-            // -------------------------------------------------
-            // YEAR TO DATE
-            // -------------------------------------------------
-
-            document.getElementById("modalYtdTitle").textContent =
-                payslipFormat(payslipText.ytd, payslip.year);
-
-            document.getElementById("modalYtdGross").textContent =
-                formatRM(payslip.ytdGross);
-
-            document.getElementById("modalYtdEpf").textContent =
-                formatRM(payslip.ytdEpf);
-
-            document.getElementById("modalYtdPcb").textContent =
-                formatRM(payslip.ytdPcb);
-
-            document.getElementById("modalNetBeforeTax").textContent = formatRM(Number(payslip.netPay) + Number(payslip.pcb));
-
-            // -------------------------------------------------
-            // PDF LINK
-            // -------------------------------------------------
-
-            document.getElementById("modalDownloadButton").href =
-                `?handler=DownloadPdf&id=${id}`;
-
-
-            // -------------------------------------------------
-            // OPEN MODAL
-            // -------------------------------------------------
+        function closePayslip() {
 
             const modal =
                 document.getElementById("payslipModal");
 
-            modal.classList.add("show");
+            modal.classList.remove("show");
 
-            modal.setAttribute("aria-hidden", "false");
+            modal.setAttribute("aria-hidden", "true");
 
-            document.body.classList.add("modal-open");
-
-        }
-        catch (error) {
-
-            console.error(error);
-
-            if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: payslipText.loadError });
-            else alert(payslipText.loadError);
+            document.body.classList.remove("modal-open");
 
         }
 
-    }
 
+        function formatRM(value) {
 
-    function closePayslip() {
+            return "RM " +
+                Number(value).toLocaleString("en-MY", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                });
 
-        const modal =
-            document.getElementById("payslipModal");
-
-        modal.classList.remove("show");
-
-        modal.setAttribute("aria-hidden", "true");
-
-        document.body.classList.remove("modal-open");
-
-    }
-
-
-    function formatRM(value) {
-
-        return "RM " +
-            Number(value).toLocaleString("en-MY", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-
-    }
-
-
-    // ---------------------------------------------------------
-    // CLOSE WITH ESC
-    // ---------------------------------------------------------
-
-    document.addEventListener("keydown", function (event) {
-
-        if (event.key === "Escape") {
-            closePayslip();
         }
 
-    });
 
-</script>
+        // ---------------------------------------------------------
+        // CLOSE WITH ESC
+        // ---------------------------------------------------------
+
+        document.addEventListener("keydown", function (event) {
+
+            if (event.key === "Escape") {
+                closePayslip();
+            }
+
+        });
+
+    </script>
