@@ -65,6 +65,12 @@ public class ItemsModel : AccountingPageModel
     public List<AccSerial> Serials { get; private set; } = new();
     public List<AccStockMovement> Movements { get; private set; } = new();
 
+    public sealed record SerialRow(string SerialNo, DateTime? Date, string? DocNo, string? Party);
+
+    public List<SerialRow> InStock { get; private set; } = new();
+    public List<SerialRow> Sold { get; private set; } = new();
+    public int DraftStockDocs { get; private set; }
+
     private async Task LoadAsync()
     {
         var q = Db.AccItems.AsNoTracking().Where(i => i.CompanyId == CompanyId);
@@ -97,12 +103,49 @@ public class ItemsModel : AccountingPageModel
             if (Selected != null)
             {
                 if (Selected.TracksSerial)
-                    Serials = await Db
-                        .AccSerials.AsNoTracking()
-                        .Where(s => s.ItemId == Selected.Id && s.Status == "InStock")
-                        .OrderBy(s => s.SerialNo)
+                {
+                    InStock = await (
+                        from s in Db.AccSerials.AsNoTracking()
+                        where
+                            s.CompanyId == CompanyId
+                            && s.ItemId == Selected.Id
+                            && s.Status == "InStock"
+                        join l in Db.AccStockDocumentLines.AsNoTracking()
+                            on s.ReceivedLineId equals (long?)l.Id
+                            into rl
+                        from l in rl.DefaultIfEmpty()
+                        orderby s.SerialNo
+                        select new SerialRow(
+                            s.SerialNo,
+                            s.ReceivedAt,
+                            l == null ? null : l.StockDocument!.DocNo,
+                            l == null ? null : l.StockDocument!.Contact!.Name
+                        )
+                    )
                         .Take(200)
                         .ToListAsync();
+
+                    Sold = await (
+                        from s in Db.AccSerials.AsNoTracking()
+                        where
+                            s.CompanyId == CompanyId
+                            && s.ItemId == Selected.Id
+                            && s.Status == "Sold"
+                        join l in Db.AccStockDocumentLines.AsNoTracking()
+                            on s.DeliveredLineId equals (long?)l.Id
+                            into dl
+                        from l in dl.DefaultIfEmpty()
+                        orderby s.SoldAt descending
+                        select new SerialRow(
+                            s.SerialNo,
+                            s.SoldAt,
+                            l == null ? null : l.StockDocument!.DocNo,
+                            l == null ? null : l.StockDocument!.Contact!.Name
+                        )
+                    )
+                        .Take(200)
+                        .ToListAsync();
+                }
                 Movements = await Db
                     .AccStockMovements.AsNoTracking()
                     .Where(m => m.ItemId == Selected.Id)
@@ -137,6 +180,11 @@ public class ItemsModel : AccountingPageModel
         }
 
         Adjust.Date = DateTime.Today;
+
+        DraftStockDocs = await Db.AccStockDocuments.CountAsync(d =>
+            d.CompanyId == CompanyId && d.Status == "Draft"
+        );
+        
         return Page();
     }
 

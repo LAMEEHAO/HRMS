@@ -253,8 +253,20 @@
                                                        placeholder="@L["Item or service"]" />
                                                 <input type="hidden" data-field="SourceLineId"
                                                        name="Input.Lines[@i].SourceLineId" value="@l.SourceLineId" />
-                                                <input type="hidden" data-field="ItemId" name="Input.Lines[@i].ItemId"
-                                                       value="@l.ItemId" />
+
+                                                <select class="module-cell-input line-item" data-field="ItemId"
+                                                        name="Input.Lines[@i].ItemId">
+                                                    <option value="">No stock item (service)</option>
+                                                    @foreach (var it in Model.ItemOptions)
+                                                    {
+                                                        <option value="@it.Id" selected="@(l.ItemId == it.Id)">@it.Code – @it.Name
+                                                        </option>
+                                                    }
+                                                    @if (l.ItemId.HasValue && !Model.ItemOptions.Any(o => o.Id == l.ItemId))
+                                                    {
+                                                        <option value="@l.ItemId" selected>(inactive item)</option>
+                                                    }
+                                                </select>
                                             </td>
                                             <td>
                                                 <input type="number" step="any" min="0" class="module-cell-input line-qty"
@@ -687,7 +699,13 @@
                             @if (!Model.StockDocs.Any())
                             {
                                 <p class="module-muted">
-                                    @(Model.StockKind == "DO" ? L["Nothing delivered against this invoice yet."] : L["Nothing received against this bill yet."])
+                                    @(Model.StockKind == "DO" ? "Nothing delivered against this document yet." : "Nothing received against this document yet.")
+                                </p>
+                            }
+                            @if (Model.StockBlockedBy != null)
+                            {
+                                <p class="module-muted">Goods on this order were already handled on
+                                    <strong>@Model.StockBlockedBy</strong>, so a new one cannot be started here.
                                 </p>
                             }
                             <div class="acc-linked">
@@ -786,6 +804,14 @@
                 const num = el => { const v = parseFloat(el.value); return isNaN(v) ? 0 : v; };
                 const rows = () => Array.from(body.querySelectorAll('tr.acc-line'));
 
+                const itemOptions = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                                                                                        Model.ItemOptions.Select(o => new { id = o.Id, code = o.Code, name = o.Name, unit = o.Unit, price = o.Price })));
+                const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+                const itemSelectHtml = '<select class="module-cell-input line-item" data-field="ItemId">'
+                    + '<option value="">No stock item (service)</option>'
+                    + itemOptions.map(o => '<option value="' + o.id + '">' + esc(o.code) + ' – ' + esc(o.name) + '</option>').join('')
+                    + '</select>';
+
                 function recalc() {
                     let sub = 0, disc = 0, tax = 0;
 
@@ -827,8 +853,9 @@
                         '<td><input type="number" step="any" min="0" max="100" class="module-cell-input line-disc" data-field="DiscountPercent" value="0" /></td>' +
                         '<td><input type="number" step="any" min="0" max="100" class="module-cell-input line-tax" data-field="TaxPercent" value="0" /></td>' +
                         '<td class="num nowrap line-amount">0.00</td>' +
-                        '<td class="actions"><button type="button" class="ms-mini-button sm danger line-remove" aria-label="' + i18n.removeLine + '">×</button></td>';
-                    body.appendChild(tr);
+                        '<td class="actions"><button type="button" class="ms-mini-button sm danger line-remove" aria-label="Remove line">×</button></td>';
+                    '<td><input type="text" class="module-cell-input line-desc" data-field="Description" maxlength="500" placeholder="Item or service" />' + itemSelectHtml + '</td>' +
+                        body.appendChild(tr);
                     reindex();
                     tr.querySelector('.line-desc').focus();
                 }
@@ -850,6 +877,22 @@
                         row.remove();
                     }
                     reindex();
+                });
+
+                body.addEventListener('change', function (event) {
+                    const select = event.target.closest('.line-item');
+                    if (!select) return;
+                    const o = itemOptions.find(x => String(x.id) === select.value);
+                    if (!o) return;
+
+                    const row = select.closest('tr');
+                    const desc = row.querySelector('.line-desc');
+                    const unit = row.querySelector('.line-unit');
+                    const price = row.querySelector('.line-price');
+                    if (!desc.value.trim()) desc.value = o.name;
+                    if (!unit.value.trim() && o.unit) unit.value = o.unit;
+                    if (num(price) === 0) price.value = o.price;
+                    recalc();
                 });
 
                 document.getElementById('addLine').addEventListener('click', addLine);
