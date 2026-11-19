@@ -210,6 +210,7 @@ public sealed class EducationInput
     [StringLength(50)] public string? GradeOrCgpa { get; set; }
     public int? StartYear { get; set; }
     public int? EndYear { get; set; }
+    [StringLength(2000)] public string? HonorsAwards { get; set; }
 }
 public sealed class EmploymentInput
 {

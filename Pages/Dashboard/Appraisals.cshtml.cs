@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Text;
 using System.Text.Json;
 using HrmsLogin.Data;
@@ -18,9 +19,9 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public AppraisalActor Actor { get; private set; } = null!;
     public string Title => Section switch
     {
-        "self-assessment" => "My Appraisal",
-        "review-subordinates" => "Team Appraisals",
-        _ => Actor.Access.ModuleName
+        "self-assessment" => Loc.T("My Appraisal"),
+        "review-subordinates" => Loc.T("Team Appraisals"),
+        _ => Loc.T(Actor.Access.ModuleName)
     };
     public IReadOnlyList<(string Slug, string Label)> WorkspaceTabs { get; private set; } = [];
     public bool Ready { get; private set; }
@@ -56,6 +57,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlyList<AppraisalObjectiveRow> Objectives { get; private set; } = [];
     public IReadOnlyList<LinkedSiteKpi>? LinkedSiteKpis { get; private set; }
     public IReadOnlyList<AppraisalGoalVersion> ObjectiveHistory { get; private set; } = [];
+    public IReadOnlyDictionary<long, string> SiteParentTitles { get; private set; } = new Dictionary<long, string>();
+    public IReadOnlyDictionary<long, long> SiteParentGoalIds { get; private set; } = new Dictionary<long, long>();
     public IReadOnlyList<AppraisalObjectiveRow> ParentObjectives { get; private set; } = [];
     public IReadOnlyList<BranchSite> Branches { get; private set; } = [];
     public IReadOnlyList<AppraisalListRow> Participants { get; private set; } = [];
@@ -73,14 +76,14 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public IReadOnlyList<AppraisalFormSection> TemplateSections { get; private set; } = [];
     public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
     public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter = CycleFilter ?? (Section == "corporate-kpi" ? 0L : (long?)null), Search, State, Archived = Archived ? true : (bool?)null, Attention, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber })!;
-    public static string Label(string value) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant());
+    public static string Label(string value) => Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant()));
     private async Task Initialize(CancellationToken ct)
     {
         Actor = await service.AccessAsync(Section, ct); Definition = await navigation.GetDefinitionAsync(User, ct) ?? throw new UnauthorizedAccessException();
         var workspace = Section switch
         {
-            "my-appraisal" or "self-assessment" => new[] { ("my-appraisal", "My reviews"), ("self-assessment", "Self assessment") },
-            "team-appraisals" or "review-subordinates" => new[] { ("team-appraisals", "All appraisals"), ("review-subordinates", "Review tasks") },
+            "my-appraisal" or "self-assessment" => new[] { ("my-appraisal", Loc.T("My reviews")), ("self-assessment", Loc.T("Self assessment")) },
+            "team-appraisals" or "review-subordinates" => new[] { ("team-appraisals", Loc.T("All appraisals")), ("review-subordinates", Loc.T("Review tasks")) },
             _ => Array.Empty<(string, string)>()
         };
         var tabs = new List<(string Slug, string Label)>();
@@ -144,14 +147,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             if (Section == "corporate-kpi" && Mode != "objective")
             {
-                // A blank or zero filter is an explicit All cycles selection.
-                if (!Request.Query.ContainsKey(nameof(CycleFilter)) && !Archived)
-                    CycleFilter = Cycles.Where(row => row.Cycle.WorkflowVersion == 2 && row.Cycle.WorkflowState is "OPEN" or "DRAFT")
-                        .OrderByDescending(row => row.Cycle.WorkflowState == "OPEN" && row.Cycle.PeriodStart <= Today && row.Cycle.PeriodEnd >= Today)
-                        .ThenByDescending(row => row.Cycle.WorkflowState == "OPEN")
-                        .ThenByDescending(row => row.Cycle.PeriodStart).ThenByDescending(row => row.Cycle.Id)
-                        .FirstOrDefault()?.Cycle.Id;
-                else if (CycleFilter == 0)
+                // All cycles is the default; zero is the select's explicit All value.
+                if (CycleFilter == 0)
                     CycleFilter = null;
             }
 
@@ -163,6 +160,28 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             {
                 var pinned = Objectives.SingleOrDefault()?.Version.ParentVersionId;
                 ParentObjectives = await service.ObjectivesAsync(Section, Objectives.SingleOrDefault()?.Goal.CycleId ?? CycleFilter, ct, true, pinned);
+            }
+            if (Section == "site-operational-kpi")
+            {
+                // Presentation data only: preserve the existing register, scope and write handlers.
+                var parentIds = Objectives.SelectMany(o => new[] { o.Version.ParentVersionId, o.PublishedDefinition?.ParentVersionId })
+                    .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
+                var parents = await (from v in db.Set<AppraisalGoalVersion>().AsNoTracking()
+                    join g in db.Set<AppraisalGoal>().AsNoTracking() on v.GoalId equals g.Id
+                    where parentIds.Contains(v.Id) && g.CompanyId == Actor.CompanyId && g.Kind == "CORPORATE" && g.DeletedAt == null
+                    select new { v.Id, v.Title, v.GoalId }).ToListAsync(ct);
+                SiteParentTitles = parents.ToDictionary(p => p.Id, p => p.Title);
+                SiteParentGoalIds = parents.ToDictionary(p => p.Id, p => p.GoalId);
+                var siteIds = Objectives.Select(o => o.Goal.Id).ToArray();
+                var readings = await (from g in db.Set<AppraisalGoal>().AsNoTracking()
+                    where siteIds.Contains(g.Id) && g.CompanyId == Actor.CompanyId && g.Kind == "SITE" && g.DeletedAt == null
+                    from reading in (from v in db.Set<AppraisalGoalVersion>().AsNoTracking()
+                        join m in db.Set<AppraisalKpiMeasurement>().AsNoTracking() on v.Id equals m.GoalVersionId
+                        where v.GoalId == g.Id && v.IsPublished
+                        orderby m.Id descending
+                        select new { v, m }).Take(30)
+                    select new CorporateKpiReading(g.Id, reading.v.Id, reading.v.VersionNo, reading.v.Target, reading.m.Actual, reading.m.RecordedAt)).ToListAsync(ct);
+                KpiReadings = readings.ToLookup(r => r.GoalId);
             }
             if (Section == "corporate-kpi")
             {
@@ -223,7 +242,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     }
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
-        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest("Check the filter values and keep search text under 150 characters."); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter = CycleFilter ?? (Request.Query.ContainsKey(nameof(CycleFilter)) ? 0L : (long?)null), Search, State, Archived, Attention, TemplateStatus, PageNumber }); await Load(true, ct); return Page(); }
+        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest(Loc.T("Check the filter values and keep search text under 150 characters.")); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter = CycleFilter ?? (Request.Query.ContainsKey(nameof(CycleFilter)) ? 0L : (long?)null), Search, State, Archived, Attention, TemplateStatus, PageNumber }); await Load(true, ct); return Page(); }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
     }
@@ -233,7 +252,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         {
             await Initialize(ct);
             if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
-            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-objective" when Section == "corporate-kpi" => "KPI draft saved. Review it below and publish when ready.", "publish-objective" when Section == "corporate-kpi" => "KPI published. Record its actual progress or update its linked site results.", "objective-progress" when Section == "corporate-kpi" => "Progress updated. Compare the actual result with the target.", "archive-objective" when Section == "corporate-kpi" => "KPI archived. Choose Archived in Records to view its history.", "save-template" => "Template draft saved. Publish it when ready to use in a cycle.", "publish-template" => "Template published. You can now select it when adding a cycle.", "save-cycle" => "Review cycle saved.", "assign" => "Employee assigned to the review cycle.", _ => "Appraisal changes saved." };
+            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-objective" when Section == "corporate-kpi" => Loc.T("KPI draft saved. Review it below and publish when ready."), "publish-objective" when Section == "corporate-kpi" => Loc.T("KPI published. Record its actual progress or update its linked site results."), "objective-progress" when Section == "corporate-kpi" => Loc.T("Progress updated. Compare the actual result with the target."), "archive-objective" when Section == "corporate-kpi" => Loc.T("KPI archived. Choose Archived in Records to view its history."), "save-template" => Loc.T("Template draft saved. Publish it when ready to use in a cycle."), "publish-template" => Loc.T("Template published. You can now select it when adding a cycle."), "save-cycle" => Loc.T("Review cycle saved."), "assign" => Loc.T("Employee assigned to the review cycle."), _ => Loc.T("Appraisal changes saved.") };
             if (IsSetup)
             {
                 if (operation.Contains("template")) return Redirect(Link("template", result));
@@ -262,7 +281,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             var pages = 1; var count = 0;
             for (var p = 1; p <= pages; p++)
             {
-                var result = await service.ListAsync(Section, Search, CycleFilter, State, p, ct); if (result.Total > 10000) throw new AppraisalRuleException("Narrow your filters to export at most 10,000 reviews."); pages = Math.Max(1, (result.Total + 24) / 25);
+                var result = await service.ListAsync(Section, Search, CycleFilter, State, p, ct); if (result.Total > 10000) throw new AppraisalRuleException(Loc.T("Narrow your filters to export at most 10,000 reviews.")); pages = Math.Max(1, (result.Total + 24) / 25);
                 foreach (var row in result.Rows) { csv.AppendJoin(',', Cell(row.EmployeeNo), Cell(row.Employee), Cell(row.Cycle), Cell(Label(row.State)), row.ReleasedScore?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "").Append("\r\n"); count++; }
             }
             var writer = HttpContext.RequestServices.GetRequiredService<IHrmsAuditWriter>(); writer.Record("Appraisal", AuditAction.Update, 0, "Appraisal: Export", new { rowCount = count, companyId = Actor.CompanyId }); await db.SaveChangesAsync(ct);

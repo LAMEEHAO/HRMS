@@ -84,4 +84,20 @@ public class PayrollItem
     public bool IsExcluded { get; set; }
 
     public bool IsManuallyAdjusted { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TaxableAllowance { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal NonTaxableAllowance { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TaxableDeductions { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal NonTaxableDeductions { get; set; }
+
+    /// <summary>Pay that PCB was worked out on (regular taxable pay plus bonus and yearly / one-time taxable items).</summary>
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal TaxablePay { get; set; }
 }

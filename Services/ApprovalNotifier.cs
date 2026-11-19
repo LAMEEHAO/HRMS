@@ -1,5 +1,6 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -17,7 +18,10 @@ public sealed class ApprovalNotifier(
 )
 {
     // TODO: confirm the real route of your My Approvals page.
-    private const string Link = "{{RECRUITMENT_PUBLIC_URL}}/Approval/MyApprovals";
+    private static string LinkFor(string processCode) =>
+        processCode == ApprovalProcess.Leave
+            ? "{{RECRUITMENT_PUBLIC_URL}}/Approval/LeaveApprovals"
+            : "{{RECRUITMENT_PUBLIC_URL}}/Approvals/MyApprovals";
 
     public async Task ApproversAsync(
         ApprovalFlowRequest r,
@@ -30,17 +34,20 @@ public sealed class ApprovalNotifier(
         if (recipients.Count == 0)
             return;
         var applicant = await ApplicantNameAsync(r.ApplicantEmployeeId, ct);
+        var languages = await EmailLanguage.ForUsersAsync(db, recipients.Select(x => x.Id), ct);
 
         foreach (var (id, email) in recipients)
         {
+            // Each approver gets the e-mail in their own saved language (English when not set).
+            var culture = languages.GetValueOrDefault(id);
             var values = new Dictionary<string, string>
             {
-                ["ProcessName"] = processName,
+                ["ProcessName"] = Loc.For(culture, processName),
                 ["ApplicantName"] = applicant,
                 ["LevelOrder"] = step.LevelOrder.ToString(),
                 ["LevelName"] = step.LevelName,
                 ["Summary"] = r.Summary,
-                ["ActionLink"] = Link,
+                ["ActionLink"] = LinkFor(r.ProcessCode),
             };
             await SafeQueueAsync(
                 r.CompanyId,
@@ -50,7 +57,8 @@ public sealed class ApprovalNotifier(
                     email,
                     "Approval required · " + processName,
                     "A request needs your approval.",
-                    TemplateValues: values
+                    TemplateValues: values,
+                    Culture: culture
                 ),
                 ct
             );
@@ -74,14 +82,15 @@ public sealed class ApprovalNotifier(
             return;
 
         var decision = approved ? "approved" : "rejected";
+        var culture = await EmailLanguage.ForUserAsync(db, r.ApplicantUserId, ct);
         var values = new Dictionary<string, string>
         {
-            ["ProcessName"] = processName,
+            ["ProcessName"] = Loc.For(culture, processName),
             ["ApplicantName"] = await ApplicantNameAsync(r.ApplicantEmployeeId, ct),
-            ["Decision"] = decision,
+            ["Decision"] = Loc.For(culture, decision),
             ["Summary"] = r.Summary,
             ["Comment"] = string.IsNullOrWhiteSpace(comment) ? "—" : comment,
-            ["ActionLink"] = Link,
+            ["ActionLink"] = LinkFor(r.ProcessCode),
         };
         await SafeQueueAsync(
             r.CompanyId,
@@ -91,7 +100,8 @@ public sealed class ApprovalNotifier(
                 email,
                 processName + " request " + decision,
                 "Your request was " + decision + ".",
-                TemplateValues: values
+                TemplateValues: values,
+                Culture: culture
             ),
             ct
         );
@@ -106,12 +116,27 @@ public sealed class ApprovalNotifier(
     )
     {
         var ids = new HashSet<long>();
-        if (step.AssignedUserId is long assigned)
-            ids.Add(assigned);
+        var today = DateOnly.FromDateTime(DateTime.Today);
 
+        if (step.AssignedUserId is long assigned)
+        {
+            ids.Add(assigned);
+            ids.UnionWith(
+                await db
+                    .ApprovalBackups.AsNoTracking()
+                    .Where(b =>
+                        b.CompanyId == r.CompanyId
+                        && b.ApproverUserId == assigned
+                        && b.IsActive
+                        && b.ValidFrom <= today
+                        && (b.ValidUntil == null || b.ValidUntil >= today)
+                    )
+                    .Select(b => b.BackupUserId)
+                    .ToListAsync(ct)
+            );
+        }
         if (!string.IsNullOrEmpty(step.RoleCode))
         {
-            var today = DateOnly.FromDateTime(DateTime.Today);
             ids.UnionWith(
                 await db
                     .UserRoles.AsNoTracking()

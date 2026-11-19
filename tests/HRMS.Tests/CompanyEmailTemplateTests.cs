@@ -153,4 +153,30 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Equal(before,await db.Set<SystemEmailTemplate>().CountAsync());Assert.Equal(versions,await db.Set<SystemEmailTemplateVersion>().CountAsync());Assert.Equal(grants,await db.RoleModulePermissions.CountAsync());
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/138_VerifyCompanyEmailTemplates.sql")));
     }
+    [Fact]
+    public async Task Company_email_lists_and_deletes_global_and_company_inline_images_within_scope()
+    {
+        await EmailSchemaAsync();var s=await SeedAsync();var http=Http(s.User,s.Company);await using var db=fixture.NewScopedContext(s.Company,http);
+        var m=await db.Modules.SingleAsync(m=>m.ModuleCode=="EMAIL_TEMPLATES_COMPANY");
+        db.Add(new RoleModulePermission{RoleId=s.Role,ModuleId=m.Id,CompanyId=s.Company,CanView=true,CanEdit=true});await db.SaveChangesAsync();
+        var protection=new EphemeralDataProtectionProvider();var r=new EmailTemplateRenderer(db,NullLogger<EmailTemplateRenderer>.Instance,protection);
+        var admin=new EmailTemplateAdminService(db,Navigation(db,http),http,EmailMessaging(db,protection,r),r,protection);
+        var raw=PictureFixture.Bytes(32,32);
+        var globalId=Guid.NewGuid();var otherId=Guid.NewGuid();
+        db.AddRange(
+            new SystemEmailTemplateImage{Id=globalId,CompanyId=null,FileName="global-logo.png",ContentType="image/png",Content=protection.CreateProtector("HRMS.EmailTemplateImages.v1",globalId.ToString("N")).Protect(raw),Width=32,Height=32,CreatedAt=DateTimeOffset.UtcNow,CreatedBy=s.User},
+            new SystemEmailTemplateImage{Id=otherId,CompanyId=s.OtherCompany,FileName="other-logo.png",ContentType="image/png",Content=protection.CreateProtector("HRMS.EmailTemplateImages.v1",otherId.ToString("N")).Protect(raw),Width=32,Height=32,CreatedAt=DateTimeOffset.UtcNow,CreatedBy=s.User});
+        await db.SaveChangesAsync();
+        await using var ms=new MemoryStream(raw);
+        var coFile=new Microsoft.AspNetCore.Http.FormFile(ms,0,raw.Length,"file","company-logo.png"){Headers=new Microsoft.AspNetCore.Http.HeaderDictionary(),ContentType="image/png"};
+        var uploaded=await admin.UploadImageAsync(coFile,companyScope:true);
+        var listed=await admin.ListImagesAsync(companyScope:true);
+        Assert.Contains(listed,x=>x.Id==globalId&&x.IsGlobal&&x.CanDelete);
+        Assert.Contains(listed,x=>x.Id==uploaded.Id&&!x.IsGlobal&&x.CanDelete);
+        Assert.DoesNotContain(listed,x=>x.Id==otherId);
+        await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>admin.DeleteImageAsync(otherId,companyScope:true));
+        await admin.DeleteImageAsync(globalId,companyScope:true);
+        await admin.DeleteImageAsync(uploaded.Id,companyScope:true);
+        Assert.False(await db.Set<SystemEmailTemplateImage>().AnyAsync(x=>x.Id==globalId||x.Id==uploaded.Id));
+    }
 }

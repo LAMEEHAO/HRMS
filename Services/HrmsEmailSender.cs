@@ -1,7 +1,8 @@
 namespace HrmsLogin.Services;
 
 public sealed record EmailAttachment(string Name, string ContentType, byte[] Content);
-public sealed record EmailMessage(string To, string Subject, string Text, string? Html = null, IReadOnlyList<EmailAttachment>? Attachments = null);
+public sealed record EmailInlineImage(string ContentId, string FileName, string ContentType, byte[] Content, Guid Id = default);
+public sealed record EmailMessage(string To, string Subject, string Text, string? Html = null, IReadOnlyList<EmailAttachment>? Attachments = null, IReadOnlyList<EmailInlineImage>? InlineImages = null);
 
 public interface IHrmsEmailSender
 {

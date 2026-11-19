@@ -46,13 +46,35 @@ public sealed class EmailTemplateCatalogTests
         Assert.DoesNotContain("<img",rendered.Html);Assert.Contains("&lt;img",rendered.Html);Assert.Contains("{{NotATemplate}}",rendered.Html);Assert.DoesNotContain("<strong>not formatting</strong>",rendered.Html);
         var raw=EmailTemplateRenderer.Render(d,d.Subject,"<script>alert(1)</script>\n"+d.Body,data);Assert.DoesNotContain("<script>",raw.Html);
     }
+    [Fact]
+    public void Formatting_renders_underline_italic_strikethrough_and_text_size_safely()
+    {
+        var d=EmailTemplateCatalog.Find("APPLICATION");var data=EmailTemplateCatalog.Sample(d);
+        var formatted=EmailTemplateRenderer.Render(d,d.Subject,"*italic* ***bold italic*** __underlined__ ~~slashed~~ [size:22]Big Title[/size]\n"+d.Body,data);
+        Assert.Contains("<em>italic</em>",formatted.Html);
+        Assert.Contains("<strong><em>bold italic</em></strong>",formatted.Html);
+        Assert.Contains("<u>underlined</u>",formatted.Html);
+        Assert.Contains("<s>slashed</s>",formatted.Html);
+        Assert.Contains("<span style=\"font-size:22px\">Big Title</span>",formatted.Html);
+        Assert.DoesNotContain("__underlined__",formatted.Text);
+        Assert.DoesNotContain("~~slashed~~",formatted.Text);
+        Assert.DoesNotContain("[size:22]",formatted.Text);
+        Assert.Contains("italic underlined slashed Big Title",formatted.Text);
+        Assert.Throws<EmailTemplateRuleException>(()=>EmailTemplateRenderer.Validate(d,"[size:18]"+d.Subject+"[/size]",d.Body));
+        Assert.Throws<EmailTemplateRuleException>(()=>EmailTemplateRenderer.Validate(d,d.Subject,"[size:8]small[/size]\n"+d.Body));
+        Assert.Throws<EmailTemplateRuleException>(()=>EmailTemplateRenderer.Validate(d,d.Subject,"[size:18]unclosed\n"+d.Body));
+        var reset=EmailTemplateCatalog.Find("PASSWORD_RESET");var resetSample=EmailTemplateCatalog.Sample(reset);
+        var formattedLink=EmailTemplateRenderer.Render(reset,reset.Subject,"Reset below:\n[size:18]**{{ActionLink}}**[/size]",resetSample);
+        Assert.Contains("Reset HRMS Password",formattedLink.Html);
+        Assert.Throws<EmailTemplateRuleException>(()=>EmailTemplateRenderer.Validate(reset,reset.Subject,"Click {{ActionLink}} here"));
+    }
 }
 
 public sealed partial class EmailTemplateTests(SqlServerFixture fixture):IClassFixture<SqlServerFixture>
 {
     internal sealed class Request:IHttpContextAccessor{public HttpContext? HttpContext{get;set;}}
     internal sealed record Bundle(HrmsDbContext Db,ModuleAuditTestSetup.Bundle Identity,EmailTemplateAdminService Admin,EmailTemplateRenderer Renderer,RecruitmentMessaging Messaging,IDataProtectionProvider Protection,long Company);
-    internal static async Task<Bundle> Services(HrmsDbContext db,long co,bool admin=true)
+    internal static async Task<Bundle> Services(HrmsDbContext db,long co,bool admin=true,IDataProtectionProvider? protection=null)
     {
         var seeded=await ModuleAuditTestSetup.CreateAsync(db,co,admin);
         var http=new Request{HttpContext=new DefaultHttpContext{User=seeded.User}};
@@ -62,10 +84,10 @@ public sealed partial class EmailTemplateTests(SqlServerFixture fixture):IClassF
             var parent=await db.Modules.SingleAsync(m=>m.ModuleCode=="SYSTEM");
             db.Add(new Module{ModuleCode="EMAIL_TEMPLATES",ModuleName="Email Templates",RouteSlug="email-templates",ParentModuleId=parent.Id,WorkspaceScope="SYSTEM",DataScope="ORGANIZATION",SupportsEdit=true,SupportsApprove=true,IsActive=true});await db.SaveChangesAsync();
         }
-        var renderer=new EmailTemplateRenderer(db,NullLogger<EmailTemplateRenderer>.Instance);var protection=new EphemeralDataProtectionProvider();
+        protection??=new EphemeralDataProtectionProvider();var renderer=new EmailTemplateRenderer(db,NullLogger<EmailTemplateRenderer>.Instance,protection);
         var settings=new RecruitmentSettings(db,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"Recruitment:PublicBaseUrl","https://hrms.example.invalid"}}).Build());
         var messaging=new RecruitmentMessaging(db,protection,settings,templates:renderer);
-        return new(db,identity,new(db,identity.Navigation,http,messaging),renderer,messaging,protection,co);
+        return new(db,identity,new(db,identity.Navigation,http,messaging,renderer,protection),renderer,messaging,protection,co);
     }
     private async Task<Bundle> Setup()
     {
@@ -153,5 +175,108 @@ public sealed partial class EmailTemplateTests(SqlServerFixture fixture):IClassF
         var service=new EmailTemplateAdminService(second,nav,b.Identity.Http,new RecruitmentMessaging(second,b.Protection,settings));
         static async Task<bool> Save(EmailTemplateAdminService service,EmailTemplateInput input){try{await service.SaveAsync("draft",input);return true;}catch(EmailTemplateRuleException){return false;}}
         Assert.Single(await Task.WhenAll(Save(b.Admin,input),Save(service,input)),x=>x);Assert.Equal(2,(await b.Admin.ReadAsync(code)).HistoryCount);
+    }
+    [Fact]
+    public async Task Welcome_template_renders_greeting_company_button_and_fallback_link()
+    {
+        var b=await Setup();await using var db=b.Db;
+        var companyName=await db.Companies.Where(c=>c.Id==b.Company).Select(c=>c.CompanyName).SingleAsync();
+        await b.Messaging.WelcomeAsync(b.Company,555001,b.Identity.UserId,"personal@example.invalid",default);
+        await db.SaveChangesAsync();
+        var queued=await db.Set<RecruitmentEmail>().AsNoTracking().SingleAsync(m=>m.DeduplicationKey=="welcome:555001");
+        var mail=JsonSerializer.Deserialize<RecruitmentMail>(b.Protection.CreateProtector("Recruitment.Email.v1").Unprotect(queued.Payload))!;
+        Assert.Contains(companyName,mail.Subject);
+        Assert.Contains("Dear ",mail.Body);
+        Assert.Contains("HR & IT Team",mail.Body);
+        Assert.NotNull(mail.Html);
+        Assert.Contains("Set Up HRMS Password",mail.Html);
+        Assert.Contains("Or copy and paste this link into your browser:",mail.Html);
+        Assert.Contains("display:inline-block",mail.Html);
+    }
+    [Fact]
+    public async Task Inline_images_resize_encrypt_render_preview_and_cid_and_enforce_scope_and_delete_protection()
+    {
+        var b=await Setup();await using var db=b.Db;
+        using var bmp=new SkiaSharp.SKBitmap(900,300);bmp.Erase(SkiaSharp.SKColors.RoyalBlue);
+        using var img=SkiaSharp.SKImage.FromBitmap(bmp);using var png=img.Encode(SkiaSharp.SKEncodedImageFormat.Png,100);
+        var raw=png.ToArray();
+        await using var stream=new MemoryStream(raw);
+        var formFile=new FormFile(stream,0,raw.Length,"file","banner.png"){Headers=new HeaderDictionary(),ContentType="image/png"};
+
+        var uploaded=await b.Admin.UploadImageAsync(formFile,companyScope:false);
+        Assert.Equal(600,uploaded.Width);
+        Assert.Equal(200,uploaded.Height);
+        Assert.True(uploaded.IsGlobal);
+        Assert.StartsWith("[[img:",uploaded.Token);
+
+        const string code="TRAINING_REMINDER";
+        var d=EmailTemplateCatalog.Find(code);
+        var input=await Input(b,code);
+        input.Body="Top paragraph about {{CourseTitle}}\n\n"+uploaded.Token+"\n\nBottom paragraph\n{{ActionLink}}";
+        var sample=EmailTemplateCatalog.Sample(d);
+
+        var preview=await b.Admin.RenderPreviewAsync(d,input.Subject,input.Body,sample,companyScope:false);
+        Assert.Contains("src=\"data:image/png;base64,",preview.Html);
+        Assert.DoesNotContain(uploaded.Token,preview.Text);
+        Assert.DoesNotContain(uploaded.Token,preview.Html);
+
+        var sizedToken=$"[[img:{uploaded.Id:N}:240]]";
+        var sizedBody="Top paragraph about {{CourseTitle}}\n\n"+sizedToken+"\n\nBottom paragraph\n{{ActionLink}}";
+        var sizedPreview=await b.Admin.RenderPreviewAsync(d,input.Subject,sizedBody,sample,companyScope:false);
+        Assert.Contains("width=\"240\"",sizedPreview.Html);
+        Assert.Contains("width:240px;",sizedPreview.Html);
+        Assert.DoesNotContain(sizedToken,sizedPreview.Text);
+        Assert.Throws<EmailTemplateRuleException>(()=>EmailTemplateRenderer.Validate(d,input.Subject,$"[[img:{uploaded.Id:N}:20]]\n{{{{CourseTitle}}}}\n{{{{ActionLink}}}}"));
+        Assert.Throws<EmailTemplateRuleException>(()=>EmailTemplateRenderer.Validate(d,input.Subject,$"[[img:{uploaded.Id:N}:800]]\n{{{{CourseTitle}}}}\n{{{{ActionLink}}}}"));
+        input.Body=sizedBody;
+
+        await b.Admin.SaveAsync("draft",input);
+        await b.Admin.SaveAsync("publish",await Input(b,code));
+
+        var rendered=await b.Renderer.RenderAsync(code,sample);
+        Assert.Contains("src=\"cid:img_"+uploaded.Id.ToString("N")+"\"",rendered.Html);
+        Assert.Contains("width=\"240\"",rendered.Html);
+        Assert.DoesNotContain(sizedToken,rendered.Text);
+        Assert.NotNull(rendered.Images);
+        Assert.Single(rendered.Images!);
+        Assert.Equal("img_"+uploaded.Id.ToString("N"),rendered.Images![0].ContentId);
+
+        // Global images are deletable in Global scope even after being saved in a published revision
+        var globalImages=await b.Admin.ListImagesAsync(companyScope:false);
+        Assert.Contains(globalImages,x=>x.Id==uploaded.Id&&x.CanDelete);
+
+        // Company scope can read/use Global images
+        var secondCompany=ModuleAuditTestSetup.Company();db.Add(secondCompany);await db.SaveChangesAsync();
+        var coRendered=await b.Renderer.RenderAsync(code,sample,companyId:secondCompany.Id);
+        Assert.Contains("src=\"cid:img_"+uploaded.Id.ToString("N")+"\"",coRendered.Html);
+
+        // Company-scoped image is isolated from Global scope and other companies
+        var coImgId=Guid.NewGuid();
+        db.Add(new SystemEmailTemplateImage
+        {
+            Id=coImgId,CompanyId=secondCompany.Id,FileName="co-logo.png",ContentType="image/png",
+            Content=b.Protection.CreateProtector("HRMS.EmailTemplateImages.v1",coImgId.ToString("N")).Protect(raw),
+            Width=600,Height=200,CreatedAt=DateTimeOffset.UtcNow,CreatedBy=b.Identity.UserId
+        });
+        await db.SaveChangesAsync();
+        var coToken=$"[[img:{coImgId:N}]]";
+        var globalCross=await Input(b,code);globalCross.Body="Test {{CourseTitle}}\n"+coToken+"\n{{ActionLink}}";
+        await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>b.Admin.SaveAsync("draft",globalCross,companyScope:false));
+        await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>b.Admin.DeleteImageAsync(coImgId,companyScope:false));
+        var otherCoRendered=await b.Renderer.RenderPreviewAsync(d,d.Subject,"Test {{CourseTitle}}\n"+coToken+"\n{{ActionLink}}",sample,b.Company);
+        Assert.DoesNotContain("data:image/png;base64,",otherCoRendered.Html);
+
+        // Saved revision references this image -> can still delete and renderer omits deleted token cleanly
+        await b.Admin.DeleteImageAsync(uploaded.Id,companyScope:false);
+        Assert.False(await db.Set<SystemEmailTemplateImage>().AnyAsync(x=>x.Id==uploaded.Id));
+        var afterDeleteRendered=await b.Renderer.RenderAsync(code,sample);
+        Assert.DoesNotContain("cid:img_"+uploaded.Id.ToString("N"),afterDeleteRendered.Html);
+
+        // Upload an unreferenced Global image -> can delete cleanly
+        await using var stream2=new MemoryStream(raw);
+        var formFile2=new FormFile(stream2,0,raw.Length,"file","unused.png"){Headers=new HeaderDictionary(),ContentType="image/png"};
+        var unused=await b.Admin.UploadImageAsync(formFile2,companyScope:false);
+        await b.Admin.DeleteImageAsync(unused.Id,companyScope:false);
+        Assert.False(await db.Set<SystemEmailTemplateImage>().AnyAsync(x=>x.Id==unused.Id));
     }
 }

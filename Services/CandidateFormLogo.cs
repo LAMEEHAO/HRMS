@@ -5,6 +5,7 @@ using HrmsLogin.Data;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using SkiaSharp;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -35,7 +36,7 @@ public static class CandidateFormLogo
             return await PrepareAsync(bytes,ct);
         }
         catch(Exception e) when(e is InvalidDataException or UnauthorizedAccessException or IOException or HttpRequestException or SocketException or CryptographicException or PictureRuleException or PictureBusyException or ArgumentException or InvalidOperationException || e is OperationCanceledException && !ct.IsCancellationRequested)
-        { throw new EmployeeRuleException("The current company's logo could not be embedded. Check its image link or upload the logo in Company setup, then download the candidate form again."); }
+        { throw new EmployeeRuleException(Loc.T("The current company's logo could not be embedded. Check its image link or upload the logo in Company setup, then download the candidate form again.")); }
     }
     internal static bool IsPublic(IPAddress address)
     {

@@ -7,13 +7,13 @@
 @if (canArchive)
 {
     <details class="corporate-kpi-archive">
-        <summary>Archive KPI</summary>
-        <form method="post" class="appraisal-inline-form corporate-kpi-action" data-confirm="Archive this KPI and exclude it from the company score?">
+        <summary>@L["Archive KPI"]</summary>
+        <form method="post" class="appraisal-inline-form corporate-kpi-action" data-confirm="@L["Archive this KPI and exclude it from the company score?"]">
             <input name="Input.Id" value="@row.Goal.Id" type="hidden"/>
             <input name="Input.Version" value="@Convert.ToBase64String(row.Goal.RowVersion)" type="hidden"/>
             <input name="Input.CycleId" value="@row.Goal.CycleId" type="hidden"/>
-            <label><span>Archive reason</span><input name="Input.Reason" maxlength="1000" required /></label>
-            <button name="operation" value="archive-objective" class="dashboard-button company-cancel-button">Archive KPI</button>
+            <label><span>@L["Archive reason"]</span><input name="Input.Reason" maxlength="1000" required /></label>
+            <button name="operation" value="archive-objective" class="dashboard-button company-cancel-button">@L["Archive KPI"]</button>
         </form>
     </details>
 }

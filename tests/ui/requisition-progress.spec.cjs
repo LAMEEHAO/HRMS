@@ -25,6 +25,7 @@ async function fixture(width, reducedMotion = 'no-preference') {
     const page = await browser.newPage({ viewport: { width, height: 500 }, reducedMotion });
     await page.route('**/*', route => route.abort());
     await page.setContent(`<style>*{box-sizing:border-box}body{margin:18px;font-family:Arial,sans-serif}${css}</style>${markup(0, 0)}`);
+    await page.addScriptTag({ content: `window.t = (key, ...args) => key.replace(/\\{(\\d+)\\}/g, (m, i) => args[i] === undefined ? m : args[i]);` });
     await page.addScriptTag({ content: script });
     return page;
 }

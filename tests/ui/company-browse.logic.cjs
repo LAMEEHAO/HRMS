@@ -51,7 +51,7 @@ test('company controls have complete theme-aware styling instead of native butto
   assert.match(cards,/company-browse-input-wrap/);
   assert.match(cards,/company-browse-select-wrap/);
   const mine=read('Pages/Dashboard/MyCompanies.cshtml');
-  assert.match(mine,/<span>Add company<\/span>/);
+  assert.match(mine,/<span>@L\["Add company"\]<\/span>/);
 });
 test('global directory has its own explicit permission and no company-access mutation',()=>{
   const access=read('Services/CompanyBrowseAccess.cs');

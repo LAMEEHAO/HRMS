@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -118,7 +119,7 @@ public sealed class RecruitmentReferenceListsModel(
 
         if (string.IsNullOrWhiteSpace(ValueCode) || string.IsNullOrWhiteSpace(ValueName))
         {
-            ErrorMessage = "Value code and name are required.";
+            ErrorMessage = Loc.T("Value code and name are required.");
             await LoadDataAsync(ct);
             return Page();
         }
@@ -166,7 +167,7 @@ public sealed class RecruitmentReferenceListsModel(
         }
 
         await db.SaveChangesAsync(ct);
-        Message = "Reference list value saved successfully.";
+        Message = Loc.T("Reference list value saved successfully.");
         return RedirectToPage(new { roleDashboard = Definition.Slug, SelectedTypeCode });
     }
 }

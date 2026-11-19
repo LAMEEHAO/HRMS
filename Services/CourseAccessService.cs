@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -65,7 +66,7 @@ public sealed class CourseAccessService(
 
         if (course is null)
         {
-            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course not found.");
+            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course not found."));
         }
 
         return await ValidateCourseAccessAsync(course, user, ct);
@@ -75,19 +76,19 @@ public sealed class CourseAccessService(
     {
         if (course.DeletedAt != null)
         {
-            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course not found.");
+            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course not found."));
         }
 
         var activeCompanyId = companyContext.CompanyId ?? user.GetCompanyId();
         if (!activeCompanyId.HasValue)
         {
-            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "Active company required.");
+            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("Active company required."));
         }
 
         // Shared course (CompanyId == null) is available if in audience; company course must belong to active company
         if (course.CompanyId.HasValue && course.CompanyId.Value != activeCompanyId.Value)
         {
-            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course not found in active company.");
+            return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course not found in active company."));
         }
 
         var employeeIdStr = user.FindFirstValue("employee_id");
@@ -135,7 +136,7 @@ public sealed class CourseAccessService(
         {
             if (course.CompanyId == null && !await IsCourseAvailableToCompanyAsync(course, activeCompanyId.Value, ct))
             {
-                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Shared course not available to your company.");
+                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Shared course not available to your company."));
             }
 
             var targetVersion = course.LatestPublishedVersion ?? course.LatestVersion ?? course.Versions.OrderBy(v => v.VersionNo).FirstOrDefault();
@@ -154,7 +155,7 @@ public sealed class CourseAccessService(
 
         if (employeeId <= 0)
         {
-            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "Employee record is required to access course materials.");
+            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("Employee record is required to access course materials."));
         }
 
         var employee = await db.Employees
@@ -163,7 +164,7 @@ public sealed class CourseAccessService(
 
         if (employee is null)
         {
-            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "Active employee record in current company not found.");
+            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("Active employee record in current company not found."));
         }
 
         // 3. For learners without an existing enrolment: Must be Published
@@ -177,7 +178,7 @@ public sealed class CourseAccessService(
         {
             if (publishedVersion is null || !string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
             {
-                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
+                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course is not published."));
             }
         }
         else
@@ -185,7 +186,7 @@ public sealed class CourseAccessService(
             // Legacy course without versions table entries
             if (!string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
             {
-                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, "Course is not published.");
+                return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course is not published."));
             }
         }
 
@@ -193,7 +194,7 @@ public sealed class CourseAccessService(
         var isEligible = await IsEligibleLearnerAsync(course, activeCompanyId.Value, employee.DepartmentId, employee.Id, ct);
         if (!isEligible)
         {
-            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, "This course is restricted to specific departments or staff members.");
+            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("This course is restricted to specific departments or staff members."));
         }
 
         await LoadVersionContentAsync(course, publishedVersion?.Id, ct);
@@ -472,6 +473,10 @@ public sealed class CourseAccessService(
 
     private (HrmsDbContext Context, IDisposable? Scope, bool IsOwner) CreateIsolatedContext()
     {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            return (db, null, false);
+        }
         if (scopeFactory != null)
         {
             var scope = scopeFactory.CreateScope();
@@ -507,7 +512,12 @@ public sealed class CourseAccessService(
 
     public async Task<int> AutoEnrollEmployeeAsync(long employeeId, long? overrideCompanyId, long? overrideDepartmentId, bool? overrideIsActive = null, CancellationToken ct = default)
     {
-        var (context, scope, isOwner) = CreateIsolatedContext();
+        // A separate connection cannot read a newly inserted employee until the caller commits.
+        // Join employee creation/assignment transactions; retain isolation for standalone calls.
+        var inCallerTransaction = db.Database.CurrentTransaction is not null;
+        var (context, scope, isOwner) = inCallerTransaction
+            ? (db, (IDisposable?)null, false)
+            : CreateIsolatedContext();
         try
         {
             var employee = await context.Employees
@@ -665,14 +675,14 @@ public sealed class CourseAccessService(
                             context.NotificationRecipients.Add(notif);
                             await context.SaveChangesAsync(ct);
                         }
-                        catch (Exception exNotif)
+                        catch (Exception exNotif) when (!inCallerTransaction && exNotif is not OperationCanceledException)
                         {
                             context.Entry(notif).State = EntityState.Detached;
                             logger?.LogWarning(exNotif, "Failed to deliver auto-enroll notification for user {UserId} and course {CourseId}", userAccount.Id, course.Id);
                         }
                     }
                 }
-                catch (DbUpdateException ex)
+                catch (DbUpdateException ex) when (!inCallerTransaction)
                 {
                     context.Entry(enr).State = EntityState.Detached;
                     foreach (var auditEntry in context.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added))
@@ -936,13 +946,13 @@ public sealed class CourseAccessService(
         var activeCompanyId = companyContext.CompanyId ?? actor.GetCompanyId();
         if (!activeCompanyId.HasValue)
         {
-            return new AssignResult(false, 0, "Active company required.", ["Active company required."]);
+            return new AssignResult(false, 0, Loc.T("Active company required."), ["Active company required."]);
         }
 
         var manageAccess = await navigation.GetModuleAccessAsync(actor, "courses-training", ct);
         if (manageAccess is null || (!manageAccess.CanCreate && !manageAccess.CanEdit))
         {
-            return new AssignResult(false, 0, "You do not have permission to assign courses.", ["Unauthorized."]);
+            return new AssignResult(false, 0, Loc.T("You do not have permission to assign courses."), ["Unauthorized."]);
         }
 
         var course = await db.Courses
@@ -952,7 +962,7 @@ public sealed class CourseAccessService(
 
         if (course is null)
         {
-            return new AssignResult(false, 0, "Course not found or not published.", ["Course not found or not published."]);
+            return new AssignResult(false, 0, Loc.T("Course not found or not published."), ["Course not found or not published."]);
         }
 
         // Validate course availability for active company
@@ -960,7 +970,7 @@ public sealed class CourseAccessService(
         {
             if (course.CompanyId.Value != activeCompanyId.Value)
             {
-                return new AssignResult(false, 0, "Course does not belong to your company.", ["Cross-company assignment rejected."]);
+                return new AssignResult(false, 0, Loc.T("Course does not belong to your company."), ["Cross-company assignment rejected."]);
             }
         }
         else
@@ -971,13 +981,13 @@ public sealed class CourseAccessService(
 
             if (!isAvailable)
             {
-                return new AssignResult(false, 0, "This shared course is not available to your company.", ["Company outside course audience."]);
+                return new AssignResult(false, 0, Loc.T("This shared course is not available to your company."), ["Company outside course audience."]);
             }
         }
 
         if (employeeIds == null || employeeIds.Count == 0)
         {
-            return new AssignResult(false, 0, "No employees selected.", ["No employees selected."]);
+            return new AssignResult(false, 0, Loc.T("No employees selected."), ["No employees selected."]);
         }
 
         // Validate ALL employees belong to active company
@@ -987,7 +997,7 @@ public sealed class CourseAccessService(
 
         if (targetEmployees.Count != employeeIds.Distinct().Count())
         {
-            return new AssignResult(false, 0, "All assigned employees must belong to the active company.", ["One or more employees do not belong to the active company."]);
+            return new AssignResult(false, 0, Loc.T("All assigned employees must belong to the active company."), ["One or more employees do not belong to the active company."]);
         }
 
         var existingEmpIds = await db.CourseEnrollments
@@ -998,7 +1008,7 @@ public sealed class CourseAccessService(
         var toAssign = targetEmployees.Where(e => !existingEmpIds.Contains(e.Id)).ToList();
         if (toAssign.Count == 0)
         {
-            return new AssignResult(true, 0, "Selected employees are already enrolled or were previously removed.", []);
+            return new AssignResult(true, 0, Loc.T("Selected employees are already enrolled or were previously removed."), []);
         }
 
         var toAssignIds = toAssign.Select(e => e.Id).ToList();
@@ -1124,7 +1134,7 @@ public sealed class CourseAccessService(
             }
         }
 
-        return new AssignResult(true, assignedCount, $"Successfully assigned {assignedCount} employee(s).", []);
+        return new AssignResult(true, assignedCount, Loc.T("Successfully assigned {0} employee(s).", assignedCount), []);
     }
 
     public async Task<bool> IsAuthorizedPlatformManagerAsync(ClaimsPrincipal user, CancellationToken ct = default)

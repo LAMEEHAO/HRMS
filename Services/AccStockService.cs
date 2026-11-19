@@ -1,6 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -48,7 +49,7 @@ public sealed class AccStockService(HrmsDbContext db)
                 }
                 catch (DbUpdateConcurrencyException)
                 {
-                    errors = Err("Someone else changed this document. Reload it and try again.");
+                    errors = Err(Loc.T("Someone else changed this document. Reload it and try again."));
                 }
             });
         return errors;
@@ -71,11 +72,11 @@ public sealed class AccStockService(HrmsDbContext db)
         foreach (var l in lines)
         {
             if (l.Quantity != decimal.Truncate(l.Quantity))
-                yield return $"{label}: items with serial numbers must be whole units (got {l.Quantity:0.####}).";
+                yield return Loc.T("{0}: items with serial numbers must be whole units (got {1}).", label, l.Quantity.ToString("0.####"));
             else if (l.Serials.Count != (int)l.Quantity)
-                yield return $"{label}: quantity is {l.Quantity:0.####} but {l.Serials.Count} serial number(s) were entered.";
+                yield return Loc.T("{0}: quantity is {1} but {2} serial number(s) were entered.", label, l.Quantity.ToString("0.####"), l.Serials.Count);
             if (l.Serials.Any(s => s.Length > 100))
-                yield return $"{label}: a serial number is longer than 100 characters.";
+                yield return Loc.T("{0}: a serial number is longer than 100 characters.", label);
         }
     }
 
@@ -92,7 +93,7 @@ public sealed class AccStockService(HrmsDbContext db)
 
             if (need > onHand)
                 errors.Add(
-                    $"{label}: {need:0.####} needed but only {onHand:0.####} on hand (short by {need - onHand:0.####})."
+                    Loc.T("{0}: {1} needed but only {2} on hand (short by {3}).", label, need.ToString("0.####"), onHand.ToString("0.####"), (need - onHand).ToString("0.####"))
                 );
 
             if (!item.TracksSerial)
@@ -107,7 +108,7 @@ public sealed class AccStockService(HrmsDbContext db)
                 .ToList();
             if (dup.Count > 0)
                 errors.Add(
-                    $"{label}: serial number(s) entered more than once: {string.Join(", ", dup)}."
+                    Loc.T("{0}: serial number(s) entered more than once: {1}.", label, string.Join(", ", dup))
                 );
 
             var rows = await db
@@ -121,14 +122,14 @@ public sealed class AccStockService(HrmsDbContext db)
             {
                 if (!byNo.TryGetValue(no, out var row))
                     errors.Add(
-                        $"{label}: serial {no} is not in the stock records. Record it with a goods received note or a stock adjustment first."
+                        Loc.T("{0}: serial {1} is not in the stock records. Record it with a goods received note or a stock adjustment first.", label, no)
                     );
                 else if (row.Status == "Sold")
                     errors.Add(
-                        $"{label}: serial {no} was already delivered{await DeliveredOnAsync(row)}."
+                        Loc.T("{0}: serial {1} was already delivered{2}.", label, no, await DeliveredOnAsync(row))
                     );
                 else if (row.Status != "InStock")
-                    errors.Add($"{label}: serial {no} is not in stock ({row.Status}).");
+                    errors.Add(Loc.T("{0}: serial {1} is not in stock ({2}).", label, no, Loc.T(row.Status)));
             }
         }
         return errors;
@@ -142,7 +143,7 @@ public sealed class AccStockService(HrmsDbContext db)
             .AccStockDocumentLines.Where(l => l.Id == row.DeliveredLineId)
             .Select(l => l.StockDocument!.DocNo)
             .FirstOrDefaultAsync();
-        return no == null ? "" : $" on {no}";
+        return no == null ? "" : " " + Loc.T("on {0}", no);
     }
 
     private async Task<List<string>> CheckReceiveAsync(long companyId, List<StockLine> lines)
@@ -166,7 +167,7 @@ public sealed class AccStockService(HrmsDbContext db)
                 .ToList();
             if (dup.Count > 0)
                 errors.Add(
-                    $"{label}: serial number(s) entered more than once: {string.Join(", ", dup)}."
+                    Loc.T("{0}: serial number(s) entered more than once: {1}.", label, string.Join(", ", dup))
                 );
 
             var existing = await db
@@ -176,7 +177,7 @@ public sealed class AccStockService(HrmsDbContext db)
                 .Select(s => new { s.SerialNo, s.Status })
                 .ToListAsync();
             foreach (var e in existing)
-                errors.Add($"{label}: serial {e.SerialNo} is already recorded ({e.Status}).");
+                errors.Add(Loc.T("{0}: serial {1} is already recorded ({2}).", label, e.SerialNo, Loc.T(e.Status)));
         }
         return errors;
     }
@@ -187,7 +188,7 @@ public sealed class AccStockService(HrmsDbContext db)
     )
     {
         var errors = new List<string>();
-        var what = doc.Kind == "DO" ? "invoice" : "bill";
+        var what = doc.Kind == "DO" ? Loc.T("invoice") : Loc.T("bill");
 
         foreach (var l in lines.Where(x => x.SourceLineId != null))
         {
@@ -197,7 +198,7 @@ public sealed class AccStockService(HrmsDbContext db)
                 .FirstOrDefaultAsync();
             if (ordered == null)
             {
-                errors.Add($"Line {l.LineNumber}: the {what} line no longer exists.");
+                errors.Add(Loc.T("Line {0}: the {1} line no longer exists.", l.LineNumber, what));
                 continue;
             }
 
@@ -214,7 +215,7 @@ public sealed class AccStockService(HrmsDbContext db)
 
             if (others + l.Quantity > ordered)
                 errors.Add(
-                    $"Line {l.LineNumber} ({l.Description}): {l.Quantity:0.####} here plus {others:0.####} on other documents is more than the {ordered:0.####} on the {what}."
+                    Loc.T("Line {0} ({1}): {2} here plus {3} on other documents is more than the {4} on the {5}.", l.LineNumber, l.Description, l.Quantity.ToString("0.####"), others.ToString("0.####"), ordered.Value.ToString("0.####"), what)
                 );
         }
         return errors;
@@ -324,13 +325,13 @@ public sealed class AccStockService(HrmsDbContext db)
                 .AccStockDocuments.Include(d => d.Lines)
                 .FirstOrDefaultAsync(d => d.Id == docId && d.CompanyId == companyId);
             if (doc == null)
-                return Err("Document not found.");
+                return Err(Loc.T("Document not found."));
             if (doc.Status != "Draft")
-                return Err("Only a draft can be posted.");
+                return Err(Loc.T("Only a draft can be posted."));
 
             var lines = doc.Lines.Where(l => l.Quantity > 0).ToList();
             if (lines.Count == 0)
-                return Err("Enter a quantity on at least one line.");
+                return Err(Loc.T("Enter a quantity on at least one line."));
 
             var ids = lines.Select(l => l.ItemId).Distinct().ToList();
             await LockItemsAsync(ids);
@@ -344,11 +345,11 @@ public sealed class AccStockService(HrmsDbContext db)
             {
                 if (!items.TryGetValue(l.ItemId, out var item))
                 {
-                    errors.Add($"Line {l.LineNumber}: the stock item no longer exists.");
+                    errors.Add(Loc.T("Line {0}: the stock item no longer exists.", l.LineNumber));
                     continue;
                 }
                 if (!item.IsActive)
-                    errors.Add($"{item.Code}: this item is inactive.");
+                    errors.Add(Loc.T("{0}: this item is inactive.", item.Code));
                 stock.Add(new StockLine(item, l.Quantity, ParseSerials(l.SerialText), l.Id));
             }
 
@@ -407,9 +408,9 @@ public sealed class AccStockService(HrmsDbContext db)
                 .AccStockDocuments.Include(d => d.Lines)
                 .FirstOrDefaultAsync(d => d.Id == docId && d.CompanyId == companyId);
             if (doc == null)
-                return Err("Document not found.");
+                return Err(Loc.T("Document not found."));
             if (doc.Kind != "DO" || doc.Status != "Posted")
-                return Err("Only a posted delivery order can be cancelled.");
+                return Err(Loc.T("Only a posted delivery order can be cancelled."));
 
             var ids = doc.Lines.Select(l => l.ItemId).Distinct().ToList();
             await LockItemsAsync(ids);
@@ -471,20 +472,20 @@ public sealed class AccStockService(HrmsDbContext db)
         InTransactionAsync(async () =>
         {
             if (qty <= 0m || qty > 1_000_000m)
-                return Err("Enter a quantity above 0.");
+                return Err(Loc.T("Enter a quantity above 0."));
             if (string.IsNullOrWhiteSpace(reason))
-                return Err("A reason is required for a stock adjustment.");
+                return Err(Loc.T("A reason is required for a stock adjustment."));
             if (date.Year < 2000 || date.Year > 2100)
-                return Err("Enter a valid date.");
+                return Err(Loc.T("Enter a valid date."));
 
             await LockItemsAsync(new[] { itemId });
             var item = await db.AccItems.FirstOrDefaultAsync(i =>
                 i.Id == itemId && i.CompanyId == companyId
             );
             if (item == null)
-                return Err("Item not found.");
+                return Err(Loc.T("Item not found."));
             if (!item.IsActive || !item.TracksStock)
-                return Err("Only active, stock-tracked items can be adjusted.");
+                return Err(Loc.T("Only active, stock-tracked items can be adjusted."));
 
             var line = new StockLine(item, Math.Round(qty, 4), ParseSerials(serialText), null);
             var errors = receive

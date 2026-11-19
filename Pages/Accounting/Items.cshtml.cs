@@ -5,6 +5,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -202,11 +203,11 @@ public class ItemsModel : AccountingPageModel
                 i.CompanyId == CompanyId && i.Id != Input.Id && i.Code == code
             )
         )
-            ModelState.AddModelError("Input.Code", $"The code '{code}' is already used.");
+            ModelState.AddModelError("Input.Code", Loc.T("The code '{0}' is already used.", code));
         if (Input.TracksSerial && !Input.TracksStock)
             ModelState.AddModelError(
                 "Input.TracksSerial",
-                "Serial numbers need stock tracking to be on."
+                Loc.T("Serial numbers need stock tracking to be on.")
             );
 
         AccItem? item = null;
@@ -223,7 +224,7 @@ public class ItemsModel : AccountingPageModel
             )
                 ModelState.AddModelError(
                     "Input.TracksSerial",
-                    "This item already has stock history, so its tracking settings can no longer change."
+                    Loc.T("This item already has stock history, so its tracking settings can no longer change.")
                 );
         }
 
@@ -258,7 +259,7 @@ public class ItemsModel : AccountingPageModel
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = creating ? $"Item '{item.Code}' added." : $"Item '{item.Code}' updated.";
+        Message = creating ? Loc.T("Item '{0}' added.", item.Code) : Loc.T("Item '{0}' updated.", item.Code);
         return RedirectToPage(
             new
             {
@@ -284,8 +285,8 @@ public class ItemsModel : AccountingPageModel
         await Db.SaveChangesAsync();
         IsSuccess = true;
         Message = item.IsActive
-            ? $"'{item.Code}' reactivated."
-            : $"'{item.Code}' deactivated. Stock history is kept.";
+            ? Loc.T("'{0}' reactivated.", item.Code)
+            : Loc.T("'{0}' deactivated. Stock history is kept.", item.Code);
         return RedirectToPage(
             new
             {
@@ -322,7 +323,7 @@ public class ItemsModel : AccountingPageModel
         }
 
         IsSuccess = true;
-        Message = "Stock adjustment recorded.";
+        Message = Loc.T("Stock adjustment recorded.");
         return RedirectToPage(new { item = Adjust.ItemId });
     }
 

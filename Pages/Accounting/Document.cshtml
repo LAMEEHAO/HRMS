@@ -9,7 +9,11 @@
     var inv = CultureInfo.InvariantCulture;
     var currency = doc?.Currency ?? Model.Input.Currency ?? "MYR";
     var today = DateTime.Today;
-    var title = doc?.DocNo ?? ("New " + info.Label.ToLower());
+    var docLabel = L[info.Label].Value;
+    var docLabelLower = docLabel.ToLower(CultureInfo.CurrentUICulture);
+    var contactLabel = L[info.ContactLabel].Value;
+    var contactLower = contactLabel.ToLower(CultureInfo.CurrentUICulture);
+    var title = doc?.DocNo ?? L["New {0}", docLabelLower].Value;
     ViewData["Title"] = title;
     ViewData["CurrentModule"] = info.Slug;
     string Money(decimal v) => v.ToString("N2");
@@ -19,22 +23,22 @@
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
 
 <div class="dashboard-enter company-page setup-page module-page acc-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting · " + info.PluralLabel, title))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Accounting"].Value + " · " + L[info.PluralLabel].Value, title))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Accounting · @info.Label</span>
+            <span class="page-kicker">@L["Accounting"] · @docLabel</span>
             <h1>@title</h1>
             <p>
                 @if (doc != null)
                 {
                     <span
-                        class="company-status @AccountingWorkflow.StatusClass(doc.Status)"><i></i>@AccountingWorkflow.StatusLabel(doc.Status)
+                        class="company-status @AccountingWorkflow.StatusClass(doc.Status)"><i></i>@L[AccountingWorkflow.StatusLabel(doc.Status)]
                     </span>
-                    <span class="acc-head-meta">@info.ContactLabel: <strong>@(doc.Contact?.Name ?? "—")</strong></span>
+                    <span class="acc-head-meta">@contactLabel: <strong>@(doc.Contact?.Name ?? "—")</strong></span>
                     @if (Model.Source != null)
                     {
-                        <span class="acc-head-meta">From <a class="module-link" asp-page="./Document"
+                        <span class="acc-head-meta">@L["From"] <a class="module-link" asp-page="./Document"
                                                             asp-route-id="@Model.Source.Id">
                             @Model.Source.DocNo</a>
                         </span>
@@ -42,20 +46,20 @@
                 }
                 else
                 {
-                    <text>Fill in the details and the lines, then save. The number is given when you save.</text>
+                    <text>@L["Fill in the details and the lines, then save. The number is given when you save."]</text>
                 }
             </p>
         </div>
         <div class="company-heading-actions">
             <a class="dashboard-button company-cancel-button" asp-page="@Model.ListPage" asp-route-type="@info.Code">
-                Back to list
+                @L["Back to list"]
             </a>
             @if (doc != null && doc.Status == "Draft" && Model.CanDelete)
             {
                 <form method="post" asp-page-handler="Delete" asp-route-id="@doc.Id"
-                      onsubmit="return confirm('Delete this draft? This cannot be undone.');">
+                      onsubmit='return confirm(@Json.Serialize(L["Delete this draft? This cannot be undone."].Value));'>
                     <button type="submit" class="dashboard-button company-cancel-button acc-danger-button">
-                        Delete draft
+                        @L["Delete draft"]
                     </button>
                 </form>
             }
@@ -75,11 +79,11 @@
         <div class="company-alert error" role="alert">
             <span>!</span>
             <div>
-                <strong>Please fix the following</strong>
+                <strong>@L["Please fix the following"]</strong>
                 <ul class="module-alert-list">
                     @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors))
                     {
-                        <li>@(string.IsNullOrEmpty(error.ErrorMessage) ? "A value was not valid." : error.ErrorMessage)</li>
+                        <li>@(string.IsNullOrEmpty(error.ErrorMessage) ? L["A value was not valid."].Value : error.ErrorMessage)</li>
                     }
                 </ul>
             </div>
@@ -88,21 +92,21 @@
 
     @if (doc != null)
     {
-        <section class="company-metric-grid cols-4" aria-label="Amounts">
+        <section class="company-metric-grid cols-4" aria-label="@L["Amounts"]">
             @if (info.IsPayable)
             {
                 <article><span class="company-metric-icon total">RM</span>
-                    <div><strong>@currency @Money(doc.Total)</strong><small>Total</small></div>
+                    <div><strong>@currency @Money(doc.Total)</strong><small>@L["Total"]</small></div>
                 </article>
                 <article><span class="company-metric-icon active">✓</span>
                     <div>
                         <strong>@currency @Money(doc.AmountPaid)</strong>
-                        <small>@(info.Side == "Purchase" ? "Paid so far" : "Received so far")</small>
+                        <small>@(info.Side == "Purchase" ? L["Paid so far"] : L["Received so far"])</small>
                     </div>
                 </article>
                 <article>
                     <span class="company-metric-icon @(doc.Balance > 0 ? "warn" : "active")">=</span>
-                    <div><strong>@currency @Money(doc.Balance)</strong><small>Balance</small></div>
+                    <div><strong>@currency @Money(doc.Balance)</strong><small>@L["Balance"]</small></div>
                 </article>
                 <article>
                     <span class="company-metric-icon @(overdue ? "danger" : "info")">
@@ -110,7 +114,7 @@
                     </span>
                     <div>
                         <strong>@(doc.DueDate.HasValue ? doc.DueDate.Value.ToString("dd MMM yyyy") : "—")</strong>
-                        <small>@(overdue ? "Overdue" : info.DueLabel)</small>
+                        <small>@(overdue ? L["Overdue"] : L[info.DueLabel])</small>
                     </div>
                 </article>
             }
@@ -118,18 +122,18 @@
             {
                 <article>
                     <span class="company-metric-icon total">RM</span>
-                    <div><strong>@currency @Money(doc.Subtotal)</strong><small>Subtotal</small></div>
+                    <div><strong>@currency @Money(doc.Subtotal)</strong><small>@L["Subtotal"]</small></div>
                 </article>
                 <article>
                     <span class="company-metric-icon warn">–</span>
-                    <div><strong>@currency @Money(doc.DiscountTotal)</strong><small>Discount</small></div>
+                    <div><strong>@currency @Money(doc.DiscountTotal)</strong><small>@L["Discount"]</small></div>
                 </article>
                 <article>
                     <span class="company-metric-icon info">%</span>
-                    <div><strong>@currency @Money(doc.TaxTotal)</strong><small>Tax</small></div>
+                    <div><strong>@currency @Money(doc.TaxTotal)</strong><small>@L["Tax"]</small></div>
                 </article>
                 <article><span class="company-metric-icon active">=</span>
-                    <div><strong>@currency @Money(doc.Total)</strong><small>Total</small></div>
+                    <div><strong>@currency @Money(doc.Total)</strong><small>@L["Total"]</small></div>
                 </article>
             }
         </section>
@@ -138,10 +142,10 @@
     <div class="company-workspace panel-wide @(doc != null ? "editor-open" : "")">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>@info.Label</span>
-                    <h2>@(Model.Editable ? "Details and lines" : "Document")</h2>
+                <div><span>@docLabel</span>
+                    <h2>@(Model.Editable ? L["Details and lines"] : L["Document"])</h2>
                 </div>
-                <small>@(Model.Editable ? "Draft: editable" : doc == null ? "" : "Read only at this status")</small>
+                <small>@(Model.Editable ? L["Draft: editable"].Value : doc == null ? "" : L["Read only at this status"].Value)</small>
             </header>
 
             @if (Model.Editable)
@@ -152,76 +156,73 @@
 
                     <div class="company-form-grid">
                         <div class="module-field span-two">
-                            <label for="Input_ContactId">@info.ContactLabel <b>*</b></label>
+                            <label for="Input_ContactId">@contactLabel <b>*</b></label>
                             <select name="Input.ContactId" id="Input_ContactId" required>
-                                <option value="0">Select @info.ContactLabel.ToLower()…</option>
+                                <option value="0">@L["Select {0}…", contactLower]</option>
                                 @foreach (var c in Model.Contacts)
                                 {
-                                    <option value="@c.Id" selected="@(c.Id == Model.Input.ContactId)">@(c.Name)@(c.IsActive ? "" : " (inactive)")</option>
+                                    <option value="@c.Id" selected="@(c.Id == Model.Input.ContactId)">@(c.Name)@(c.IsActive ? "" : " " + L["(inactive)"].Value)</option>
                                 }
                             </select>
                             @if (!Model.Contacts.Any(c => c.IsActive))
                             {
                                 <small>
-                                    No active @info.ContactLabel.ToLower()s yet.
+                                    @(info.ContactIsSupplier ? L["No active suppliers yet."] : L["No active customers yet."])
                                     <a class="module-link" asp-page="./Contacts"
                                        asp-route-kind="@(info.ContactIsSupplier ? "supplier" : "customer")"
-                                       asp-route-mode="add">Add one first</a>.
+                                       asp-route-mode="add">@L["Add one first"]</a>.
                                 </small>
                             }
                         </div>
 
                         <div class="module-field">
-                            <label for="Input_IssueDate">@info.DateLabel <b>*</b></label>
+                            <label for="Input_IssueDate">@L[info.DateLabel] <b>*</b></label>
                             <input type="date" name="Input.IssueDate" id="Input_IssueDate" required
                                    value="@Model.Input.IssueDate.ToString("yyyy-MM-dd")" />
                         </div>
 
                         <div class="module-field">
-                            <label for="Input_DueDate">@info.DueLabel <span class="optional">Optional</span></label>
+                            <label for="Input_DueDate">@L[info.DueLabel] <span class="optional">@L["Optional"]</span></label>
                             <input type="date" name="Input.DueDate" id="Input_DueDate"
                                    value="@(Model.Input.DueDate?.ToString("yyyy-MM-dd"))" />
                             @if (info.IsPayable)
                             {
-                                <small>Left empty, it is set from the @info.ContactLabel.ToLower()'s payment terms.</small>
+                                <small>@(info.ContactIsSupplier ? L["Left empty, it is set from the supplier's payment terms."] : L["Left empty, it is set from the customer's payment terms."])</small>
                             }
                         </div>
 
                         <div class="module-field">
-                            <label for="Input_ReferenceNo">@info.ReferenceLabel <span class="optional">Optional</span>
+                            <label for="Input_ReferenceNo">@L[info.ReferenceLabel] <span class="optional">@L["Optional"]</span>
                             </label>
                             <input type="text" name="Input.ReferenceNo" id="Input_ReferenceNo" maxlength="100"
                                    value="@Model.Input.ReferenceNo" />
                         </div>
 
                         <div class="module-field">
-                            <label for="Input_Currency">Currency</label>
+                            <label for="Input_Currency">@L["Currency"]</label>
                             <input type="text" name="Input.Currency" id="Input_Currency" maxlength="3"
                                    value="@Model.Input.Currency" style="text-transform:uppercase" />
                         </div>
                     </div>
 
                     <div class="module-panel-section acc-lines-section">
-                        <h3>Lines</h3>
+                        <h3>@L["Lines"]</h3>
                         @if (info.Code == "RFQ")
                         {
                             <p>
-                                List the items and quantities you want quoted. Prices are not needed on a request for quotation.
+                                @L["List the items and quantities you want quoted. Prices are not needed on a request for quotation."]
                             </p>
                         }
                         @if (info.Code == "SQ")
                         {
                             <p>
-                                Enter the items and prices exactly as the supplier quoted them. A confirmed quotation can be
-                                used
-                                to create a purchase order.
+                                @L["Enter the items and prices exactly as the supplier quoted them. A confirmed quotation can be used to create a purchase order."]
                             </p>
                         }
                         @if (info.Code == "RFQ")
                         {
                             <p>
-                                Enter the quantities you need. Put the supplier's prices in once their quotation arrives (the
-                                status can be Sent while you do).
+                                @L["Enter the quantities you need. Put the supplier's prices in once their quotation arrives (the status can be Sent while you do)."]
                             </p>
                         }
 
@@ -230,13 +231,13 @@
                                 <thead>
                                     <tr>
                                         <th>#</th>
-                                        <th>Description</th>
-                                        <th class="num">Qty</th>
-                                        <th>Unit</th>
-                                        <th class="num">Unit price</th>
-                                        <th class="num">Disc %</th>
-                                        <th class="num">Tax %</th>
-                                        <th class="num">Amount</th>
+                                        <th>@L["Description"]</th>
+                                        <th class="num">@L["Qty"]</th>
+                                        <th>@L["Unit"]</th>
+                                        <th class="num">@L["Unit price"]</th>
+                                        <th class="num">@L["Disc %"]</th>
+                                        <th class="num">@L["Tax %"]</th>
+                                        <th class="num">@L["Amount"]</th>
                                         <th></th>
                                     </tr>
                                 </thead>
@@ -249,7 +250,7 @@
                                             <td>
                                                 <input type="text" class="module-cell-input line-desc" data-field="Description"
                                                        name="Input.Lines[@i].Description" maxlength="500" value="@l.Description"
-                                                       placeholder="Item or service" />
+                                                       placeholder="@L["Item or service"]" />
                                                 <input type="hidden" data-field="SourceLineId"
                                                        name="Input.Lines[@i].SourceLineId" value="@l.SourceLineId" />
 
@@ -275,7 +276,7 @@
                                             <td>
                                                 <input type="text" class="module-cell-input line-unit" data-field="Unit"
                                                        name="Input.Lines[@i].Unit" maxlength="20" value="@l.Unit"
-                                                       placeholder="pcs" />
+                                                       placeholder="@L["pcs"]" />
                                             </td>
                                             <td>
                                                 <input type="number" step="any" min="0" class="module-cell-input line-price"
@@ -297,7 +298,7 @@
                                             <td class="num nowrap line-amount">0.00</td>
                                             <td class="actions">
                                                 <button type="button" class="ms-mini-button sm danger line-remove"
-                                                        aria-label="Remove line">×
+                                                        aria-label="@L["Remove line"]">×
                                                 </button>
                                             </td>
                                         </tr>
@@ -307,24 +308,24 @@
                         </div>
 
                         <div class="module-actions">
-                            <button type="button" class="ms-mini-button sm" id="addLine">+ Add line</button>
+                            <button type="button" class="ms-mini-button sm" id="addLine">@L["+ Add line"]</button>
                         </div>
 
-                        <dl class="acc-totals" aria-label="Totals">
+                        <dl class="acc-totals" aria-label="@L["Totals"]">
                             <div>
-                                <dt>Subtotal</dt>
+                                <dt>@L["Subtotal"]</dt>
                                 <dd><span class="acc-currency">@currency</span> <span id="totSubtotal">0.00</span></dd>
                             </div>
                             <div>
-                                <dt>Discount</dt>
+                                <dt>@L["Discount"]</dt>
                                 <dd><span class="acc-currency">@currency</span> <span id="totDiscount">0.00</span></dd>
                             </div>
                             <div>
-                                <dt>Tax</dt>
+                                <dt>@L["Tax"]</dt>
                                 <dd><span class="acc-currency">@currency</span> <span id="totTax">0.00</span></dd>
                             </div>
                             <div class="acc-total-row">
-                                <dt>Total</dt>
+                                <dt>@L["Total"]</dt>
                                 <dd><span class="acc-currency">@currency</span> <span id="totTotal">0.00</span></dd>
                             </div>
                         </dl>
@@ -332,12 +333,12 @@
 
                     <div class="company-form-grid">
                         <div class="module-field span-two">
-                            <label for="Input_Notes">Notes <span class="optional">Optional</span></label>
+                            <label for="Input_Notes">@L["Notes"] <span class="optional">@L["Optional"]</span></label>
                             <textarea name="Input.Notes" id="Input_Notes" rows="3"
                                       maxlength="1000">@Model.Input.Notes</textarea>
                         </div>
                         <div class="module-field span-two">
-                            <label for="Input_Terms">Terms and conditions <span class="optional">Optional</span></label>
+                            <label for="Input_Terms">@L["Terms and conditions"] <span class="optional">@L["Optional"]</span></label>
                             <textarea name="Input.Terms" id="Input_Terms" rows="3"
                                       maxlength="1000">@Model.Input.Terms</textarea>
                         </div>
@@ -345,9 +346,9 @@
 
                     <footer>
                         <a class="dashboard-button company-cancel-button" asp-page="@Model.ListPage"
-                           asp-route-type="@info.Code">Cancel</a>
+                           asp-route-type="@info.Code">@L["Cancel"]</a>
                         <button type="submit" class="dashboard-button company-primary-button">
-                            @(doc == null ? "Create " + info.Label.ToLower() : "Save changes")
+                            @(doc == null ? L["Create {0}", docLabelLower] : L["Save changes"])
                         </button>
                     </footer>
                 </form>
@@ -357,40 +358,40 @@
                 <div class="module-card-body">
                     <dl class="module-kv">
                         <div>
-                            <dt>@info.ContactLabel</dt>
+                            <dt>@contactLabel</dt>
                             <dd>@(doc.Contact?.Name ?? "—")</dd>
                         </div>
                         <div>
-                            <dt>@info.DateLabel</dt>
+                            <dt>@L[info.DateLabel]</dt>
                             <dd>@doc.IssueDate.ToString("dd MMM yyyy")</dd>
                         </div>
                         <div>
-                            <dt>@info.DueLabel</dt>
+                            <dt>@L[info.DueLabel]</dt>
                             <dd>@(doc.DueDate.HasValue ? doc.DueDate.Value.ToString("dd MMM yyyy") : "—")</dd>
                         </div>
                         <div>
-                            <dt>@info.ReferenceLabel</dt>
+                            <dt>@L[info.ReferenceLabel]</dt>
                             <dd>@(string.IsNullOrEmpty(doc.ReferenceNo) ? "—" : doc.ReferenceNo)</dd>
                         </div>
                         <div>
-                            <dt>Currency</dt>
+                            <dt>@L["Currency"]</dt>
                             <dd>@doc.Currency</dd>
                         </div>
                         <div>
-                            <dt>Created</dt>
-                            <dd>@doc.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm") by @(doc.CreatedBy ?? "—")</dd>
+                            <dt>@L["Created"]</dt>
+                            <dd>@L["{0} by {1}", doc.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm"), doc.CreatedBy ?? "—"]</dd>
                         </div>
                         @if (!string.IsNullOrWhiteSpace(doc.Notes))
                         {
                             <div class="span-two">
-                                <dt>Notes</dt>
+                                <dt>@L["Notes"]</dt>
                                 <dd class="module-prewrap">@doc.Notes</dd>
                             </div>
                         }
                         @if (!string.IsNullOrWhiteSpace(doc.Terms))
                         {
                             <div class="span-two">
-                                <dt>Terms and conditions</dt>
+                                <dt>@L["Terms and conditions"]</dt>
                                 <dd class="module-prewrap">@doc.Terms</dd>
                             </div>
                         }
@@ -402,13 +403,13 @@
                         <thead>
                             <tr>
                                 <th>#</th>
-                                <th>Description</th>
-                                <th class="num">Qty</th>
-                                <th>Unit</th>
-                                <th class="num">Unit price</th>
-                                <th class="num">Disc %</th>
-                                <th class="num">Tax %</th>
-                                <th class="num">Amount</th>
+                                <th>@L["Description"]</th>
+                                <th class="num">@L["Qty"]</th>
+                                <th>@L["Unit"]</th>
+                                <th class="num">@L["Unit price"]</th>
+                                <th class="num">@L["Disc %"]</th>
+                                <th class="num">@L["Tax %"]</th>
+                                <th class="num">@L["Amount"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -430,21 +431,21 @@
                 </div>
 
                 <div class="module-card-body">
-                    <dl class="acc-totals" aria-label="Totals">
+                    <dl class="acc-totals" aria-label="@L["Totals"]">
                         <div>
-                            <dt>Subtotal</dt>
+                            <dt>@L["Subtotal"]</dt>
                             <dd>@doc.Currency @Money(doc.Subtotal)</dd>
                         </div>
                         <div>
-                            <dt>Discount</dt>
+                            <dt>@L["Discount"]</dt>
                             <dd>@doc.Currency @Money(doc.DiscountTotal)</dd>
                         </div>
                         <div>
-                            <dt>Tax</dt>
+                            <dt>@L["Tax"]</dt>
                             <dd>@doc.Currency @Money(doc.TaxTotal)</dd>
                         </div>
                         <div class="acc-total-row">
-                            <dt>Total</dt>
+                            <dt>@L["Total"]</dt>
                             <dd>@doc.Currency @Money(doc.Total)</dd>
                         </div>
                     </dl>
@@ -454,10 +455,10 @@
 
         @if (doc != null)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="Document actions">
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Document actions"]">
                 <header>
-                    <div><span>@info.Label</span>
-                        <h2>Actions and history</h2>
+                    <div><span>@docLabel</span>
+                        <h2>@L["Actions and history"]</h2>
                     </div>
                 </header>
 
@@ -465,12 +466,12 @@
                     
                     <!-- STATUS AND NEXT ACTIONS -->
                     <div class="module-panel-section">
-                        <h3>Status</h3>
+                        <h3>@L["Status"]</h3>
                         <div class="module-highlight">
-                            <small>Current status</small>
+                            <small>@L["Current status"]</small>
                             <strong>
                                 <span class="company-status @AccountingWorkflow.StatusClass(doc.Status)">
-                                    <i></i>@AccountingWorkflow.StatusLabel(doc.Status)
+                                    <i></i>@L[AccountingWorkflow.StatusLabel(doc.Status)]
                                 </span>
                             </strong>
                         </div>
@@ -482,13 +483,13 @@
                                 {
                                     var allowed = t.NeedsApprove ? Model.CanApprove : Model.CanEdit;
                                     <form method="post" asp-page-handler="Transition" asp-route-id="@doc.Id"
-                                          onsubmit="@(t.Danger ? "return confirm('" + t.Label + "? This changes the document status.');" : "return true;")">
+                                          onsubmit='@(t.Danger ? Html.Raw("return confirm(" + Json.Serialize(L["{0}? This changes the document status.", L[t.Label].Value].Value) + ");") : Html.Raw("return true;"))'>
                                         <input type="hidden" name="action" value="@t.Action" />
                                         <button type="submit"
                                                 class="ms-mini-button @(t.Danger ? "danger" : "primary") acc-action-button"
                                                 disabled="@(!allowed)"
-                                                title="@(allowed ? "" : t.NeedsApprove ? "You need the approve right to do this." : "You do not have permission to edit.")">
-                                            @t.Label
+                                                title="@(allowed ? "" : t.NeedsApprove ? L["You need the approve right to do this."].Value : L["You do not have permission to edit."].Value)">
+                                            @L[t.Label]
                                         </button>
                                     </form>
                                 }
@@ -496,17 +497,17 @@
                         }
                         else
                         {
-                            <p class="module-muted">No further status changes are available.</p>
+                            <p class="module-muted">@L["No further status changes are available."]</p>
                         }
                     </div>
                     @if (info.Code != "SQ")
                     {
                         <!-- PDF AND EMAIL -->
                         <div class="module-panel-section">
-                            <h3>Print and send</h3>
+                            <h3>@L["Print and send"]</h3>
                             <div class="acc-action-list">
                                 <a class="ms-mini-button primary acc-action-button" asp-page-handler="Pdf"
-                                   asp-route-id="@doc.Id">Download PDF</a>
+                                   asp-route-id="@doc.Id">@L["Download PDF"]</a>
                             </div>
 
                             @if (Model.CanEdit && doc.Status != "Cancelled" && (doc.Status != "Draft" || info.Code == "RFQ"))
@@ -514,30 +515,30 @@
                                 <form method="post" asp-page-handler="Email" asp-route-id="@doc.Id" class="acc-payment-form">
                                     <div class="company-form-grid">
                                         <div class="module-field span-two">
-                                            <label for="mailTo">Send to</label>
+                                            <label for="mailTo">@L["Send to"]</label>
                                             <input type="email" id="mailTo" name="to" maxlength="200" required
                                                    value="@doc.Contact?.Email" />
                                         </div>
                                         <div class="module-field span-two">
-                                            <label for="mailSubject">Subject</label>
+                                            <label for="mailSubject">@L["Subject"]</label>
                                             <input type="text" id="mailSubject" name="subject" maxlength="200"
-                                                   value="@info.Label @doc.DocNo" />
+                                                   value="@docLabel @doc.DocNo" />
                                         </div>
                                         <div class="module-field span-two">
-                                            <label for="mailBody">Message</label>
+                                            <label for="mailBody">@L["Message"]</label>
                                             <textarea id="mailBody" name="body" rows="4" maxlength="4000">
-                                                Dear @(doc.Contact?.ContactPerson ?? doc.Contact?.Name), Please find attached @info.Label.ToLower() @doc.DocNo. Regards
+                                                @L["Dear {0}, Please find attached {1} {2}. Regards", doc.Contact?.ContactPerson ?? doc.Contact?.Name ?? "", docLabelLower, doc.DocNo]
                                                 </textarea>
                                         </div>
                                     </div>
                                     <div class="module-actions end">
-                                        <button type="submit" class="ms-mini-button primary">Email PDF</button>
+                                        <button type="submit" class="ms-mini-button primary">@L["Email PDF"]</button>
                                     </div>
                                 </form>
                             }
                             else if (doc.Status == "Draft" && info.Code != "RFQ")
                             {
-                                <p class="module-muted">Issue this document to enable emailing. The PDF is marked DRAFT until then.
+                                <p class="module-muted">@L["Issue this document to enable emailing. The PDF is marked DRAFT until then."]
                                 </p>
                             }
                         </div>
@@ -545,10 +546,10 @@
 
                     <!-- ATTACHED FILES -->
                     <div class="module-panel-section">
-                        <h3>Attached PDFs</h3>
+                        <h3>@L["Attached PDFs"]</h3>
                         @if (!doc.Files.Any())
                         {
-                            <p class="module-muted">No files attached.</p>
+                            <p class="module-muted">@L["No files attached."]</p>
                         }
                         @foreach (var f in doc.Files.OrderByDescending(x => x.UploadedAt))
                         {
@@ -567,9 +568,9 @@
                                 @if (Model.CanDelete)
                                 {
                                     <form method="post" asp-page-handler="DeleteFile" asp-route-id="@doc.Id"
-                                          onsubmit="return confirm('Remove this file?');">
+                                          onsubmit='return confirm(@Json.Serialize(L["Remove this file?"].Value));'>
                                         <input type="hidden" name="fileId" value="@f.Id" />
-                                        <button type="submit" class="ms-mini-button sm danger" aria-label="Remove file">×</button>
+                                        <button type="submit" class="ms-mini-button sm danger" aria-label="@L["Remove file"]">×</button>
                                     </form>
                                 }
                             </div>
@@ -579,11 +580,11 @@
                             <form method="post" asp-page-handler="UploadFile" asp-route-id="@doc.Id"
                                   enctype="multipart/form-data" class="acc-payment-form">
                                 <div class="module-field">
-                                    <label for="uploadFile">Attach a PDF</label>
+                                    <label for="uploadFile">@L["Attach a PDF"]</label>
                                     <input type="file" id="uploadFile" name="upload" accept=".pdf,application/pdf" required />
                                 </div>
                                 <div class="module-actions end">
-                                    <button type="submit" class="ms-mini-button primary">Attach</button>
+                                    <button type="submit" class="ms-mini-button primary">@L["Attach"]</button>
                                 </div>
                             </form>
                         }
@@ -592,24 +593,22 @@
                     @if (Model.Conversion != null && Model.ConversionTarget != null)
                     {
                         <div class="module-panel-section">
-                            <h3>Next step</h3>
+                            <h3>@L["Next step"]</h3>
                             <p>
-                                Create a <strong>@Model.ConversionTarget.Label.ToLower()</strong> from this
-                                @info.Label.ToLower(). The @info.ContactLabel.ToLower() and all lines are copied into a new
-                                draft.
+                                @L["Create a {0} from this {1}. The {2} and all lines are copied into a new draft.", L[Model.ConversionTarget.Label].Value.ToLower(CultureInfo.CurrentUICulture), docLabelLower, contactLower]
                             </p>
                             <form method="post" asp-page-handler="Convert" asp-route-id="@doc.Id" class="acc-convert-form">
                                 @if (Model.Conversion.ReferencePrompt != null)
                                 {
                                     <div class="module-field">
-                                        <label for="convertReference">@Model.Conversion.ReferencePrompt <b>*</b></label>
+                                        <label for="convertReference">@L[Model.Conversion.ReferencePrompt] <b>*</b></label>
                                         <input type="text" id="convertReference" name="reference" maxlength="100" required />
                                     </div>
                                 }
                                 <button type="submit" class="ms-mini-button primary acc-action-button"
                                         disabled="@(!Model.ConversionAllowed)"
-                                        title="@(Model.ConversionAllowed ? "" : "You do not have permission to create this document.")">
-                                    @Model.Conversion.ButtonLabel
+                                        title="@(Model.ConversionAllowed ? "" : L["You do not have permission to create this document."].Value)">
+                                    @L[Model.Conversion.ButtonLabel]
                                 </button>
                             </form>
                         </div>
@@ -619,11 +618,11 @@
                     @if (info.IsPayable)
                     {
                         <div class="module-panel-section">
-                            <h3>@(info.Side == "Purchase" ? "Payments made" : "Payments received")</h3>
+                            <h3>@(info.Side == "Purchase" ? L["Payments made"] : L["Payments received"])</h3>
 
                             @if (!doc.Payments.Any())
                             {
-                                <p class="module-muted">No payments recorded yet.</p>
+                                <p class="module-muted">@L["No payments recorded yet."]</p>
                             }
                             else
                             {
@@ -635,17 +634,17 @@
                                                 <strong>@doc.Currency @Money(p.Amount)</strong>
                                                 <small>
                                                     @p.PaymentDate.ToString("dd MMM yyyy") ·
-                                                    @(p.Method)@(string.IsNullOrEmpty(p.Reference) ? "" : " · " +
+                                                    @L[p.Method ?? ""]@(string.IsNullOrEmpty(p.Reference) ? "" : " · " +
                                                     p.Reference)
                                                 </small>
                                             </div>
                                             @if (Model.CanDelete && doc.Status != "Cancelled")
                                             {
                                                 <form method="post" asp-page-handler="DeletePayment" asp-route-id="@doc.Id"
-                                                      onsubmit="return confirm('Remove this payment?');">
+                                                      onsubmit='return confirm(@Json.Serialize(L["Remove this payment?"].Value));'>
                                                     <input type="hidden" name="paymentId" value="@p.Id" />
                                                     <button type="submit" class="ms-mini-button sm danger"
-                                                            aria-label="Remove payment">×</button>
+                                                            aria-label="@L["Remove payment"]">×</button>
                                                 </form>
                                             }
                                         </div>
@@ -658,36 +657,36 @@
                                 <form method="post" asp-page-handler="AddPayment" asp-route-id="@doc.Id" class="acc-payment-form">
                                     <div class="company-form-grid">
                                         <div class="module-field">
-                                            <label for="payAmount">Amount (@doc.Currency)</label>
+                                            <label for="payAmount">@L["Amount ({0})", doc.Currency]</label>
                                             <input type="number" id="payAmount" name="amount" step="0.01" min="0.01"
                                                    max="@doc.Balance.ToString("0.00", inv)" value="@doc.Balance.ToString("0.00", inv)"
                                                    required />
                                         </div>
                                         <div class="module-field">
-                                            <label for="payDate">Date</label>
+                                            <label for="payDate">@L["Date"]</label>
                                             <input type="date" id="payDate" name="paymentDate" value="@today.ToString("yyyy-MM-dd")"
                                                    required />
                                         </div>
                                         <div class="module-field">
-                                            <label for="payMethod">Method</label>
+                                            <label for="payMethod">@L["Method"]</label>
                                             <select id="payMethod" name="method">
                                                 @foreach (var m in HrmsLogin.Pages.Accounting.DocumentModel.PaymentMethods)
                                                 {
-                                                    <option value="@m">@m</option>
+                                                    <option value="@m">@L[m]</option>
                                                 }
                                             </select>
                                         </div>
                                         <div class="module-field">
-                                            <label for="payRef">Reference <span class="optional">Optional</span></label>
+                                            <label for="payRef">@L["Reference"] <span class="optional">@L["Optional"]</span></label>
                                             <input type="text" id="payRef" name="reference" maxlength="100" />
                                         </div>
                                         <div class="module-field span-two">
-                                            <label for="payNotes">Notes <span class="optional">Optional</span></label>
+                                            <label for="payNotes">@L["Notes"] <span class="optional">@L["Optional"]</span></label>
                                             <input type="text" id="payNotes" name="notes" maxlength="300" />
                                         </div>
                                     </div>
                                     <div class="module-actions end">
-                                        <button type="submit" class="ms-mini-button primary">Record payment</button>
+                                        <button type="submit" class="ms-mini-button primary">@L["Record payment"]</button>
                                     </div>
                                 </form>
                             }
@@ -696,7 +695,7 @@
                     @if (Model.StockKind != null)
                     {
                         <div class="module-panel-section">
-                            <h3>@(Model.StockKind == "DO" ? "Delivery orders" : "Goods received")</h3>
+                            <h3>@(Model.StockKind == "DO" ? L["Delivery orders"] : L["Goods received"])</h3>
                             @if (!Model.StockDocs.Any())
                             {
                                 <p class="module-muted">
@@ -713,7 +712,7 @@
                                 @foreach (var s in Model.StockDocs)
                                 {
                                     <a class="acc-linked-item" asp-page="./StockDocument" asp-route-id="@s.Id">
-                                        <small>@s.Status · @s.DocDate.ToString("dd MMM yyyy")</small>
+                                        <small>@L[s.Status ?? ""] · @s.DocDate.ToString("dd MMM yyyy")</small>
                                         <strong>@s.DocNo</strong>
                                     </a>
                                 }
@@ -723,7 +722,7 @@
                                 <div class="module-actions">
                                     <a class="ms-mini-button primary acc-action-button" asp-page="./StockDocument"
                                        asp-route-kind="@Model.StockKind" asp-route-sourceId="@doc.Id">
-                                        @(Model.StockKind == "DO" ? "Create delivery order" : "Record goods received")
+                                        @(Model.StockKind == "DO" ? L["Create delivery order"] : L["Record goods received"])
                                     </a>
                                 </div>
                             }
@@ -733,13 +732,13 @@
                     @if (Model.Source != null || Model.Derived.Any())
                     {
                         <div class="module-panel-section">
-                            <h3>Linked documents</h3>
+                            <h3>@L["Linked documents"]</h3>
                             <div class="acc-linked">
                                 @if (Model.Source != null)
                                 {
                                     var sourceType = HrmsLogin.Services.AccDocTypes.Find(Model.Source.DocType);
                                     <a class="acc-linked-item" asp-page="./Document" asp-route-id="@Model.Source.Id">
-                                        <small>Created from · @sourceType?.Label</small>
+                                        <small>@L["Created from"] · @L[sourceType?.Label ?? ""]</small>
                                         <strong>@Model.Source.DocNo</strong>
                                     </a>
                                 }
@@ -747,7 +746,7 @@
                                 {
                                     var derivedType = HrmsLogin.Services.AccDocTypes.Find(d.DocType);
                                     <a class="acc-linked-item" asp-page="./Document" asp-route-id="@d.Id">
-                                        <small>Created · @derivedType?.Label · @AccountingWorkflow.StatusLabel(d.Status)</small>
+                                        <small>@L["Created"] · @L[derivedType?.Label ?? ""] · @L[AccountingWorkflow.StatusLabel(d.Status)]</small>
                                         <strong>@d.DocNo</strong>
                                     </a>
                                 }
@@ -757,17 +756,17 @@
 
                     <!-- ACTIVITY -->
                     <div class="module-panel-section">
-                        <h3>Activity</h3>
+                        <h3>@L["Activity"]</h3>
                         <ol class="acc-activity">
                             @foreach (var h in doc.History.OrderByDescending(x => x.ActionAt).ThenByDescending(x => x.Id))
                             {
                                 <li>
-                                    <strong>@h.Action</strong>
+                                    <strong>@L[h.Action ?? ""]</strong>
                                     @if (h.FromStatus != null && h.ToStatus != null && h.FromStatus != h.ToStatus)
                                     {
                                         <span class="acc-activity-change">
-                                            @AccountingWorkflow.StatusLabel(h.FromStatus) →
-                                            @AccountingWorkflow.StatusLabel(h.ToStatus)
+                                            @L[AccountingWorkflow.StatusLabel(h.FromStatus)] →
+                                            @L[AccountingWorkflow.StatusLabel(h.ToStatus)]
                                         </span>
                                     }
                                     @if (!string.IsNullOrEmpty(h.Note))
@@ -792,6 +791,11 @@
     {
         <script>
             (function () {
+                const i18n = {
+                    itemOrService: @Json.Serialize(L["Item or service"].Value),
+                    pcs: @Json.Serialize(L["pcs"].Value),
+                    removeLine: @Json.Serialize(L["Remove line"].Value)
+                };
                 const body = document.getElementById('lineBody');
                 if (!body) return;
 
@@ -842,9 +846,9 @@
                     tr.className = 'acc-line';
                     tr.innerHTML =
                         '<td class="acc-line-no"></td>' +
-                        '<td><input type="text" class="module-cell-input line-desc" data-field="Description" maxlength="500" placeholder="Item or service" /></td>' +
+                        '<td><input type="text" class="module-cell-input line-desc" data-field="Description" maxlength="500" placeholder="' + i18n.itemOrService + '" /></td>' +
                         '<td><input type="number" step="any" min="0" class="module-cell-input line-qty" data-field="Quantity" value="1" /></td>' +
-                        '<td><input type="text" class="module-cell-input line-unit" data-field="Unit" maxlength="20" placeholder="pcs" /></td>' +
+                        '<td><input type="text" class="module-cell-input line-unit" data-field="Unit" maxlength="20" placeholder="' + i18n.pcs + '" /></td>' +
                         '<td><input type="number" step="any" min="0" class="module-cell-input line-price" data-field="UnitPrice" value="0" /></td>' +
                         '<td><input type="number" step="any" min="0" max="100" class="module-cell-input line-disc" data-field="DiscountPercent" value="0" /></td>' +
                         '<td><input type="number" step="any" min="0" max="100" class="module-cell-input line-tax" data-field="TaxPercent" value="0" /></td>' +

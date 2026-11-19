@@ -31,18 +31,25 @@ public class MyApprovalsModel(ICurrentCompanyContext companyContext, ApprovalFlo
     // Leave requests are approved on the Leave Approvals page, so they are not listed here.
     private static readonly string[] HiddenProcesses = [ApprovalProcess.Leave];
 
+    public Dictionary<long, string> BackupFor { get; private set; } = new();
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (CurrentUserId() is not { } userId)
             return Forbid();
         var companyId = companyContext.RequireCompanyId();
-        var me = await approvals.GetContextAsync(userId);
+        var me = await approvals.GetContextAsync(userId, companyId: companyId);
         Inbox = await approvals.GetInboxAsync(companyId, me, excludeProcessCodes: HiddenProcesses);
         History = await approvals.GetRecentDecisionsAsync(
             companyId,
             userId,
             excludeProcessCodes: HiddenProcesses
         );
+
+        // Inbox rows where the user is deciding as someone's backup
+        BackupFor = Inbox
+            .Where(i => i.Step.AssignedUserId is long a && me.BackupForUserIds?.Contains(a) == true)
+            .ToDictionary(i => i.Request.Id, i => i.Step.AssignedLabel);
         return Page();
     }
 

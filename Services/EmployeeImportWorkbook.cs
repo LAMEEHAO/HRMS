@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -32,7 +33,7 @@ public static class EmployeeImportWorkbook
     public static IReadOnlyList<EmployeeImportRow> Read(Stream source)
     {
         var sheet = ReadSource(source, strictTemplate: true);
-        if (!sheet.Headers.SequenceEqual(Headers)) throw new EmployeeRuleException("The column headings do not match. Download a fresh template and keep every heading unchanged.");
+        if (!sheet.Headers.SequenceEqual(Headers)) throw new EmployeeRuleException(Loc.T("The column headings do not match. Download a fresh template and keep every heading unchanged."));
         return EmployeeImportColumnMapping.Apply(sheet, Enumerable.Range(0, Headers.Length).Select(i => (int?)i).ToArray());
     }
 
@@ -40,17 +41,17 @@ public static class EmployeeImportWorkbook
     {
         try { return ReadCore(source, sheetName, headerRow, strictTemplate); }
         catch (Exception ex) when (ex is InvalidDataException or XmlException or ArgumentException or OverflowException or InvalidOperationException)
-        { throw new EmployeeRuleException("The workbook is damaged or unsupported. Use a standard .xlsx file with plain cell values."); }
+        { throw new EmployeeRuleException(Loc.T("The workbook is damaged or unsupported. Use a standard .xlsx file with plain cell values.")); }
     }
 
     private static EmployeeImportSource ReadCore(Stream source, string? sheetName, int headerRow, bool strictTemplate)
     {
-        if (headerRow is < 1 or > 100) throw new EmployeeRuleException("Header row must be between 1 and 100.");
+        if (headerRow is < 1 or > 100) throw new EmployeeRuleException(Loc.T("Header row must be between 1 and 100."));
         using var buffer = new MemoryStream();
         var chunk = new byte[8192]; int read;
         while ((read = source.Read(chunk)) > 0)
         {
-            if (buffer.Length + read > MaxBytes) throw new EmployeeRuleException("Use an .xlsx file smaller than 2 MB.");
+            if (buffer.Length + read > MaxBytes) throw new EmployeeRuleException(Loc.T("Use an .xlsx file smaller than 2 MB."));
             buffer.Write(chunk, 0, read);
         }
         buffer.Position = 0;
@@ -58,7 +59,7 @@ public static class EmployeeImportWorkbook
         if (zip.Entries.Count > 150 || zip.Entries.Sum(x => x.Length) > 12 * 1024 * 1024
             || zip.Entries.Any(x => x.Length > 6 * 1024 * 1024)
             || zip.Entries.GroupBy(x => x.FullName, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
-            throw new EmployeeRuleException("The workbook is too complex. Use the downloaded template with at most 100 employees.");
+            throw new EmployeeRuleException(Loc.T("The workbook is too complex. Use the downloaded template with at most 100 employees."));
         XDocument Xml(string path)
         {
             using var stream = (zip.GetEntry(path) ?? throw new InvalidDataException()).Open();
@@ -70,29 +71,29 @@ public static class EmployeeImportWorkbook
             if (entry.FullName.Contains("vba", StringComparison.OrdinalIgnoreCase)
                 || entry.FullName.Contains("externalLink", StringComparison.OrdinalIgnoreCase)
                 || entry.FullName.Contains("embeddings/", StringComparison.OrdinalIgnoreCase))
-                throw new EmployeeRuleException("Macros, external links and embedded objects are not supported.");
+                throw new EmployeeRuleException(Loc.T("Macros, external links and embedded objects are not supported."));
             if (entry.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)
                 && Xml(entry.FullName).Descendants().Any(x => (string?)x.Attribute("TargetMode") == "External"))
-                throw new EmployeeRuleException("Remove external links from the workbook.");
+                throw new EmployeeRuleException(Loc.T("Remove external links from the workbook."));
             if (entry.FullName.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase) && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
                 && Xml(entry.FullName).Descendants(S + "f").Any())
-                throw new EmployeeRuleException("Formulas are not supported. Paste values only before uploading.");
+                throw new EmployeeRuleException(Loc.T("Formulas are not supported. Paste values only before uploading."));
         }
         var workbook = Xml("xl/workbook.xml");
         if (!Xml("[Content_Types].xml").Descendants().Any(x => (string?)x.Attribute("PartName") == "/xl/workbook.xml"
             && (string?)x.Attribute("ContentType") == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"))
-            throw new EmployeeRuleException("Use a standard .xlsx workbook, without macros.");
+            throw new EmployeeRuleException(Loc.T("Use a standard .xlsx workbook, without macros."));
         var sheets = workbook.Descendants(S + "sheet").ToList();
-        if (sheets.Count is < 1 or > 10) throw new EmployeeRuleException("Use a workbook with at most ten worksheets.");
+        if (sheets.Count is < 1 or > 10) throw new EmployeeRuleException(Loc.T("Use a workbook with at most ten worksheets."));
         if (sheets.Any(x => string.IsNullOrWhiteSpace((string?)x.Attribute("name")))
             || sheets.Select(x => (string?)x.Attribute("name")).Distinct(StringComparer.OrdinalIgnoreCase).Count() != sheets.Count)
-            throw new EmployeeRuleException("Worksheet names must be present and unique.");
+            throw new EmployeeRuleException(Loc.T("Worksheet names must be present and unique."));
         if (strictTemplate && sheets.Any(x => (string?)x.Attribute("name") is not ("Employees" or "Reference" or "Instructions")))
-            throw new EmployeeRuleException("Use only the Employees, Reference and Instructions sheets from the template.");
+            throw new EmployeeRuleException(Loc.T("Use only the Employees, Reference and Instructions sheets from the template."));
         var sheet = sheetName is not null && sheetName.Trim().Length > 0
             ? sheets.SingleOrDefault(x => string.Equals((string?)x.Attribute("name"), sheetName.Trim(), StringComparison.OrdinalIgnoreCase))
             : sheets.FirstOrDefault(x => (string?)x.Attribute("name") == "Employees") ?? sheets.First();
-        if (sheet == null) throw new EmployeeRuleException("The worksheet name was not found. Enter its tab name exactly as shown in Excel.");
+        if (sheet == null) throw new EmployeeRuleException(Loc.T("The worksheet name was not found. Enter its tab name exactly as shown in Excel."));
         var relation = Xml("xl/_rels/workbook.xml.rels").Descendants().Single(x => (string?)x.Attribute("Id") == (string?)sheet.Attribute(R + "id"));
         var target = ((string?)relation.Attribute("Target") ?? "").TrimStart('/');
         if (!target.StartsWith("xl/", StringComparison.Ordinal)) target = "xl/" + target;
@@ -101,7 +102,7 @@ public static class EmployeeImportWorkbook
         var data = Xml(target);
         if (!strictTemplate && (string?)sheet.Attribute("name") == EmployeeCandidateForm.SheetName)
             return EmployeeCandidateForm.Read(data, shared, (string?)workbook.Root?.Element(S + "workbookPr")?.Attribute("date1904") is "1" or "true");
-        if (data.Descendants(S + "mergeCell").Any()) throw new EmployeeRuleException("Remove merged cells from the Employees sheet.");
+        if (data.Descendants(S + "mergeCell").Any()) throw new EmployeeRuleException(Loc.T("Remove merged cells from the Employees sheet."));
         var date1904 = (string?)workbook.Root?.Element(S + "workbookPr")?.Attribute("date1904") is "1" or "true";
         var result = new List<EmployeeImportSourceRow>();
         string[]? headers = null;
@@ -122,11 +123,11 @@ public static class EmployeeImportWorkbook
                 var type = (string?)cell.Attribute("t");
                 var value = type == "inlineStr" ? string.Concat(cell.Descendants(S + "t").Select(x => x.Value)) : cell.Element(S + "v")?.Value ?? "";
                 if (type == "s") value = int.TryParse(value, out var i) && i >= 0 && i < shared.Length ? shared[i] : throw new InvalidDataException();
-                if (value.Length > 1000) throw new EmployeeRuleException($"Row {number} contains a cell longer than 1,000 characters.");
+                if (value.Length > 1000) throw new EmployeeRuleException(Loc.T("Row {0} contains a cell longer than 1,000 characters.", number));
                 if (col >= width)
-                { if (!string.IsNullOrWhiteSpace(value)) throw new EmployeeRuleException("Unexpected columns. Keep the template headings unchanged."); else continue; }
+                { if (!string.IsNullOrWhiteSpace(value)) throw new EmployeeRuleException(Loc.T("Unexpected columns. Keep the template headings unchanged.")); else continue; }
                 if (value.Length > 0 && number > headerRow && type is not (null or "n" or "s" or "inlineStr" or "d"))
-                    throw new EmployeeRuleException($"Row {number}: use plain text, numbers and dates only.");
+                    throw new EmployeeRuleException(Loc.T("Row {0}: use plain text, numbers and dates only.", number));
                 types[col] = type;
                 cells[col] = value.Trim();
             }
@@ -134,16 +135,16 @@ public static class EmployeeImportWorkbook
             if (number == headerRow)
             {
                 headers = strictTemplate ? cells : cells.Take(Array.FindLastIndex(cells, x => x.Length > 0) + 1).ToArray();
-                if (headers.Length == 0) throw new EmployeeRuleException("The selected header row is blank.");
+                if (headers.Length == 0) throw new EmployeeRuleException(Loc.T("The selected header row is blank."));
                 headerFound = true; continue;
             }
             if (cells.All(string.IsNullOrWhiteSpace)) continue;
             result.Add(new(number, cells, types));
-            if (result.Count > MaxRows) throw new EmployeeRuleException("Import at most 100 employees at a time.");
+            if (result.Count > MaxRows) throw new EmployeeRuleException(Loc.T("Import at most 100 employees at a time."));
         }
-        if (!headerFound || result.Count == 0) throw new EmployeeRuleException("Add at least one employee below the selected header row.");
+        if (!headerFound || result.Count == 0) throw new EmployeeRuleException(Loc.T("Add at least one employee below the selected header row."));
         if (result.Any(row => row.Cells.Skip(headers!.Length).Any(x => x.Length > 0)))
-            throw new EmployeeRuleException("Some data columns have no header. Add headings before uploading.");
+            throw new EmployeeRuleException(Loc.T("Some data columns have no header. Add headings before uploading."));
         return new((string)sheet.Attribute("name")!, headers!, result.OrderBy(x => x.Number).ToList(), date1904);
     }
 

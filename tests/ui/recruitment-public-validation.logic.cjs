@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/localized-vm.cjs');
 const root = path.resolve(__dirname, '../..');
 const source = fs.readFileSync(path.join(root, 'wwwroot/js/recruitment-public-validation.js'), 'utf8');
 class Element {
@@ -73,7 +73,7 @@ test('error styles cover input, textarea, select, checkbox and section navigatio
     for (const selector of ['input.input-validation-error', 'select.input-validation-error', 'textarea.input-validation-error', 'input[type="checkbox"].input-validation-error', '.candidate-nav-invalid']) assert.ok(css.includes(selector));
     assert.match(css, /border-color: #c23d3d/); assert.match(css, /background: #fff6f5/);
 });
-test('the pre-interview form only asks new questionnaire questions and keeps source details read-only', () => {
+test('legacy questionnaire remains isolated and the current fill-up uses the full synced form', () => {
     const markup = fs.readFileSync(path.join(root, 'Pages/Shared/_PreInterviewQuestionnaire.cshtml'), 'utf8');
     const properties = [...markup.matchAll(/<(input|select|textarea)\b[^>]*asp-for="([^"]+)"[^>]*>/g)].map(match => match[2]);
     assert.equal(properties.length, 12);
@@ -81,6 +81,6 @@ test('the pre-interview form only asks new questionnaire questions and keeps sou
     for (const property of properties) assert.ok(markup.includes(`asp-validation-for="${property}"`));
     for (const duplicate of ['Input.FullName', 'Input.PersonalEmail', 'Input.MobileNo', 'Input.Education', 'Input.Employment', 'Input.References', 'Cv', 'Input.ExpectedSalary', 'Input.NoticePeriodDays']) assert.ok(!properties.some(property => property.startsWith(duplicate)));
     const page = fs.readFileSync(path.join(root, 'Pages/Recruitment/Candidate.cshtml'), 'utf8');
-    assert.match(page, /else if \(isFillUp\)[\s\S]*?_PreInterviewQuestionnaire/);
+    assert.match(page, /else if \(isFillUp\)[\s\S]*?_EmployeeFillUpForm/);
     assert.match(page, /var isBackgroundForm = isApplication;/);
 });

@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Text.Json;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
@@ -9,21 +10,21 @@ public sealed partial class AppraisalService
     private async Task<long> SaveInputs(AppraisalActor actor, AppraisalEdit i, CancellationToken ct)
     {
         AppraisalAuthorization.Operation(actor, "edit"); var a = await Review(i.Id, actor, ct); NewWorkflow(a); CheckVersion(a.RowVersion, i.Version);
-        if ((await Cycle(a.AppraisalCycleId, actor, ct)).WorkflowState != "OPEN") throw new AppraisalRuleException("Assessment inputs are editable only while the cycle is open.");
+        if ((await Cycle(a.AppraisalCycleId, actor, ct)).WorkflowState != "OPEN") throw new AppraisalRuleException(Loc.T("Assessment inputs are editable only while the cycle is open."));
         var own = AppraisalAuthorization.IsOwn(actor.Access.RouteSlug);
         if (!own && !AppraisalAuthorization.IsTeam(actor.Access.RouteSlug)) throw new UnauthorizedAccessException();
-        if (a.WorkflowState != (own ? "SELF_ASSESSMENT" : "MANAGER_REVIEW")) throw new AppraisalRuleException("This assessment stage is locked.");
+        if (a.WorkflowState != (own ? "SELF_ASSESSMENT" : "MANAGER_REVIEW")) throw new AppraisalRuleException(Loc.T("This assessment stage is locked."));
         if (own) await ActiveStaff(a.EmployeeId, actor.CompanyId, ct); else AppraisalAuthorization.Independent(actor, a);
         var phase = own ? "SELF" : "MANAGER";
         var criterionIds = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == a.FormVersionId && c.CriterionKind == "RATING" && c.DeletedAt == null).Select(c => c.Id).ToListAsync(ct);
         var goals = await AgreedGoals(a, ct); var goalIds = goals.Select(g => g.Id).ToHashSet();
-        if (i.Inputs.Count > 300 || i.Inputs.Select(x => (x.CriterionId, x.GoalVersionId)).Distinct().Count() != i.Inputs.Count) throw new AppraisalRuleException("The assessment contains duplicate or too many inputs.");
+        if (i.Inputs.Count > 300 || i.Inputs.Select(x => (x.CriterionId, x.GoalVersionId)).Distinct().Count() != i.Inputs.Count) throw new AppraisalRuleException(Loc.T("The assessment contains duplicate or too many inputs."));
         foreach (var item in i.Inputs)
         {
-            if ((item.CriterionId.HasValue == item.GoalVersionId.HasValue) || (item.CriterionId.HasValue && !criterionIds.Contains(item.CriterionId.Value)) || (item.GoalVersionId.HasValue && !goalIds.Contains(item.GoalVersionId.Value))) throw new AppraisalRuleException("An input does not belong to this appraisal's template or agreed goal set.");
-            if (item.Comments?.Length > 8000 || item.NotApplicableReason?.Length > 1000 || item.Value is < 0 or > 1000000000m) throw new AppraisalRuleException("Check the input values and comment lengths.");
-            if (item.CriterionId.HasValue && item.Value.HasValue && decimal.Round(item.Value.Value, 2) != item.Value) throw new AppraisalRuleException("Rating values support at most two decimal places.");
-            if (item.NotApplicable && (item.Value.HasValue || string.IsNullOrWhiteSpace(item.NotApplicableReason))) throw new AppraisalRuleException("For N/A, clear the value and enter a reason.");
+            if ((item.CriterionId.HasValue == item.GoalVersionId.HasValue) || (item.CriterionId.HasValue && !criterionIds.Contains(item.CriterionId.Value)) || (item.GoalVersionId.HasValue && !goalIds.Contains(item.GoalVersionId.Value))) throw new AppraisalRuleException(Loc.T("An input does not belong to this appraisal's template or agreed goal set."));
+            if (item.Comments?.Length > 8000 || item.NotApplicableReason?.Length > 1000 || item.Value is < 0 or > 1000000000m) throw new AppraisalRuleException(Loc.T("Check the input values and comment lengths."));
+            if (item.CriterionId.HasValue && item.Value.HasValue && decimal.Round(item.Value.Value, 2) != item.Value) throw new AppraisalRuleException(Loc.T("Rating values support at most two decimal places."));
+            if (item.NotApplicable && (item.Value.HasValue || string.IsNullOrWhiteSpace(item.NotApplicableReason))) throw new AppraisalRuleException(Loc.T("For N/A, clear the value and enter a reason."));
             var existing = await db.Set<AppraisalReviewInput>().SingleOrDefaultAsync(x => x.AppraisalId == a.Id && x.Revision == a.ReviewRevision && x.Phase == phase && x.CriterionId == item.CriterionId && x.GoalVersionId == item.GoalVersionId, ct);
             if (existing == null) { existing = new() { AppraisalId = a.Id, Revision = a.ReviewRevision, Phase = phase, CriterionId = item.CriterionId, GoalVersionId = item.GoalVersionId }; db.Add(existing); Stamp(existing, actor, true); } else Stamp(existing, actor);
             existing.Value = item.Value; existing.NotApplicable = item.NotApplicable; existing.NotApplicableReason = item.NotApplicableReason; existing.Comments = item.Comments;
@@ -34,7 +35,7 @@ public sealed partial class AppraisalService
     private async Task<(AppraisalScoreResult Score, List<AppraisalMeasure> Official, List<AppraisalReviewInput> Inputs)> Calculate(Appraisal a, string phase, CancellationToken ct)
     {
         var template = await db.Set<AppraisalFormVersion>().SingleAsync(v => v.Id == a.FormVersionId, ct);
-        if (template.ScoringVersion != 2 || !template.IsImmutable || template.ScoringPolicyJson != AppraisalScoring.Policy) throw new AppraisalRuleException("This appraisal requires its original published scoring configuration.");
+        if (template.ScoringVersion != 2 || !template.IsImmutable || template.ScoringPolicyJson != AppraisalScoring.Policy) throw new AppraisalRuleException(Loc.T("This appraisal requires its original published scoring configuration."));
         var sections = await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == a.FormVersionId && s.DeletedAt == null).OrderBy(s => s.DisplayOrder).ToListAsync(ct);
         var criteria = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == a.FormVersionId && c.DeletedAt == null).ToListAsync(ct);
         var goals = await AgreedGoals(a, ct);
@@ -116,46 +117,46 @@ public sealed partial class AppraisalService
         };
         Demand(permission.Item1, permission.Item2, permission.Item3);
         NewWorkflow(a); CheckVersion(a.RowVersion, i.Version);
-        if (!AppraisalTransitions.Allows(op, a.WorkflowState)) throw new AppraisalRuleException("This workflow action is not available at the current stage.");
+        if (!AppraisalTransitions.Allows(op, a.WorkflowState)) throw new AppraisalRuleException(Loc.T("This workflow action is not available at the current stage."));
         var cycle = await Cycle(a.AppraisalCycleId, actor, ct);
-        if (cycle.WorkflowState != "OPEN" && !(op == "acknowledge" && cycle.WorkflowState == "CLOSED") && !(setup && cycle.WorkflowState == "DRAFT")) throw new AppraisalRuleException("This action requires an open cycle.");
-        string Reason() => Required(i.Reason, "a reason");
+        if (cycle.WorkflowState != "OPEN" && !(op == "acknowledge" && cycle.WorkflowState == "CLOSED") && !(setup && cycle.WorkflowState == "DRAFT")) throw new AppraisalRuleException(Loc.T("This action requires an open cycle."));
+        string Reason() => Required(i.Reason, Loc.T("a reason"));
         switch (op)
         {
             case "submit-goals":
                 Demand("edit", "goals.submit", own); await ActiveStaff(a.EmployeeId, actor.CompanyId, ct);
-                if (a.WorkflowState != "GOAL_DRAFT") throw new AppraisalRuleException("Only a draft goal set can be submitted.");
+                if (a.WorkflowState != "GOAL_DRAFT") throw new AppraisalRuleException(Loc.T("Only a draft goal set can be submitted."));
                 var goals = await AgreedGoals(a, ct);
                 var sections = await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == a.FormVersionId && s.Kind == "KPI").ToListAsync(ct);
-                foreach (var s in sections) if (!goals.Any(g => g.SectionId == s.Id) || goals.Where(g => g.SectionId == s.Id).Sum(g => g.Weight) != 100) throw new AppraisalRuleException("Agreed goals in each KPI section must have weights totaling 100%.");
+                foreach (var s in sections) if (!goals.Any(g => g.SectionId == s.Id) || goals.Where(g => g.SectionId == s.Id).Sum(g => g.Weight) != 100) throw new AppraisalRuleException(Loc.T("Agreed goals in each KPI section must have weights totaling 100%."));
                 var agreement = await db.Set<AppraisalGoalAgreement>().SingleAsync(g => g.Id == a.GoalAgreementId, ct);
-                if (agreement.State != "DRAFT") throw new AppraisalRuleException("The goal set has already been submitted.");
+                if (agreement.State != "DRAFT") throw new AppraisalRuleException(Loc.T("The goal set has already been submitted."));
                 agreement.State = "SUBMITTED"; agreement.SubmittedBy = actor.UserId; agreement.SubmittedAt = DateTimeOffset.UtcNow; Stamp(agreement, actor);
                 await SetState(a, "GOALS_PENDING", actor, "Employee submitted goal set", ct); break;
             case "agree-goals":
             case "return-goals":
                 Demand("approve", op == "agree-goals" ? "goals.agree" : "goals.return", team); AppraisalAuthorization.Independent(actor, a);
-                if (a.WorkflowState != "GOALS_PENDING") throw new AppraisalRuleException("This goal set is not awaiting agreement.");
+                if (a.WorkflowState != "GOALS_PENDING") throw new AppraisalRuleException(Loc.T("This goal set is not awaiting agreement."));
                 var agreed = await db.Set<AppraisalGoalAgreement>().SingleAsync(g => g.Id == a.GoalAgreementId, ct);
                 var reason = Reason(); agreed.State = op == "agree-goals" ? "AGREED" : "RETURNED"; agreed.ReviewedBy = actor.UserId; agreed.ReviewedAt = DateTimeOffset.UtcNow; agreed.Reason = reason; Stamp(agreed, actor);
                 if (op == "return-goals") { await db.SaveChangesAsync(ct); await NewAgreement(a, actor, ct); }
                 await SetState(a, op == "agree-goals" ? "SELF_ASSESSMENT" : "GOAL_DRAFT", actor, reason, ct); break;
             case "submit-self":
                 Demand("edit", "self.submit", own);
-                if (a.WorkflowState != "SELF_ASSESSMENT") throw new AppraisalRuleException("Self-assessment is not open.");
+                if (a.WorkflowState != "SELF_ASSESSMENT") throw new AppraisalRuleException(Loc.T("Self-assessment is not open."));
                 await SaveInputs(actor, i, ct); await db.SaveChangesAsync(ct); var self = await Calculate(a, "SELF", ct);
                 await Snapshot(a, "SELF", i, actor, new { inputs = SafeInputs(self.Inputs), comments = a.EmployeeComments, goalAgreementId = a.GoalAgreementId }, ct);
                 a.SelfSubmittedAt = DateTimeOffset.UtcNow; await SetState(a, "MANAGER_REVIEW", actor, "Employee submitted self-assessment", ct); break;
             case "submit-manager":
                 Demand("approve", "manager.submit", team); AppraisalAuthorization.Operation(actor, "edit"); AppraisalAuthorization.Independent(actor, a);
-                if (a.WorkflowState != "MANAGER_REVIEW") throw new AppraisalRuleException("Manager review is not open.");
+                if (a.WorkflowState != "MANAGER_REVIEW") throw new AppraisalRuleException(Loc.T("Manager review is not open."));
                 await SaveInputs(actor, i, ct); await db.SaveChangesAsync(ct); var manager = await Calculate(a, "MANAGER", ct);
                 await Snapshot(a, "MANAGER", i, actor, new { inputs = SafeInputs(manager.Inputs), comments = a.SupervisorComments, goalAgreementId = a.GoalAgreementId }, ct);
                 a.SupervisorSubmittedAt = DateTimeOffset.UtcNow; a.ManagerSubmittedBy = actor.UserId; await SetState(a, "HR_REVIEW", actor, "Assigned reviewer submitted manager assessment", ct); break;
             case "finalize":
                 Demand("approve", "finalize", hr); AppraisalAuthorization.Independent(actor, a, true);
                 await ValidateFinalizer(a.AssignedHrEmployeeId,a.EmployeeId,a.SupervisorId,actor.CompanyId,ct);
-                if (a.WorkflowState != "HR_REVIEW" || !a.ManagerSubmittedBy.HasValue) throw new AppraisalRuleException("Only a submitted manager review can be finalized.");
+                if (a.WorkflowState != "HR_REVIEW" || !a.ManagerSubmittedBy.HasValue) throw new AppraisalRuleException(Loc.T("Only a submitted manager review can be finalized."));
                 var scored = await Calculate(a, "MANAGER", ct); a.TotalScore = scored.Score.Total;
                 var contributions = await PersistOfficial(a, scored.Official, actor, ct);
                 a.FinalFeedback = i.Comments; a.FinalizedBy = actor.UserId; a.ReleasedAt = DateTimeOffset.UtcNow; a.HrReviewedAt = a.ReleasedAt;
@@ -177,13 +178,13 @@ public sealed partial class AppraisalService
                 await SetState(a, "FINALIZED", actor, Reason(), ct); break;
             case "acknowledge":
                 Demand("edit", "acknowledge", own);
-                if (a.WorkflowState != "FINALIZED") throw new AppraisalRuleException("Only the current finalized result can be acknowledged.");
+                if (a.WorkflowState != "FINALIZED") throw new AppraisalRuleException(Loc.T("Only the current finalized result can be acknowledged."));
                 await Snapshot(a, "ACKNOWLEDGEMENT", i, actor, new { meaning = "I have read this result; acknowledgement does not indicate agreement.", comment = i.Comments }, ct);
                 a.AcknowledgedAt = DateTimeOffset.UtcNow; await SetState(a, "ACKNOWLEDGED", actor, "Employee acknowledged reading the result", ct); break;
             case "return-self":
             case "return-manager":
                 Demand("approve", "return", hr || (team && op == "return-self")); AppraisalAuthorization.Independent(actor, a);
-                if (!(a.WorkflowState == "HR_REVIEW" && hr) && !(a.WorkflowState == "MANAGER_REVIEW" && team && op == "return-self")) throw new AppraisalRuleException("This review cannot be returned from its current stage.");
+                if (!(a.WorkflowState == "HR_REVIEW" && hr) && !(a.WorkflowState == "MANAGER_REVIEW" && team && op == "return-self")) throw new AppraisalRuleException(Loc.T("This review cannot be returned from its current stage."));
                 var returnReason = Reason(); await AdvanceRevision(a, actor, ct);
                 a.ManagerSubmittedBy = null; a.SupervisorSubmittedAt = null;
                 if (op == "return-self") a.SelfSubmittedAt = null;
@@ -191,16 +192,16 @@ public sealed partial class AppraisalService
             case "reopen":
             case "change-goals":
                 Demand(op == "reopen" ? "approve" : "edit", op == "reopen" ? "reopen" : "goals.change", hr); AppraisalAuthorization.Independent(actor, a, true);
-                if (op == "reopen" && a.WorkflowState is not ("FINALIZED" or "ACKNOWLEDGED")) throw new AppraisalRuleException("Only a finalized result can be reopened.");
-                if (op == "change-goals" && a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException("Reopen the result before changing agreed goals.");
+                if (op == "reopen" && a.WorkflowState is not ("FINALIZED" or "ACKNOWLEDGED")) throw new AppraisalRuleException(Loc.T("Only a finalized result can be reopened."));
+                if (op == "change-goals" && a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Reopen the result before changing agreed goals."));
                 var reopenReason = Reason(); await AdvanceRevision(a, actor, ct); a.SelfSubmittedAt = null; a.SupervisorSubmittedAt = null; a.ManagerSubmittedBy = null;
                 if (op == "change-goals") await NewAgreement(a, actor, ct);
                 await SetState(a, op == "reopen" ? "SELF_ASSESSMENT" : "GOAL_DRAFT", actor, reopenReason, ct); break;
             case "reassign":
                 Demand("edit", "reassign", hr || setup);
-                if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException("A finalized or cancelled appraisal cannot be reassigned.");
-                if (i.ReviewerId == a.SupervisorId) throw new AppraisalRuleException("Choose a different reviewer.");
-                if(i.ReviewerId==a.AssignedHrEmployeeId)throw new AppraisalRuleException("Reviewer must differ from the assigned HR finalizer.");
+                if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("A finalized or cancelled appraisal cannot be reassigned."));
+                if (i.ReviewerId == a.SupervisorId) throw new AppraisalRuleException(Loc.T("Choose a different reviewer."));
+                if(i.ReviewerId==a.AssignedHrEmployeeId)throw new AppraisalRuleException(Loc.T("Reviewer must differ from the assigned HR finalizer."));
                 await Reviewer(i.ReviewerId, a.EmployeeId, actor.CompanyId, ct); var previous = a.SupervisorId; a.SupervisorId = i.ReviewerId;
                 var reassignmentReason = Reason();
                 if (a.WorkflowState == "HR_REVIEW") { await AdvanceRevision(a, actor, ct); a.ManagerSubmittedBy = null; a.SupervisorSubmittedAt = null; await SetState(a, "MANAGER_REVIEW", actor, reassignmentReason, ct); }
@@ -208,12 +209,12 @@ public sealed partial class AppraisalService
                 Audit("Appraisal", a.Id, "Reviewer reassignment", actor, new { reviewerId = previous }, new { reviewerId = a.SupervisorId, reason = reassignmentReason }); break;
             case "cancel":
                 Demand("edit", "cancel", hr || setup); AppraisalAuthorization.Independent(actor, a);
-                if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException("Finalized, acknowledged and cancelled appraisals cannot be cancelled.");
+                if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Finalized, acknowledged and cancelled appraisals cannot be cancelled."));
                 await SetState(a, "CANCELLED", actor, Reason(), ct); break;
             case "private-note":
-                Demand("edit", "private_notes", hr); if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException("Reopen the review before editing private notes.");
+                Demand("edit", "private_notes", hr); if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Reopen the review before editing private notes."));
                 AppraisalAuthorization.Independent(actor, a); a.HrComments = i.Comments; Stamp(a, actor); Audit("Appraisal", a.Id, "Update private HR note", actor, after: new { privateNoteChanged = true, revision = a.ReviewRevision }); break;
-            default: throw new AppraisalRuleException("Unknown appraisal action.");
+            default: throw new AppraisalRuleException(Loc.T("Unknown appraisal action."));
         }
         return a.Id;
     }

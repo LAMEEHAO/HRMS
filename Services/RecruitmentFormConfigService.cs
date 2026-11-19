@@ -3,6 +3,7 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -198,7 +199,7 @@ public sealed class RecruitmentFormConfigService(
             if (!effectiveVisible && effectiveRequired)
             {
                 var label = !string.IsNullOrWhiteSpace(input.CustomLabel) ? input.CustomLabel : def.DefaultLabel;
-                throw new EmployeeRuleException($"Field '{label}' cannot be hidden and mandatory at the same time. Either make it visible or mark it optional.");
+                throw new EmployeeRuleException(Loc.T("Field '{0}' cannot be hidden and mandatory at the same time. Either make it visible or mark it optional.", label));
             }
         }
 
@@ -487,12 +488,12 @@ public sealed class RecruitmentFormConfigService(
             Description = "Configure fields, personal particulars, and pre-interview evaluation criteria in the candidate fill-up form (/Recruitment/Candidate?purpose=FILLUP).",
             Fields =
             [
-                // Pre-Interview Evaluation Questions (Scale 1 to 10)
-                new() { Key = "EvaluationProgramming", DefaultLabel = "Interest towards Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationDatabaseProgramming", DefaultLabel = "Interest towards Database Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationMobileAppProgramming", DefaultLabel = "Interest towards Mobile App Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationCrystalReportDesign", DefaultLabel = "Interest towards Crystal Report Design (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
-                new() { Key = "EvaluationOvertimeTolerance", DefaultLabel = "Tolerance level towards Overtime (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required interview evaluation criteria" },
+                // Pre-Interview Evaluation Questions (Scale 1 to 10) - Unlocked so HR can configure or omit for non-technical vacancies
+                new() { Key = "EvaluationProgramming", DefaultLabel = "Interest towards Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationDatabaseProgramming", DefaultLabel = "Interest towards Database Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationMobileAppProgramming", DefaultLabel = "Interest towards Mobile App Programming (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationCrystalReportDesign", DefaultLabel = "Interest towards Crystal Report Design (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
+                new() { Key = "EvaluationOvertimeTolerance", DefaultLabel = "Tolerance level towards Overtime (Scale 1 to 10)", Section = "Interview Evaluation Criteria", IsVisible = true, IsRequired = false, LockVisible = false, LockRequired = false },
 
                 // Vacancy Discovery
                 new() { Key = "VacancySource", DefaultLabel = "How did you come to know of this vacancy?", Section = "Vacancy Discovery", IsVisible = true, IsRequired = false },
@@ -509,7 +510,7 @@ public sealed class RecruitmentFormConfigService(
                 new() { Key = "DateOfBirth", DefaultLabel = "Date of Birth", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required statutory age verification" },
                 new() { Key = "PlaceOfBirth", DefaultLabel = "Place of Birth", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "Age", DefaultLabel = "Age", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
-                new() { Key = "GenderId", DefaultLabel = "Gender", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockReason = "Required demographic profile" },
+                new() { Key = "GenderId", DefaultLabel = "Gender", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "NationalityId", DefaultLabel = "Nationality", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "RaceId", DefaultLabel = "Race", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "ReligionId", DefaultLabel = "Religion", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
@@ -587,6 +588,6 @@ public sealed class RecruitmentFormConfigService(
                 new() { Key = "DataConsent", DefaultLabel = "I have reviewed this offer and confirm my response.", Section = "Candidate Response", IsVisible = true, IsRequired = true, LockVisible = true, LockReason = "Required offer confirmation" }
             ]
         },
-        _ => throw new ArgumentOutOfRangeException(nameof(formCode), $"Unknown form code: {formCode}")
+        _ => throw new ArgumentOutOfRangeException(nameof(formCode), $"Unknown or decommissioned form code: {formCode}")
     };
 }

@@ -16,12 +16,12 @@ public static class DashboardHelpContent
         var items = (menu?.Groups.SelectMany(x => x.Items) ?? []).Concat(menu?.TopLevelItems ?? [])
             .Where(x => !x.IsSection && Regex.IsMatch(x.Slug, "^[a-z0-9][a-z0-9-]*$", RegexOptions.CultureInvariant))
             .DistinctBy(x => x.Slug).ToDictionary(x => x.Slug, StringComparer.OrdinalIgnoreCase);
-        var steps = Steps(module ?? "");
+        var steps = Translate(Steps(module ?? ""));
         var guides = new List<DashboardHelpGuide>();
         foreach (var slug in new[] { module, "course-catalogue", "my-training", "team-training", "courses-training", "training-records", "learning-audit-trail", "shared-course-library", "my-leave", "my-payslip", "employee-list", RecruitmentModuleSlugs.Requisitions, "interview-schedules", RecruitmentModuleSlugs.Interviews, "email-templates", "asset-exit-clearance" }.Where(x => x != null).Distinct())
         {
             if (!items.TryGetValue(slug!, out var item) || menu == null) continue;
-            guides.Add(new(item.Title, Steps(item.Slug)[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
+            guides.Add(new(HrmsLogin.Services.Localization.Loc.T(item.Title), Translate(Steps(item.Slug))[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
             if (guides.Count == 4) break;
         }
         var contacts = new List<DashboardSupportContact>();
@@ -31,10 +31,14 @@ public static class DashboardHelpContent
             var value = config["Help:" + key]?.Trim();
             if (value is { Length: > 0 and <= 254 } && !value.Any(char.IsControl) && value.IndexOfAny(['?', '#', '%', '&', '/', '\\', ':']) < 0
                 && MailAddress.TryCreate(value, out var address) && address.DisplayName.Length == 0
-                && string.Equals(value, address.Address, StringComparison.OrdinalIgnoreCase)) contacts.Add(new(label, address.Address));
+                && string.Equals(value, address.Address, StringComparison.OrdinalIgnoreCase)) contacts.Add(new(HrmsLogin.Services.Localization.Loc.T(label), address.Address));
         }
-        return new(string.IsNullOrWhiteSpace(title) ? "Your workspace" : title, "A quick guide to the page you are viewing.", steps, guides, contacts);
+        return new(string.IsNullOrWhiteSpace(title) ? HrmsLogin.Services.Localization.Loc.T("Your workspace") : HrmsLogin.Services.Localization.Loc.T(title), HrmsLogin.Services.Localization.Loc.T("A quick guide to the page you are viewing."), steps, guides, contacts);
     }
+
+    // Each line of a step (heading and instructions) is translated on its own; the keys are the English lines below.
+    private static string[] Translate(string[] steps) =>
+        steps.Select(step => string.Join('\n', step.Split('\n').Select(HrmsLogin.Services.Localization.Loc.T))).ToArray();
 
     private static string[] Steps(string slug) => (slug switch
     {
@@ -52,6 +56,9 @@ public static class DashboardHelpContent
         "requisitions" or "hiring-requests" => ["Review existing requisitions before adding a new request.", "Save a draft while preparing the request; submit when all required details are ready.", "Follow the approval checkpoints. HR enters salary details during HR review."],
         "interview-schedules" or "interviews" or "my-interviews" => ["Filter the schedule and open an interview to see its details.", "Check the displayed timezone, interviewer and meeting format.", "Use the available scorecard or scheduling actions only within your assigned permissions."],
         "job-offers" => ["Open the candidate's offer to review its current stage and terms.", "Complete the required approvals before sending an offer.", "Sending, returning and rejecting are separate actions; check the selected action and reason before confirming."],
+        "offer-letter-templates" => ["Switch between the Standard Permanent, Fixed-Term Contract and Executive Offer tabs to preview each layout.", "Review the sample placeholders and clauses that will be populated from the candidate's job offer.", "Select the matching template code in Section C when preparing a candidate's offer."],
+        "recruitment-user-groups-setup" => ["Checked groups in Assignable User Groups appear when assigning employee user groups in this company.", "Uncheck any administrative or restricted group you want to exclude.", "Newly created user groups in User Group Setup automatically start checked."],
+        "recruitment-email-delivery" => ["Monitor outgoing system, onboarding, and recruitment emails queued in the email outbox.", "Filter or review status and attempts to diagnose delivery errors.", "Use Retry on queued or failed items once SMTP settings are resolved."],
         "email-templates" => ["Open a message type and keep its required placeholders.", "Preview with fictional data, then save a draft. Saving does not change live wording.", "Publishing requires permission and a reason. A queued test email is not confirmation of delivery."],
         "asset-exit-clearance" => ["Open an employee exit and review the assigned assets and clearance items.", "Record returns or exceptions using the available actions and evidence.", "Only finalize clearance when the required items and approvals are complete."],
         "appraisal-cycles" =>
@@ -71,14 +78,22 @@ public static class DashboardHelpContent
         "corporate-kpi" =>
         [
             "Track company performance\nCompare company targets with actual results.\nUse Map to see linked sites, or Table for a compact list.",
-            "Find a KPI\nChoose a cycle, active or archived records, and search by title or owner.\nApply filters, then use the status chips to narrow results. The info icon explains each status.",
+            "Find a KPI\nChoose a cycle, active or archived records, and search by title or owner.\nFilters update automatically. Use status chips to narrow results. The info icon explains each status.",
             "Create and publish\nUse Add KPI to set its owner, target, unit, deadline and score weight.\nSave a draft, then publish when ready. Editing a published KPI creates a new draft version.",
             "Choose how results are calculated\nManual entry — enter the actual yourself.\nSum — add site results, such as 90 + 40 = 130 jobs.\nRate — combine site counts, such as 130 completed / 150 total = 86.67%. Use % as the unit.",
             "Review progress and linked sites\nClick a KPI to open its details and reading history. Update progress for manual KPIs.\nExpand the linked-site chip to compare sites; use the arrow to open a site KPI. Automatic results need compatible, complete site readings.",
             "Check the company score\nSelect a cycle to see its weighted score, weight distribution and Needs attention.\nSet the scoring weights to total 100%. Required KPIs need an actual result for a complete score.",
             "Manage records\nArchive a KPI with a reason to remove it from active scoring while keeping its history.\nAvailable changes depend on your permissions and the cycle stage. Linking a KPI does not automatically assign employee goals."
         ],
-        "site-operational-kpi" => ["Create a measurable company or site objective with an owner, target and due date.", "Publish its definition, then update actual progress. Changing published wording creates a new draft version.", "Employee goals reference objectives through explicit assignment; parent changes do not rewrite agreed employee goals."],
+        "site-operational-kpi" =>
+        [
+            "What this page does\nTrack each site's targets, actual results and progress.",
+            "Find an objective\nChoose a cycle, search, or select a status chip. Results update automatically.\nClick a site to focus its objectives; click again to show all. Switch Cards or Table for another view.",
+            "Create and publish\nAdd objective → set site, owner, target and due date → save draft → publish.\nEditing a published objective creates a new draft version.",
+            "Record progress\nOpen an objective to update its actual result and view reading history.\nUpdates need a published definition, an open cycle and permission.",
+            "Understand the summary\nSite performance averages recorded, published results on this page. Missing results are excluded.\nContributes to opens the linked Corporate KPI. Only configured site rollups affect its actual result.",
+            "Keep assignments separate\nPublishing does not assign employee goals. Assign them explicitly.\nSite archiving is not available yet."
+        ],
         "notifications" => ["Use filters to find unread updates or tasks that need action.", "Open a notification to view the record, subject to your current permissions.", "Mark read only changes your inbox. It does not approve, reject or complete the task."],
         "course-catalogue" or "courses-catalogue" or "catalogue" => ["Browse available courses or use the search box and category pills to find training.", "Open a course card to review its syllabus, estimated duration and completion requirements.", "Click Enroll to begin elective courses, or launch Required courses directly to fulfill compliance."],
         "my-training" or "my-training-progress" or "my-training-history" or "my-learning" => ["Track your required compliance courses, in-progress modules and completion deadlines.", "Click Continue Learning to resume your latest lesson or start an assigned training course.", "Complete all syllabus modules and pass the final quiz to earn verifiable certificates."],

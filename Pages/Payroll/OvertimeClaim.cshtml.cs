@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -113,7 +114,7 @@ public class OvertimeClaimModel : PageModel
 
         if (employeeId == null && !IsApprover)
         {
-            TempData["ErrorMessage"] = "Your account is not linked to an employee record.";
+            TempData["ErrorMessage"] = Loc.T("Your account is not linked to an employee record.");
             return Page();
         }
 
@@ -215,9 +216,9 @@ public class OvertimeClaimModel : PageModel
             type,
             type switch
             {
-                "Rest Day" => "This date is a rest day for you.",
-                "Public Holiday" => "This date is a public holiday for you.",
-                _ => "This date is a normal working day for you.",
+                "Rest Day" => Loc.T("This date is a rest day for you."),
+                "Public Holiday" => Loc.T("This date is a public holiday for you."),
+                _ => Loc.T("This date is a normal working day for you."),
             }
         );
     }
@@ -255,7 +256,7 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 string.Empty,
-                "Your account is not linked to an employee record."
+                Loc.T("Your account is not linked to an employee record.")
             );
 
             await LoadPageDataAsync();
@@ -278,7 +279,7 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 "Input.OvertimeDate",
-                "Overtime date cannot be in the future."
+                Loc.T("Overtime date cannot be in the future.")
             );
 
             await LoadPageDataAsync(employeeId.Value);
@@ -297,7 +298,7 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 "Input.EndTime",
-                "End time must be later than start time (same day)."
+                Loc.T("End time must be later than start time (same day).")
             );
 
             await LoadPageDataAsync(employeeId.Value);
@@ -311,7 +312,7 @@ public class OvertimeClaimModel : PageModel
             && endTime > TimeOnly.FromDateTime(DateTime.Now)
         )
         {
-            ModelState.AddModelError("Input.EndTime", "End time cannot be in the future.");
+            ModelState.AddModelError("Input.EndTime", Loc.T("End time cannot be in the future."));
 
             await LoadPageDataAsync(employeeId.Value);
 
@@ -331,7 +332,7 @@ public class OvertimeClaimModel : PageModel
 
         if (employee == null)
         {
-            ModelState.AddModelError(string.Empty, "Employee record could not be found.");
+            ModelState.AddModelError(string.Empty, Loc.T("Employee record could not be found."));
 
             await LoadPageDataAsync(employeeId.Value);
 
@@ -354,7 +355,7 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 string.Empty,
-                "An overtime claim already exists for this date and overtime type."
+                Loc.T("An overtime claim already exists for this date and overtime type.")
             );
 
             await LoadPageDataAsync(employeeId.Value);
@@ -371,7 +372,7 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 "Input.OvertimeType",
-                $"{dayType.Value.Description} Please choose \"{dayType.Value.Type}\"."
+                Loc.T("{0} Please choose \"{1}\".", dayType.Value.Description, Loc.T(dayType.Value.Type))
             );
 
             await LoadPageDataAsync(employeeId.Value);
@@ -398,7 +399,7 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 string.Empty,
-                "No valid salary record was found for this employee."
+                Loc.T("No valid salary record was found for this employee.")
             );
 
             await LoadPageDataAsync(employeeId.Value);
@@ -414,7 +415,7 @@ public class OvertimeClaimModel : PageModel
 
         if (settings == null)
         {
-            ModelState.AddModelError(string.Empty, "Payroll Setup has not been configured.");
+            ModelState.AddModelError(string.Empty, Loc.T("Payroll Setup has not been configured."));
 
             await LoadPageDataAsync(employeeId.Value);
 
@@ -441,7 +442,7 @@ public class OvertimeClaimModel : PageModel
                 break;
 
             default:
-                ModelState.AddModelError("Input.OvertimeType", "Invalid overtime type.");
+                ModelState.AddModelError("Input.OvertimeType", Loc.T("Invalid overtime type."));
 
                 await LoadPageDataAsync(employeeId.Value);
 
@@ -545,8 +546,8 @@ public class OvertimeClaimModel : PageModel
             });
 
         TempData["SuccessMessage"] =
-            $"Overtime claim submitted successfully. Claim amount: RM {amount:N2}."
-            + (followsFlow ? " It needs approval from more than one person, in order." : "");
+            Loc.T("Overtime claim submitted successfully. Claim amount: RM {0}.", amount.ToString("N2"))
+            + (followsFlow ? Loc.T(" It needs approval from more than one person, in order.") : "");
 
         return RedirectToPage();
     }
@@ -562,7 +563,7 @@ public class OvertimeClaimModel : PageModel
             applied=await ApplyFlowsToPendingClaimsAsync(companyId);
             await tx.CommitAsync(HttpContext.RequestAborted);
         });
-        TempData["SuccessMessage"]=$"Approval rules applied to {applied} pending claim(s). Existing approval chains were preserved.";
+        TempData["SuccessMessage"]=Loc.T("Approval rules applied to {0} pending claim(s). Existing approval chains were preserved.", applied);
         return RedirectToPage();
     }
     // Explicit, authorized POST only. StartAsync audits each new approval request.
@@ -651,21 +652,21 @@ public class OvertimeClaimModel : PageModel
 
         if (claim.Status != "Pending")
         {
-            TempData["ErrorMessage"] = "Only pending overtime claims can be approved.";
+            TempData["ErrorMessage"] = Loc.T("Only pending overtime claims can be approved.");
             return RedirectToPage();
         }
 
         var myEmployeeId = await GetEmployeeIdAsync();
         if (myEmployeeId.HasValue && claim.EmployeeID == myEmployeeId.Value)
         {
-            TempData["ErrorMessage"] = "You cannot approve your own overtime claim.";
+            TempData["ErrorMessage"] = Loc.T("You cannot approve your own overtime claim.");
             return RedirectToPage();
         }
 
         if (await _approvals.HasRequestAsync(ApprovalProcess.Overtime, claim.EmployeeOvertimeID))
         {
             TempData["ErrorMessage"] =
-                "This overtime claim follows a multi-level approval flow. Decide it in My Approvals.";
+                Loc.T("This overtime claim follows a multi-level approval flow. Decide it in My Approvals.");
             return RedirectToPage();
         }
 
@@ -676,7 +677,7 @@ public class OvertimeClaimModel : PageModel
         await _context.SaveChangesAsync();
 
         TempData["SuccessMessage"] =
-            "Overtime claim approved. It will be included in the next payroll calculation.";
+            Loc.T("Overtime claim approved. It will be included in the next payroll calculation.");
         return RedirectToPage();
     }
 
@@ -704,7 +705,7 @@ public class OvertimeClaimModel : PageModel
 
         if (claim.Status != "Pending")
         {
-            TempData["ErrorMessage"] = "Only pending overtime claims can be cancelled.";
+            TempData["ErrorMessage"] = Loc.T("Only pending overtime claims can be cancelled.");
 
             return RedirectToPage();
         }
@@ -714,7 +715,7 @@ public class OvertimeClaimModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["SuccessMessage"] = "Overtime claim cancelled.";
+        TempData["SuccessMessage"] = Loc.T("Overtime claim cancelled.");
 
         return RedirectToPage();
     }

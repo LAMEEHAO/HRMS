@@ -18,31 +18,30 @@
     string Percent(int count) => (100d * count / days).ToString("0.####", CultureInfo.InvariantCulture) + "%";
     string Position(DateOnly date) => Percent(date.DayNumber - firstMonth.DayNumber);
     var showToday = Model.Today >= firstMonth && Model.Today <= lastDay;
-    string[] phaseNames = ["Goal agreement", "Self-assessment", "Manager review", "HR finalization"];
+    string[] phaseNames = [L["Goal agreement"].Value, L["Self-assessment"].Value, L["Manager review"].Value, L["HR finalization"].Value];
 }
-<section class="content-card appraisal-roadmap" aria-labelledby="cycle-roadmap-title">
+<section data-today="@Model.Today.ToString("yyyy-MM-dd")" class="content-card appraisal-roadmap" aria-labelledby="cycle-roadmap-title">
     <header class="appraisal-roadmap-heading">
         <div>
-            <span class="page-kicker">Review planning</span>
-            <h2 id="cycle-roadmap-title">Cycle roadmap</h2>
-            <p>Select a cycle to see deadlines, progress and available actions.</p>
+
+            <h2 id="cycle-roadmap-title">@L["Cycle roadmap"]</h2>
+            <p>@L["Select a cycle to see deadlines, progress and available actions."]</p>
         </div>
-        <span class="appraisal-badge">@Model.Total @(Model.Total == 1 ? "cycle" : "cycles")</span>
+        <span class="appraisal-badge">@L["{0} records", Model.Total]</span>
     </header>
     <form method="get" class="appraisal-filters">
-        <label><span>Search cycles</span><input name="Search" value="@Model.Search" maxlength="150" placeholder="Cycle name or code" /></label>
-        <label><span>Stage</span><select name="State">
-            <option value="">All stages</option>
+        <label><span>@L["Search cycles"]</span><span class="timeline-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Cycle name or code"]" /></span></label>
+        <label><span>@L["Stage"]</span><select name="State">
+            <option value="">@L["All stages"]</option>
             @foreach (var state in new[] { "DRAFT", "OPEN", "CLOSED", "LEGACY" })
             {
-                <option value="@state" selected="@(Model.State == state)">@(state == "LEGACY" ? "Historical" : AppraisalsModel.Label(state))</option>
+                <option value="@state" selected="@(Model.State == state)">@(state == "LEGACY" ? L["Historical"].Value : AppraisalsModel.Label(state))</option>
             }
         </select></label>
         <div class="appraisal-actions">
-            <button class="dashboard-button company-primary-button">Search</button>
             @if (filtered)
             {
-                <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section })">Clear</a>
+                <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section })">@L["Clear"]</a>
             }
         </div>
     </form>
@@ -50,15 +49,15 @@
     @if (rows.Count == 0)
     {
         <div class="appraisal-roadmap-empty">
-            <strong>@(filtered ? "No cycles match your filters" : "No appraisal cycles yet")</strong>
-            <p>@(filtered ? "Try another search or stage." : "Cycles will appear here after they are created.")</p>
+            <strong>@(filtered ? L["No cycles match your filters"] : L["No appraisal cycles yet"])</strong>
+            <p>@(filtered ? L["Try another search or stage."] : L["Cycles will appear here after they are created."])</p>
         </div>
     }
     else
     {
-        <div class="appraisal-roadmap-scroll" tabindex="0" role="region" aria-label="Scrollable cycle timeline">
+        <div class="appraisal-roadmap-scroll" tabindex="0" role="region" aria-label="@L["Scrollable cycle timeline"]">
             <div class="appraisal-roadmap-grid">
-                <div class="appraisal-roadmap-label">Review cycle</div>
+                <div class="appraisal-roadmap-label">@L["Review cycle"]</div>
                 <div class="appraisal-roadmap-axis">
                     @foreach (var date in ticks)
                     {
@@ -76,12 +75,12 @@
                     var showPhases = !legacy && deadlines.All(date => date.HasValue);
                     var end = showPhases && cycle.FinalizationDue > cycle.PeriodEnd
                         ? cycle.FinalizationDue.Value : cycle.PeriodEnd;
-                    <div class="appraisal-roadmap-cycle">
+                    <div class="appraisal-roadmap-cycle" title="@cycle.CycleName">
                         <a href="@detailsLink" data-cycle-drawer="@drawerId">@cycle.CycleName</a>
                         <small>@cycle.CycleCode</small>
-                        <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? "Historical" : AppraisalsModel.Label(stage))</span>
+                        <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? L["Historical"].Value : AppraisalsModel.Label(stage))</span>
                     </div>
-                    <div class="appraisal-roadmap-lane">
+                    <div class="appraisal-roadmap-lane" data-start="@cycle.PeriodStart.ToString("yyyy-MM-dd")" data-end="@end.ToString("yyyy-MM-dd")" data-historical="@(legacy ? "true" : "false")">
                         @foreach (var date in ticks.Skip(1))
                         {
                             <span aria-hidden="true" class="appraisal-roadmap-gridline" style="--roadmap-start:@Position(date)"></span>
@@ -91,7 +90,7 @@
                             <span aria-hidden="true" class="appraisal-roadmap-today" style="--roadmap-start:@Position(Model.Today)"></span>
                         }
                         <a class="appraisal-roadmap-bar" href="@detailsLink" data-cycle-drawer="@drawerId"
-                           aria-label="View cycle summary for @cycle.CycleName"
+                           aria-label="@L["View cycle summary for {0}", cycle.CycleName]"
                            style="--roadmap-start:@Position(cycle.PeriodStart);--roadmap-width:@Percent(end.DayNumber - cycle.PeriodStart.DayNumber + 1)">
                             @if (showPhases)
                             {
@@ -99,7 +98,7 @@
                                 @for (var i = 0; i < deadlines.Length; i++)
                                 {
                                     var next = Math.Clamp(deadlines[i]!.Value.DayNumber + 1, cursor, end.DayNumber + 1);
-                                    <span class="appraisal-roadmap-phase phase-@i" style="flex-grow:@(next - cursor)" aria-hidden="true"></span>
+                                    <span class="appraisal-roadmap-phase phase-@i" data-start="@DateOnly.FromDayNumber(cursor).ToString("yyyy-MM-dd")" data-end="@DateOnly.FromDayNumber(next).ToString("yyyy-MM-dd")" data-label="@phaseNames[i]" style="flex-grow:@(next - cursor)" aria-hidden="true">@phaseNames[i]</span>
                                     cursor = next;
                                 }
                             }
@@ -113,17 +112,17 @@
                 }
             </div>
         </div>
-        <ul class="appraisal-roadmap-legend" aria-label="Timeline legend">
+        <ul class="appraisal-roadmap-legend" aria-label="@L["Timeline legend"]">
             @for (var i = 0; i < phaseNames.Length; i++)
             {
                 <li><span class="appraisal-roadmap-phase phase-@i" aria-hidden="true"></span>@phaseNames[i]</li>
             }
-            <li><span class="appraisal-roadmap-phase phase-period" aria-hidden="true"></span>Review period only</li>
+            <li><span class="appraisal-roadmap-phase phase-period" aria-hidden="true"></span>@L["Review period only"]</li>
             @if (showToday)
             {
-                <li><span class="appraisal-roadmap-today-key" aria-hidden="true"></span>Today · @Model.Today.ToString("dd MMM")</li>
+                <li><span class="appraisal-roadmap-today-key" aria-hidden="true"></span>@L["Today"] · @Model.Today.ToString("dd MMM")</li>
             }
         </ul>
     }
-    @await Html.PartialAsync("_AppraisalPagination", Model)
+    @if (Model.Pages > 1) { @await Html.PartialAsync("_AppraisalPagination", Model) }
 </section>

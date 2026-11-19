@@ -18,6 +18,7 @@ public sealed class LoginModel(
     ISystemParameterService systemParameters,
     ICompanyContextService companyContext,
     HrmsLogin.Data.HrmsDbContext? db = null,
+    HrmsLogin.Services.Localization.UserLanguagePreferenceService? languagePreferences = null,
     ICompanyTimeService? companyTime = null) : PageModel
 {
     [BindProperty, Required(ErrorMessage = "Email address is required."), EmailAddress(ErrorMessage = "Enter a valid email address.")]
@@ -38,7 +39,7 @@ public sealed class LoginModel(
         if (string.Equals(reason, "timeout", StringComparison.OrdinalIgnoreCase))
         {
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            ErrorMessage = "Your session has expired due to inactivity. Please sign in again.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Your session has expired due to inactivity. Please sign in again.");
             return Page();
         }
 
@@ -59,7 +60,7 @@ public sealed class LoginModel(
                 return new JsonResult(new
                 {
                     succeeded = false,
-                    message = "Enter a valid email address and password."
+                    message = HrmsLogin.Services.Localization.Loc.T("Enter a valid email address and password.")
                 }) { StatusCode = StatusCodes.Status400BadRequest };
             }
 
@@ -74,7 +75,7 @@ public sealed class LoginModel(
 
         if (!result.Succeeded || result.User is null)
         {
-            ErrorMessage = "Invalid email address or password.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Invalid email address or password.");
             if (WantsJsonResponse())
             {
                 return new JsonResult(new
@@ -93,7 +94,7 @@ public sealed class LoginModel(
         {
             // This runs only after a correct password, so the message does not
             // disclose whether an arbitrary email address exists.
-            ErrorMessage = "Your account is not linked to an active company. Please contact the system administrator.";
+            ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Your account is not linked to an active company. Please contact the system administrator.");
             if (WantsJsonResponse())
             {
                 return new JsonResult(new { succeeded = false, message = ErrorMessage })
@@ -153,15 +154,17 @@ public sealed class LoginModel(
             principal,
             authProperties);
 
+        await ApplyLanguagePreferenceAsync(result.User.Id, cancellationToken);
+
         var dashboardTarget = dashboardResolver.Resolve(identity.FindFirst(ClaimTypes.Role)?.Value ?? result.RoleCode);
         var target = !string.IsNullOrWhiteSpace(ReturnUrl)
                      && Url.IsLocalUrl(ReturnUrl)
                      && !ReturnUrl.StartsWith("/ChooseCompany", StringComparison.OrdinalIgnoreCase)
             ? ReturnUrl
             : dashboardTarget;
-        // The effective default company is already signed into the cookie.
-        // Multi-company users enter it immediately and can switch later from
-        // the existing header selector.
+        // The employee's home company is signed into the cookie at login.
+        // Multi-company users switch to another authorized company explicitly
+        // from the company selection page.
         RedirectUrl = target;
         if (result.User.MustChangePassword)
         {
@@ -188,4 +191,25 @@ public sealed class LoginModel(
     private bool WantsJsonResponse() =>
         Request.Headers.Accept.Any(value =>
             value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true);
+
+    /// <summary>
+    /// Respect the language selected in the browser cookie (such as on the login page)
+    /// and save it as the user's preference; fall back to the user's previously saved
+    /// preference when no language cookie is set yet.
+    /// </summary>
+    internal async Task ApplyLanguagePreferenceAsync(long userId, CancellationToken cancellationToken)
+    {
+        if (languagePreferences is null) return;
+        var chosen = HrmsLogin.Services.Localization.AppCultures.Normalize(
+            Request.Cookies[HrmsLogin.Services.Localization.AppCultures.CookieName]);
+        if (chosen is not null)
+        {
+            await languagePreferences.SetAsync(userId, chosen, cancellationToken);
+            return;
+        }
+
+        var saved = await languagePreferences.GetAsync(userId, cancellationToken);
+        if (saved is not null)
+            HrmsLogin.Services.Localization.RequestLanguageMiddleware.WriteCookie(Response, saved, Request.IsHttps);
+    }
 }

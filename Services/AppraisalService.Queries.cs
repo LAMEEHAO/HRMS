@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,7 +60,7 @@ public sealed partial class AppraisalService
             .Where(g => g.CompanyId == actor.CompanyId && g.DeletedAt == null && g.AppraisalId.HasValue && ids.Contains(g.AppraisalId.Value))
             .Join(db.Set<AppraisalGoalVersion>(), g => g.CurrentVersionId, v => v.Id, (g, v) => new { g.AppraisalId, v.Weight })
             .GroupBy(g => g.AppraisalId).Select(g => new { Id = g.Key, Count = g.Count(), Weight = g.Sum(x => x.Weight) }).ToListAsync(ct);
-        return (data.Select(x => new AppraisalListRow(x.Id, x.FullName ?? "Employee", x.EmployeeNo ?? "", x.Reviewer ?? "Unassigned", x.CycleName, x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1,
+        return (data.Select(x => new AppraisalListRow(x.Id, x.FullName ?? Loc.T("Employee"), x.EmployeeNo ?? "", x.Reviewer ?? Loc.T("Unassigned"), x.CycleName, x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1,
             !AppraisalAuthorization.IsOwn(slug) || x.ReleasedAt.HasValue || (x.WorkflowVersion == 1 && x.StatusId == completed) ? x.TotalScore : null,
             x.WorkflowState switch { "GOAL_DRAFT" or "GOALS_PENDING" => x.GoalsDue, "SELF_ASSESSMENT" => x.SelfDue, "MANAGER_REVIEW" => x.ManagerDue, "HR_REVIEW" => x.FinalizationDue, _ => null }, Convert.ToBase64String(x.RowVersion)) { CycleId=x.CycleId, CycleState = x.CycleState, GoalCount = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Count ?? 0, GoalWeight = goalSummaries.FirstOrDefault(g => g.Id == x.Id)?.Weight ?? 0 }).ToList(), total);
     }
@@ -85,7 +86,7 @@ public sealed partial class AppraisalService
                           where a.AppraisalCycleId == cycleId
                           orderby e.FullName, a.Id
                           select new { a.Id, Name = e.FullName, e.EmployeeNo, Reviewer = r.FullName, a.WorkflowState, a.ReviewRevision, a.WorkflowVersion, a.RowVersion, a.EmployeeId, a.SupervisorId, a.AssignedHrEmployeeId, a.ReleasedAt, HrName=db.Employees.Where(h=>h.Id==a.AssignedHrEmployeeId&&h.CompanyId==actor.CompanyId).Select(h=>h.FullName).FirstOrDefault(), ActualHr=(from u in db.Users join h in db.Employees on u.EmployeeId equals h.Id where u.Id==a.FinalizedBy&&h.CompanyId==actor.CompanyId select h.FullName).FirstOrDefault() }).Take(2000).ToListAsync(ct);
-        return data.Select(x => new AppraisalListRow(x.Id, x.Name ?? "Employee", x.EmployeeNo ?? "", x.Reviewer ?? "Reviewer", "", x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1, null, null, Convert.ToBase64String(x.RowVersion),x.AssignedHrEmployeeId,x.HrName,x.ActualHr,x.ReleasedAt){OwnerEmployeeId=x.EmployeeId,ReviewerEmployeeId=x.SupervisorId}).ToList();
+        return data.Select(x => new AppraisalListRow(x.Id, x.Name ?? Loc.T("Employee"), x.EmployeeNo ?? "", x.Reviewer ?? Loc.T("Reviewer"), "", x.WorkflowVersion == 1 ? "HISTORICAL" : x.WorkflowState, x.ReviewRevision, x.WorkflowVersion == 1, null, null, Convert.ToBase64String(x.RowVersion),x.AssignedHrEmployeeId,x.HrName,x.ActualHr,x.ReleasedAt){OwnerEmployeeId=x.EmployeeId,ReviewerEmployeeId=x.SupervisorId}).ToList();
     }
     public async Task<IReadOnlyList<AppraisalTemplateRow>> TemplatesAsync(string slug, CancellationToken ct = default)
     {
@@ -107,7 +108,7 @@ public sealed partial class AppraisalService
     {
         var actor = await AccessAsync(slug, ct);
         if (slug is not ("appraisal-cycles" or "staff-scorecard" or "corporate-kpi" or "site-operational-kpi")) throw new UnauthorizedAccessException();
-        return await db.Employees.AsNoTracking().Where(e => e.CompanyId == actor.CompanyId && e.DeletedAt == null).OrderBy(e => e.FullName).Select(e => new AppraisalPerson(e.Id, e.FullName ?? "Employee", e.EmployeeNo ?? "", e.IsActive && db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null),
+        return await db.Employees.AsNoTracking().Where(e => e.CompanyId == actor.CompanyId && e.DeletedAt == null).OrderBy(e => e.FullName).Select(e => new AppraisalPerson(e.Id, e.FullName ?? Loc.T("Employee"), e.EmployeeNo ?? "", e.IsActive && db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null),
             !e.IsActive ? "Inactive employee" : !db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null) ? "No active unlocked linked login" : "Linked account; reviewer permissions are checked on assignment")).Take(2000).ToListAsync(ct);
     }
     public async Task<IReadOnlyList<AppraisalObjectiveRow>> ObjectivesAsync(string slug, long? cycle, CancellationToken ct = default, bool allPublished = false, long? pinnedParentId = null)
@@ -122,7 +123,7 @@ public sealed partial class AppraisalService
                       from b in branches.DefaultIfEmpty()
                       where g.CompanyId == actor.CompanyId && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (kind == null || allPublished ? g.Kind != "EMPLOYEE" && v.IsPublished && (g.ArchivedAt == null || v.Id == pinnedParentId) : g.Kind == kind)
                       orderby v.Id == pinnedParentId descending, g.CreatedAt descending
-                      select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName)
+                      select new AppraisalObjectiveRow(g, v, e.FullName ?? Loc.T("Employee"), b == null ? null : b.SiteName)
                       { IsRateContribution = db.Set<AppraisalGoalVersion>().Any(parent => parent.Id ==
                           db.Set<AppraisalGoalVersion>().Where(p => p.Id == g.PublishedVersionId).Select(p => p.ParentVersionId).FirstOrDefault()
                           && parent.RollupMode == "RATE") }).Take(200).ToListAsync(ct);
@@ -181,7 +182,7 @@ public sealed partial class AppraisalService
                 where g.CompanyId == actor.CompanyId && g.Kind == kind && g.DeletedAt == null && (cycle == null || g.CycleId == cycle) && (search == null || search == "" || v.Title.Contains(search) || e.FullName!.Contains(search))
                 where id != null ? g.Id == id : (g.ArchivedAt != null) == archived
                 orderby g.CreatedAt descending, g.Id descending
-                select new AppraisalObjectiveRow(g, v, e.FullName ?? "Employee", b == null ? null : b.SiteName) { PublishedDefinition = published,
+                select new AppraisalObjectiveRow(g, v, e.FullName ?? Loc.T("Employee"), b == null ? null : b.SiteName) { PublishedDefinition = published,
                     IsRateContribution = published != null && db.Set<AppraisalGoalVersion>()
                         .Any(parent => parent.Id == published.ParentVersionId && parent.RollupMode == "RATE") };
     }
@@ -209,7 +210,7 @@ public sealed partial class AppraisalService
                           && version.DeletedAt == null && parentVersion.IsPublished && parentVersion.DeletedAt == null
                       orderby version.Title, site.Id
                       select new LinkedSiteKpi(parent.Id,
-                          new AppraisalObjectiveRow(site, version, owner.FullName ?? "Employee", branch == null ? null : branch.SiteName),
+                          new AppraisalObjectiveRow(site, version, owner.FullName ?? Loc.T("Employee"), branch == null ? null : branch.SiteName),
                           parentVersion.VersionNo,
                           db.Set<AppraisalKpiMeasurement>().AsNoTracking().Where(m => m.GoalVersionId == version.Id)
                               .OrderByDescending(m => m.Id).FirstOrDefault())).ToListAsync(ct);
@@ -223,7 +224,7 @@ public sealed partial class AppraisalService
         var inputs = await db.Set<AppraisalReviewInput>().AsNoTracking().Where(x => x.AppraisalId == a.Id && x.Revision == a.ReviewRevision && x.DeletedAt == null && (x.Phase == "SELF" || !own)).ToListAsync(ct);
         var history = await (from h in db.Set<AppraisalStatusHistory>().AsNoTracking() join v in db.ReferenceValues on h.NewStatusId equals v.Id where h.AppraisalId == id orderby h.ChangedAt descending, h.Id descending select new AppraisalHistoryRow(v.ValueName, h.ChangedAt, h.Remarks)).Take(100).ToListAsync(ct);
         var snapshots = await db.Set<AppraisalReviewVersion>().AsNoTracking().Where(v => v.AppraisalId == id && (own ? (v.Kind == "FINAL" || v.Kind == "ACKNOWLEDGEMENT") : true)).OrderByDescending(v => v.Revision).ThenByDescending(v => v.CreatedAt).Take(100).ToListAsync(ct);
-        return new(a.Id, a.EmployeeId, a.SupervisorId, employee.FullName ?? "Employee", employee.EmployeeNo ?? "", reviewer.FullName ?? "Reviewer", cycle.CycleName, legacy ? "HISTORICAL" : a.WorkflowState, a.ReviewRevision, legacy, Convert.ToBase64String(a.RowVersion), cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue,
+        return new(a.Id, a.EmployeeId, a.SupervisorId, employee.FullName ?? Loc.T("Employee"), employee.EmployeeNo ?? "", reviewer.FullName ?? Loc.T("Reviewer"), cycle.CycleName, legacy ? "HISTORICAL" : a.WorkflowState, a.ReviewRevision, legacy, Convert.ToBase64String(a.RowVersion), cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue,
             a.EmployeeComments, !own ? a.SupervisorComments : null, released ? a.FinalFeedback : null, slug == "staff-scorecard" && actor.EmployeeId != a.EmployeeId && actor.Access.AllowedActions.Contains("appraisal.private_notes") ? a.HrComments : null,
             released ? a.TotalScore : null, a.ReleasedAt, a.AcknowledgedAt,
             await db.Set<AppraisalCriterion>().AsNoTracking().Where(c => c.FormVersionId == a.FormVersionId && c.DeletedAt == null).OrderBy(c => c.DisplayOrder).ToListAsync(ct),

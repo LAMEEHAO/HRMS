@@ -4,14 +4,14 @@
 }
 <section class="content-card company-browse-panel">
     <form method="get" class="company-browse-filters">
-        <label><span>Search companies</span><span class="company-browse-input-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input class="dashboard-input" type="search" name="Search" value="@Model.Search" placeholder="Company name or code" maxlength="150" /></span></label>
-        <label><span>Status</span><span class="company-browse-select-wrap"><select class="dashboard-input" name="Status"><option value="">All statuses</option><option value="active" selected="@(Model.Status == "active")">Active</option><option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></label>
-        <div class="company-browse-filter-actions"><button class="dashboard-button" type="submit">Search</button><a class="dashboard-button secondary" asp-page="@pagePath" asp-route-roleDashboard="@Model.Role">Clear</a></div>
+        <label><span>@L["Search companies"]</span><span class="company-browse-input-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input class="dashboard-input" type="search" name="Search" value="@Model.Search" placeholder="@L["Company name or code"]" maxlength="150" /></span></label>
+        <label><span>@L["Status"]</span><span class="company-browse-select-wrap"><select class="dashboard-input" name="Status"><option value="">@L["All statuses"]</option><option value="active" selected="@(Model.Status == "active")">@L["Active"]</option><option value="inactive" selected="@(Model.Status == "inactive")">@L["Inactive"]</option></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></label>
+        <div class="company-browse-filter-actions"><button class="dashboard-button" type="submit">@L["Search"]</button><a class="dashboard-button secondary" asp-page="@pagePath" asp-route-roleDashboard="@Model.Role">@L["Clear"]</a></div>
     </form>
-    <div class="company-browse-summary" role="status"><span><strong>@Model.Results.Total</strong> @(Model.Results.Total == 1 ? "company" : "companies")</span><span>Page @Model.Results.Page of @Model.Results.Pages</span></div>
+    <div class="company-browse-summary" role="status"><span><strong>@Model.Results.Total</strong> @(Model.Results.Total == 1 ? L["company"] : L["companies"])</span><span>@L["Page {0} of {1}", Model.Results.Page, Model.Results.Pages]</span></div>
     @if (Model.Results.Rows.Count == 0)
     {
-        <div class="company-browse-empty"><h2>No companies found</h2><p>Try a different search or status filter. If you need a company assignment, contact your administrator.</p></div>
+        <div class="company-browse-empty"><h2>@L["No companies found"]</h2><p>@L["Try a different search or status filter. If you need a company assignment, contact your administrator."]</p></div>
     }
     else
     {
@@ -20,27 +20,27 @@
             {
                 var initials = string.Concat(c.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpperInvariant(s[0])));
                 <article class="company-browse-card @(c.IsCurrent ? "is-current" : "")">
-                    <div class="company-browse-card-top"><span class="status-badge @(c.IsActive ? "active" : "inactive")"><span aria-hidden="true">●</span> @(c.IsActive ? "Active" : "Inactive")</span>@if (c.IsHome) { <span class="company-browse-tag">Home company</span> } else if (c.IsAssigned) { <span class="company-browse-tag">Assigned</span> }</div>
+                    <div class="company-browse-card-top"><span class="status-badge @(c.IsActive ? "active" : "inactive")"><span aria-hidden="true">●</span> @(c.IsActive ? L["Active"] : L["Inactive"])</span>@if (c.IsHome) { <span class="company-browse-tag">@L["Home company"]</span> } else if (c.IsAssigned) { <span class="company-browse-tag">@L["Assigned"]</span> }</div>
                     <div class="company-browse-identity">
                         <div class="company-browse-logo" data-company-logo>
-                            @if (c.Logo != null) { <img src="@c.Logo" alt="@c.Name logo" loading="lazy" referrerpolicy="no-referrer" data-company-logo-image /> }
+                            @if (c.Logo != null) { <img src="@c.Logo" alt="@L["{0} logo", c.Name]" loading="lazy" referrerpolicy="no-referrer" data-company-logo-image /> }
                             <span aria-hidden="true" data-company-initials hidden="@(c.Logo != null)">@initials</span>
                         </div>
                         <div><span class="company-browse-code">@c.Code</span><h2>@c.Name</h2></div>
                     </div>
                     <div class="company-browse-card-bottom">
                         @if (c.IsCurrent)
-                        { <span class="company-browse-current">✓ Current company</span> }
+                        { <span class="company-browse-current">✓ @L["Current company"]</span> }
                         else if (c.IsAssigned && c.IsActive)
-                        { <span class="company-browse-tag">Access assigned</span> }
+                        { <span class="company-browse-tag">@L["Access assigned"]</span> }
                         else
-                        { <span class="company-browse-locked">@(c.IsAssigned ? "Inactive company" : "Not assigned")</span> }
+                        { <span class="company-browse-locked">@(c.IsAssigned ? L["Inactive company"] : L["Not assigned"])</span> }
                     </div>
                     @if (!Model.Directory && c.IsAssigned && Model.CanViewCompany)
                     {
                         <div class="company-browse-management">
-                            <a class="company-browse-text-link" asp-page="/Dashboard/Company" asp-route-roleDashboard="@Model.Role" asp-route-mode="details" asp-route-id="@c.Id">Company details <span aria-hidden="true">↗</span></a>
-                            @if (Model.CanEditCompany) { <a class="company-browse-edit" asp-page="/Dashboard/Company" asp-route-roleDashboard="@Model.Role" asp-route-mode="edit" asp-route-id="@c.Id" title="Edit company" aria-label="Edit @c.Name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a3 3 0 0 0-4-4L4 15Z"/></svg></a> }
+                            <a class="company-browse-text-link" asp-page="/Dashboard/Company" asp-route-roleDashboard="@Model.Role" asp-route-mode="details" asp-route-id="@c.Id">@L["Company details"] <span aria-hidden="true">↗</span></a>
+                            @if (Model.CanEditCompany) { <a class="company-browse-edit" asp-page="/Dashboard/Company" asp-route-roleDashboard="@Model.Role" asp-route-mode="edit" asp-route-id="@c.Id" title="@L["Edit company"]" aria-label="@L["Edit {0}", c.Name]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a3 3 0 0 0-4-4L4 15Z"/></svg></a> }
                         </div>
                     }
                 </article>
@@ -49,10 +49,10 @@
     }
     @if (Model.Results.Pages > 1)
     {
-        <nav class="company-browse-pager" aria-label="Company pages">
-            @if (Model.Results.Page > 1) { <a class="dashboard-button secondary small" asp-page="@pagePath" asp-route-roleDashboard="@Model.Role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.Results.Page - 1)" rel="prev">Previous</a> }
-            <span>Page @Model.Results.Page of @Model.Results.Pages</span>
-            @if (Model.Results.Page < Model.Results.Pages) { <a class="dashboard-button secondary small" asp-page="@pagePath" asp-route-roleDashboard="@Model.Role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.Results.Page + 1)" rel="next">Next</a> }
+        <nav class="company-browse-pager" aria-label="@L["Company pages"]">
+            @if (Model.Results.Page > 1) { <a class="dashboard-button secondary small" asp-page="@pagePath" asp-route-roleDashboard="@Model.Role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.Results.Page - 1)" rel="prev">@L["Previous"]</a> }
+            <span>@L["Page {0} of {1}", Model.Results.Page, Model.Results.Pages]</span>
+            @if (Model.Results.Page < Model.Results.Pages) { <a class="dashboard-button secondary small" asp-page="@pagePath" asp-route-roleDashboard="@Model.Role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.Results.Page + 1)" rel="next">@L["Next"]</a> }
         </nav>
     }
 </section>

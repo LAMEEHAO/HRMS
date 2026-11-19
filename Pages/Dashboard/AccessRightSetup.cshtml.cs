@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -20,11 +21,11 @@ public sealed class AccessRightSetupModel(
     public bool CanEdit { get; private set; }
     [BindProperty(SupportsGet = true)] public string EditorScope { get; set; } = "company";
     public string ScopeLabel => db?.CompanyAuthorizationEnabled == true
-        ? EditorScope == "platform" ? "Platform permissions" : "Current company permissions" : "Access Right Setup";
+        ? EditorScope == "platform" ? Loc.T("Platform permissions") : Loc.T("Current company permissions") : Loc.T("Access Right Setup");
     public string CurrentModuleSlug => db?.CompanyAuthorizationEnabled == true && EditorScope == "platform"
         ? "platform-access-rights" : "access-right-setup";
     public string PageTitle => db?.CompanyAuthorizationEnabled == true
-        ? EditorScope == "platform" ? "Platform Access Rights" : "Company Access Right Setup" : "Access Right Setup";
+        ? EditorScope == "platform" ? Loc.T("Platform Access Rights") : Loc.T("Company Access Right Setup") : Loc.T("Access Right Setup");
 
     [BindProperty(SupportsGet = true)]
     public long? GroupId { get; set; }

@@ -2,20 +2,20 @@
 @model HrmsLogin.Pages.Payroll.ClaimsApprovalModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Claims Approval";
+    ViewData["Title"] = L["Claims Approval"].Value;
     ViewData["CurrentModule"] = "claims-approval";
 }
 <div class="container-fluid">
-    <h1>Claims Approval</h1>
+    <h1>@L["Claims Approval"]</h1>
     <table class="table">
         <thead>
             <tr>
-                <th>Employee</th>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Description</th>
+                <th>@L["Employee"]</th>
+                <th>@L["Date"]</th>
+                <th>@L["Type"]</th>
+                <th>@L["Description"]</th>
                 <th>RM</th>
-                <th>Status</th>
+                <th>@L["Status"]</th>
                 <th></th>
             </tr>
         </thead>
@@ -25,15 +25,15 @@
                 <tr>
                     <td>@Model.Names.GetValueOrDefault(c.EmployeeId, "")</td>
                     <td>@c.ClaimDate.ToString("dd/MM/yyyy")</td>
-                    <td>@c.ClaimType</td>
+                    <td>@L[c.ClaimType]</td>
                     <td>@c.Description</td>
                     <td>@c.Amount.ToString("N2")</td>
-                    <td>@c.Status</td>
+                    <td>@L[c.Status]</td>
                     <td>@if (c.Status == "Pending") {
                         <form method="post" class="d-flex gap-1"><input type="hidden" name="id" value="@c.Id" /><input
-                            name="comment" class="form-control form-control-sm" placeholder="Comment" />
-                            <button class="btn btn-success" asp-page-handler="Approve">Approve</button><button
-                            class="btn btn-outline-danger" asp-page-handler="Reject">Reject</button>
+                            name="comment" class="form-control form-control-sm" placeholder="@L["Comment"]" />
+                            <button class="btn btn-success" asp-page-handler="Approve">@L["Approve"]</button><button
+                            class="btn btn-outline-danger" asp-page-handler="Reject">@L["Reject"]</button>
                         </form>
                     }
                 </td>

@@ -35,6 +35,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(EmailTemplatesModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development",Args=["--hostBuilder:reloadConfigOnChange=false"]});
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o=>{o.Events.OnRedirectToAccessDenied=c=>{c.Response.StatusCode=403;return Task.CompletedTask;};o.Events.OnRedirectToLogin=c=>{c.Response.StatusCode=401;return Task.CompletedTask;};});
+        var translationCatalog=new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root,"Resources","i18n"));
+        HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+        builder.Services.AddSingleton(translationCatalog);
+        builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory,HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+        builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>),typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+        builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(sp=>sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+        builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
         builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();builder.Services.AddRazorPages().AddApplicationPart(typeof(EmailTemplatesModel).Assembly);
         builder.Services.AddScoped(sp=>fixture.NewScopedContext(http:sp.GetRequiredService<IHttpContextAccessor>()));
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());builder.Services.AddMemoryCache();builder.Services.AddSingleton<INavigationCacheSignal,NavigationCacheSignal>();

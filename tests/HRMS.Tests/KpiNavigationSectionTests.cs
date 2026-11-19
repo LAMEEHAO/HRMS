@@ -28,6 +28,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var mainIds = await db.Modules.Where(m => m.RouteSlug == "my-appraisal" || m.RouteSlug == "team-appraisals").Select(m => m.Id).ToListAsync();
         await db.RoleModulePermissions.Where(p => p.CompanyId == s.Company && p.RoleId == s.Role && mainIds.Contains(p.ModuleId))
             .ExecuteUpdateAsync(update => update.SetProperty(p => p.CanView, false));
+        http.HttpContext.Items.Clear(); // Start a new request after changing saved grants.
         var fallback = await Navigation(db,http).GetDefinitionAsync(http.HttpContext.User);
         var fallbackItems = fallback!.Groups.Single(g=>g.Title=="KPI & Appraisal").Items;
         Assert.Contains(fallbackItems, item => item.Slug == "self-assessment" && item.Title == "My Appraisal");

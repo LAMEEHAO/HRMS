@@ -1,0 +1,41 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{ var table = Model.Mode == "table"; var counts = Model.Objectives.ToLookup(row => CorporateKpiDisplay.Status(row, Model.Today).Code); }
+<div class="corporate-kpi-sticky-sentinel" aria-hidden="true"></div>
+    <div class="corporate-kpi-status-bar">
+        <div class="corporate-kpi-chip-window">
+        <div class="corporate-kpi-status-chips" data-kpi-chips hidden role="group" aria-label="@L["Filter by status on this page"]">
+            <button type="button" data-kpi-filter="all" aria-pressed="true">@await Html.PartialAsync("_CorporateKpiIcon", "all") All <span>@Model.Objectives.Count</span></button>
+            @foreach (var status in CorporateKpiDisplay.Legend)
+            {
+                var count = counts[status.Code].Count();
+                <button type="button" data-kpi-filter="@status.Code" data-kpi-status="@status.Code" data-empty="@(count == 0 ? "true" : "false")" aria-pressed="false">
+                    @await Html.PartialAsync("_CorporateKpiIcon", status.Code) @status.Label <span>@count</span>
+                </button>
+            }
+        </div>
+        </div>
+    <div class="corporate-kpi-status-actions">
+    <nav class="corporate-kpi-views" aria-label="@L["KPI view"]">
+        <a data-corporate-view-select="map" href="@Model.Link()" aria-current="@(!table ? "page" : null)">@L["Map"]</a>
+        <a data-corporate-view-select="table" href="@Model.Link("table")" aria-current="@(table ? "page" : null)">@L["Table"]</a>
+    </nav>
+        <button type="button" class="corporate-kpi-guide-trigger" popovertarget="corporate-kpi-status-guide" aria-label="@L["Status guide"]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+    </div>
+        <div id="corporate-kpi-status-guide" class="corporate-kpi-popover" popover role="dialog" aria-labelledby="corporate-kpi-status-title">
+            <h3 id="corporate-kpi-status-title" tabindex="-1" autofocus>@L["Status guide"]</h3>
+            <div class="corporate-kpi-guide-grid">
+                @foreach (var status in CorporateKpiDisplay.Legend)
+                {
+                    @await Html.PartialAsync("_CorporateKpiStatus", (status.Code, status.Label, status.Icon))
+                    <small>@status.Meaning</small>
+                }
+            </div>
+            <footer><small>@L["Weight badge = KPI’s share of the company score."]</small></footer>
+        </div>
+        @if (Model.Pages > 1)
+        {
+            <small>@L["Status counts and filtering apply to this page."]</small>
+        }
+        <p data-kpi-filter-result role="status" class="visually-hidden"></p>
+    </div>

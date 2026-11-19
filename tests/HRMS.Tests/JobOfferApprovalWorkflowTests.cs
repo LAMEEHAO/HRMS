@@ -239,7 +239,8 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         bool canSensitive = true,
         IHrmsEmailSender? emailSender = null,
         bool? employeeCreate = null,
-        bool? employeeSensitive = null)
+        bool? employeeSensitive = null,
+        bool withCourseAutoEnroll = false)
     {
         var http = new FixedHttpContext
         {
@@ -266,7 +267,10 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var messaging = new RecruitmentMessaging(db, _protection, settings, null, emailSender,EmailTemplateTestSetup.Renderer(db));
         var parameters = new SystemParameterService(db, companyCtx);
         var userGroups = new UserGroupGrantService(db, nav, http);
-        var creation = new EmployeeCreationService(db, lifecycle, audit, protector, parameters, SqlServerFixture.Hasher, userGroups);
+        var courseAccess = withCourseAutoEnroll
+            ? new CourseAccessService(db, nav, companyCtx, audit, dbContextFactory: () => fixture.NewContext())
+            : null;
+        var creation = new EmployeeCreationService(db, lifecycle, audit, protector, parameters, SqlServerFixture.Hasher, userGroups, courseAccess);
         return new RecruitmentService(db, lifecycle, audit, protector, creation, security, messaging, settings, clock);
     }
 
@@ -991,5 +995,512 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var result = await svc.ConvertAsync(input, default);
         Assert.NotNull(result);
         Assert.True(result.EmployeeId > 0);
+    }
+
+    [Fact]
+    public async Task CandidateAcceptOffer_QueuesConfirmationEmailWithHrNextSteps_WhileDeclineDoesNot()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var emailSender = new FailingEmailSender { ShouldFail = false };
+
+        var preparerSvc = CreateService(db, s.CompanyA, s.HrPreparer, emailSender: emailSender);
+        var approverSvc = CreateService(db, s.CompanyA, s.DirectorApprover, emailSender: emailSender);
+        var publicSvc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: false, canCreate: false, canEdit: false, canSensitive: false, emailSender: emailSender);
+
+        await approverSvc.SaveOfferApprovalWorkflowAsync(new OfferWorkflowConfigInput
+        {
+            WorkflowName = "1-Step Director Approval",
+            IsActive = true,
+            Steps =
+            [
+                new OfferWorkflowStepInput { StepOrder = 1, StepName = "Director Approval", ApproverSelectionMethod = "SPECIFIC_USER", ApproverUserId = s.DirectorApprover, IsRequired = true }
+            ]
+        }, default);
+
+        var draftInput = ValidOfferInput(s, "submit", 4500m);
+        await preparerSvc.SaveAsync("job-offers", draftInput, default);
+        var offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.ApplicationId == s.ApplicationId);
+
+        await approverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offer.Id,
+            RowVersion = Version(offer.RowVersion),
+            Decision = "APPROVE",
+            Comment = "Approved for candidate"
+        }, default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offer.Id);
+        await preparerSvc.SendApprovedOfferAsync(offer.Id, Version(offer.RowVersion), default);
+
+        var sentMessage = Assert.Single(emailSender.SentMessages);
+        var tokenMatch = System.Text.RegularExpressions.Regex.Match(sentMessage.Text, @"\?token=([^\s&]+)");
+        Assert.True(tokenMatch.Success);
+        var token = Uri.UnescapeDataString(tokenMatch.Groups[1].Value);
+
+        var view = await publicSvc.CandidateViewAsync(token, _protection, default);
+        var acceptInput = view.Input;
+        acceptInput.DataConsent = true;
+        await publicSvc.SubmitCandidateAsync(token, acceptInput, "accept", _protection, "127.0.0.1", default);
+
+        offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offer.Id);
+        Assert.Equal(s.Ref["OFFER_STATUS:ACCEPTED"], offer.StatusId);
+        Assert.NotNull(offer.AcceptedAt);
+
+        var confirmationRow = await db.Set<RecruitmentEmail>().AsNoTracking()
+            .SingleAsync(m => m.ApplicationId == s.ApplicationId && m.TemplateCode == "OFFER_ACCEPTED_CONFIRMATION");
+        Assert.Equal($"offer-accepted:{offer.Id}", confirmationRow.DeduplicationKey);
+
+        var json = _protection.CreateProtector("Recruitment.Email.v1").Unprotect(confirmationRow.Payload);
+        var confirmationMail = System.Text.Json.JsonSerializer.Deserialize<RecruitmentMail>(json)!;
+        var personal = await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p => p.ApplicationId == s.ApplicationId);
+
+        Assert.Equal(personal.PersonalEmail, confirmationMail.To);
+        Assert.Contains("Offer Acceptance Confirmed", confirmationMail.Subject);
+        Assert.Contains(offer.OfferNo, confirmationMail.Subject);
+        Assert.Contains("Software Engineer", confirmationMail.Body);
+        Assert.Contains("What the HR Team Will Do Next", confirmationMail.Body);
+        Assert.Contains("employee profile", confirmationMail.Body);
+        Assert.NotNull(confirmationMail.Html);
+        Assert.Contains("What the HR Team Will Do Next", confirmationMail.Html);
+
+        // Declining a separate offer must NOT send the offer-accepted confirmation email
+        var vacancy2 = new JobVacancy
+        {
+            CompanyId = s.CompanyA,
+            PositionId = s.PositionId,
+            VacancyCode = "VAC2-" + Guid.NewGuid().ToString("N")[..6],
+            Title = "Software Engineer Vacancy 2",
+            Openings = 1,
+            IsActive = true,
+            StatusId = s.Ref["VACANCY_STATUS:OPEN"],
+            EmploymentTypeId = s.PermanentTypeId,
+            HiringManagerId = s.DirectorApprover,
+            RecruiterUserId = s.HrPreparer,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(vacancy2);
+        await db.SaveChangesAsync();
+
+        var secondApp = new JobApplication
+        {
+            AppliedCompanyId = s.CompanyA,
+            AppliedPositionId = s.PositionId,
+            VacancyId = vacancy2.Id,
+            ApplicationNo = "APP-DECLINE-" + Guid.NewGuid().ToString("N")[..6],
+            StatusId = s.Ref["APPLICATION_STATUS:OFFER"],
+            ExpectedSalary = 4000m,
+            ApplicationDate = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(secondApp);
+        await db.SaveChangesAsync();
+        db.Add(new ApplicantPersonalDetail
+        {
+            ApplicationId = secondApp.Id,
+            FullName = "Decline Tester",
+            PersonalEmail = $"decline.{Guid.NewGuid():N}@invalid.test",
+            MobileNo = "0123456789",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var declineSvc = CreateService(db, s.CompanyA, s.HrPreparer, emailSender: emailSender);
+        var declineOfferInput = ValidOfferInput(s, "submit", 4500m);
+        declineOfferInput.ApplicationId = secondApp.Id;
+        await declineSvc.SaveAsync("job-offers", declineOfferInput, default);
+        var offer2 = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.ApplicationId == secondApp.Id);
+
+        await approverSvc.DecideOfferApprovalAsync(new OfferApprovalDecisionInput
+        {
+            OfferId = offer2.Id,
+            RowVersion = Version(offer2.RowVersion),
+            Decision = "APPROVE",
+            Comment = "Approved"
+        }, default);
+        offer2 = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offer2.Id);
+        await declineSvc.SendApprovedOfferAsync(offer2.Id, Version(offer2.RowVersion), default);
+
+        var secondSent = emailSender.SentMessages[1];
+        var tokenMatch2 = System.Text.RegularExpressions.Regex.Match(secondSent.Text, @"\?token=([^\s&]+)");
+        var token2 = Uri.UnescapeDataString(tokenMatch2.Groups[1].Value);
+        var view2 = await publicSvc.CandidateViewAsync(token2, _protection, default);
+        var declineInput = view2.Input;
+        declineInput.DataConsent = true;
+        declineInput.Reason = "Accepted another role";
+        await publicSvc.SubmitCandidateAsync(token2, declineInput, "decline", _protection, "127.0.0.1", default);
+
+        Assert.False(await db.Set<RecruitmentEmail>().AnyAsync(m => m.ApplicationId == secondApp.Id && m.TemplateCode == "OFFER_ACCEPTED_CONFIRMATION"));
+        Assert.True(await db.Set<RecruitmentEmail>().AnyAsync(m => m.ApplicationId == secondApp.Id && m.TemplateCode == "OFFER_RESPONSE_RECEIVED"));
+    }
+
+    [Fact]
+    public async Task RecruitmentAssignableGroups_OptOutBlocklist_AutoIncludesNewGroups_AndBlocksRestrictedOnConvert()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+
+        var superAdminRole = await db.Roles.SingleAsync(r => r.RoleCode == "SUPER_ADMIN");
+        var employeeRole = await db.Roles.SingleOrDefaultAsync(r => r.RoleCode == "EMPLOYEE");
+        if (employeeRole == null)
+        {
+            employeeRole = new Role { RoleCode = "EMPLOYEE", RoleName = "Employee", IsSystemRole = true, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+            db.Add(employeeRole);
+            await db.SaveChangesAsync();
+        }
+
+        var http = new FixedHttpContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim(ClaimTypes.NameIdentifier, s.HrPreparer.ToString()),
+                    new Claim(CompanyClaims.CompanyId, s.CompanyA.ToString())
+                ], "test"))
+            }
+        };
+        var nav = new OfferNavigation(true, true, true, true, employeeCreate: true, employeeSensitive: true);
+        var grants = new UserGroupGrantService(db, nav, http);
+
+        // Before restricting anything: all active groups (including Super Admin) are assignable automatically
+        var initialAssignable = await grants.GetRecruitmentAssignableAsync(default);
+        Assert.Contains(initialAssignable, g => g.Id == superAdminRole.Id);
+        Assert.Contains(initialAssignable, g => g.Id == employeeRole.Id);
+
+        // Add SUPER_ADMIN to the opt-out blocklist for Company A
+        db.RecruitmentRestrictedRoles.Add(new RecruitmentRestrictedRole
+        {
+            CompanyId = s.CompanyA,
+            RoleId = superAdminRole.Id,
+            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedBy = s.HrPreparer
+        });
+        await db.SaveChangesAsync();
+
+        // Create a brand-new user group AFTER restricting SUPER_ADMIN
+        var newDynamicRole = new Role { RoleCode = "SALES_EXEC_" + Guid.NewGuid().ToString("N")[..6], RoleName = "Sales Executive", IsSystemRole = false, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Add(newDynamicRole);
+        await db.SaveChangesAsync();
+
+        var updatedAssignable = await grants.GetRecruitmentAssignableAsync(default);
+        Assert.DoesNotContain(updatedAssignable, g => g.Id == superAdminRole.Id);
+        Assert.Contains(updatedAssignable, g => g.Id == employeeRole.Id);
+        Assert.Contains(updatedAssignable, g => g.Id == newDynamicRole.Id);
+
+        // Prepare accepted offer ready to convert
+        var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == s.ApplicationId);
+        personal.Address = "123 Test Street";
+        personal.EncryptedNricOrPassport = [1, 2, 3];
+        personal.NricOrPassportBlindIndex = Guid.NewGuid().ToByteArray();
+        personal.DateOfBirth = new DateOnly(1995, 1, 1);
+        db.Add(new ApplicantDeclaration
+        {
+            ApplicationId = s.ApplicationId,
+            DataConsent = true,
+            SubmittedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        db.BranchSites.Add(new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-OPT-" + s.CompanyA, SiteName = "HQ", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantStatutoryInfo
+        {
+            ApplicationId = s.ApplicationId,
+            BankId = 1,
+            EncryptedBankAccountNo = [1, 2, 3],
+            BankAccountNoLast4 = "6789",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        db.Add(new ApplicantEmergencyContact
+        {
+            ApplicationId = s.ApplicationId,
+            ContactName = "Emergency Contact",
+            RelationshipId = s.Ref["RELATIONSHIP:SPOUSE"],
+            ContactNo = "0123456789",
+            IsPrimary = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        var offer = new JobOffer
+        {
+            ApplicationId = s.ApplicationId,
+            StatusId = s.Ref["OFFER_STATUS:ACCEPTED"],
+            AcceptedAt = DateTimeOffset.UtcNow,
+            PositionId = s.PositionId,
+            ProposedStartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)),
+            BasicSalary = 5000m,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true);
+
+        // Restricted role is rejected on ConvertAsync POST
+        var blockedInput = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Version(offer.RowVersion),
+            LoginEmail = $"blocked.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = s.HrPreparer,
+            UserGroupId = superAdminRole.Id
+        };
+        var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(blockedInput, default));
+        Assert.Equal(UserGroupGrantService.RestrictedRecruitmentGroupMessage, ex.Message);
+
+        // Newly created non-restricted role succeeds on ConvertAsync POST without manual setup
+        var allowedInput = new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Version(offer.RowVersion),
+            LoginEmail = $"allowed.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = s.HrPreparer,
+            UserGroupId = newDynamicRole.Id
+        };
+        var result = await svc.ConvertAsync(allowedInput, default);
+        Assert.True(result.EmployeeId > 0);
+        Assert.Equal(newDynamicRole.RoleName, result.UserGroupName);
+    }
+
+    [Fact]
+    public async Task Migration_187_And_188_AreIdempotent()
+    {
+        await using var db = fixture.NewContext();
+        if (!await db.Modules.AnyAsync(m => m.ModuleCode == "RECRUITMENT_SETUP" && m.DeletedAt == null))
+        {
+            db.Modules.Add(new Module
+            {
+                ModuleCode = "RECRUITMENT_SETUP",
+                ModuleName = "Recruitment Setup",
+                ModuleType = "GROUP",
+                RouteSlug = "recruitment-setup",
+                WorkspaceScope = "COMPANY",
+                DataScope = "COMPANY",
+                IsActive = true,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+        await db.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID('dbo.hrms_setup_versions', 'U') IS NULL
+                CREATE TABLE dbo.hrms_setup_versions (version_key varchar(150) PRIMARY KEY, applied_at datetimeoffset DEFAULT SYSDATETIMEOFFSET());
+            """);
+
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "HRMS.Login.csproj"))) root = root.Parent;
+        Assert.NotNull(root);
+
+        foreach (var file in new[] { "187_RecruitmentRestrictedRolesModule.sql", "187_RecruitmentRestrictedRolesModule.sql", "188_VerifyRecruitmentRestrictedRolesModule.sql" })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(root!.FullName, "Database", file));
+            foreach (var batch in System.Text.RegularExpressions.Regex.Split(sql, @"^\s*GO\s*(?:--.*)?$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(batch))
+                    await db.Database.ExecuteSqlRawAsync(batch);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ConvertAsync_OptionC_AllowsSameGradeSupervisor_OrReplacesCurrentCompanyLeader()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var hrLeader = await db.Employees.SingleAsync(e => e.Id == s.HrPreparer);
+        hrLeader.SuperiorId = null;
+        hrLeader.DateOfJoining = today.AddYears(-1);
+        var otherEmps = await db.Employees.Where(e => e.CompanyId == s.CompanyA && e.Id != s.HrPreparer).ToListAsync();
+        foreach (var emp in otherEmps) emp.SuperiorId = s.HrPreparer;
+
+        db.EmployeeAssignmentHistories.Add(new EmployeeAssignmentHistory
+        {
+            EmployeeId = hrLeader.Id,
+            CompanyId = s.CompanyA,
+            BranchId = s.CompanyA,
+            DepartmentId = s.CompanyA,
+            PositionId = s.PositionId,
+            JobGradeId = hrLeader.JobGradeId,
+            SuperiorId = null,
+            EffectiveFrom = today.AddYears(-1),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+
+        var role = await db.Roles.FirstAsync(r => r.DeletedAt == null && r.IsActive);
+        db.BranchSites.Add(new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-OPTC-" + s.CompanyA, SiteName = "HQ", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+
+        // Also add a lower-grade position (GradeLevel = 3 < current leader GradeLevel = 5)
+        var lowerGrade = new JobGrade { GradeCode = "LOW" + s.CompanyA, GradeName = "Junior Grade", GradeLevel = 3, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Add(lowerGrade);
+        await db.SaveChangesAsync();
+        db.Add(new CompanyJobGrade { CompanyId = s.CompanyA, JobGradeId = lowerGrade.Id, MinimumSalary = 2000m, MaximumSalary = 4000m, IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+        var lowerPos = new Position { CompanyId = s.CompanyA, DepartmentId = s.CompanyA, JobGradeId = lowerGrade.Id, PositionCode = "JR" + s.CompanyA, PositionTitle = "Junior Staff", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.Add(lowerPos);
+        await db.SaveChangesAsync();
+
+        async Task<JobOffer> MakeAcceptedOfferAsync(long positionId, string tag)
+        {
+            var vac = new JobVacancy { CompanyId = s.CompanyA, PositionId = positionId, VacancyCode = "VAC-" + tag + "-" + Guid.NewGuid().ToString("N")[..6], Title = "Role " + tag, Openings = 1, IsActive = true, StatusId = s.Ref["VACANCY_STATUS:OPEN"], EmploymentTypeId = s.PermanentTypeId, HiringManagerId = s.DirectorApprover, RecruiterUserId = s.HrPreparer, CreatedAt = DateTimeOffset.UtcNow };
+            db.Add(vac);
+            await db.SaveChangesAsync();
+            var app = new JobApplication { AppliedCompanyId = s.CompanyA, AppliedPositionId = positionId, VacancyId = vac.Id, ApplicationNo = "APP-" + tag + "-" + Guid.NewGuid().ToString("N")[..6], StatusId = s.Ref["APPLICATION_STATUS:OFFER"], ExpectedSalary = 5000m, ApplicationDate = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow };
+            db.Add(app);
+            await db.SaveChangesAsync();
+            db.Add(new ApplicantPersonalDetail { ApplicationId = app.Id, FullName = "Candidate " + tag, PersonalEmail = $"cand.{tag}.{Guid.NewGuid():N}@invalid.test", MobileNo = "0123456789", Address = "123 St", EncryptedNricOrPassport = [1, 2, 3], NricOrPassportBlindIndex = Guid.NewGuid().ToByteArray(), DateOfBirth = new DateOnly(1992, 2, 2), CreatedAt = DateTimeOffset.UtcNow });
+            db.Add(new ApplicantDeclaration { ApplicationId = app.Id, DataConsent = true, SubmittedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
+            db.Add(new ApplicantStatutoryInfo { ApplicationId = app.Id, BankId = 1, EncryptedBankAccountNo = [1, 2, 3], BankAccountNoLast4 = "9999", CreatedAt = DateTimeOffset.UtcNow });
+            db.Add(new ApplicantEmergencyContact { ApplicationId = app.Id, ContactName = "Contact", RelationshipId = s.Ref["RELATIONSHIP:SPOUSE"], ContactNo = "0198765432", IsPrimary = true, CreatedAt = DateTimeOffset.UtcNow });
+            var offer = new JobOffer { ApplicationId = app.Id, StatusId = s.Ref["OFFER_STATUS:ACCEPTED"], AcceptedAt = DateTimeOffset.UtcNow, PositionId = positionId, ProposedStartDate = today.AddDays(5), BasicSalary = 5000m, CreatedAt = DateTimeOffset.UtcNow };
+            db.Add(offer);
+            await db.SaveChangesAsync();
+            return offer;
+        }
+
+        var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true);
+
+        // 1. Lower grade cannot replace top company leader
+        var lowerOffer = await MakeAcceptedOfferAsync(lowerPos.Id, "LOW");
+        var lowerErr = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(new RecruitmentInput
+        {
+            Id = lowerOffer.Id,
+            RowVersion = Version(lowerOffer.RowVersion),
+            LoginEmail = $"low.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = null,
+            UserGroupId = role.Id
+        }, default));
+        Assert.Contains("at least as senior", lowerErr.Message, StringComparison.OrdinalIgnoreCase);
+
+        // 2. Option A: Same-grade supervisor (Co-CEO / Under existing leader) succeeds
+        var sameGradeOffer = await MakeAcceptedOfferAsync(s.PositionId, "SAME");
+        var resSame = await svc.ConvertAsync(new RecruitmentInput
+        {
+            Id = sameGradeOffer.Id,
+            RowVersion = Version(sameGradeOffer.RowVersion),
+            LoginEmail = $"same.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = s.HrPreparer,
+            UserGroupId = role.Id
+        }, default);
+        var coCeo = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == resSame.EmployeeId);
+        Assert.Equal(s.HrPreparer, coCeo.SuperiorId);
+        Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.HrPreparer)).SuperiorId);
+
+        // 3. Option B: Replace existing top leader when SuperiorId = null on equal-or-higher grade
+        var topOffer = await MakeAcceptedOfferAsync(s.PositionId, "TOP");
+        var resTop = await svc.ConvertAsync(new RecruitmentInput
+        {
+            Id = topOffer.Id,
+            RowVersion = Version(topOffer.RowVersion),
+            LoginEmail = $"top.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = null,
+            UserGroupId = role.Id
+        }, default);
+        var newTop = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == resTop.EmployeeId);
+        var updatedPrev = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.HrPreparer);
+        Assert.Null(newTop.SuperiorId);
+        Assert.Equal(newTop.Id, updatedPrev.SuperiorId);
+
+        var openPrevHistory = await db.EmployeeAssignmentHistories.AsNoTracking()
+            .SingleAsync(h => h.EmployeeId == updatedPrev.Id && h.DeletedAt == null && h.EffectiveTo == null);
+        Assert.Equal(newTop.Id, openPrevHistory.SuperiorId);
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityType == "EmployeeReporting" && a.EntityId == newTop.Id && a.CompanyId == s.CompanyA));
+    }
+
+    [Fact]
+    public async Task ConvertAsync_WithCourseAutoEnrollService_DoesNotSelfBlockOnTransaction()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var role = await db.Roles.FirstAsync(r => r.DeletedAt == null && r.IsActive);
+
+        db.BranchSites.Add(new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-LMS-" + s.CompanyA, SiteName = "HQ", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+        var course = new Course
+        {
+            CompanyId = s.CompanyA,
+            Title = "Onboarding Security",
+            Category = "Compliance",
+            Status = "Published",
+            AutoEnroll = true,
+            TargetAudienceType = "ALL",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Courses.Add(course);
+
+        var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == s.ApplicationId);
+        personal.Address = "123 St";
+        personal.EncryptedNricOrPassport = [1, 2, 3];
+        personal.NricOrPassportBlindIndex = Guid.NewGuid().ToByteArray();
+        personal.DateOfBirth = new DateOnly(1993, 3, 3);
+        db.Add(new ApplicantDeclaration { ApplicationId = s.ApplicationId, DataConsent = true, SubmittedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantStatutoryInfo { ApplicationId = s.ApplicationId, BankId = 1, EncryptedBankAccountNo = [1, 2, 3], BankAccountNoLast4 = "4444", CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantEmergencyContact { ApplicationId = s.ApplicationId, ContactName = "Contact", RelationshipId = s.Ref["RELATIONSHIP:SPOUSE"], ContactNo = "0198765432", IsPrimary = true, CreatedAt = DateTimeOffset.UtcNow });
+        var offer = new JobOffer { ApplicationId = s.ApplicationId, StatusId = s.Ref["OFFER_STATUS:ACCEPTED"], AcceptedAt = DateTimeOffset.UtcNow, PositionId = s.PositionId, ProposedStartDate = today.AddDays(3), BasicSalary = 5000m, CreatedAt = DateTimeOffset.UtcNow };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true, withCourseAutoEnroll: true);
+        var result = await svc.ConvertAsync(new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Version(offer.RowVersion),
+            LoginEmail = $"lms.{Guid.NewGuid():N}@company.test",
+            BranchId = s.CompanyA,
+            SuperiorId = s.HrPreparer,
+            UserGroupId = role.Id
+        }, default).WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert.True(result.EmployeeId > 0);
+        var enrollment = await db.CourseEnrollments.AsNoTracking().SingleAsync(e => e.EmployeeId == result.EmployeeId && e.CourseId == course.Id);
+        Assert.Equal(result.UserId, enrollment.UserId);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_QueuesSingleWelcomeEmail_WhenPersonalAndLoginEmailsMatch()
+    {
+        await using var db = fixture.NewContext();
+        var s = await SeedScenarioAsync(db);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var role = await db.Roles.FirstAsync(r => r.DeletedAt == null && r.IsActive);
+        db.BranchSites.Add(new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-MAIL-" + s.CompanyA, SiteName = "HQ", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+
+        var sharedEmail = $"same.{Guid.NewGuid():N}@company.test";
+        var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == s.ApplicationId);
+        personal.PersonalEmail = sharedEmail;
+        personal.Address = "123 St";
+        personal.EncryptedNricOrPassport = [1, 2, 3];
+        personal.NricOrPassportBlindIndex = Guid.NewGuid().ToByteArray();
+        personal.DateOfBirth = new DateOnly(1993, 3, 3);
+        db.Add(new ApplicantDeclaration { ApplicationId = s.ApplicationId, DataConsent = true, SubmittedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantStatutoryInfo { ApplicationId = s.ApplicationId, BankId = 1, EncryptedBankAccountNo = [1, 2, 3], BankAccountNoLast4 = "4444", CreatedAt = DateTimeOffset.UtcNow });
+        db.Add(new ApplicantEmergencyContact { ApplicationId = s.ApplicationId, ContactName = "Contact", RelationshipId = s.Ref["RELATIONSHIP:SPOUSE"], ContactNo = "0198765432", IsPrimary = true, CreatedAt = DateTimeOffset.UtcNow });
+        var offer = new JobOffer { ApplicationId = s.ApplicationId, StatusId = s.Ref["OFFER_STATUS:ACCEPTED"], AcceptedAt = DateTimeOffset.UtcNow, PositionId = s.PositionId, ProposedStartDate = today.AddDays(3), BasicSalary = 5000m, CreatedAt = DateTimeOffset.UtcNow };
+        db.Add(offer);
+        await db.SaveChangesAsync();
+
+        var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true);
+        await svc.ConvertAsync(new RecruitmentInput
+        {
+            Id = offer.Id,
+            RowVersion = Version(offer.RowVersion),
+            LoginEmail = sharedEmail.ToUpperInvariant(),
+            BranchId = s.CompanyA,
+            SuperiorId = s.HrPreparer,
+            UserGroupId = role.Id
+        }, default);
+
+        var outboxRows = await db.Set<RecruitmentEmail>().AsNoTracking()
+            .Where(m => m.ApplicationId == s.ApplicationId)
+            .ToListAsync();
+        var welcome = Assert.Single(outboxRows);
+        Assert.Equal("WELCOME", welcome.TemplateCode);
+
+        var mail = System.Text.Json.JsonSerializer.Deserialize<RecruitmentMail>(_protection.CreateProtector("Recruitment.Email.v1").Unprotect(welcome.Payload))!;
+        Assert.Contains("Dear ", mail.Body);
+        Assert.NotNull(mail.Html);
+        Assert.Contains("Set Up HRMS Password", mail.Html);
     }
 }

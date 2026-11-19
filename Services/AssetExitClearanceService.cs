@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;
@@ -109,7 +110,7 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
     public async Task<ClearanceDetail> DetailAsync(long exitId, CancellationToken ct = default)
     {
         await AccessAsync(ct);
-        var row = await Exits.SingleOrDefaultAsync(x=>x.Exit.Id==exitId,ct) ?? throw new AssetRuleException("Exit record is unavailable in this company.");
+        var row = await Exits.SingleOrDefaultAsync(x=>x.Exit.Id==exitId,ct) ?? throw new AssetRuleException(Loc.T("Exit record is unavailable in this company."));
         var current = row.Exit.DeletedAt==null && row.Exit.LastWorkingDate.HasValue && row.Employee.LastWorkingDate==row.Exit.LastWorkingDate &&
             !await db.Set<EmployeeExit>().AnyAsync(x=>x.EmployeeId==row.Employee.Id && x.DeletedAt==null && x.Id>exitId,ct);
         var reviews = row.Clearance==null ? [] : await db.Set<AssetExitClearanceItem>().AsNoTracking().Where(i=>i.ClearanceId==row.Clearance.Id).ToListAsync(ct);
@@ -138,28 +139,28 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
             // Recheck account and module rights inside the write transaction.
             Demand(await AccessAsync(ct),action);
             var detail = await DetailAsync(input.ExitId,ct);
-            if (!detail.CurrentExit) throw new AssetRuleException("This exit was cancelled or superseded. It is read-only.");
+            if (!detail.CurrentExit) throw new AssetRuleException(Loc.T("This exit was cancelled or superseded. It is read-only."));
             Version(detail.Case.Exit.RowVersion,input.ExitVersion);
             var ownEmployee = await db.Users.Where(u=>u.Id==Actor).Select(u=>u.EmployeeId).SingleAsync(ct);
-            if (ownEmployee==detail.Case.Employee.Id) throw new AssetRuleException("You cannot process your own asset exit clearance. Ask another authorized administrator.");
+            if (ownEmployee==detail.Case.Employee.Id) throw new AssetRuleException(Loc.T("You cannot process your own asset exit clearance. Ask another authorized administrator."));
             var clearance = await db.Set<AssetExitClearance>().SingleOrDefaultAsync(x=>x.EmployeeExitId==input.ExitId,ct);
             if (action=="start")
             {
-                if (clearance!=null) throw new AssetRuleException("Clearance already exists. Open the existing case.");
+                if (clearance!=null) throw new AssetRuleException(Loc.T("Clearance already exists. Open the existing case."));
                 clearance = new(){CompanyId=CompanyId,EmployeeExitId=input.ExitId,CreatedBy=Actor,CreatedAt=DateTimeOffset.UtcNow,UpdatedAt=DateTimeOffset.UtcNow};
                 db.Add(clearance); await db.SaveChangesAsync(ct);
             }
             else
             {
-                if (clearance==null) throw new AssetRuleException("Start the clearance first.");
+                if (clearance==null) throw new AssetRuleException(Loc.T("Start the clearance first."));
                 Version(clearance.RowVersion,input.Version);
                 if (action=="reopen")
                 {
-                    if (clearance.Status!="COMPLETED") throw new AssetRuleException("This clearance is already open.");
-                    Required(input.Notes,"Explain why the clearance is being reopened.");
+                    if (clearance.Status!="COMPLETED") throw new AssetRuleException(Loc.T("This clearance is already open."));
+                    Required(input.Notes, Loc.T("Explain why the clearance is being reopened."));
                     clearance.Status="OPEN";clearance.CompletedAt=null;clearance.CompletedBy=null;clearance.CompletedExitVersion=null;clearance.CompletionNote=null;
                 }
-                else if (clearance.Status!="OPEN") throw new AssetRuleException("Reopen this clearance before making changes.");
+                else if (clearance.Status!="OPEN") throw new AssetRuleException(Loc.T("Reopen this clearance before making changes."));
             }
             var oldStatus = detail.Status;
             // Capture every current assignment, including assets issued after the case was opened.
@@ -180,7 +181,7 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
             }
             if (action is "return" or "missing" or "waive" or "resolve")
             {
-                var item = detail.Items.SingleOrDefault(i=>i.Assignment.Id==input.AssignmentId) ?? throw new AssetRuleException("Assignment is not part of this employee's clearance.");
+                var item = detail.Items.SingleOrDefault(i=>i.Assignment.Id==input.AssignmentId) ?? throw new AssetRuleException(Loc.T("Assignment is not part of this employee's clearance."));
                 var assignment = await db.Set<AssetAssignment>().SingleAsync(x=>x.Id==input.AssignmentId,ct);
                 var asset = await db.Set<CompanyAsset>().SingleAsync(x=>x.Id==assignment.AssetId && x.CompanyId==CompanyId,ct);
                 Version(assignment.RowVersion,input.AssignmentVersion);Version(asset.RowVersion,input.AssetVersion);
@@ -188,26 +189,26 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
                 var before = new {Status=review.Resolution,AssetStatus=asset.Status,assignment.ReturnDate};
                 if (action=="return")
                 {
-                    if (assignment.ReturnDate!=null) throw new AssetRuleException("This assignment has already been returned.");
-                    if (asset.DeletedAt!=null) throw new AssetRuleException("Restore the asset record before receiving it.");
-                    if (input.Outcome is not ("AVAILABLE" or "DAMAGED")) throw new AssetRuleException("Select Good or Damaged for a physical return.");
+                    if (assignment.ReturnDate!=null) throw new AssetRuleException(Loc.T("This assignment has already been returned."));
+                    if (asset.DeletedAt!=null) throw new AssetRuleException(Loc.T("Restore the asset record before receiving it."));
+                    if (input.Outcome is not ("AVAILABLE" or "DAMAGED")) throw new AssetRuleException(Loc.T("Select Good or Damaged for a physical return."));
                     var today=await time.GetTodayAsync(ct);
-                    if (input.Date==default || input.Date>today || input.Date<assignment.AssignedDate) throw new AssetRuleException("Return date must fall between assignment and today.");
-                    AssetService.RecordReturn(assignment,asset,input.Date,Required(input.Condition,"Describe the returned condition."),Actor,input.Notes,input.Outcome);
+                    if (input.Date==default || input.Date>today || input.Date<assignment.AssignedDate) throw new AssetRuleException(Loc.T("Return date must fall between assignment and today."));
+                    AssetService.RecordReturn(assignment,asset,input.Date,Required(input.Condition, Loc.T("Describe the returned condition.")),Actor,input.Notes,input.Outcome);
                     review.Resolution=input.Outcome=="DAMAGED"?"DAMAGED":"RETURNED";review.ReviewedAt=null;review.ReviewedBy=null;
                     audit.Record("Asset",AuditAction.Update,asset.Id,"Asset management: exit clearance return",
                         new {clearanceId=clearance.Id,assignmentId=assignment.Id,before=new {Status=item.Asset.Status},after=new {asset.Status},outcome="Succeeded"});
                 }
                 else if (action=="missing")
                 {
-                    if (assignment.ReturnDate!=null || review.Resolution=="WAIVED") throw new AssetRuleException("This item is already returned or approved as an exception.");
-                    Required(input.Notes,"Explain which item is missing and the follow-up taken.");review.Resolution="MISSING";review.ReviewedAt=null;review.ReviewedBy=null;
+                    if (assignment.ReturnDate!=null || review.Resolution=="WAIVED") throw new AssetRuleException(Loc.T("This item is already returned or approved as an exception."));
+                    Required(input.Notes, Loc.T("Explain which item is missing and the follow-up taken."));review.Resolution="MISSING";review.ReviewedAt=null;review.ReviewedBy=null;
                 }
                 else
                 {
-                    if (action=="waive" && ((assignment.ReturnDate!=null && asset.Status!="LOST") || review.Resolution!="MISSING")) throw new AssetRuleException("Only a reported missing item can receive an exception approval.");
-                    if (action=="resolve" && (assignment.ReturnDate==null || review.Resolution!="DAMAGED")) throw new AssetRuleException("Only a damaged return can be acknowledged.");
-                    Required(input.Notes,"Record the approved resolution. This does not authorize a payroll deduction.");
+                    if (action=="waive" && ((assignment.ReturnDate!=null && asset.Status!="LOST") || review.Resolution!="MISSING")) throw new AssetRuleException(Loc.T("Only a reported missing item can receive an exception approval."));
+                    if (action=="resolve" && (assignment.ReturnDate==null || review.Resolution!="DAMAGED")) throw new AssetRuleException(Loc.T("Only a damaged return can be acknowledged."));
+                    Required(input.Notes, Loc.T("Record the approved resolution. This does not authorize a payroll deduction."));
                     review.Resolution=action=="waive"?"WAIVED":"RESOLVED";review.ReviewedBy=Actor;review.ReviewedAt=DateTimeOffset.UtcNow;
                     if(action=="waive"){asset.Status="LOST";asset.UpdatedAt=DateTimeOffset.UtcNow;
                         audit.Record("Asset",AuditAction.Update,asset.Id,"Asset management: missing asset exception approved",new {clearanceId=clearance.Id,before=new{Status=item.Asset.Status},after=new{asset.Status},outcome="Succeeded"});}
@@ -221,8 +222,8 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
             if (action=="complete")
             {
                 var fresh=await DetailAsync(input.ExitId,ct);
-                if (fresh.ForeignAssets || fresh.Items.Any(i=>i.Outstanding)) throw new AssetRuleException("Return all assets or approve each missing/damaged exception before completing clearance.");
-                Required(input.Notes,"Enter a completion summary.");clearance.Status="COMPLETED";clearance.CompletedAt=DateTimeOffset.UtcNow;
+                if (fresh.ForeignAssets || fresh.Items.Any(i=>i.Outstanding)) throw new AssetRuleException(Loc.T("Return all assets or approve each missing/damaged exception before completing clearance."));
+                Required(input.Notes, Loc.T("Enter a completion summary."));clearance.Status="COMPLETED";clearance.CompletedAt=DateTimeOffset.UtcNow;
                 clearance.CompletedBy=Actor;clearance.CompletionNote=input.Notes!.Trim();clearance.CompletedExitVersion=detail.Case.Exit.RowVersion.ToArray();
             }
             clearance.UpdatedAt=DateTimeOffset.UtcNow;
@@ -241,7 +242,7 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
     }
     private static void Version(byte[] actual,string? version)
     {
-        byte[] supplied;try{supplied=Convert.FromBase64String(version??"");}catch(FormatException){throw new AssetRuleException("Refresh the page before saving.");}
-        if(!actual.SequenceEqual(supplied))throw new AssetRuleException("This record has changed. Refresh the page before saving.");
+        byte[] supplied;try{supplied=Convert.FromBase64String(version??"");}catch(FormatException){throw new AssetRuleException(Loc.T("Refresh the page before saving."));}
+        if(!actual.SequenceEqual(supplied))throw new AssetRuleException(Loc.T("This record has changed. Refresh the page before saving."));
     }
 }

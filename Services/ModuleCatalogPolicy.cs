@@ -14,6 +14,9 @@ public static class ModuleCatalogPolicy
     {
         // Own company assignments are always available, like the company chooser.
         "MY_COMPANIES",
+        // Consolidated into My Team > Employee List; retain rows and grants for history.
+        "TEAM_EMPLOYMENT_INFORMATION",
+        "TEAM_CONTACT_INFORMATION",
         // My Profile is one product page. These rows remain internal authorization
         // boundaries for its tabs and are intentionally not configurable as eight
         // separate menu pages.

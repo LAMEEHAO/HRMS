@@ -31,7 +31,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next, ILogger<M
 
     private static readonly PathString[] AlwaysAllowed =
     [
-        new(ChangePasswordPath), new("/Logout"), new("/Error"),
+        new(ChangePasswordPath), new("/Logout"), new("/Error"), new("/Language"), new("/i18n"),
         new("/css"), new("/js"), new("/lib"), new("/images"), new("/favicon.ico"), new("/_framework")
     ];
 
@@ -71,7 +71,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next, ILogger<M
             await context.Response.WriteAsJsonAsync(new
             {
                 succeeded = false,
-                message = "Change your password before continuing.",
+                message = HrmsLogin.Services.Localization.Loc.T("Change your password before continuing."),
                 redirectUrl = context.Request.PathBase + ChangePasswordPath
             }, context.RequestAborted);
         }

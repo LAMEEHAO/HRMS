@@ -47,7 +47,12 @@ public sealed class ForgotPasswordModel(
         {
             try
             {
-                await links.SendResetLinkAsync(email, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+                var requestedCulture = HrmsLogin.Services.Localization.AppCultures.Normalize(
+                        HttpContext.Items[HrmsLogin.Services.Localization.RequestLanguageMiddleware.ItemKey] as string)
+                    ?? HrmsLogin.Services.Localization.AppCultures.Normalize(
+                        Request.Cookies[HrmsLogin.Services.Localization.AppCultures.CookieName])
+                    ?? HrmsLogin.Services.Localization.AppCultures.Current;
+                await links.SendResetLinkAsync(email, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken, requestedCulture);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -63,7 +68,7 @@ public sealed class ForgotPasswordModel(
             await Task.Delay(remaining, cancellationToken);
         }
 
-        Message = ResponseMessage;
+        Message = HrmsLogin.Services.Localization.Loc.T(ResponseMessage);
         Email = string.Empty;
         ModelState.Clear();
         return Page();

@@ -1,4 +1,5 @@
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
@@ -71,12 +72,12 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
             FormConfig = formConfigService != null
                 ? await formConfigService.GetFormConfigAsync(Vacancy.CompanyId, "apply", ct)
                 : RecruitmentFormConfigService.GetDefaultSchema("apply");
-            if(Vacancy.IsPreview){Response.StatusCode=StatusCodes.Status403Forbidden;Input=new();ModelState.Clear();throw new EmployeeRuleException("Applications cannot be started or submitted in preview mode.");}
+            if(Vacancy.IsPreview){Response.StatusCode=StatusCodes.Status403Forbidden;Input=new();ModelState.Clear();throw new EmployeeRuleException(Loc.T("Applications cannot be started or submitted in preview mode."));}
 
             // 1. Honeypot check: Bots filling hidden fields are silently rejected with a generic message
             if (!string.IsNullOrWhiteSpace(WebsiteUrl))
             {
-                RecruitmentPublicValidation.AddRuleError(ModelState, "Your application could not be started. Please try again.");
+                RecruitmentPublicValidation.AddRuleError(ModelState, Loc.T("Your application could not be started. Please try again."));
                 return Page();
             }
 
@@ -89,13 +90,13 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
                     if (long.TryParse(rawSeconds, out var renderedUnix) &&
                         (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - renderedUnix) < 3)
                     {
-                        RecruitmentPublicValidation.AddRuleError(ModelState, "Your application could not be started. Please try again.");
+                        RecruitmentPublicValidation.AddRuleError(ModelState, Loc.T("Your application could not be started. Please try again."));
                         return Page();
                     }
                 }
                 catch
                 {
-                    RecruitmentPublicValidation.AddRuleError(ModelState, "Your application could not be started. Please try again.");
+                    RecruitmentPublicValidation.AddRuleError(ModelState, Loc.T("Your application could not be started. Please try again."));
                     return Page();
                 }
             }
@@ -112,6 +113,6 @@ public sealed class ApplyModel(RecruitmentService service, IDataProtectionProvid
         }
         catch(Exception e) when(e is EmployeeRuleException or DbUpdateException)
         {if(e is RecruitmentFieldRuleException field)ModelState.AddModelError(field.Field,field.Message);
-         else RecruitmentPublicValidation.AddRuleError(ModelState,e is EmployeeRuleException?e.Message:"Your application could not be started. Please try again.");return Page();}
+         else RecruitmentPublicValidation.AddRuleError(ModelState,e is EmployeeRuleException?e.Message:Loc.T("Your application could not be started. Please try again."));return Page();}
     }
 }

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -105,7 +106,7 @@ public sealed class CompanyAccessSetupModel(
             if (account.EmployeeId is { } employeeId) employees.TryGetValue(employeeId, out employee);
             var homeCompany = employee is not null && companyNames.TryGetValue(employee.CompanyId, out var company)
                 ? company.CompanyName
-                : "Not linked";
+                : Loc.T("Not linked");
             return new UserRow(
                 account.Id,
                 account.Email,
@@ -145,7 +146,7 @@ public sealed class CompanyAccessSetupModel(
                         grant.Id,
                         grant.CompanyId,
                         company?.CompanyCode ?? $"#{grant.CompanyId}",
-                        company?.CompanyName ?? $"Company {grant.CompanyId}",
+                        company?.CompanyName ?? Loc.T("Company {0}", grant.CompanyId),
                         grant.IsDefault,
                         grant.ValidFrom,
                         grant.ValidUntil,
@@ -195,7 +196,7 @@ public sealed class CompanyAccessSetupModel(
                 && item.DeletedAt == null && item.IsActive, cancellationToken);
         if (account is null || company is null)
         {
-            ErrorMessage = "Select an existing user and an active company.";
+            ErrorMessage = Loc.T("Select an existing user and an active company.");
             return Back(roleDashboard, userId);
         }
 
@@ -207,7 +208,7 @@ public sealed class CompanyAccessSetupModel(
                 .SingleOrDefaultAsync(cancellationToken);
             if (homeCompanyId == companyId)
             {
-                ErrorMessage = "The home company is always available and does not need an extra access record.";
+                ErrorMessage = Loc.T("The home company is always available and does not need an extra access record.");
                 return Back(roleDashboard, userId);
             }
         }
@@ -217,12 +218,12 @@ public sealed class CompanyAccessSetupModel(
         if (db.CompanyAuthorizationEnabled && (validFrom > today || validUntil < today)
             && !await CanRemoveEntryAsync(userId, companyId, cancellationToken))
         {
-            ErrorMessage = "Assign another usable administrator in the target company before expiring this access.";
+            ErrorMessage = Loc.T("Assign another usable administrator in the target company before expiring this access.");
             return Back(roleDashboard, userId);
         }
         if (validUntil is { } until && until < validFrom.Value)
         {
-            ErrorMessage = "The end date cannot be earlier than the start date.";
+            ErrorMessage = Loc.T("The end date cannot be earlier than the start date.");
             return Back(roleDashboard, userId);
         }
 
@@ -242,36 +243,23 @@ public sealed class CompanyAccessSetupModel(
 
         grant.ValidFrom = validFrom;
         grant.ValidUntil = validUntil;
-        grant.IsDefault = isDefault;
-
-        if (isDefault)
-        {
-            var otherDefaults = await db.UserCompanyAccesses
-                .Where(item => item.UserId == userId && item.CompanyId != companyId && item.IsDefault)
-                .ToListAsync(cancellationToken);
-            if (otherDefaults.Any(other => !_authorizedCompanyIds.Contains(other.CompanyId)))
-            {
-                ErrorMessage = "An existing default belongs to a company you cannot manage. Ask an authorized administrator to change it.";
-                return Back(roleDashboard, userId);
-            }
-            foreach (var other in otherDefaults) other.IsDefault = false;
-        }
+        grant.IsDefault = false;
 
         audit.Record(
             "UserCompanyAccess",
             AuditAction.Update,
             userId,
             "Saved company access.",
-            new { UserId = userId, CompanyId = companyId, IsDefault = isDefault, ValidFrom = validFrom, ValidUntil = validUntil });
+            new { UserId = userId, CompanyId = companyId, IsDefault = false, ValidFrom = validFrom, ValidUntil = validUntil });
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            SuccessMessage = $"Company access for {company.CompanyName} was saved.";
+            SuccessMessage = Loc.T("Company access for {0} was saved.", company.CompanyName);
         }
         catch (DbUpdateException)
         {
-            ErrorMessage = "That company access could not be saved. Reload the page and try again.";
+            ErrorMessage = Loc.T("That company access could not be saved. Reload the page and try again.");
         }
 
         return Back(roleDashboard, userId);
@@ -306,7 +294,7 @@ public sealed class CompanyAccessSetupModel(
         {
             if (db.CompanyAuthorizationEnabled && !await CanRemoveEntryAsync(userId, grant.CompanyId, cancellationToken))
             {
-                ErrorMessage = "Assign another usable administrator in the target company before revoking this access.";
+                ErrorMessage = Loc.T("Assign another usable administrator in the target company before revoking this access.");
                 return Back(roleDashboard, userId);
             }
             db.UserCompanyAccesses.Remove(grant);
@@ -317,7 +305,7 @@ public sealed class CompanyAccessSetupModel(
                 "Revoked company access.",
                 new { UserId = userId, CompanyId = grant.CompanyId });
             await db.SaveChangesAsync(cancellationToken);
-            SuccessMessage = "Company access was removed. The user's home company remains available.";
+            SuccessMessage = Loc.T("Company access was removed. The user's home company remains available.");
         }
 
         return Back(roleDashboard, userId);

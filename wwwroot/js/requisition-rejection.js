@@ -26,7 +26,7 @@
         pending = null;
         const dialog = document.querySelector("[data-requisition-rejection-dialog]");
         if (!dialog?.showModal) {
-            if (window.confirm("Reject this requisition? This ends the request and notifies the requester. Cancel to keep reviewing it."))
+            if (window.confirm(t("Reject this requisition? This ends the request and notifies the requester. Cancel to keep reviewing it.")))
                 submitConfirmed({ form, button });
             return;
         }

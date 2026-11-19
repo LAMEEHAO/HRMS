@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -68,8 +69,8 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
     }
     public static void Independent(AppraisalActor actor, Appraisal appraisal, bool finalizer = false)
     {
-        if(finalizer&&appraisal.AssignedHrEmployeeId.HasValue&&actor.EmployeeId!=appraisal.AssignedHrEmployeeId)throw new AppraisalRuleException("Only the assigned HR finalizer can perform this action.");
+        if(finalizer&&appraisal.AssignedHrEmployeeId.HasValue&&actor.EmployeeId!=appraisal.AssignedHrEmployeeId)throw new AppraisalRuleException(Loc.T("Only the assigned HR finalizer can perform this action."));
         if (actor.EmployeeId == null || actor.EmployeeId == appraisal.EmployeeId || (finalizer && (actor.EmployeeId == appraisal.SupervisorId || actor.UserId == appraisal.ManagerSubmittedBy)))
-            throw new AppraisalRuleException("An independent authorized staff member must perform this action.");
+            throw new AppraisalRuleException(Loc.T("An independent authorized staff member must perform this action."));
     }
 }

@@ -4,6 +4,7 @@ using System.Text.Json;
 using HrmsLogin.Models;
 using HrmsLogin.Pages.Dashboard;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -217,18 +218,18 @@ public sealed partial class RecruitmentService
             {
                 var access = await security.AccessAsync(RecruitmentModuleSlugs.OfferApprovalSetup, ct);
                 if (access.RouteSlug == RecruitmentModuleSlugs.Canonical ? !access.CanApprove : !access.CanEdit)
-                    throw new EmployeeRuleException("Offer approval setup editing permission is required.");
+                    throw new EmployeeRuleException(Loc.T("Offer approval setup editing permission is required."));
             }
             if (string.IsNullOrWhiteSpace(input.WorkflowName) || input.WorkflowName.Trim().Length > 200)
-                throw new EmployeeRuleException("Enter a workflow name up to 200 characters.");
+                throw new EmployeeRuleException(Loc.T("Enter a workflow name up to 200 characters."));
             if (input.EffectiveFrom.HasValue && input.EffectiveTo.HasValue && input.EffectiveTo < input.EffectiveFrom)
-                throw new EmployeeRuleException("Workflow effective end date must be on or after the effective start date.");
+                throw new EmployeeRuleException(Loc.T("Workflow effective end date must be on or after the effective start date."));
             if (input.DepartmentId.HasValue && !await db.Departments.AnyAsync(d => d.Id == input.DepartmentId.Value && d.CompanyId == Company && d.IsActive && d.DeletedAt == null, ct))
-                throw new EmployeeRuleException("The selected department is unavailable in this company.");
+                throw new EmployeeRuleException(Loc.T("The selected department is unavailable in this company."));
             if (input.Steps == null || input.Steps.Count == 0)
-                throw new EmployeeRuleException("Configure at least one approval step for the job offer workflow.");
+                throw new EmployeeRuleException(Loc.T("Configure at least one approval step for the job offer workflow."));
             if (!input.Steps.Any(s => s.IsRequired))
-                throw new EmployeeRuleException("At least one approval step must be marked as required.");
+                throw new EmployeeRuleException(Loc.T("At least one approval step must be marked as required."));
 
             var orderedSteps = input.Steps.OrderBy(s => s.StepOrder).ToList();
             for (var idx = 0; idx < orderedSteps.Count; idx++)
@@ -239,39 +240,39 @@ public sealed partial class RecruitmentService
                     step.StepName = $"Step {step.StepOrder}";
                 var method = (step.ApproverSelectionMethod ?? "").Trim().ToUpperInvariant();
                 if (method is not ("SPECIFIC_USER" or "ROLE"))
-                    throw new EmployeeRuleException($"Step {step.StepOrder}: choose either Specific User or Role-Based approver selection.");
+                    throw new EmployeeRuleException(Loc.T("Step {0}: choose either Specific User or Role-Based approver selection.", step.StepOrder));
                 step.ApproverSelectionMethod = method;
                 if (method == "SPECIFIC_USER")
                 {
                     if (!step.ApproverUserId.HasValue || step.ApproverUserId.Value <= 0)
-                        throw new EmployeeRuleException($"Step {step.StepOrder}: select a designated approver user.");
+                        throw new EmployeeRuleException(Loc.T("Step {0}: select a designated approver user.", step.StepOrder));
                     var eligible = await ResolveEligibleApproversAsync(Company, "SPECIFIC_USER", step.ApproverUserId, null, [], ct);
                     if (eligible.Count == 0)
-                        throw new EmployeeRuleException($"Step {step.StepOrder}: the selected user does not have active company access and offer approval permission.");
+                        throw new EmployeeRuleException(Loc.T("Step {0}: the selected user does not have active company access and offer approval permission.", step.StepOrder));
                     step.ApproverRoleCode = null;
                 }
                 else
                 {
                     if (string.IsNullOrWhiteSpace(step.ApproverRoleCode))
-                        throw new EmployeeRuleException($"Step {step.StepOrder}: specify the approval role code.");
+                        throw new EmployeeRuleException(Loc.T("Step {0}: specify the approval role code.", step.StepOrder));
                     step.ApproverRoleCode = step.ApproverRoleCode.Trim().ToUpperInvariant();
                     step.ApproverUserId = null;
                 }
                 if (step.MinSalaryThreshold.HasValue && step.MinSalaryThreshold.Value < 0)
-                    throw new EmployeeRuleException($"Step {step.StepOrder}: salary threshold cannot be negative.");
+                    throw new EmployeeRuleException(Loc.T("Step {0}: salary threshold cannot be negative.", step.StepOrder));
             }
 
             // Separation of duties check on multi-step specific-user configuration
             var specificUsers = orderedSteps.Where(s => s.ApproverSelectionMethod == "SPECIFIC_USER" && s.ApproverUserId.HasValue).Select(s => s.ApproverUserId!.Value).ToList();
             if (specificUsers.Count != specificUsers.Distinct().Count())
-                throw new EmployeeRuleException("Separation of duties: the same specific user cannot be assigned to multiple sequential approval steps in the same workflow.");
+                throw new EmployeeRuleException(Loc.T("Separation of duties: the same specific user cannot be assigned to multiple sequential approval steps in the same workflow."));
 
             ApprovalWorkflowDefinition? existing = null;
             if (input.Id.HasValue && input.Id.Value > 0)
             {
                 existing = await db.Set<ApprovalWorkflowDefinition>()
                     .SingleOrDefaultAsync(w => w.Id == input.Id.Value && w.CompanyId == Company && w.ProcessCode == JobOfferProcessCode && w.DeletedAt == null, ct)
-                    ?? throw new EmployeeRuleException("Approval workflow configuration is unavailable.");
+                    ?? throw new EmployeeRuleException(Loc.T("Approval workflow configuration is unavailable."));
             }
 
             var hasHistoricalRequests = existing != null && await db.Set<ApprovalRequest>()
@@ -409,7 +410,7 @@ public sealed partial class RecruitmentService
             ?? activeWorkflows.FirstOrDefault(w => w.DepartmentId == null);
 
         if (workflow == null)
-            throw new EmployeeRuleException("Cannot submit job offer for approval: there is no active job offer approval workflow configured for this company. Please configure and activate an approval workflow before submitting.");
+            throw new EmployeeRuleException(Loc.T("Cannot submit job offer for approval: there is no active job offer approval workflow configured for this company. Please configure and activate an approval workflow before submitting."));
 
         var configuredSteps = await db.Set<ApprovalWorkflowStep>().AsNoTracking()
             .Where(s => s.WorkflowDefinitionId == workflow.Id && s.DeletedAt == null)
@@ -423,7 +424,7 @@ public sealed partial class RecruitmentService
             .ToList();
 
         if (applicableSteps.Count == 0)
-            throw new EmployeeRuleException("Cannot submit job offer for approval: the active approval workflow has no required approval steps configured.");
+            throw new EmployeeRuleException(Loc.T("Cannot submit job offer for approval: the active approval workflow has no required approval steps configured."));
 
         var preparerIds = new HashSet<long>();
         if (offer.CreatedBy.HasValue) preparerIds.Add(offer.CreatedBy.Value);
@@ -442,7 +443,7 @@ public sealed partial class RecruitmentService
         }
 
         if (taskDrafts.Count == 0)
-            throw new EmployeeRuleException("Cannot submit job offer for approval: no eligible approver users were found for the workflow steps.");
+            throw new EmployeeRuleException(Loc.T("Cannot submit job offer for approval: no eligible approver users were found for the workflow steps."));
 
         var request = new ApprovalRequest
         {
@@ -517,36 +518,36 @@ public sealed partial class RecruitmentService
     public Task<bool> DecideOfferApprovalAsync(OfferApprovalDecisionInput input, CancellationToken ct)
         => lifecycle.TransactionAsync(async () =>
         {
-            if (security == null) throw new EmployeeRuleException("Offer approval requires authorization.");
+            if (security == null) throw new EmployeeRuleException(Loc.T("Offer approval requires authorization."));
             await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.Offers);
             await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers);
 
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == input.OfferId && o.DeletedAt == null && o.ArchivedAt == null, ct)
-                ?? throw new EmployeeRuleException("Job offer is unavailable.");
+                ?? throw new EmployeeRuleException(Loc.T("Job offer is unavailable."));
             var app = await ApplicationAsync(offer.ApplicationId, ct);
             Version(offer, input.RowVersion);
 
             var offerStatus = await CodeAsync(offer.StatusId, ct);
             if (offerStatus != "PENDING_APPROVAL")
-                throw new EmployeeRuleException("This job offer is not currently pending approval.");
+                throw new EmployeeRuleException(Loc.T("This job offer is not currently pending approval."));
 
             var decision = (input.Decision ?? "").Trim().ToUpperInvariant();
             if (decision is not ("APPROVE" or "REJECT" or "RETURN_FOR_REVISION"))
-                throw new EmployeeRuleException("Choose a valid approval decision (Approve, Reject, or Return for Revision).");
+                throw new EmployeeRuleException(Loc.T("Choose a valid approval decision (Approve, Reject, or Return for Revision)."));
 
             if (decision is "REJECT" or "RETURN_FOR_REVISION")
                 InterviewReason(input.Comment);
 
             // Separation of duties: preparer/submitter can never approve their own offer
-            var actorId = Actor ?? throw new EmployeeRuleException("Sign in before continuing.");
+            var actorId = Actor ?? throw new EmployeeRuleException(Loc.T("Sign in before continuing."));
             if (offer.CreatedBy == actorId || offer.SubmittedBy == actorId)
-                throw new EmployeeRuleException("Separation of duties: the user who prepared or submitted this job offer cannot approve or decide on it.");
+                throw new EmployeeRuleException(Loc.T("Separation of duties: the user who prepared or submitted this job offer cannot approve or decide on it."));
 
             var request = await db.Set<ApprovalRequest>()
                 .Where(r => r.CompanyId == Company && r.ProcessCode == JobOfferProcessCode && r.EntityId == offer.Id && r.Status == "PENDING" && r.DeletedAt == null)
                 .OrderByDescending(r => r.Id)
                 .FirstOrDefaultAsync(ct)
-                ?? throw new EmployeeRuleException("No active approval request was found for this offer.");
+                ?? throw new EmployeeRuleException(Loc.T("No active approval request was found for this offer."));
 
             var tasks = await db.Set<ApprovalTask>()
                 .Where(t => t.ApprovalRequestId == request.Id && t.DeletedAt == null)
@@ -554,7 +555,7 @@ public sealed partial class RecruitmentService
                 .ToListAsync(ct);
 
             var activeTask = tasks.FirstOrDefault(t => t.StepOrder == request.CurrentStepOrder && t.Status == "PENDING")
-                ?? throw new EmployeeRuleException("The current approval step has already been decided or is unavailable.");
+                ?? throw new EmployeeRuleException(Loc.T("The current approval step has already been decided or is unavailable."));
 
             // Separation of duties across sequential steps: same person cannot satisfy multiple steps
             var priorApprovedUserIds = tasks
@@ -562,7 +563,7 @@ public sealed partial class RecruitmentService
                 .Select(t => t.DecidedByUserId!.Value)
                 .ToHashSet();
             if (priorApprovedUserIds.Contains(actorId))
-                throw new EmployeeRuleException("Separation of duties: you have already approved an earlier step in this approval workflow.");
+                throw new EmployeeRuleException(Loc.T("Separation of duties: you have already approved an earlier step in this approval workflow."));
 
             var excludedIds = new HashSet<long>(priorApprovedUserIds);
             if (offer.CreatedBy.HasValue) excludedIds.Add(offer.CreatedBy.Value);
@@ -577,7 +578,7 @@ public sealed partial class RecruitmentService
                 ct);
 
             if (!eligibleForStep.Any(u => u.Id == actorId))
-                throw new EmployeeRuleException("You are not an authorized approver for the current approval step.");
+                throw new EmployeeRuleException(Loc.T("You are not an authorized approver for the current approval step."));
 
             activeTask.DecidedByUserId = actorId;
             activeTask.DecidedAt = Now;
@@ -625,7 +626,7 @@ public sealed partial class RecruitmentService
                 var otherCommitted = await db.Set<JobApplication>().CountAsync(a2 => a2.VacancyId == vacancy.Id && a2.DeletedAt == null && a2.Id != app.Id
                     && (a2.ConvertedEmployeeId != null || db.Set<JobOffer>().Any(off => off.ApplicationId == a2.Id && off.DeletedAt == null && (off.AcceptedAt != null || db.ReferenceValues.Any(r => r.Id == off.StatusId && (r.ValueCode == "SENT" || r.ValueCode == "APPROVED"))))), ct);
                 if (otherCommitted >= vacancy.Openings)
-                    throw new EmployeeRuleException($"All {vacancy.Openings} opening(s) for this vacancy are already filled or reserved by active offers.");
+                    throw new EmployeeRuleException(Loc.T("All {0} opening(s) for this vacancy are already filled or reserved by active offers.", vacancy.Openings));
 
                 request.Status = "APPROVED";
                 request.CompletedAt = Now;
@@ -722,19 +723,19 @@ public sealed partial class RecruitmentService
     public Task<bool> ReassignOfferApprovalTaskAsync(OfferApprovalReassignInput input, CancellationToken ct)
         => lifecycle.TransactionAsync(async () =>
         {
-            if (security == null) throw new EmployeeRuleException("Reassignment requires authorization.");
+            if (security == null) throw new EmployeeRuleException(Loc.T("Reassignment requires authorization."));
             await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.Offers);
             await security.RequireAsync("sensitive", ct, RecruitmentModuleSlugs.Offers);
             InterviewReason(input.Reason);
 
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == input.OfferId && o.DeletedAt == null && o.ArchivedAt == null, ct)
-                ?? throw new EmployeeRuleException("Job offer is unavailable.");
+                ?? throw new EmployeeRuleException(Loc.T("Job offer is unavailable."));
             var app = await ApplicationAsync(offer.ApplicationId, ct);
 
             var task = await db.Set<ApprovalTask>().SingleOrDefaultAsync(t => t.Id == input.TaskId && t.OfferId == offer.Id && t.DeletedAt == null, ct)
-                ?? throw new EmployeeRuleException("Approval task is unavailable.");
+                ?? throw new EmployeeRuleException(Loc.T("Approval task is unavailable."));
             if (task.Status is not ("PENDING" or "QUEUED"))
-                throw new EmployeeRuleException("Only a pending or queued approval task can be reassigned.");
+                throw new EmployeeRuleException(Loc.T("Only a pending or queued approval task can be reassigned."));
 
             var request = await db.Set<ApprovalRequest>().SingleAsync(r => r.Id == task.ApprovalRequestId && r.CompanyId == Company, ct);
             var priorApprovedUsers = await db.Set<ApprovalTask>()
@@ -747,11 +748,11 @@ public sealed partial class RecruitmentService
             if (offer.SubmittedBy.HasValue) excluded.Add(offer.SubmittedBy.Value);
 
             if (excluded.Contains(input.NewApproverUserId))
-                throw new EmployeeRuleException("Separation of duties: cannot reassign the approval task to the offer preparer or a user who already approved an earlier step.");
+                throw new EmployeeRuleException(Loc.T("Separation of duties: cannot reassign the approval task to the offer preparer or a user who already approved an earlier step."));
 
             var eligible = await ResolveEligibleApproversAsync(Company, "SPECIFIC_USER", input.NewApproverUserId, null, excluded, ct);
             if (eligible.Count == 0)
-                throw new EmployeeRuleException("The selected user does not have active company access and offer approval permission.");
+                throw new EmployeeRuleException(Loc.T("The selected user does not have active company access and offer approval permission."));
 
             var previousUser = task.AssignedUserId;
             task.ReassignedFromUserId = previousUser;
@@ -785,20 +786,20 @@ public sealed partial class RecruitmentService
             }
 
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == offerId && o.DeletedAt == null && o.ArchivedAt == null, ct)
-                ?? throw new EmployeeRuleException("Job offer is unavailable.");
+                ?? throw new EmployeeRuleException(Loc.T("Job offer is unavailable."));
             var app = await ApplicationAsync(offer.ApplicationId, ct);
             if (!string.IsNullOrWhiteSpace(rowVersion))
                 Version(offer, rowVersion);
 
             var status = await CodeAsync(offer.StatusId, ct);
             if (status == "SENT")
-                throw new EmployeeRuleException("This job offer has already been sent to the candidate.");
+                throw new EmployeeRuleException(Loc.T("This job offer has already been sent to the candidate."));
             if (status != "APPROVED" || !offer.ApprovedAt.HasValue || !offer.ApprovedBy.HasValue)
-                throw new EmployeeRuleException("Only a fully approved job offer can be sent to the candidate.");
+                throw new EmployeeRuleException(Loc.T("Only a fully approved job offer can be sent to the candidate."));
 
             var currentHash = ComputeOfferTermsHashFromEntity(offer);
             if (!string.IsNullOrEmpty(offer.TermsHash) && offer.TermsHash != currentHash)
-                throw new EmployeeRuleException("The offer terms were modified after approval. Re-submit the offer for approval before sending.");
+                throw new EmployeeRuleException(Loc.T("The offer terms were modified after approval. Re-submit the offer for approval before sending."));
 
             var latestRequest = await db.Set<ApprovalRequest>().AsNoTracking()
                 .Where(r => r.CompanyId == Company && r.ProcessCode == JobOfferProcessCode && r.EntityId == offer.Id && r.DeletedAt == null)
@@ -807,17 +808,17 @@ public sealed partial class RecruitmentService
             if (latestRequest != null)
             {
                 if (latestRequest.Status != "APPROVED")
-                    throw new EmployeeRuleException("All mandatory approval steps must be completed before sending the offer.");
+                    throw new EmployeeRuleException(Loc.T("All mandatory approval steps must be completed before sending the offer."));
                 var unapprovedRequired = await db.Set<ApprovalTask>().AnyAsync(t => t.ApprovalRequestId == latestRequest.Id && t.DeletedAt == null && t.IsRequired && t.Status != "APPROVED", ct);
                 if (unapprovedRequired)
-                    throw new EmployeeRuleException("All mandatory approval steps must be completed before sending the offer.");
+                    throw new EmployeeRuleException(Loc.T("All mandatory approval steps must be completed before sending the offer."));
             }
 
             var personal = await db.Set<ApplicantPersonalDetail>().AsNoTracking()
                 .SingleOrDefaultAsync(p => p.ApplicationId == app.Id && p.DeletedAt == null, ct)
-                ?? throw new EmployeeRuleException("Applicant personal details are unavailable.");
+                ?? throw new EmployeeRuleException(Loc.T("Applicant personal details are unavailable."));
             if (string.IsNullOrWhiteSpace(personal.PersonalEmail))
-                throw new EmployeeRuleException("Record the candidate's verified personal email address before sending the offer.");
+                throw new EmployeeRuleException(Loc.T("Record the candidate's verified personal email address before sending the offer."));
 
             // Reuse an existing unsent document version for the exact same approved request/terms if retrying a failed send,
             // or create a new version snapshot.
@@ -862,7 +863,7 @@ public sealed partial class RecruitmentService
             }
 
             if (messaging == null)
-                throw new EmployeeRuleException("Email messaging infrastructure is not configured.");
+                throw new EmployeeRuleException(Loc.T("Email messaging infrastructure is not configured."));
 
             var delivery = await messaging.DeliverApprovedOfferAsync(Company, app, offer, docVersion, ct);
             docVersion.EmailOutboxId = delivery.OutboxId;
@@ -895,7 +896,7 @@ public sealed partial class RecruitmentService
         }, ct);
 
         if (!outcome.Success)
-            throw new EmployeeRuleException($"Offer email delivery failed: {outcome.Error}. The offer remains Approved and can be retried safely.");
+            throw new EmployeeRuleException(Loc.T("Offer email delivery failed: {0}. The offer remains Approved and can be retried safely.", outcome.Error));
 
         return outcome.docVersion;
     }
@@ -903,56 +904,68 @@ public sealed partial class RecruitmentService
     public Task<JobOfferDocumentVersion> RetrySendOfferAsync(long offerId, string? rowVersion, CancellationToken ct)
         => SendApprovedOfferAsync(offerId, rowVersion, ct);
 
-    public async Task<(string Subject, string Html, string SnapshotJson)> RenderOfferLetterAsync(JobApplication app, JobOffer offer, CancellationToken ct)
+    public static string BuildOfferLetterHtml(
+        string candidateName,
+        string positionTitle,
+        string companyName,
+        string departmentName,
+        string branchName,
+        string managerName,
+        string employmentTypeName,
+        string offerNo,
+        DateOnly offerDate,
+        decimal basicSalary,
+        string salaryFrequency,
+        DateOnly? proposedStartDate,
+        int probationMonths,
+        DateOnly? contractEndDate,
+        DateOnly? expiryDate,
+        string? templateCode,
+        string? specialTerms)
     {
-        var summary = await GetOfferContextSummaryAsync(app.Id, offer.PositionId, ct);
-        var candidateName = WebUtility.HtmlEncode(summary?.CandidateName ?? "Candidate");
-        var positionTitle = WebUtility.HtmlEncode(summary?.PositionTitle ?? "Position");
-        var companyName = WebUtility.HtmlEncode(summary?.CompanyName ?? "Company");
-        var departmentName = WebUtility.HtmlEncode(summary?.DepartmentName ?? "Department");
-        var branchName = WebUtility.HtmlEncode(summary?.BranchName ?? "Head Office");
-        var managerName = WebUtility.HtmlEncode(summary?.HiringManagerName ?? "Department Head");
+        var encodedCandidate = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(candidateName) ? "Candidate" : candidateName);
+        var encodedPosition = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(positionTitle) ? "Position" : positionTitle);
+        var encodedCompany = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(companyName) ? "Company" : companyName);
+        var encodedDept = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(departmentName) ? "Department" : departmentName);
+        var encodedBranch = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(branchName) ? "Head Office" : branchName);
+        var encodedManager = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(managerName) ? "Department Head" : managerName);
+        var encodedEmpType = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(employmentTypeName) ? "Permanent" : employmentTypeName);
 
-        var empTypeId = offer.EmploymentTypeId ?? summary?.EmploymentTypeId;
-        var empTypeName = empTypeId.HasValue
-            ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == empTypeId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) ?? "Permanent"
-            : (summary?.EmploymentTypeName ?? "Permanent");
-        var encodedEmpType = WebUtility.HtmlEncode(empTypeName);
-
-        var startDateText = offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
-        var expiryDateText = offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
-        var contractEndText = offer.ContractEndDate?.ToString("dd MMM yyyy");
-        var salaryText = $"RM {offer.BasicSalary:N2} ({offer.SalaryFrequency.ToLowerInvariant()})";
-        var probationText = offer.ProbationMonths == 0 ? "No probation period" : $"{offer.ProbationMonths} month(s)";
-        var templateTitle = WebUtility.HtmlEncode(RecruitmentRules.OfferTemplateTitle(offer.OfferTemplateCode));
-        var specialTermsHtml = string.IsNullOrWhiteSpace(offer.SpecialTerms)
+        var startDateText = proposedStartDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
+        var expiryDateText = expiryDate?.ToString("dd MMM yyyy") ?? "To be confirmed";
+        var contractEndText = contractEndDate?.ToString("dd MMM yyyy");
+        var normalizedFrequency = string.IsNullOrWhiteSpace(salaryFrequency) ? "monthly" : salaryFrequency.ToLowerInvariant();
+        var salaryText = $"RM {basicSalary:N2} ({normalizedFrequency})";
+        var probationText = probationMonths == 0 ? "No probation period" : $"{probationMonths} month(s)";
+        var templateTitle = WebUtility.HtmlEncode(RecruitmentRules.OfferTemplateTitle(templateCode));
+        var specialTermsHtml = string.IsNullOrWhiteSpace(specialTerms)
             ? "<p><em>Standard company terms and benefits apply as stated in the Employee Handbook.</em></p>"
-            : $"<p>{WebUtility.HtmlEncode(offer.SpecialTerms).Replace("\n", "<br/>")}</p>";
+            : $"<p>{WebUtility.HtmlEncode(specialTerms).Replace("\n", "<br/>")}</p>";
 
         var contractRowHtml = !string.IsNullOrWhiteSpace(contractEndText)
             ? $"<tr><th style=\"text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;\">Contract End Date</th><td style=\"padding:8px 12px;border-bottom:1px solid #e2e8f0;\">{WebUtility.HtmlEncode(contractEndText)}</td></tr>"
             : "";
 
-        var html = $"""
+        return $"""
             <div class="offer-letter-document" style="font-family:Inter,system-ui,sans-serif;color:#0f172a;line-height:1.6;max-width:760px;">
                 <header style="border-bottom:2px solid #1e293b;padding-bottom:14px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-start;">
                     <div>
-                        <p style="margin:0;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:700;">{companyName}</p>
+                        <p style="margin:0;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:700;">{encodedCompany}</p>
                         <h2 style="margin:4px 0 0;font-size:1.35rem;color:#0f172a;">{templateTitle}</h2>
                     </div>
                     <div style="text-align:right;font-size:0.85rem;color:#475569;">
-                        <strong>Ref: {WebUtility.HtmlEncode(offer.OfferNo)}</strong><br/>
-                        <span>Date: {offer.OfferDate:dd MMM yyyy}</span>
+                        <strong>Ref: {WebUtility.HtmlEncode(offerNo)}</strong><br/>
+                        <span>Date: {offerDate:dd MMM yyyy}</span>
                     </div>
                 </header>
-                <p>Dear <strong>{candidateName}</strong>,</p>
-                <p>We are pleased to offer you employment with <strong>{companyName}</strong> for the position of <strong>{positionTitle}</strong> in the <strong>{departmentName}</strong> department. Below is a summary of your principal employment terms:</p>
+                <p>Dear <strong>{encodedCandidate}</strong>,</p>
+                <p>We are pleased to offer you employment with <strong>{encodedCompany}</strong> for the position of <strong>{encodedPosition}</strong> in the <strong>{encodedDept}</strong> department. Below is a summary of your principal employment terms:</p>
                 <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:0.92rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
                     <tbody>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;width:38%;">Candidate</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;"><strong>{candidateName}</strong></td></tr>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Position &amp; Department</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{positionTitle} · {departmentName}</td></tr>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Employing Company &amp; Location</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{companyName} ({branchName})</td></tr>
-                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Reporting / Hiring Manager</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{managerName}</td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;width:38%;">Candidate</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;"><strong>{encodedCandidate}</strong></td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Position &amp; Department</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedPosition} · {encodedDept}</td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Employing Company &amp; Location</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedCompany} ({encodedBranch})</td></tr>
+                        <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Reporting / Hiring Manager</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedManager}</td></tr>
                         <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Employment Type</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{encodedEmpType}</td></tr>
                         <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Basic Salary</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;"><strong>{WebUtility.HtmlEncode(salaryText)}</strong></td></tr>
                         <tr><th style="text-align:left;padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;">Proposed Start Date</th><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{WebUtility.HtmlEncode(startDateText)}</td></tr>
@@ -966,6 +979,35 @@ public sealed partial class RecruitmentService
                 <p style="margin-top:16px;font-size:0.88rem;color:#475569;">Please confirm your acceptance or decline of this offer on or before <strong>{WebUtility.HtmlEncode(expiryDateText)}</strong>.</p>
             </div>
             """;
+    }
+
+    public async Task<(string Subject, string Html, string SnapshotJson)> RenderOfferLetterAsync(JobApplication app, JobOffer offer, CancellationToken ct)
+    {
+        var summary = await GetOfferContextSummaryAsync(app.Id, offer.PositionId, ct);
+
+        var empTypeId = offer.EmploymentTypeId ?? summary?.EmploymentTypeId;
+        var empTypeName = empTypeId.HasValue
+            ? await db.ReferenceValues.AsNoTracking().Where(r => r.Id == empTypeId.Value).Select(r => r.ValueName).FirstOrDefaultAsync(ct) ?? "Permanent"
+            : (summary?.EmploymentTypeName ?? "Permanent");
+
+        var html = BuildOfferLetterHtml(
+            summary?.CandidateName ?? "Candidate",
+            summary?.PositionTitle ?? "Position",
+            summary?.CompanyName ?? "Company",
+            summary?.DepartmentName ?? "Department",
+            summary?.BranchName ?? "Head Office",
+            summary?.HiringManagerName ?? "Department Head",
+            empTypeName,
+            offer.OfferNo,
+            offer.OfferDate,
+            offer.BasicSalary,
+            offer.SalaryFrequency,
+            offer.ProposedStartDate,
+            offer.ProbationMonths,
+            offer.ContractEndDate,
+            offer.ExpiryDate,
+            offer.OfferTemplateCode,
+            offer.SpecialTerms);
 
         var snapshotJson = JsonSerializer.Serialize(new
         {

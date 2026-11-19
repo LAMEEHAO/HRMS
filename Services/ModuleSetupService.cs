@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -266,7 +267,7 @@ public sealed partial class ModuleSetupService(
         ModuleSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (!canEditStructure)
-            return ModuleOperationResult.Fail("You do not have permission to create modules.");
+            return ModuleOperationResult.Fail(Loc.T("You do not have permission to create modules."));
 
         Normalize(input);
         var validation = await ValidateAsync(input, isNew: true, cancellationToken);
@@ -315,7 +316,7 @@ public sealed partial class ModuleSetupService(
             catch (DbUpdateException ex) when (IsUniqueViolation(ex))
             {
                 db.ChangeTracker.Clear();
-                return ModuleOperationResult.Fail("That code or slug is already in use. Reload and try again.");
+                return ModuleOperationResult.Fail(Loc.T("That code or slug is already in use. Reload and try again."));
             }
 
             audit.Record(ModuleAuditAction.Create, module.Id,
@@ -334,7 +335,7 @@ public sealed partial class ModuleSetupService(
                 });
             await db.SaveChangesAsync(ct);
 
-            return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} was created.");
+            return ModuleOperationResult.Ok(module.Id, Loc.T("{0} was created.", module.ModuleName));
         }, cancellationToken);
 
         if (result.Succeeded) navigationCache.Invalidate();
@@ -348,10 +349,10 @@ public sealed partial class ModuleSetupService(
         ModuleSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (input.Id is not { } id)
-            return ModuleOperationResult.Fail("The module to update was not specified.");
+            return ModuleOperationResult.Fail(Loc.T("The module to update was not specified."));
 
         var module = await db.Modules.FirstOrDefaultAsync(m => m.Id == id && m.DeletedAt == null, cancellationToken);
-        if (module is null) return ModuleOperationResult.Fail("This module no longer exists.");
+        if (module is null) return ModuleOperationResult.Fail(Loc.T("This module no longer exists."));
         if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
 
         if (!SetOriginalRowVersion(module, input.RowVersion, out var rowVersionError))
@@ -373,18 +374,18 @@ public sealed partial class ModuleSetupService(
         if (!input.IsActive && protection is not null) return ModuleOperationResult.Fail(protection);
         if (RecoveryRoutes.Contains(module.RouteSlug ?? string.Empty) && canEditStructure
             && (!input.SupportsEdit || input.WorkspaceScope != module.WorkspaceScope || input.DataScope != module.DataScope))
-            return ModuleOperationResult.Fail("Keep this required setup page's edit capability, ownership and data scope so administrators can recover access.");
+            return ModuleOperationResult.Fail(Loc.T("Keep this required setup page's edit capability, ownership and data scope so administrators can recover access."));
         if (string.IsNullOrWhiteSpace(input.ModuleName) || input.ModuleName.Length > 200)
-            errors[nameof(input.ModuleName)] = "Name is required and must be 200 characters or fewer.";
+            errors[nameof(input.ModuleName)] = Loc.T("Name is required and must be 200 characters or fewer.");
         if (input.Description is { Length: > 500 })
-            errors[nameof(input.Description)] = "Description must be 500 characters or fewer.";
+            errors[nameof(input.Description)] = Loc.T("Description must be 500 characters or fewer.");
         if (!isGroup || module.ParentModuleId is not null)
         {
             // icon only meaningful for top-level groups; ignore otherwise (cleared below).
         }
         else if (!string.IsNullOrWhiteSpace(input.IconKey) && !ModuleSetupConstants.IconKeys.Contains(input.IconKey))
         {
-            errors[nameof(input.IconKey)] = "Choose a valid icon.";
+            errors[nameof(input.IconKey)] = Loc.T("Choose a valid icon.");
         }
         if (errors.Count > 0) return ModuleOperationResult.FieldFail(errors);
 
@@ -446,7 +447,7 @@ public sealed partial class ModuleSetupService(
         }
 
         navigationCache.Invalidate();
-        return ModuleOperationResult.Ok(module.Id, $"{module.ModuleName} was saved.");
+        return ModuleOperationResult.Ok(module.Id, Loc.T("{0} was saved.", module.ModuleName));
     }
 
     public Task<ModuleOperationResult> MoveAsync(
@@ -455,7 +456,7 @@ public sealed partial class ModuleSetupService(
         {
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
-            if (module is null) return ModuleOperationResult.Fail("This module is archived or unavailable.");
+            if (module is null) return ModuleOperationResult.Fail(Loc.T("This module is archived or unavailable."));
             if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             // Sidebar renders direct pages before groups. Move within the same kind
             // so Up/Down always produces a visible change in that ordering.
@@ -465,7 +466,7 @@ public sealed partial class ModuleSetupService(
             var index = siblings.FindIndex(m => m.Id == id);
             var target = direction == ModuleMoveDirection.Up ? index - 1 : index + 1;
             if (index < 0 || target < 0 || target >= siblings.Count)
-                return ModuleOperationResult.Fail("The module is already at the edge of its group.");
+                return ModuleOperationResult.Fail(Loc.T("The module is already at the edge of its group."));
             (siblings[index], siblings[target]) = (siblings[target], siblings[index]);
             var otherKind = all.Where(m => m.ParentModuleId == module.ParentModuleId
                     && m.DeletedAt == null && m.ModuleType != module.ModuleType)
@@ -477,23 +478,23 @@ public sealed partial class ModuleSetupService(
                 new { moduleId = id, direction = direction.ToString(), module.SortOrder });
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return ModuleOperationResult.Conflict(); }
-            return ModuleOperationResult.Ok(id, "Order updated.");
+            return ModuleOperationResult.Ok(id, Loc.T("Order updated."));
         }, cancellationToken);
 
     public Task<ModuleOperationResult> MoveToParentAsync(
         long id, long? newParentId, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
     {
         if (!canEditStructure)
-            return Task.FromResult(ModuleOperationResult.Fail("You do not have permission to move modules between groups."));
+            return Task.FromResult(ModuleOperationResult.Fail(Loc.T("You do not have permission to move modules between groups.")));
         return ExecuteLifecycleAsync(async ct =>
         {
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
-            if (module is null) return ModuleOperationResult.Fail("This module is archived or unavailable.");
+            if (module is null) return ModuleOperationResult.Fail(Loc.T("This module is archived or unavailable."));
             if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             var error = ValidatePlacement(all, module, newParentId);
             if (error is not null) return ModuleOperationResult.Fail(error);
-            if (module.ParentModuleId == newParentId) return ModuleOperationResult.Ok(id, "No change.");
+            if (module.ParentModuleId == newParentId) return ModuleOperationResult.Ok(id, Loc.T("No change."));
             var oldParent = module.ParentModuleId;
             module.ParentModuleId = newParentId;
             module.SortOrder = NextSortOrder(all, newParentId, id);
@@ -505,7 +506,7 @@ public sealed partial class ModuleSetupService(
                 new { moduleId = id, fromParentId = oldParent, toParentId = newParentId });
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return ModuleOperationResult.Conflict(); }
-            return ModuleOperationResult.Ok(id, $"{module.ModuleName} was moved.");
+            return ModuleOperationResult.Ok(id, Loc.T("{0} was moved.", module.ModuleName));
         }, cancellationToken);
     }
 
@@ -515,13 +516,13 @@ public sealed partial class ModuleSetupService(
         {
             var all = await db.Modules.ToListAsync(ct);
             var module = all.FirstOrDefault(m => m.Id == id && m.DeletedAt == null);
-            if (module is null) return ModuleOperationResult.Fail("This module is archived or unavailable.");
+            if (module is null) return ModuleOperationResult.Fail(Loc.T("This module is archived or unavailable."));
             if (!ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled)) return HiddenModuleResult();
             if (string.IsNullOrWhiteSpace(rowVersion) || !RowVersionMatches(module, rowVersion)) return ModuleOperationResult.Conflict();
             var branchIds = CollectSubtreeIds(all, id);
             var reason = ProtectionReason(all.Where(m => branchIds.Contains(m.Id)));
             if (!isActive && reason is not null) return ModuleOperationResult.Fail(reason);
-            if (module.IsActive == isActive) return ModuleOperationResult.Ok(id, "No change.");
+            if (module.IsActive == isActive) return ModuleOperationResult.Ok(id, Loc.T("No change."));
             module.IsActive = isActive;
             module.UpdatedAt = DateTimeOffset.UtcNow;
             module.UpdatedBy = userId;
@@ -533,13 +534,13 @@ public sealed partial class ModuleSetupService(
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return ModuleOperationResult.Conflict(); }
             return ModuleOperationResult.Ok(id,
-                $"{module.ModuleName} is now {(isActive ? "active" : "disabled")}. Saved permissions were preserved.");
+                isActive ? Loc.T("{0} is now active. Saved permissions were preserved.", module.ModuleName) : Loc.T("{0} is now disabled. Saved permissions were preserved.", module.ModuleName));
         }, cancellationToken);
 
     // ---------------------------------------------------------------- helpers
 
     private static ModuleOperationResult HiddenModuleResult() =>
-        ModuleOperationResult.Fail("This internal profile module is managed by Employee List or My Profile.");
+        ModuleOperationResult.Fail(Loc.T("This internal profile module is managed by Employee List or My Profile."));
 
     private static void Normalize(ModuleSaveInput input)
     {
@@ -568,40 +569,40 @@ public sealed partial class ModuleSetupService(
         var isGroup = input.ModuleType == ModuleSetupConstants.TypeGroup;
 
         if (string.IsNullOrWhiteSpace(input.ModuleName) || input.ModuleName.Length > 200)
-            errors[nameof(input.ModuleName)] = "Name is required and must be 200 characters or fewer.";
+            errors[nameof(input.ModuleName)] = Loc.T("Name is required and must be 200 characters or fewer.");
 
         if (!CodeRegex().IsMatch(input.ModuleCode))
-            errors[nameof(input.ModuleCode)] = "Code must be 3-100 characters: start with a letter, then uppercase letters, digits or underscores.";
+            errors[nameof(input.ModuleCode)] = Loc.T("Code must be 3-100 characters: start with a letter, then uppercase letters, digits or underscores.");
         else if (await db.Modules.AnyAsync(m => m.ModuleCode == input.ModuleCode, cancellationToken))
-            errors[nameof(input.ModuleCode)] = "This code is already in use.";
+            errors[nameof(input.ModuleCode)] = Loc.T("This code is already in use.");
 
         if (isGroup)
         {
             if (input.RouteSlug is not null)
-                errors[nameof(input.RouteSlug)] = "A group cannot have a route slug.";
+                errors[nameof(input.RouteSlug)] = Loc.T("A group cannot have a route slug.");
         }
         else
         {
             if (input.RouteSlug is null)
-                errors[nameof(input.RouteSlug)] = "A page must have a route slug.";
+                errors[nameof(input.RouteSlug)] = Loc.T("A page must have a route slug.");
             else if (!SlugRegex().IsMatch(input.RouteSlug))
-                errors[nameof(input.RouteSlug)] = "Slug must be kebab-case, for example employee-list.";
+                errors[nameof(input.RouteSlug)] = Loc.T("Slug must be kebab-case, for example employee-list.");
             else if (await db.Modules.AnyAsync(m => m.RouteSlug == input.RouteSlug, cancellationToken))
-                errors[nameof(input.RouteSlug)] = "This slug is already in use, possibly by an archived page. Restore the existing page instead.";
+                errors[nameof(input.RouteSlug)] = Loc.T("This slug is already in use, possibly by an archived page. Restore the existing page instead.");
         }
 
         if (input.Description is { Length: > 500 })
-            errors[nameof(input.Description)] = "Description must be 500 characters or fewer.";
+            errors[nameof(input.Description)] = Loc.T("Description must be 500 characters or fewer.");
 
         if (!ModuleSetupConstants.WorkspaceScopes.Contains(input.WorkspaceScope))
-            errors[nameof(input.WorkspaceScope)] = "Choose System Administration or Company.";
+            errors[nameof(input.WorkspaceScope)] = Loc.T("Choose System Administration or Company.");
         if (!ModuleSetupConstants.DataScopes.Contains(input.DataScope))
-            errors[nameof(input.DataScope)] = "Choose a valid backend data scope.";
+            errors[nameof(input.DataScope)] = Loc.T("Choose a valid backend data scope.");
         if (input.WorkspaceScope == ModuleSetupConstants.ScopeSystem && input.DataScope is ModuleSetupConstants.DataScopeSelf or ModuleSetupConstants.DataScopeTeam)
-            errors[nameof(input.DataScope)] = "SELF and TEAM data scopes belong to company pages.";
+            errors[nameof(input.DataScope)] = Loc.T("SELF and TEAM data scopes belong to company pages.");
 
         if (!string.IsNullOrWhiteSpace(input.IconKey) && !ModuleSetupConstants.IconKeys.Contains(input.IconKey))
-            errors[nameof(input.IconKey)] = "Choose a valid icon.";
+            errors[nameof(input.IconKey)] = Loc.T("Choose a valid icon.");
 
         // Parent validation and depth.
         if (input.ParentModuleId is { } parentId)
@@ -610,20 +611,20 @@ public sealed partial class ModuleSetupService(
                 .FirstOrDefaultAsync(m => m.Id == parentId && m.DeletedAt == null, cancellationToken);
             if (parent is null)
             {
-                errors[nameof(input.ParentModuleId)] = "The selected parent no longer exists.";
+                errors[nameof(input.ParentModuleId)] = Loc.T("The selected parent no longer exists.");
             }
             else
             {
                 if (!ModuleCatalogPolicy.IsVisibleInSetup(parent.ModuleCode))
-                    errors[nameof(input.ParentModuleId)] = "Choose a user-facing module group as the parent.";
+                    errors[nameof(input.ParentModuleId)] = Loc.T("Choose a user-facing module group as the parent.");
                 if (parent.ModuleType != ModuleSetupConstants.TypeGroup)
-                    errors[nameof(input.ParentModuleId)] = "Only a group can be a parent.";
+                    errors[nameof(input.ParentModuleId)] = Loc.T("Only a group can be a parent.");
 
                 var all = await db.Modules.AsNoTracking().Where(m => m.DeletedAt == null).ToListAsync(cancellationToken);
                 var byId = all.ToDictionary(m => m.Id);
                 var parentDepth = byId.TryGetValue(parentId, out var p) ? DepthOf(p, byId) : 0;
                 if (parentDepth + 1 >= ModuleSetupConstants.MaxDepth)
-                    errors[nameof(input.ParentModuleId)] = $"That parent would exceed the maximum depth of {ModuleSetupConstants.MaxDepth} levels.";
+                    errors[nameof(input.ParentModuleId)] = Loc.T("That parent would exceed the maximum depth of {0} levels.", ModuleSetupConstants.MaxDepth);
             }
         }
 
@@ -764,7 +765,7 @@ public sealed partial class ModuleSetupService(
     public async Task<ModuleOperationResult> SaveActionAsync(long moduleId, string actionCode, string label, string? description, long? userId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(actionCode) || string.IsNullOrWhiteSpace(label))
-            return ModuleOperationResult.Fail("Action code and label are required.");
+            return ModuleOperationResult.Fail(Loc.T("Action code and label are required."));
 
         var code = actionCode.Trim().ToLowerInvariant();
         var existing = await db.ModuleActions.FirstOrDefaultAsync(a => a.ModuleId == moduleId && a.ActionCode == code && a.DeletedAt == null, cancellationToken);
@@ -789,17 +790,17 @@ public sealed partial class ModuleSetupService(
         }
         await db.SaveChangesAsync(cancellationToken);
         navigationCache.Invalidate();
-        return ModuleOperationResult.Ok(moduleId, $"Saved action '{code}'.");
+        return ModuleOperationResult.Ok(moduleId, Loc.T("Saved action '{0}'.", code));
     }
 
     public async Task<ModuleOperationResult> DeleteActionAsync(long actionId, long? userId, CancellationToken cancellationToken = default)
     {
         var action = await db.ModuleActions.FirstOrDefaultAsync(a => a.Id == actionId && a.DeletedAt == null, cancellationToken);
-        if (action is null) return ModuleOperationResult.Fail("Action not found.");
+        if (action is null) return ModuleOperationResult.Fail(Loc.T("Action not found."));
         action.DeletedAt = DateTimeOffset.UtcNow;
         action.UpdatedBy = userId;
         await db.SaveChangesAsync(cancellationToken);
         navigationCache.Invalidate();
-        return ModuleOperationResult.Ok(action.ModuleId, $"Deleted action '{action.ActionCode}'.");
+        return ModuleOperationResult.Ok(action.ModuleId, Loc.T("Deleted action '{0}'.", action.ActionCode));
     }
 }

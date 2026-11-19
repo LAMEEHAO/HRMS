@@ -4,7 +4,12 @@
 @{
     Layout = "_DashboardLayout";
     var info = Model.Info;
-    ViewData["Title"] = info.PluralLabel;
+    var plural = L[info.PluralLabel].Value;
+    var label = L[info.Label].Value;
+    var labelLower = label.ToLower(System.Globalization.CultureInfo.CurrentUICulture);
+    var contactLabel = L[info.ContactLabel].Value;
+    var contactLower = contactLabel.ToLower(System.Globalization.CultureInfo.CurrentUICulture);
+    ViewData["Title"] = plural;
     ViewData["CurrentModule"] = info.Slug;
     var today = DateTime.Today;
 }
@@ -12,37 +17,36 @@
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
 
 <div class="dashboard-enter company-page setup-page module-page acc-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting", info.PluralLabel))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Accounting"].Value, plural))
 
     <header class="page-heading company-page-heading">
         <div>
             <span class="page-kicker">
-                Accounting · @(info.Side == "Purchase" ? "Purchase / Procurement" : "Sales")
+                @L["Accounting"] · @(info.Side == "Purchase" ? L["Purchase / Procurement"] : L["Sales"])
             </span>
-            <h1>@info.PluralLabel</h1>
+            <h1>@plural</h1>
             <p>
                 @switch (info.Code)
                 {
                     case "RFQ":
-                        <text>Ask suppliers for a price. Accept the best quotation and turn it into a purchase order.</text>
+                        <text>@L["Ask suppliers for a price. Accept the best quotation and turn it into a purchase order."]</text>
                         break;
                     case "PO":
                         <text>
-                            Lock in what you are buying. Issue the order to the supplier, then convert it into the supplier's
-                            invoice.
+                            @L["Lock in what you are buying. Issue the order to the supplier, then convert it into the supplier's invoice."]
                         </text>
                         break;
                     case "VBILL":
-                        <text>Supplier invoices (vendor bills) waiting to be paid. Record each payment against the bill.</text>
+                        <text>@L["Supplier invoices (vendor bills) waiting to be paid. Record each payment against the bill."]</text>
                         break;
                     case "SQUOTE":
-                        <text>Send a price to a customer. When they accept and send their purchase order, record it.</text>
+                        <text>@L["Send a price to a customer. When they accept and send their purchase order, record it."]</text>
                         break;
                     case "SORDER":
-                        <text>Purchase orders received from customers. Confirm the order, then invoice it.</text>
+                        <text>@L["Purchase orders received from customers. Confirm the order, then invoice it."]</text>
                         break;
                     default:
-                        <text>Invoices you send to customers. Record each payment as it arrives.</text>
+                        <text>@L["Invoices you send to customers. Record each payment as it arrives."]</text>
                         break;
                 }
             </p>
@@ -51,7 +55,7 @@
             @if (Model.CanCreate)
             {
                 <a class="dashboard-button company-primary-button" asp-page="./Document" asp-route-type="@info.Code">
-                    <span aria-hidden="true">＋</span> New @info.Label.ToLower()
+                    <span aria-hidden="true">＋</span> @L["New {0}", labelLower]
                 </a>
             }
         </div>
@@ -65,31 +69,30 @@
         </div>
     }
 
-    <section class="company-metric-grid cols-4" aria-label="@info.PluralLabel summary">
+    <section class="company-metric-grid cols-4" aria-label="@L["{0} summary", plural]">
         <article><span class="company-metric-icon total">@info.Code</span>
-            <div><strong>@Model.AllCount</strong><small>@info.PluralLabel</small></div>
+            <div><strong>@Model.AllCount</strong><small>@plural</small></div>
         </article>
         <article><span class="company-metric-icon info">RM</span>
-            <div><strong>RM @Model.ValueTotal.ToString("N2")</strong><small>Total value (excluding drafts and
-                cancelled)</small>
+            <div><strong>RM @Model.ValueTotal.ToString("N2")</strong><small>@L["Total value (excluding drafts and cancelled)"]</small>
             </div>
         </article>
         @if (info.IsPayable)
         {
             <article><span class="company-metric-icon @(info.Side == "Purchase" ? "danger" : "active")">RM</span>
-                <div><strong>RM @Model.Outstanding.ToString("N2")</strong><small>@(info.Side == "Purchase" ? "Still to pay" : "Still to collect")</small></div>
+                <div><strong>RM @Model.Outstanding.ToString("N2")</strong><small>@(info.Side == "Purchase" ? L["Still to pay"] : L["Still to collect"])</small></div>
             </article>
             <article><span class="company-metric-icon warn">!</span>
-                <div><strong>@Model.OverdueCount</strong><small>Overdue</small></div>
+                <div><strong>@Model.OverdueCount</strong><small>@L["Overdue"]</small></div>
             </article>
         }
         else
         {
             <article><span class="company-metric-icon warn">!</span>
-                <div><strong>@Model.OpenCount</strong><small>Still open</small></div>
+                <div><strong>@Model.OpenCount</strong><small>@L["Still open"]</small></div>
             </article>
             <article><span class="company-metric-icon active">✓</span>
-                <div><strong>@(Model.AllCount - Model.OpenCount)</strong><small>Closed or converted</small></div>
+                <div><strong>@(Model.AllCount - Model.OpenCount)</strong><small>@L["Closed or converted"]</small></div>
             </article>
         }
     </section>
@@ -97,34 +100,32 @@
     <div class="module-main">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>@info.PluralLabel</span>
-                    <h2>@info.Label list</h2>
+                <div><span>@plural</span>
+                    <h2>@L["{0} list", label]</h2>
                 </div>
                 <small>
-                    @Model.Total record@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of
-                    @Model.Pages
+                    @(Model.Total == 1 ? L["{0} record", Model.Total] : L["{0} records", Model.Total]) · @L["Page {0} of {1}", Model.PageNumber, Model.Pages]
                 </small>
             </header>
             @if (Model.CanImportPdf && Model.CanCreate)
             {
                 <details class="acc-import">
-                    <summary><strong>@(info.Code == "SORDER" ? "Upload a customer PO (PDF)" : "Import from PDF")</strong>
+                    <summary><strong>@(info.Code == "SORDER" ? L["Upload a customer PO (PDF)"] : L["Import from PDF"])</strong>
                     </summary>
                     <p class="module-note">
-                        The PDF is attached and a draft is created from whatever can be read (number, date and item lines).
-                        Always review the draft; scanned PDFs cannot be read and open as an empty draft.
+                        @L["The PDF is attached and a draft is created from whatever can be read (number, date and item lines). Always review the draft; scanned PDFs cannot be read and open as an empty draft."]
                     </p>
                     <form method="post" asp-page-handler="ImportPdf" asp-route-type="@info.Code"
                           enctype="multipart/form-data" class="company-filter-bar module-filter-bar">
                         <select name="importContactId" required>
-                            <option value="">Select @info.ContactLabel.ToLower()…</option>
+                            <option value="">@L["Select {0}…", contactLower]</option>
                             @foreach (var c in Model.ImportContacts)
                             {
                                 <option value="@c.Id">@c.Name</option>
                             }
                         </select>
                         <input type="file" name="importFile" accept=".pdf,application/pdf" required />
-                        <button type="submit" class="company-filter-button">Import</button>
+                        <button type="submit" class="company-filter-button">@L["Import"]</button>
                     </form>
                 </details>
             }
@@ -137,32 +138,32 @@
                         <circle cx="11" cy="11" r="7" />
                         <path d="m20 20-4-4" />
                     </svg>
-                    <span class="sr-only">Search</span>
+                    <span class="sr-only">@L["Search"]</span>
                     <input type="search" name="Search" value="@Model.Search" maxlength="100"
-                           placeholder="Number, @info.ContactLabel.ToLower() or reference" />
+                           placeholder="@L["Number, {0} or reference", contactLower]" />
                 </label>
                 <label>
-                    <span class="sr-only">Status</span>
+                    <span class="sr-only">@L["Status"]</span>
                     <select name="Status" onchange="this.form.PageNumber.value=1; this.form.submit()">
-                        <option value="">All statuses</option>
+                        <option value="">@L["All statuses"]</option>
                         @foreach (var s in info.Statuses)
                         {
-                            <option value="@s" selected="@(Model.Status == s)">@AccountingWorkflow.StatusLabel(s)</option>
+                            <option value="@s" selected="@(Model.Status == s)">@L[AccountingWorkflow.StatusLabel(s)]</option>
                         }
                     </select>
                 </label>
                 <label>
-                    <span class="sr-only">From date</span>
+                    <span class="sr-only">@L["From date"]</span>
                     <input type="date" name="From" value="@(Model.From?.ToString("yyyy-MM-dd"))"
-                           aria-label="From date" />
+                           aria-label="@L["From date"]" />
                 </label>
                 <label>
-                    <span class="sr-only">To date</span>
-                    <input type="date" name="To" value="@(Model.To?.ToString("yyyy-MM-dd"))" aria-label="To date" />
+                    <span class="sr-only">@L["To date"]</span>
+                    <input type="date" name="To" value="@(Model.To?.ToString("yyyy-MM-dd"))" aria-label="@L["To date"]" />
                 </label>
                 <div class="company-filter-actions">
-                    <button type="submit" class="company-filter-button">Search</button>
-                    <a class="company-clear-filter" asp-page="./Documents" asp-route-type="@info.Code">Clear</a>
+                    <button type="submit" class="company-filter-button">@L["Search"]</button>
+                    <a class="company-clear-filter" asp-page="./Documents" asp-route-type="@info.Code">@L["Clear"]</a>
                 </div>
             </form>
 
@@ -170,21 +171,21 @@
                 <table class="company-table">
                     <thead>
                         <tr>
-                            <th>Number</th>
-                            <th>@info.ContactLabel</th>
-                            <th>@info.DateLabel</th>
-                            <th>@info.DueLabel</th>
-                            <th>Status</th>
+                            <th>@L["Number"]</th>
+                            <th>@contactLabel</th>
+                            <th>@L[info.DateLabel]</th>
+                            <th>@L[info.DueLabel]</th>
+                            <th>@L["Status"]</th>
                             @if (Model.LinkTarget != null)
                             {
-                                <th>@Model.LinkTarget.Label</th>
+                                <th>@L[Model.LinkTarget.Label]</th>
                             }
-                            <th class="num">Total</th>
+                            <th class="num">@L["Total"]</th>
                             @if (info.IsPayable)
                             {
-                                <th class="num">Balance</th>
+                                <th class="num">@L["Balance"]</th>
                             }
-                            <th class="num">Action</th>
+                            <th class="num">@L["Action"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -192,9 +193,8 @@
                         {
                             <tr>
                                 <td colspan="@(info.IsPayable ? 8 : 7)">
-                                    <div class="company-empty"><span>@info.Code</span><strong>No @info.PluralLabel.ToLower()
-                                        found</strong>
-                                        <small>@(Model.CanCreate ? "Click “New " + info.Label.ToLower() + "” to create one." : "Nothing matches these filters.")</small>
+                                    <div class="company-empty"><span>@info.Code</span><strong>@L["No {0} found", plural.ToLower(System.Globalization.CultureInfo.CurrentUICulture)]</strong>
+                                        <small>@(Model.CanCreate ? L["Click “New {0}” to create one.", labelLower] : L["Nothing matches these filters."])</small>
                                     </div>
                                 </td>
                             </tr>
@@ -217,11 +217,11 @@
                                     @(d.DueDate.HasValue ? d.DueDate.Value.ToString("dd MMM yyyy") : "—")
                                     @if (overdue)
                                     {
-                                        <small class="module-negative">Overdue</small>
+                                        <small class="module-negative">@L["Overdue"]</small>
                                     }
                                 </td>
                                 <td><span
-                                    class="company-status @AccountingWorkflow.StatusClass(d.Status)"><i></i>@AccountingWorkflow.StatusLabel(d.Status)</span>
+                                    class="company-status @AccountingWorkflow.StatusClass(d.Status)"><i></i>@L[AccountingWorkflow.StatusLabel(d.Status)]</span>
                                 </td>
                                 @if (Model.LinkTarget != null)
                                 {
@@ -235,7 +235,7 @@
                                         }
                                         else
                                         {
-                                            <span class="module-muted">Not linked</span>
+                                            <span class="module-muted">@L["Not linked"]</span>
                                         }
                                     </td>
                                 }
@@ -250,7 +250,7 @@
                                     </td>
                                 }
                                 <td class="num actions">
-                                    <a class="ms-mini-button sm primary" asp-page="./Document" asp-route-id="@d.Id">Open</a>
+                                    <a class="ms-mini-button sm primary" asp-page="./Document" asp-route-id="@d.Id">@L["Open"]</a>
                                 </td>
                             </tr>
                         }
@@ -260,19 +260,19 @@
 
             @if (Model.Pages > 1)
             {
-                <footer class="company-pagination" aria-label="Pages">
-                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                <footer class="company-pagination" aria-label="@L["Pages"]">
+                    <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
                     <div>
                         <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./Documents"
                            asp-route-type="@info.Code" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
                            asp-route-From="@(Model.From?.ToString("yyyy-MM-dd"))"
                            asp-route-To="@(Model.To?.ToString("yyyy-MM-dd"))"
-                           asp-route-PageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                           asp-route-PageNumber="@(Model.PageNumber - 1)" aria-label="@L["Previous page"]">‹</a>
                         <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./Documents"
                            asp-route-type="@info.Code" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
                            asp-route-From="@(Model.From?.ToString("yyyy-MM-dd"))"
                            asp-route-To="@(Model.To?.ToString("yyyy-MM-dd"))"
-                           asp-route-PageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                           asp-route-PageNumber="@(Model.PageNumber + 1)" aria-label="@L["Next page"]">›</a>
                     </div>
                 </footer>
             }

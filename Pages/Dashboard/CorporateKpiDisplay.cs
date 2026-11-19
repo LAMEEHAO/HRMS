@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Globalization;
 using HrmsLogin.Services;
 
@@ -24,14 +25,14 @@ public static class CorporateKpiDisplay
             ? AppraisalScoring.KpiAttainment(actual, definition.Direction, definition.Target)
             : null;
 
-    public static IReadOnlyList<(string Code, string Label, string Icon, string Meaning)> Legend { get; } =
+    public static IReadOnlyList<(string Code, string Label, string Icon, string Meaning)> Legend =>
     [
-        ("met", "Target met", "✓", "Green · actual meets the target"),
-        ("behind", "Target not met", "↘", "Amber · actual falls short before the due date"),
-        ("overdue", "Overdue", "!", "Red · due today or earlier without meeting the target"),
-        ("missing", "No actual yet", "◷", "Blue-gray · no result recorded (Due soon within 7 days)"),
-        ("draft", "Draft", "✎", "Neutral dashed outline · not published"),
-        ("archived", "Archived", "▤", "Slate gray · excluded from active scoring")
+        ("met", Loc.T("Target met"), "✓", Loc.T("Green · actual meets the target")),
+        ("behind", Loc.T("Target not met"), "↘", Loc.T("Amber · actual falls short before the due date")),
+        ("overdue", Loc.T("Overdue"), "!", Loc.T("Red · due today or earlier without meeting the target")),
+        ("missing", Loc.T("No actual yet"), "◷", Loc.T("Blue-gray · no result recorded (Due soon within 7 days)")),
+        ("draft", Loc.T("Draft"), "✎", Loc.T("Neutral dashed outline · not published")),
+        ("archived", Loc.T("Archived"), "▤", Loc.T("Slate gray · excluded from active scoring"))
     ];
 
     public static (string Code, string Label, string Icon) Status(AppraisalObjectiveRow row, DateOnly today)
@@ -44,7 +45,7 @@ public static class CorporateKpiDisplay
             : score.HasValue ? "behind" : "missing";
         var status = Legend.First(item => item.Code == code);
         if (code == "missing" && row.PublishedDefinition!.DueDate.DayNumber - today.DayNumber <= 7)
-            return (status.Code, "Due soon", status.Icon);
+            return (status.Code, Loc.T("Due soon"), status.Icon);
         return (status.Code, status.Label, status.Icon);
     }
 }

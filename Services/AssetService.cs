@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;
@@ -48,7 +49,7 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
     public static readonly string[] Statuses = ["AVAILABLE","ASSIGNED","UNDER_MAINTENANCE","DAMAGED","LOST","RETIRED","DISPOSED"];
     public long CompanyId => company.RequireCompanyId();
     private ClaimsPrincipal User => http.HttpContext?.User ?? new();
-    private long Actor => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id) ? id : throw new AssetRuleException("Sign in again.");
+    private long Actor => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id) ? id : throw new AssetRuleException(Loc.T("Sign in again."));
     public IQueryable<CompanyAsset> CompanyAssets => db.Set<CompanyAsset>().Where(a=>a.CompanyId==CompanyId && a.DeletedAt==null);
 
     public async Task<ModuleAccess> AccessAsync(string section,CancellationToken ct)
@@ -111,18 +112,18 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
             if(action is "category" or "delete-category")
             {
                 var category=input.Id==0?new AssetCategory{CompanyId=CompanyId,CreatedAt=DateTimeOffset.UtcNow}:
-                    await db.Set<AssetCategory>().SingleOrDefaultAsync(c=>c.Id==input.Id && c.CompanyId==CompanyId && c.DeletedAt==null,ct) ?? throw new AssetRuleException("Category is unavailable.");
+                    await db.Set<AssetCategory>().SingleOrDefaultAsync(c=>c.Id==input.Id && c.CompanyId==CompanyId && c.DeletedAt==null,ct) ?? throw new AssetRuleException(Loc.T("Category is unavailable."));
                 if(input.Id!=0)Version(category.RowVersion,input.RowVersion);
                 if(action=="delete-category")
                 {
-                    if(await db.Set<CompanyAsset>().AnyAsync(a=>a.CategoryId==category.Id,ct))throw new AssetRuleException("This category has assets. Deactivate it to preserve their history.");
+                    if(await db.Set<CompanyAsset>().AnyAsync(a=>a.CategoryId==category.Id,ct))throw new AssetRuleException(Loc.T("This category has assets. Deactivate it to preserve their history."));
                     category.DeletedAt=DateTimeOffset.UtcNow;category.IsActive=false;
                 }
                 else
                 {
-                    category.Name=Required(input.Name,"Enter a category name.");
-                    if(category.Name.Length>100)throw new AssetRuleException("Category name must be 100 characters or fewer.");
-                    if(await db.Set<AssetCategory>().AnyAsync(c=>c.CompanyId==CompanyId && c.Id!=input.Id && c.Name==category.Name && c.DeletedAt==null,ct))throw new AssetRuleException("This category already exists.");
+                    category.Name=Required(input.Name, Loc.T("Enter a category name."));
+                    if(category.Name.Length>100)throw new AssetRuleException(Loc.T("Category name must be 100 characters or fewer."));
+                    if(await db.Set<AssetCategory>().AnyAsync(c=>c.CompanyId==CompanyId && c.Id!=input.Id && c.Name==category.Name && c.DeletedAt==null,ct))throw new AssetRuleException(Loc.T("This category already exists."));
                     category.IsActive=input.IsActive;
                     if(input.Id==0)db.Add(category);
                 }
@@ -132,17 +133,17 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
             else
             {
                 var asset=action=="create"?new CompanyAsset{CompanyId=CompanyId,CreatedBy=Actor,CreatedAt=DateTimeOffset.UtcNow}:
-                    await CompanyAssets.SingleOrDefaultAsync(a=>a.Id==input.Id,ct) ?? throw new AssetRuleException("Asset is unavailable in this company.");
+                    await CompanyAssets.SingleOrDefaultAsync(a=>a.Id==input.Id,ct) ?? throw new AssetRuleException(Loc.T("Asset is unavailable in this company."));
                 if(action!="create")Version(asset.RowVersion,input.RowVersion);
                 var before=AssetAudit.Snapshot(asset);
                 var active=action=="create"?null:await db.Set<AssetAssignment>().SingleOrDefaultAsync(a=>a.AssetId==asset.Id && a.ReturnDate==null,ct);
                 var maintenance=action=="create"?null:await db.Set<AssetMaintenance>().SingleOrDefaultAsync(m=>m.AssetId==asset.Id && (m.Status=="SCHEDULED" || m.Status=="IN_PROGRESS"),ct);
                 if(action is "create" or "edit")
                 {
-                    asset.Name=Required(input.Name,"Enter an asset name.");
-                    if(!await db.Set<AssetCategory>().AnyAsync(c=>c.Id==input.CategoryId && c.CompanyId==CompanyId && c.DeletedAt==null && (c.IsActive || c.Id==asset.CategoryId),ct))throw new AssetRuleException("Select an active category in this company.");
-                    if(input.BranchId.HasValue && !await db.BranchSites.AnyAsync(b=>b.Id==input.BranchId && b.CompanyId==CompanyId && b.DeletedAt==null && b.IsActive,ct))throw new AssetRuleException("Select an active branch in this company.");
-                    if(input.PurchaseDate>today || (input.PurchaseDate.HasValue && input.WarrantyExpiryDate<input.PurchaseDate))throw new AssetRuleException("Check the purchase and warranty dates.");
+                    asset.Name=Required(input.Name, Loc.T("Enter an asset name."));
+                    if(!await db.Set<AssetCategory>().AnyAsync(c=>c.Id==input.CategoryId && c.CompanyId==CompanyId && c.DeletedAt==null && (c.IsActive || c.Id==asset.CategoryId),ct))throw new AssetRuleException(Loc.T("Select an active category in this company."));
+                    if(input.BranchId.HasValue && !await db.BranchSites.AnyAsync(b=>b.Id==input.BranchId && b.CompanyId==CompanyId && b.DeletedAt==null && b.IsActive,ct))throw new AssetRuleException(Loc.T("Select an active branch in this company."));
+                    if(input.PurchaseDate>today || (input.PurchaseDate.HasValue && input.WarrantyExpiryDate<input.PurchaseDate))throw new AssetRuleException(Loc.T("Check the purchase and warranty dates."));
                     asset.CategoryId=input.CategoryId;asset.BranchId=input.BranchId;asset.Brand=input.Brand;asset.Model=input.Model;
                     asset.SerialNumber=input.SerialNumber;asset.PlateNumber=input.PlateNumber;asset.PurchaseDate=input.PurchaseDate;
                     asset.PurchaseCost=input.PurchaseCost;asset.WarrantyExpiryDate=input.WarrantyExpiryDate;asset.Notes=input.Notes;
@@ -154,48 +155,48 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                 }
                 else if(action=="assign")
                 {
-                    if(asset.Status!="AVAILABLE" || active!=null || maintenance!=null)throw new AssetRuleException("Only an available asset can be assigned.");
-                    var employee=await db.Employees.SingleOrDefaultAsync(e=>e.Id==input.EmployeeId && e.CompanyId==CompanyId && e.IsActive && e.DeletedAt==null,ct) ?? throw new AssetRuleException("Select an active employee in this company.");
+                    if(asset.Status!="AVAILABLE" || active!=null || maintenance!=null)throw new AssetRuleException(Loc.T("Only an available asset can be assigned."));
+                    var employee=await db.Employees.SingleOrDefaultAsync(e=>e.Id==input.EmployeeId && e.CompanyId==CompanyId && e.IsActive && e.DeletedAt==null,ct) ?? throw new AssetRuleException(Loc.T("Select an active employee in this company."));
                     if(await (from clearance in db.Set<AssetExitClearance>()
                         join exit in db.Set<EmployeeExit>() on clearance.EmployeeExitId equals exit.Id
                         where exit.EmployeeId==employee.Id && exit.DeletedAt==null && exit.LastWorkingDate==employee.LastWorkingDate
                             && clearance.Status=="COMPLETED" select clearance.Id).AnyAsync(ct))
-                        throw new AssetRuleException("Reopen this employee's completed exit clearance before issuing another asset.");
-                    CheckDate(input.Date,today);if(input.Date<employee.DateOfJoining || input.Date<asset.PurchaseDate || input.ExpectedReturnDate<input.Date)throw new AssetRuleException("Assignment must follow joining/purchase dates; expected return must follow assignment.");
+                        throw new AssetRuleException(Loc.T("Reopen this employee's completed exit clearance before issuing another asset."));
+                    CheckDate(input.Date,today);if(input.Date<employee.DateOfJoining || input.Date<asset.PurchaseDate || input.ExpectedReturnDate<input.Date)throw new AssetRuleException(Loc.T("Assignment must follow joining/purchase dates; expected return must follow assignment."));
                     var lastReturn=await db.Set<AssetAssignment>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.ReturnDate,ct);
                     var lastService=await db.Set<AssetMaintenance>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.CompletionDate,ct);
-                    if(input.Date<lastReturn || input.Date<lastService)throw new AssetRuleException("Assignment cannot precede the previous return or maintenance completion.");
-                    db.Add(new AssetAssignment{AssetId=asset.Id,EmployeeId=employee.Id,AssignedDate=input.Date,ExpectedReturnDate=input.ExpectedReturnDate,IssueCondition=Required(input.Condition,"Describe the condition on issue."),AssignedBy=Actor,Remarks=input.Notes});asset.Status="ASSIGNED";
+                    if(input.Date<lastReturn || input.Date<lastService)throw new AssetRuleException(Loc.T("Assignment cannot precede the previous return or maintenance completion."));
+                    db.Add(new AssetAssignment{AssetId=asset.Id,EmployeeId=employee.Id,AssignedDate=input.Date,ExpectedReturnDate=input.ExpectedReturnDate,IssueCondition=Required(input.Condition, Loc.T("Describe the condition on issue.")),AssignedBy=Actor,Remarks=input.Notes});asset.Status="ASSIGNED";
                 }
                 else if(action=="return")
                 {
-                    if(active==null)throw new AssetRuleException("This asset has no active assignment.");
-                    CheckDate(input.Date,today);if(input.Date<active.AssignedDate)throw new AssetRuleException("Return date cannot precede assignment.");
-                    if(input.Outcome is not ("AVAILABLE" or "DAMAGED" or "UNDER_MAINTENANCE" or "LOST"))throw new AssetRuleException("Choose a valid return outcome.");
-                    RecordReturn(active,asset,input.Date,Required(input.Condition,"Describe the condition on return."),Actor,input.Notes,input.Outcome!);
+                    if(active==null)throw new AssetRuleException(Loc.T("This asset has no active assignment."));
+                    CheckDate(input.Date,today);if(input.Date<active.AssignedDate)throw new AssetRuleException(Loc.T("Return date cannot precede assignment."));
+                    if(input.Outcome is not ("AVAILABLE" or "DAMAGED" or "UNDER_MAINTENANCE" or "LOST"))throw new AssetRuleException(Loc.T("Choose a valid return outcome."));
+                    RecordReturn(active,asset,input.Date,Required(input.Condition, Loc.T("Describe the condition on return.")),Actor,input.Notes,input.Outcome!);
                     if(input.Outcome=="UNDER_MAINTENANCE")db.Add(new AssetMaintenance{AssetId=asset.Id,ReportedDate=input.Date,Description=active.ReturnCondition,CreatedBy=Actor,PreviousAssetStatus="DAMAGED",Remarks=input.Notes});
                 }
                 else if(action=="maintain")
                 {
-                    if(active!=null || maintenance!=null || asset.Status is not ("AVAILABLE" or "DAMAGED"))throw new AssetRuleException("Return any assigned asset before starting maintenance. Only available or damaged assets qualify.");
+                    if(active!=null || maintenance!=null || asset.Status is not ("AVAILABLE" or "DAMAGED"))throw new AssetRuleException(Loc.T("Return any assigned asset before starting maintenance. Only available or damaged assets qualify."));
                     CheckDate(input.Date,today);
                     var lastReturn=await db.Set<AssetAssignment>().Where(a=>a.AssetId==asset.Id).MaxAsync(a=>a.ReturnDate,ct);
-                    if(input.Date<lastReturn || input.Date<asset.PurchaseDate || input.ServiceDate<input.Date)throw new AssetRuleException("Maintenance dates must follow purchase, return and report dates.");
-                    db.Add(new AssetMaintenance{AssetId=asset.Id,Type=Required(input.MaintenanceType,"Enter the maintenance type."),Description=Required(input.Notes,"Describe the maintenance needed."),ReportedDate=input.Date,ServiceDate=input.ServiceDate,Provider=input.Provider,Cost=input.Cost,CreatedBy=Actor,PreviousAssetStatus=asset.Status});asset.Status="UNDER_MAINTENANCE";
+                    if(input.Date<lastReturn || input.Date<asset.PurchaseDate || input.ServiceDate<input.Date)throw new AssetRuleException(Loc.T("Maintenance dates must follow purchase, return and report dates."));
+                    db.Add(new AssetMaintenance{AssetId=asset.Id,Type=Required(input.MaintenanceType, Loc.T("Enter the maintenance type.")),Description=Required(input.Notes, Loc.T("Describe the maintenance needed.")),ReportedDate=input.Date,ServiceDate=input.ServiceDate,Provider=input.Provider,Cost=input.Cost,CreatedBy=Actor,PreviousAssetStatus=asset.Status});asset.Status="UNDER_MAINTENANCE";
                 }
                 else if(action is "start" or "complete" or "cancel")
                 {
-                    if(maintenance==null)throw new AssetRuleException("There is no open maintenance record.");
-                    CheckDate(input.Date,today);if(input.Date<maintenance.ReportedDate)throw new AssetRuleException("Date cannot precede the maintenance report.");
+                    if(maintenance==null)throw new AssetRuleException(Loc.T("There is no open maintenance record."));
+                    CheckDate(input.Date,today);if(input.Date<maintenance.ReportedDate)throw new AssetRuleException(Loc.T("Date cannot precede the maintenance report."));
                     if(action=="start")
                     {
-                        if(maintenance.Status!="SCHEDULED")throw new AssetRuleException("Maintenance is already in progress.");
+                        if(maintenance.Status!="SCHEDULED")throw new AssetRuleException(Loc.T("Maintenance is already in progress."));
                         maintenance.Status="IN_PROGRESS";maintenance.ServiceDate=input.Date;
                     }
                     else
                     {
-                        if(action=="complete" && maintenance.ServiceDate>input.Date)throw new AssetRuleException("Completion cannot precede the service date.");
-                        if(action=="complete" && input.Outcome is not ("AVAILABLE" or "DAMAGED"))throw new AssetRuleException("Choose Available or Damaged after maintenance.");
+                        if(action=="complete" && maintenance.ServiceDate>input.Date)throw new AssetRuleException(Loc.T("Completion cannot precede the service date."));
+                        if(action=="complete" && input.Outcome is not ("AVAILABLE" or "DAMAGED"))throw new AssetRuleException(Loc.T("Choose Available or Damaged after maintenance."));
                         maintenance.Status=action=="complete"?"COMPLETED":"CANCELLED";maintenance.CompletionDate=input.Date;maintenance.ClosedBy=Actor;
                         asset.Status=action=="complete"?input.Outcome!:maintenance.PreviousAssetStatus;
                     }
@@ -203,13 +204,13 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
                 }
                 else if(action=="status")
                 {
-                    if(active!=null || maintenance!=null)throw new AssetRuleException("Close the assignment or maintenance before changing this asset's condition.");
-                    if(input.Outcome is not ("AVAILABLE" or "DAMAGED" or "LOST" or "RETIRED" or "DISPOSED") || asset.Status=="DISPOSED")throw new AssetRuleException("This status change is not available.");
-                    Required(input.Notes,"Enter a reason for this change.");asset.Status=input.Outcome;
+                    if(active!=null || maintenance!=null)throw new AssetRuleException(Loc.T("Close the assignment or maintenance before changing this asset's condition."));
+                    if(input.Outcome is not ("AVAILABLE" or "DAMAGED" or "LOST" or "RETIRED" or "DISPOSED") || asset.Status=="DISPOSED")throw new AssetRuleException(Loc.T("This status change is not available."));
+                    Required(input.Notes, Loc.T("Enter a reason for this change."));asset.Status=input.Outcome;
                 }
                 else if(action=="archive")
                 {
-                    if(active!=null || maintenance!=null || await db.Set<AssetAssignment>().AnyAsync(a=>a.AssetId==asset.Id,ct) || await db.Set<AssetMaintenance>().AnyAsync(a=>a.AssetId==asset.Id,ct))throw new AssetRuleException("This asset has history. Retire it to keep the records accessible.");
+                    if(active!=null || maintenance!=null || await db.Set<AssetAssignment>().AnyAsync(a=>a.AssetId==asset.Id,ct) || await db.Set<AssetMaintenance>().AnyAsync(a=>a.AssetId==asset.Id,ct))throw new AssetRuleException(Loc.T("This asset has history. Retire it to keep the records accessible."));
                     asset.DeletedAt=DateTimeOffset.UtcNow;
                 }
                 asset.UpdatedAt=DateTimeOffset.UtcNow;
@@ -228,10 +229,10 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
         asset.Status=outcome;asset.UpdatedAt=DateTimeOffset.UtcNow;
     }
     private static string Required(string? value,string message)=>!string.IsNullOrWhiteSpace(value)?value.Trim():throw new AssetRuleException(message);
-    private static void CheckDate(DateOnly value,DateOnly today){if(value==default || value>today)throw new AssetRuleException("Choose a date on or before today.");}
+    private static void CheckDate(DateOnly value,DateOnly today){if(value==default || value>today)throw new AssetRuleException(Loc.T("Choose a date on or before today."));}
     private static void Version(byte[] actual,string? supplied)
     {
-        byte[] bytes;try{bytes=Convert.FromBase64String(supplied??"");}catch(FormatException){throw new AssetRuleException("Refresh this record before saving.");}
-        if(!actual.SequenceEqual(bytes))throw new AssetRuleException("This record has changed. Refresh it before saving again.");
+        byte[] bytes;try{bytes=Convert.FromBase64String(supplied??"");}catch(FormatException){throw new AssetRuleException(Loc.T("Refresh this record before saving."));}
+        if(!actual.SequenceEqual(bytes))throw new AssetRuleException(Loc.T("This record has changed. Refresh it before saving again."));
     }
 }

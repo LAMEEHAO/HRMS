@@ -16,7 +16,7 @@ test('every recruitment stage renders the shared bounded pager rather than silen
   const pager=read('Pages/Shared/_RecruitmentPager.cshtml');
   assert.match(pager,/Request\.Query\.ToDictionary/);
   assert.match(pager,/QueryHelpers\.AddQueryString/);
-  assert.match(pager,/aria-label="Recruitment pages"/);
+  assert.match(pager,/aria-label="@L\["Recruitment pages"\]"/);
 });
 test('pipeline action links target record pages and interview tabs instead of ignored list IDs',()=>{
   const pipeline=read('Services/RecruitmentPipelineService.cs');

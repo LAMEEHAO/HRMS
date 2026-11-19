@@ -59,7 +59,8 @@ public sealed class CompanyAccessInitialization(HrmsDbContext db, INavigationPer
         var setupCodes = new[] { "COMPANY_ACCESS_RIGHT_SETUP", "COMPANY_USER_ACCESS_GROUP_SETUP", "COMPANY_COMPANY_ACCESS_SETUP", "SYSTEM_PARAMETER_COMPANY" };
         var setupModules = await db.Modules.Where(m => setupCodes.Contains(m.ModuleCode) && m.WorkspaceScope == "COMPANY" && m.IsActive && m.DeletedAt == null).ToListAsync(ct);
         if (setupModules.Count != setupCodes.Length) throw new EmployeeRuleException("Company setup modules are incomplete; the new company was not committed.");
-        foreach (var module in setupModules) db.RoleModulePermissions.Add(new RoleModulePermission { RoleId = bootstrap.Id, CompanyId = company.Id,
+        var optionalSetupModules = await db.Modules.Where(m => m.ModuleCode == "RECRUITMENT_USER_GROUPS_SETUP" && m.WorkspaceScope == "COMPANY" && m.IsActive && m.DeletedAt == null).ToListAsync(ct);
+        foreach (var module in setupModules.Concat(optionalSetupModules)) db.RoleModulePermissions.Add(new RoleModulePermission { RoleId = bootstrap.Id, CompanyId = company.Id,
             ModuleId = module.Id, CanView = true, CanEdit = module.SupportsEdit, CanCreate = module.SupportsCreate, CanDelete = module.SupportsDelete });
         var sourceDate = await time.GetTodayForCompanyAsync(sourceId, ct);
         var sourceMemberships = choice == "copy"
@@ -76,6 +77,9 @@ public sealed class CompanyAccessInitialization(HrmsDbContext db, INavigationPer
                 where p.CompanyId == sourceId && companyModules.Contains(a.ModuleId) select p).ToListAsync(ct);
             foreach (var p in actions) db.RoleModuleActionPermissions.Add(new RoleModuleActionPermission { RoleId = p.RoleId, ModuleActionId = p.ModuleActionId,
                 CompanyId = company.Id, IsAllowed = p.IsAllowed, CreatedAt = DateTimeOffset.UtcNow, CreatedBy = userId });
+            var restrictedRoles = await db.RecruitmentRestrictedRoles.AsNoTracking().Where(r => r.CompanyId == sourceId).ToListAsync(ct);
+            foreach (var rr in restrictedRoles)
+                db.RecruitmentRestrictedRoles.Add(new RecruitmentRestrictedRole { CompanyId = company.Id, RoleId = rr.RoleId, CreatedAt = DateTimeOffset.UtcNow, CreatedBy = userId });
         }
         var previous = db.AuthorizationCompanyId;
         try

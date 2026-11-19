@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -30,7 +31,7 @@ public sealed class InterviewTemplatesSetupModel(
             ?? await security.AccessAsync(RecruitmentModuleSlugs.Tools, ct);
 
         if (Access == null)
-            throw new EmployeeRuleException("Interview templates setup permission is required.");
+            throw new EmployeeRuleException(Loc.T("Interview templates setup permission is required."));
 
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         Response.Headers.CacheControl = "no-store";
@@ -77,9 +78,9 @@ public sealed class InterviewTemplatesSetupModel(
         try { await AuthorizeAsync(ct); } catch (EmployeeRuleException) { return Forbid(); }
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var id = await service.SaveInterviewTemplateAsync(Input, ct);
-            Message = "Template saved. Existing rounds keep their original criteria.";
+            Message = Loc.T("Template saved. Existing rounds keep their original criteria.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, id });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
@@ -87,7 +88,7 @@ public sealed class InterviewTemplatesSetupModel(
             db.ChangeTracker.Clear();
             if (ex is InterviewValidationException validation)
                 foreach (var error in validation.Errors) ModelState.AddModelError("Input." + error.Field, error.Message);
-            else ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "The template changed or its name is already used. Reload and try again.");
+            else ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("The template changed or its name is already used. Reload and try again."));
             await LoadAsync(ct);
             return Page();
         }

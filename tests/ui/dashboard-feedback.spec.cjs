@@ -46,6 +46,24 @@ function html({ approved = false, error = '' } = {}) {
 }
 async function fixture(width, validation = '') {
     const page = await browser.newPage({ viewport: { width, height: 780 } });
+    page.on('pageerror', error => console.error('Browser fixture error:', error.message));
+    await page.addInitScript(() => { window.t = (key, ...args) => key.replace(/\{(\d+)\}/g, (m, i) => args[i] === undefined ? m : args[i]); });
+    // Model the final fetch response after a redirect without resolving the
+    // synthetic hrms.test host outside Playwright's intercepted routes.
+    await page.addInitScript(() => {
+        const fetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const response = await fetch(...args);
+            const finalUrl = response.headers.get('x-fixture-final-url');
+            if (!finalUrl) return response;
+            return new Proxy(response, { get(target, name) {
+                if (name === 'url') return finalUrl;
+                if (name === 'redirected') return true;
+                const value = Reflect.get(target, name, target);
+                return typeof value === 'function' ? value.bind(target) : value;
+            } });
+        };
+    });
     const posts = [];
     await page.route('https://hrms.test/**', async route => {
         const request = route.request(), pathname = new URL(request.url()).pathname;
@@ -53,7 +71,7 @@ async function fixture(width, validation = '') {
         if (request.method() === 'POST') {
             posts.push(new URLSearchParams(request.postData()));
             if (validation) return route.fulfill({ contentType: 'text/html', body: html({ error: validation }) });
-            return route.fulfill({ status: 302, headers: { location: `${url}?mode=view&id=11` } });
+            return route.fulfill({ contentType: 'text/html; charset=utf-8', headers: { 'x-fixture-final-url': `${url}?mode=view&id=11` }, body: html({ approved: true }) });
         }
         return route.fulfill({ contentType: 'text/html', body: html({ approved: new URL(request.url()).searchParams.has('id') }) });
     });
@@ -72,6 +90,7 @@ for (const width of [1440, 390]) {
             });
             await page.locator('#approve').click();
             await page.waitForSelector('.hrms-toast-success.is-visible');
+            await page.waitForFunction(() => document.querySelector('.dashboard-page-content').getAttribute('aria-busy') !== 'true');
             await page.waitForFunction(() => document.querySelector('[data-requisition-progress]').dataset.progressActive === '4');
             const after = await page.locator('#justification').boundingBox();
             assert.ok(Math.abs(before.y - after.y) < 2, `${before.y} => ${after.y}`);

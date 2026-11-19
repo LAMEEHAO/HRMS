@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
+const vm = require('./helpers/localized-vm.cjs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const script = fs.readFileSync(path.join(root, 'wwwroot/js/requisition-rejection.js'), 'utf8');

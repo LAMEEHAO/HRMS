@@ -8,11 +8,20 @@
     const search = shell.querySelector("[data-dashboard-search]");
     const storageKey = "hq-hrms-sidebar-collapsed";
 
-    const setCollapsed = (collapsed) => {
+    let collapseTimer;
+    const setCollapsed = (collapsed, animate = false) => {
+        clearTimeout(collapseTimer);
+        shell.classList.remove("sb-precollapse");
+        collapseButton?.setAttribute("aria-expanded", (!collapsed).toString());
+        if (animate && collapsed && window.innerWidth > 920 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            shell.classList.add("sb-precollapse");
+            collapseTimer = setTimeout(() => setCollapsed(true), 120);
+            return;
+        }
         shell.querySelector(".sidebar-profile-menu")?.removeAttribute("open");
         shell.classList.toggle("sidebar-collapsed", collapsed);
         collapseButton?.setAttribute("aria-expanded", (!collapsed).toString());
-        const label = collapsed ? "Expand navigation" : "Collapse navigation";
+        const label = collapsed ? t('Expand sidebar') : t('Collapse sidebar');
         collapseButton?.setAttribute("aria-label", label);
         collapseButton?.setAttribute("title", label);
         try { window.localStorage.setItem(storageKey, collapsed ? "true" : "false"); } catch { }
@@ -25,35 +34,7 @@
     } catch { }
 
     collapseButton?.addEventListener("click", () => {
-        setCollapsed(!shell.classList.contains("sidebar-collapsed"));
-    });
-
-    shell.querySelectorAll(".nav-group-summary").forEach((summary) => {
-        summary.addEventListener("click", (event) => {
-            if (!shell.classList.contains("sidebar-collapsed") || window.innerWidth <= 920) return;
-
-            // In icon-only mode, a group icon is a shortcut to that group's
-            // first available page. Expanding first also persists the full
-            // sidebar state while the destination page is loading.
-            event.preventDefault();
-            setCollapsed(false);
-            const group = summary.closest(".nav-group");
-            if (!group) return;
-
-            shell.querySelectorAll(".nav-group[open]").forEach((openGroup) => {
-                if (openGroup !== group) openGroup.removeAttribute("open");
-            });
-            group.open = true;
-
-            const firstPage = group.querySelector(".nav-submenu a[href]");
-            if (firstPage) navigateDashboard(firstPage.href);
-        });
-    });
-
-    shell.querySelector(".sidebar-dashboard-link")?.addEventListener("click", () => {
-        if (shell.classList.contains("sidebar-collapsed") && window.innerWidth > 920) {
-            setCollapsed(false);
-        }
+        setCollapsed(collapseButton.getAttribute("aria-expanded") !== "false", true);
     });
 
     const setMobileOpen = (open) => {
@@ -67,6 +48,79 @@
     shell.querySelectorAll(".nav-submenu a, .sidebar-dashboard-link").forEach((link) => {
         link.addEventListener("click", () => setMobileOpen(false));
     });
+
+    // ---- keep the menu where it was ----
+    // A sidebar click that stays under /Dashboard swaps only the page content, so
+    // the menu is never rebuilt and stays put. Leave and Payroll modules are not
+    // under /Dashboard: the module URL redirects to /Leave/... or /Payroll/..., and
+    // navigateDashboard opens those with a full page load. The server then renders
+    // the menu again - scrolled to the top, with only the active group open - and
+    // the item that was just clicked can be out of sight. The scroll position and
+    // the open groups are kept per tab in sessionStorage and put back on load; a
+    // new tab starts fresh and just reveals the current page.
+    const navScroller = shell.querySelector("[data-sidebar-navigation]");
+    const navScrollKey = "hq-hrms-sidebar-scroll";
+    const navGroupsKey = "hq-hrms-sidebar-groups-v2:" + (shell.dataset.navigationUser || "anonymous");
+    const readTabState = (key) => { try { return window.sessionStorage.getItem(key); } catch { return null; } };
+    const writeTabState = (key, value) => { try { window.sessionStorage.setItem(key, value); } catch { } };
+    const navGroupName = (group) =>
+        group.dataset.navGroupCode || group.querySelector(":scope > .nav-group-summary .nav-label")?.textContent.trim() || "";
+
+    const saveNavGroups = () => {
+        // Searching opens every matching group. That is a view of the results,
+        // not a choice about the menu, so it is not remembered.
+        if (search?.value.trim()) return;
+        const open = [...shell.querySelectorAll(".nav-group")].filter(group =>
+            group.querySelector(".sb-submenu-motion") ? group.classList.contains("sb-expanded") : group.open
+        ).map(navGroupName).filter(Boolean);
+        try { window.localStorage.setItem(navGroupsKey, JSON.stringify(open)); } catch { }
+    };
+
+    const saveNavScroll = () => {
+        if (navScroller) writeTabState(navScrollKey, String(Math.round(navScroller.scrollTop)));
+    };
+
+    // Brings the current page's menu item into view, and does nothing when it is
+    // already visible - the usual case, because it was just clicked.
+    const revealActiveNavLink = () => {
+        const active = navScroller?.querySelector("a.active");
+        if (!active) return;
+        const link = active.getBoundingClientRect();
+        if (link.height === 0) return; // not rendered: icon-only sidebar, filtered out
+        const box = navScroller.getBoundingClientRect();
+        const margin = 12;
+        if (link.bottom > box.bottom - margin) navScroller.scrollTop += link.bottom - box.bottom + margin;
+        else if (link.top < box.top + margin) navScroller.scrollTop -= box.top - link.top + margin;
+    };
+
+    // Groups first: the saved offset was measured with them open. Groups are only
+    // ever opened here, never closed, so the server's active group stays open.
+    try {
+        const savedValue = window.localStorage.getItem(navGroupsKey);
+        const savedGroups = savedValue ? JSON.parse(savedValue) : null;
+        if (Array.isArray(savedGroups)) {
+            shell.querySelectorAll(".nav-group").forEach((group) => {
+                group.open = !!group.querySelector("a.active") || savedGroups.includes(navGroupName(group));
+            });
+        }
+    } catch { }
+    const savedNavScroll = Number.parseInt(readTabState(navScrollKey) ?? "", 10);
+    if (navScroller && Number.isFinite(savedNavScroll) && savedNavScroll > 0) navScroller.scrollTop = savedNavScroll;
+    revealActiveNavLink();
+
+    // Listeners go on after the restore above: a <details> that is open in the
+    // server's markup fires "toggle" once on load, and hearing that first would
+    // overwrite the saved groups with the server's one.
+    shell.addEventListener("toggle", (event) => {
+        if (event.target instanceof HTMLElement && event.target.matches(".nav-group")) saveNavGroups();
+    }, true);
+    let navScrollSaveQueued = false;
+    navScroller?.addEventListener("scroll", () => {
+        if (navScrollSaveQueued) return;
+        navScrollSaveQueued = true;
+        window.requestAnimationFrame(() => { navScrollSaveQueued = false; saveNavScroll(); });
+    }, { passive: true });
+    window.addEventListener("pagehide", saveNavScroll);
 
     const normalize = (value) => value.toLocaleLowerCase().trim();
     const filterNavigation = (query) => {
@@ -130,7 +184,7 @@
         options.forEach((option) => { option.disabled = true; });
         if (themeStatus) {
             themeStatus.classList.remove("is-error");
-            themeStatus.textContent = "Applying theme…";
+            themeStatus.textContent = t('Applying theme…');
         }
 
         try {
@@ -167,16 +221,16 @@
             }
 
             if (themeStatus) {
-                themeStatus.textContent = window.hrmsToast ? "" : "Theme applied across HRMS.";
+                themeStatus.textContent = window.hrmsToast ? "" : t('Theme applied across HRMS.');
             }
-            window.hrmsToast?.show({ type: "success", message: "Theme applied across HRMS." });
+            window.hrmsToast?.show({ type: "success", message: t('Theme applied across HRMS.') });
             window.setTimeout(() => themeMenu?.removeAttribute("open"), 700);
         } catch {
             if (themeStatus) {
                 themeStatus.classList.add("is-error");
-                themeStatus.textContent = window.hrmsToast ? "" : "Unable to save the theme. Please try again.";
+                themeStatus.textContent = window.hrmsToast ? "" : t('Unable to save the theme. Please try again.');
             }
-            window.hrmsToast?.show({ type: "error", message: "Unable to save the theme. Please try again." });
+            window.hrmsToast?.show({ type: "error", message: t('Unable to save the theme. Please try again.') });
         } finally {
             options.forEach((option) => { option.disabled = false; });
         }
@@ -231,7 +285,7 @@
 
     const showNavigationNotice = (message, retry, options = {}) => {
         clearNavigationNotice();
-        const { title: noticeTitle = "Connection interrupted", type = "error", actionLabel = "Try again" } = options;
+        const { title: noticeTitle = t('Connection interrupted'), type = "error", actionLabel = t('Try again') } = options;
         if (window.hrmsToast) {
             navigationNotice = window.hrmsToast.show({
                 type, title: noticeTitle, message, action: retry, actionLabel
@@ -271,7 +325,7 @@
         const closeButton = document.createElement("button");
         closeButton.type = "button";
         closeButton.className = "dashboard-navigation-notice-close";
-        closeButton.setAttribute("aria-label", "Dismiss navigation message");
+        closeButton.setAttribute("aria-label", t('Dismiss navigation message'));
         closeButton.textContent = "×";
         closeButton.addEventListener("click", clearNavigationNotice, { once: true });
         actions.appendChild(closeButton);
@@ -335,39 +389,54 @@
         else window.requestAnimationFrame(restore);
     };
 
-    const syncSidebarSelection = (url) => {
-        const targetPath = url.pathname.replace(/\/$/, "").toLocaleLowerCase();
-        const parameterScope = targetPath.endsWith("/module/system-parameter-setup")
-            ? (url.searchParams.get("ParameterScope") ?? url.searchParams.get("parameterScope") ?? "company").toLocaleLowerCase()
-            : null;
-        const emailEditor = targetPath.match(/\/system-setup\/(company-email-templates|email-templates)$/)?.[1];
+    // Dedicated Razor pages declare the module they represent. Their URL often
+    // differs from the /module/... sidebar link after a redirect. Use that
+    // identity rather than guessing from a path, scope, record ID or handler.
+    const syncSidebarSelection = (url, source = pageContent) => {
+        const marker = source.querySelector("[data-sidebar-current-module]");
+        const module = marker?.dataset.sidebarCurrentModule?.trim().toLowerCase();
+        const dashboard = marker?.dataset.sidebarIsDashboard === "true";
+        const links = [...shell.querySelectorAll(".sidebar-navigation a[href]")];
         let activeLink = null;
-        shell.querySelectorAll(".sidebar-navigation a[href]").forEach((link) => {
-            const linkPath = new URL(link.href, window.location.origin).pathname
-                .replace(/\/$/, "")
-                .toLocaleLowerCase();
-            const schedules = targetPath.endsWith('/interviews') && !url.searchParams.has('Id') && !url.searchParams.has('id') && url.searchParams.get('Mode') !== 'add' && url.searchParams.get('mode') !== 'add';
-            const active = linkPath === targetPath && (!targetPath.endsWith('/interviews') || schedules)
-                || emailEditor && linkPath.endsWith(`/module/${emailEditor}`)
-                || (parameterScope === "global" || parameterScope === "company") && linkPath.endsWith(`/module/system-parameter-${parameterScope}`)
-                || schedules && linkPath.endsWith('/module/interview-schedules')
-                || !schedules && /\/(recruitment\/|interviews$)/.test(targetPath) && linkPath.endsWith('/module/recruitment-management');
+        if (marker) {
+            if (module) {
+                activeLink = links.find(link => {
+                    const path = new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase();
+                    return path.endsWith(`/module/${module}`);
+                }) || links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
+                    === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
+            } else if (dashboard) {
+                activeLink = links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
+                    === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
+            }
+        } else {
+            // Retain exact-link selection for older responses without metadata.
+            activeLink = links.find(link => new URL(link.href, window.location.origin).pathname.replace(/\/$/, "").toLowerCase()
+                === url.pathname.replace(/\/$/, "").toLowerCase()) || null;
+        }
+        links.forEach(link => {
+            const active = link === activeLink;
             link.classList.toggle("active", active);
+            if (active) link.setAttribute("aria-current", "page");
+            else link.removeAttribute("aria-current");
+        });
+        const activeGroup = activeLink?.closest(".nav-group");
+        shell.querySelectorAll(".nav-group-summary").forEach(summary => {
+            const active = summary.closest(".nav-group") === activeGroup;
+            summary.classList.toggle("active", active);
             if (active) {
-                link.setAttribute("aria-current", "page");
-                activeLink = link;
-            } else {
-                link.removeAttribute("aria-current");
+                activeGroup.open = true;
+                // sidebar-polish uses this class for the animated submenu;
+                // <details open> alone does not reveal it after soft navigation.
+                activeGroup.classList.add("sb-expanded");
+                summary.setAttribute("aria-expanded", "true");
+                const submenu = activeGroup.querySelector(".nav-submenu");
+                if (submenu && !shell.classList.contains("sidebar-collapsed")) submenu.inert = false;
             }
         });
-
-        shell.querySelectorAll(".nav-group-summary").forEach((summary) => summary.classList.remove("active"));
-        const activeGroup = activeLink?.closest(".nav-group");
-        if (activeGroup) {
-            activeGroup.open = true;
-            activeGroup.querySelector(":scope > .nav-group-summary")?.classList.add("active");
-        }
+        revealActiveNavLink();
     };
+    syncSidebarSelection(new URL(window.location.href));
 
     const collectPageScripts = (nextDocument) => [...nextDocument.scripts]
         .filter((script) => {
@@ -465,16 +534,16 @@
             if (!response.ok) {
                 const status = response.status;
                 const message = status === 401
-                    ? "Your session has expired. Sign in again to open this page."
+                    ? t('Your session has expired. Sign in again to open this page.')
                     : status === 403
-                        ? "Your account does not have access to this page in the current company. Ask an administrator to review your assigned permissions."
+                        ? t('Your account does not have access to this page in the current company. Ask an administrator to review your assigned permissions.')
                         : status === 404
-                            ? "This page is no longer available. Refresh your dashboard to update the menu."
+                            ? t('This page is no longer available. Refresh your dashboard to update the menu.')
                             : status >= 500
-                                ? "The server could not open this page. Your current page is still here. Please try again later."
-                                : "This page could not be opened. Your current page is still here.";
+                                ? t('The server could not open this page. Your current page is still here. Please try again later.')
+                                : t('This page could not be opened. Your current page is still here.');
                 showNavigationNotice(message, status >= 500 ? () => navigateDashboard(requestedUrl.href, options) : null, {
-                    title: status === 401 ? "Sign-in required" : status === 403 ? "Access unavailable" : status === 404 ? "Page unavailable" : "Page could not open",
+                    title: status === 401 ? t('Sign-in required') : status === 403 ? t('Access unavailable') : status === 404 ? t('Page unavailable') : t('Page could not open'),
                     type: status >= 500 ? "error" : "warning"
                 });
                 return;
@@ -531,7 +600,7 @@
                         responseUrl.href);
                 }
 
-                syncSidebarSelection(responseUrl);
+                syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
@@ -572,12 +641,12 @@
         } catch (error) {
             if (error?.name === "AbortError" || sequence !== navigationSequence) return;
             if (contentUpdated) {
-                showNavigationNotice("The page opened, but some controls could not load. Reload the page before using them.",
-                    () => window.location.reload(), { title: "Page controls unavailable", type: "warning", actionLabel: "Reload page" });
+                showNavigationNotice(t('The page opened, but some controls could not load. Reload the page before using them.'),
+                    () => window.location.reload(), { title: t('Page controls unavailable'), type: "warning", actionLabel: t('Reload page') });
                 return;
             }
             showNavigationNotice(
-                "The HRMS server did not respond. Your current page is still open, so no information was lost.",
+                t('The HRMS server did not respond. Your current page is still open, so no information was lost.'),
                 () => navigateDashboard(requestedUrl.href, options));
         } finally {
             if (sequence === navigationSequence) {
@@ -689,7 +758,7 @@
                         responseUrl.href);
                 }
 
-                syncSidebarSelection(responseUrl);
+                syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
                 const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
                 if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
@@ -735,7 +804,7 @@
         } catch (error) {
             if (error?.name === "AbortError" || sequence !== navigationSequence) return;
             showNavigationNotice(
-                "The server did not confirm the save. Your form is still here; check the record status before submitting again.");
+                t('The server did not confirm the save. Your form is still here; check the record status before submitting again.'));
         } finally {
             if (form.isConnected) {
                 delete form.dataset.smoothSubmitting;
@@ -826,7 +895,7 @@
                     dot.classList.toggle("is-current", current);
                     dot.setAttribute("aria-selected", current.toString());
                 });
-                if (status) status.textContent = `Highlight ${currentIndex + 1} of ${slides.length}`;
+                if (status) status.textContent = t('Highlight {0} of {1}', currentIndex + 1, slides.length);
             };
 
             const scheduleNext = () => {

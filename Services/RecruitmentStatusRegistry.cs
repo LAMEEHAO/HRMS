@@ -1,3 +1,5 @@
+using HrmsLogin.Services.Localization;
+
 namespace HrmsLogin.Services;
 
 public enum StatusColour
@@ -64,6 +66,9 @@ public static class RecruitmentStatusRegistry
         ["SCHEDULED"] = new("SCHEDULED", "Scheduled", "Interviews", StatusColour.Info),
         ["PENDING_SLOT_SELECTION"] = new("PENDING_SLOT_SELECTION", "Awaiting Candidate Slot", "Interviews", StatusColour.Warning),
         ["IN_PROGRESS"] = new("IN_PROGRESS", "In Progress", "Interviews", StatusColour.Info),
+        ["AWAITING_SCORECARD"] = new("AWAITING_SCORECARD", "Awaiting Scorecard", "Interviews", StatusColour.Warning),
+        ["PENDING_DECISION"] = new("PENDING_DECISION", "Pending Decision", "Interviews", StatusColour.Warning),
+        ["DECISION_ON_HOLD"] = new("DECISION_ON_HOLD", "Decision On Hold", "Interviews", StatusColour.Warning),
         ["COMPLETED"] = new("COMPLETED", "Completed", "Interviews", StatusColour.Success, IsTerminal: true),
         ["RESCHEDULED"] = new("RESCHEDULED", "Rescheduled", "Interviews", StatusColour.Warning),
         ["NO_SHOW"] = new("NO_SHOW", "No Show", "Interviews", StatusColour.Danger, IsTerminal: true),
@@ -72,13 +77,13 @@ public static class RecruitmentStatusRegistry
         ["OFFER_PREPARATION"] = new("OFFER_PREPARATION", "Pending Offer Draft", "Offers", StatusColour.Warning),
         ["OFFER_PENDING_APPROVAL"] = new("OFFER_PENDING_APPROVAL", "Pending Approval", "Offers", StatusColour.Warning),
         ["OFFER_APPROVED"] = new("OFFER_APPROVED", "Offer Approved", "Offers", StatusColour.Success),
-        ["OFFER_EXTENDED"] = new("OFFER_EXTENDED", "Offer Extended", "Offers", StatusColour.Info),
+        ["OFFER_EXTENDED"] = new("OFFER_EXTENDED", "Sent", "Offers", StatusColour.Info),
         ["OFFER_ACCEPTED"] = new("OFFER_ACCEPTED", "Offer Accepted", "Offers", StatusColour.Success),
         ["OFFER_REJECTED"] = new("OFFER_REJECTED", "Offer Rejected", "Offers", StatusColour.Danger, IsTerminal: true),
         ["OFFER_EXPIRED"] = new("OFFER_EXPIRED", "Offer Expired", "Offers", StatusColour.Danger, IsTerminal: true),
         ["OFFER_ACCEPTED_PENDING_FORM"] = new("OFFER_ACCEPTED_PENDING_FORM", "Accepted · Awaiting Form", "Offers", StatusColour.Warning),
         ["PREHIRE_SUBMITTED"] = new("PREHIRE_SUBMITTED", "Pre-employment information received", "Offers", StatusColour.Success),
-        ["SENT"] = new("SENT", "Sent to Candidate", "Offers", StatusColour.Info),
+        ["SENT"] = new("SENT", "Sent", "Offers", StatusColour.Info),
         ["ACCEPTED"] = new("ACCEPTED", "Accepted", "Offers", StatusColour.Success),
         ["CONVERTED"] = new("CONVERTED", "Converted", "Offers", StatusColour.Success, IsTerminal: true),
         ["OFFER_CONVERTED"] = new("OFFER_CONVERTED", "Converted", "Offers", StatusColour.Success, IsTerminal: true),
@@ -118,7 +123,7 @@ public static class RecruitmentStatusRegistry
     {
         if (string.IsNullOrWhiteSpace(code))
         {
-            return new RecruitmentStatusDefinition("UNKNOWN", "Unknown", stage ?? "General", StatusColour.Neutral);
+            return new RecruitmentStatusDefinition("UNKNOWN", Loc.T("Unknown"), stage ?? "General", StatusColour.Neutral);
         }
 
         var normalized = code.Trim().ToUpperInvariant();
@@ -126,14 +131,14 @@ public static class RecruitmentStatusRegistry
         {
             if (!string.IsNullOrWhiteSpace(dbOverrideLabel))
             {
-                return def with { Label = dbOverrideLabel.Trim() };
+                return def with { Label = Loc.T(dbOverrideLabel.Trim()) };
             }
-            return def;
+            return def with { Label = Loc.T(def.Label) };
         }
 
         // Unknown or custom code: render a visible neutral pill with the raw code, never blank or "Not provided"
         var label = !string.IsNullOrWhiteSpace(dbOverrideLabel) ? dbOverrideLabel.Trim() : code.Trim().Replace('_', ' ');
-        return new RecruitmentStatusDefinition(code.Trim(), label, stage ?? "General", StatusColour.Neutral);
+        return new RecruitmentStatusDefinition(code.Trim(), Loc.T(label), stage ?? "General", StatusColour.Neutral);
     }
 
     public static string ToCssClass(StatusColour colour) => colour switch

@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Dashboard.FormFieldsSetupModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Form Fields Setup";
+    ViewData["Title"] = L["Form Fields Setup"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "form-fields-setup";
     var role = Model.Definition.Slug;
@@ -13,13 +13,13 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment Setup</span>
-            <h1>Form Fields Setup</h1>
-            <p>Customize candidate-facing and internal recruitment forms, adjust field labels, visibility, and mandatory requirements.</p>
+            <span class="page-kicker">@L["Recruitment Setup"]</span>
+            <h1>@L["Form Fields Setup"]</h1>
+            <p>@L["Customize candidate-facing and internal recruitment forms, adjust field labels, visibility, and mandatory requirements."]</p>
         </div>
         <div class="header-actions">
             <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
-                Back to setup hub
+                @L["Back to setup hub"]
             </a>
         </div>
     </header>
@@ -57,10 +57,10 @@
             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
                 <div style="max-width: 650px;">
                     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
-                        <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">@Model.ActiveFormConfig.Title</h2>
-                        <span class="status-pill status-pill-info" style="font-size: 0.75rem; padding: 2px 8px;">Version @Model.ActiveFormConfig.Version</span>
+                        <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">@L[Model.ActiveFormConfig.Title]</h2>
+                        <span class="status-pill status-pill-info" style="font-size: 0.75rem; padding: 2px 8px;">@L["Version {0}", Model.ActiveFormConfig.Version]</span>
                     </div>
-                    <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0 0 8px 0;">@Model.ActiveFormConfig.Description</p>
+                    <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0 0 8px 0;">@L[Model.ActiveFormConfig.Description]</p>
                     <div style="font-size: 0.825rem; color: var(--dash-muted, #677287); display: flex; align-items: center; gap: 6px;">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--dash-muted, #8a94a6);">
                             <circle cx="12" cy="12" r="10"></circle>
@@ -68,11 +68,11 @@
                         </svg>
                         @if (Model.ActiveFormConfig.LastChangedAt.HasValue)
                         {
-                            <span>Last changed by <strong>@(Model.ActiveFormConfig.LastChangedByName ?? "Staff")</strong> on @Model.ActiveFormConfig.LastChangedAt.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                            <span>@L["Last changed by"] <strong>@(Model.ActiveFormConfig.LastChangedByName ?? L["Staff"].Value)</strong> @L["on {0}", Model.ActiveFormConfig.LastChangedAt.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm")]</span>
                         }
                         else
                         {
-                            <span>Default configuration (never customized)</span>
+                            <span>@L["Default configuration (never customized)"]</span>
                         }
                     </div>
                 </div>
@@ -80,13 +80,13 @@
                 @if (Model.Access.CanEdit)
                 {
                     <form method="post" asp-page-handler="Reset" asp-route-roleDashboard="@role" asp-route-FormTab="@Model.FormTab"
-                          onsubmit="return confirm('Are you sure you want to reset this form to default system settings? Any custom labels, help text, and visibility toggles will be restored to defaults.');">
+                          onsubmit="return confirm(@Json.Serialize(L["Are you sure you want to reset this form to default system settings? Any custom labels, help text, and visibility toggles will be restored to defaults."].Value));">
                         <button type="submit" class="dashboard-button secondary small" style="display: inline-flex; align-items: center; gap: 6px;">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
                                 <path d="M3 3v5h5"></path>
                             </svg>
-                            Reset to default
+                            @L["Reset to default"]
                         </button>
                     </form>
                 }
@@ -95,10 +95,10 @@
             <!-- View Mode Switcher -->
             <div style="display: flex; gap: 10px; margin-bottom: 24px; border-bottom: 1px solid var(--dash-border, #e1e6f0); padding-bottom: 12px;">
                 <button type="button" id="tab-btn-config" class="filter-chip active" onclick="switchSetupView('config')" style="font-size: 0.875rem;">
-                    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>Field Configuration</span>
+                    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>@L["Field Configuration"]</span>
                 </button>
                 <button type="button" id="tab-btn-preview" class="filter-chip" onclick="switchSetupView('preview')" style="font-size: 0.875rem;">
-                    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>Live Form Preview</span>
+                    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>@L["Live Form Preview"]</span>
                 </button>
             </div>
 
@@ -121,10 +121,10 @@
                         <div class="dash-card" style="margin-bottom: 24px; border: 1px solid @(isPart2Section ? "#e2e8f0" : "var(--dash-border, #e1e6f0)"); border-radius: 12px; overflow: hidden; background: #fff;">
                             <div style="padding: 12px 18px; background: @(isPart2Section ? "#f1f5f9" : "var(--dash-surface-soft, #f8f9fc)"); border-bottom: 1px solid var(--dash-border, #e1e6f0); display: flex; justify-content: space-between; align-items: center;">
                                 <div style="display: flex; align-items: center; gap: 8px;">
-                                    <h3 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@sectionGroup.Key</h3>
+                                    <h3 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L[sectionGroup.Key]</h3>
                                     @if (isPart2Section)
                                     {
-                                        <span class="status-pill status-pill-neutral" style="font-size: 0.7rem; padding: 2px 8px; background: #e2e8f0; color: #475569; font-weight: 600;">Part 2 Profile (Locked)</span>
+                                        <span class="status-pill status-pill-neutral" style="font-size: 0.7rem; padding: 2px 8px; background: #e2e8f0; color: #475569; font-weight: 600;">@L["Part 2 Profile (Locked)"]</span>
                                     }
                                 </div>
                                 <span style="font-size: 0.8rem; color: var(--dash-muted, #677287);">@sectionGroup.Count() field@(sectionGroup.Count() > 1 ? "s" : "")</span>
@@ -134,11 +134,11 @@
                                 <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
                                     <thead>
                                         <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: #fafbfe;">
-                                            <th style="padding: 10px 14px; width: 230px; font-size: 0.825rem;">Field Name</th>
-                                            <th style="padding: 10px 14px; min-width: 220px; font-size: 0.825rem;">Custom Display Label</th>
-                                            <th style="padding: 10px 14px; width: 85px; text-align: center; font-size: 0.825rem;">Visible</th>
-                                            <th style="padding: 10px 14px; width: 85px; text-align: center; font-size: 0.825rem;">Mandatory</th>
-                                            <th style="padding: 10px 14px; min-width: 200px; font-size: 0.825rem;">Guidance / Help Text</th>
+                                            <th style="padding: 10px 14px; width: 230px; font-size: 0.825rem;">@L["Field Name"]</th>
+                                            <th style="padding: 10px 14px; min-width: 220px; font-size: 0.825rem;">@L["Custom Display Label"]</th>
+                                            <th style="padding: 10px 14px; width: 85px; text-align: center; font-size: 0.825rem;">@L["Visible"]</th>
+                                            <th style="padding: 10px 14px; width: 85px; text-align: center; font-size: 0.825rem;">@L["Mandatory"]</th>
+                                            <th style="padding: 10px 14px; min-width: 200px; font-size: 0.825rem;">@L["Guidance / Help Text"]</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -159,7 +159,7 @@
                                                         <input type="hidden" name="FormFieldsInput[@i].IsReadOnly" value="false" />
                                                     }
 
-                                                    <strong style="color: @(field.IsReadOnly ? "#475569" : "var(--dash-ink, #1b2533)"); font-size: 0.875rem;">@field.DefaultLabel</strong>
+                                                    <strong style="color: @(field.IsReadOnly ? "#475569" : "var(--dash-ink, #1b2533)"); font-size: 0.875rem;">@L[field.DefaultLabel]</strong>
                                                     <small style="display: block; color: var(--dash-muted, #677287); font-family: monospace; font-size: 0.75rem; margin-top: 2px;">@field.Key</small>
 
                                                     @if (field.IsReadOnly)
@@ -169,7 +169,7 @@
                                                                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                                                                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                                                             </svg>
-                                                            @(field.LockReason ?? "Core candidate profile (Part 2)")
+                                                            @L[field.LockReason ?? "Core candidate profile (Part 2)"]
                                                         </span>
                                                     }
                                                     else if (field.LockVisible || field.LockRequired)
@@ -179,7 +179,7 @@
                                                                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                                                                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                                                             </svg>
-                                                            @(field.LockReason ?? (field.LockRequired ? "System required" : "System locked"))
+                                                            @L[field.LockReason ?? (field.LockRequired ? "System required" : "System locked")]
                                                         </span>
                                                     }
                                                 </td>
@@ -192,14 +192,14 @@
                                                                readonly
                                                                class="company-text-input"
                                                                style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #e2e8f0; font-size: 0.875rem; background: #edf2f7; color: #64748b; cursor: not-allowed;"
-                                                               title="Part 2 profile fields use standardized format" />
+                                                               title="@L["Part 2 profile fields use standardized format"]" />
                                                     }
                                                     else
                                                     {
                                                         <input type="text"
                                                                name="FormFieldsInput[@i].CustomLabel"
                                                                value="@field.CustomLabel"
-                                                               placeholder="@field.DefaultLabel"
+                                                               placeholder="@L[field.DefaultLabel]"
                                                                class="company-text-input sync-field-label"
                                                                data-key="@field.Key"
                                                                style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1); font-size: 0.875rem;" />
@@ -208,11 +208,11 @@
                                                 <td style="padding: 12px 14px; text-align: center;">
                                                     @if (field.IsReadOnly)
                                                     {
-                                                        <input type="checkbox" checked disabled title="Always visible in Part 2" style="cursor: not-allowed;" />
+                                                        <input type="checkbox" checked disabled title="@L["Always visible in Part 2"]" style="cursor: not-allowed;" />
                                                     }
                                                     else if (field.LockVisible)
                                                     {
-                                                        <input type="checkbox" checked disabled title="@(field.LockReason ?? "This field is locked visible")" />
+                                                        <input type="checkbox" checked disabled title="@L[field.LockReason ?? "This field is locked visible"]" />
                                                         <input type="hidden" name="FormFieldsInput[@i].IsVisible" value="true" />
                                                     }
                                                     else
@@ -229,11 +229,11 @@
                                                 <td style="padding: 12px 14px; text-align: center;">
                                                     @if (field.IsReadOnly)
                                                     {
-                                                        <input type="checkbox" @(field.IsRequired ? "checked" : "") disabled title="@(field.IsRequired ? "Mandatory candidate profile requirement" : "Optional candidate profile section")" style="cursor: not-allowed;" />
+                                                        <input type="checkbox" @(field.IsRequired ? "checked" : "") disabled title="@(field.IsRequired ? L["Mandatory candidate profile requirement"] : L["Optional candidate profile section"])" style="cursor: not-allowed;" />
                                                     }
                                                     else if (field.LockRequired)
                                                     {
-                                                        <input type="checkbox" checked disabled title="@(field.LockReason ?? "This field is locked mandatory")" />
+                                                        <input type="checkbox" checked disabled title="@L[field.LockReason ?? "This field is locked mandatory"]" />
                                                         <input type="hidden" name="FormFieldsInput[@i].IsRequired" value="true" />
                                                     }
                                                     else
@@ -262,7 +262,7 @@
                                                         <input type="text"
                                                                name="FormFieldsInput[@i].HelpText"
                                                                value="@field.HelpText"
-                                                               placeholder="Optional guidance for candidate"
+                                                               placeholder="@L["Optional guidance for candidate"]"
                                                                class="company-text-input sync-field-help"
                                                                data-key="@field.Key"
                                                                style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--dash-border, #cbd5e1); font-size: 0.875rem;" />
@@ -279,8 +279,8 @@
                     @if (Model.Access.CanEdit)
                     {
                         <div style="display: flex; gap: 12px; margin-top: 10px;">
-                            <button type="submit" class="dashboard-button primary">Save configuration</button>
-                            <a href="@Url.Page("/Dashboard/FormFieldsSetup", new { roleDashboard = role, FormTab = Model.FormTab })" class="dashboard-button secondary">Cancel</a>
+                            <button type="submit" class="dashboard-button primary">@L["Save configuration"]</button>
+                            <a href="@Url.Page("/Dashboard/FormFieldsSetup", new { roleDashboard = role, FormTab = Model.FormTab })" class="dashboard-button secondary">@L["Cancel"]</a>
                         </div>
                     }
                 </form>
@@ -292,10 +292,10 @@
                 <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 5px solid #f59e0b; padding: 14px 18px; border-radius: 10px; margin-bottom: 24px; display: flex; align-items: center; gap: 12px;">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
                     <div>
-                        <strong style="color: #92400e; font-size: 0.95rem; letter-spacing: 0.02em;">PREVIEW MODE</strong>
-                        <span style="color: #b45309; font-size: 0.9rem;"> &mdash; Changes shown here are unsaved. Candidate submissions are not accepted from this view.</span>
+                        <strong style="color: #92400e; font-size: 0.95rem; letter-spacing: 0.02em;">@L["PREVIEW MODE"]</strong>
+                        <span style="color: #b45309; font-size: 0.9rem;"> @L["— Changes shown here are unsaved. Candidate submissions are not accepted from this view."]</span>
                         <p style="margin: 3px 0 0; font-size: 0.825rem; color: #78350f;">
-                            This preview renders the candidate form using current configuration values without submitting or modifying records.
+                            @L["This preview renders the candidate form using current configuration values without submitting or modifying records."]
                         </p>
                     </div>
                 </div>
@@ -306,15 +306,15 @@
                     {
                         <!-- APPLY 2-PART PREVIEW CONTROLS -->
                         <div style="display: flex; gap: 8px; margin-bottom: 22px; flex-wrap: wrap; background: #f8fafc; padding: 10px 14px; border-radius: 10px; border: 1px solid #e2e8f0; align-items: center;">
-                            <span style="font-size: 0.825rem; font-weight: 700; color: #475569; margin-right: 4px;">Candidate Application Flow:</span>
+                            <span style="font-size: 0.825rem; font-weight: 700; color: #475569; margin-right: 4px;">@L["Candidate Application Flow:"]</span>
                             <button type="button" id="prev-part-btn-1" class="filter-chip active" onclick="switchApplyPreviewPart('part1')" style="font-size: 0.8rem; padding: 4px 12px;">
-                                <span>Part 1: Initial Link (/Recruitment/Apply)</span>
+                                <span>@L["Part 1: Initial Link (/Recruitment/Apply)"]</span>
                             </button>
                             <button type="button" id="prev-part-btn-2" class="filter-chip" onclick="switchApplyPreviewPart('part2')" style="font-size: 0.8rem; padding: 4px 12px;">
-                                <span>Part 2: Full Profile (/Recruitment/Candidate)</span>
+                                <span>@L["Part 2: Full Profile (/Recruitment/Candidate)"]</span>
                             </button>
                             <button type="button" id="prev-part-btn-both" class="filter-chip" onclick="switchApplyPreviewPart('both')" style="font-size: 0.8rem; padding: 4px 12px;">
-                                <span>Both Parts (Complete Journey)</span>
+                                <span>@L["Both Parts (Complete Journey)"]</span>
                             </button>
                         </div>
 
@@ -322,11 +322,11 @@
                         <div id="apply-preview-part1">
                             <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 24px;">
                                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                                    <span class="status-pill status-pill-info" style="font-size: 0.75rem;">Part 1 &middot; Public Vacancy Landing Page</span>
+                                    <span class="status-pill status-pill-info" style="font-size: 0.75rem;">@L["Part 1 · Public Vacancy Landing Page"]</span>
                                     <span style="font-size: 0.775rem; color: var(--dash-muted, #677287); font-family: monospace;">/Recruitment/Apply</span>
                                 </div>
-                                <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Senior Software Engineer</h3>
-                                <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Sample Vacancy &middot; Engineering &middot; Full-time</p>
+                                <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["Senior Software Engineer"]</h3>
+                                <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">@L["Sample Vacancy · Engineering · Full-time"]</p>
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;">
@@ -355,7 +355,7 @@
                                                 <span data-preview-label="@field.Key">@field.DisplayLabel</span>
                                                 <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
                                             </label>
-                                            <textarea disabled rows="3" placeholder="Candidate's introductory cover note..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
+                                            <textarea disabled rows="3" placeholder="@L["Candidate's introductory cover note..."]" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
                                             <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
                                         }
                                         else
@@ -372,9 +372,9 @@
                             </div>
 
                             <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                                <span style="font-size: 0.825rem; color: var(--dash-muted, #677287);">Candidate submits Part 1 to generate private continuation token.</span>
+                                <span style="font-size: 0.825rem; color: var(--dash-muted, #677287);">@L["Candidate submits Part 1 to generate private continuation token."]</span>
                                 <button type="button" onclick="switchApplyPreviewPart('part2')" class="dashboard-button primary" style="display: inline-flex; align-items: center; gap: 6px;">
-                                    Continue application (Proceed to Part 2) &rarr;
+                                    @L["Continue application (Proceed to Part 2) →"]
                                 </button>
                             </div>
                         </div>
@@ -383,7 +383,7 @@
                         <div id="apply-preview-divider" style="display: none; margin: 34px 0; text-align: center; position: relative;">
                             <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 0;" />
                             <span style="position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: #ffffff; padding: 4px 18px; border-radius: 20px; border: 1px solid #cbd5e1; font-size: 0.8rem; font-weight: 700; color: #475569; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);">
-                                &darr; Candidate clicks "Continue application" &rarr; Redirects to Part 2 Profile &darr;
+                                &darr; @L["Candidate clicks \"Continue application\" → Redirects to Part 2 Profile"] &darr;
                             </span>
                         </div>
 
@@ -391,47 +391,47 @@
                         <div id="apply-preview-part2" style="display: none;">
                             <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 20px;">
                                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                                    <span class="status-pill status-pill-success" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.75rem;">Part 2 &middot; Comprehensive Candidate Profile</span>
+                                    <span class="status-pill status-pill-success" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.75rem;">@L["Part 2 · Comprehensive Candidate Profile"]</span>
                                     <span style="font-size: 0.775rem; color: var(--dash-muted, #677287); font-family: monospace;">/Recruitment/Candidate?purpose=APPLICATION</span>
                                 </div>
-                                <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Your Application &middot; Senior Software Engineer</h3>
-                                <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Complete your full profile, background information, history, and document uploads.</p>
+                                <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["Your Application · Senior Software Engineer"]</h3>
+                                <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">@L["Complete your full profile, background information, history, and document uploads."]</p>
                             </div>
 
                             <!-- Section Navigation Chips -->
                             <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 22px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-                                <span style="font-size: 0.775rem; font-weight: 600; color: var(--dash-ink, #334155); padding: 4px 8px; border-radius: 4px; background: #e2e8f0;">1. Contact &amp; Address</span>
-                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">2. Education</span>
-                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">3. Employment</span>
-                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">4. References</span>
-                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">5. Documents</span>
-                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">6. Declaration</span>
+                                <span style="font-size: 0.775rem; font-weight: 600; color: var(--dash-ink, #334155); padding: 4px 8px; border-radius: 4px; background: #e2e8f0;">@L["1. Contact & Address"]</span>
+                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">@L["2. Education"]</span>
+                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">@L["3. Employment"]</span>
+                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">@L["4. References"]</span>
+                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">@L["5. Documents"]</span>
+                                <span style="font-size: 0.775rem; font-weight: 500; color: #64748b; padding: 4px 8px;">@L["6. Declaration"]</span>
                             </div>
 
                             <div style="display: flex; flex-direction: column; gap: 24px;">
                                 <!-- Section 1: Contact & Residential Address -->
                                 <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; background: #ffffff;">
-                                    <h4 style="margin: 0 0 4px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">1. Contact Information &amp; Residential Address</h4>
+                                    <h4 style="margin: 0 0 4px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["1. Contact Information & Residential Address"]</h4>
                                     <p style="font-size: 0.8rem; color: #64748b; margin: 0 0 14px;">Contact details are confirmed; provide your current address for the candidate profile.</p>
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                                         <div style="grid-column: 1 / -1;">
-                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">Current residential address</label>
-                                            <textarea disabled rows="2" placeholder="Street address, unit, building..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
+                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">@L["Current residential address"]</label>
+                                            <textarea disabled rows="2" placeholder="@L["Street address, unit, building..."]" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
                                         </div>
                                         <div>
-                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">City</label>
-                                            <input type="text" disabled placeholder="e.g. Kuala Lumpur" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
+                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">@L["City"]</label>
+                                            <input type="text" disabled placeholder="@L["e.g. Kuala Lumpur"]" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
                                         </div>
                                         <div>
-                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">Postcode</label>
+                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">@L["Postcode"]</label>
                                             <input type="text" disabled placeholder="e.g. 50450" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
                                         </div>
                                         <div>
-                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">State</label>
-                                            <input type="text" disabled placeholder="e.g. Wilayah Persekutuan" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
+                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">@L["State"]</label>
+                                            <input type="text" disabled placeholder="@L["e.g. Wilayah Persekutuan"]" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
                                         </div>
                                         <div>
-                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">Country</label>
+                                            <label style="display: block; font-size: 0.825rem; font-weight: 600; margin-bottom: 4px; color: #334155;">@L["Country"]</label>
                                             <input type="text" disabled value="Malaysia" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-size: 0.875rem;" />
                                         </div>
                                     </div>
@@ -441,15 +441,15 @@
                                 <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; background: #ffffff;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                                         <div>
-                                            <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">2. Education History</h4>
-                                            <p style="font-size: 0.8rem; color: #64748b; margin: 0;">Academic degrees, institutions, and qualifications.</p>
+                                            <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["2. Education History"]</h4>
+                                            <p style="font-size: 0.8rem; color: #64748b; margin: 0;">@L["Academic degrees, institutions, and qualifications."]</p>
                                         </div>
-                                        <button type="button" disabled class="dashboard-button secondary small" style="opacity: 0.6; cursor: not-allowed;">+ Add education</button>
+                                        <button type="button" disabled class="dashboard-button secondary small" style="opacity: 0.6; cursor: not-allowed;">@L["+ Add education"]</button>
                                     </div>
                                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
                                         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; font-size: 0.85rem;">
-                                            <div><strong style="color: #1b2533;">University of Malaya</strong> &middot; Bachelor of Computer Science</div>
-                                            <div>CGPA: <strong>3.85 / 4.00</strong></div>
+                                            <div><strong style="color: #1b2533;">University of Malaya</strong> @L["· Bachelor of Computer Science"]</div>
+                                            <div>@L["CGPA:"] <strong>3.85 / 4.00</strong></div>
                                             <div style="color: #64748b; text-align: right;">2018 &ndash; 2022</div>
                                         </div>
                                     </div>
@@ -459,16 +459,16 @@
                                 <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; background: #ffffff;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                                         <div>
-                                            <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">3. Previous Employment</h4>
-                                            <p style="font-size: 0.8rem; color: #64748b; margin: 0;">Work experience, previous employers, and roles.</p>
+                                            <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["3. Previous Employment"]</h4>
+                                            <p style="font-size: 0.8rem; color: #64748b; margin: 0;">@L["Work experience, previous employers, and roles."]</p>
                                         </div>
-                                        <button type="button" disabled class="dashboard-button secondary small" style="opacity: 0.6; cursor: not-allowed;">+ Add employment</button>
+                                        <button type="button" disabled class="dashboard-button secondary small" style="opacity: 0.6; cursor: not-allowed;">@L["+ Add employment"]</button>
                                     </div>
                                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
                                         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; font-size: 0.85rem;">
-                                            <div><strong style="color: #1b2533;">Tech Solutions Sdn Bhd</strong> &middot; Software Engineer</div>
-                                            <div>Last Salary: <strong>RM 4,500.00</strong></div>
-                                            <div style="color: #64748b; text-align: right;">Jan 2022 &ndash; Present</div>
+                                            <div><strong style="color: #1b2533;">Tech Solutions Sdn Bhd</strong> @L["· Software Engineer"]</div>
+                                            <div>@L["Last Salary:"] <strong>RM 4,500.00</strong></div>
+                                            <div style="color: #64748b; text-align: right;">Jan 2022 – Present</div>
                                         </div>
                                     </div>
                                 </div>
@@ -477,14 +477,14 @@
                                 <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; background: #ffffff;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                                         <div>
-                                            <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">4. Professional References</h4>
-                                            <p style="font-size: 0.8rem; color: #64748b; margin: 0;">Referees from former employers or professional mentors.</p>
+                                            <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["4. Professional References"]</h4>
+                                            <p style="font-size: 0.8rem; color: #64748b; margin: 0;">@L["Referees from former employers or professional mentors."]</p>
                                         </div>
-                                        <button type="button" disabled class="dashboard-button secondary small" style="opacity: 0.6; cursor: not-allowed;">+ Add reference</button>
+                                        <button type="button" disabled class="dashboard-button secondary small" style="opacity: 0.6; cursor: not-allowed;">@L["+ Add reference"]</button>
                                     </div>
                                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
                                         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; font-size: 0.85rem;">
-                                            <div><strong style="color: #1b2533;">John Doe</strong> &middot; Engineering Manager (Tech Solutions)</div>
+                                            <div><strong style="color: #1b2533;">John Doe</strong> · Engineering Manager (Tech Solutions)</div>
                                             <div>+60 12-345 6789</div>
                                             <div style="color: #059669; text-align: right;">&#10003; Consent obtained</div>
                                         </div>
@@ -493,11 +493,11 @@
 
                                 <!-- Section 5: CV & Documents -->
                                 <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; background: #ffffff;">
-                                    <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">5. CV and Supporting Documents <span style="color: #ef4444;">*</span></h4>
-                                    <p style="font-size: 0.8rem; color: #64748b; margin: 0 0 12px;">PDF, DOC, DOCX, JPG and PNG accepted. Maximum 5 MB per file. 1 of 5 documents uploaded.</p>
+                                    <h4 style="margin: 0 0 2px; font-size: 0.95rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["5. CV and Supporting Documents"] <span style="color: #ef4444;">*</span></h4>
+                                    <p style="font-size: 0.8rem; color: #64748b; margin: 0 0 12px;">@L["PDF, DOC, DOCX, JPG and PNG accepted. Maximum 5 MB per file. 1 of 5 documents uploaded."]</p>
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center;">
                                         <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 14px; text-align: center;">
-                                            <span style="font-size: 0.85rem; color: #64748b;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg><strong>resume_john_doe.pdf</strong> (Uploaded &middot; 1.2 MB)</span>
+                                            <span style="font-size: 0.85rem; color: #64748b;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg><strong>resume_john_doe.pdf</strong> @L["(Uploaded · 1.2 MB)"]</span>
                                         </div>
                                         <div>
                                             <input type="file" disabled style="font-size: 0.85rem; color: #64748b; width: 100%; cursor: not-allowed;" />
@@ -510,7 +510,7 @@
                                     <label style="display: flex; gap: 10px; align-items: flex-start; cursor: not-allowed;">
                                         <input type="checkbox" disabled checked style="margin-top: 3px;" />
                                         <span style="font-size: 0.85rem; color: var(--dash-ink, #334155); line-height: 1.4;">
-                                            <strong>I consent to this company using the information for recruitment.</strong> Identity, bank and statutory information will only be requested after an accepted offer. All information submitted is true and correct. <span style="color: #ef4444;">*</span>
+                                            <strong>@L["I consent to this company using the information for recruitment."]</strong> @L["Identity, bank and statutory information will only be requested after an accepted offer. All information submitted is true and correct."] <span style="color: #ef4444;">*</span>
                                         </span>
                                     </label>
                                 </div>
@@ -522,8 +522,8 @@
                                     &larr; Back to Part 1
                                 </button>
                                 <div style="display: flex; gap: 10px;">
-                                    <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.6; cursor: not-allowed;">Save draft</button>
-                                    <button type="button" disabled class="dashboard-button primary" style="opacity: 0.6; cursor: not-allowed;">Submit application (Preview Only)</button>
+                                    <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.6; cursor: not-allowed;">@L["Save draft"]</button>
+                                    <button type="button" disabled class="dashboard-button primary" style="opacity: 0.6; cursor: not-allowed;">@L["Submit application (Preview Only)"]</button>
                                 </div>
                             </div>
                         </div>
@@ -534,31 +534,31 @@
                         <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05); margin-bottom: 20px;">
                             <div style="background: #ffffff; padding: 12px 18px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                                 <div style="display: flex; align-items: center; gap: 10px;">
-                                    <span class="status-pill status-pill-success" style="font-size: 0.75rem; font-weight: 700; padding: 3px 10px;">Exact Candidate Form</span>
-                                    <span style="font-size: 0.825rem; color: #475569; font-weight: 600;">Candidate Fill-Up &amp; Pre-Interview Application Form</span>
+                                    <span class="status-pill status-pill-success" style="font-size: 0.75rem; font-weight: 700; padding: 3px 10px;">@L["Exact Candidate Form"]</span>
+                                    <span style="font-size: 0.825rem; color: #475569; font-weight: 600;">@L["Candidate Fill-Up & Pre-Interview Application Form"]</span>
                                     <span style="font-size: 0.75rem; color: #64748b; font-family: monospace;">/Recruitment/Candidate?mode=preview</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 8px;">
-                                    <button type="button" class="dashboard-button secondary small" onclick="var ifr = document.getElementById('fillup-live-iframe'); if (ifr) ifr.src = '/Recruitment/Candidate?mode=preview&t=' + Date.now();" style="display: inline-flex; align-items: center; gap: 5px;">
+                                    <button type="button" class="dashboard-button secondary small" onclick="var ifr = document.getElementById('fillup-live-iframe'); if (ifr) ifr.src = '/Recruitment/Candidate?mode=preview&companyId=@Model.CompanyId&t=' + Date.now();" style="display: inline-flex; align-items: center; gap: 5px;">
                                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                                        Reload Form
+                                        @L["Reload Form"]
                                     </button>
-                                    <a href="/Recruitment/Candidate?mode=preview" target="_blank" class="dashboard-button secondary small" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 600;">
-                                        <span>Open in New Tab</span>
+                                    <a href="/Recruitment/Candidate?mode=preview&companyId=@Model.CompanyId" target="_blank" class="dashboard-button secondary small" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 600;">
+                                        <span>@L["Open in New Tab"]</span>
                                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                                     </a>
                                 </div>
                             </div>
-                            <iframe id="fillup-live-iframe" src="/Recruitment/Candidate?mode=preview" style="width: 100%; height: 1200px; border: none; display: block; background: #ffffff;" title="Exact Candidate Form Preview"></iframe>
+                            <iframe id="fillup-live-iframe" src="/Recruitment/Candidate?mode=preview&companyId=@Model.CompanyId" style="width: 100%; height: 1200px; border: none; display: block; background: #ffffff;" title="@L["Exact Candidate Form Preview"]"></iframe>
                         </div>
                     }
                     else if (Model.FormTab == "offer")
                     {
                         <!-- OFFER PREVIEW -->
                         <div style="border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 18px; margin-bottom: 24px;">
-                            <span class="status-pill status-pill-success" style="margin-bottom: 8px;">Offer of Employment</span>
-                            <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">Employment Offer Terms</h3>
-                            <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">Please review the employment terms and indicate your acceptance.</p>
+                            <span class="status-pill status-pill-success" style="margin-bottom: 8px;">@L["Offer of Employment"]</span>
+                            <h3 style="margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; color: var(--dash-ink, #1b2533);">@L["Employment Offer Terms"]</h3>
+                            <p style="color: var(--dash-muted, #677287); font-size: 0.9rem; margin: 0;">@L["Please review the employment terms and indicate your acceptance."]</p>
                         </div>
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
@@ -573,11 +573,11 @@
                                         @(field.Key switch
                                         {
                                             "Position" => "Senior Software Engineer",
-                                            "EmploymentType" => "Permanent Full-time",
+                                            "EmploymentType" => L["Permanent Full-time"].Value,
                                             "Salary" => "MYR 8,500.00 / month",
                                             "StartDate" => "01 Nov 2026",
                                             "OfferExpiry" => "28 Oct 2026",
-                                            _ => "Sample Detail"
+                                            _ => L["Sample Detail"].Value
                                         })
                                     </div>
                                     <p data-preview-help="@field.Key" style="font-size: 0.75rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
@@ -607,15 +607,15 @@
                                         <span data-preview-label="@field.Key">@field.DisplayLabel</span>
                                         <span data-preview-required="@field.Key" style="color: #ef4444; @(field.IsRequired ? "" : "display:none;")">*</span>
                                     </label>
-                                    <textarea disabled rows="2" placeholder="State reason if declining offer..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
+                                    <textarea disabled rows="2" placeholder="@L["State reason if declining offer..."]" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; resize: none; font-size: 0.875rem;"></textarea>
                                     <p data-preview-help="@field.Key" style="font-size: 0.775rem; color: var(--dash-muted, #677287); margin: 4px 0 0; @(!string.IsNullOrWhiteSpace(field.HelpText) ? "" : "display:none;")">@field.HelpText</p>
                                 }
                             </div>
                         }
 
                         <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 12px;">
-                            <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.55; cursor: not-allowed;">Decline Offer</button>
-                            <button type="button" disabled class="dashboard-button primary" style="opacity: 0.55; cursor: not-allowed;">Accept & Sign Offer</button>
+                            <button type="button" disabled class="dashboard-button secondary" style="opacity: 0.55; cursor: not-allowed;">@L["Decline Offer"]</button>
+                            <button type="button" disabled class="dashboard-button primary" style="opacity: 0.55; cursor: not-allowed;">@L["Accept & Sign Offer"]</button>
                         </div>
                     }
                 </div>

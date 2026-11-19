@@ -58,6 +58,8 @@ public sealed class NewEmployeePersonal
     [StringLength(100)] public string? WorkPassType { get; set; }
     public DateOnly? WorkPassExpiryDate { get; set; }
     public DateOnly? DateOfBirth { get; set; }
+    [StringLength(100)] public string? PlaceOfBirth { get; set; }
+    [StringLength(2000)] public string? AcademicHonors { get; set; }
     public long? GenderId { get; set; }
     public long? RaceId { get; set; }
     public long? ReligionId { get; set; }
@@ -87,6 +89,7 @@ public sealed class NewEmployeeStatutory
 public sealed class NewEmployeeBank
 {
     public long? BankId { get; set; }
+    [StringLength(200)] public string? BankName { get; set; }
     [StringLength(200)] public string? AccountHolder { get; set; }
     [StringLength(60)] public string? AccountNumber { get; set; }
 }
@@ -116,6 +119,7 @@ public sealed class NewEmployeeEducation
     [StringLength(50)] public string? GradeOrCgpa { get; set; }
     public int? StartYear { get; set; }
     public int? EndYear { get; set; }
+    [StringLength(2000)] public string? HonorsAwards { get; set; }
 }
 
 public sealed class NewEmployeePreviousEmployment
@@ -125,6 +129,7 @@ public sealed class NewEmployeePreviousEmployment
     [StringLength(200)] public string? Position { get; set; }
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
+    public decimal? CommencingSalary { get; set; }
     public decimal? LastSalary { get; set; }
     [StringLength(500)] public string? ReasonForLeaving { get; set; }
 }

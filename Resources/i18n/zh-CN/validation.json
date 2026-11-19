@@ -1,0 +1,12 @@
+{
+  "The value '{0}' is invalid.": "值“{0}”无效。",
+  "The field {0} must be a number.": "{0} 必须是数字。",
+  "The value '{0}' is not valid for {1}.": "值“{0}”对 {1} 无效。",
+  "A value for the '{0}' parameter or property was not provided.": "未提供“{0}”的值。",
+  "A value is required.": "此项为必填。",
+  "A non-empty request body is required.": "请求内容不能为空。",
+  "The value '{0}' is not valid.": "值“{0}”无效。",
+  "The supplied value is invalid.": "提供的值无效。",
+  "The field must be a number.": "此项必须是数字。",
+  "The supplied value is invalid for {0}.": "提供的值对 {0} 无效。"
+}

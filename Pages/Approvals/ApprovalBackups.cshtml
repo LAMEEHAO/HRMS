@@ -1,0 +1,162 @@
+@page
+@model HrmsLogin.Pages.Approvals.ApprovalBackupsModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Backup Approvers";
+    ViewData["CurrentModule"] = "approval-backups";
+}
+
+<div class="dashboard-enter company-page setup-page module-page approval-backup-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Approvals", "Backup Approvers"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Approvals</span>
+            <h1>Backup approvers</h1>
+            <p>Choose who can approve on your behalf while you are away.</p>
+        </div>
+    </header>
+
+    @if (!Model.CanView)
+    {
+        <div class="company-support-note"><span aria-hidden="true">!</span>
+            <p><strong>Access required</strong>Ask your administrator for access to <strong>Backup Approvers</strong>.</p>
+        </div>
+        return;
+    }
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
+            <span>@(Model.IsSuccess ? "✓" : "!")</span>
+            <p>@Model.Message</p>
+        </div>
+    }
+
+    @if (Model.CoveringNow.Count > 0)
+    {
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Right now</span>
+                    <h2>You are covering for</h2>
+                </div>
+            </header>
+            <ul class="module-level-list">
+                @foreach (var c in Model.CoveringNow)
+                {
+                    <li>@c.Approver · until @(c.Until?.ToString("dd MMM yyyy") ?? "ended by them") @(c.Reason != null ? "· " +
+                                        c.Reason : "")</li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>New</span>
+                    <h2>Add a backup</h2>
+                </div>
+            </header>
+            <form method="post" asp-page-handler="Add" class="company-form">
+                <div class="company-form-grid">
+                    @if (Model.CanManageAll)
+                    {
+                        <div class="module-field">
+                            <label>Approver</label>
+                            <select name="approverUserId">
+                                @foreach (var u in Model.Users)
+                                {
+                                    <option value="@u.Id" selected="@(u.Id == Model.MyUserId)">@u.Name</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <div class="module-field">
+                        <label>Backup</label>
+                        <select name="backupUserId" required>
+                            <option value="">Choose…</option>
+                            @foreach (var u in Model.Users.Where(u => u.Id != Model.MyUserId || Model.CanManageAll))
+                            {
+                                <option value="@u.Id">@u.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="module-field"><label>From</label><input type="date" name="validFrom" required /></div>
+                    <div class="module-field"><label>Until (blank = until ended)</label><input type="date"
+                                                                                                   name="validUntil" /></div>
+                        <div class="module-field span-two"><input name="reason" maxlength="200"
+                                                                      placeholder="Reason (optional), e.g. Annual leave" /></div>
+                        </div>
+                        <div class="module-actions end">
+                            <button type="submit" class="dashboard-button company-primary-button">Add backup</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="content-card company-list-card">
+                    <header class="company-card-header">
+                        <div><span>Designations</span>
+                            <h2>@(Model.CanManageAll ? "All backups" : "Your backups")</h2>
+                        </div>
+                    </header>
+                    <div class="company-table-wrap">
+                        <table class="company-table">
+                            <thead>
+                                <tr>
+                                    <th>Approver</th>
+                                    <th>Backup</th>
+                                    <th>From</th>
+                                    <th>Until</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.Rows.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="6">
+                                            <div class="company-empty"><span>⌕</span><strong>No backups</strong><small>Nobody is set up
+                                                to approve on your behalf.</small></div>
+                                            </td>
+                                        </tr>
+                                    }
+                                    @foreach (var r in Model.Rows)
+                                    {
+                                        <tr>
+                                            <td><strong class="company-cell-primary">@r.Approver</strong></td>
+                                            <td>@r.Backup<small>@r.Reason</small></td>
+                                            <td>@r.From.ToString("dd MMM yyyy")</td>
+                                            <td>@(r.Until?.ToString("dd MMM yyyy") ?? "until ended")</td>
+                                            <td>
+                                                @if (r.IsCurrent)
+                                                {
+                                                    <span class="company-status active"><i></i>Covering now</span>
+                                                }
+                                                else if (r.IsActive)
+                                                {
+
+                                                    <span class="company-status info"><i></i>Scheduled / expired</span>
+                                                }
+                                                else
+                                                {
+
+                                                    <span class="company-status inactive"><i></i>Ended</span>
+                                                }
+                                            </td>
+                                            <td class="actions">
+                                                @if (r.IsActive)
+                                                {
+                                                    <form method="post" asp-page-handler="End">
+                                                        <input type="hidden" name="id" value="@r.Id" />
+                                                        <button type="submit" class="ms-mini-button sm danger">End</button>
+                                                    </form>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>

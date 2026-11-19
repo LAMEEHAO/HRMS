@@ -6,38 +6,39 @@
 <link rel="stylesheet" href="~/css/recruitment-history.css" asp-append-version="true"/>
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = Model.Mode=="edit" ? "Reschedule interview" : Model.Mode=="add" ? "Schedule interview" : Model.Id.HasValue ? "Interview details" : "My interviews";
+    ViewData["Title"] = Model.Mode=="edit" ? L["Reschedule interview"].Value : Model.Mode=="add" ? L["Schedule interview"].Value : Model.Id.HasValue ? L["Interview details"].Value : L["My interviews"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = !Model.Id.HasValue&&Model.Mode!="add" ? "interview-schedules" : RecruitmentModuleSlugs.Canonical;
     var role = Model.Definition.Slug;
 }
 <link rel="stylesheet" href="~/css/interviews.css" asp-append-version="true"/>
 <link rel="stylesheet" href="~/css/recruitment-ui.css" asp-append-version="true"/>
+<link rel="stylesheet" href="~/css/recruitment-workflow.css" asp-append-version="true"/>
 <div class="recruitment-page interview-page">
-<header class="company-page-header"><div><span class="eyebrow">Recruitment · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>Schedule conversations, record independent evaluations and review the next step.</p></div></header>
+<header class="company-page-header"><div><span class="eyebrow">@L["Recruitment"] · @Model.Zone.Id</span><h1>@ViewData["Title"]</h1><p>@L["Schedule conversations, record independent evaluations and review the next step."]</p></div></header>
 @if(Model.Message != null){<div class="company-alert success" role="status"><p>@Model.Message</p></div>}
 <div asp-validation-summary="All" class="company-validation-summary interview-validation" role="alert" tabindex="-1" data-toast-persistent></div>
 @if(Model.Id.HasValue && Model.Mode != "edit"){
-<div class="interview-stats" aria-label="Interview statistics for the current filters">
-<article class="content-card"><span>Total interviews</span><strong>@Model.Total</strong></article>
-<article class="content-card"><span>Upcoming interviews</span><strong>@Model.Upcoming</strong></article>
-<article class="content-card"><span>Pending final evaluations</span><strong>@Model.Pending</strong></article>
-<article class="content-card"><span>Ready for HR decision</span><strong>@Model.Ready</strong></article>
-</div><p class="interview-muted">Counts cover @(Model.Mine || !Model.Scheduler && !Model.Coordinator ? "your active assignments" : "your current company"). Pending evaluations count rounds that have started.</p>
+<div class="interview-stats" aria-label="@L["Interview statistics for the current filters"]">
+<article class="content-card"><span>@L["Total interviews"]</span><strong>@Model.Total</strong></article>
+<article class="content-card"><span>@L["Upcoming interviews"]</span><strong>@Model.Upcoming</strong></article>
+<article class="content-card"><span>@L["Pending final evaluations"]</span><strong>@Model.Pending</strong></article>
+<article class="content-card"><span>@L["Ready for HR decision"]</span><strong>@Model.Ready</strong></article>
+</div><p class="interview-muted">@(Model.Mine || !Model.Scheduler && !Model.Coordinator ? L["Counts cover your active assignments."] : L["Counts cover your current company."]) @L["Pending evaluations count rounds that have started."]</p>
 }
 @if(!Model.Id.HasValue && Model.LinkedEmployeeId.HasValue && Model.Mode is not ("add" or "edit")){
-<div class="interviewer-quick-stats" aria-label="Interviewer quick statistics">
-<article class="content-card"><span>Upcoming Interviews (This Week)</span><strong>@Model.InterviewerStats.UpcomingCount</strong></article>
-<article class="content-card"><span>Open Available Slots</span><strong>@Model.InterviewerStats.OpenSlotsCount</strong></article>
-<article class="content-card"><span>Pending Feedback / Evaluations</span><strong>@Model.InterviewerStats.PendingEvaluationsCount</strong></article>
+<div class="interviewer-quick-stats" aria-label="@L["Interviewer quick statistics"]">
+<article class="content-card"><span>@L["Upcoming Interviews (This Week)"]</span><strong>@Model.InterviewerStats.UpcomingCount</strong></article>
+<article class="content-card"><span>@L["Open Available Slots"]</span><strong>@Model.InterviewerStats.OpenSlotsCount</strong></article>
+<article class="content-card"><span>@L["Pending Feedback / Evaluations"]</span><strong>@Model.InterviewerStats.PendingEvaluationsCount</strong></article>
 </div>
 }
 @if(!Model.LinkedEmployeeId.HasValue && !Model.Id.HasValue && Model.Mode is not ("add" or "edit")){
 <div class="company-alert warning" role="note" style="margin-bottom:1.5rem;">
     <div>
-        <h3 style="margin:0 0 0.35rem 0; font-size:1rem;">System Account · No Linked Employee Profile</h3>
-        <p style="margin:0 0 0.75rem 0;">Your account is not linked to an employee profile in this company. Personal interviewer availability, slot builder, and calendar management are only available to linked employees. To view and manage company-wide interview rounds and assignments, access Interview records.</p>
-        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role">Open Interview Records</a>
+        <h3 style="margin:0 0 0.35rem 0; font-size:1rem;">@L["System Account · No Linked Employee Profile"]</h3>
+        <p style="margin:0 0 0.75rem 0;">@L["Your account is not linked to an employee profile in this company. Personal interviewer availability, slot builder, and calendar management are only available to linked employees. To view and manage company-wide interview rounds and assignments, access Interview records."]</p>
+        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role">@L["Open Interview Records"]</a>
     </div>
 </div>
 }
@@ -45,11 +46,11 @@
 <section class="content-card">
 <header class="company-card-header">
     <div>
-        <span>@(Model.Mode == "add" ? "Interviews" : "Interview round")</span>
-        <h2>@(Model.Mode == "add" ? "New record" : "Reschedule interview")</h2>
-        <p class="company-card-subtitle" style="margin:0.25rem 0 0 0; color:var(--text-muted,#64748b); font-size:0.88rem;">@(Model.Mode == "add" ? "Set up an interview session or send a self-scheduling invitation." : "Update the assigned interviewer, meeting format, link, location, or reschedule date/time with a reason.")</p>
+        <span>@(Model.Mode == "add" ? L["Interviews"] : L["Interview round"])</span>
+        <h2>@(Model.Mode == "add" ? L["New record"] : L["Reschedule interview"])</h2>
+        <p class="company-card-subtitle" style="margin:0.25rem 0 0 0; color:var(--text-muted,#64748b); font-size:0.88rem;">@(Model.Mode == "add" ? L["Set up an interview session or send a self-scheduling invitation."] : L["Update the assigned interviewer, meeting format, link, location, or reschedule date/time with a reason."])</p>
     </div>
-    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">Close</a>
+    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">@L["Close"]</a>
 </header>
 <form method="post" asp-page-handler="Schedule" class="company-form" data-interview-form>
 @await Html.PartialAsync("_InterviewFormContext",Model)
@@ -60,42 +61,42 @@
     <div class="span-two interview-candidate-info-card">
         <input asp-for="Schedule.ApplicationId" type="hidden"/>
         <div class="candidate-meta-details">
-            <span class="candidate-hint-text">CANDIDATE & VACANCY</span>
+            <span class="candidate-hint-text">@L["CANDIDATE & VACANCY"]</span>
             <div class="candidate-main-line">
                 <strong class="candidate-name-text">@Model.CandidateName</strong>
                 <span class="candidate-vacancy-text">· @Model.VacancyTitle</span>
             </div>
         </div>
         <div class="candidate-meta-badge">
-            <span class="badge-round">Round @Model.Schedule.RoundNo</span>
-            <span class="badge-status status-@Model.Schedule.Status?.ToLowerInvariant()">@Model.Schedule.Status?.Replace('_', ' ')</span>
+            <span class="badge-round">@L["Round {0}", Model.Schedule.RoundNo]</span>
+            <span class="badge-status status-@Model.Schedule.Status?.ToLowerInvariant()">@L[Model.Schedule.Status?.Replace('_', ' ') ?? ""]</span>
         </div>
     </div>
 }else{
     <label>
-        <span>Candidate status</span>
+        <span>@L["Candidate status"]</span>
         <select id="candidateStatusFilter" class="company-form-select">
-            <option value="">All statuses / Filter by status…</option>
-            <option value="READY_FOR_INTERVIEW">Ready for Interview</option>
-            <option value="INTERVIEW">Interview (In Progress)</option>
+            <option value="">@L["All statuses / Filter by status…"]</option>
+            <option value="READY_FOR_INTERVIEW">@L["Ready for Interview"]</option>
+            <option value="INTERVIEW">@L["Interview (In Progress)"]</option>
         </select>
-        <small style="color:var(--text-muted,#64748b);">Filter candidate by recruitment stage</small>
+        <small style="color:var(--text-muted,#64748b);">@L["Filter candidate by recruitment stage"]</small>
     </label>
     <label>
-        <span>Candidate position</span>
+        <span>@L["Candidate position"]</span>
         <select id="candidatePositionFilter" class="company-form-select">
-            <option value="">All positions / Filter by position…</option>
+            <option value="">@L["All positions / Filter by position…"]</option>
             @foreach(var pos in Model.CandidatePositions){
                 <option value="@pos">@pos</option>
             }
         </select>
-        <small style="color:var(--text-muted,#64748b);">Filter candidate by applied position</small>
+        <small style="color:var(--text-muted,#64748b);">@L["Filter candidate by applied position"]</small>
     </label>
     <label class="span-two">
-        <span>Candidate application</span>
+        <span>@L["Candidate application"]</span>
         <select asp-for="Schedule.ApplicationId" id="candidateApplicationSelect" required data-next-round="true">
-            <option value="">Select candidate…</option>
-            @foreach(var group in Model.Applicants.GroupBy(a => !string.IsNullOrWhiteSpace(a.GroupLabel) ? a.GroupLabel : (!string.IsNullOrWhiteSpace(a.PositionTitle) ? a.PositionTitle : "Candidates"))){
+            <option value="">@L["Select candidate…"]</option>
+            @foreach(var group in Model.Applicants.GroupBy(a => !string.IsNullOrWhiteSpace(a.GroupLabel) ? a.GroupLabel : (!string.IsNullOrWhiteSpace(a.PositionTitle) ? a.PositionTitle : L["Candidates"].Value))){
                 <optgroup label="@group.Key" data-status="@group.First().StatusCode" data-position="@group.First().PositionTitle">
                     @foreach(var a in group){
                         <option value="@a.Id" data-round="@Model.NextRounds.GetValueOrDefault(a.Id,1)" data-position="@a.PositionTitle" data-status="@a.StatusCode">@a.Label</option>
@@ -104,53 +105,53 @@
             }
         </select>
         <span asp-validation-for="Schedule.ApplicationId"></span>
-        <small id="candidateApplicationHint" style="display:none;margin-top:4px;color:var(--text-muted,#64748b);">Applied position: <strong id="candidateApplicationPositionText" style="color:var(--color-primary,#0284c7);"></strong></small>
+        <small id="candidateApplicationHint" style="display:none;margin-top:4px;color:var(--text-muted,#64748b);">@L["Applied position:"] <strong id="candidateApplicationPositionText" style="color:var(--color-primary,#0284c7);"></strong></small>
     </label>
 }
 
 <label>
-    <span>Interview round (system-assigned)</span>
+    <span>@L["Interview round (system-assigned)"]</span>
     <input asp-for="Schedule.RoundNo" type="number" min="1" max="100" readonly required data-controlled-round />
-    <small style="color:var(--text-muted,#64748b);">Automatically assigned in sequence. Cancelled appointments keep the same round.</small>
+    <small style="color:var(--text-muted,#64748b);">@L["Automatically assigned in sequence. Cancelled appointments keep the same round."]</small>
     <span asp-validation-for="Schedule.RoundNo"></span>
 </label>
 <label>
-    <span>Meeting format</span>
+    <span>@L["Meeting format"]</span>
     <select asp-for="Schedule.InterviewMode">
-        <option value="VIRTUAL">Online (Video meeting / Zoom)</option>
-        <option value="ONSITE">In-person (Office address / room)</option>
+        <option value="VIRTUAL">@L["Online (Video meeting / Zoom)"]</option>
+        <option value="ONSITE">@L["In-person (Office address / room)"]</option>
     </select>
 </label>
 @if(Model.Mode == "add" && Model.Coordinator){
     <details class="span-two" style="margin:2px 0;padding:10px 12px;background:var(--color-bg-subtle,#f8fafc);border-radius:8px;border:1px solid var(--color-border,#e2e8f0);">
-        <summary style="cursor:pointer;font-weight:600;font-size:0.88rem;">Round-skip exception (Coordinator only)</summary>
+        <summary style="cursor:pointer;font-weight:600;font-size:0.88rem;">@L["Round-skip exception (Coordinator only)"]</summary>
         <div class="company-form-grid" style="margin-top:10px;">
             <label class="interview-check span-two">
                 <input asp-for="Schedule.AllowRoundSkip" id="allowRoundSkipCheck"/>
-                <span>Authorize skipping a sequential interview round for this candidate (audited).</span>
+                <span>@L["Authorize skipping a sequential interview round for this candidate (audited)."]</span>
             </label>
             <label class="span-two">
-                <span>Round-skip exception reason (required when skipping a round)</span>
-                <input asp-for="Schedule.Reason" maxlength="2000" placeholder="Enter business justification for skipping the sequential round (min 5 chars)…"/>
+                <span>@L["Round-skip exception reason (required when skipping a round)"]</span>
+                <input asp-for="Schedule.Reason" maxlength="2000" placeholder="@L["Enter business justification for skipping the sequential round (min 5 chars)…"]"/>
             </label>
         </div>
     </details>
 }
 
 <label>
-    <span>Interviewer position</span>
+    <span>@L["Interviewer position"]</span>
     <select id="interviewerPositionFilter" class="company-form-select">
-        <option value="">All positions / Filter by position…</option>
+        <option value="">@L["All positions / Filter by position…"]</option>
         @foreach(var pos in Model.InterviewerPositions){
             <option value="@pos.Id">@pos.Label</option>
         }
     </select>
-    <small style="color:var(--text-muted,#64748b);">Select position first to filter interviewers</small>
+    <small style="color:var(--text-muted,#64748b);">@L["Select position first to filter interviewers"]</small>
 </label>
 <label>
-    <span>Assigned interviewer</span>
+    <span>@L["Assigned interviewer"]</span>
     <select asp-for="Schedule.LeadInterviewerId" id="leadInterviewerSelect" required>
-        <option value="">Select interviewer…</option>
+        <option value="">@L["Select interviewer…"]</option>
         @foreach(var group in Model.InterviewerEmployees.GroupBy(e => e.PositionTitle).OrderBy(g => g.Key == "Unassigned Position" ? 1 : 0).ThenBy(g => g.Key)){
             <optgroup label="@group.Key" data-position-id="@group.First().PositionId">
                 @foreach(var c in group.OrderBy(e => e.Label)){
@@ -163,22 +164,22 @@
 </label>
 
 <label>
-    <span>Meeting link (URL)</span>
+    <span>@L["Meeting link (URL)"]</span>
     <input asp-for="Schedule.MeetingUrl" type="url" maxlength="1000" placeholder="https://zoom.us/j/..."/>
     <span asp-validation-for="Schedule.MeetingUrl"></span>
 </label>
 <label>
-    <span>Location / Office address</span>
-    <input asp-for="Schedule.Location" type="text" maxlength="300" placeholder="Office Meeting Room 3A"/>
+    <span>@L["Location / Office address"]</span>
+    <input asp-for="Schedule.Location" type="text" maxlength="300" placeholder="@L["Office Meeting Room 3A"]"/>
     <span asp-validation-for="Schedule.Location"></span>
 </label>
 
 <label class="span-two">
-    <span>Scorecard template (optional)</span>
+    <span>@L["Scorecard template (optional)"]</span>
     <select asp-for="Schedule.ScorecardTemplateId" disabled="@(Model.Interview?.CriteriaJson != null)">
-        <option value="">Default role-based scorecard</option>
+        <option value="">@L["Default role-based scorecard"]</option>
         @foreach(var t in Model.Templates){
-            <option value="@t.Id">@t.Name @(t.RoundNo.HasValue ? $"· round {t.RoundNo}" : "")</option>
+            <option value="@t.Id">@t.Name @(t.RoundNo.HasValue ? L["· round {0}", t.RoundNo].Value : "")</option>
         }
     </select>
     @if(Model.Interview?.CriteriaJson != null){<input asp-for="Schedule.ScorecardTemplateId" type="hidden"/>}
@@ -186,7 +187,7 @@
 
 @if(Model.Mode == "edit"){
     <label>
-        <span>Interview status</span>
+        <span>@L["Interview status"]</span>
         <select asp-for="Schedule.Status">
             @{
                 var statusChoices = Model.Schedule.Status == "PENDING_SLOT_SELECTION"
@@ -194,22 +195,22 @@
                     : new[] { "SCHEDULED", "RESCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW" };
             }
             @foreach(var s in statusChoices){
-                <option value="@s">@s.Replace('_',' ')</option>
+                <option value="@s">@L[s.Replace('_',' ')]</option>
             }
         </select>
     </label>
     <label>
-        <span>Outcome (required when completed)</span>
+        <span>@L["Outcome (required when completed)"]</span>
         <select asp-for="Schedule.OutcomeId">
-            <option value="">Not recorded</option>
+            <option value="">@L["Not recorded"]</option>
             @foreach(var r in Model.Ref("INTERVIEW_OUTCOME")){
                 <option value="@r.Id">@r.ValueName</option>
             }
         </select>
     </label>
     <label class="span-two">
-        <span>Reschedule / status change reason <small style="color:var(--text-muted,#64748b); font-weight:normal;">(Optional · default will be recorded if left blank)</small></span>
-        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="Enter reason for rescheduling, cancelling, or updating this interview round…"></textarea>
+        <span>@L["Reschedule / status change reason"] <small style="color:var(--text-muted,#64748b); font-weight:normal;">@L["(Optional · default will be recorded if left blank)"]</small></span>
+        <textarea asp-for="Schedule.Reason" rows="2" maxlength="2000" placeholder="@L["Enter reason for rescheduling, cancelling, or updating this interview round…"]"></textarea>
         <span asp-validation-for="Schedule.Reason"></span>
     </label>
 }else{
@@ -217,37 +218,37 @@
 }
 
 <details class="span-two" open="@(Model.Mode == "edit" ? "open" : null)" style="margin-top:10px;padding:12px;background:var(--color-bg-subtle,#f8fafc);border-radius:8px;border:1px solid var(--color-border,#e2e8f0);">
-    <summary style="cursor:pointer;font-weight:600;">@(Model.Mode == "edit" ? "Interview Date & Time (Reschedule Window)" : "Manual / Direct Schedule options (if locking date/time directly)")</summary>
+    <summary style="cursor:pointer;font-weight:600;">@(Model.Mode == "edit" ? L["Interview Date & Time (Reschedule Window)"] : L["Manual / Direct Schedule options (if locking date/time directly)"])</summary>
     <div class="company-form-grid" style="margin-top:12px;">
         <label>
-            <span>Starts (local time · @Model.Zone.Id)</span>
+            <span>@L["Starts (local time · {0})", Model.Zone.Id]</span>
             <input asp-for="LocalStart" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local"/>
             <span asp-validation-for="LocalStart"></span>
         </label>
         <label>
-            <span>Ends (local time · @Model.Zone.Id)</span>
+            <span>@L["Ends (local time · {0})", Model.Zone.Id]</span>
             <input asp-for="LocalEnd" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local"/>
             <span asp-validation-for="LocalEnd"></span>
         </label>
         <label class="interview-check span-two">
             <input asp-for="Schedule.AcknowledgeInterviewClash"/>
-            <span>I reviewed any interviewer scheduling conflict.</span>
+            <span>@L["I reviewed any interviewer scheduling conflict."]</span>
         </label>
         <label class="span-two">
-            <span>Conflict override reason (if overlapping appointment exists)</span>
-            <input asp-for="Schedule.OverrideReason" maxlength="2000" placeholder="Enter reason if proceeding despite scheduling conflict…"/>
+            <span>@L["Conflict override reason (if overlapping appointment exists)"]</span>
+            <input asp-for="Schedule.OverrideReason" maxlength="2000" placeholder="@L["Enter reason if proceeding despite scheduling conflict…"]"/>
         </label>
     </div>
 </details>
 
 </div>
 <div class="company-form-actions" style="margin-top:1.5rem; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
-    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">Back to list</a>
+    <a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@Model.Id">@L["Back to list"]</a>
     @if(Model.Mode == "add"){
-        <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="invite">Send Self-Schedule Invitation</button>
-        <button class="dashboard-button company-cancel-button" type="submit" name="scheduleAction" value="direct">Direct Schedule (Manual)</button>
+        <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="invite">@L["Send Self-Schedule Invitation"]</button>
+        <button class="dashboard-button company-cancel-button" type="submit" name="scheduleAction" value="direct">@L["Direct Schedule (Manual)"]</button>
     }else{
-        <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="direct">Save &amp; reschedule</button>
+        <button class="dashboard-button company-primary-button" type="submit" name="scheduleAction" value="direct">@L["Save & reschedule"]</button>
     }
 </div>
 </form></section>
@@ -258,40 +259,40 @@
     var isOneToOne = Model.Panel.Count <= 1;
     var roundDecisionReady = Model.AllResolved && (interview.EvaluationsReleasedAt.HasValue || isOneToOne)
         && (Model.Code(interview.StatusId) == "COMPLETED" || (Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" && interview.ScheduledStart <= DateTimeOffset.UtcNow));
-    var scorecardBadgeText = Model.OwnFeedback?.SubmittedAt != null ? "Submitted · Locked" : Model.CanScore ? "Open to Rate" : Model.OwnAssignment ? "Awaiting Start" : "Not Assigned";
+    var scorecardBadgeText = Model.OwnFeedback?.SubmittedAt != null ? L["Submitted · Locked"].Value : Model.CanScore ? L["Open to Rate"].Value : Model.OwnAssignment ? L["Awaiting Start"].Value : L["Not Assigned"].Value;
     var scorecardBadgeClass = Model.OwnFeedback?.SubmittedAt != null ? "tab-badge-success" : Model.CanScore ? "tab-badge-primary" : "tab-badge-muted";
     var distinctRecommendations = Model.ActiveReviews.Select(f => Model.Code(f.RecommendationId)).Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-<section class="content-card interview-heading"><div><span class="eyebrow">Round @interview.RoundNo · @Model.Code(interview.StatusId).Replace('_',' ')</span><h2>@Model.CandidateName</h2><p>@Model.VacancyTitle · @(Model.Code(interview.StatusId)=="PENDING_SLOT_SELECTION" ? "Awaiting candidate slot selection" : $"{Model.Local(interview.ScheduledStart)}–{TimeZoneInfo.ConvertTime(interview.ScheduledEnd,Model.Zone):HH:mm} · {Model.Zone.Id}")</p><p>@interview.Location</p></div>
-<div class="recruitment-actions">@if(Uri.TryCreate(interview.MeetingUrl,UriKind.Absolute,out var meetingUri)&&meetingUri.Scheme==Uri.UriSchemeHttps){<a href="@interview.MeetingUrl" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off" class="dashboard-button company-primary-button">Join meeting</a>}
-@if(Model.Scheduler && Model.Access.CanEdit && interview.FeedbackLockedAt == null && interview.OnHoldAt == null && Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@interview.Id" asp-route-Mode="edit">Update / reschedule</a>}
-@if(Model.Scheduler && Model.Access.CanCreate && Model.Code(interview.StatusId) == "CANCELLED" && interview.FeedbackLockedAt == null){<a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Mode="add" asp-route-ApplicationId="@interview.ApplicationId">Schedule replacement (Round @interview.RoundNo)</a>}
-<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" asp-route-RecordView="@(Model.IncludeArchived?"all":"active")">Close</a></div></section>
+<section class="content-card interview-heading"><div><span class="eyebrow">@L["Round {0}", interview.RoundNo] · @L[Model.Code(interview.StatusId).Replace('_',' ')]</span><h2>@Model.CandidateName</h2><p>@Model.VacancyTitle · @(Model.Code(interview.StatusId)=="PENDING_SLOT_SELECTION" ? L["Awaiting candidate slot selection"].Value : $"{Model.Local(interview.ScheduledStart)}–{TimeZoneInfo.ConvertTime(interview.ScheduledEnd,Model.Zone):HH:mm} · {Model.Zone.Id}")</p><p>@interview.Location</p></div>
+<div class="recruitment-actions">@if(Uri.TryCreate(interview.MeetingUrl,UriKind.Absolute,out var meetingUri)&&meetingUri.Scheme==Uri.UriSchemeHttps){<a href="@interview.MeetingUrl" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off" class="dashboard-button company-primary-button">@L["Join meeting"]</a>}
+@if(Model.Scheduler && Model.Access.CanEdit && interview.FeedbackLockedAt == null && interview.OnHoldAt == null && Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" or "PENDING_SLOT_SELECTION"){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@interview.Id" asp-route-Mode="edit">@L["Update / reschedule"]</a>}
+@if(Model.Scheduler && Model.Access.CanCreate && Model.Code(interview.StatusId) == "CANCELLED" && interview.FeedbackLockedAt == null){<a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Mode="add" asp-route-ApplicationId="@interview.ApplicationId">@L["Schedule replacement (Round {0})", interview.RoundNo]</a>}
+<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" asp-route-RecordView="@(Model.IncludeArchived?"all":"active")">@L["Close"]</a></div></section>
 
 <!-- 3-Tab Navigation Bar for Candidate Dossier, Scorecard, and Panel/Decision -->
-<nav class="interview-detail-tabs" data-interview-tabs aria-label="Interview workspace sections" role="tablist">
+<nav class="interview-detail-tabs" data-interview-tabs aria-label="@L["Interview workspace sections"]" role="tablist">
     <button type="button" role="tab" id="tab-btn-dossier" aria-controls="tab-panel-dossier" aria-selected="@(Model.ActiveTab == "dossier" ? "true" : "false")" class="interview-tab-btn @(Model.ActiveTab == "dossier" ? "is-active" : "")" data-tab-target="dossier">
         <span class="tab-step-num">1</span>
         <span class="tab-label-wrap">
-            <strong>Candidate Dossier &amp; CV</strong>
-            <small>@(Model.Documents.Count > 0 ? $"{Model.Documents.Count} CV file(s)" : "No CV") · @(Model.Questionnaire != null ? "Questionnaire submitted" : "Background info")</small>
+            <strong>@L["Candidate Dossier & CV"]</strong>
+            <small>@(Model.Documents.Count > 0 ? L["{0} CV file(s)", Model.Documents.Count] : L["No CV"]) · @(Model.Questionnaire != null ? L["Questionnaire submitted"] : L["Background info"])</small>
         </span>
     </button>
     <button type="button" role="tab" id="tab-btn-scorecard" aria-controls="tab-panel-scorecard" aria-selected="@(Model.ActiveTab == "scorecard" ? "true" : "false")" class="interview-tab-btn @(Model.ActiveTab == "scorecard" ? "is-active" : "")" data-tab-target="scorecard">
         <span class="tab-step-num">2</span>
         <span class="tab-label-wrap">
-            <strong>Your Scorecard</strong>
-            <small>Independent evaluation</small>
+            <strong>@L["Your Scorecard"]</strong>
+            <small>@L["Independent evaluation"]</small>
         </span>
         <span class="interview-tab-badge @scorecardBadgeClass">@scorecardBadgeText</span>
     </button>
     <button type="button" role="tab" id="tab-btn-decision" aria-controls="tab-panel-decision" aria-selected="@(Model.ActiveTab == "decision" ? "true" : "false")" class="interview-tab-btn @(Model.ActiveTab == "decision" ? "is-active" : "")" data-tab-target="decision">
         <span class="tab-step-num">3</span>
         <span class="tab-label-wrap">
-            <strong>Review &amp; Hiring Decision</strong>
-            <small>@(submittedPanelCount >= requiredPanelCount && requiredPanelCount > 0 ? "Evaluation submitted" : "Awaiting evaluation")</small>
+            <strong>@L["Review & Hiring Decision"]</strong>
+            <small>@(submittedPanelCount >= requiredPanelCount && requiredPanelCount > 0 ? L["Evaluation submitted"] : L["Awaiting evaluation"])</small>
         </span>
         @if(roundDecisionReady && interview.FeedbackLockedAt == null){
-            <span class="interview-tab-badge tab-badge-primary">Ready</span>
+            <span class="interview-tab-badge tab-badge-primary">@L["Ready"]</span>
         }
     </button>
 </nav>
@@ -301,85 +302,46 @@
 <section class="content-card interview-dossier">
 <header class="company-card-header">
     <div>
-        <span>Candidate background &amp; documents</span>
-        <h2>Candidate dossier</h2>
+        <span>@L["Candidate background & documents"]</span>
+        <h2>@L["Candidate dossier"]</h2>
     </div>
-    <button type="button" class="dashboard-button company-primary-button" data-switch-tab="scorecard">Open Your Scorecard &rarr;</button>
+    <button type="button" class="dashboard-button company-primary-button" data-switch-tab="scorecard">@L["Open Your Scorecard →"]</button>
 </header>
 <div class="company-form">
 @if(Model.ContactEmail != null){<p>@Model.ContactEmail · @Model.ContactPhone</p>}
-<h3>CV</h3>
-@foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">Download CV</a>
-@if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
-<details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>Preview CV</summary><p data-cv-status role="status">Open to load the protected document.</p><div data-cv-content></div></details>
-}else{<p class="interview-muted">Preview is unavailable for this file type. Use Download CV.</p>}</article>}
-@if(Model.Documents.Count==0){<p>No CV is on file.</p>}
-<div class="company-form-grid" style="margin-top:0.75rem;">
-<details open><summary>Education</summary>@foreach(var e in Model.Education){<p><strong>@e.Institution</strong><br/>@e.FieldOfStudy · @e.StartYear–@e.EndYear</p>}@if(Model.Education.Count==0){<p>No education entries provided.</p>}</details>
-<details open><summary>Employment</summary>@foreach(var e in Model.Employment){<p><strong>@e.Position · @e.Company</strong><br/>@e.Start–@e.End</p>}@if(Model.Employment.Count==0){<p>No employment entries provided.</p>}</details>
-</div>
+<section class="fillup-inner-section" style="margin-top:0;">
+    <h3>@L["CV"]</h3>
+    @foreach(var d in Model.Documents){var file=RecruitmentModel.GetDocumentDisplay(d);<article class="interview-document"><p>@file.FileName</p><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@d.Id" data-smooth-navigation="off">@L["Download CV"]</a>
+    @if(file.ContentType is "application/pdf" or "image/jpeg" or "image/png"){
+    <details data-cv-preview data-cv-url="@Url.Page("/Dashboard/RecruitmentDocument",new{id=d.Id,Inline=true})"><summary>@L["Preview CV"]</summary><p data-cv-status role="status">@L["Open to load the protected document."]</p><div data-cv-content></div></details>
+    }else{<p class="interview-muted">@L["Preview is unavailable for this file type. Use Download CV."]</p>}</article>}
+    @if(Model.Documents.Count==0){<p class="fillup-empty-box">@L["No CV is on file."]</p>}
+</section>
 @if(Model.FillUpData != null){
-    var ratings = Model.FillUpData.TechnicalRatings;
-    <details open style="margin-top:1rem;">
-        <summary>Pre-Interview Evaluation Questions (Scale 1 to 10)</summary>
-        <div style="padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; margin-top:8px;">
-            <p style="margin:0 0 10px 0; font-size:0.85rem; color:#475569;">Scale: 1 (Dislike) to 10 (Like) · Submitted by candidate prior to interview</p>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.Programming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Database Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.DatabaseProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Mobile App Programming</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.MobileAppProgramming <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Interest: Crystal Report Design</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.CrystalReportDesign <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-                <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;">
-                    <div style="font-size:0.82rem; color:#64748b;">Tolerance: Overtime</div>
-                    <div style="font-size:1.3rem; font-weight:700; color:#2563eb;">@ratings.OvertimeTolerance <span style="font-size:0.85rem; color:#94a3b8; font-weight:normal;">/ 10</span></div>
-                </div>
-            </div>
-        </div>
-    </details>
-
-    @if(Model.FillUpData.LanguagesProficiency.Count > 0){
-        <details style="margin-top:0.75rem;">
-            <summary>Language Proficiency (1=Excellent to 5=Poor)</summary>
-            <div style="padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-top:6px;">
-                @foreach(var lang in Model.FillUpData.LanguagesProficiency.Where(l => !string.IsNullOrWhiteSpace(l.Language))){
-                    <p style="margin:4px 0;"><strong>@lang.Language:</strong> Written @lang.WrittenRating / 5 · Spoken @lang.SpokenRating / 5</p>
-                }
-            </div>
-        </details>
-    }
-
-    @if(!string.IsNullOrWhiteSpace(Model.FillUpData.Health.StateOfHealth)){
-        <details style="margin-top:0.75rem;">
-            <summary>Health &amp; Medical Declaration</summary>
-            <div style="padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-top:6px;">
-                <p style="margin:4px 0;"><strong>State of Health:</strong> @Model.FillUpData.Health.StateOfHealth</p>
-                @if(Model.FillUpData.Health.HasMajorIllness){ <p style="margin:4px 0; color:#b91c1c;"><strong>Major Illness:</strong> @Model.FillUpData.Health.MajorIllnessDetails</p> }
-                @if(Model.FillUpData.Health.HasHospitalisation){ <p style="margin:4px 0;"><strong>Hospitalisation:</strong> @Model.FillUpData.Health.HospitalisationDetails</p> }
-                @if(!string.IsNullOrWhiteSpace(Model.FillUpData.Health.SportsHobbies)){ <p style="margin:4px 0;"><strong>Sports / Hobbies:</strong> @Model.FillUpData.Health.SportsHobbies</p> }
-            </div>
-        </details>
-    }
+    var supportingDocs = Model.AllDocuments.Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind != "CV").ToList();
+    @await Html.PartialAsync("_CandidateFormReview", new CandidateFormReviewViewModel
+    {
+        Input = Model.FillUpData,
+        EmergencyContacts = Model.EmergencyContacts,
+        Documents = supportingDocs,
+        CurrentCvDocumentId = Model.CurrentCvDocumentId,
+        ResolveReferenceName = Model.ResolveRefName,
+        ResolveDocumentDisplay = Model.GetDocument,
+        ShowSensitiveDetails = Model.CanViewSensitiveDossier,
+        ShowDocumentsSection = supportingDocs.Count > 0,
+        CanOpenNonCvDocuments = Model.CanOpenAllDocuments,
+        ShowPreInterviewQuestionnaire = true,
+        AlwaysShowRatings = Model.HasSubmittedFillUp,
+        DocumentsHeading = L["Other uploaded documents"].Value
+    })
 }
-@if(Model.Questionnaire!=null){<details open><summary>Pre-interview questionnaire</summary>@await Html.PartialAsync("_PreInterviewReview",Model.Questionnaire)</details>}
-else if(Model.FillUpData == null){<p>No submitted employment application form or questionnaire is available.</p>}
+else{<p>@L["No submitted employment application form or questionnaire is available."]</p>}
 @if(Model.QuestionnaireIssue!=null){<p class="field-validation-error">@Model.QuestionnaireIssue</p>}
-<details class="recruitment-history-disclosure"><summary>Round schedule history</summary>
-@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.RoundHistory.Select(r=>new RecruitmentHistoryEntry($"Round {r.RoundNo}",Model.Local(r.ScheduledStart)){OccurredAt=r.ScheduledStart,ToStatus=Model.Code(r.StatusId)}).ToList())
+<details class="recruitment-history-disclosure" style="margin-top:20px;"><summary>@L["Round schedule history"]</summary>
+@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.RoundHistory.Select(r=>new RecruitmentHistoryEntry(L["Round {0}", r.RoundNo].Value,Model.Local(r.ScheduledStart)){OccurredAt=r.ScheduledStart,ToStatus=Model.Code(r.StatusId)}).ToList())
 </details>
 <div class="company-form-actions" style="margin-top:1.25rem; display:flex; justify-content:flex-end;">
-    <button type="button" class="dashboard-button company-primary-button" data-switch-tab="scorecard">Continue to Your Scorecard &rarr;</button>
+    <button type="button" class="dashboard-button company-primary-button" data-switch-tab="scorecard">@L["Continue to Your Scorecard →"]</button>
 </div>
 </div></section>
 </div>
@@ -389,19 +351,19 @@ else if(Model.FillUpData == null){<p>No submitted employment application form or
 <section class="content-card interview-scorecard">
 <header class="company-card-header">
     <div>
-        <span>Independent evaluation</span>
-        <h2>Your scorecard</h2>
+        <span>@L["Independent evaluation"]</span>
+        <h2>@L["Your scorecard"]</h2>
     </div>
 
 </header>
 @if(Model.OwnAssignment || Model.OwnFeedback != null){
-@if(Model.OwnFeedback?.SubmittedAt is {} submitted){<p class="interview-state">Submitted @Model.Local(submitted) · locked</p>}
+@if(Model.OwnFeedback?.SubmittedAt is {} submitted){<p class="interview-state">@L["Submitted {0} · locked", Model.Local(submitted)]</p>}
 @if(Model.LegacyRound){
 <form method="post" asp-page-handler="Legacy" class="company-form" data-interview-form><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
 @await Html.PartialAsync("_InterviewFormContext",Model)
-<p>This historical round uses its original overall rating. Criterion scores were not collected.</p><fieldset disabled="@(!Model.CanScore)"><label>Overall rating<select name="score" required><option value="">Choose rating…</option>@for(var s=1;s<=5;s++){<option value="@s" selected="@(Model.OwnFeedback?.OverallScore==s)">@s / 5</option>}</select></label>
-<label>Recommendation<select name="recommendationId" required><option value="">Choose…</option>@foreach(var r in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@r.Id" selected="@(Model.OwnFeedback?.RecommendationId==r.Id)">@InterviewScorecards.Recommendation(r.ValueCode)</option>}</select></label>
-<label>Evidence and comments<textarea name="comments" maxlength="2000" required>@Model.OwnFeedback?.Comments</textarea></label>@if(Model.CanScore){<button class="dashboard-button company-primary-button">Submit final evaluation</button>}</fieldset></form>
+<p>@L["This historical round uses its original overall rating. Criterion scores were not collected."]</p><fieldset disabled="@(!Model.CanScore)"><label>@L["Overall rating"]<select name="score" required><option value="">@L["Choose rating…"]</option>@for(var s=1;s<=5;s++){<option value="@s" selected="@(Model.OwnFeedback?.OverallScore==s)">@s / 5</option>}</select></label>
+<label>@L["Recommendation"]<select name="recommendationId" required><option value="">@L["Choose…"]</option>@foreach(var r in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@r.Id" selected="@(Model.OwnFeedback?.RecommendationId==r.Id)">@InterviewScorecards.Recommendation(r.ValueCode)</option>}</select></label>
+<label>@L["Evidence and comments"]<textarea name="comments" maxlength="2000" required>@Model.OwnFeedback?.Comments</textarea></label>@if(Model.CanScore){<button class="dashboard-button company-primary-button">@L["Submit final evaluation"]</button>}</fieldset></form>
 }else{
 <form method="post" asp-page-handler="Scorecard" class="company-form" data-interview-form data-scorecard>
 @await Html.PartialAsync("_InterviewFormContext",Model)
@@ -409,89 +371,177 @@ else if(Model.FillUpData == null){<p>No submitted employment application form or
 <fieldset disabled="@(!Model.CanScore)">
 @for(var n=0;n<Model.Criteria.Count;n++){
 var c=Model.Criteria[n];
-<section class="interview-criterion" data-criterion data-weight="@c.Weight.ToString(System.Globalization.CultureInfo.InvariantCulture)"><h3>@c.Name <small>@(c.Required?"Required":"Optional") · weight @c.Weight</small></h3><p>@c.Description</p><p class="interview-prompt">@c.EvidencePrompt</p>
-<details><summary>Scoring guidance</summary><ol>@foreach(var anchor in c.Anchors){<li>@anchor</li>}</ol></details>
+<section class="interview-criterion" data-criterion data-weight="@c.Weight.ToString(System.Globalization.CultureInfo.InvariantCulture)"><h3>@L[c.Name] <small>@(c.Required?L["Required"]:L["Optional"]) · @L["weight {0}", c.Weight]</small></h3><p>@L[c.Description]</p><p class="interview-prompt">@L[c.EvidencePrompt]</p>
+<details><summary>@L["Scoring guidance"]</summary><ol>@foreach(var anchor in c.Anchors){<li>@L[anchor]</li>}</ol></details>
 <input asp-for="Scorecard.Ratings[n].Key" type="hidden"/>
 <div class="company-form-grid">
-<label><span>Rating</span><select asp-for="Scorecard.Ratings[n].Score" data-rating><option value="">Not rated</option>@for(var rating=1;rating<=5;rating++){<option value="@rating">@rating / 5</option>}</select><span asp-validation-for="Scorecard.Ratings[n].Score"></span></label>
-@if(c.AllowNotAssessed){<label class="interview-check" style="align-self:end; padding-bottom:0.65rem;"><input asp-for="Scorecard.Ratings[n].NotAssessed" data-not-assessed/><span>Not assessed (explain below)</span></label>}
+<label><span>@L["Rating"]</span><select asp-for="Scorecard.Ratings[n].Score" data-rating><option value="">@L["Not rated"]</option>@for(var rating=1;rating<=5;rating++){<option value="@rating">@rating / 5</option>}</select><span asp-validation-for="Scorecard.Ratings[n].Score"></span></label>
+@if(c.AllowNotAssessed){<label class="interview-check" style="align-self:end; padding-bottom:0.65rem;"><input asp-for="Scorecard.Ratings[n].NotAssessed" data-not-assessed/><span>@L["Not assessed (explain below)"]</span></label>}
 </div>
-<label><span>Evidence / explanation</span><textarea asp-for="Scorecard.Ratings[n].Evidence" rows="3" maxlength="2000"></textarea><span asp-validation-for="Scorecard.Ratings[n].Evidence"></span></label></section>
+<label><span>@L["Evidence / explanation"]</span><textarea asp-for="Scorecard.Ratings[n].Evidence" rows="3" maxlength="2000"></textarea><span asp-validation-for="Scorecard.Ratings[n].Evidence"></span></label></section>
 }
-<p class="interview-average">Weighted average <output data-score-average>@(Model.OwnFeedback?.WeightedScore?.ToString("0.00")??"Not assessed")</output><small>Preview; verified on save. Permitted Not assessed criteria are excluded.</small></p>
-<label><span>Recommendation</span><select asp-for="Scorecard.RecommendationId"><option value="">Choose recommendation…</option>@foreach(var r in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@r.Id">@InterviewScorecards.Recommendation(r.ValueCode)</option>}</select><span asp-validation-for="Scorecard.RecommendationId"></span></label>
+<p class="interview-average">@L["Weighted average"] <output data-score-average>@(Model.OwnFeedback?.WeightedScore?.ToString("0.00")??L["Not assessed"].Value)</output><small>@L["Preview; verified on save. Permitted Not assessed criteria are excluded."]</small></p>
+<label><span>@L["Recommendation"]</span><select asp-for="Scorecard.RecommendationId"><option value="">@L["Choose recommendation…"]</option>@foreach(var r in Model.Ref("INTERVIEW_RECOMMENDATION")){<option value="@r.Id">@InterviewScorecards.Recommendation(r.ValueCode)</option>}</select><span asp-validation-for="Scorecard.RecommendationId"></span></label>
 <div class="company-form-grid">
-<label><span>Strengths</span><textarea asp-for="Scorecard.Strengths" rows="3" maxlength="2000"></textarea></label>
-<label><span>Concerns</span><textarea asp-for="Scorecard.Concerns" rows="3" maxlength="2000"></textarea></label>
+<label><span>@L["Strengths"]</span><textarea asp-for="Scorecard.Strengths" rows="3" maxlength="2000"></textarea></label>
+<label><span>@L["Concerns"]</span><textarea asp-for="Scorecard.Concerns" rows="3" maxlength="2000"></textarea></label>
 </div>
-<label><span>General comments</span><textarea asp-for="Scorecard.Comments" rows="3" maxlength="2000"></textarea><span asp-validation-for="Scorecard.Comments"></span></label>
-@if(Model.CanScore){<div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap;"><button name="Scorecard.Submit" value="false" class="dashboard-button company-cancel-button">Save draft</button><button name="Scorecard.Submit" value="true" class="dashboard-button company-primary-button">Submit final evaluation</button></div>}
+<label><span>@L["General comments"]</span><textarea asp-for="Scorecard.Comments" rows="3" maxlength="2000"></textarea><span asp-validation-for="Scorecard.Comments"></span></label>
+@if(Model.CanScore){<div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap;"><button name="Scorecard.Submit" value="false" class="dashboard-button company-cancel-button">@L["Save draft"]</button><button name="Scorecard.Submit" value="true" class="dashboard-button company-primary-button">@L["Submit final evaluation"]</button></div>}
 </fieldset></form>}
-@if(!Model.CanScore && Model.OwnFeedback?.SubmittedAt==null){<p class="interview-state">Evaluation opens at the scheduled start and closes when the round is cancelled, waived, on hold or decided.</p>}
-}else{<div class="company-form"><p>You are not assigned to evaluate this round. Switch to the <strong>Review &amp; Hiring Decision</strong> tab to review submitted evaluations when your permissions allow them.</p></div>}
+@if(!Model.CanScore && Model.OwnFeedback?.SubmittedAt==null){<p class="interview-state">@L["Evaluation opens at the scheduled start and closes when the round is cancelled, waived, on hold or decided."]</p>}
+}else{<div class="company-form"><p>@L["You are not assigned to evaluate this round. Switch to the"] <strong>@L["Review & Hiring Decision"]</strong> @L["tab to review submitted evaluations when your permissions allow them."]</p></div>}
 </section>
 </div>
 
 <!-- TAB 3: Evaluation Review & Hiring Decision (Full Width, Streamlined for 1-to-1) -->
 <div id="tab-panel-decision" role="tabpanel" aria-labelledby="tab-btn-decision" class="interview-tab-panel @(Model.ActiveTab == "decision" ? "is-active" : "")" data-tab-panel="decision">
 @if(!isOneToOne){
-<section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?"Released for panel discussion":"Independent evaluations")</span><h2>Panel progress</h2></div></header><div class="company-form">
-<ul class="interview-panel">@foreach(var p in Model.Panel){<li><strong>@p.Name @(p.Lead?"· Lead":"")</strong><span>@(p.Waived?"Waived":p.Submitted?"Submitted":"Pending final evaluation")</span></li>}</ul>
-@if(!Model.CanReview){<p>Other evaluations remain private until all required evaluations are submitted and an authorised coordinator releases this round. Complete your own evaluation before reviewing this candidate.</p>}
+<section class="content-card"><header class="company-card-header"><div><span>@(interview.EvaluationsReleasedAt.HasValue?L["Released for panel discussion"]:L["Independent evaluations"])</span><h2>@L["Panel progress"]</h2></div></header><div class="company-form">
+<ul class="interview-panel">@foreach(var p in Model.Panel){
+    var panelStatusClass = p.Waived ? "is-waived" : p.Submitted ? "is-submitted" : "is-pending";
+    var panelStatusLabel = p.Waived ? L["Waived"].Value : p.Submitted ? L["Submitted"].Value : L["Pending final evaluation"].Value;
+    <li><strong>@p.Name @(p.Lead?L["· Lead"].Value:"")</strong><span class="interview-panel-badge @panelStatusClass">@panelStatusLabel</span></li>
+}</ul>
+@if(!Model.CanReview){<p>@L["Other evaluations remain private until all required evaluations are submitted and an authorised coordinator releases this round. Complete your own evaluation before reviewing this candidate."]</p>}
 @if(Model.CanCoordinate && interview.FeedbackLockedAt==null){
 <form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
 @await Html.PartialAsync("_InterviewFormContext",Model)
-@if(Model.AllResolved && interview.EvaluationsReleasedAt==null){<button name="action" value="release" class="dashboard-button company-primary-button">Release submitted evaluations</button>}
-@if(Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" && interview.ScheduledStart <= DateTimeOffset.UtcNow){<button name="action" value="complete" class="dashboard-button company-primary-button">Mark round completed</button>}
-<label>Panel member<select name="employeeId"><option value="">Select…</option>@foreach(var p in Model.Panel){<option value="@p.EmployeeId">@p.Name</option>}</select></label><label>Reason for correction or waiver<input name="reason" maxlength="2000"/></label>
-<button name="action" value="reopen" class="dashboard-button company-cancel-button">Reopen evaluation</button><button name="action" value="waive" class="dashboard-button company-cancel-button">Waive requirement</button><button name="action" value="restore-evaluation" class="dashboard-button company-cancel-button">Restore requirement</button></form>}
+@if(Model.AllResolved && interview.EvaluationsReleasedAt==null){<button name="action" value="release" class="dashboard-button company-primary-button">@L["Release submitted evaluations"]</button>}
+@if(Model.Code(interview.StatusId) is "SCHEDULED" or "RESCHEDULED" && interview.ScheduledStart <= DateTimeOffset.UtcNow){<button name="action" value="complete" class="dashboard-button company-primary-button">@L["Mark round completed"]</button>}
+<label>@L["Panel member"]<select name="employeeId"><option value="">@L["Select…"]</option>@foreach(var p in Model.Panel){<option value="@p.EmployeeId">@p.Name</option>}</select></label><label>@L["Reason for correction or waiver"]<input name="reason" maxlength="2000"/></label>
+<button name="action" value="reopen" class="dashboard-button company-cancel-button">@L["Reopen evaluation"]</button><button name="action" value="waive" class="dashboard-button company-cancel-button">@L["Waive requirement"]</button><button name="action" value="restore-evaluation" class="dashboard-button company-cancel-button">@L["Restore requirement"]</button></form>}
 </div></section>
 }
 @if(Model.CanReview){
-<section class="content-card"><header class="company-card-header"><div><span>Submitted scorecard summary</span><h2>Interviewer evaluation (HR review)</h2></div></header><div class="company-form">
+<section class="content-card"><header class="company-card-header"><div><span>@L["Submitted scorecard summary"]</span><h2>@L["Interviewer evaluation (HR review)"]</h2></div></header><div class="company-form">
 @if(distinctRecommendations.Count > 1){
     <div class="company-alert warning" role="status" style="margin-bottom:1rem;">
-        <p style="margin:0;"><strong>Panel recommendation disagreement detected:</strong> Submitted interviewers recorded differing recommendations (@string.Join(", ", distinctRecommendations.Select(InterviewScorecards.Recommendation))). Review the evidence below and document the rationale in your hiring decision notes.</p>
+        <p style="margin:0;"><strong>@L["Panel recommendation disagreement detected:"]</strong> @L["Submitted interviewers recorded differing recommendations ({0}). Review the evidence below and document the rationale in your hiring decision notes.", string.Join(", ", distinctRecommendations.Select(InterviewScorecards.Recommendation))]</p>
     </div>
 }
-@if(Model.ActiveReviews.Any(f=>f.WeightedScore.HasValue)){<p class="interview-average">Panel mean <strong>@Model.ActiveReviews.Where(f=>f.WeightedScore.HasValue).Average(f=>f.WeightedScore!.Value).ToString("0.00") / 5</strong><small>Equal mean of assessed active-panel evaluations. Removed, waived, legacy and wholly unassessed scorecards are excluded. Ratings support a human decision.</small></p>}
-@foreach(var f in Model.Reviews){<article class="interview-review"><h3>@(Model.Panel.FirstOrDefault(p=>p.EmployeeId==f.InterviewerEmployeeId)?.Name??"Historical panel member") · @InterviewScorecards.Recommendation(Model.Code(f.RecommendationId))</h3><p>@(f.ScoresJson==null?$"Legacy overall rating: {f.OverallScore} / 5":f.WeightedScore.HasValue?$"Weighted score: {f.WeightedScore:0.00} / 5":"Not assessed") · @Model.Local(f.SubmittedAt!.Value)</p>
-@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<div class="interview-evidence"><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key) · @(r.Score.HasValue?$"{r.Score} / 5":r.NotAssessed?"Not assessed":"Not rated")</strong><p>@r.Evidence</p></div>}
-<dl><dt>Strengths</dt><dd>@f.Strengths</dd><dt>Concerns</dt><dd>@f.Concerns</dd><dt>Comments</dt><dd>@f.Comments</dd></dl></article>}
-@if(Model.Reviews.Count==0){<p>No submitted evaluations are available.</p>}
-@if(Model.OriginalSubmissions.Count>0){<details class="recruitment-history-disclosure"><summary>Preserved original submissions</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>Revision @f.Revision · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??"Not assessed")</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@(Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key): @(r.Score?.ToString()??"Not assessed")</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
+@if(Model.ActiveReviews.Any(f=>f.WeightedScore.HasValue)){
+    var meanScore = Model.ActiveReviews.Where(f=>f.WeightedScore.HasValue).Average(f=>f.WeightedScore!.Value).ToString("0.00");
+    <div class="interview-average interview-average-banner">
+        <div class="interview-average-score">@meanScore <small>/ 5</small></div>
+        <div class="interview-average-meta">
+            <strong>@L["Panel mean score"]</strong>
+            <small>@L["Equal mean of assessed active-panel evaluations. Removed, waived, legacy and wholly unassessed scorecards are excluded. Ratings support a human decision."]</small>
+        </div>
+    </div>
+}
+@foreach(var f in Model.Reviews){
+    var panelMember = Model.Panel.FirstOrDefault(p => p.EmployeeId == f.InterviewerEmployeeId);
+    var reviewerName = panelMember?.Name ?? L["Historical panel member"].Value;
+    var initialsParts = reviewerName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0]));
+    var initials = string.Concat(initialsParts);
+    if (string.IsNullOrEmpty(initials)) initials = "IN";
+    var recCode = Model.Code(f.RecommendationId);
+    var recLabel = InterviewScorecards.Recommendation(recCode);
+    var recTone = recCode switch
+    {
+        "STRONG_HIRE" or "HIRE" => "is-positive",
+        "FURTHER_INTERVIEW" or "HOLD" => "is-warning",
+        "NO_HIRE" or "STRONG_NO_HIRE" => "is-negative",
+        _ => "is-neutral"
+    };
+    var ratingsList = InterviewScorecards.Read<InterviewRating>(f.ScoresJson);
+    <article class="interview-review">
+        <header class="interview-review-header">
+            <div class="interview-reviewer-meta">
+                <div class="interview-reviewer-avatar" aria-hidden="true">@initials</div>
+                <div>
+                    <div class="interview-reviewer-title-row">
+                        <h3>@reviewerName</h3>
+                        @if(panelMember?.Lead == true){<span class="interview-role-pill">@L["Lead"]</span>}
+                    </div>
+                    <p class="interview-review-timestamp">@L["Submitted {0}", Model.Local(f.SubmittedAt!.Value)]</p>
+                </div>
+            </div>
+            <div class="interview-review-badges">
+                <span class="interview-rec-badge @recTone">@recLabel</span>
+                <div class="interview-score-pill-box">
+                    <span class="score-pill-label">@(f.ScoresJson == null ? L["Legacy overall rating"] : L["Weighted score"])</span>
+                    <strong class="score-pill-value">@(f.ScoresJson == null ? $"{f.OverallScore} / 5" : f.WeightedScore.HasValue ? $"{f.WeightedScore:0.00} / 5" : L["Not assessed"].Value)</strong>
+                </div>
+            </div>
+        </header>
+
+        @if(ratingsList.Count > 0){
+            <div class="interview-section-label">@L["Competency Ratings & Evidence"]</div>
+            <div class="interview-criteria-grid">
+                @foreach(var r in ratingsList){
+                    var criterionName = L[Model.Criteria.FirstOrDefault(c => c.Key == r.Key)?.Name ?? r.Key].Value;
+                    var scoreLabel = r.Score.HasValue ? $"{r.Score} / 5" : r.NotAssessed ? L["Not assessed"].Value : L["Not rated"].Value;
+                    var scorePct = r.Score.HasValue ? Math.Clamp(r.Score.Value * 20, 0, 100) : 0;
+                    var scoreTone = r.Score >= 4 ? "is-high" : r.Score == 3 ? "is-mid" : r.Score.HasValue ? "is-low" : "is-none";
+                    <div class="interview-evidence @scoreTone">
+                        <div class="interview-evidence-head">
+                            <strong class="interview-evidence-title">@criterionName</strong>
+                            <span class="interview-evidence-score @scoreTone">@scoreLabel</span>
+                        </div>
+                        <div class="interview-score-track" aria-hidden="true">
+                            <div class="interview-score-fill @scoreTone" style="width:@(scorePct)%"></div>
+                        </div>
+                        <p class="interview-evidence-note @(string.IsNullOrWhiteSpace(r.Evidence) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(r.Evidence) ? L["No evidence recorded."].Value : r.Evidence)</p>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="interview-section-label">@L["Overall Assessment & Notes"]</div>
+        <dl class="interview-feedback-grid">
+            <div class="interview-feedback-card is-strengths">
+                <dt>@L["Strengths"]</dt>
+                <dd class="@(string.IsNullOrWhiteSpace(f.Strengths) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(f.Strengths) ? L["None recorded"].Value : f.Strengths)</dd>
+            </div>
+            <div class="interview-feedback-card is-concerns">
+                <dt>@L["Concerns"]</dt>
+                <dd class="@(string.IsNullOrWhiteSpace(f.Concerns) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(f.Concerns) ? L["None recorded"].Value : f.Concerns)</dd>
+            </div>
+            <div class="interview-feedback-card is-comments">
+                <dt>@L["Comments"]</dt>
+                <dd class="@(string.IsNullOrWhiteSpace(f.Comments) ? "is-empty" : "")">@(string.IsNullOrWhiteSpace(f.Comments) ? L["None recorded"].Value : f.Comments)</dd>
+            </div>
+        </dl>
+    </article>
+}
+@if(Model.Reviews.Count==0){<p class="fillup-empty-box">@L["No submitted evaluations are available."]</p>}
+@if(Model.OriginalSubmissions.Count>0){<details class="recruitment-history-disclosure"><summary>@L["Preserved original submissions"]</summary>@foreach(var f in Model.OriginalSubmissions){<article class="interview-review"><h3>@L["Revision {0}", f.Revision] · @Model.Local(f.SubmittedAt!.Value)</h3><p>@InterviewScorecards.Recommendation(Model.Code(f.RecommendationId)) · @(f.WeightedScore?.ToString("0.00")??f.OverallScore?.ToString()??L["Not assessed"].Value)</p>@foreach(var r in InterviewScorecards.Read<InterviewRating>(f.ScoresJson)){<p><strong>@L[Model.Criteria.FirstOrDefault(c=>c.Key==r.Key)?.Name??r.Key]: @(r.Score?.ToString()??L["Not assessed"].Value)</strong><br/>@r.Evidence</p>}<p>@f.Strengths</p><p>@f.Concerns</p><p>@f.Comments</p></article>}</details>}
 @if(isOneToOne && Model.CanCoordinate && interview.FeedbackLockedAt == null && Model.Panel.Any(p => p.Submitted)){
-    <details style="margin-top:0.75rem;"><summary style="cursor:pointer;font-size:0.88rem;color:var(--text-muted,#64748b);">Need to unlock scorecard for correction?</summary>
+    <details class="interview-reopen-disclosure"><summary>@L["Need to unlock scorecard for correction?"]</summary>
     <form method="post" asp-page-handler="Manage" class="interview-manage" data-interview-form style="margin-top:0.75rem;"><input name="version" value="@InterviewsModel.Version(interview.RowVersion)" type="hidden"/>
     @await Html.PartialAsync("_InterviewFormContext",Model)
     <input type="hidden" name="employeeId" value="@Model.Panel.First().EmployeeId"/>
-    <label>Reason for reopening scorecard<input name="reason" maxlength="2000" required placeholder="Enter reason for unlocking the submitted scorecard…"/></label>
-    <button name="action" value="reopen" class="dashboard-button company-cancel-button">Reopen evaluation</button></form></details>
+    <label>@L["Reason for reopening scorecard"]<input name="reason" maxlength="2000" required placeholder="@L["Enter reason for unlocking the submitted scorecard…"]"/></label>
+    <button name="action" value="reopen" class="dashboard-button company-cancel-button">@L["Reopen evaluation"]</button></form></details>
 }
 </div></section>}
 @if(Model.CanCoordinate){
-<section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form">
-@if(interview.FeedbackLockedAt!=null){<p>A final decision is recorded for this round.</p>}
-else if(interview.OnHoldAt!=null){<p>Decision on hold. Resume to continue with this round and its existing evaluations.</p>}
-else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>Cancelled/no-show exception: a coordinator may schedule a replacement appointment in the same round (if cancelled), or request a next round, hold or reject with a reason. An offer requires a completed evaluated round.</p>}
-else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready for your hiring decision." : "Submit the interviewer scorecard in Tab 2 before recording the final hiring decision.")</p>}
+<section class="content-card"><header class="company-card-header"><div><h2>@L["Hiring decision"]</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">@L["Approval route:"] <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form">
+<div class="interview-decision-banner @(interview.FeedbackLockedAt != null ? "is-locked" : interview.OnHoldAt != null ? "is-hold" : Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW" ? "is-waiting" : roundDecisionReady ? "is-ready" : "is-waiting")">
+@if(interview.FeedbackLockedAt!=null){<p>@L["A final decision is recorded for this round."]</p>}
+else if(interview.OnHoldAt!=null){<p>@L["Decision on hold. Resume to continue with this round and its existing evaluations."]</p>}
+else if(Model.Code(interview.StatusId) is "CANCELLED" or "NO_SHOW"){<p>@L["Cancelled/no-show exception: a coordinator may schedule a replacement appointment in the same round (if cancelled), or request a next round, hold or reject with a reason. An offer requires a completed evaluated round."]</p>}
+else{<p>@(roundDecisionReady ? L["The interview evaluation is complete and ready for your hiring decision."] : L["Submit the interviewer scorecard in Tab 2 before recording the final hiring decision."])</p>}
+</div>
 @if(interview.FeedbackLockedAt==null){<form method="post" asp-page-handler="Decision" data-interview-form><input asp-for="Decision.ApplicationId" type="hidden"/><input asp-for="Decision.RowVersion" type="hidden"/>
 @await Html.PartialAsync("_InterviewFormContext",Model)
-<label><span>Decision reason</span><textarea asp-for="Decision.Notes" rows="3" minlength="5" maxlength="2000" required placeholder="Summarize the hiring decision rationale (min 5 chars)…"></textarea><span asp-validation-for="Decision.Notes"></span></label>
-<label class="interview-check"><input asp-for="Decision.SendRejectionEmail"/><span>Queue a standard candidate-safe email if rejecting. Internal reasons and evaluations are excluded.</span></label>
-<div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">@if(interview.OnHoldAt!=null){<button name="Decision.Action" value="RESUME" class="dashboard-button company-primary-button">Resume</button>}else{
-@if(Model.Code(interview.StatusId) is not ("CANCELLED" or "NO_SHOW")){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">Approve &amp; Prepare Offer</button>}
-<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">Next round</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">Hold</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button">Reject</button>}
+<label><span>@L["Decision reason"]</span><textarea asp-for="Decision.Notes" rows="3" minlength="5" maxlength="2000" required placeholder="@L["Summarize the hiring decision rationale (min 5 chars)…"]"></textarea><span asp-validation-for="Decision.Notes"></span></label>
+<label class="interview-check interview-decision-check"><input asp-for="Decision.SendRejectionEmail"/><span>@L["Queue a standard candidate-safe email if rejecting. Internal reasons and evaluations are excluded."]</span></label>
+<div class="company-form-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">@if(interview.OnHoldAt!=null){<button name="Decision.Action" value="RESUME" class="dashboard-button company-primary-button">@L["Resume"]</button>}else{
+@if(Model.Code(interview.StatusId) is not ("CANCELLED" or "NO_SHOW")){<button name="Decision.Action" value="OFFER" class="dashboard-button company-primary-button">@L["Approve & Prepare Offer"]</button>}
+<button name="Decision.Action" value="NEXT_ROUND" class="dashboard-button company-cancel-button">@L["Next round"]</button><button name="Decision.Action" value="HOLD" class="dashboard-button company-cancel-button">@L["Hold"]</button><button name="Decision.Action" value="REJECT" class="dashboard-button company-cancel-button interview-btn-reject">@L["Reject"]</button>}
 </div></form>}
-@if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
-@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
+@if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>@L["Decision and correction history"]</summary>
+@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry(L["Interview decision"].Value,Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
     .Concat(Model.Events.Select(e=>new RecruitmentHistoryEntry(RecruitmentHistoryEntry.Label(e.Action),Model.Local(e.CreatedAt)){OccurredAt=e.CreatedAt,Note=e.Reason})).ToList())
 </details>}
 </div></section>}
 @if(!Model.CanCoordinate && Model.CanReview){
-<section class="content-card"><header class="company-card-header"><div><h2>Hiring decision</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">Approval route: <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form"><p>You are viewing this evaluation summary. Recording a hiring decision requires approval authority in the <strong>@(Model.ApprovalRoute?.RoleName ?? "configured approval user group")</strong> (@(Model.ApprovalRoute?.ApproverName ?? "designated approvers")).</p>
-@if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>Decision and correction history</summary>
-@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry("Interview decision",Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
+<section class="content-card"><header class="company-card-header"><div><h2>@L["Hiring decision"]</h2>@if(Model.ApprovalRoute != null){<small style="color:var(--text-muted,#64748b); display:block; margin-top:2px;">@L["Approval route:"] <strong>@Model.ApprovalRoute.RoleName</strong> (@Model.ApprovalRoute.ApproverName)</small>}</div></header><div class="company-form"><div class="interview-decision-banner is-waiting"><p>@L["You are viewing this evaluation summary. Recording a hiring decision requires approval authority in the"] <strong>@(Model.ApprovalRoute?.RoleName ?? L["configured approval user group"].Value)</strong> (@(Model.ApprovalRoute?.ApproverName ?? L["designated approvers"].Value)).</p></div>
+@if(Model.CanReview){<details class="recruitment-history-disclosure"><summary>@L["Decision and correction history"]</summary>
+@await Html.PartialAsync("_RecruitmentHistoryTimeline",Model.Decisions.Select(d=>new RecruitmentHistoryEntry(L["Interview decision"].Value,Model.Local(d.DecidedAt)){OccurredAt=d.DecidedAt,ToStatus=Model.Label(d.DecisionId),Note=d.Reason})
     .Concat(Model.Events.Select(e=>new RecruitmentHistoryEntry(RecruitmentHistoryEntry.Label(e.Action),Model.Local(e.CreatedAt)){OccurredAt=e.CreatedAt,Note=e.Reason})).ToList())
 </details>}
 </div></section>}
@@ -503,8 +553,8 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
     <section class="content-card">
         <header class="company-card-header">
             <div>
-                <span class="eyebrow">Slot Builder</span>
-                <h2>Declare Interview Availability</h2>
+                <span class="eyebrow">@L["Slot Builder"]</span>
+                <h2>@L["Declare Interview Availability"]</h2>
             </div>
         </header>
         <form method="post" asp-page-handler="SaveAvailability" class="company-form" id="availabilityBuilderForm">
@@ -514,47 +564,47 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <input type="hidden" name="SelectedCalDate" value="@Model.SelectedCalDate"/>
             <div class="company-form-grid">
                 <label>
-                    <span>Date</span>
+                    <span>@L["Date"]</span>
                     <input asp-for="AvailabilityInput.Date" type="date" required id="availDate" min="@Model.TodayLocal.ToString("yyyy-MM-dd")"/>
                     <span asp-validation-for="AvailabilityInput.Date"></span>
                 </label>
                 <label>
-                    <span>Slot duration (meeting length)</span>
+                    <span>@L["Slot duration (meeting length)"]</span>
                     <select asp-for="AvailabilityInput.SlotDurationMinutes" id="availSlotDuration" class="company-form-select" required>
-                        <option value="15">15 minutes</option>
-                        <option value="30">30 minutes (Default)</option>
-                        <option value="45">45 minutes</option>
-                        <option value="60">60 minutes (1 hour)</option>
-                        <option value="90">90 minutes (1.5 hours)</option>
-                        <option value="120">120 minutes (2 hours)</option>
+                        <option value="15">@L["15 minutes"]</option>
+                        <option value="30">@L["30 minutes (Default)"]</option>
+                        <option value="45">@L["45 minutes"]</option>
+                        <option value="60">@L["60 minutes (1 hour)"]</option>
+                        <option value="90">@L["90 minutes (1.5 hours)"]</option>
+                        <option value="120">@L["120 minutes (2 hours)"]</option>
                     </select>
                     <span asp-validation-for="AvailabilityInput.SlotDurationMinutes"></span>
                 </label>
                 <label>
-                    <span>Start time (24h)</span>
+                    <span>@L["Start time (24h)"]</span>
                     <input asp-for="AvailabilityInput.StartTime" type="time" step="900" required id="availStartTime"/>
                     <span asp-validation-for="AvailabilityInput.StartTime"></span>
                 </label>
                 <label>
-                    <span>End time (24h)</span>
+                    <span>@L["End time (24h)"]</span>
                     <input asp-for="AvailabilityInput.EndTime" type="time" step="900" required id="availEndTime"/>
                     <span asp-validation-for="AvailabilityInput.EndTime"></span>
                 </label>
                 <label class="span-two">
-                    <span>Recurring weekly</span>
+                    <span>@L["Recurring weekly"]</span>
                     <label class="interview-check" style="margin-top:0.4rem;">
                         <input asp-for="AvailabilityInput.IsRecurring" type="checkbox" id="availRecurring"/>
-                        <span>Repeat every week on this day</span>
+                        <span>@L["Repeat every week on this day"]</span>
                     </label>
                 </label>
             </div>
             <div class="slot-partition-preview" id="slotPartitionPreview" style="margin-bottom:1rem; padding:0.75rem 1rem; background:var(--surface-muted,#f7f5f2); border-radius:10px; font-size:0.9rem;">
-                <span id="slotPreviewHeading" style="font-weight:600;">Partitioned @(Model.AvailabilityInput.SlotDurationMinutes > 0 ? Model.AvailabilityInput.SlotDurationMinutes : 30)-min slots preview:</span>
+                <span id="slotPreviewHeading" style="font-weight:600;">@L["Partitioned {0}-min slots preview:", Model.AvailabilityInput.SlotDurationMinutes > 0 ? Model.AvailabilityInput.SlotDurationMinutes : 30]</span>
                 <div id="slotPreviewPills" style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.5rem;">
                 </div>
             </div>
             <div class="company-form-actions">
-                <button type="submit" class="dashboard-button company-primary-button">Save availability block</button>
+                <button type="submit" class="dashboard-button company-primary-button">@L["Save availability block"]</button>
             </div>
         </form>
     </section>
@@ -562,44 +612,44 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
     <section class="content-card">
         <header class="company-card-header">
             <div>
-                <span class="eyebrow">Active Windows</span>
-                <h2>Configured Availability Blocks</h2>
+                <span class="eyebrow">@L["Active Windows"]</span>
+                <h2>@L["Configured Availability Blocks"]</h2>
             </div>
         </header>
         <div class="company-form">
             @if(Model.Availabilities.Count == 0){
-                <p class="interview-muted">No availability blocks configured yet. Add your open interview hours using the slot builder.</p>
+                <p class="interview-muted">@L["No availability blocks configured yet. Add your open interview hours using the slot builder."]</p>
             } else {
                 <div class="company-table-wrap">
                     <table class="company-table">
                         <thead>
                             <tr>
-                                <th>Schedule</th>
-                                <th>Window</th>
-                                <th>Slot Duration</th>
-                                <th>Type</th>
-                                <th>Action</th>
+                                <th>@L["Schedule"]</th>
+                                <th>@L["Window"]</th>
+                                <th>@L["Slot Duration"]</th>
+                                <th>@L["Type"]</th>
+                                <th>@L["Action"]</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach(var block in Model.Availabilities){
                                 <tr>
                                     <td>
-                                        <strong>@(block.IsRecurring ? $"Every {System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName((DayOfWeek)(block.DayOfWeek == 7 ? 0 : block.DayOfWeek ?? 1))}" : block.Date.ToString("ddd, dd MMM yyyy"))</strong>
+                                        <strong>@(block.IsRecurring ? L["Every {0}", System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName((DayOfWeek)(block.DayOfWeek == 7 ? 0 : block.DayOfWeek ?? 1))].Value : block.Date.ToString("ddd, dd MMM yyyy"))</strong>
                                     </td>
                                     <td>@block.StartTime.ToString("HH:mm") – @block.EndTime.ToString("HH:mm")</td>
-                                    <td><strong>@(block.SlotDurationMinutes > 0 ? block.SlotDurationMinutes : 30) mins</strong></td>
+                                    <td><strong>@L["{0} mins", block.SlotDurationMinutes > 0 ? block.SlotDurationMinutes : 30]</strong></td>
                                     <td>
-                                        <span class="badge @(block.IsRecurring ? "badge-info" : "badge-neutral")">@(block.IsRecurring ? "Weekly Recurring" : "Single Date")</span>
+                                        <span class="badge @(block.IsRecurring ? "badge-info" : "badge-neutral")">@(block.IsRecurring ? L["Weekly Recurring"] : L["Single Date"])</span>
                                     </td>
                                     <td>
-                                        <form method="post" asp-page-handler="DeleteAvailability" onsubmit="return confirm('Remove this availability block? Unbooked candidate slots will be removed.');">
+                                        <form method="post" asp-page-handler="DeleteAvailability" data-confirm-message="@L["Remove this availability block? Unbooked candidate slots will be removed."]" onsubmit="return confirm(this.dataset.confirmMessage);">
                                             <input type="hidden" name="availabilityId" value="@block.Id"/>
                                             <input type="hidden" name="Mine" value="@Model.Mine.ToString().ToLowerInvariant()"/>
                                             <input type="hidden" name="calYear" value="@Model.CalYear"/>
                                             <input type="hidden" name="calMonth" value="@Model.CalMonth"/>
                                             <input type="hidden" name="selectedCalDate" value="@Model.SelectedCalDate"/>
-                                            <button type="submit" class="dashboard-button company-cancel-button" style="color:#b62323; padding:0.35rem 0.6rem; font-size:0.85rem;">Delete</button>
+                                            <button type="submit" class="dashboard-button company-cancel-button" style="color:#b62323; padding:0.35rem 0.6rem; font-size:0.85rem;">@L["Delete"]</button>
                                         </form>
                                     </td>
                                 </tr>
@@ -617,7 +667,7 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
 <section class="content-card calendar-card" style="margin-top:1.4rem;">
     <header class="company-card-header calendar-header">
         <div>
-            <span class="eyebrow">Interactive Timetable · Monthly View</span>
+            <span class="eyebrow">@L["Interactive Timetable · Monthly View"]</span>
             <h2>@cal.MonthName</h2>
         </div>
         <div class="calendar-controls">
@@ -626,21 +676,21 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
                    asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
                    asp-route-CalYear="@cal.PrevYear" asp-route-CalMonth="@cal.PrevMonth"
                    asp-route-SelectedCalDate="@Model.SelectedCalDate"
-                   title="Previous Month">&lsaquo; Prev</a>
+                   title="@L["Previous Month"]">&lsaquo; @L["Prev"]</a>
                 <a class="dashboard-button company-cancel-button btn-cal-nav"
                    asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
                    asp-route-CalYear="@Model.TodayLocal.Year" asp-route-CalMonth="@Model.TodayLocal.Month"
-                   title="Jump to current month">Current Month</a>
+                   title="@L["Jump to current month"]">@L["Current Month"]</a>
                 <a class="dashboard-button company-cancel-button btn-cal-nav"
                    asp-route-roleDashboard="@role" asp-route-Mine="@Model.Mine"
                    asp-route-CalYear="@cal.NextYear" asp-route-CalMonth="@cal.NextMonth"
                    asp-route-SelectedCalDate="@Model.SelectedCalDate"
-                   title="Next Month">Next &rsaquo;</a>
+                   title="@L["Next Month"]">@L["Next"] &rsaquo;</a>
             </div>
             <div class="calendar-legend">
-                <span class="legend-item"><span class="legend-dot available"></span> Available</span>
-                <span class="legend-item"><span class="legend-dot booked"></span> Booked</span>
-                <span class="legend-item"><span class="legend-dot past"></span> Past</span>
+                <span class="legend-item"><span class="legend-dot available"></span> @L["Available"]</span>
+                <span class="legend-item"><span class="legend-dot booked"></span> @L["Booked"]</span>
+                <span class="legend-item"><span class="legend-dot past"></span> @L["Past"]</span>
             </div>
         </div>
     </header>
@@ -648,13 +698,13 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
         <div class="calendar-month-container">
             <!-- Day of Week Headers -->
             <div class="calendar-weekdays-header">
-                <div class="weekday-header">Mon</div>
-                <div class="weekday-header">Tue</div>
-                <div class="weekday-header">Wed</div>
-                <div class="weekday-header">Thu</div>
-                <div class="weekday-header">Fri</div>
-                <div class="weekday-header">Sat</div>
-                <div class="weekday-header">Sun</div>
+                <div class="weekday-header">@L["Mon"]</div>
+                <div class="weekday-header">@L["Tue"]</div>
+                <div class="weekday-header">@L["Wed"]</div>
+                <div class="weekday-header">@L["Thu"]</div>
+                <div class="weekday-header">@L["Fri"]</div>
+                <div class="weekday-header">@L["Sat"]</div>
+                <div class="weekday-header">@L["Sun"]</div>
             </div>
 
             <!-- 7-Column Month Grid -->
@@ -684,11 +734,11 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
                          data-slots="@cellSlotsJson"
                          tabindex="0"
                          role="button"
-                         title="Click to view full schedule details for @cell.Date.ToString("dd MMMM yyyy")"
-                         aria-label="@cell.Date.ToString("dd MMMM yyyy"): @cell.OpenSlotsCount open slots, @cell.BookedInterviewsCount booked">
+                         title="@L["Click to view full schedule details for {0}", cell.Date.ToString("dd MMMM yyyy")]"
+                         aria-label="@L["{0}: {1} open slots, {2} booked", cell.Date.ToString("dd MMMM yyyy"), cell.OpenSlotsCount, cell.BookedInterviewsCount]">
                         <div class="day-cell-top">
                             <span class="day-number">@cell.Date.Day</span>
-                            @if(cell.IsToday){<span class="badge-today">Today</span>}
+                            @if(cell.IsToday){<span class="badge-today">@L["Today"]</span>}
                         </div>
                         <div class="day-cell-content">
                             @if(cell.BookedInterviewsCount > 0){
@@ -701,12 +751,12 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
                                     </a>
                                 }
                                 @if(cell.BookedInterviewsCount > 2){
-                                    <span class="calendar-slot-badge booked-more">+@(cell.BookedInterviewsCount - 2) more booked</span>
+                                    <span class="calendar-slot-badge booked-more">@L["+{0} more booked", cell.BookedInterviewsCount - 2]</span>
                                 }
                             }
                             @if(cell.OpenSlotsCount > 0){
                                 <span class="calendar-slot-badge available">
-                                    +@cell.OpenSlotsCount open slot@(cell.OpenSlotsCount > 1 ? "s" : "")
+                                    @(cell.OpenSlotsCount > 1 ? L["+{0} open slots", cell.OpenSlotsCount] : L["+{0} open slot", cell.OpenSlotsCount])
                                 </span>
                             }
                         </div>
@@ -723,40 +773,40 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             }
             <div class="inspector-header">
                 <h3 id="inspectorDateTitle">
-                    Slots for <span class="inspector-date-display">@activeCell.Date.ToString("dddd, dd MMMM yyyy")</span>
+                    @L["Slots for"] <span class="inspector-date-display">@activeCell.Date.ToString("dddd, dd MMMM yyyy")</span>
                 </h3>
                 <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
                     <span id="inspectorSummaryBadge" class="interview-muted">
-                        @activeCell.Slots.Count total slots (@activeCell.OpenSlotsCount available, @activeCell.BookedInterviewsCount booked)
+                        @L["{0} total slots ({1} available, {2} booked)", activeCell.Slots.Count, activeCell.OpenSlotsCount, activeCell.BookedInterviewsCount]
                     </span>
-                    <button type="button" class="dashboard-button company-cancel-button btn-cal-inspect" id="btnOpenDayModal" style="padding:0.35rem 0.75rem; font-size:0.82rem;" title="View day details dialog">
-                        Inspect Day Details &rsaquo;
+                    <button type="button" class="dashboard-button company-cancel-button btn-cal-inspect" id="btnOpenDayModal" style="padding:0.35rem 0.75rem; font-size:0.82rem;" title="@L["View day details dialog"]">
+                        @L["Inspect Day Details"] &rsaquo;
                     </button>
                 </div>
             </div>
 
             <div id="inspectorSlotsContainer" class="timetable-slots-flow">
                 @if(activeCell.Slots.Count == 0){
-                    <p class="interview-muted" id="inspectorEmptyMsg">No availability blocks or scheduled interviews on this date. Click on another day or configure availability windows above.</p>
+                    <p class="interview-muted" id="inspectorEmptyMsg">@L["No availability blocks or scheduled interviews on this date. Click on another day or configure availability windows above."]</p>
                 } else {
                     @foreach(var slot in activeCell.Slots.OrderBy(s => s.StartTime)){
                         if(slot.IsBooked){
                             <a asp-route-roleDashboard="@role" asp-route-Id="@slot.InterviewId" asp-route-Mine="true"
                                class="slot-pill booked"
-                               title="Click to view interview details and scorecard">
+                               title="@L["Click to view interview details and scorecard"]">
                                 <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
-                                <span class="pill-candidate">@slot.CandidateName (R@(slot.RoundNo))</span>
+                                <span class="pill-candidate">@slot.CandidateName (@L["R{0}", slot.RoundNo])</span>
                                 <small class="pill-vacancy">@slot.VacancyTitle</small>
                             </a>
                         } else if(slot.IsPast){
                             <div class="slot-pill past">
                                 <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
-                                <span>Past Slot</span>
+                                <span>@L["Past Slot"]</span>
                             </div>
                         } else {
                             <div class="slot-pill available">
                                 <strong>@slot.StartTime.ToString("HH:mm") – @slot.EndTime.ToString("HH:mm")</strong>
-                                <span>Available · Open</span>
+                                <span>@L["Available · Open"]</span>
                             </div>
                         }
                     }
@@ -794,12 +844,12 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
     </div>
 </section>
 }
-<section class="content-card"><header class="company-card-header"><h2>Interview schedule</h2></header>
-<form method="get" class="company-form interview-filters"><input asp-for="Mine" type="hidden"/><label>Search<input asp-for="Search" placeholder="Candidate, vacancy or application"/></label><label>Vacancy<select asp-for="VacancyId"><option value="">All permitted vacancies</option>@foreach(var v in Model.Vacancies){<option value="@v.Id">@v.Label</option>}</select></label><label>Status<select asp-for="Status"><option value="">All statuses</option>@foreach(var r in Model.Ref("INTERVIEW_STATUS")){<option value="@r.ValueCode">@r.ValueName</option>}</select></label><button class="dashboard-button company-primary-button">Apply filters</button></form>
-<div class="company-table-wrap"><table class="company-table"><thead><tr><th>Candidate / vacancy</th><th>Round</th><th>Schedule · @Model.Zone.Id</th><th>Panel</th><th>Interview status</th><th>Final evaluations</th><th>Actions</th></tr></thead><tbody>
-@foreach(var row in Model.Rows){<tr><td><strong>@row.Candidate</strong><small>@row.Vacancy</small></td><td>@row.Round<small>@Model.Label(row.TypeId) · @(row.Mode=="VIRTUAL"?"Virtual":"On-site")</small></td><td>@if(Model.Code(row.StatusId)=="PENDING_SLOT_SELECTION"){<span>Awaiting candidate slot selection</span>}else{@Model.Local(row.Start)<small>Ends @Model.Local(row.End)</small>}</td><td>@row.Panel</td><td>@Model.Code(row.StatusId).Replace('_',' ')@if(row.Held){<small>Decision on hold</small>}</td><td>@row.Submitted / @row.Required<small>@(row.Released?"Released":"Private")</small></td><td><div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="dossier" asp-route-Mine="@Model.Mine">Dossier</a><a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="scorecard" asp-route-Mine="@Model.Mine">Scorecard</a>@if(Uri.TryCreate(row.Meeting,UriKind.Absolute,out var rowMeetingUri)&&rowMeetingUri.Scheme==Uri.UriSchemeHttps){<a href="@row.Meeting" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off">Join meeting</a>}</div></td></tr>}
-@if(Model.Rows.Count==0){<tr><td colspan="7">No interviews match these filters.</td></tr>}</tbody></table></div>
-<div class="company-form recruitment-actions">@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber-1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Previous</a>}<span>Page @Model.PageNumber · @Model.Total interviews</span>@if(Model.PageNumber*25<Model.Total){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber+1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">Next</a>}</div></section>
+<section class="content-card"><header class="company-card-header"><h2>@L["Interview schedule"]</h2></header>
+<form method="get" class="company-form interview-filters"><input asp-for="Mine" type="hidden"/><label>@L["Search"]<input asp-for="Search" placeholder="@L["Candidate, vacancy or application"]"/></label><label>@L["Vacancy"]<select asp-for="VacancyId"><option value="">@L["All permitted vacancies"]</option>@foreach(var v in Model.Vacancies){<option value="@v.Id">@v.Label</option>}</select></label><label>@L["Status"]<select asp-for="Status"><option value="">@L["All statuses"]</option>@foreach(var r in Model.Ref("INTERVIEW_STATUS")){<option value="@r.ValueCode">@r.ValueName</option>}</select></label><button class="dashboard-button company-primary-button">@L["Apply filters"]</button></form>
+<div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Candidate / vacancy"]</th><th>@L["Round"]</th><th>@L["Schedule"] · @Model.Zone.Id</th><th>@L["Panel"]</th><th>@L["Interview status"]</th><th>@L["Final evaluations"]</th><th>@L["Actions"]</th></tr></thead><tbody>
+@foreach(var row in Model.Rows){<tr><td><strong>@row.Candidate</strong><small>@row.Vacancy</small></td><td>@row.Round<small>@Model.Label(row.TypeId) · @(row.Mode=="VIRTUAL"?L["Virtual"]:L["On-site"])</small></td><td>@if(Model.Code(row.StatusId)=="PENDING_SLOT_SELECTION"){<span>@L["Awaiting candidate slot selection"]</span>}else{@Model.Local(row.Start)<small>@L["Ends {0}", Model.Local(row.End)]</small>}</td><td>@row.Panel</td><td>@L[Model.Code(row.StatusId).Replace('_',' ')]@if(row.Held){<small>@L["Decision on hold"]</small>}</td><td>@row.Submitted / @row.Required<small>@(row.Released?L["Released"]:L["Private"])</small></td><td><div class="recruitment-actions"><a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="dossier" asp-route-Mine="@Model.Mine">@L["Dossier"]</a><a class="dashboard-button company-primary-button" asp-route-roleDashboard="@role" asp-route-Id="@row.Id" asp-route-Tab="scorecard" asp-route-Mine="@Model.Mine">@L["Scorecard"]</a>@if(Uri.TryCreate(row.Meeting,UriKind.Absolute,out var rowMeetingUri)&&rowMeetingUri.Scheme==Uri.UriSchemeHttps){<a href="@row.Meeting" target="_blank" rel="noopener noreferrer" data-smooth-navigation="off">@L["Join meeting"]</a>}</div></td></tr>}
+@if(Model.Rows.Count==0){<tr><td colspan="7">@L["No interviews match these filters."]</td></tr>}</tbody></table></div>
+<div class="company-form recruitment-actions">@if(Model.PageNumber>1){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber-1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">@L["Previous"]</a>}<span>@L["Page {0} · {1} interviews", Model.PageNumber, Model.Total]</span>@if(Model.PageNumber*25<Model.Total){<a class="dashboard-button company-cancel-button" asp-route-roleDashboard="@role" asp-route-PageNumber="@(Model.PageNumber+1)" asp-route-Mine="@Model.Mine" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-VacancyId="@Model.VacancyId">@L["Next"]</a>}</div></section>
 }
 
 <!-- Day Details Modal Dialog -->
@@ -807,10 +857,10 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
     <div class="cal-modal-dialog">
         <div class="cal-modal-header">
             <div>
-                <span class="eyebrow" style="text-transform:uppercase; font-size:0.75rem; letter-spacing:0.04em; color:var(--text-muted,#64748b);">Day Schedule & Details</span>
-                <h3 id="calModalDateTitle" class="cal-modal-title">Selected Date</h3>
+                <span class="eyebrow" style="text-transform:uppercase; font-size:0.75rem; letter-spacing:0.04em; color:var(--text-muted,#64748b);">@L["Day Schedule & Details"]</span>
+                <h3 id="calModalDateTitle" class="cal-modal-title">@L["Selected Date"]</h3>
             </div>
-            <button type="button" class="cal-modal-close-btn" id="calModalCloseBtn" aria-label="Close dialog">&times;</button>
+            <button type="button" class="cal-modal-close-btn" id="calModalCloseBtn" aria-label="@L["Close dialog"]">&times;</button>
         </div>
 
         <div class="cal-modal-body">
@@ -818,18 +868,18 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <div class="cal-modal-summary" id="calModalSummary">
                 <span class="cal-summary-pill open" id="calModalOpenBadge">
                     <span class="legend-dot available"></span>
-                    <span id="calModalOpenText">0 Open Slots</span>
+                    <span id="calModalOpenText">@L["{0} Open Slots", 0]</span>
                 </span>
                 <span class="cal-summary-pill booked" id="calModalBookedBadge">
                     <span class="legend-dot booked"></span>
-                    <span id="calModalBookedText">0 Confirmed Interviews</span>
+                    <span id="calModalBookedText">@L["{0} Confirmed Interviews", 0]</span>
                 </span>
             </div>
 
             <!-- Booked Interviews Section -->
             <div class="cal-modal-section" id="calModalBookedSection" style="display:none;">
                 <h4 class="cal-section-heading">
-                    <span class="legend-dot booked"></span> Scheduled & Confirmed Interviews
+                    <span class="legend-dot booked"></span> @L["Scheduled & Confirmed Interviews"]
                 </h4>
                 <div id="calModalBookedList" class="cal-booked-list">
                     <!-- Populated dynamically -->
@@ -839,7 +889,7 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <!-- Available Slots Section -->
             <div class="cal-modal-section" id="calModalAvailableSection" style="display:none;">
                 <h4 class="cal-section-heading">
-                    <span class="legend-dot available"></span> Available interview slots
+                    <span class="legend-dot available"></span> @L["Available interview slots"]
                 </h4>
                 <div id="calModalAvailableGrid" class="cal-available-grid">
                     <!-- Populated dynamically -->
@@ -849,7 +899,7 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <!-- Past Slots Section -->
             <div class="cal-modal-section" id="calModalPastSection" style="display:none;">
                 <h4 class="cal-section-heading">
-                    <span class="legend-dot past"></span> Past Slots
+                    <span class="legend-dot past"></span> @L["Past Slots"]
                 </h4>
                 <div id="calModalPastGrid" class="cal-available-grid">
                     <!-- Populated dynamically -->
@@ -859,17 +909,17 @@ else{<p>@(roundDecisionReady ? "The interview evaluation is complete and ready f
             <!-- Empty Day State -->
             <div id="calModalEmptyState" class="cal-modal-empty" style="display:none;">
                 <div class="cal-empty-icon">&#128197;</div>
-                <p style="margin:0 0 0.4rem; font-weight:600;">No interviews or availability slots on this day.</p>
-                <p class="interview-muted" style="margin:0;">You can declare available hours for this date so candidates can book online slots.</p>
+                <p style="margin:0 0 0.4rem; font-weight:600;">@L["No interviews or availability slots on this day."]</p>
+                <p class="interview-muted" style="margin:0;">@L["You can declare available hours for this date so candidates can book online slots."]</p>
             </div>
         </div>
 
         <div class="cal-modal-footer">
             <button type="button" class="dashboard-button company-primary-button" id="calModalAddAvailBtn">
-                + Add availability on this date
+                + @L["Add availability on this date"]
             </button>
             <button type="button" class="dashboard-button company-cancel-button" id="calModalCloseBtn2">
-                Close
+                @L["Close"]
             </button>
         </div>
     </div>

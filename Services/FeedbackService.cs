@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Data;
 using System.Text.Json;
 using HrmsLogin.Data;
@@ -77,7 +78,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
     public async Task<List<FeedbackPerson>> People(long company, CancellationToken ct) =>
         await db.Employees.Where(e => e.CompanyId == company && e.IsActive && e.DeletedAt == null &&
             db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null))
-            .OrderBy(e => e.FullName).Select(e => new FeedbackPerson(e.Id, e.FullName ?? e.EmployeeNo ?? "Employee")).ToListAsync(ct);
+            .OrderBy(e => e.FullName).Select(e => new FeedbackPerson(e.Id, e.FullName ?? e.EmployeeNo ?? Loc.T("Employee"))).ToListAsync(ct);
     private IQueryable<FeedbackRound> Rounds(long company) => db.Set<FeedbackRound>().Where(r => r.CompanyId == company);
     public async Task<List<FeedbackRound>> ListRounds(CancellationToken ct)
     {
@@ -107,7 +108,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
         join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
         join employee in db.Employees on assignment.EmployeeId equals employee.Id
         join reviewer in db.Employees on assignment.ReviewerId equals reviewer.Id
-        select new FeedbackTask { Assignment = assignment, Round = round, Employee = employee.FullName ?? "Employee", Reviewer = reviewer.FullName ?? "Employee" };
+        select new FeedbackTask { Assignment = assignment, Round = round, Employee = employee.FullName ?? Loc.T("Employee"), Reviewer = reviewer.FullName ?? Loc.T("Employee") };
     public async Task<List<FeedbackTask>> Inbox(string slug, CancellationToken ct)
     {
         var actor = await Access(slug, ct);
@@ -133,11 +134,11 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
     {
         if (answers.Count != questions.Count || answers.Any(a => a.Rating is < 1 or > 5 || a.Comment?.Length > 4000) ||
             submit && answers.Any(a => !a.Rating.HasValue))
-            throw new AppraisalRuleException("Answer each required question with a rating from 1 to 5. Comments can contain up to 4,000 characters.");
+            throw new AppraisalRuleException(Loc.T("Answer each required question with a rating from 1 to 5. Comments can contain up to 4,000 characters."));
     }
     private static void Version(byte[] current, string expected)
     {
-        if (Convert.ToBase64String(current) != expected) throw new AppraisalRuleException("This record changed. Reload before saving.");
+        if (Convert.ToBase64String(current) != expected) throw new AppraisalRuleException(Loc.T("This record changed. Reload before saving."));
     }
     private async Task Atomic(Func<Task> action, CancellationToken ct)
     {
@@ -147,7 +148,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await action(); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         }); }
-        catch (DbUpdateConcurrencyException) { db.ChangeTracker.Clear(); throw new AppraisalRuleException("This record changed. Reload before saving."); }
+        catch (DbUpdateConcurrencyException) { db.ChangeTracker.Clear(); throw new AppraisalRuleException(Loc.T("This record changed. Reload before saving.")); }
 
     }
     private void Log(AppraisalActor actor, long id, string operation, object? values = null) =>
@@ -165,21 +166,21 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || JsonSerializer.Serialize(questionnaire).Length > 60000 || questionnaire.Length is < 1 or > 30 ||
                 questionnaire.Any(q => q.Length > 300) || due < today || kind is not ("PEER" or "360") ||
                 !Perspectives.Contains(perspective) || kind == "PEER" && perspective != "PEER")
-                throw new AppraisalRuleException("Enter a name, future deadline, review type and 1–30 questions (up to 300 characters each).");
+                throw new AppraisalRuleException(Loc.T("Enter a name, future deadline, review type and 1–30 questions (up to 300 characters each)."));
             if (!await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == cycle && c.CompanyId == actor.CompanyId &&
                 c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2 && c.WorkflowState != "CLOSED", ct))
-                throw new AppraisalRuleException("Choose an active appraisal cycle.");
+                throw new AppraisalRuleException(Loc.T("Choose an active appraisal cycle."));
             var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
             employees = employees.Distinct().ToArray(); reviewers = reviewers.Distinct().ToArray();
-            if (employees.Contains(actor.EmployeeId ?? 0)) throw new AppraisalRuleException("Ask a different HR administrator to manage a round about you.");
+            if (employees.Contains(actor.EmployeeId ?? 0)) throw new AppraisalRuleException(Loc.T("Ask a different HR administrator to manage a round about you."));
             if (employees.Length == 0 || reviewers.Length == 0 || employees.Length * reviewers.Length > 500 ||
                 employees.Concat(reviewers).Any(id => !eligible.Contains(id)))
-                throw new AppraisalRuleException("Choose active company employees and reviewers, up to 500 assignments.");
+                throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
             if (employees.Any(employee => !reviewers.Any(reviewer => reviewer != employee)))
-                throw new AppraisalRuleException("Each reviewee needs a different reviewer.");
+                throw new AppraisalRuleException(Loc.T("Each reviewee needs a different reviewer."));
             if (!standalone && await db.Employees.AnyAsync(e => employees.Contains(e.Id) &&
                 !db.Set<Appraisal>().Any(a => a.EmployeeId == e.Id && a.AppraisalCycleId == cycle && a.WorkflowState != "CANCELLED" && a.DeletedAt == null), ct))
-                throw new AppraisalRuleException("Choose current appraisal participants, or select standalone developmental feedback.");
+                throw new AppraisalRuleException(Loc.T("Choose current appraisal participants, or select standalone developmental feedback."));
             var round = new FeedbackRound { CompanyId = actor.CompanyId, CycleId = cycle, Name = name.Trim(),
                 DueDate = due, Kind = kind, QuestionsJson = JsonSerializer.Serialize(questionnaire), CreatedBy = actor.UserId };
             db.Add(round); await db.SaveChangesAsync(ct); id = round.Id;
@@ -199,7 +200,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             AppraisalAuthorization.Operation(actor, "edit");
             Version(task.Assignment.RowVersion, version);
             if (task.Round.State != "OPEN" || task.Assignment.SubmittedAt.HasValue)
-                throw new AppraisalRuleException("This review is locked.");
+                throw new AppraisalRuleException(Loc.T("This review is locked."));
             ValidateAnswers(Read<string[]>(task.Round.QuestionsJson), answers, submit);
             var assignment = await db.Set<FeedbackAssignment>().SingleAsync(a => a.Id == id, ct);
             assignment.AnswersJson = JsonSerializer.Serialize(answers); assignment.SavedAt = DateTimeOffset.UtcNow;
@@ -217,49 +218,49 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             if (await db.Set<FeedbackAssignment>().AnyAsync(a => a.RoundId == id && a.EmployeeId == actor.EmployeeId, ct)) throw new UnauthorizedAccessException();
             Version(round.RowVersion, version);
             var assignments = await db.Set<FeedbackAssignment>().Where(a => a.RoundId == id).ToListAsync(ct);
-            if (round.State is "RELEASED" or "CANCELLED") throw new AppraisalRuleException("Released rounds are locked.");
+            if (round.State is "RELEASED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Released rounds are locked."));
             if (operation == "open")
             {
                 var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
-                if (round.State != "DRAFT" || assignments.Count == 0 || assignments.Any(a => !eligible.Contains(a.EmployeeId) || !eligible.Contains(a.ReviewerId))) throw new AppraisalRuleException("Only a draft with assignments can open.");
+                if (round.State != "DRAFT" || assignments.Count == 0 || assignments.Any(a => !eligible.Contains(a.EmployeeId) || !eligible.Contains(a.ReviewerId))) throw new AppraisalRuleException(Loc.T("Only a draft with assignments can open."));
                 round.State = "OPEN";
                 foreach (var assignment in assignments)
                     db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(FeedbackAssignment), EntityId = assignment.Id, State = "OPEN", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
             }
             else if (operation == "assign")
             {
-                if (round.State != "DRAFT") throw new AppraisalRuleException("Reviewer assignments lock when the round opens.");
-                if (assignments.Count >= 500) throw new AppraisalRuleException("A round can contain up to 500 assignments.");
+                if (round.State != "DRAFT") throw new AppraisalRuleException(Loc.T("Reviewer assignments lock when the round opens."));
+                if (assignments.Count >= 500) throw new AppraisalRuleException(Loc.T("A round can contain up to 500 assignments."));
                 var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
-                if (employee == actor.EmployeeId) throw new AppraisalRuleException("Ask independent HR to manage feedback about you.");
+                if (employee == actor.EmployeeId) throw new AppraisalRuleException(Loc.T("Ask independent HR to manage feedback about you."));
                 if (!eligible.Contains(employee) || !eligible.Contains(reviewer) || employee == reviewer || !Perspectives.Contains(perspective) ||
                     round.Kind == "PEER" && perspective != "PEER" || assignments.Any(a => a.EmployeeId == employee && a.ReviewerId == reviewer))
-                    throw new AppraisalRuleException("Choose different, eligible people and a valid perspective. Duplicate reviewers are not allowed.");
+                    throw new AppraisalRuleException(Loc.T("Choose different, eligible people and a valid perspective. Duplicate reviewers are not allowed."));
                 db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });
             }
             else if (operation == "basics")
             {
-                if (round.State != "DRAFT") throw new AppraisalRuleException("Questions lock when the round opens.");
+                if (round.State != "DRAFT") throw new AppraisalRuleException(Loc.T("Questions lock when the round opens."));
                 var questions = development.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
                 if (string.IsNullOrWhiteSpace(strengths) || strengths.Length > 200 || questions.Length is < 1 or > 30 || questions.Any(q => q.Length > 300))
-                    throw new AppraisalRuleException("Enter a round name and 1–30 questions, up to 300 characters each.");
+                    throw new AppraisalRuleException(Loc.T("Enter a round name and 1–30 questions, up to 300 characters each."));
                 round.Name = strengths.Trim(); round.QuestionsJson = JsonSerializer.Serialize(questions);
             }
             else if (operation == "remove")
             {
-                if (round.State != "DRAFT") throw new AppraisalRuleException("Assignments lock when the round opens.");
-                var assignment = assignments.SingleOrDefault(a => a.EmployeeId == employee && a.ReviewerId == reviewer) ?? throw new AppraisalRuleException("Assignment not found.");
+                if (round.State != "DRAFT") throw new AppraisalRuleException(Loc.T("Assignments lock when the round opens."));
+                var assignment = assignments.SingleOrDefault(a => a.EmployeeId == employee && a.ReviewerId == reviewer) ?? throw new AppraisalRuleException(Loc.T("Assignment not found."));
                 db.Remove(assignment);
             }
             else if (operation == "cancel")
             {
-                if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000) throw new AppraisalRuleException("Enter a cancellation reason (up to 1,000 characters).");
-                if (await db.Set<FeedbackSummary>().AnyAsync(s => s.RoundId == id, ct)) throw new AppraisalRuleException("A round with released summaries cannot be cancelled.");
+                if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000) throw new AppraisalRuleException(Loc.T("Enter a cancellation reason (up to 1,000 characters)."));
+                if (await db.Set<FeedbackSummary>().AnyAsync(s => s.RoundId == id, ct)) throw new AppraisalRuleException(Loc.T("A round with released summaries cannot be cancelled."));
                 round.State = "CANCELLED";
             }
             else if (operation == "deadline")
             {
-                if (due < await time.GetTodayAsync(ct) || string.IsNullOrWhiteSpace(reason) || reason.Length > 1000) throw new AppraisalRuleException("Enter a future deadline and a change reason.");
+                if (due < await time.GetTodayAsync(ct) || string.IsNullOrWhiteSpace(reason) || reason.Length > 1000) throw new AppraisalRuleException(Loc.T("Enter a future deadline and a change reason."));
                 round.DueDate = due;
                 // Existing in-app tasks follow the new deadline without re-emailing reviewers.
                 var zone = await time.GetTimeZoneAsync(ct);
@@ -271,22 +272,22 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             else if (operation == "release")
             {
                 if (round.State != "OPEN" || !actor.EmployeeId.HasValue || assignments.Any(a => a.EmployeeId == actor.EmployeeId || a.ReviewerId == actor.EmployeeId))
-                    throw new AppraisalRuleException("Release requires independent HR who is neither a reviewee nor a reviewer in this round.");
+                    throw new AppraisalRuleException(Loc.T("Release requires independent HR who is neither a reviewee nor a reviewer in this round."));
                 var responses = assignments.Where(a => a.EmployeeId == employee).ToList();
-                if (responses.Count == 0 || responses.Any(a => !a.SubmittedAt.HasValue)) throw new AppraisalRuleException("Wait for all assigned responses for this employee.");
+                if (responses.Count == 0 || responses.Any(a => !a.SubmittedAt.HasValue)) throw new AppraisalRuleException(Loc.T("Wait for all assigned responses for this employee."));
                 if (!await db.Employees.AnyAsync(e => e.Id == actor.EmployeeId && e.CompanyId == actor.CompanyId && e.IsActive && e.DeletedAt == null, ct)) throw new UnauthorizedAccessException();
                 var ratings = Aggregate(responses);
-                if (ratings.Count == 0) throw new AppraisalRuleException("At least one perspective needs three submitted responses.");
+                if (ratings.Count == 0) throw new AppraisalRuleException(Loc.T("At least one perspective needs three submitted responses."));
                 if (string.IsNullOrWhiteSpace(strengths) || string.IsNullOrWhiteSpace(development) || strengths.Length > 4000 || development.Length > 4000)
-                    throw new AppraisalRuleException("Write strengths and development areas, up to 4,000 characters each. Exclude names and quotations.");
+                    throw new AppraisalRuleException(Loc.T("Write strengths and development areas, up to 4,000 characters each. Exclude names and quotations."));
                 if (await db.Set<FeedbackSummary>().AnyAsync(s => s.RoundId == id && s.EmployeeId == employee, ct))
-                    throw new AppraisalRuleException("This summary has already been released.");
+                    throw new AppraisalRuleException(Loc.T("This summary has already been released."));
                 db.Add(new FeedbackSummary { RoundId = id, EmployeeId = employee, RatingsJson = JsonSerializer.Serialize(ratings),
                     Strengths = strengths.Trim(), Development = development.Trim(), ReleasedAt = DateTimeOffset.UtcNow, ReleasedBy = actor.UserId });
                 await db.SaveChangesAsync(ct);
                 if (await db.Set<FeedbackSummary>().CountAsync(s => s.RoundId == id, ct) == assignments.Select(a => a.EmployeeId).Distinct().Count()) round.State = "RELEASED";
             }
-            else throw new AppraisalRuleException("Unknown feedback action.");
+            else throw new AppraisalRuleException(Loc.T("Unknown feedback action."));
             // Update the round for concurrency checks even when its assignments change.
             db.Entry(round).Property(r => r.State).IsModified = true;
             Log(actor, id, operation, new { reason, employee, reviewer, perspective, due });

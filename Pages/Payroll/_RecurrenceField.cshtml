@@ -1,0 +1,25 @@
+@model string
+@{
+    var prefix = Model;
+}
+<div class="module-field recurrence-field" data-recurrence="@prefix">
+    <label class="company-status-toggle">
+        <input type="checkbox" id="@(prefix)Recurring" checked />
+        <span><i></i></span>
+        <p><strong>@L["Recurring"]</strong><small>@L["Turn off for a one-time amount."]</small></p>
+    </label>
+
+    <div id="@(prefix)RecurrenceOptions">
+        <label for="@(prefix)Period">@L["Repeats"]</label>
+        <select id="@(prefix)Period">
+            <option value="Monthly">@L["Monthly"]</option>
+            <option value="Yearly">@L["Yearly"]</option>
+            <option value="Daily">@L["Daily (per working day)"]</option>
+        </select>
+    </div>
+
+    <small id="@(prefix)RecurrenceHint"></small>
+
+    <!-- the only value that is posted -->
+    <input type="hidden" name="frequency" id="@(prefix)Frequency" value="Monthly" />
+</div>

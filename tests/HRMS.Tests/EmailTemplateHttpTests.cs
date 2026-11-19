@@ -40,6 +40,13 @@ public sealed partial class EmailTemplateTests
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(EmailTemplatesModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development"});
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");builder.Services.AddSingleton(new WebIdentity(b.Identity.User,denied.Identity.User));
         builder.Services.AddAuthentication("TemplateFixture").AddScheme<AuthenticationSchemeOptions,TemplateAuthentication>("TemplateFixture",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
+        var translationCatalog=new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root,"Resources","i18n"));
+        HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+        builder.Services.AddSingleton(translationCatalog);
+        builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory,HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+        builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>),typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+        builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(sp=>sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+        builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(EmailTemplatesModel).Assembly);builder.Services.AddScoped(_=>fixture.NewContext());
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();builder.Services.AddSingleton<ISystemThemeService,TemplateTheme>();
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();
@@ -60,9 +67,16 @@ public sealed partial class EmailTemplateTests
             var form=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",definition.Body},{"operation","draft"},{"__RequestVerificationToken",csrf}};
             Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync(detail,new FormUrlEncodedContent(new Dictionary<string,string>{{"operation","draft"}}))).StatusCode);
             var preview=await client.PostAsync(detail+"&handler=Preview",new FormUrlEncodedContent(form));Assert.Equal(HttpStatusCode.OK,preview.StatusCode);Assert.Contains("HTTP template preview",await preview.Content.ReadAsStringAsync());Assert.Null((await b.Admin.ReadAsync(definition.Code)).Head);
-            var testForm=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",definition.Body},{"Input.TestRecipient","alex@example.invalid"},{"operation","test"},{"__RequestVerificationToken",csrf}};
-            var testResponse=await client.PostAsync(detail,new FormUrlEncodedContent(testForm));Assert.Equal(HttpStatusCode.Redirect,testResponse.StatusCode);
+            var unsavedTestBody="Unsaved test edit\n"+definition.Body;
+            var testForm=new Dictionary<string,string>{{"Input.Code",definition.Code},{"Input.Subject","HTTP template preview"},{"Input.Body",unsavedTestBody},{"Input.TestRecipient","alex@example.invalid"},{"operation","test"},{"__RequestVerificationToken",csrf}};
+            var testResponse=await client.PostAsync(detail,new FormUrlEncodedContent(testForm));
+            var testHtml=await testResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK,testResponse.StatusCode);
+            Assert.Contains("Test email queued with sample data.",testHtml);
+            Assert.Contains("HTTP template preview",testHtml);
+            Assert.Contains("Unsaved test edit",testHtml);
             Assert.NotNull(await db.Set<RecruitmentEmail>().AsNoTracking().SingleOrDefaultAsync(m=>m.TemplateCode=="EMAIL_TEMPLATE_TEST"&&m.DeduplicationKey.StartsWith("template-test:"+b.Identity.UserId+":")));
+            using(var ajaxTest=new HttpRequestMessage(HttpMethod.Post,detail){Content=new FormUrlEncodedContent(testForm)}){ajaxTest.Headers.Add("X-Requested-With","XMLHttpRequest");var ajaxResp=await client.SendAsync(ajaxTest);Assert.Equal(HttpStatusCode.BadRequest,ajaxResp.StatusCode);Assert.Contains("\"error\":",await ajaxResp.Content.ReadAsStringAsync());}
             using(var deniedPost=new HttpRequestMessage(HttpMethod.Post,detail){Content=new FormUrlEncodedContent(form)}){deniedPost.Headers.Add("X-Denied","true");Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(deniedPost)).StatusCode);}
             Assert.Equal(HttpStatusCode.Redirect,(await client.PostAsync(detail,new FormUrlEncodedContent(form))).StatusCode);
             var state=await b.Admin.ReadAsync(definition.Code);var draft=state.Draft!;

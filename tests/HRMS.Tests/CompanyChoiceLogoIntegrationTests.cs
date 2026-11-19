@@ -70,3 +70,33 @@ public sealed class CompanyChoiceLogoIntegrationTests(SqlServerFixture fixture) 
         finally { await host.StopAsync(); }
     }
 }
+
+public sealed class CompanyChoiceLogoIntegrationTestsHomeCompany(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
+{
+    [Fact]
+    public async Task Employee_defaults_to_home_company_even_with_hq_default_grant_and_keeps_extra_companies_switchable()
+    {
+        await using var db = fixture.NewContext();
+        var now = DateTimeOffset.UtcNow;
+        db.Companies.AddRange(
+            new Company { Id = 101, CompanyCode = "HQ", CompanyName = "HQ Holdings Sdn Bhd", IsActive = true },
+            new Company { Id = 102, CompanyCode = "OI", CompanyName = "Original Intelligence Sdn Bhd", IsActive = true },
+            new Company { Id = 103, CompanyCode = "IR", CompanyName = "i-Ruma Sdn Bhd", IsActive = true });
+        db.Employees.Add(new Employee { Id = 201, CompanyId = 102, FullName = "Home Company Staff", IsActive = true });
+        db.Users.Add(new UserAccount { Id = 301, EmployeeId = 201, Email = "home-company@example.invalid", PasswordHash = "not used", IsActive = true, CreatedAt = now, UpdatedAt = now });
+        db.UserCompanyAccesses.AddRange(
+            new UserCompanyAccess { UserId = 301, CompanyId = 101, IsDefault = true },
+            new UserCompanyAccess { UserId = 301, CompanyId = 103, IsDefault = false });
+        await db.SaveChangesAsync();
+
+        var choices = await new CompanyContextService(db).GetAllowedAsync(301);
+        Assert.Equal(3, choices.Count);
+        var selected = CompanyContextService.SelectDefault(choices);
+        Assert.NotNull(selected);
+        Assert.Equal(102, selected!.Id);
+        Assert.True(selected.IsHomeCompany);
+        Assert.Equal(102, choices.Single(x => x.IsDefault).Id);
+        Assert.Contains(choices, x => x.Id == 101 && !x.IsDefault);
+        Assert.Contains(choices, x => x.Id == 103 && !x.IsDefault);
+    }
+}

@@ -3,6 +3,7 @@
     var input = Model.Input;
     var preview = Model.Invitation?.IsPreview == true;
     var isPreviewMode = preview || string.IsNullOrWhiteSpace(Model.Token) || string.Equals(Model.Token, "preview", StringComparison.OrdinalIgnoreCase);
+    var cfg = Model.FormConfig;
 
     // Ensure list collections have at least 1 entry so sections are never blank
     if (input.Education.Count == 0)
@@ -35,346 +36,433 @@
     }
 }
 
+@if (cfg?.IsVisible("VacancySource", true) ?? true)
+{
 <!-- VACANCY SOURCE & DISCOVERY -->
 <section id="vacancy-info">
-    <h2>General information &middot; Vacancy discovery</h2>
-    <p>Please complete all particulars neatly and accurately. In the event that we offer you a position with this Company, this form becomes a part of our records.</p>
+    <h2>@L["General information · Vacancy discovery"]</h2>
+    <p>@L["Please complete all particulars neatly and accurately. In the event that we offer you a position with this Company, this form becomes a part of our records."]</p>
     <div class="fields">
         <div class="span-two">
-            <label>How did you come to know of this vacancy?</label>
+            <label>@L[cfg?.Label("VacancySource", "How did you come to know of this vacancy?") ?? "How did you come to know of this vacancy?"]</label>
             <div class="chip-options">
                 @foreach (var src in new[] { "Website", "Jobstreet", "Search Agent", "Newspaper/Magazine", "Friends/Relatives in OI", "Career Fair", "Professional Associations", "Others" })
                 {
                     <label class="choice-pill">
                         <input type="radio" asp-for="Input.VacancySource" value="@src" />
-                        <span>@src</span>
+                        <span>@L[src]</span>
                     </label>
                 }
             </div>
             <span asp-validation-for="Input.VacancySource"></span>
         </div>
-        <div class="span-two">
-            <label asp-for="Input.VacancySourceOther">If Others, please specify</label>
-            <input asp-for="Input.VacancySourceOther" maxlength="200" placeholder="e.g. LinkedIn, Referral name, Campus drive" />
-            <span asp-validation-for="Input.VacancySourceOther"></span>
-        </div>
+        @if (cfg?.IsVisible("VacancySourceOther", true) ?? true)
+        {
+            <div class="span-two">
+                <label asp-for="Input.VacancySourceOther">@L[cfg?.Label("VacancySourceOther", "If Others, please specify") ?? "If Others, please specify"]</label>
+                <input asp-for="Input.VacancySourceOther" maxlength="200" placeholder="@L["e.g. LinkedIn, Referral name, Campus drive"]" />
+                <span asp-validation-for="Input.VacancySourceOther"></span>
+            </div>
+        }
     </div>
 </section>
+}
 
+@{
+    var showProg = cfg?.IsVisible("EvaluationProgramming", true) ?? true;
+    var showDb = cfg?.IsVisible("EvaluationDatabaseProgramming", true) ?? true;
+    var showMobile = cfg?.IsVisible("EvaluationMobileAppProgramming", true) ?? true;
+    var showCrystal = cfg?.IsVisible("EvaluationCrystalReportDesign", true) ?? true;
+    var showOt = cfg?.IsVisible("EvaluationOvertimeTolerance", true) ?? true;
+    var showEvaluation = showProg || showDb || showMobile || showCrystal || showOt;
+    var qIndex = 1;
+}
+@if (showEvaluation)
+{
 <!-- SPECIAL EVALUATION QUESTIONS (1 to 10 SCALE) -->
 <section id="evaluation-criteria" class="evaluation-card">
     <div class="evaluation-header">
-        <span class="badge-tag">Pre-Interview Evaluation</span>
-        <h2>Interview Evaluation Criteria</h2>
-        <p class="intro-strong">Before we arrange for interview, appreciate if you could answer below few questions:</p>
-        <p class="scale-guideline"><strong>Kindly reply below Scale 1 (Dislike) to 10 (Like):</strong></p>
+        <span class="badge-tag">@L["Pre-Interview Evaluation"]</span>
+        <h2>@L["Interview Evaluation Criteria"]</h2>
+        <p class="intro-strong">@L["Before we arrange for interview, appreciate if you could answer below few questions:"]</p>
+        <p class="scale-guideline"><strong>@L["Kindly reply below Scale 1 (Dislike) to 10 (Like):"]</strong></p>
     </div>
 
     <div class="rating-questions-list">
-        <!-- Question 1 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">1</span>
-                <span class="q-title">What's your interest towards programming? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.Programming == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.Programming" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showProg)
+        {
+            <!-- Question: Programming -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@L[cfg?.Label("EvaluationProgramming", "What's your interest towards programming?") ?? "What's your interest towards programming?"]@((cfg?.IsRequired("EvaluationProgramming") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>@L["Dislike"]</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.Programming == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.Programming" value="@score" required="@((cfg?.IsRequired("EvaluationProgramming") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>@L["Like"]</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.Programming"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.Programming"></span>
-        </div>
+        }
 
-        <!-- Question 2 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">2</span>
-                <span class="q-title">What's your interest towards database programming? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.DatabaseProgramming == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.DatabaseProgramming" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showDb)
+        {
+            <!-- Question: Database Programming -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@L[cfg?.Label("EvaluationDatabaseProgramming", "What's your interest towards database programming?") ?? "What's your interest towards database programming?"]@((cfg?.IsRequired("EvaluationDatabaseProgramming") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>@L["Dislike"]</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.DatabaseProgramming == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.DatabaseProgramming" value="@score" required="@((cfg?.IsRequired("EvaluationDatabaseProgramming") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>@L["Like"]</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.DatabaseProgramming"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.DatabaseProgramming"></span>
-        </div>
+        }
 
-        <!-- Question 3 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">3</span>
-                <span class="q-title">What's your interest towards mobile application programming? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.MobileAppProgramming == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.MobileAppProgramming" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showMobile)
+        {
+            <!-- Question: Mobile App Programming -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@L[cfg?.Label("EvaluationMobileAppProgramming", "What's your interest towards mobile application programming?") ?? "What's your interest towards mobile application programming?"]@((cfg?.IsRequired("EvaluationMobileAppProgramming") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>@L["Dislike"]</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.MobileAppProgramming == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.MobileAppProgramming" value="@score" required="@((cfg?.IsRequired("EvaluationMobileAppProgramming") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>@L["Like"]</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.MobileAppProgramming"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.MobileAppProgramming"></span>
-        </div>
+        }
 
-        <!-- Question 4 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">4</span>
-                <span class="q-title">What's your interest towards Crystal Report Design? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.CrystalReportDesign == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.CrystalReportDesign" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showCrystal)
+        {
+            <!-- Question: Crystal Reports -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@L[cfg?.Label("EvaluationCrystalReportDesign", "What's your interest towards Crystal Report Design?") ?? "What's your interest towards Crystal Report Design?"]@((cfg?.IsRequired("EvaluationCrystalReportDesign") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>@L["Dislike"]</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.CrystalReportDesign == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.CrystalReportDesign" value="@score" required="@((cfg?.IsRequired("EvaluationCrystalReportDesign") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>@L["Like"]</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.CrystalReportDesign"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.CrystalReportDesign"></span>
-        </div>
+        }
 
-        <!-- Question 5 -->
-        <div class="rating-block">
-            <div class="rating-meta">
-                <span class="q-number">5</span>
-                <span class="q-title">What's your tolerance level towards Overtime? *</span>
-            </div>
-            <div class="scale-selector">
-                <span class="scale-label-start">1<small>Dislike</small></span>
-                <div class="scale-chips">
-                    @for (int score = 1; score <= 10; score++)
-                    {
-                        <label class="scale-pill @(input.TechnicalRatings.OvertimeTolerance == score ? "is-selected" : "")">
-                            <input type="radio" asp-for="Input.TechnicalRatings.OvertimeTolerance" value="@score" />
-                            <span>@score</span>
-                        </label>
-                    }
+        @if (showOt)
+        {
+            <!-- Question: Overtime -->
+            <div class="rating-block">
+                <div class="rating-meta">
+                    <span class="q-number">@(qIndex++)</span>
+                    <span class="q-title">@L[cfg?.Label("EvaluationOvertimeTolerance", "What's your tolerance level towards Overtime?") ?? "What's your tolerance level towards Overtime?"]@((cfg?.IsRequired("EvaluationOvertimeTolerance") ?? false) ? " *" : "")</span>
                 </div>
-                <span class="scale-label-end">10<small>Like</small></span>
+                <div class="scale-selector">
+                    <span class="scale-label-start">1<small>@L["Dislike"]</small></span>
+                    <div class="scale-chips">
+                        @for (int score = 1; score <= 10; score++)
+                        {
+                            <label class="scale-pill @(input.TechnicalRatings.OvertimeTolerance == score ? "is-selected" : "")">
+                                <input type="radio" asp-for="Input.TechnicalRatings.OvertimeTolerance" value="@score" required="@((cfg?.IsRequired("EvaluationOvertimeTolerance") ?? false) ? "required" : null)" />
+                                <span>@score</span>
+                            </label>
+                        }
+                    </div>
+                    <span class="scale-label-end">10<small>@L["Like"]</small></span>
+                </div>
+                <span asp-validation-for="Input.TechnicalRatings.OvertimeTolerance"></span>
             </div>
-            <span asp-validation-for="Input.TechnicalRatings.OvertimeTolerance"></span>
-        </div>
+        }
     </div>
 </section>
+}
 
 <!-- SECTION 1 : PERSONAL DATA -->
 <section id="personal-data">
-    <h2>Section 1 : Personal Data</h2>
-    <p>Provide your personal details as per your NRIC or passport.</p>
+    <h2>@L["Section 1 : Personal Data"]</h2>
+    <p>@L["Provide your personal details as per your NRIC or passport."]</p>
     <div class="fields">
         <div class="span-two">
-            <label asp-for="Input.FullName">Full Name (as per NRIC / Passport) *</label>
+            <label asp-for="Input.FullName">@L[cfg?.Label("FullName", "Full Name (as per NRIC / Passport)") ?? "Full Name (as per NRIC / Passport)"] *</label>
             <input asp-for="Input.FullName" autocomplete="name" required />
             <span asp-validation-for="Input.FullName"></span>
         </div>
+        @if (cfg?.IsVisible("PreferredName", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.PreferredName">@L[cfg?.Label("PreferredName", "Preferred Name / Alias (optional)") ?? "Preferred Name / Alias (optional)"]</label>
+                <input asp-for="Input.PreferredName" />
+                <span asp-validation-for="Input.PreferredName"></span>
+            </div>
+        }
         <div>
-            <label asp-for="Input.PreferredName">Preferred Name / Alias (optional)</label>
-            <input asp-for="Input.PreferredName" />
-            <span asp-validation-for="Input.PreferredName"></span>
-        </div>
-        <div>
-            <label asp-for="Input.PersonalEmail">Personal Email Address *</label>
+            <label asp-for="Input.PersonalEmail">@L[cfg?.Label("PersonalEmail", "Personal Email Address") ?? "Personal Email Address"] *</label>
             <input asp-for="Input.PersonalEmail" type="email" autocomplete="email" required />
             <span asp-validation-for="Input.PersonalEmail"></span>
         </div>
         <div>
-            <label asp-for="Input.MobileNo">Mobile Phone Number *</label>
+            <label asp-for="Input.MobileNo">@L[cfg?.Label("MobileNo", "Mobile Phone Number") ?? "Mobile Phone Number"] *</label>
             <input asp-for="Input.MobileNo" autocomplete="tel" required />
             <span asp-validation-for="Input.MobileNo"></span>
         </div>
+        @if (cfg?.IsVisible("HomePhone", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.HomePhone">@L[cfg?.Label("HomePhone", "Home Contact Number") ?? "Home Contact Number"]</label>
+                <input asp-for="Input.HomePhone" autocomplete="tel" />
+                <span asp-validation-for="Input.HomePhone"></span>
+            </div>
+        }
         <div>
-            <label asp-for="Input.HomePhone">Home Contact Number</label>
-            <input asp-for="Input.HomePhone" autocomplete="tel" />
-            <span asp-validation-for="Input.HomePhone"></span>
-        </div>
-        <div>
-            <label asp-for="Input.IdentityNumber">Identity Card No. (New) / Passport No. *</label>
-            <input asp-for="Input.IdentityNumber" autocomplete="off" required placeholder="e.g. 900101-14-1234 or A12345678" />
+            <label asp-for="Input.IdentityNumber">@L[cfg?.Label("IdentityNumber", "Identity Card No. (New) / Passport No.") ?? "Identity Card No. (New) / Passport No."] *</label>
+            <input asp-for="Input.IdentityNumber" autocomplete="off" required placeholder="@L["e.g. 900101-14-1234 or A12345678"]" />
             <span asp-validation-for="Input.IdentityNumber"></span>
         </div>
+        @if (cfg?.IsVisible("OldIdentityCardNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.OldIdentityCardNo">@L[cfg?.Label("OldIdentityCardNo", "Identity Card No. (Old, if applicable)") ?? "Identity Card No. (Old, if applicable)"]</label>
+                <input asp-for="Input.OldIdentityCardNo" autocomplete="off" />
+                <span asp-validation-for="Input.OldIdentityCardNo"></span>
+            </div>
+        }
         <div>
-            <label asp-for="Input.OldIdentityCardNo">Identity Card No. (Old, if applicable)</label>
-            <input asp-for="Input.OldIdentityCardNo" autocomplete="off" />
-            <span asp-validation-for="Input.OldIdentityCardNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.DateOfBirth">Date of Birth *</label>
+            <label asp-for="Input.DateOfBirth">@L[cfg?.Label("DateOfBirth", "Date of Birth") ?? "Date of Birth"] *</label>
             <input asp-for="Input.DateOfBirth" type="date" required />
             <span asp-validation-for="Input.DateOfBirth"></span>
         </div>
-        <div>
-            <label asp-for="Input.PlaceOfBirth">Place of Birth</label>
-            <input asp-for="Input.PlaceOfBirth" placeholder="e.g. Kuala Lumpur, Penang" />
-            <span asp-validation-for="Input.PlaceOfBirth"></span>
-        </div>
-        <div>
-            <label asp-for="Input.Age">Age</label>
-            <input asp-for="Input.Age" type="number" min="16" max="100" />
-            <span asp-validation-for="Input.Age"></span>
-        </div>
-        <div>
-            <label asp-for="Input.GenderId">Gender *</label>
-            <select asp-for="Input.GenderId">
-                <option value="">Choose...</option>
-                @foreach (var g in Model.Ref("GENDER"))
-                {
-                    <option value="@g.Id" selected="@(g.Id == input.GenderId)">@g.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.GenderId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.NationalityId">Nationality</label>
-            <select asp-for="Input.NationalityId">
-                <option value="">Choose...</option>
-                @foreach (var n in Model.Ref("NATIONALITY"))
-                {
-                    <option value="@n.Id" selected="@(n.Id == input.NationalityId)">@n.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.NationalityId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.RaceId">Race</label>
-            <select asp-for="Input.RaceId">
-                <option value="">Choose...</option>
-                @foreach (var r in Model.Ref("RACE"))
-                {
-                    <option value="@r.Id" selected="@(r.Id == input.RaceId)">@r.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.RaceId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.ReligionId">Religion</label>
-            <select asp-for="Input.ReligionId">
-                <option value="">Choose...</option>
-                @foreach (var r in Model.Ref("RELIGION"))
-                {
-                    <option value="@r.Id" selected="@(r.Id == input.ReligionId)">@r.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.ReligionId"></span>
-        </div>
-        <div>
-            <label asp-for="Input.MaritalStatusId">Marital Status</label>
-            <select asp-for="Input.MaritalStatusId">
-                <option value="">Choose...</option>
-                @foreach (var m in Model.Ref("MARITAL_STATUS"))
-                {
-                    <option value="@m.Id" selected="@(m.Id == input.MaritalStatusId)">@m.ValueName</option>
-                }
-            </select>
-            <span asp-validation-for="Input.MaritalStatusId"></span>
-        </div>
+        @if (cfg?.IsVisible("PlaceOfBirth", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.PlaceOfBirth">@L[cfg?.Label("PlaceOfBirth", "Place of Birth") ?? "Place of Birth"]</label>
+                <input asp-for="Input.PlaceOfBirth" placeholder="@L["e.g. Kuala Lumpur, Penang"]" />
+                <span asp-validation-for="Input.PlaceOfBirth"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("Age", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.Age">@L[cfg?.Label("Age", "Age") ?? "Age"]</label>
+                <input asp-for="Input.Age" type="number" min="16" max="100" />
+                <span asp-validation-for="Input.Age"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("GenderId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.GenderId">@L[cfg?.Label("GenderId", "Gender") ?? "Gender"]@((cfg?.IsRequired("GenderId") ?? true) ? " *" : "")</label>
+                <select asp-for="Input.GenderId" required="@((cfg?.IsRequired("GenderId") ?? true) ? "required" : null)">
+                    <option value="">@L["Choose..."]</option>
+                    @foreach (var g in Model.Ref("GENDER"))
+                    {
+                        <option value="@g.Id" selected="@(g.Id == input.GenderId)">@g.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.GenderId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("NationalityId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.NationalityId">@L[cfg?.Label("NationalityId", "Nationality") ?? "Nationality"]@((cfg?.IsRequired("NationalityId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.NationalityId" required="@((cfg?.IsRequired("NationalityId") ?? false) ? "required" : null)">
+                    <option value="">@L["Choose..."]</option>
+                    @foreach (var n in Model.Ref("NATIONALITY"))
+                    {
+                        <option value="@n.Id" selected="@(n.Id == input.NationalityId)">@n.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.NationalityId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("RaceId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.RaceId">@L[cfg?.Label("RaceId", "Race") ?? "Race"]@((cfg?.IsRequired("RaceId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.RaceId" required="@((cfg?.IsRequired("RaceId") ?? false) ? "required" : null)">
+                    <option value="">@L["Choose..."]</option>
+                    @foreach (var r in Model.Ref("RACE"))
+                    {
+                        <option value="@r.Id" selected="@(r.Id == input.RaceId)">@r.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.RaceId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("ReligionId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.ReligionId">@L[cfg?.Label("ReligionId", "Religion") ?? "Religion"]@((cfg?.IsRequired("ReligionId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.ReligionId" required="@((cfg?.IsRequired("ReligionId") ?? false) ? "required" : null)">
+                    <option value="">@L["Choose..."]</option>
+                    @foreach (var r in Model.Ref("RELIGION"))
+                    {
+                        <option value="@r.Id" selected="@(r.Id == input.ReligionId)">@r.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.ReligionId"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("MaritalStatusId", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.MaritalStatusId">@L[cfg?.Label("MaritalStatusId", "Marital Status") ?? "Marital Status"]@((cfg?.IsRequired("MaritalStatusId") ?? false) ? " *" : "")</label>
+                <select asp-for="Input.MaritalStatusId" required="@((cfg?.IsRequired("MaritalStatusId") ?? false) ? "required" : null)">
+                    <option value="">@L["Choose..."]</option>
+                    @foreach (var m in Model.Ref("MARITAL_STATUS"))
+                    {
+                        <option value="@m.Id" selected="@(m.Id == input.MaritalStatusId)">@m.ValueName</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.MaritalStatusId"></span>
+            </div>
+        }
 
         <!-- Residential Address -->
         <div class="span-two">
-            <label asp-for="Input.Address">Residential Address *</label>
+            <label asp-for="Input.Address">@L[cfg?.Label("Address", "Residential Address") ?? "Residential Address"] *</label>
             <textarea asp-for="Input.Address" rows="2" required></textarea>
             <span asp-validation-for="Input.Address"></span>
         </div>
-        <div>
-            <label asp-for="Input.AddressPostcode">Residential Postcode</label>
-            <input asp-for="Input.AddressPostcode" />
-            <span asp-validation-for="Input.AddressPostcode"></span>
-        </div>
-        <div>
-            <label asp-for="Input.AddressCity">Residential City</label>
-            <input asp-for="Input.AddressCity" />
-            <span asp-validation-for="Input.AddressCity"></span>
-        </div>
-        <div>
-            <label asp-for="Input.AddressState">Residential State</label>
-            <input asp-for="Input.AddressState" />
-            <span asp-validation-for="Input.AddressState"></span>
-        </div>
-        <div>
-            <label asp-for="Input.AddressCountry">Residential Country</label>
-            <input asp-for="Input.AddressCountry" />
-            <span asp-validation-for="Input.AddressCountry"></span>
-        </div>
+        @if (cfg?.IsVisible("AddressPostcode", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressPostcode">@L[cfg?.Label("AddressPostcode", "Residential Postcode") ?? "Residential Postcode"]</label>
+                <input asp-for="Input.AddressPostcode" />
+                <span asp-validation-for="Input.AddressPostcode"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("AddressCity", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressCity">@L[cfg?.Label("AddressCity", "Residential City") ?? "Residential City"]</label>
+                <input asp-for="Input.AddressCity" />
+                <span asp-validation-for="Input.AddressCity"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("AddressState", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressState">@L[cfg?.Label("AddressState", "Residential State") ?? "Residential State"]</label>
+                <input asp-for="Input.AddressState" />
+                <span asp-validation-for="Input.AddressState"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("AddressCountry", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.AddressCountry">@L[cfg?.Label("AddressCountry", "Residential Country") ?? "Residential Country"]</label>
+                <input asp-for="Input.AddressCountry" />
+                <span asp-validation-for="Input.AddressCountry"></span>
+            </div>
+        }
 
         <!-- Correspondence Address -->
-        <div class="span-two">
-            <label asp-for="Input.PermanentAddress">Correspondence / Permanent Address (leave blank if same as residential)</label>
-            <textarea asp-for="Input.PermanentAddress" rows="2"></textarea>
-            <span asp-validation-for="Input.PermanentAddress"></span>
-        </div>
-        <div>
-            <label asp-for="Input.CorrespondencePostcode">Correspondence Postcode</label>
-            <input asp-for="Input.CorrespondencePostcode" />
-            <span asp-validation-for="Input.CorrespondencePostcode"></span>
-        </div>
+        @if (cfg?.IsVisible("PermanentAddress", true) ?? true)
+        {
+            <div class="span-two">
+                <label asp-for="Input.PermanentAddress">@L[cfg?.Label("PermanentAddress", "Correspondence / Permanent Address (leave blank if same as residential)") ?? "Correspondence / Permanent Address (leave blank if same as residential)"]</label>
+                <textarea asp-for="Input.PermanentAddress" rows="2"></textarea>
+                <span asp-validation-for="Input.PermanentAddress"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("CorrespondencePostcode", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.CorrespondencePostcode">@L[cfg?.Label("CorrespondencePostcode", "Correspondence Postcode") ?? "Correspondence Postcode"]</label>
+                <input asp-for="Input.CorrespondencePostcode" />
+                <span asp-validation-for="Input.CorrespondencePostcode"></span>
+            </div>
+        }
 
         <!-- Statutory Information -->
-        <div>
-            <label asp-for="Input.EpfNo">EPF No. (KWSP)</label>
-            <input asp-for="Input.EpfNo" autocomplete="off" />
-            <span asp-validation-for="Input.EpfNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.SocsoNo">SOCSO No. (PERKESO)</label>
-            <input asp-for="Input.SocsoNo" autocomplete="off" />
-            <span asp-validation-for="Input.SocsoNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.IncomeTaxNo">Income Tax No. (LHDN)</label>
-            <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
-            <span asp-validation-for="Input.IncomeTaxNo"></span>
-        </div>
-        <div>
-            <label asp-for="Input.EisNo">EIS No. (SIP)</label>
-            <input asp-for="Input.EisNo" autocomplete="off" />
-            <span asp-validation-for="Input.EisNo"></span>
-        </div>
+        @if (cfg?.IsVisible("EpfNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.EpfNo">@L[cfg?.Label("EpfNo", "EPF No. (KWSP)") ?? "EPF No. (KWSP)"]</label>
+                <input asp-for="Input.EpfNo" autocomplete="off" />
+                <span asp-validation-for="Input.EpfNo"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("SocsoNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.SocsoNo">@L[cfg?.Label("SocsoNo", "SOCSO No. (PERKESO)") ?? "SOCSO No. (PERKESO)"]</label>
+                <input asp-for="Input.SocsoNo" autocomplete="off" />
+                <span asp-validation-for="Input.SocsoNo"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("IncomeTaxNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.IncomeTaxNo">@L[cfg?.Label("IncomeTaxNo", "Income Tax No. (LHDN)") ?? "Income Tax No. (LHDN)"]</label>
+                <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
+                <span asp-validation-for="Input.IncomeTaxNo"></span>
+            </div>
+        }
+        @if (cfg?.IsVisible("EisNo", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.EisNo">@L[cfg?.Label("EisNo", "EIS No. (SIP)") ?? "EIS No. (SIP)"]</label>
+                <input asp-for="Input.EisNo" autocomplete="off" />
+                <span asp-validation-for="Input.EisNo"></span>
+            </div>
+        }
 
         <!-- Bank Details -->
         <div>
-            <label asp-for="Input.BankName">Bank (for Salary Disbursement) *</label>
-            <input asp-for="Input.BankName" list="malaysia-banks-list" placeholder="e.g. Maybank, CIMB Bank, Public Bank" required autocomplete="off" />
-            <datalist id="malaysia-banks-list">
-                @foreach (var b in Model.Ref("BANK"))
-                {
-                    <option value="@b.ValueName">@b.ValueName</option>
-                }
-            </datalist>
+            <label asp-for="Input.BankName">@L[cfg?.Label("BankId", "Bank (for Salary Disbursement)") ?? "Bank (for Salary Disbursement)"] *</label>
+            <input type="text" asp-for="Input.BankName" placeholder="@L["e.g. Maybank, CIMB Bank, Public Bank"]" required autocomplete="off" />
             <span asp-validation-for="Input.BankName"></span>
             <span asp-validation-for="Input.BankId"></span>
         </div>
         <div>
-            <label asp-for="Input.BankAccountNumber">Bank Account Number *</label>
+            <label asp-for="Input.BankAccountNumber">@L[cfg?.Label("BankAccountNumber", "Bank Account Number") ?? "Bank Account Number"] *</label>
             <input asp-for="Input.BankAccountNumber" autocomplete="off" required />
             <span asp-validation-for="Input.BankAccountNumber"></span>
         </div>
         <div class="span-two">
-            <label asp-for="Input.BankAccountHolderName">Bank Account Holder Name *</label>
+            <label asp-for="Input.BankAccountHolderName">@L[cfg?.Label("BankAccountHolderName", "Bank Account Holder Name") ?? "Bank Account Holder Name"] *</label>
             <input asp-for="Input.BankAccountHolderName" autocomplete="name" required />
             <span asp-validation-for="Input.BankAccountHolderName"></span>
         </div>
@@ -383,18 +471,18 @@
 
 <!-- SECTION 2 : FAMILY DATA -->
 <section id="family-data">
-    <h2>Section 2 : Family Data</h2>
-    <p>Please enter details of your immediate family members (Father, Mother, Spouse, Siblings, and Children).</p>
+    <h2>@L["Section 2 : Family Data"]</h2>
+    <p>@L["Please enter details of your immediate family members (Father, Mother, Spouse, Siblings, and Children)."]</p>
     
-    <h3>Parents, Spouse &amp; Siblings</h3>
+    <h3>@L["Parents, Spouse & Siblings"]</h3>
     <div class="table-responsive">
         <table class="form-matrix-table">
             <thead>
                 <tr>
-                    <th style="width:130px;">Relation</th>
-                    <th>Name</th>
-                    <th>Occupation</th>
-                    <th>Employer</th>
+                    <th style="width:130px;">@L["Relation"]</th>
+                    <th>@L["Name"]</th>
+                    <th>@L["Occupation"]</th>
+                    <th>@L["Employer"]</th>
                     <th class="action-col" style="width:50px;"></th>
                 </tr>
             </thead>
@@ -406,16 +494,16 @@
                         var isFixed = input.FamilyMembers[n].MemberType is "Father" or "Mother" or "Spouse";
                         <tr class="family-member-row @(isFixed ? "family-fixed-row" : "family-sibling-row")" data-fixed="@(isFixed ? "true" : "false")">
                             <td>
-                                <strong>@input.FamilyMembers[n].MemberType</strong>
+                                <strong>@L[input.FamilyMembers[n].MemberType ?? ""]</strong>
                                 <input type="hidden" asp-for="Input.FamilyMembers[n].MemberType" />
                             </td>
-                            <td><input asp-for="Input.FamilyMembers[n].Name" placeholder="Full name" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="Occupation" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="Employer" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Name" placeholder="@L["Full name"]" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="@L["Occupation"]" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="@L["Employer"]" /></td>
                             <td class="action-col">
                                 @if (!preview && !isFixed)
                                 {
-                                    <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Sibling">
+                                    <button type="button" class="btn-remove-row" data-action="remove-family" title="@L["Remove Sibling"]">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                     </button>
                                 }
@@ -428,22 +516,22 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addSiblingRow()">
+        <button type="button" class="btn-add-row" data-action="add-sibling">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Sibling</span>
+        <span>@L["Add Sibling"]</span>
         </button>
     }
 
-    <h3 style="margin-top:28px;">Children</h3>
+    <h3 style="margin-top:28px;">@L["Children"]</h3>
     <div class="table-responsive">
         <table class="form-matrix-table">
             <thead>
                 <tr>
-                    <th>Name</th>
-                    <th style="width:120px;">Gender</th>
-                    <th style="width:90px;">Age</th>
-                    <th>Occupation / School</th>
-                    <th>Employer / Institution</th>
+                    <th>@L["Name"]</th>
+                    <th style="width:120px;">@L["Gender"]</th>
+                    <th style="width:90px;">@L["Age"]</th>
+                    <th>@L["Occupation / School"]</th>
+                    <th>@L["Employer / Institution"]</th>
                     <th class="action-col" style="width:50px;"></th>
                 </tr>
             </thead>
@@ -452,7 +540,7 @@
                     var childCount = input.FamilyMembers.Count(f => f.MemberType == "Child");
                 }
                 <tr id="empty-children-placeholder" class="empty-state-row" style="@(childCount > 0 ? "display:none;" : "")">
-                    <td colspan="6">No children added. If you have children, click <strong>Add Child</strong> below to specify.</td>
+                    <td colspan="6">@L["No children added. If you have children, click"] <strong>@L["Add Child"]</strong> @L["below to specify."]</td>
                 </tr>
                 @for (var n = 0; n < input.FamilyMembers.Count; n++)
                 {
@@ -461,22 +549,22 @@
                         <tr class="family-member-row family-child-row">
                             <td>
                                 <input type="hidden" asp-for="Input.FamilyMembers[n].MemberType" value="Child" />
-                                <input asp-for="Input.FamilyMembers[n].Name" placeholder="Child's full name" />
+                                <input asp-for="Input.FamilyMembers[n].Name" placeholder="@L["Child's full name"]" />
                             </td>
                             <td>
                                 <select asp-for="Input.FamilyMembers[n].Gender">
-                                    <option value="">Choose...</option>
-                                    <option value="Male" selected="@(input.FamilyMembers[n].Gender == "Male")">Male</option>
-                                    <option value="Female" selected="@(input.FamilyMembers[n].Gender == "Female")">Female</option>
+                                    <option value="">@L["Choose..."]</option>
+                                    <option value="Male" selected="@(input.FamilyMembers[n].Gender == "Male")">@L["Male"]</option>
+                                    <option value="Female" selected="@(input.FamilyMembers[n].Gender == "Female")">@L["Female"]</option>
                                 </select>
                             </td>
-                            <td><input asp-for="Input.FamilyMembers[n].Age" type="number" min="0" max="60" placeholder="Age" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="Occupation / School" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="Employer / Institution" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Age" type="number" min="0" max="60" placeholder="@L["Age"]" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="@L["Occupation / School"]" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="@L["Employer / Institution"]" /></td>
                             <td class="action-col">
                                 @if (!preview)
                                 {
-                                    <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Child">
+                                    <button type="button" class="btn-remove-row" data-action="remove-family" title="@L["Remove Child"]">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                     </button>
                                 }
@@ -489,19 +577,19 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addChildRow()">
+        <button type="button" class="btn-add-row" data-action="add-child">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Child</span>
+        <span>@L["Add Child"]</span>
         </button>
     }
 </section>
 
 <!-- SECTION 3 : EDUCATION & PROFESSIONAL QUALIFICATIONS -->
 <section id="education">
-    <h2>Section 3 : Education &amp; Professional Qualifications</h2>
-    <p>Please list your educational institutions and qualifications achieved.</p>
+    <h2>@L["Section 3 : Education & Professional Qualifications"]</h2>
+    <p>@L["Please list your educational institutions and qualifications achieved."]</p>
     
-    <h3>Academic Education</h3>
+    <h3>@L["Academic Education"]</h3>
     <div id="education-container">
         @for (var n = 0; n < input.Education.Count; n++)
         {
@@ -513,23 +601,23 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEducationCard(this)" title="Remove qualification" style="@(input.Education.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-education" title="@L["Remove qualification"]" style="@(input.Education.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                        <span>Remove</span>
+                        <span>@L["Remove"]</span>
                         </button>
                     }
                 </div>
                 <input type="hidden" asp-for="Input.Education[n].Id" />
                 <div class="fields">
                     <div class="span-two">
-                        <label>Name of University / College / School</label>
-                        <input asp-for="Input.Education[n].Institution" placeholder="Institution name" />
+                        <label>@L["Name of University / College / School"]</label>
+                        <input asp-for="Input.Education[n].Institution" placeholder="@L["Institution name"]" />
                         <span asp-validation-for="Input.Education[n].Institution"></span>
                     </div>
                     <div>
-                        <label>Education Level</label>
+                        <label>@L["Education Level"]</label>
                         <select asp-for="Input.Education[n].EducationLevelId">
-                            <option value="">Choose...</option>
+                            <option value="">@L["Choose..."]</option>
                             @foreach (var r in Model.Ref("EDUCATION_LEVEL"))
                             {
                                 <option value="@r.Id" selected="@(r.Id == input.Education[n].EducationLevelId)">@r.ValueName</option>
@@ -537,18 +625,22 @@
                         </select>
                     </div>
                     <div>
-                        <label>Qualification Achieved / Degree / Diploma</label>
-                        <input asp-for="Input.Education[n].FieldOfStudy" placeholder="e.g. Bachelor of Computer Science" />
+                        <label>@L["Qualification Achieved / Degree / Diploma"]</label>
+                        <input asp-for="Input.Education[n].FieldOfStudy" placeholder="@L["e.g. Bachelor of Computer Science"]" />
                     </div>
                     <div>
-                        <label>Result / CGPA</label>
-                        <input asp-for="Input.Education[n].GradeOrCgpa" placeholder="e.g. 3.75, First Class" />
+                        <label>@L["Result / CGPA"]</label>
+                        <input asp-for="Input.Education[n].GradeOrCgpa" placeholder="@L["e.g. 3.75, First Class"]" />
                     </div>
                     <div>
-                        <label>Start &amp; End Year</label>
+                        <label>@L["Honors / Awards"]</label>
+                        <input asp-for="Input.Education[n].HonorsAwards" placeholder="@L["e.g. Dean's List, First Class"]" />
+                    </div>
+                    <div>
+                        <label>@L["Start & End Year"]</label>
                         <div style="display:flex;gap:8px;">
-                            <input asp-for="Input.Education[n].StartYear" type="number" placeholder="Start" style="width:50%;" />
-                            <input asp-for="Input.Education[n].EndYear" type="number" placeholder="End" style="width:50%;" />
+                            <input asp-for="Input.Education[n].StartYear" type="number" placeholder="@L["Start"]" style="width:50%;" />
+                            <input asp-for="Input.Education[n].EndYear" type="number" placeholder="@L["End"]" style="width:50%;" />
                         </div>
                     </div>
                 </div>
@@ -557,37 +649,37 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEducationCard()">
+        <button type="button" class="btn-add-row" data-action="add-education">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Academic Education</span>
+        <span>@L["Add Academic Education"]</span>
         </button>
     }
 
-    <h3 style="margin-top:28px;">Membership of Professional Organisations</h3>
+    <h3 style="margin-top:28px;">@L["Membership of Professional Organisations"]</h3>
     <div class="table-responsive">
         <table class="form-matrix-table">
             <thead>
                 <tr>
-                    <th>Institute / Organisation</th>
-                    <th>Grade of Membership</th>
-                    <th style="width:140px;">Date Joined</th>
+                    <th>@L["Institute / Organisation"]</th>
+                    <th>@L["Grade of Membership"]</th>
+                    <th style="width:140px;">@L["Date Joined"]</th>
                     <th class="action-col" style="width:50px;"></th>
                 </tr>
             </thead>
             <tbody id="membership-table-body">
                 <tr id="empty-membership-placeholder" class="empty-state-row" style="@(input.ProfessionalMemberships.Count > 0 ? "display:none;" : "")">
-                    <td colspan="4">No professional memberships added. Click <strong>Add Professional Membership</strong> below if applicable.</td>
+                    <td colspan="4">@L["No professional memberships added. Click"] <strong>@L["Add Professional Membership"]</strong> @L["below if applicable."]</td>
                 </tr>
                 @for (var n = 0; n < input.ProfessionalMemberships.Count; n++)
                 {
                     <tr class="membership-row">
-                        <td><input asp-for="Input.ProfessionalMemberships[n].Institution" placeholder="Institute / Organisation name" /></td>
-                        <td><input asp-for="Input.ProfessionalMemberships[n].GradeOfMembership" placeholder="e.g. Member, Fellow, Graduate" /></td>
-                        <td><input asp-for="Input.ProfessionalMemberships[n].DateJoined" placeholder="MM/YYYY" /></td>
+                        <td><input asp-for="Input.ProfessionalMemberships[n].Institution" placeholder="@L["Institute / Organisation name"]" /></td>
+                        <td><input asp-for="Input.ProfessionalMemberships[n].GradeOfMembership" placeholder="@L["e.g. Member, Fellow, Graduate"]" /></td>
+                        <td><input asp-for="Input.ProfessionalMemberships[n].DateJoined" placeholder="@L["MM/YYYY"]" /></td>
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'membership-row', '#empty-membership-placeholder', 'Input.ProfessionalMemberships')" title="Remove membership">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="@L["Remove membership"]">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -599,26 +691,26 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addMembershipRow()">
+        <button type="button" class="btn-add-row" data-action="add-membership">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Professional Membership</span>
+        <span>@L["Add Professional Membership"]</span>
         </button>
     }
 
     <div class="fields" style="margin-top:20px;">
         <div class="span-two">
-            <label>Are you presently pursuing any course?</label>
+            <label>@L["Are you presently pursuing any course?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentlyPursuingCourse" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentlyPursuingCourse" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentlyPursuingCourse" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentlyPursuingCourse" value="true" /><span>@L["Yes"]</span></label>
             </div>
         </div>
         <div class="span-two">
-            <label asp-for="Input.PursuingCourseDetails">If yes, please give details</label>
+            <label asp-for="Input.PursuingCourseDetails">@L["If yes, please give details"]</label>
             <textarea asp-for="Input.PursuingCourseDetails" rows="2"></textarea>
         </div>
         <div class="span-two">
-            <label asp-for="Input.AcademicHonors">List academic honors, scholarship, honorary societies, or extracurricular participation</label>
+            <label asp-for="Input.AcademicHonors">@L["List academic honors, scholarship, honorary societies, or extracurricular participation"]</label>
             <textarea asp-for="Input.AcademicHonors" rows="3"></textarea>
         </div>
     </div>
@@ -626,77 +718,77 @@
 
 <!-- SECTION 4 : EMPLOYMENT HISTORY -->
 <section id="employment">
-    <h2>Section 4 : Employment History</h2>
-    <p>Please provide details of your current employment followed by past employment record.</p>
+    <h2>@L["Section 4 : Employment History"]</h2>
+    <p>@L["Please provide details of your current employment followed by past employment record."]</p>
 
-    <h3>Current Employment</h3>
+    <h3>@L["Current Employment"]</h3>
     <div class="fields">
         <div>
-            <label asp-for="Input.CurrentEmployment.OrganizationName">Organization Name</label>
+            <label asp-for="Input.CurrentEmployment.OrganizationName">@L["Organization Name"]</label>
             <input asp-for="Input.CurrentEmployment.OrganizationName" />
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.CurrentPosition">Current Position</label>
+            <label asp-for="Input.CurrentEmployment.CurrentPosition">@L["Current Position"]</label>
             <input asp-for="Input.CurrentEmployment.CurrentPosition" />
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.CommencingPosition">Commencing Position</label>
+            <label asp-for="Input.CurrentEmployment.CommencingPosition">@L["Commencing Position"]</label>
             <input asp-for="Input.CurrentEmployment.CommencingPosition" />
         </div>
         <div>
-            <label>Employment Dates (From &ndash; To)</label>
+            <label>@L["Employment Dates (From – To)"]</label>
             <div style="display:flex;gap:8px;">
                 <input asp-for="Input.CurrentEmployment.FromDate" type="date" style="width:50%;" />
                 <input asp-for="Input.CurrentEmployment.ToDate" type="date" style="width:50%;" />
             </div>
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.BasicSalary">Basic Salary (RM)</label>
+            <label asp-for="Input.CurrentEmployment.BasicSalary">@L["Basic Salary (RM)"]</label>
             <input asp-for="Input.CurrentEmployment.BasicSalary" type="number" step="0.01" />
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.Allowance">Allowance (RM)</label>
+            <label asp-for="Input.CurrentEmployment.Allowance">@L["Allowance (RM)"]</label>
             <input asp-for="Input.CurrentEmployment.Allowance" type="number" step="0.01" />
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.LastBonusMonths">Last Bonus (Months)</label>
-            <input asp-for="Input.CurrentEmployment.LastBonusMonths" placeholder="e.g. 2.5 months" />
+            <label asp-for="Input.CurrentEmployment.LastBonusMonths">@L["Last Bonus (Months)"]</label>
+            <input asp-for="Input.CurrentEmployment.LastBonusMonths" placeholder="@L["e.g. 2.5 months"]" />
         </div>
         <div>
-            <label>Employment Terms</label>
+            <label>@L["Employment Terms"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.IsPermanent" value="true" /><span>Permanent</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.IsPermanent" value="false" /><span>Contract</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.IsPermanent" value="true" /><span>@L["Permanent"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.IsPermanent" value="false" /><span>@L["Contract"]</span></label>
             </div>
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.ReportingTo">Reporting To</label>
-            <input asp-for="Input.CurrentEmployment.ReportingTo" placeholder="Designation / Name" />
+            <label asp-for="Input.CurrentEmployment.ReportingTo">@L["Reporting To"]</label>
+            <input asp-for="Input.CurrentEmployment.ReportingTo" placeholder="@L["Designation / Name"]" />
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.EmployeesSupervised">No. of Employees Supervised</label>
+            <label asp-for="Input.CurrentEmployment.EmployeesSupervised">@L["No. of Employees Supervised"]</label>
             <input asp-for="Input.CurrentEmployment.EmployeesSupervised" type="number" min="0" />
         </div>
         <div class="span-two">
-            <label asp-for="Input.CurrentEmployment.Responsibilities">Key Responsibilities</label>
+            <label asp-for="Input.CurrentEmployment.Responsibilities">@L["Key Responsibilities"]</label>
             <textarea asp-for="Input.CurrentEmployment.Responsibilities" rows="3"></textarea>
         </div>
         <div class="span-two">
-            <label asp-for="Input.CurrentEmployment.ReasonForLeaving">Reason/s for Wanting to Leave</label>
+            <label asp-for="Input.CurrentEmployment.ReasonForLeaving">@L["Reason/s for Wanting to Leave"]</label>
             <textarea asp-for="Input.CurrentEmployment.ReasonForLeaving" rows="2"></textarea>
         </div>
         <div class="span-two">
-            <label>Do you have any objection to the Company referring to your present employer to verify the above?</label>
+            <label>@L["Do you have any objection to the Company referring to your present employer to verify the above?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.ObjectionToContactPresentEmployer" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.ObjectionToContactPresentEmployer" value="true" /><span>Yes, but may contact at a later date</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.ObjectionToContactPresentEmployer" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.ObjectionToContactPresentEmployer" value="true" /><span>@L["Yes, but may contact at a later date"]</span></label>
             </div>
-            <input asp-for="Input.CurrentEmployment.ContactPersonAndNo" style="margin-top:8px;" placeholder="Contact Person &amp; Phone No. (if No objection)" />
+            <input asp-for="Input.CurrentEmployment.ContactPersonAndNo" style="margin-top:8px;" placeholder="@L["Contact Person & Phone No. (if No objection)"]" />
         </div>
     </div>
 
-    <h3 style="margin-top:28px;">Past Employment Record</h3>
-    <p>List most recent jobs first, and indicate any periods in which you were not employed.</p>
+    <h3 style="margin-top:28px;">@L["Past Employment Record"]</h3>
+    <p>@L["List most recent jobs first, and indicate any periods in which you were not employed."]</p>
     <div id="employment-container">
         @for (var n = 0; n < input.Employment.Count; n++)
         {
@@ -708,39 +800,39 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEmploymentCard(this)" title="Remove employment record" style="@(input.Employment.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-employment" title="@L["Remove employment record"]" style="@(input.Employment.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                        <span>Remove</span>
+                        <span>@L["Remove"]</span>
                         </button>
                     }
                 </div>
                 <input type="hidden" asp-for="Input.Employment[n].Id" />
                 <div class="fields">
                     <div>
-                        <label>Name of Employer</label>
-                        <input asp-for="Input.Employment[n].CompanyName" placeholder="Company name" />
+                        <label>@L["Name of Employer"]</label>
+                        <input asp-for="Input.Employment[n].CompanyName" placeholder="@L["Company name"]" />
                     </div>
                     <div>
-                        <label>Last Position Held</label>
-                        <input asp-for="Input.Employment[n].Position" placeholder="Position" />
+                        <label>@L["Last Position Held"]</label>
+                        <input asp-for="Input.Employment[n].Position" placeholder="@L["Position"]" />
                     </div>
                     <div>
-                        <label>Salary (Commencing RM &ndash; Last Drawn RM)</label>
+                        <label>@L["Salary (Commencing RM – Last Drawn RM)"]</label>
                         <div style="display:flex;gap:8px;">
-                            <input asp-for="Input.Employment[n].CommencingSalary" type="number" step="0.01" placeholder="Commencing" style="width:50%;" />
-                            <input asp-for="Input.Employment[n].LastSalary" type="number" step="0.01" placeholder="Last Drawn" style="width:50%;" />
+                            <input asp-for="Input.Employment[n].CommencingSalary" type="number" step="0.01" placeholder="@L["Commencing"]" style="width:50%;" />
+                            <input asp-for="Input.Employment[n].LastSalary" type="number" step="0.01" placeholder="@L["Last Drawn"]" style="width:50%;" />
                         </div>
                     </div>
                     <div>
-                        <label>Dates (Joined &ndash; Left)</label>
+                        <label>@L["Dates (Joined – Left)"]</label>
                         <div style="display:flex;gap:8px;">
                             <input asp-for="Input.Employment[n].StartDate" type="date" style="width:50%;" />
                             <input asp-for="Input.Employment[n].EndDate" type="date" style="width:50%;" />
                         </div>
                     </div>
                     <div class="span-two">
-                        <label>Reason/s for Leaving</label>
-                        <input asp-for="Input.Employment[n].ReasonForLeaving" placeholder="Reason for leaving" />
+                        <label>@L["Reason/s for Leaving"]</label>
+                        <input asp-for="Input.Employment[n].ReasonForLeaving" placeholder="@L["Reason for leaving"]" />
                     </div>
                 </div>
             </div>
@@ -748,77 +840,77 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEmploymentCard()">
+        <button type="button" class="btn-add-row" data-action="add-employment">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Past Employment</span>
+        <span>@L["Add Past Employment"]</span>
         </button>
     }
 </section>
 
 <!-- SECTION 5 : HEALTH & FITNESS -->
 <section id="health">
-    <h2>Section 5 : Health &amp; Fitness</h2>
+    <h2>@L["Section 5 : Health & Fitness"]</h2>
     <div class="fields">
         <div class="span-two">
-            <label>Present state of health:</label>
+            <label>@L["Present state of health:"]</label>
             <div class="chip-options">
                 @foreach (var state in new[] { "Excellent", "Good", "Fair", "Poor" })
                 {
                     <label class="choice-pill">
                         <input type="radio" asp-for="Input.Health.StateOfHealth" value="@state" />
-                        <span>@state</span>
+                        <span>@L[state]</span>
                     </label>
                 }
             </div>
         </div>
         <div class="span-two">
-            <label>Are you suffering or have you suffered from any major illness or disability?</label>
+            <label>@L["Are you suffering or have you suffered from any major illness or disability?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasMajorIllness" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasMajorIllness" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasMajorIllness" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasMajorIllness" value="true" /><span>@L["Yes"]</span></label>
             </div>
-            <textarea asp-for="Input.Health.MajorIllnessDetails" rows="2" style="margin-top:8px;" placeholder="If yes, please give details"></textarea>
+            <textarea asp-for="Input.Health.MajorIllnessDetails" rows="2" style="margin-top:8px;" placeholder="@L["If yes, please give details"]"></textarea>
         </div>
         <div class="span-two">
-            <label>Have you ever been hospitalised for any operation or other reasons?</label>
+            <label>@L["Have you ever been hospitalised for any operation or other reasons?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasHospitalisation" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasHospitalisation" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasHospitalisation" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasHospitalisation" value="true" /><span>@L["Yes"]</span></label>
             </div>
-            <textarea asp-for="Input.Health.HospitalisationDetails" rows="2" style="margin-top:8px;" placeholder="If yes, please give details"></textarea>
+            <textarea asp-for="Input.Health.HospitalisationDetails" rows="2" style="margin-top:8px;" placeholder="@L["If yes, please give details"]"></textarea>
         </div>
         <div class="span-two">
-            <label>Are you suffering from any perpetual illness that needs constant medical treatment?</label>
+            <label>@L["Are you suffering from any perpetual illness that needs constant medical treatment?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasPerpetualIllness" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasPerpetualIllness" value="true" /><span>Yes</span></label>
-            </div>
-        </div>
-        <div class="span-two">
-            <label>Are you pregnant now? (Only applicable to female applicants)</label>
-            <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.IsPregnant" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.Health.IsPregnant" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasPerpetualIllness" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.HasPerpetualIllness" value="true" /><span>@L["Yes"]</span></label>
             </div>
         </div>
         <div class="span-two">
-            <label asp-for="Input.Health.SportsHobbies">Sports / Hobbies / Interests</label>
-            <input asp-for="Input.Health.SportsHobbies" placeholder="e.g. Badminton, Hiking, Open-source coding, Chess" />
+            <label>@L["Are you pregnant now? (Only applicable to female applicants)"]</label>
+            <div class="chip-options">
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.IsPregnant" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.Health.IsPregnant" value="true" /><span>@L["Yes"]</span></label>
+            </div>
+        </div>
+        <div class="span-two">
+            <label asp-for="Input.Health.SportsHobbies">@L["Sports / Hobbies / Interests"]</label>
+            <input asp-for="Input.Health.SportsHobbies" placeholder="@L["e.g. Badminton, Hiking, Open-source coding, Chess"]" />
         </div>
     </div>
 </section>
 
 <!-- SECTION 6 : LANGUAGE / DIALECTS -->
 <section id="languages">
-    <h2>Section 6 : Language / Dialects</h2>
-    <p>Rate your proficiency: <strong>1. Excellent &middot; 2. Above Average &middot; 3. Average &middot; 4. Fair &middot; 5. Poor</strong></p>
+    <h2>@L["Section 6 : Language / Dialects"]</h2>
+    <p>@L["Rate your proficiency:"] <strong>@L["1. Excellent · 2. Above Average · 3. Average · 4. Fair · 5. Poor"]</strong></p>
     <div class="table-responsive">
         <table class="form-matrix-table">
             <thead>
                 <tr>
-                    <th>Language / Dialect</th>
-                    <th style="width:160px;">Written (1 to 5)</th>
-                    <th style="width:160px;">Spoken (1 to 5)</th>
+                    <th>@L["Language / Dialect"]</th>
+                    <th style="width:160px;">@L["Written (1 to 5)"]</th>
+                    <th style="width:160px;">@L["Spoken (1 to 5)"]</th>
                     <th class="action-col" style="width:50px;"></th>
                 </tr>
             </thead>
@@ -830,36 +922,36 @@
                         <td>
                             @if (isFixed)
                             {
-                                <strong>@input.LanguagesProficiency[n].Language</strong>
+                                <strong>@L[input.LanguagesProficiency[n].Language ?? ""]</strong>
                                 <input type="hidden" asp-for="Input.LanguagesProficiency[n].Language" />
                             }
                             else
                             {
-                                <input asp-for="Input.LanguagesProficiency[n].Language" placeholder="Language / dialect name" />
+                                <input asp-for="Input.LanguagesProficiency[n].Language" placeholder="@L["Language / dialect name"]" />
                             }
                         </td>
                         <td>
                             <select asp-for="Input.LanguagesProficiency[n].WrittenRating">
-                                <option value="1">1 - Excellent</option>
-                                <option value="2">2 - Above Average</option>
-                                <option value="3">3 - Average</option>
-                                <option value="4">4 - Fair</option>
-                                <option value="5">5 - Poor</option>
+                                <option value="1">@L["1 - Excellent"]</option>
+                                <option value="2">@L["2 - Above Average"]</option>
+                                <option value="3">@L["3 - Average"]</option>
+                                <option value="4">@L["4 - Fair"]</option>
+                                <option value="5">@L["5 - Poor"]</option>
                             </select>
                         </td>
                         <td>
                             <select asp-for="Input.LanguagesProficiency[n].SpokenRating">
-                                <option value="1">1 - Excellent</option>
-                                <option value="2">2 - Above Average</option>
-                                <option value="3">3 - Average</option>
-                                <option value="4">4 - Fair</option>
-                                <option value="5">5 - Poor</option>
+                                <option value="1">@L["1 - Excellent"]</option>
+                                <option value="2">@L["2 - Above Average"]</option>
+                                <option value="3">@L["3 - Average"]</option>
+                                <option value="4">@L["4 - Fair"]</option>
+                                <option value="5">@L["5 - Poor"]</option>
                             </select>
                         </td>
                         <td class="action-col">
                             @if (!preview && !isFixed)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'language-row', null, 'Input.LanguagesProficiency')" title="Remove language">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="language-row" data-prefix="Input.LanguagesProficiency" title="@L["Remove language"]">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -871,67 +963,67 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addLanguageRow()">
+        <button type="button" class="btn-add-row" data-action="add-language">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Another Language / Dialect</span>
+        <span>@L["Add Another Language / Dialect"]</span>
         </button>
     }
 </section>
 
 <!-- SECTION 7 : OTHER INFORMATION -->
 <section id="other-info">
-    <h2>Section 7 : Other Information</h2>
+    <h2>@L["Section 7 : Other Information"]</h2>
     <div class="fields">
         <div class="span-two">
-            <label>Have you been or currently involved in any IR cases in your company, Ministry of Industrial Relations/Human Resources and/or the Industrial Court?</label>
+            <label>@L["Have you been or currently involved in any IR cases in your company, Ministry of Industrial Relations/Human Resources and/or the Industrial Court?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasIrCases" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasIrCases" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasIrCases" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasIrCases" value="true" /><span>@L["Yes"]</span></label>
             </div>
-            <textarea asp-for="Input.OtherInfo.IrCaseDetails" rows="2" style="margin-top:8px;" placeholder="If yes, please give details"></textarea>
+            <textarea asp-for="Input.OtherInfo.IrCaseDetails" rows="2" style="margin-top:8px;" placeholder="@L["If yes, please give details"]"></textarea>
         </div>
 
         <div class="span-two">
-            <label>Have you applied for any job or worked in this Company before?</label>
+            <label>@L["Have you applied for any job or worked in this Company before?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.AppliedOrWorkedHereBefore" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.AppliedOrWorkedHereBefore" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.AppliedOrWorkedHereBefore" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.AppliedOrWorkedHereBefore" value="true" /><span>@L["Yes"]</span></label>
             </div>
             <div style="display:flex;gap:8px;margin-top:8px;">
-                <input asp-for="Input.OtherInfo.PreviousPosition" placeholder="Position held (if yes)" style="width:50%;" />
-                <input asp-for="Input.OtherInfo.PreviousPeriodEmployed" placeholder="Period employed" style="width:50%;" />
+                <input asp-for="Input.OtherInfo.PreviousPosition" placeholder="@L["Position held (if yes)"]" style="width:50%;" />
+                <input asp-for="Input.OtherInfo.PreviousPeriodEmployed" placeholder="@L["Period employed"]" style="width:50%;" />
             </div>
         </div>
 
         <div class="span-two">
-            <label>Do you have any relatives or friends currently working in this Company?</label>
+            <label>@L["Do you have any relatives or friends currently working in this Company?"]</label>
             <div class="chip-options">
-                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasRelativesInCompany" value="false" /><span>No</span></label>
-                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasRelativesInCompany" value="true" /><span>Yes</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasRelativesInCompany" value="false" /><span>@L["No"]</span></label>
+                <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.HasRelativesInCompany" value="true" /><span>@L["Yes"]</span></label>
             </div>
         </div>
     </div>
 
-    <h4 style="margin-top:20px;">Relatives or Friends in Company (if yes)</h4>
+    <h4 style="margin-top:20px;">@L["Relatives or Friends in Company (if yes)"]</h4>
     <div class="table-responsive">
         <table class="form-matrix-table">
             <thead>
-                <tr><th>Name</th><th>Designation</th><th>Relationship</th><th class="action-col" style="width:50px;"></th></tr>
+                <tr><th>@L["Name"]</th><th>@L["Designation"]</th><th>@L["Relationship"]</th><th class="action-col" style="width:50px;"></th></tr>
             </thead>
             <tbody id="relatives-table-body">
                 <tr id="empty-relatives-placeholder" class="empty-state-row" style="@(input.OtherInfo.Relatives.Count > 0 ? "display:none;" : "")">
-                    <td colspan="4">No relatives or friends added. Click <strong>Add Relative in Company</strong> if applicable.</td>
+                    <td colspan="4">@L["No relatives or friends added. Click"] <strong>@L["Add Relative in Company"]</strong> @L["if applicable."]</td>
                 </tr>
                 @for (var n = 0; n < input.OtherInfo.Relatives.Count; n++)
                 {
                     <tr class="relative-row">
-                        <td><input asp-for="Input.OtherInfo.Relatives[n].Name" placeholder="Full name" /></td>
-                        <td><input asp-for="Input.OtherInfo.Relatives[n].Designation" placeholder="Designation" /></td>
-                        <td><input asp-for="Input.OtherInfo.Relatives[n].Relationship" placeholder="Relationship" /></td>
+                        <td><input asp-for="Input.OtherInfo.Relatives[n].Name" placeholder="@L["Full name"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Relatives[n].Designation" placeholder="@L["Designation"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Relatives[n].Relationship" placeholder="@L["Relationship"]" /></td>
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'relative-row', '#empty-relatives-placeholder', 'Input.OtherInfo.Relatives')" title="Remove">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="@L["Remove"]">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -943,34 +1035,34 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addRelativeRow()">
+        <button type="button" class="btn-add-row" data-action="add-relative">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Relative in Company</span>
+        <span>@L["Add Relative in Company"]</span>
         </button>
     }
 
-    <h4 style="margin-top:28px;">Other Directorship / Shareholdings / Employment</h4>
+    <h4 style="margin-top:28px;">@L["Other Directorship / Shareholdings / Employment"]</h4>
     <div class="table-responsive">
         <table class="form-matrix-table">
             <thead>
-                <tr><th>Name of Company</th><th>Occupation</th><th>Date of Appointment</th><th>Total Shares Held</th><th>Remark</th><th class="action-col" style="width:50px;"></th></tr>
+                <tr><th>@L["Name of Company"]</th><th>@L["Occupation"]</th><th>@L["Date of Appointment"]</th><th>@L["Total Shares Held"]</th><th>@L["Remark"]</th><th class="action-col" style="width:50px;"></th></tr>
             </thead>
             <tbody id="directorships-table-body">
                 <tr id="empty-directorships-placeholder" class="empty-state-row" style="@(input.OtherInfo.Directorships.Count > 0 ? "display:none;" : "")">
-                    <td colspan="6">No directorships or shareholdings added. Click <strong>Add Directorship / Shareholding</strong> if applicable.</td>
+                    <td colspan="6">@L["No directorships or shareholdings added. Click"] <strong>@L["Add Directorship / Shareholding"]</strong> @L["if applicable."]</td>
                 </tr>
                 @for (var n = 0; n < input.OtherInfo.Directorships.Count; n++)
                 {
                     <tr class="directorship-row">
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].CompanyName" placeholder="Company name" /></td>
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].Occupation" placeholder="Occupation" /></td>
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].DateOfAppointment" placeholder="YYYY or Date" /></td>
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].TotalSharesHeld" placeholder="e.g. 10%" /></td>
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].Remark" placeholder="Remark" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].CompanyName" placeholder="@L["Company name"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].Occupation" placeholder="@L["Occupation"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].DateOfAppointment" placeholder="@L["YYYY or Date"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].TotalSharesHeld" placeholder="@L["e.g. 10%"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].Remark" placeholder="@L["Remark"]" /></td>
                         <td class="action-col">
                             @if (!preview)
                             {
-                                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'directorship-row', '#empty-directorships-placeholder', 'Input.OtherInfo.Directorships')" title="Remove">
+                                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="directorship-row" data-placeholder="#empty-directorships-placeholder" data-prefix="Input.OtherInfo.Directorships" title="@L["Remove"]">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             }
@@ -982,17 +1074,17 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addDirectorshipRow()">
+        <button type="button" class="btn-add-row" data-action="add-directorship">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Directorship / Shareholding</span>
+        <span>@L["Add Directorship / Shareholding"]</span>
         </button>
     }
 </section>
 
 <!-- SECTION 8 : REFEREES -->
 <section id="referees">
-    <h2>Section 8 : Referees</h2>
-    <p>List two (2) referees (non-family members) to whom you give us consent to approach for reference on your work performance and work attitude.</p>
+    <h2>@L["Section 8 : Referees"]</h2>
+    <p>@L["List two (2) referees (non-family members) to whom you give us consent to approach for reference on your work performance and work attitude."]</p>
     <div id="referees-container">
         @for (var n = 0; n < input.References.Count; n++)
         {
@@ -1004,44 +1096,44 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeRefereeCard(this)" title="Remove referee" style="@(input.References.Count <= 2 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-referee" title="@L["Remove referee"]" style="@(input.References.Count <= 2 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                        <span>Remove</span>
+                        <span>@L["Remove"]</span>
                         </button>
                     }
                 </div>
                 <input type="hidden" asp-for="Input.References[n].Id" />
                 <div class="fields">
                     <div>
-                        <label>Referee Name *</label>
-                        <input asp-for="Input.References[n].RefereeName" placeholder="Full name" />
+                        <label>@L["Referee Name *"]</label>
+                        <input asp-for="Input.References[n].RefereeName" placeholder="@L["Full name"]" />
                         <span asp-validation-for="Input.References[n].RefereeName"></span>
                     </div>
                     <div>
-                        <label>Occupation / Designation</label>
-                        <input asp-for="Input.References[n].Occupation" placeholder="Designation" />
+                        <label>@L["Occupation / Designation"]</label>
+                        <input asp-for="Input.References[n].Occupation" placeholder="@L["Designation"]" />
                     </div>
                     <div>
-                        <label>Contact Phone No. *</label>
-                        <input asp-for="Input.References[n].ContactNo" placeholder="Phone number" />
+                        <label>@L["Contact Phone No. *"]</label>
+                        <input asp-for="Input.References[n].ContactNo" placeholder="@L["Phone number"]" />
                         <span asp-validation-for="Input.References[n].ContactNo"></span>
                     </div>
                     <div>
-                        <label>Years Known</label>
-                        <input asp-for="Input.References[n].YearsKnown" type="number" min="0" max="60" placeholder="Years known" />
+                        <label>@L["Years Known"]</label>
+                        <input asp-for="Input.References[n].YearsKnown" type="number" min="0" max="60" placeholder="@L["Years known"]" />
                     </div>
                     <div>
-                        <label>Company / Organisation</label>
-                        <input asp-for="Input.References[n].CompanyName" placeholder="Company name" />
+                        <label>@L["Company / Organisation"]</label>
+                        <input asp-for="Input.References[n].CompanyName" placeholder="@L["Company name"]" />
                     </div>
                     <div>
-                        <label>Email Address</label>
-                        <input asp-for="Input.References[n].Email" type="email" placeholder="Email" />
+                        <label>@L["Email Address"]</label>
+                        <input asp-for="Input.References[n].Email" type="email" placeholder="@L["Email"]" />
                     </div>
                     <div class="span-two">
                         <label class="consent">
                             <input asp-for="Input.References[n].ConsentObtained" />
-                            <span>I confirm that I have obtained this referee's consent to share their contact details.</span>
+                            <span>@L["I confirm that I have obtained this referee's consent to share their contact details."]</span>
                         </label>
                     </div>
                 </div>
@@ -1050,17 +1142,17 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addRefereeCard()">
+        <button type="button" class="btn-add-row" data-action="add-referee">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Additional Referee</span>
+        <span>@L["Add Additional Referee"]</span>
         </button>
     }
 </section>
 
 <!-- EMERGENCY CONTACTS (MANDATORY FOR ONBOARDING) -->
 <section id="emergency">
-    <h2>Emergency Contacts</h2>
-    <p>Please provide at least one primary emergency contact person.</p>
+    <h2>@L["Emergency Contacts"]</h2>
+    <p>@L["Please provide at least one primary emergency contact person."]</p>
     <div id="emergency-container">
         @for (var n = 0; n < input.EmergencyContacts.Count; n++)
         {
@@ -1072,23 +1164,23 @@
                     </span>
                     @if (!preview)
                     {
-                        <button type="button" class="btn-card-remove" onclick="removeEmergencyCard(this)" title="Remove contact" style="@(input.EmergencyContacts.Count <= 1 ? "display:none;" : "")">
+                        <button type="button" class="btn-card-remove" data-action="remove-emergency" title="@L["Remove contact"]" style="@(input.EmergencyContacts.Count <= 1 ? "display:none;" : "")">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                        <span>Remove</span>
+                        <span>@L["Remove"]</span>
                         </button>
                     }
                 </div>
                 <input type="hidden" asp-for="Input.EmergencyContacts[n].Id" />
                 <div class="fields">
                     <div>
-                        <label>Contact Name *</label>
+                        <label>@L["Contact Name *"]</label>
                         <input asp-for="Input.EmergencyContacts[n].ContactName" required />
                         <span asp-validation-for="Input.EmergencyContacts[n].ContactName"></span>
                     </div>
                     <div>
-                        <label>Relationship *</label>
-                        <select asp-for="Input.EmergencyContacts[n].RelationshipId">
-                            <option value="">Choose...</option>
+                        <label>@L["Relationship *"]</label>
+                        <select asp-for="Input.EmergencyContacts[n].RelationshipId" required>
+                            <option value="">@L["Choose..."]</option>
                             @foreach (var r in Model.Ref("RELATIONSHIP"))
                             {
                                 <option value="@r.Id" selected="@(r.Id == input.EmergencyContacts[n].RelationshipId)">@r.ValueName</option>
@@ -1097,18 +1189,18 @@
                         <span asp-validation-for="Input.EmergencyContacts[n].RelationshipId"></span>
                     </div>
                     <div>
-                        <label>Contact Phone Number *</label>
+                        <label>@L["Contact Phone Number *"]</label>
                         <input asp-for="Input.EmergencyContacts[n].ContactNo" required />
                         <span asp-validation-for="Input.EmergencyContacts[n].ContactNo"></span>
                     </div>
                     <div>
-                        <label>Email Address</label>
+                        <label>@L["Email Address"]</label>
                         <input asp-for="Input.EmergencyContacts[n].Email" type="email" />
                     </div>
                     <div class="span-two">
                         <label class="consent">
                             <input asp-for="Input.EmergencyContacts[n].IsPrimary" />
-                            <span>Set as primary emergency contact</span>
+                            <span>@L["Set as primary emergency contact"]</span>
                         </label>
                     </div>
                 </div>
@@ -1117,38 +1209,38 @@
     </div>
     @if (!preview)
     {
-        <button type="button" class="btn-add-row" onclick="addEmergencyCard()">
+        <button type="button" class="btn-add-row" data-action="add-emergency">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        <span>Add Emergency Contact</span>
+        <span>@L["Add Emergency Contact"]</span>
         </button>
     }
 </section>
 
 <!-- SECTION 9 : AVAILABILITY & EXPECTED SALARY -->
 <section id="availability">
-    <h2>Section 9 : Availability &amp; Expected Salary</h2>
+    <h2>@L["Section 9 : Availability & Expected Salary"]</h2>
     <div class="fields">
         <div>
-            <label asp-for="Input.NoticePeriodDays">Resignation Notice Period (in Days)</label>
-            <input asp-for="Input.NoticePeriodDays" type="number" min="0" placeholder="e.g. 30" />
+            <label asp-for="Input.NoticePeriodDays">@L["Resignation Notice Period (in Days)"]</label>
+            <input asp-for="Input.NoticePeriodDays" type="number" min="0" placeholder="@L["e.g. 30"]" />
             <span asp-validation-for="Input.NoticePeriodDays"></span>
         </div>
         <div>
-            <label asp-for="Input.AvailabilityDate">If offered employment, when can you join us? (Earliest Start Date) *</label>
+            <label asp-for="Input.AvailabilityDate">@L["If offered employment, when can you join us? (Earliest Start Date) *"]</label>
             <input asp-for="Input.AvailabilityDate" type="date" required />
             <span asp-validation-for="Input.AvailabilityDate"></span>
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.BasicSalary">Present Basic Salary (RM / month)</label>
+            <label asp-for="Input.CurrentEmployment.BasicSalary">@L["Present Basic Salary (RM / month)"]</label>
             <input asp-for="Input.CurrentEmployment.BasicSalary" type="number" step="0.01" />
         </div>
         <div>
-            <label asp-for="Input.CurrentEmployment.Allowance">Present Allowances (RM / month)</label>
+            <label asp-for="Input.CurrentEmployment.Allowance">@L["Present Allowances (RM / month)"]</label>
             <input asp-for="Input.CurrentEmployment.Allowance" type="number" step="0.01" />
         </div>
         <div class="span-two">
-            <label asp-for="Input.ExpectedSalary">Expected Minimum Basic Salary (RM / month) *</label>
-            <input asp-for="Input.ExpectedSalary" type="number" step="0.01" placeholder="e.g. 4500.00" />
+            <label asp-for="Input.ExpectedSalary">@L["Expected Minimum Basic Salary (RM / month) *"]</label>
+            <input asp-for="Input.ExpectedSalary" type="number" step="0.01" placeholder="@L["e.g. 4500.00"]" />
             <span asp-validation-for="Input.ExpectedSalary"></span>
         </div>
     </div>
@@ -1156,24 +1248,24 @@
 
 <!-- SECTION 10 : APPLICANT'S DECLARATION -->
 <section id="declaration">
-    <h2>Section 10 : Applicant's Declaration</h2>
+    <h2>@L["Section 10 : Applicant's Declaration"]</h2>
     <div class="declaration-legal-box">
-        <p>I hereby declare that all the particulars given by me in this application form, are to the best of my knowledge and belief, true and correct.</p>
-        <p>I hereby give my free and absolute consent to the Company to process my personal data as disclosed by me, as required or permitted by law, for employment related purposes, as well as disclosure to third parties pursuant to relevant contractual relationship.</p>
-        <p>I also hereby warrant that I have obtained all necessary consent from the third party where I have provided their personal information as part of my application. I consent to any educational institution at which I have previously been a student and/or my current or any past employer(s), providing the Company with information which they hold about me for the purpose of the Company verifying my grades and/or qualifications and experience.</p>
-        <p><strong>This declaration shall if I am employed, constitute an integral part of any contract of service between the company and myself. I agree and accept that if the particulars provided herein are in any part false or incorrect, the Company reserves the absolute right to terminate my employment instantly.</strong></p>
+        <p>@L["I hereby declare that all the particulars given by me in this application form, are to the best of my knowledge and belief, true and correct."]</p>
+        <p>@L["I hereby give my free and absolute consent to the Company to process my personal data as disclosed by me, as required or permitted by law, for employment related purposes, as well as disclosure to third parties pursuant to relevant contractual relationship."]</p>
+        <p>@L["I also hereby warrant that I have obtained all necessary consent from the third party where I have provided their personal information as part of my application. I consent to any educational institution at which I have previously been a student and/or my current or any past employer(s), providing the Company with information which they hold about me for the purpose of the Company verifying my grades and/or qualifications and experience."]</p>
+        <p><strong>@L["This declaration shall if I am employed, constitute an integral part of any contract of service between the company and myself. I agree and accept that if the particulars provided herein are in any part false or incorrect, the Company reserves the absolute right to terminate my employment instantly."]</strong></p>
     </div>
 
     <div style="margin-top:20px;">
         <label class="consent">
             <input asp-for="Input.InformationDeclaration" required />
-            <span><strong>I confirm that all particulars given in this application form are true, complete and correct. *</strong></span>
+            <span><strong>@L["I confirm that all particulars given in this application form are true, complete and correct. *"]</strong></span>
         </label>
         <span asp-validation-for="Input.InformationDeclaration"></span>
 
         <label class="consent" style="margin-top:12px;">
             <input asp-for="Input.DataConsent" required />
-            <span><strong>I give my free and absolute consent to the Company to process my personal data for recruitment and employment records. *</strong></span>
+            <span><strong>@L["I give my free and absolute consent to the Company to process my personal data for recruitment and employment records. *"]</strong></span>
         </label>
         <span asp-validation-for="Input.DataConsent"></span>
     </div>
@@ -1183,8 +1275,8 @@
     <div class="actions" style="margin-top:28px; display:flex; align-items:center; flex-wrap:wrap; gap:12px;">
         @if (isPreviewMode)
         {
-            <span class="company-cancel-button disabled-preview-btn" style="display:inline-flex; align-items:center; opacity:0.6; cursor:not-allowed; padding:10px 18px; border:1px solid #cbd5e1; border-radius:8px; font-weight:600; font-size:0.875rem; background:#f1f5f9; color:#64748b; user-select:none;" title="Submissions and drafts are disabled in preview mode">Save draft (Disabled in preview)</span>
-            <span class="primary disabled-preview-btn" style="display:inline-flex; align-items:center; opacity:0.6; cursor:not-allowed; padding:10px 18px; border-radius:8px; font-weight:600; font-size:0.875rem; background:#94a3b8; color:#ffffff; user-select:none;" title="Submissions are disabled in preview mode">Submit Application to HR (Disabled in preview)</span>
+            <span class="company-cancel-button disabled-preview-btn" style="display:inline-flex; align-items:center; opacity:0.6; cursor:not-allowed; padding:10px 18px; border:1px solid #cbd5e1; border-radius:8px; font-weight:600; font-size:0.875rem; background:#f1f5f9; color:#64748b; user-select:none;" title="@L["Submissions and drafts are disabled in preview mode"]">@L["Save draft (Disabled in preview)"]</span>
+            <span class="primary disabled-preview-btn" style="display:inline-flex; align-items:center; opacity:0.6; cursor:not-allowed; padding:10px 18px; border-radius:8px; font-weight:600; font-size:0.875rem; background:#94a3b8; color:#ffffff; user-select:none;" title="@L["Submissions are disabled in preview mode"]">@L["Submit Application to HR (Disabled in preview)"]</span>
             <span style="display:inline-flex; align-items:center; gap:6px; color:#64748b; font-size:0.85rem;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#d97706;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
                 Preview Mode: Submissions and drafts are not allowed.
@@ -1192,8 +1284,8 @@
         }
         else
         {
-            <button name="operation" value="draft" formnovalidate class="company-cancel-button">Save draft</button>
-            <button name="operation" value="submit" class="primary">Submit Application to HR</button>
+            <button name="operation" value="draft" formnovalidate class="company-cancel-button">@L["Save draft"]</button>
+            <button name="operation" value="submit" class="primary">@L["Submit Application to HR"]</button>
         }
     </div>
 </section>
@@ -1208,20 +1300,20 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Qualification #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEducationCard(this)" title="Remove qualification">
+            <button type="button" class="btn-card-remove" data-action="remove-education" title="@L["Remove qualification"]">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                <span>Remove</span>
+                <span>@L["Remove"]</span>
             </button>
         </div>
         <div class="fields">
             <div class="span-two">
-                <label>Name of University / College / School</label>
-                <input name="Input.Education[999].Institution" placeholder="Institution name" />
+                <label>@L["Name of University / College / School"]</label>
+                <input name="Input.Education[999].Institution" placeholder="@L["Institution name"]" />
             </div>
             <div>
-                <label>Education Level</label>
+                <label>@L["Education Level"]</label>
                 <select name="Input.Education[999].EducationLevelId">
-                    <option value="">Choose...</option>
+                    <option value="">@L["Choose..."]</option>
                     @foreach (var r in Model.Ref("EDUCATION_LEVEL"))
                     {
                         <option value="@r.Id">@r.ValueName</option>
@@ -1229,18 +1321,22 @@
                 </select>
             </div>
             <div>
-                <label>Qualification Achieved / Degree / Diploma</label>
-                <input name="Input.Education[999].FieldOfStudy" placeholder="e.g. Bachelor of Computer Science" />
+                <label>@L["Qualification Achieved / Degree / Diploma"]</label>
+                <input name="Input.Education[999].FieldOfStudy" placeholder="@L["e.g. Bachelor of Computer Science"]" />
             </div>
             <div>
-                <label>Result / CGPA</label>
-                <input name="Input.Education[999].GradeOrCgpa" placeholder="e.g. 3.75, First Class" />
+                <label>@L["Result / CGPA"]</label>
+                <input name="Input.Education[999].GradeOrCgpa" placeholder="@L["e.g. 3.75, First Class"]" />
             </div>
             <div>
-                <label>Start &amp; End Year</label>
+                <label>@L["Honors / Awards"]</label>
+                <input name="Input.Education[999].HonorsAwards" placeholder="@L["e.g. Dean's List, First Class"]" />
+            </div>
+            <div>
+                <label>@L["Start & End Year"]</label>
                 <div style="display:flex;gap:8px;">
-                    <input name="Input.Education[999].StartYear" type="number" placeholder="Start" style="width:50%;" />
-                    <input name="Input.Education[999].EndYear" type="number" placeholder="End" style="width:50%;" />
+                    <input name="Input.Education[999].StartYear" type="number" placeholder="@L["Start"]" style="width:50%;" />
+                    <input name="Input.Education[999].EndYear" type="number" placeholder="@L["End"]" style="width:50%;" />
                 </div>
             </div>
         </div>
@@ -1254,37 +1350,37 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Past Employer #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEmploymentCard(this)" title="Remove employment record">
+            <button type="button" class="btn-card-remove" data-action="remove-employment" title="@L["Remove employment record"]">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                <span>Remove</span>
+                <span>@L["Remove"]</span>
             </button>
         </div>
         <div class="fields">
             <div>
-                <label>Name of Employer</label>
-                <input name="Input.Employment[999].CompanyName" placeholder="Company name" />
+                <label>@L["Name of Employer"]</label>
+                <input name="Input.Employment[999].CompanyName" placeholder="@L["Company name"]" />
             </div>
             <div>
-                <label>Last Position Held</label>
-                <input name="Input.Employment[999].Position" placeholder="Position" />
+                <label>@L["Last Position Held"]</label>
+                <input name="Input.Employment[999].Position" placeholder="@L["Position"]" />
             </div>
             <div>
-                <label>Salary (Commencing RM &ndash; Last Drawn RM)</label>
+                <label>@L["Salary (Commencing RM – Last Drawn RM)"]</label>
                 <div style="display:flex;gap:8px;">
-                    <input name="Input.Employment[999].CommencingSalary" type="number" step="0.01" placeholder="Commencing" style="width:50%;" />
-                    <input name="Input.Employment[999].LastSalary" type="number" step="0.01" placeholder="Last Drawn" style="width:50%;" />
+                    <input name="Input.Employment[999].CommencingSalary" type="number" step="0.01" placeholder="@L["Commencing"]" style="width:50%;" />
+                    <input name="Input.Employment[999].LastSalary" type="number" step="0.01" placeholder="@L["Last Drawn"]" style="width:50%;" />
                 </div>
             </div>
             <div>
-                <label>Dates (Joined &ndash; Left)</label>
+                <label>@L["Dates (Joined – Left)"]</label>
                 <div style="display:flex;gap:8px;">
                     <input name="Input.Employment[999].StartDate" type="date" style="width:50%;" />
                     <input name="Input.Employment[999].EndDate" type="date" style="width:50%;" />
                 </div>
             </div>
             <div class="span-two">
-                <label>Reason/s for Leaving</label>
-                <input name="Input.Employment[999].ReasonForLeaving" placeholder="Reason for leaving" />
+                <label>@L["Reason/s for Leaving"]</label>
+                <input name="Input.Employment[999].ReasonForLeaving" placeholder="@L["Reason for leaving"]" />
             </div>
         </div>
     </div>
@@ -1297,20 +1393,20 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Emergency Contact #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeEmergencyCard(this)" title="Remove contact">
+            <button type="button" class="btn-card-remove" data-action="remove-emergency" title="@L["Remove contact"]">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                <span>Remove</span>
+                <span>@L["Remove"]</span>
             </button>
         </div>
         <div class="fields">
             <div>
-                <label>Contact Name *</label>
+                <label>@L["Contact Name *"]</label>
                 <input name="Input.EmergencyContacts[999].ContactName" required />
             </div>
             <div>
-                <label>Relationship *</label>
-                <select name="Input.EmergencyContacts[999].RelationshipId">
-                    <option value="">Choose...</option>
+                <label>@L["Relationship *"]</label>
+                <select name="Input.EmergencyContacts[999].RelationshipId" required>
+                    <option value="">@L["Choose..."]</option>
                     @foreach (var r in Model.Ref("RELATIONSHIP"))
                     {
                         <option value="@r.Id">@r.ValueName</option>
@@ -1318,17 +1414,17 @@
                 </select>
             </div>
             <div>
-                <label>Contact Phone Number *</label>
+                <label>@L["Contact Phone Number *"]</label>
                 <input name="Input.EmergencyContacts[999].ContactNo" required />
             </div>
             <div>
-                <label>Email Address</label>
+                <label>@L["Email Address"]</label>
                 <input name="Input.EmergencyContacts[999].Email" type="email" />
             </div>
             <div class="span-two">
                 <label class="consent">
                     <input type="checkbox" name="Input.EmergencyContacts[999].IsPrimary" value="true" />
-                    <span>Set as primary emergency contact</span>
+                    <span>@L["Set as primary emergency contact"]</span>
                 </label>
             </div>
         </div>
@@ -1342,57 +1438,68 @@
                 <span class="badge-sequence item-sequence-num">1</span>
                 Referee #<span class="item-sequence-num">1</span>
             </span>
-            <button type="button" class="btn-card-remove" onclick="removeRefereeCard(this)" title="Remove referee">
+            <button type="button" class="btn-card-remove" data-action="remove-referee" title="@L["Remove referee"]">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                <span>Remove</span>
+                <span>@L["Remove"]</span>
             </button>
         </div>
         <div class="fields">
             <div>
-                <label>Referee Name *</label>
-                <input name="Input.References[999].RefereeName" placeholder="Full name" />
+                <label>@L["Referee Name *"]</label>
+                <input name="Input.References[999].RefereeName" placeholder="@L["Full name"]" />
             </div>
             <div>
-                <label>Occupation / Designation</label>
-                <input name="Input.References[999].Occupation" placeholder="Designation" />
+                <label>@L["Occupation / Designation"]</label>
+                <input name="Input.References[999].Occupation" placeholder="@L["Designation"]" />
             </div>
             <div>
-                <label>Contact Phone No. *</label>
-                <input name="Input.References[999].ContactNo" placeholder="Phone number" />
+                <label>@L["Contact Phone No. *"]</label>
+                <input name="Input.References[999].ContactNo" placeholder="@L["Phone number"]" />
             </div>
             <div>
-                <label>Years Known</label>
-                <input name="Input.References[999].YearsKnown" type="number" min="0" max="60" placeholder="Years known" />
+                <label>@L["Years Known"]</label>
+                <input name="Input.References[999].YearsKnown" type="number" min="0" max="60" placeholder="@L["Years known"]" />
             </div>
             <div>
-                <label>Company / Organisation</label>
-                <input name="Input.References[999].CompanyName" placeholder="Company name" />
+                <label>@L["Company / Organisation"]</label>
+                <input name="Input.References[999].CompanyName" placeholder="@L["Company name"]" />
             </div>
             <div>
-                <label>Email Address</label>
-                <input name="Input.References[999].Email" type="email" placeholder="Email" />
+                <label>@L["Email Address"]</label>
+                <input name="Input.References[999].Email" type="email" placeholder="@L["Email"]" />
             </div>
             <div class="span-two">
                 <label class="consent">
                     <input type="checkbox" name="Input.References[999].ConsentObtained" value="true" />
-                    <span>I confirm that I have obtained this referee's consent to share their contact details.</span>
+                    <span>@L["I confirm that I have obtained this referee's consent to share their contact details."]</span>
                 </label>
             </div>
         </div>
     </div>
 </template>
 
-<script>
+<script nonce="@(ViewContext.HttpContext.Items["CspNonce"] as string ?? (Model as HrmsLogin.Pages.Recruitment.CandidateModel)?.CspNonce)">
 (function() {
     window.renumberListItems = function(containerSelector, itemSelector, prefix) {
-        const container = document.querySelector(containerSelector);
+        const container = typeof containerSelector === 'string'
+            ? document.querySelector(containerSelector)
+            : containerSelector;
         if (!container) return;
         const items = container.querySelectorAll(itemSelector);
+        const escapedPrefix = prefix.replace(/\./g, '\\.');
+        const idPrefix = prefix.replace(/\./g, '_');
+        const nameDeepRegex = new RegExp(`${escapedPrefix}\\[\\d+\\]`);
+        const idDeepRegex = new RegExp(`${idPrefix}_\\d+__?`);
+
         items.forEach((item, idx) => {
             item.querySelectorAll('.item-sequence-num').forEach(el => el.textContent = idx + 1);
             item.querySelectorAll('input, select, textarea').forEach(el => {
-                if (el.name) el.name = el.name.replace(new RegExp(`${prefix.replace('.', '\\.')}\\[\\d+\\]`), `${prefix}[${idx}]`);
-                if (el.id) el.id = el.id.replace(new RegExp(`${prefix.replace('.', '_')}_\\d+_`), `${prefix.replace('.', '_')}_${idx}_`);
+                if (el.name) el.name = el.name.replace(nameDeepRegex, `${prefix}[${idx}]`);
+                if (el.id) el.id = el.id.replace(idDeepRegex, `${idPrefix}_${idx}__`);
+            });
+            item.querySelectorAll('label[for]').forEach(lbl => {
+                const forAttr = lbl.getAttribute('for');
+                if (forAttr) lbl.setAttribute('for', forAttr.replace(idDeepRegex, `${idPrefix}_${idx}__`));
             });
         });
         const removeBtns = container.querySelectorAll('.btn-card-remove');
@@ -1421,12 +1528,12 @@
         const tr = document.createElement('tr');
         tr.className = 'family-member-row family-sibling-row';
         tr.innerHTML = `
-            <td><strong>Sibling</strong><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Sibling" /></td>
-            <td><input name="Input.FamilyMembers[999].Name" placeholder="Sibling's full name" /></td>
-            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="Occupation" /></td>
-            <td><input name="Input.FamilyMembers[999].Employer" placeholder="Employer" /></td>
+            <td><strong>@L["Sibling"]</strong><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Sibling" /></td>
+            <td><input name="Input.FamilyMembers[999].Name" placeholder="@L["Sibling's full name"]" /></td>
+            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="@L["Occupation"]" /></td>
+            <td><input name="Input.FamilyMembers[999].Employer" placeholder="@L["Employer"]" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Sibling">
+                <button type="button" class="btn-remove-row" data-action="remove-family" title="@L["Remove Sibling"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1440,13 +1547,13 @@
         const tr = document.createElement('tr');
         tr.className = 'family-member-row family-child-row';
         tr.innerHTML = `
-            <td><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Child" /><input name="Input.FamilyMembers[999].Name" placeholder="Child's full name" /></td>
-            <td><select name="Input.FamilyMembers[999].Gender"><option value="">Choose...</option><option value="Male">Male</option><option value="Female">Female</option></select></td>
-            <td><input name="Input.FamilyMembers[999].Age" type="number" min="0" max="60" placeholder="Age" /></td>
-            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="Occupation / School" /></td>
-            <td><input name="Input.FamilyMembers[999].Employer" placeholder="Employer / Institution" /></td>
+            <td><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Child" /><input name="Input.FamilyMembers[999].Name" placeholder="@L["Child's full name"]" /></td>
+            <td><select name="Input.FamilyMembers[999].Gender"><option value="">@L["Choose..."]</option><option value="Male">@L["Male"]</option><option value="Female">@L["Female"]</option></select></td>
+            <td><input name="Input.FamilyMembers[999].Age" type="number" min="0" max="60" placeholder="@L["Age"]" /></td>
+            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="@L["Occupation / School"]" /></td>
+            <td><input name="Input.FamilyMembers[999].Employer" placeholder="@L["Employer / Institution"]" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicFamilyRow(this)" title="Remove Child">
+                <button type="button" class="btn-remove-row" data-action="remove-family" title="@L["Remove Child"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1484,11 +1591,11 @@
         const tr = document.createElement('tr');
         tr.className = 'membership-row';
         tr.innerHTML = `
-            <td><input name="Input.ProfessionalMemberships[999].Institution" placeholder="Institute / Organisation name" /></td>
-            <td><input name="Input.ProfessionalMemberships[999].GradeOfMembership" placeholder="e.g. Member, Fellow, Graduate" /></td>
-            <td><input name="Input.ProfessionalMemberships[999].DateJoined" placeholder="MM/YYYY" /></td>
+            <td><input name="Input.ProfessionalMemberships[999].Institution" placeholder="@L["Institute / Organisation name"]" /></td>
+            <td><input name="Input.ProfessionalMemberships[999].GradeOfMembership" placeholder="@L["e.g. Member, Fellow, Graduate"]" /></td>
+            <td><input name="Input.ProfessionalMemberships[999].DateJoined" placeholder="@L["MM/YYYY"]" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'membership-row', '#empty-membership-placeholder', 'Input.ProfessionalMemberships')" title="Remove membership">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="@L["Remove membership"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1520,27 +1627,27 @@
         const tr = document.createElement('tr');
         tr.className = 'language-row';
         tr.innerHTML = `
-            <td><input name="Input.LanguagesProficiency[999].Language" placeholder="Language / dialect name" /></td>
+            <td><input name="Input.LanguagesProficiency[999].Language" placeholder="@L["Language / dialect name"]" /></td>
             <td>
                 <select name="Input.LanguagesProficiency[999].WrittenRating">
-                    <option value="1">1 - Excellent</option>
-                    <option value="2">2 - Above Average</option>
-                    <option value="3" selected>3 - Average</option>
-                    <option value="4">4 - Fair</option>
-                    <option value="5">5 - Poor</option>
+                    <option value="1">@L["1 - Excellent"]</option>
+                    <option value="2">@L["2 - Above Average"]</option>
+                    <option value="3" selected>@L["3 - Average"]</option>
+                    <option value="4">@L["4 - Fair"]</option>
+                    <option value="5">@L["5 - Poor"]</option>
                 </select>
             </td>
             <td>
                 <select name="Input.LanguagesProficiency[999].SpokenRating">
-                    <option value="1">1 - Excellent</option>
-                    <option value="2">2 - Above Average</option>
-                    <option value="3" selected>3 - Average</option>
-                    <option value="4">4 - Fair</option>
-                    <option value="5">5 - Poor</option>
+                    <option value="1">@L["1 - Excellent"]</option>
+                    <option value="2">@L["2 - Above Average"]</option>
+                    <option value="3" selected>@L["3 - Average"]</option>
+                    <option value="4">@L["4 - Fair"]</option>
+                    <option value="5">@L["5 - Poor"]</option>
                 </select>
             </td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'language-row', null, 'Input.LanguagesProficiency')" title="Remove language">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="language-row" data-prefix="Input.LanguagesProficiency" title="@L["Remove language"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1554,11 +1661,11 @@
         const tr = document.createElement('tr');
         tr.className = 'relative-row';
         tr.innerHTML = `
-            <td><input name="Input.OtherInfo.Relatives[999].Name" placeholder="Full name" /></td>
-            <td><input name="Input.OtherInfo.Relatives[999].Designation" placeholder="Designation" /></td>
-            <td><input name="Input.OtherInfo.Relatives[999].Relationship" placeholder="Relationship" /></td>
+            <td><input name="Input.OtherInfo.Relatives[999].Name" placeholder="@L["Full name"]" /></td>
+            <td><input name="Input.OtherInfo.Relatives[999].Designation" placeholder="@L["Designation"]" /></td>
+            <td><input name="Input.OtherInfo.Relatives[999].Relationship" placeholder="@L["Relationship"]" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'relative-row', '#empty-relatives-placeholder', 'Input.OtherInfo.Relatives')" title="Remove">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="@L["Remove"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1574,13 +1681,13 @@
         const tr = document.createElement('tr');
         tr.className = 'directorship-row';
         tr.innerHTML = `
-            <td><input name="Input.OtherInfo.Directorships[999].CompanyName" placeholder="Company name" /></td>
-            <td><input name="Input.OtherInfo.Directorships[999].Occupation" placeholder="Occupation" /></td>
-            <td><input name="Input.OtherInfo.Directorships[999].DateOfAppointment" placeholder="YYYY or Date" /></td>
-            <td><input name="Input.OtherInfo.Directorships[999].TotalSharesHeld" placeholder="e.g. 10%" /></td>
-            <td><input name="Input.OtherInfo.Directorships[999].Remark" placeholder="Remark" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].CompanyName" placeholder="@L["Company name"]" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].Occupation" placeholder="@L["Occupation"]" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].DateOfAppointment" placeholder="@L["YYYY or Date"]" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].TotalSharesHeld" placeholder="@L["e.g. 10%"]" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].Remark" placeholder="@L["Remark"]" /></td>
             <td class="action-col">
-                <button type="button" class="btn-remove-row" onclick="removeDynamicTableRow(this, 'directorship-row', '#empty-directorships-placeholder', 'Input.OtherInfo.Directorships')" title="Remove">
+                <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="directorship-row" data-placeholder="#empty-directorships-placeholder" data-prefix="Input.OtherInfo.Directorships" title="@L["Remove"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </td>
@@ -1634,6 +1741,66 @@
         }
         if (prefix) window.renumberListItems(tbody, '.' + rowClass, prefix);
     };
+
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        if (!action) return;
+
+        if (action === 'add-sibling') {
+            e.preventDefault();
+            window.addSiblingRow();
+        } else if (action === 'add-child') {
+            e.preventDefault();
+            window.addChildRow();
+        } else if (action === 'remove-family') {
+            e.preventDefault();
+            window.removeDynamicFamilyRow(btn);
+        } else if (action === 'add-education') {
+            e.preventDefault();
+            window.addEducationCard();
+        } else if (action === 'remove-education') {
+            e.preventDefault();
+            window.removeEducationCard(btn);
+        } else if (action === 'add-employment') {
+            e.preventDefault();
+            window.addEmploymentCard();
+        } else if (action === 'remove-employment') {
+            e.preventDefault();
+            window.removeEmploymentCard(btn);
+        } else if (action === 'add-emergency') {
+            e.preventDefault();
+            window.addEmergencyCard();
+        } else if (action === 'remove-emergency') {
+            e.preventDefault();
+            window.removeEmergencyCard(btn);
+        } else if (action === 'add-referee') {
+            e.preventDefault();
+            window.addRefereeCard();
+        } else if (action === 'remove-referee') {
+            e.preventDefault();
+            window.removeRefereeCard(btn);
+        } else if (action === 'add-membership') {
+            e.preventDefault();
+            window.addMembershipRow();
+        } else if (action === 'add-language') {
+            e.preventDefault();
+            window.addLanguageRow();
+        } else if (action === 'add-relative') {
+            e.preventDefault();
+            window.addRelativeRow();
+        } else if (action === 'add-directorship') {
+            e.preventDefault();
+            window.addDirectorshipRow();
+        } else if (action === 'remove-table-row') {
+            e.preventDefault();
+            const rowClass = btn.getAttribute('data-row-class');
+            const placeholder = btn.getAttribute('data-placeholder');
+            const prefix = btn.getAttribute('data-prefix');
+            window.removeDynamicTableRow(btn, rowClass, placeholder, prefix);
+        }
+    });
 })();
 </script>
 }

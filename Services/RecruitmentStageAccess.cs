@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -17,7 +18,7 @@ public static class RecruitmentStageAccess
         "job-offers" => RecruitmentModuleSlugs.Offers,
         "form-fields" => RecruitmentModuleSlugs.FormFields,
         "email-delivery" => RecruitmentModuleSlugs.RecruitmentEmailDelivery,
-        _ => throw new EmployeeRuleException("Unknown recruitment section.")
+        _ => throw new EmployeeRuleException(Loc.T("Unknown recruitment section."))
     };
 
     public static async Task<ModuleAccess?> GetRecruitmentAccessAsync(this INavigationPermissionService navigation,

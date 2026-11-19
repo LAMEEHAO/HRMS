@@ -2,36 +2,36 @@
 @model HrmsLogin.Pages.Dashboard.PlatformMembershipsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Platform Memberships";
+    ViewData["Title"] = L["Platform Memberships"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "platform-memberships";
 }
 <link rel="stylesheet" href="~/css/platform-memberships.css" asp-append-version="true" />
 <div class="dashboard-enter company-page setup-page it-setup-page platform-memberships-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span>›</span><span>System Setup</span><span>›</span><strong>Platform Memberships</strong></nav>
-    <header class="page-heading company-page-heading"><div><span class="page-kicker">Platform administration</span><h1>Platform Memberships</h1><p>Explicit global permissions only. Company access and company groups are managed separately.</p></div><span class="access-badge">@(Model.CanEdit ? "Manage" : "View only")</span></header>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["System Setup"]</span><span>›</span><strong>@L["Platform Memberships"]</strong></nav>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">@L["Platform administration"]</span><h1>@L["Platform Memberships"]</h1><p>@L["Explicit global permissions only. Company access and company groups are managed separately."]</p></div><span class="access-badge">@(Model.CanEdit ? L["Manage"] : L["View only"])</span></header>
     @if (Model.Message != null) { <div class="company-alert" role="status"><p>@Model.Message</p></div> }
     <div class="company-workspace">
     <section class="content-card company-list-card">
-        <header class="company-card-header"><div><span>Global access</span><h2>Membership register</h2><p>Review which accounts belong to platform groups.</p></div><span class="platform-membership-count">@Model.Members.Count shown</span></header>
+        <header class="company-card-header"><div><span>@L["Global access"]</span><h2>@L["Membership register"]</h2><p>@L["Review which accounts belong to platform groups."]</p></div><span class="platform-membership-count">@L["{0} shown", Model.Members.Count]</span></header>
         <form method="get" class="company-filter-bar platform-membership-filters">
-            <label for="Search"><span>Search memberships</span><input asp-for="Search" placeholder="Login email or user group" /></label>
-            <div class="platform-membership-filter-actions"><button type="submit" class="dashboard-button company-primary-button">Search</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/PlatformMemberships" asp-route-roleDashboard="@Model.Definition.Slug">Clear</a></div>
+            <label for="Search"><span>@L["Search memberships"]</span><input asp-for="Search" placeholder="@L["Login email or user group"]" /></label>
+            <div class="platform-membership-filter-actions"><button type="submit" class="dashboard-button company-primary-button">@L["Search"]</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/PlatformMemberships" asp-route-roleDashboard="@Model.Definition.Slug">@L["Clear"]</a></div>
         </form>
-        <div class="company-table-wrap" role="region" aria-label="Platform memberships" tabindex="0"><table class="company-table"><thead><tr><th scope="col">Account</th><th scope="col">Platform group</th><th scope="col">Valid from</th><th scope="col">Valid until</th><th scope="col">Action</th></tr></thead><tbody>
+        <div class="company-table-wrap" role="region" aria-label="@L["Platform memberships"]" tabindex="0"><table class="company-table"><thead><tr><th scope="col">@L["Account"]</th><th scope="col">@L["Platform group"]</th><th scope="col">@L["Valid from"]</th><th scope="col">@L["Valid until"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>
         @foreach (var member in Model.Members) {
-            <tr><td class="platform-membership-account">@member.Email</td><td><span class="platform-membership-group">@member.Group</span></td><td>@member.From.ToString("dd MMM yyyy")</td><td>@(member.Until?.ToString("dd MMM yyyy") ?? "No expiry")</td><td>@if (Model.CanEdit) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="userId" value="@member.UserId" /><input type="hidden" name="groupId" value="@member.RoleId" /><button class="dashboard-button company-cancel-button">Remove membership</button></form> }else{<span class="platform-membership-readonly">Read only</span>}</td></tr>
+            <tr><td class="platform-membership-account">@member.Email</td><td><span class="platform-membership-group">@member.Group</span></td><td>@member.From.ToString("dd MMM yyyy")</td><td>@(member.Until?.ToString("dd MMM yyyy") ?? L["No expiry"].Value)</td><td>@if (Model.CanEdit) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="userId" value="@member.UserId" /><input type="hidden" name="groupId" value="@member.RoleId" /><button class="dashboard-button company-cancel-button">@L["Remove membership"]</button></form> }else{<span class="platform-membership-readonly">@L["Read only"]</span>}</td></tr>
         }
-        @if (Model.Members.Count == 0) { <tr><td colspan="5" class="platform-membership-empty">No matching platform memberships.</td></tr> }
-        </tbody></table></div><footer class="platform-membership-footer"><small>Up to 100 matches are shown. Narrow the search to find a specific account.</small></footer>
+        @if (Model.Members.Count == 0) { <tr><td colspan="5" class="platform-membership-empty">@L["No matching platform memberships."]</td></tr> }
+        </tbody></table></div><footer class="platform-membership-footer"><small>@L["Up to 100 matches are shown. Narrow the search to find a specific account."]</small></footer>
     </section>
     @if (Model.CanEdit) {
-        <section class="content-card company-list-card platform-membership-assignment"><header class="company-card-header"><div><span>Explicit assignment</span><h2>Add or update a platform membership</h2><p>Choose an existing account and group, then set the membership dates.</p></div></header>
+        <section class="content-card company-list-card platform-membership-assignment"><header class="company-card-header"><div><span>@L["Explicit assignment"]</span><h2>@L["Add or update a platform membership"]</h2><p>@L["Choose an existing account and group, then set the membership dates."]</p></div></header>
         <form method="post" asp-page-handler="Save" class="company-form"><div class="company-form-grid">
-            <label><span>Existing login email</span><input asp-for="Email" type="email" required autocomplete="off" /></label>
-            <label><span>User group</span><select asp-for="RoleId" required><option value="">Select a group</option>@foreach (var group in Model.Groups) { <option value="@group.Id">@group.Name</option> }</select></label>
-            <label><span>Valid from</span><input asp-for="From" type="date" required /></label><label><span>Valid until (optional)</span><input asp-for="Until" type="date" /></label>
-        </div><footer><button class="dashboard-button company-primary-button">Save platform membership</button></footer></form></section>
+            <label><span>@L["Existing login email"]</span><input asp-for="Email" type="email" required autocomplete="off" /></label>
+            <label><span>@L["User group"]</span><select asp-for="RoleId" required><option value="">@L["Select a group"]</option>@foreach (var group in Model.Groups) { <option value="@group.Id">@group.Name</option> }</select></label>
+            <label><span>@L["Valid from"]</span><input asp-for="From" type="date" required /></label><label><span>@L["Valid until (optional)"]</span><input asp-for="Until" type="date" /></label>
+        </div><footer><button class="dashboard-button company-primary-button">@L["Save platform membership"]</button></footer></form></section>
     }
     </div>
 </div>

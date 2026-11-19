@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -15,6 +16,7 @@ public sealed class FormFieldsSetupModel(
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
+    public long? CompanyId => security.Company;
 
     [BindProperty(SupportsGet = true), ValidateNever]
     public string FormTab { get; set; } = "apply";
@@ -89,7 +91,7 @@ public sealed class FormFieldsSetupModel(
             var companyId = security.Company;
             var actorId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (long?)null;
             await formConfigService.SaveFormConfigAsync(companyId, FormTab, FormFieldsInput, actorId, ct);
-            Message = "Form field configuration saved successfully.";
+            Message = Loc.T("Form field configuration saved successfully.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, FormTab });
         }
         catch (Exception ex)
@@ -109,7 +111,7 @@ public sealed class FormFieldsSetupModel(
             var companyId = security.Company;
             var actorId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (long?)null;
             await formConfigService.ResetFormConfigAsync(companyId, FormTab, actorId, ct);
-            Message = "Form field configuration reset to default settings.";
+            Message = Loc.T("Form field configuration reset to default settings.");
         }
         catch (Exception ex)
         {

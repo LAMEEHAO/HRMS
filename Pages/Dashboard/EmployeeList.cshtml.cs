@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using HrmsLogin.Data;
@@ -30,10 +31,10 @@ public sealed class EmployeeListModel(
     private readonly ISkillEarningService skillEarningService = skillEarningService ?? new SkillEarningService(db, audit);
     public bool SensitiveRevealed { get; private set; }
     public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
-        ? "Not provided"
+        ? Loc.T("Not provided")
         : SensitiveRevealed && ShowSensitiveCards
             ? personalDataProtector.DecryptForAuthorizedView(ciphertext)
-            : "•••• Protected record on file";
+            : "•••• " + Loc.T("Protected record on file");
 
     public async Task<IActionResult> OnPostRevealSensitiveAsync(
         string roleDashboard, string? scope, long id, CancellationToken cancellationToken)
@@ -99,6 +100,9 @@ public sealed class EmployeeListModel(
     public bool CanResendSetupLink => !IsTeamScope && (CanManageLoginAccounts || CanEdit);
     public IReadOnlyList<EmployeeEducation> Education { get; private set; } = [];
     public IReadOnlyList<EmployeeEmploymentHistory> PreviousEmployment { get; private set; } = [];
+    public IReadOnlyList<EmployeeLanguage> Languages { get; private set; } = [];
+    public IReadOnlyList<EmployeeProfessionalMembership> ProfessionalMemberships { get; private set; } = [];
+    public IReadOnlyList<EmployeeConflictOfInterest> ConflictsOfInterest { get; private set; } = [];
     public IReadOnlyList<EarnedSkillView> EarnedSkills { get; private set; } = [];
 
     // ---- Full profile shown in details mode (replaces the retired Employee Profile pages) ----
@@ -149,56 +153,57 @@ public sealed class EmployeeListModel(
 
     public static string IntegrityIssueTitle(string code) => code switch
     {
-        "REPORTING_ROOT" => "Choose one company leader",
-        "LEGACY_STATUS" => "Update employment status",
-        "OPEN_ASSIGNMENT" => "Fix assignment history",
-        "ASSIGNMENT" => "Fix company assignment",
-        "SUPERIOR" => "Choose a valid supervisor",
-        _ => "Review employee information"
+        "REPORTING_ROOT" => Loc.T("Choose one company leader"),
+        "LEGACY_STATUS" => Loc.T("Update employment status"),
+        "OPEN_ASSIGNMENT" => Loc.T("Fix assignment history"),
+        "ASSIGNMENT" => Loc.T("Fix company assignment"),
+        "SUPERIOR" => Loc.T("Choose a valid supervisor"),
+        _ => Loc.T("Review employee information")
     };
 
     public static string IntegrityIssueGuidance(string code) => code switch
     {
-        "REPORTING_ROOT" => "Choose one leader below. The other employees in this section will report to that person.",
-        "LEGACY_STATUS" => "Use Set to Confirmed when shown. Otherwise open Edit status and select the correct status and date.",
-        "OPEN_ASSIGNMENT" => "Each employee should have one current assignment. Review and correct the extra current record.",
-        "ASSIGNMENT" => "Use Change assignment to select an active branch and position from this company.",
-        "SUPERIOR" => "Use Change assignment to select an active supervisor from this company.",
-        _ => "Open the employee and correct the information shown."
+        "REPORTING_ROOT" => Loc.T("Choose one leader below. The other employees in this section will report to that person."),
+        "LEGACY_STATUS" => Loc.T("Use Set to Confirmed when shown. Otherwise open Edit status and select the correct status and date."),
+        "OPEN_ASSIGNMENT" => Loc.T("Each employee should have one current assignment. Review and correct the extra current record."),
+        "ASSIGNMENT" => Loc.T("Use Change assignment to select an active branch and position from this company."),
+        "SUPERIOR" => Loc.T("Use Change assignment to select an active supervisor from this company."),
+        _ => Loc.T("Open the employee and correct the information shown.")
     };
 
     public static string IntegrityIssueLabel(string code) => code switch
     {
-        "REPORTING_ROOT" => "No supervisor selected",
-        "LEGACY_STATUS" => "Current status needs review",
-        "OPEN_ASSIGNMENT" => "More than one current assignment",
-        "ASSIGNMENT" => "Assignment does not match company setup",
-        "SUPERIOR" => "Supervisor is not valid",
-        _ => "Information needs review"
+        "REPORTING_ROOT" => Loc.T("No supervisor selected"),
+        "LEGACY_STATUS" => Loc.T("Current status needs review"),
+        "OPEN_ASSIGNMENT" => Loc.T("More than one current assignment"),
+        "ASSIGNMENT" => Loc.T("Assignment does not match company setup"),
+        "SUPERIOR" => Loc.T("Supervisor is not valid"),
+        _ => Loc.T("Information needs review")
     };
 
-    public string ReferenceName(long? id, string fallback = "Not provided") =>
-        id.HasValue && _referenceNames.TryGetValue(id.Value, out var name) ? name : fallback;
+    public string ReferenceName(long? id, string? fallback = null) =>
+        id.HasValue && _referenceNames.TryGetValue(id.Value, out var name) ? name : fallback ?? Loc.T("Not provided");
 
     /// <summary>Formats a nullable date with the company date format, or a fallback text.</summary>
-    public string DateOrDefault(DateOnly? value, string fallback = "Not provided") =>
-        value.HasValue ? RuntimeParameters.FormatDate(value.Value) : fallback;
-    public string AccessLabel { get; private set; } = "View only";
+    public string DateOrDefault(DateOnly? value, string? fallback = null) =>
+        value.HasValue ? RuntimeParameters.FormatDate(value.Value) : fallback ?? Loc.T("Not provided");
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public int TotalEmployees { get; private set; }
     public int ActiveEmployees { get; private set; }
     public int InactiveEmployees => TotalEmployees - ActiveEmployees;
     public int CurrentEmployeeCount { get; private set; }
     public int FormerEmployeeCount => TotalEmployees - CurrentEmployeeCount;
-    public string DirectoryViewLabel => DirectoryView switch { "former" => "Former employees", "all" => "All employees", _ => "Current employees" };
+    public string DirectoryViewLabel => DirectoryView switch { "former" => Loc.T("Former employees"), "all" => Loc.T("All employees"), "new-joiners" => Loc.T("Joined in last 30 days"), _ => Loc.T("Current employees") };
     public string DirectoryViewDescription => DirectoryView switch
     {
-        "former" => "Ended or inactive employment records, retained with their history.",
-        "all" => "Current and former staff in your authorised directory scope.",
-        _ => "Current staff, including employees serving notice. Login access is managed separately."
+        "new-joiners" => Loc.T("Employees who joined in the last 30 days within your authorised directory scope."),
+        "former" => Loc.T("Ended or inactive employment records, retained with their history."),
+        "all" => Loc.T("Current and former staff in your authorised directory scope."),
+        _ => Loc.T("Current staff, including employees serving notice. Login access is managed separately.")
     };
     public string LoginAccessLabel => LoginAccess switch
     {
-        "with-account" => "Has account", "no-account" => "No account", "disabled" => "Disabled / locked", "archived" => "Archived login", _ => "All login access"
+        "with-account" => Loc.T("Has account"), "no-account" => Loc.T("No account"), "disabled" => Loc.T("Disabled / locked"), "archived" => Loc.T("Archived login"), _ => Loc.T("All login access")
     };
     public bool HasAdvancedFilters => BranchFilter.HasValue || DepartmentFilter.HasValue || PositionFilter.HasValue
         || JobGradeFilter.HasValue || EmploymentTypeFilter.HasValue || ConfirmationDue || Status is "active" or "inactive";
@@ -281,14 +286,17 @@ public sealed class EmployeeListModel(
             {
                 Education=await db.Set<EmployeeEducation>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndYear).ToListAsync(cancellationToken);
                 PreviousEmployment=await db.Set<EmployeeEmploymentHistory>().AsNoTracking().Where(e=>e.EmployeeId==id&&e.DeletedAt==null).OrderByDescending(e=>e.EndDate).ToListAsync(cancellationToken);
+                Languages=await db.Set<EmployeeLanguage>().AsNoTracking().Where(l=>l.EmployeeId==id&&l.DeletedAt==null).OrderBy(l=>l.Language).ToListAsync(cancellationToken);
+                ProfessionalMemberships=await db.Set<EmployeeProfessionalMembership>().AsNoTracking().Where(m=>m.EmployeeId==id&&m.DeletedAt==null).OrderBy(m=>m.Institution).ToListAsync(cancellationToken);
+                ConflictsOfInterest=await db.Set<EmployeeConflictOfInterest>().AsNoTracking().Where(c=>c.EmployeeId==id&&c.DeletedAt==null).OrderBy(c=>c.DeclarationType).ThenBy(c=>c.PersonOrEntityName).ToListAsync(cancellationToken);
                 EarnedSkills=id.HasValue ? await this.skillEarningService.GetEmployeeEarnedSkillsAsync(id.Value, cancellationToken) : [];
                 if (SelectedMode == "details")
                 {
                     // Row existence only; no sensitive value is read for this list.
                     var missing = new List<string>();
-                    if (!await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == id && b.DeletedAt == null, cancellationToken)) missing.Add("Bank account");
-                    if (!await db.EmployeeStatutoryProfiles.AnyAsync(s => s.EmployeeId == id && s.DeletedAt == null, cancellationToken)) missing.Add("Statutory numbers");
-                    if (!await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == id, cancellationToken)) missing.Add("Emergency contact");
+                    if (!await db.EmployeeBankAccounts.AnyAsync(b => b.EmployeeId == id && b.DeletedAt == null, cancellationToken)) missing.Add(Loc.T("Bank account"));
+                    if (!await db.EmployeeStatutoryProfiles.AnyAsync(s => s.EmployeeId == id && s.DeletedAt == null, cancellationToken)) missing.Add(Loc.T("Statutory numbers"));
+                    if (!await db.EmployeeEmergencyContacts.AnyAsync(c => c.EmployeeId == id, cancellationToken)) missing.Add(Loc.T("Emergency contact"));
                     MissingRecords = missing;
                 }
             }
@@ -331,18 +339,18 @@ public sealed class EmployeeListModel(
             ModelState.Remove("Input." + field);
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var employee = await lifecycle.TransactionAsync(async () =>
             {
                 var now = DateTimeOffset.UtcNow;
                 var status = await lifecycle.ValidateReferenceAsync(Input.StatusId, "EMPLOYMENT_STATUS", cancellationToken);
                 await lifecycle.ValidateReferenceAsync(Input.EmploymentTypeId, "EMPLOYMENT_TYPE", cancellationToken);
                 if (status.ValueCode is not ("PROBATION" or "CONFIRMED"))
-                    throw new EmployeeRuleException("Use Exit or Reactivate to change notice or ended employment.");
+                    throw new EmployeeRuleException(Loc.T("Use Exit or Reactivate to change notice or ended employment."));
                 var e = await lifecycle.EmployeeAsync(Input.Id!.Value, Input.RowVersion ?? "", cancellationToken);
                 var oldStatus = await db.ReferenceValues.Where(r => r.Id == e.StatusId).Select(r => r.ValueCode).SingleOrDefaultAsync(cancellationToken);
-                if (!e.IsActive || oldStatus == "NOTICE") throw new EmployeeRuleException("Use the Reactivate action before editing this employee.");
-                if (oldStatus == "CONFIRMED" && status.ValueCode == "PROBATION") throw new EmployeeRuleException("Confirmed employment cannot return to probation through Edit.");
+                if (!e.IsActive || oldStatus == "NOTICE") throw new EmployeeRuleException(Loc.T("Use the Reactivate action before editing this employee."));
+                if (oldStatus == "CONFIRMED" && status.ValueCode == "PROBATION") throw new EmployeeRuleException(Loc.T("Confirmed employment cannot return to probation through Edit."));
                 var changeType = await lifecycle.ReferenceAsync("EMPLOYEE_CHANGE_TYPE", "EMPLOYMENT_UPDATE", cancellationToken);
                 void Track(string field, object? oldValue, object? newValue)
                 {
@@ -353,11 +361,11 @@ public sealed class EmployeeListModel(
                         NewValue = after, ChangedBy = CurrentUserId(), ChangedAt = now });
                 }
                 if (Input.ConfirmationDate.HasValue && (Input.ConfirmationDate < e.DateOfJoining || Input.ConfirmationDate > _today))
-                    throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
+                    throw new EmployeeRuleException(Loc.T("Confirmation date must be between hire date and today."));
                 if (status.ValueCode == "CONFIRMED" && !Input.ConfirmationDate.HasValue)
-                    throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
+                    throw new EmployeeRuleException(Loc.T("Enter the confirmation date for confirmed employment."));
                 if (status.ValueCode == "PROBATION" && (!Input.ProbationEndDate.HasValue || Input.ProbationEndDate < e.DateOfJoining))
-                    throw new EmployeeRuleException("Enter a probation end date on or after the hire date.");
+                    throw new EmployeeRuleException(Loc.T("Enter a probation end date on or after the hire date."));
                 // Keep the lifecycle dates internally consistent. A confirmed employee no
                 // longer has an active probation end date; a probationary employee cannot
                 // retain a previous confirmation date.
@@ -378,12 +386,12 @@ public sealed class EmployeeListModel(
             {
                 await courseAccess.AutoEnrollEmployeeAsync(employee.Id, employee.CompanyId, cancellationToken);
             }
-            SuccessMessage = $"{employee.FullName} was updated.";
+            SuccessMessage = Loc.T("{0} was updated.", employee.FullName);
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError(string.Empty, ex is EmployeeRuleException ? ex.Message : "The record changed or conflicts with existing data. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, ex is EmployeeRuleException ? ex.Message : Loc.T("The record changed or conflicts with existing data. Refresh and try again."));
             SelectedMode = "edit";
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
@@ -405,10 +413,10 @@ public sealed class EmployeeListModel(
         try
         {
             var result = await existingLogins.CreateAsync(id, CreateLogin, User, cancellationToken);
-            SuccessMessage = $"Login account created for {result.Email} in group {result.GroupName}."
-                + (result.Setup == SetupLinkResult.Sent ? " A password setup link, valid for 48 hours, was sent to that address." : string.Empty);
+            SuccessMessage = Loc.T("Login account created for {0} in group {1}.", result.Email, result.GroupName)
+                + (result.Setup == SetupLinkResult.Sent ? " " + Loc.T("A password setup link, valid for 48 hours, was sent to that address.") : string.Empty);
             if (result.Setup != SetupLinkResult.Sent)
-                WarningMessage = "The account was created, but the setup email was not sent. Do not create another account. Use Resend setup link below after checking email delivery; the employee cannot sign in before setting their password.";
+                WarningMessage = Loc.T("The account was created, but the setup email was not sent. Do not create another account. Use Resend setup link below after checking email delivery; the employee cannot sign in before setting their password.");
             return RedirectToLoginCard(id);
         }
         catch (LoginCreationRuleException ex)
@@ -433,7 +441,7 @@ public sealed class EmployeeListModel(
         try
         {
             await accountAdministration.SetEnabledAsync(id, enabled, User, cancellationToken);
-            SuccessMessage = enabled ? "The login account is active and unlocked." : "The login account is disabled.";
+            SuccessMessage = enabled ? Loc.T("The login account is active and unlocked.") : Loc.T("The login account is disabled.");
         }
         catch (EmployeeRuleException exception)
         {
@@ -454,8 +462,8 @@ public sealed class EmployeeListModel(
         try
         {
             var result = await accountAdministration.ResendSetupLinkAsync(id, cancellationToken);
-            if (result == SetupLinkResult.Sent) SuccessMessage = "A new password setup link (valid for 48 hours) was emailed to the login email.";
-            else ErrorMessage = "The setup email could not be sent. Check the email settings and try again.";
+            if (result == SetupLinkResult.Sent) SuccessMessage = Loc.T("A new password setup link (valid for 48 hours) was emailed to the login email.");
+            else ErrorMessage = Loc.T("The setup email could not be sent. Check the email settings and try again.");
         }
         catch (EmployeeRuleException exception)
         {
@@ -476,7 +484,7 @@ public sealed class EmployeeListModel(
         try
         {
             await accountAdministration.UnlockAsync(id, User, cancellationToken);
-            SuccessMessage = "The login account is unlocked.";
+            SuccessMessage = Loc.T("The login account is unlocked.");
         }
         catch (EmployeeRuleException exception)
         {
@@ -507,13 +515,13 @@ public sealed class EmployeeListModel(
         try
         {
             var employee = await lifecycle.ConfirmLegacyStatusAsync(id, rowVersion, cancellationToken);
-            SuccessMessage = $"{employee.FullName}'s employment status is now Confirmed.";
+            SuccessMessage = Loc.T("{0}'s employment status is now Confirmed.", employee.FullName);
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             ErrorMessage = ex is EmployeeRuleException
                 ? ex.Message
-                : "The employee record changed while you were reviewing it. Refresh and try again.";
+                : Loc.T("The employee record changed while you were reviewing it. Refresh and try again.");
         }
         return RedirectToDirectory(roleDashboard, scope);
     }
@@ -555,13 +563,13 @@ public sealed class EmployeeListModel(
             var leader = await ScopedEmployees().SingleOrDefaultAsync(employee => employee.Id == id, cancellationToken);
             if (leader is null) return NotFound();
             var reassigned = await lifecycle.SelectCompanyLeaderAsync(id, rowVersion, cancellationToken);
-            SuccessMessage = $"{leader.FullName} is now the company leader. {reassigned} reporting line{(reassigned == 1 ? " was" : "s were")} updated.";
+            SuccessMessage = (reassigned == 1 ? Loc.T("{0} is now the company leader. {1} reporting line was updated.", leader.FullName, reassigned) : Loc.T("{0} is now the company leader. {1} reporting lines were updated.", leader.FullName, reassigned));
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             ErrorMessage = ex is EmployeeRuleException
                 ? ex.Message
-                : "The reporting structure changed while you were reviewing it. Refresh and try again.";
+                : Loc.T("The reporting structure changed while you were reviewing it. Refresh and try again.");
         }
         return RedirectToDirectory(roleDashboard, scope);
     }
@@ -571,6 +579,8 @@ public sealed class EmployeeListModel(
         string? scope,
         CancellationToken cancellationToken)
     {
+        // The PDF uses a WinAnsi (Latin) font, so the export stays in English whatever the interface language.
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(AppCultures.Default);
         var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
         if (accessResult is not null) return accessResult;
         if (!CanExport) return Forbid();
@@ -586,7 +596,7 @@ public sealed class EmployeeListModel(
         var rows = await ProjectRows(query.OrderBy(value => value.FullName).ThenBy(value => value.EmployeeNo))
             .ToListAsync(cancellationToken);
         var generatedAt = DateTimeOffset.Now;
-        var scopeLabel = IsTeamScope ? "My direct reports" : "Company employee directory";
+        var scopeLabel = IsTeamScope ? Loc.T("My direct reports") : Loc.T("Company employee directory");
         var filterLabel = BuildExportFilterLabel();
 
         var pdfRows = rows.Select(employee => new EmployeeDirectoryPdfRow(
@@ -620,16 +630,16 @@ public sealed class EmployeeListModel(
     {
         var filters = new List<string>();
         filters.Add(DirectoryViewLabel);
-        if (EmployeeDirectoryFilters.NormalizeLogin(LoginAccess) != "all") filters.Add($"Login: {LoginAccessLabel}");
-        if (ConfirmationDue) filters.Add("Confirmation due");
-        if (!string.IsNullOrWhiteSpace(Search)) filters.Add($"Search: {Search.Trim()}");
-        if (!string.Equals(Status, "all", StringComparison.OrdinalIgnoreCase)) filters.Add($"Status: {Status}");
-        if (BranchFilter.HasValue) filters.Add("Branch filter applied");
-        if (DepartmentFilter.HasValue) filters.Add("Department filter applied");
-        if (PositionFilter.HasValue) filters.Add("Position filter applied");
-        if (JobGradeFilter.HasValue) filters.Add("Job grade filter applied");
-        if (EmploymentTypeFilter.HasValue) filters.Add("Employment type filter applied");
-        return filters.Count == 0 ? "Filters: All employees" : $"Filters: {string.Join(" · ", filters)}";
+        if (EmployeeDirectoryFilters.NormalizeLogin(LoginAccess) != "all") filters.Add(Loc.T("Login: {0}", LoginAccessLabel));
+        if (ConfirmationDue) filters.Add(Loc.T("Confirmation due"));
+        if (!string.IsNullOrWhiteSpace(Search)) filters.Add(Loc.T("Search: {0}", Search.Trim()));
+        if (!string.Equals(Status, "all", StringComparison.OrdinalIgnoreCase)) filters.Add(Loc.T("Status: {0}", Status));
+        if (BranchFilter.HasValue) filters.Add(Loc.T("Branch filter applied"));
+        if (DepartmentFilter.HasValue) filters.Add(Loc.T("Department filter applied"));
+        if (PositionFilter.HasValue) filters.Add(Loc.T("Position filter applied"));
+        if (JobGradeFilter.HasValue) filters.Add(Loc.T("Job grade filter applied"));
+        if (EmploymentTypeFilter.HasValue) filters.Add(Loc.T("Employment type filter applied"));
+        return filters.Count == 0 ? Loc.T("Filters: All employees") : Loc.T("Filters: {0}", string.Join(" · ", filters));
     }
 
     private static string SanitizeFilename(string value)
@@ -695,7 +705,7 @@ public sealed class EmployeeListModel(
         CanAssignShift = !IsTeamScope
             && ((await navigation.GetModuleAccessAsync(User, "department-shifts", cancellationToken))?.CanEdit == true
                 || (!navigation.IsDatabaseDriven && roleCode is "SUPER_ADMIN" or "HR_MANAGER"));
-        AccessLabel = IsTeamScope ? "Direct reports / View" : CanCreate || CanEdit ? "View / Manage" : "Technical support / View";
+        AccessLabel = IsTeamScope ? Loc.T("Direct reports / View") : CanCreate || CanEdit ? Loc.T("View / Manage") : Loc.T("Technical support / View");
         return null;
     }
 
@@ -714,7 +724,7 @@ public sealed class EmployeeListModel(
         if (!Request.Query.ContainsKey(nameof(DirectoryView)) && Status is "active" or "inactive") DirectoryView = "all";
         DirectoryView = EmployeeDirectoryFilters.NormalizeView(DirectoryView);
         LoginAccess = EmployeeDirectoryFilters.NormalizeLogin(LoginAccess);
-        query = EmployeeDirectoryFilters.ApplyLogin(EmployeeDirectoryFilters.ApplyView(query, DirectoryView), db.Users, LoginAccess);
+        query = EmployeeDirectoryFilters.ApplyLogin(EmployeeDirectoryFilters.ApplyView(query, DirectoryView, _today), db.Users, LoginAccess);
         var search = Search?.Trim();
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -743,7 +753,7 @@ public sealed class EmployeeListModel(
         {
             Id = value.Id,
             EmployeeNo = value.EmployeeNo ?? "—",
-            FullName = value.FullName ?? "Unnamed employee",
+            FullName = value.FullName ?? Loc.T("Unnamed employee"),
             PreferredName = value.PreferredName,
             PhotoUrl = value.PhotoUrl,
             BranchName = value.Branch.SiteName,
@@ -755,9 +765,9 @@ public sealed class EmployeeListModel(
             JobGradeName = value.JobGrade.GradeName,
             JobGradeCode = value.JobGrade.GradeCode,
             JobGradeId = value.JobGradeId,
-            EmploymentTypeName = value.EmploymentType != null ? value.EmploymentType.ValueName : "Not assigned",
+            EmploymentTypeName = value.EmploymentType != null ? value.EmploymentType.ValueName : Loc.T("Not assigned"),
             EmploymentTypeId = value.EmploymentTypeId,
-            EmploymentStatusName = value.EmploymentStatus != null ? value.EmploymentStatus.ValueName : (value.IsActive ? "Active" : "Inactive"),
+            EmploymentStatusName = value.EmploymentStatus != null ? value.EmploymentStatus.ValueName : (value.IsActive ? Loc.T("Active") : Loc.T("Inactive")),
             StatusId = value.StatusId,
             SuperiorId = value.SuperiorId,
             DateOfJoining = value.DateOfJoining,
@@ -883,6 +893,12 @@ public sealed class EmployeeListModel(
                 .Where(s => s.EmployeeId == id && s.DeletedAt == null).OrderByDescending(s => s.Id).FirstOrDefaultAsync(cancellationToken);
             salary = await db.Set<EmployeeSalaryHistory>().AsNoTracking()
                 .Where(s => s.EmployeeId == id).OrderByDescending(s => s.EffectiveFrom).ToListAsync(cancellationToken);
+            Languages = await db.Set<EmployeeLanguage>().AsNoTracking()
+                .Where(l => l.EmployeeId == id && l.DeletedAt == null).OrderBy(l => l.Language).ToListAsync(cancellationToken);
+            ProfessionalMemberships = await db.Set<EmployeeProfessionalMembership>().AsNoTracking()
+                .Where(m => m.EmployeeId == id && m.DeletedAt == null).OrderBy(m => m.Institution).ToListAsync(cancellationToken);
+            ConflictsOfInterest = await db.Set<EmployeeConflictOfInterest>().AsNoTracking()
+                .Where(c => c.EmployeeId == id && c.DeletedAt == null).OrderBy(c => c.DeclarationType).ThenBy(c => c.PersonOrEntityName).ToListAsync(cancellationToken);
         }
 
         // One lookup for every reference value used by the cards, limited to global and
@@ -906,10 +922,10 @@ public sealed class EmployeeListModel(
             foreach (var name in names) _referenceNames[name.Id] = name.ValueName;
         }
 
-        Documents = documents.Select(d => new EmployeeDocumentRow(DocumentName(d), ReferenceName(d.DocumentTypeId, "Employee document"),
-            d.IssueDate, d.ExpiryDate, ReferenceName(d.VerificationStatusId, "Not verified"), d.CreatedAt)).ToList();
+        Documents = documents.Select(d => new EmployeeDocumentRow(DocumentName(d), ReferenceName(d.DocumentTypeId, Loc.T("Employee document")),
+            d.IssueDate, d.ExpiryDate, ReferenceName(d.VerificationStatusId, Loc.T("Not verified")), d.CreatedAt)).ToList();
         SalaryHistory = salary.Select(s => new SalaryHistoryRow(s.EffectiveFrom, s.EffectiveTo, s.BasicSalary, s.CurrencyCode,
-            ReferenceName(s.SalaryTypeId, "Salary"), s.SalaryChangeReasonId.HasValue ? ReferenceName(s.SalaryChangeReasonId) : null)).ToList();
+            ReferenceName(s.SalaryTypeId, Loc.T("Salary")), s.SalaryChangeReasonId.HasValue ? ReferenceName(s.SalaryChangeReasonId) : null)).ToList();
     }
 
     /// <summary>
@@ -1010,9 +1026,9 @@ public sealed class EmployeeListModel(
         public bool? LoginAccountActive { get; init; }
         public bool LoginAccountLocked { get; init; }
         public bool LoginAccountArchived { get; init; }
-        public string EmailLabel => WorkEmail ?? (LoginAccountArchived ? "Archived login" : "No login account");
-        public string LoginAccessLabel => LoginAccountArchived ? "Archived login" : LoginAccountActive is null ? "Not enabled"
-            : LoginAccountActive == false ? "Disabled" : LoginAccountLocked ? "Locked" : "Account linked";
+        public string EmailLabel => WorkEmail ?? (LoginAccountArchived ? Loc.T("Archived login") : Loc.T("No login account"));
+        public string LoginAccessLabel => LoginAccountArchived ? Loc.T("Archived login") : LoginAccountActive is null ? Loc.T("Not enabled")
+            : LoginAccountActive == false ? Loc.T("Disabled") : LoginAccountLocked ? Loc.T("Locked") : Loc.T("Account linked");
         public string LoginAccessStyle => LoginAccountActive is null ? "unlinked"
             : LoginAccountActive == false ? "disabled" : LoginAccountLocked ? "locked" : "linked";
         public byte[] RowVersion { get; init; } = [];

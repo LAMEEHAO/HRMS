@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -38,7 +39,7 @@ public sealed class BranchSiteModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
-    public string AccessLabel { get; private set; } = "View only";
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public bool IsSupportOnly { get; private set; }
     public bool IsOwnSiteOnly { get; private set; }
     public int TotalSites { get; private set; }
@@ -91,11 +92,11 @@ public sealed class BranchSiteModel(
                 return Forbid();
             var defaultCompanyId =
                 CompanyFilter
-                ?? Companies
-                    .FirstOrDefault(company =>
-                        company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive
-                    )
-                    ?.Id
+                ?? (_companyId.HasValue
+                    ? Companies.FirstOrDefault(company =>
+                        company.Id == _companyId.Value && company.IsActive
+                    )?.Id
+                    : null)
                 ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
                 ?? 0;
             Input = new BranchSiteInput
@@ -203,7 +204,7 @@ public sealed class BranchSiteModel(
         {
             ModelState.AddModelError(
                 string.Empty,
-                "This branch / site was updated by another user. Refresh and try again."
+                Loc.T("This branch / site was updated by another user. Refresh and try again.")
             );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
@@ -215,7 +216,7 @@ public sealed class BranchSiteModel(
         {
             ModelState.AddModelError(
                 "Input.SiteCode",
-                "This Site Code already exists for the selected company."
+                Loc.T("This Site Code already exists for the selected company.")
             );
             await LoadReferenceDataAsync(cancellationToken);
             await LoadListAsync(cancellationToken);
@@ -225,8 +226,8 @@ public sealed class BranchSiteModel(
         }
 
         SuccessMessage = isNew
-            ? $"{site.SiteName} was added successfully."
-            : $"{site.SiteName} was updated successfully.";
+            ? Loc.T("{0} was added successfully.", site.SiteName)
+            : Loc.T("{0} was updated successfully.", site.SiteName);
         return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
     }
 
@@ -248,10 +249,10 @@ public sealed class BranchSiteModel(
         if (site is null)
             return NotFound();
 
-        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = "Refresh this record before changing its status."; return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard }); }
+        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = Loc.T("Refresh this record before changing its status."); return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard }); }
         if (!HrMasterConcurrency.Apply(db.Entry(site), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
             return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
         }
 
@@ -262,7 +263,7 @@ public sealed class BranchSiteModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = $"{site.SiteName} is now {(site.IsActive ? "active" : "inactive")}.";
+            SuccessMessage = site.IsActive ? Loc.T("{0} is now active.", site.SiteName) : Loc.T("{0} is now inactive.", site.SiteName);
         }
         catch (EmployeeRuleException ex)
         {
@@ -272,7 +273,7 @@ public sealed class BranchSiteModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The branch / site was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The branch / site was changed by another user. Refresh and try again.");
         }
 
         return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
@@ -320,10 +321,10 @@ public sealed class BranchSiteModel(
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsOwnSiteOnly = _roleCode == "MANAGER_SUPERVISOR";
         AccessLabel =
-            CanManage ? "View / Manage"
-            : IsSupportOnly ? "Technical support / View"
-            : IsOwnSiteOnly ? "Own site / View"
-            : "View only";
+            CanManage ? Loc.T("View / Manage")
+            : IsSupportOnly ? Loc.T("Technical support / View")
+            : IsOwnSiteOnly ? Loc.T("Own site / View")
+            : Loc.T("View only");
 
         _companyId = User.GetCompanyId();
         if (!_companyId.HasValue)
@@ -462,11 +463,11 @@ public sealed class BranchSiteModel(
                 cancellationToken
             );
         if (company is null)
-            ModelState.AddModelError("Input.CompanyId", "Select an existing company.");
+            ModelState.AddModelError("Input.CompanyId", Loc.T("Select an existing company."));
         else if (!company.IsActive && !Input.Id.HasValue)
             ModelState.AddModelError(
                 "Input.CompanyId",
-                "New sites can only be added to an active company."
+                Loc.T("New sites can only be added to an active company.")
             );
 
         if (
@@ -482,7 +483,7 @@ public sealed class BranchSiteModel(
         {
             ModelState.AddModelError(
                 "Input.SiteCode",
-                "This Site Code already exists for the selected company."
+                Loc.T("This Site Code already exists for the selected company.")
             );
         }
 
@@ -501,7 +502,7 @@ public sealed class BranchSiteModel(
             if (!validManager)
                 ModelState.AddModelError(
                     "Input.SiteManagerId",
-                    "Select an active employee from the chosen company."
+                    Loc.T("Select an active employee from the chosen company.")
                 );
         }
     }
@@ -543,7 +544,7 @@ public sealed class BranchSiteModel(
     private bool TrySetSubmittedRowVersion(BranchSite site)
     {
         if (HrMasterConcurrency.Apply(db.Entry(site), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        ModelState.AddModelError(string.Empty, Loc.T("Refresh this record before saving. A valid version is required."));
         return false;
     }
 

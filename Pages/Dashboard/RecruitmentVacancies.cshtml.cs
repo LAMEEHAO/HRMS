@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -327,7 +328,7 @@ public sealed class RecruitmentVacanciesModel(
 
         if (vacancy == null)
         {
-            ErrorMessage = "Vacancy not found.";
+            ErrorMessage = Loc.T("Vacancy not found.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Tab, Filter, Search });
         }
 
@@ -346,7 +347,7 @@ public sealed class RecruitmentVacanciesModel(
 
         if (companySitePlatform == null)
         {
-            ErrorMessage = "COMPANY_SITE platform reference is not configured.";
+            ErrorMessage = Loc.T("COMPANY_SITE platform reference is not configured.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Tab, Filter, Search });
         }
 
@@ -392,11 +393,11 @@ public sealed class RecruitmentVacanciesModel(
 
             if (vacancy.OpeningDate > today)
             {
-                Message = $"Vacancy '{vacancy.Title}' is published for {vacancy.OpeningDate:d}. It is scheduled to go live publicly on {vacancy.OpeningDate:d}. (To make it live immediately, edit the vacancy and set Opening Date to today or earlier).";
+                Message = Loc.T("Vacancy '{0}' is published for {1:d}. It is scheduled to go live publicly on {2:d}. (To make it live immediately, edit the vacancy and set Opening Date to today or earlier).", vacancy.Title, vacancy.OpeningDate, vacancy.OpeningDate);
             }
             else
             {
-                Message = $"Vacancy '{vacancy.Title}' is now live on the career page.";
+                Message = Loc.T("Vacancy '{0}' is now live on the career page.", vacancy.Title);
             }
         }
         else
@@ -413,7 +414,7 @@ public sealed class RecruitmentVacanciesModel(
                     new { vacancy.Id, vacancy.VacancyCode });
             }
 
-            Message = $"Vacancy '{vacancy.Title}' was removed from the career page.";
+            Message = Loc.T("Vacancy '{0}' was removed from the career page.", vacancy.Title);
         }
 
         await db.SaveChangesAsync(ct);
@@ -439,7 +440,7 @@ public sealed class RecruitmentVacanciesModel(
 
         if (vacancy == null)
         {
-            ErrorMessage = "Vacancy not found.";
+            ErrorMessage = Loc.T("Vacancy not found.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Tab, Filter, Search });
         }
 
@@ -464,7 +465,7 @@ public sealed class RecruitmentVacanciesModel(
         {
             await outputCacheStore.EvictByTagAsync("careers-cache", ct);
         }
-        Message = $"Career details updated for '{vacancy.Title}'.";
+        Message = Loc.T("Career details updated for '{0}'.", vacancy.Title);
         return RedirectToPage(new { roleDashboard = Definition.Slug, Tab, Filter, Search });
     }
 }

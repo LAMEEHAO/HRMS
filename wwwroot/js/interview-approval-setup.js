@@ -59,11 +59,11 @@
             var defOpt = document.createElement('option');
             defOpt.value = '';
             if (isAlt) {
-                defOpt.textContent = 'No alternate';
+                defOpt.textContent = t('No alternate');
             } else {
                 defOpt.textContent = roleId > 0
-                    ? (filteredUsers.length > 0 ? 'Any member in user group' : 'No users in this user group')
-                    : 'Select a user group first';
+                    ? (filteredUsers.length > 0 ? t('Any member in user group') : t('No users in this user group'))
+                    : t('Select a user group first');
             }
             sel.appendChild(defOpt);
 
@@ -129,14 +129,14 @@
                     if (approverSelect) approverSelect.dataset.selectedVal = String(matched.approverUserId || matched.ApproverUserId || '');
                     if (alternateSelect) alternateSelect.dataset.selectedVal = String(matched.alternateUserId || matched.AlternateUserId || '');
                     if (activeCheckbox) activeCheckbox.checked = matched.isActive !== false;
-                    if (headingElem) headingElem.textContent = 'Edit interview approval route';
+                    if (headingElem) headingElem.textContent = t('Edit interview approval route');
                 } else {
                     if (idInput) idInput.value = '';
                     if (versionInput) versionInput.value = '';
                     if (approverSelect) approverSelect.dataset.selectedVal = '';
                     if (alternateSelect) alternateSelect.dataset.selectedVal = '';
                     if (activeCheckbox) activeCheckbox.checked = true;
-                    if (headingElem) headingElem.textContent = 'Add interview approval route';
+                    if (headingElem) headingElem.textContent = t('Add interview approval route');
                 }
                 syncDropdown(roleSelect, approverSelect, alternateSelect);
             });

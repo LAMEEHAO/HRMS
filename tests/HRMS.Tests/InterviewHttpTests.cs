@@ -87,6 +87,13 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddRateLimiter(options=>options.AddPolicy("recruitment-public",_=>RateLimitPartition.GetNoLimiter("isolated-public-form-test")));
         builder.Services.AddRateLimiter(options=>options.AddPolicy("careers-browse",_=>RateLimitPartition.GetNoLimiter("isolated-careers-test")));
         builder.Services.AddRazorPages().AddApplicationPart(typeof(InterviewsModel).Assembly);
+        var translationCatalog=new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root.FullName,"Resources","i18n"));
+        HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+        builder.Services.AddSingleton(translationCatalog);
+        builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory,HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+        builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>),typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+        builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(sp=>sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+        builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();
@@ -156,10 +163,47 @@ public sealed partial class InterviewWorkflowTests
             response=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}&Mode=edit");Assert.Equal(HttpStatusCode.OK,response.StatusCode);
             response=await client.GetAsync("/Dashboard/hr-manager/recruitment-tools/interview-templates");Assert.True(response.StatusCode==HttpStatusCode.OK,await response.Content.ReadAsStringAsync());
             await CheckQuestionnaireAndUploadValidationAsync(client,db,files);
+            var reviewForm=new ApplicantFillUpForm{ApplicationId=s.Application,AssignedRecruiterUserId=s.Hr,Status="FILLUP_SUBMITTED",CurrentSubmissionVersion=1,ProgressPercent=100,SubmittedAt=DateTimeOffset.UtcNow,CreatedAt=DateTimeOffset.UtcNow};
+            db.Add(reviewForm);await db.SaveChangesAsync();
+            var reviewPayload=new RecruitmentInput
+            {
+                VacancySource="Others",VacancySourceOther="Campus career portal",
+                FullName="Fictional Applicant Full",PreferredName="Fic",PersonalEmail="fic@invalid.test",MobileNo="0123456789",HomePhone="0312345678",
+                IdentityNumber="900101-14-1234",OldIdentityCardNo="A9988776",DateOfBirth=new DateOnly(1990,1,1),PlaceOfBirth="Ipoh",Age=36,
+                Address="123 Main St",PermanentAddress="456 Perm St",CorrespondencePostcode="50000",
+                EpfNo="EPF123456",SocsoNo="SOCSO654",IncomeTaxNo="TAX789",EisNo="EIS321",
+                BankName="Maybank",BankAccountNumber="1234567890",BankAccountHolderName="Fictional Applicant Full",
+                NoticePeriodDays=30,AvailabilityDate=new DateOnly(2026,12,1),ExpectedSalary=5200m,
+                CurrentlyPursuingCourse=true,PursuingCourseDetails="Part-time MSc",AcademicHonors="Dean List",
+                FamilyMembers=[new FamilyMemberInput{MemberType="Child",Name="Junior Fic",Gender="Male",Age=7,Occupation="Student",Employer="SK Test"}],
+                ProfessionalMemberships=[new ProfessionalMembershipInput{Institution="IEEE",GradeOfMembership="Member",DateJoined="01/2023"}],
+                CurrentEmployment=new CurrentEmploymentDetailInput{OrganizationName="Current Test Corp",CurrentPosition="Senior QA",CommencingPosition="QA",BasicSalary=4500m,Allowance=300m,LastBonusMonths="2",IsPermanent=false,ReportingTo="CTO",EmployeesSupervised=4,Responsibilities="Own QA",ReasonForLeaving="Growth",ObjectionToContactPresentEmployer=true,ContactPersonAndNo="Jane 019"},
+                Health=new CandidateHealthInput{StateOfHealth="Fair",HasMajorIllness=true,MajorIllnessDetails="Asthma",HasHospitalisation=true,HospitalisationDetails="Appendix 2020",HasPerpetualIllness=true,IsPregnant=false,SportsHobbies="Cycling"},
+                LanguagesProficiency=[new CandidateLanguageProficiencyInput{Language="Mandarin",WrittenRating=3,SpokenRating=2}],
+                OtherInfo=new CandidateOtherInfoInput{HasIrCases=true,IrCaseDetails="Resolved 2021",AppliedOrWorkedHereBefore=true,PreviousPosition="Intern",PreviousPeriodEmployed="2020",HasRelativesInCompany=true,Relatives=[new CompanyRelativeInput{Name="Rel Fic",Designation="Analyst",Relationship="Cousin"}],Directorships=[new CompanyDirectorshipInput{CompanyName="Side Venture",Occupation="Director",DateOfAppointment="2022",TotalSharesHeld="10%",Remark="Passive"}]},
+                InformationDeclaration=true,DataConsent=true
+            };
+            db.Add(new ApplicantFillUpSubmission{FillUpFormId=reviewForm.Id,ApplicationId=s.Application,VersionNo=2,SubmittedAt=DateTimeOffset.UtcNow,CreatedAt=DateTimeOffset.UtcNow,ProtectedPayload=protection.CreateProtector("Recruitment.FillUpSubmission.v1").Protect(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(reviewPayload))});
+            await db.SaveChangesAsync();
+            var fillUpReviewResp=await client.GetAsync($"/Dashboard/hr-manager/recruitment/employee-fill-up-forms?mode=view&id={reviewForm.Id}");
+            var fillUpReviewHtml=await fillUpReviewResp.Content.ReadAsStringAsync();
+            Assert.True(fillUpReviewResp.StatusCode==HttpStatusCode.OK,fillUpReviewHtml);
+            Assert.DoesNotContain("fillup-legacy-disclosure",fillUpReviewHtml);
+            foreach(var expected in new[]{"900101-14-1234","A9988776","0312345678","Ipoh","36","Campus career portal","EPF123456","SOCSO654","TAX789","EIS321","Maybank","1234567890","5,200.00","Junior Fic","IEEE","Part-time MSc","Dean List","Current Test Corp","Senior QA","Own QA","Fair","Asthma","Appendix 2020","Cycling","Mandarin","Resolved 2021","Rel Fic","Side Venture"})
+                Assert.Contains(expected,fillUpReviewHtml);
+            var dossierResp=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}&Tab=dossier");
+            var dossierHtml=await dossierResp.Content.ReadAsStringAsync();
+            Assert.True(dossierResp.StatusCode==HttpStatusCode.OK,dossierHtml);
+            Assert.Contains("fictional.pdf",dossierHtml);
+            Assert.Contains("Download CV",dossierHtml);
+            Assert.Contains("Preview CV",dossierHtml);
+            foreach(var expected in new[]{"900101-14-1234","A9988776","0312345678","Ipoh","36","Campus career portal","EPF123456","SOCSO654","TAX789","EIS321","Maybank","1234567890","5,200.00","Junior Fic","IEEE","Part-time MSc","Dean List","Current Test Corp","Senior QA","Own QA","Fair","Asthma","Appendix 2020","Cycling","Mandarin","Resolved 2021","Rel Fic","Side Venture"})
+                Assert.Contains(expected,dossierHtml);
             // Simulate the deployed permission migration: combined modules no longer grant access.
             client.DefaultRequestHeaders.Add("X-Test-Stage-Only","1");
             await CheckCombinedRequisitionHttpAsync(client,db,s);
             await CheckCandidateDetailsHttpAsync(client,s);
+            await CheckConvertDossierHttpAsync(client,db,s,protection);
             foreach(var stage in new[]{"RecruitmentOverview","RecruitmentRequisitions","RecruitmentVacancies","RecruitmentCandidates","RecruitmentInterviews","RecruitmentOffers"})
             {
                 response=await client.GetAsync($"/Dashboard/{stage}?roleDashboard=hr-manager");

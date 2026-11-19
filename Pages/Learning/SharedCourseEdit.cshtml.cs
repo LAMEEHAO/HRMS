@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -261,7 +262,7 @@ public sealed class SharedCourseEditModel(
                 if (targetVersion != null && (string.Equals(targetVersion.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
                                               string.Equals(targetVersion.Status, "Retired", StringComparison.OrdinalIgnoreCase)))
                 {
-                    ErrorMessage = $"Version {targetVersion.VersionNo} is {targetVersion.Status} and cannot be edited. Please create a new draft.";
+                    ErrorMessage = Loc.T("Version {0} is {1} and cannot be edited. Please create a new draft.", targetVersion.VersionNo, Loc.T(targetVersion.Status));
                     return RedirectToPage(new { id = Input.CourseId, versionId = targetVersion.Id });
                 }
             }

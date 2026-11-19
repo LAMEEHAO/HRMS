@@ -9,13 +9,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
     INavigationPermissionService navigation, ICompanyTimeService clock, IDataProtectionProvider protection,
-    PersonalDataProtector personal) : PageModel
+    PersonalDataProtector personal, IRecruitmentFileStorage? files = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
@@ -78,6 +79,12 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public string? QuestionnaireIssue { get; private set; }
     public PreInterviewInput? Questionnaire { get; private set; }
     public RecruitmentInput? FillUpData { get; private set; }
+    public List<ApplicantEmergencyContact> EmergencyContacts { get; private set; } = [];
+    public List<ApplicantDocument> AllDocuments { get; private set; } = [];
+    public long? CurrentCvDocumentId { get; private set; }
+    public bool CanViewSensitiveDossier { get; private set; }
+    public bool CanOpenAllDocuments { get; private set; }
+    public bool HasSubmittedFillUp { get; private set; }
     public List<InterviewCriterion> Criteria { get; private set; } = [];
     public List<InterviewFeedback> Reviews { get; private set; } = [];
     public List<InterviewFeedback> OriginalSubmissions { get; private set; } = [];
@@ -100,6 +107,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     public List<ReferenceValue> References { get; private set; } = [];
     public string Code(long? id) => References.FirstOrDefault(r => r.Id == id)?.ValueCode ?? "";
     public string Label(long? id) => References.FirstOrDefault(r => r.Id == id)?.ValueName ?? "—";
+    public string? ResolveRefName(long? id) => id.HasValue && id.Value > 0 ? References.FirstOrDefault(r => r.Id == id.Value)?.ValueName : null;
+    public RecruitmentModel.DocumentDisplay GetDocument(ApplicantDocument d) => RecruitmentModel.GetDocumentDisplay(d, files);
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r => r.ReferenceType.TypeCode == type && r.IsActive);
     public string Local(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, Zone).ToString("dd MMM yyyy, HH:mm");
     public static string Version(byte[] version) => Convert.ToBase64String(version);
@@ -117,7 +126,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     private async Task AuthorizeAsync(CancellationToken ct)
     {
         Access = await security.InterviewAccessAsync(ct);
-        Definition = (await navigation.GetDefinitionAsync(User, ct)) ?? throw new EmployeeRuleException("Dashboard unavailable.");
+        Definition = (await navigation.GetDefinitionAsync(User, ct)) ?? throw new EmployeeRuleException(Loc.T("Dashboard unavailable."));
         Coordinator = await security.IsInterviewCoordinatorAsync(ct);
         var tools = await navigation.GetRecruitmentAccessAsync(User, RecruitmentModuleSlugs.InterviewTemplatesSetup, ct);
         CanManageTemplates = tools?.CanApprove == true && (tools.CanCreate || tools.CanEdit) && tools.DataScope is "COMPANY" or "ORGANIZATION";
@@ -127,7 +136,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         if (!Coordinator && !Scheduler)
         {
             Mine = true;
-            if (Mode is "add" or "edit") throw new EmployeeRuleException("Scheduling permission is required.");
+            if (Mode is "add" or "edit") throw new EmployeeRuleException(Loc.T("Scheduling permission is required."));
         }
     }
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -141,9 +150,9 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
     }
     public Task<IActionResult> OnPostScheduleAsync([FromForm] string? scheduleAction, CancellationToken ct) => SaveAsync(async () =>
     {
-        if (!Scheduler || (Schedule.Id.HasValue ? !Access.CanEdit : !Access.CanCreate)) throw new EmployeeRuleException("Scheduling permission is required.");
+        if (!Scheduler || (Schedule.Id.HasValue ? !Access.CanEdit : !Access.CanCreate)) throw new EmployeeRuleException(Loc.T("Scheduling permission is required."));
         if (!Schedule.LeadInterviewerId.HasValue || Schedule.LeadInterviewerId == 0)
-            throw new InterviewValidationException([("LeadInterviewerId", "Select an assigned interviewer.")]);
+            throw new InterviewValidationException([("LeadInterviewerId", Loc.T("Select an assigned interviewer."))]);
 
         if (Schedule.Id.HasValue)
         {
@@ -180,13 +189,13 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             var bookingUrl = Url.Page("/Recruitment/InterviewSchedule", null, new { token }, Request.Scheme) ?? $"/Recruitment/InterviewSchedule?token={Uri.EscapeDataString(token)}";
             await service.ResendInterviewBookingInvitationAsync(Id.Value, bookingUrl, ct);
             Mode = "view";
-            Message = "Interview self-scheduling invitation sent to candidate.";
+            Message = Loc.T("Interview self-scheduling invitation sent to candidate.");
             return;
         }
 
         var errors = new List<(string Field, string Message)>();
-        if (!LocalStart.HasValue) errors.Add(("LocalStart", "Choose the start date and time."));
-        if (!LocalEnd.HasValue) errors.Add(("LocalEnd", "Choose the end date and time."));
+        if (!LocalStart.HasValue) errors.Add(("LocalStart", Loc.T("Choose the start date and time.")));
+        if (!LocalEnd.HasValue) errors.Add(("LocalEnd", Loc.T("Choose the end date and time.")));
         if (errors.Count > 0) throw new InterviewValidationException(errors);
         Schedule.ScheduledStart = LocalTime(LocalStart!.Value); Schedule.ScheduledEnd = LocalTime(LocalEnd!.Value);
         if(Schedule.Id.HasValue)
@@ -215,12 +224,12 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             Schedule.Reason = "Interview rescheduled by coordinator.";
         }
         Id = await service.SaveAsync("interviews", Schedule, ct); Mode = "view";
-        Message = "Interview saved. Appointment messages are queued for delivery.";
+        Message = Loc.T("Interview saved. Appointment messages are queued for delivery.");
     }, "Schedule", ct);
     private DateTimeOffset LocalTime(DateTime value)
     {
         value = DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
-        if (Zone.IsInvalidTime(value) || Zone.IsAmbiguousTime(value)) throw new EmployeeRuleException("This local time falls in a clock change. Choose an unambiguous time.");
+        if (Zone.IsInvalidTime(value) || Zone.IsAmbiguousTime(value)) throw new EmployeeRuleException(Loc.T("This local time falls in a clock change. Choose an unambiguous time."));
         return new DateTimeOffset(value, Zone.GetUtcOffset(value)).ToUniversalTime();
     }
     public Task<IActionResult> OnPostScorecardAsync(CancellationToken ct) => SaveAsync(async () =>
@@ -228,26 +237,26 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         Id = Scorecard.InterviewId;
         Tab = "scorecard";
         await service.SaveInterviewScorecardAsync(Scorecard, ct);
-        Message = Scorecard.Submit ? "Final evaluation submitted and locked." : "Your private draft has been saved.";
+        Message = Scorecard.Submit ? Loc.T("Final evaluation submitted and locked.") : Loc.T("Your private draft has been saved.");
     }, "Scorecard", ct);
     public Task<IActionResult> OnPostLegacyAsync(int? score, long? recommendationId, string? comments, string? version, CancellationToken ct) => SaveAsync(async () =>
     {
         Tab = "scorecard";
-        if (!Id.HasValue || !score.HasValue || !recommendationId.HasValue) throw new EmployeeRuleException("Choose an overall rating and recommendation.");
+        if (!Id.HasValue || !score.HasValue || !recommendationId.HasValue) throw new EmployeeRuleException(Loc.T("Choose an overall rating and recommendation."));
         await service.FeedbackAsync(new() { Id = Id, RowVersion = version, Score = score.Value, RecommendationId = recommendationId.Value, Notes = comments }, ct);
-        Message = "Historical overall evaluation submitted and locked.";
+        Message = Loc.T("Historical overall evaluation submitted and locked.");
     }, "", ct);
     public Task<IActionResult> OnPostManageAsync(string? version, string action, long? employeeId, string? reason, CancellationToken ct) => SaveAsync(async () =>
     {
         Tab = "decision";
-        if (!Id.HasValue) throw new EmployeeRuleException("Choose an interview.");
+        if (!Id.HasValue) throw new EmployeeRuleException(Loc.T("Choose an interview."));
         await service.ManageInterviewEvaluationAsync(Id.Value, version, action, employeeId, reason, ct);
-        Message = "Evaluation review updated.";
+        Message = Loc.T("Evaluation review updated.");
     }, "", ct);
     public async Task<IActionResult> OnPostDecisionAsync(CancellationToken ct)
     {
         Tab = "decision";
-        var result = await SaveAsync(async () => { await service.DecisionAsync(Decision.ToWorkflowInput(), ct); Message = "Hiring decision recorded."; }, "Decision", ct);
+        var result = await SaveAsync(async () => { await service.DecisionAsync(Decision.ToWorkflowInput(), ct); Message = Loc.T("Hiring decision recorded."); }, "Decision", ct);
         if (result is RedirectToPageResult && Decision.Action is "OFFER" or "NEXT_ROUND")
             return Decision.Action == "OFFER" ? RedirectToPage("/Dashboard/Recruitment", new { roleDashboard = Definition.Slug, section = "job-offers", mode = "add", applicationId = Decision.ApplicationId })
                 : RedirectToPage(new { roleDashboard = Definition.Slug, mode = "add", applicationId = Decision.ApplicationId });
@@ -259,16 +268,16 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         {
             await AuthorizeAsync(ct);
             var employee = await security.EmployeeIdAsync(ct);
-            if (!employee.HasValue) throw new EmployeeRuleException("You must be an employee in this company to declare availability.");
+            if (!employee.HasValue) throw new EmployeeRuleException(Loc.T("You must be an employee in this company to declare availability."));
             if (AvailabilityInput.StartTime >= AvailabilityInput.EndTime)
-                throw new EmployeeRuleException("Start time must be before end time.");
+                throw new EmployeeRuleException(Loc.T("Start time must be before end time."));
             if (!InterviewerAvailability.AllowedSlotDurations.Contains(AvailabilityInput.SlotDurationMinutes))
-                throw new EmployeeRuleException("Choose a valid slot duration (15, 30, 45, 60, 90, or 120 minutes).");
+                throw new EmployeeRuleException(Loc.T("Choose a valid slot duration (15, 30, 45, 60, 90, or 120 minutes)."));
             if ((AvailabilityInput.EndTime - AvailabilityInput.StartTime).TotalMinutes < AvailabilityInput.SlotDurationMinutes)
-                throw new EmployeeRuleException($"The availability window must be at least {AvailabilityInput.SlotDurationMinutes} minutes long.");
+                throw new EmployeeRuleException(Loc.T("The availability window must be at least {0} minutes long.", AvailabilityInput.SlotDurationMinutes));
 
             await service.SaveInterviewerAvailabilityAsync(AvailabilityInput, ct);
-            Message = "Availability saved successfully.";
+            Message = Loc.T("Availability saved successfully.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true, CalYear = AvailabilityInput.Date.Year, CalMonth = AvailabilityInput.Date.Month, SelectedCalDate = AvailabilityInput.Date.ToString("yyyy-MM-dd") });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
@@ -285,10 +294,10 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         {
             await AuthorizeAsync(ct);
             var employee = await security.EmployeeIdAsync(ct);
-            if (!employee.HasValue) throw new EmployeeRuleException("You must be an employee in this company to modify availability.");
+            if (!employee.HasValue) throw new EmployeeRuleException(Loc.T("You must be an employee in this company to modify availability."));
 
             await service.DeleteInterviewerAvailabilityAsync(availabilityId, ct);
-            Message = "Availability block removed.";
+            Message = Loc.T("Availability block removed.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, Mine = true, CalYear = calYear ?? CalYear, CalMonth = calMonth ?? CalMonth, SelectedCalDate = selectedCalDate ?? SelectedCalDate });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
@@ -315,7 +324,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                     ||prefix==""&&key is "version" or "action" or "employeeId" or "reason" or "score" or "recommendationId" or "comments";
                 if(!relevant)ModelState.Remove(key);
             }
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             await operation();
             return RedirectToPage(new { roleDashboard = Definition.Slug, Id, Tab, Mine, Search, Status, VacancyId, PageNumber, CalYear, CalMonth, SelectedCalDate });
         }
@@ -324,7 +333,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             db.ChangeTracker.Clear();
             if (ex is InterviewValidationException validation)
                 foreach (var error in validation.Errors) ModelState.AddModelError(error.Field is "LocalStart" or "LocalEnd" ? error.Field : string.IsNullOrEmpty(error.Field) ? "" : prefix + "." + error.Field, error.Message);
-            else ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This record changed. Reload before saving again.");
+            else ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This record changed. Reload before saving again."));
             try { await LoadAsync(ct, false); } catch (EmployeeRuleException) { return Forbid(); }
             return Page();
         }
@@ -406,7 +415,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             .OrderBy(v => v.Title).Select(v => new RecruitmentModel.Choice(v.Id, v.Title)).ToListAsync(ct);
         if (Mode is "add" or "edit")
         {
-            if (!Scheduler || (Mode == "add" ? !Access.CanCreate : !Access.CanEdit)) throw new EmployeeRuleException("Scheduling permission is required.");
+            if (!Scheduler || (Mode == "add" ? !Access.CanCreate : !Access.CanEdit)) throw new EmployeeRuleException(Loc.T("Scheduling permission is required."));
             var appList = await (from a in db.Set<JobApplication>()
                                  join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
                                  join v in db.Set<JobVacancy>() on a.VacancyId equals v.Id
@@ -429,8 +438,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
                 $"{x.ApplicationNo} · {x.FullName} · {x.PositionTitle}",
                 x.PositionTitle,
                 x.StatusCode,
-                x.StatusLabel,
-                !string.IsNullOrWhiteSpace(x.StatusLabel) ? $"{x.StatusLabel} — {x.PositionTitle}" : x.PositionTitle
+                Loc.T(x.StatusLabel),
+                !string.IsNullOrWhiteSpace(x.StatusLabel) ? $"{Loc.T(x.StatusLabel)} — {x.PositionTitle}" : x.PositionTitle
             )).ToList();
             CandidatePositions = Applicants
                 .Select(a => a.PositionTitle)
@@ -474,7 +483,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         var detailQuery = (Coordinator || Scheduler)
             ? db.Set<ApplicationInterview>().AsNoTracking().Where(i => (IncludeArchived || i.ArchivedAt == null) && i.DeletedAt == null && db.Set<JobApplication>().Any(a => a.Id == i.ApplicationId && a.AppliedCompanyId == company && a.DeletedAt == null && (IncludeArchived || a.ArchivedAt == null)))
             : Visible(employee);
-        Interview = await detailQuery.SingleOrDefaultAsync(i => i.Id == Id, ct) ?? throw new EmployeeRuleException("Interview unavailable.");
+        Interview = await detailQuery.SingleOrDefaultAsync(i => i.Id == Id, ct) ?? throw new EmployeeRuleException(Loc.T("Interview unavailable."));
         Application = await db.Set<JobApplication>().AsNoTracking().SingleAsync(a => a.Id == Interview.ApplicationId && a.AppliedCompanyId == company, ct);
         CandidateName = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == Application.Id && p.DeletedAt == null).Select(p => p.FullName).SingleAsync(ct);
         VacancyTitle = await db.Set<JobVacancy>().Where(v => v.Id == Application.VacancyId).Select(v => v.Title).SingleAsync(ct);
@@ -485,7 +494,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         if (Panel.Any(p => p.EmployeeId == employee)) OwnFeedback = await db.Set<InterviewFeedback>().AsNoTracking().SingleOrDefaultAsync(f => f.InterviewId == Id && f.InterviewerEmployeeId == employee && f.DeletedAt == null, ct);
         LegacyRound = Interview.CriteriaJson == null && await db.Set<InterviewFeedback>().AnyAsync(f => f.InterviewId == Id && f.DeletedAt == null && f.OverallScore != null, ct);
         Criteria = Interview.CriteriaJson == null ? InterviewScorecards.DefaultCriteria() : InterviewScorecards.Read<InterviewCriterion>(Interview.CriteriaJson);
-        if(Archived&&Mode=="edit")throw new EmployeeRuleException("Restore this archived record before editing.");
+        if(Archived&&Mode=="edit")throw new EmployeeRuleException(Loc.T("Restore this archived record before editing."));
         CanScore = !Archived && OwnAssignment && OwnFeedback?.SubmittedAt == null && Interview.FeedbackLockedAt == null && Interview.OnHoldAt == null && Interview.ScheduledStart <= now && Code(Interview.StatusId) is not ("CANCELLED" or "NO_SHOW" or "PENDING_SLOT_SELECTION");
         AllResolved = await service.AllInterviewEvaluationsResolvedAsync(Id.Value, ct);
         CanReview = await service.CanReviewInterviewAsync(Interview, ct);
@@ -516,25 +525,24 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
         // Application facts and candidate-authored answers remain available during independent evaluation.
         if(Panel.Any(p=>p.EmployeeId==employee)||Coordinator)
         {
+        CanViewSensitiveDossier = Access.CanViewSensitive && Access.DataScope is ("COMPANY" or "ORGANIZATION");
+        CanOpenAllDocuments = CanViewSensitiveDossier && await service.BlindInterviewAsync(Application.Id, ct) == null;
+        var review = await service.LoadCandidateReviewAsync(Application, References, CanViewSensitiveDossier, protection, ct);
+        FillUpData = review.Input;
+        Questionnaire = review.Input.PreInterview;
+        EmergencyContacts = review.EmergencyContacts;
+        AllDocuments = review.Documents;
+        Documents = review.Documents.Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind == "CV").ToList();
+        CurrentCvDocumentId = review.CurrentCvDocumentId;
+        HasSubmittedFillUp = review.Submissions.Count > 0 || review.FillUpForm?.SubmittedAt != null;
+        if (review.DecryptionError != null) QuestionnaireIssue = review.DecryptionError;
         Education = await db.Set<ApplicantEducation>().AsNoTracking().Where(e => e.ApplicationId == Application.Id && e.DeletedAt == null).ToListAsync(ct);
         Employment = await db.Set<ApplicantEmploymentHistory>().Where(e => e.ApplicationId == Application.Id && e.DeletedAt == null).Select(e => new EmploymentFact(e.CompanyName, e.Position, e.StartDate, e.EndDate)).ToListAsync(ct);
         RoundHistory = await db.Set<ApplicationInterview>().AsNoTracking().Where(i => i.ApplicationId == Application.Id && i.DeletedAt == null).OrderBy(i => i.RoundNo).ToListAsync(ct);
-        Documents = (await db.Set<ApplicantDocument>().AsNoTracking().Where(d => d.ApplicationId == Application.Id && d.DeletedAt == null).ToListAsync(ct))
-            .Where(d => RecruitmentModel.GetDocumentDisplay(d).Kind == "CV").ToList();
-        if (CanCoordinate && !OwnAssignment && Access.CanViewSensitive)
+        if (CanViewSensitiveDossier)
         {
-            var contact = await db.Set<ApplicantPersonalDetail>().Where(p => p.ApplicationId == Application.Id && p.DeletedAt == null).Select(p => new { p.PersonalEmail, p.MobileNo }).SingleAsync(ct);
-            ContactEmail = contact.PersonalEmail; ContactPhone = contact.MobileNo;
-        }
-        var submission = await db.Set<ApplicantFillUpSubmission>().AsNoTracking().Where(s => s.ApplicationId == Application.Id && s.DeletedAt == null).OrderByDescending(s => s.VersionNo).FirstOrDefaultAsync(ct);
-        if (submission != null)
-        {
-            try { 
-                var fillUp = JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(submission.ProtectedPayload));
-                FillUpData = fillUp;
-                Questionnaire = fillUp?.PreInterview;
-            }
-            catch (Exception ex) when (ex is CryptographicException or JsonException) { QuestionnaireIssue = "The protected questionnaire could not be opened. Ask your administrator to review the encryption keys."; }
+            ContactEmail = review.Input.PersonalEmail;
+            ContactPhone = review.Input.MobileNo;
         }
         }
         if (populate || !string.Equals(Request.Query["handler"],"Scorecard",StringComparison.OrdinalIgnoreCase))

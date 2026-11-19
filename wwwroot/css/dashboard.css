@@ -15375,137 +15375,77 @@ body.ename-modal-open {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 200px;
+  max-width: 248px;
 }
 
 .ename-brand-logo-wrap {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  width: 175px;
-  height: 68px;
-  margin-bottom: 12px;
+  width: 210px;
+  height: 92px;
+  margin-bottom: 14px;
 }
 
 .ename-brand-logo-img {
-  max-width: 175px;
-  max-height: 68px;
+  max-width: 210px;
+  max-height: 92px;
   width: auto;
   height: auto;
   object-fit: contain;
 }
 
 .ename-brand-logo-svg {
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   color: var(--ename-accent);
-}
-
-.ename-front-comp-name {
-  font-size: 21px;
-  font-weight: 900;
-  letter-spacing: 1.2px;
-  color: #0f172a;
-  text-transform: uppercase;
-  line-height: 1.2;
-  margin: 0;
-}
-
-.ename-front-comp-tagline {
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 2.2px;
-  color: #64748b;
-  text-transform: uppercase;
-  margin-top: 6px;
-}
-
-.ename-front-slogan {
-  position: absolute;
-  bottom: 24px;
-  right: 28px;
-  z-index: 2;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #ffffff;
-  text-align: right;
-  max-width: 180px;
-  line-height: 1.3;
-}
-
-/* Back Face Layout (Contact Side - Default Face) */
-.ename-back-left {
-  position: absolute;
-  top: 50%;
-  left: 16px;
-  width: 155px;
-  transform: translateY(-50%);
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.ename-back-logo-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 60px;
-  margin-bottom: 12px;
-}
-
-.ename-back-logo-img {
-  max-width: 145px;
-  max-height: 60px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
 }
 
 .ename-fallback-logo {
   display: none;
 }
 
-.ename-back-logo-svg {
-  width: 48px;
-  height: 48px;
-  color: var(--ename-accent);
+.ename-accent-bar {
+  display: block;
+  width: 28px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--ename-accent);
+  margin-bottom: 10px;
+  flex-shrink: 0;
 }
 
-.ename-back-comp-name {
-  font-size: 14.5px;
-  font-weight: 900;
-  letter-spacing: 0.8px;
+.ename-front-comp-name {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
   color: #0f172a;
   text-transform: uppercase;
-  line-height: 1.25;
+  line-height: 1.3;
   margin: 0;
-  text-align: center;
-  max-width: 155px;
-  word-break: break-word;
 }
 
-.ename-back-comp-tagline {
-  font-size: 8.5px;
+.ename-front-slogan {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 2;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 1.5px;
-  color: #64748b;
-  text-transform: uppercase;
-  margin-top: 4px;
-  text-align: center;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.94);
+  text-align: right;
+  white-space: nowrap;
+  line-height: 1.3;
 }
 
-/* Contact Side Right Zone (Navy Origami Area - Matching Green Box) */
-.ename-back-right {
+/* Back Face Layout (Contact Side - Default Face) */
+.ename-back-info {
   position: absolute;
   top: 24px;
-  bottom: 24px;
-  right: 18px;
-  left: 268px;
+  bottom: 22px;
+  left: 32px;
+  right: 170px;
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -15514,41 +15454,50 @@ body.ename-modal-open {
 }
 
 .ename-contact-name {
-  font-size: 17px;
+  font-size: 24px;
   font-weight: 800;
-  letter-spacing: 1.5px;
+  letter-spacing: -0.2px;
   color: #ffffff;
-  text-transform: uppercase;
-  line-height: 1.2;
-  margin: 0 0 3px;
+  text-transform: none;
+  line-height: 1.15;
+  margin: 0 0 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ename-contact-title {
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.4px;
-  color: rgba(255, 255, 255, 0.8);
-  margin: 0 0 14px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  color: var(--ename-accent);
+  text-transform: uppercase;
+  line-height: 1.3;
+  margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.ename-back-accent-bar {
+  width: 26px;
+  height: 2.5px;
+  margin: 11px 0 16px;
+}
+
 .ename-contact-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
 .ename-contact-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.95);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.94);
   line-height: 1.25;
   text-decoration: none;
 }
@@ -15558,21 +15507,21 @@ body.ename-modal-open {
 }
 
 .ename-contact-icon {
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  border-radius: 50%;
-  border: 1.5px solid var(--ename-accent);
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--ename-accent);
-  background: rgba(0, 0, 0, 0.2);
+  background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 .ename-contact-icon svg {
-  width: 10px;
-  height: 10px;
+  width: 13.5px;
+  height: 13.5px;
   stroke: currentColor;
 }
 
@@ -15580,6 +15529,38 @@ body.ename-modal-open {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ename-back-qr-zone {
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  right: 12px;
+  width: 130px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.ename-qr-img {
+  width: 112px;
+  height: 112px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.ename-qr-caption {
+  font-size: 7.8px;
+  font-weight: 700;
+  letter-spacing: 0.45px;
+  color: #334155;
+  text-transform: uppercase;
+  line-height: 1.25;
+  text-align: center;
+  max-width: 126px;
 }
 
 /* Modal Helper Prompt */
@@ -15597,8 +15578,16 @@ body.ename-modal-open {
 }
 
 /* Modal Footer Action Buttons */
+.ename-export-error {
+  margin: 0;
+  padding: 8px 20px;
+  color: #b91c1c;
+}
+
 .ename-modal-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding: 12px 20px;
@@ -15608,8 +15597,17 @@ body.ename-modal-open {
 
 .ename-btn-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.ename-export-format {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
 }
 
 .ename-card-btn {
@@ -15664,70 +15662,85 @@ body.ename-modal-open {
     width: 320px;
     height: 180px;
   }
-  .ename-front-comp-name {
-    font-size: 14px;
+  .ename-front-brand {
+    left: 24px;
+    max-width: 165px;
   }
-  .ename-front-comp-tagline {
-    font-size: 7px;
+  .ename-brand-logo-wrap {
+    width: 140px;
+    height: 60px;
+    margin-bottom: 8px;
+  }
+  .ename-brand-logo-img {
+    max-width: 140px;
+    max-height: 60px;
+  }
+  .ename-brand-logo-svg {
+    width: 38px;
+    height: 38px;
+  }
+  .ename-accent-bar {
+    width: 20px;
+    height: 2px;
+    margin-bottom: 6px;
+  }
+  .ename-front-comp-name {
+    font-size: 9.5px;
+    letter-spacing: 0.9px;
   }
   .ename-front-slogan {
-    font-size: 9px;
+    font-size: 7.5px;
     bottom: 12px;
-    right: 14px;
+    right: 12px;
   }
-  .ename-back-left {
-    width: 105px;
-    top: 50%;
-    left: 10px;
-    transform: translateY(-50%);
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-  }
-  .ename-back-logo-wrap {
-    width: 100%;
-    height: 38px;
-    margin-bottom: 6px;
-    justify-content: center;
-  }
-  .ename-back-logo-img {
-    max-width: 100px;
-    max-height: 38px;
-  }
-  .ename-back-comp-name {
-    font-size: 10.5px;
-    font-weight: 850;
-    max-width: 105px;
-    text-align: center;
-  }
-  .ename-back-right {
-    left: 185px;
-    right: 10px;
-    top: 10px;
-    bottom: 10px;
+  .ename-back-info {
+    top: 14px;
+    bottom: 14px;
+    left: 20px;
+    right: 114px;
   }
   .ename-contact-name {
-    font-size: 12px;
+    font-size: 16px;
+    margin-bottom: 3px;
   }
   .ename-contact-title {
-    font-size: 8px;
-    margin-bottom: 6px;
+    font-size: 7px;
+    letter-spacing: 0.8px;
+  }
+  .ename-back-accent-bar {
+    margin: 6px 0 10px;
   }
   .ename-contact-list {
-    gap: 4px;
+    gap: 5px;
   }
   .ename-contact-row {
     font-size: 8px;
-    gap: 5px;
+    gap: 6px;
   }
   .ename-contact-icon {
-    width: 14px;
-    height: 14px;
-    min-width: 14px;
+    width: 11px;
+    height: 11px;
+    min-width: 11px;
   }
   .ename-contact-icon svg {
-    width: 7px;
-    height: 7px;
+    width: 10px;
+    height: 10px;
+  }
+  .ename-back-qr-zone {
+    top: 12px;
+    bottom: 12px;
+    right: 8px;
+    width: 88px;
+    gap: 5px;
+  }
+  .ename-qr-img {
+    width: 74px;
+    height: 74px;
+  }
+  .ename-qr-caption {
+    font-size: 5.8px;
+    letter-spacing: 0.25px;
+    max-width: 86px;
   }
   .ename-modal-footer {
     flex-direction: column;
@@ -15763,6 +15776,7 @@ body.ename-modal-open {
   .ename-modal-overlay,
   .ename-modal-header,
   .ename-modal-footer,
+  .ename-export-error,
   .ename-flip-hint {
     display: none !important;
   }
@@ -15948,4 +15962,44 @@ body.ename-modal-open {
 .employee-shift-form button:focus-visible {
     outline: 2px solid var(--dash-blue);
     outline-offset: 3px;
+}
+/* Summary cards also serve as the employee directory view selector. */
+.employee-directory-page .employee-metric-grid .employee-summary-card {
+  position: relative;
+  padding: 0;
+  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.employee-summary-card > a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  min-height: 96px;
+  padding: 18px 20px;
+  box-sizing: border-box;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.employee-summary-card > a > div { display: grid; gap: 6px; min-width: 0; }
+.employee-summary-card small { line-height: 1.4; }
+.employee-directory-page .employee-metric-grid .employee-summary-card.is-current {
+  background: color-mix(in srgb, var(--dash-blue) 6%, white);
+  border-color: var(--dash-border);
+  box-shadow: 0 5px 16px rgba(28, 38, 80, .09);
+}
+.employee-summary-card.is-current::after {
+  content: ""; position: absolute; left: 20px; right: 20px; bottom: 0;
+  height: 3px; border-radius: 999px; background: var(--dash-blue);
+}
+.employee-directory-page .employee-metric-grid .employee-summary-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(28, 38, 80, .10);
+}
+.employee-summary-card > a:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+.employee-summary-card > a:focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .employee-directory-page .employee-metric-grid .employee-summary-card { transition: none; }
+  .employee-directory-page .employee-metric-grid .employee-summary-card:hover { transform: none; }
 }

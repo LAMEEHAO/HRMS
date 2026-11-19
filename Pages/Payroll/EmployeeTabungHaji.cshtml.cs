@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -94,7 +95,7 @@ public class EmployeeTabungHajiModel(
     public string Describe(EmployeeTabungHajiSetting? s)
     {
         if (s == null)
-            return "Not enrolled";
+            return Loc.T("Not enrolled");
 
         var method = TabungHajiMethods.IsValid(s.Method)
             ? s.Method!
@@ -103,12 +104,12 @@ public class EmployeeTabungHajiModel(
         if (method == TabungHajiMethods.PercentageOfBasic)
         {
             var pct = s.Percentage ?? Setup?.TabungHajiPercentage ?? 0m;
-            return $"{pct:0.####}% of basic salary"
-                + (s.Percentage == null ? " (company default)" : "");
+            return Loc.T("{0}% of basic salary", pct.ToString("0.####"))
+                + (s.Percentage == null ? Loc.T(" (company default)") : "");
         }
 
         var amount = s.FixedAmount ?? Setup?.TabungHajiFixedAmount ?? 0m;
-        return $"RM {amount:N2} per month" + (s.FixedAmount == null ? " (company default)" : "");
+        return Loc.T("RM {0} per month", amount.ToString("N2")) + (s.FixedAmount == null ? Loc.T(" (company default)") : "");
     }
 
     // ------------------------------------------------------------ GET
@@ -257,6 +258,111 @@ public class EmployeeTabungHajiModel(
                 "Employee Tabung Haji",
                 changes
             );
+        Add("Enabled", before?.Enabled, setting.Enabled);
+        Add("Remarks", before?.Remarks, setting.Remarks);
+    }
+
+    public async Task<IActionResult> OnPostToggleEnabledAsync(long employeeId, bool enabled)
+    {
+        if (!CanEdit)
+            return Forbid();
+
+        var company = companyContext.RequireCompanyId();
+
+        // Confirm that the employee belongs to the current company.
+        var employee = await CompanyEmployees(company)
+            .Where(x => x.Id == employeeId)
+            .Select(x => new { x.Id, x.FullName })
+            .FirstOrDefaultAsync();
+
+        if (employee == null)
+            return NotFound();
+
+        var today = DateTime.Today;
+
+        // Find the employee's current enrolment, including one that is currently disabled.
+        var current = await context
+            .EmployeeTabungHajiSettings.Where(x =>
+                x.EmployeeId == employeeId
+                && x.EffectiveFrom <= today
+                && (x.EffectiveTo == null || x.EffectiveTo >= today)
+            )
+            .OrderByDescending(x => x.EffectiveFrom)
+            .FirstOrDefaultAsync();
+
+        if (current != null)
+        {
+            if (current.Enabled == enabled)
+            {
+                TempData["Toast"] = enabled
+                    ? Loc.T("{0} already has Tabung Haji enabled.", employee.FullName)
+                    : Loc.T("{0} already has Tabung Haji disabled.", employee.FullName);
+
+                return RedirectToPage(new { Search, PageNumber });
+            }
+
+            var before = new EmployeeTabungHajiSetting
+            {
+                Id = current.Id,
+                EmployeeId = current.EmployeeId,
+                Enabled = current.Enabled,
+                Method = current.Method,
+                FixedAmount = current.FixedAmount,
+                Percentage = current.Percentage,
+                EffectiveFrom = current.EffectiveFrom,
+                EffectiveTo = current.EffectiveTo,
+                Remarks = current.Remarks,
+            };
+
+            current.Enabled = enabled;
+
+            Record(
+                AuditAction.Update,
+                current,
+                before,
+                enabled
+                    ? "Enabled Tabung Haji deduction for an employee"
+                    : "Disabled Tabung Haji deduction for an employee"
+            );
+
+            await context.SaveChangesAsync();
+        }
+        else if (enabled)
+        {
+            // No current enrolment exists. Create one using company defaults.
+            // New enrolments are enabled only when the user explicitly switches them on.
+            var setting = new EmployeeTabungHajiSetting
+            {
+                EmployeeId = employeeId,
+                Enabled = true,
+                Method = null,
+                FixedAmount = null,
+                Percentage = null,
+                EffectiveFrom = today,
+                EffectiveTo = null,
+                CreatedBy = User.FindFirstValue(ClaimTypes.Name),
+                CreatedAt = DateTime.Now,
+                Remarks = "Enabled using employee list toggle.",
+            };
+
+            context.EmployeeTabungHajiSettings.Add(setting);
+            await context.SaveChangesAsync();
+
+            Record(
+                AuditAction.Create,
+                setting,
+                null,
+                "Enabled Tabung Haji deduction for an employee"
+            );
+
+            await context.SaveChangesAsync();
+        }
+
+        TempData["Toast"] = enabled
+            ? Loc.T("Tabung Haji enabled for {0}.", employee.FullName)
+            : Loc.T("Tabung Haji disabled for {0}.", employee.FullName);
+
+        return RedirectToPage(new { Search, PageNumber });
     }
 
     // ------------------------------------------------------------ POST
@@ -281,15 +387,15 @@ public class EmployeeTabungHajiModel(
 
         string? error = null;
         if (effectiveFrom == default)
-            error = "Enter the date the deduction starts.";
+            error = Loc.T("Enter the date the deduction starts.");
         else if (effectiveTo.HasValue && effectiveTo.Value.Date < effectiveFrom.Date)
-            error = "The end date cannot be before the start date.";
+            error = Loc.T("The end date cannot be before the start date.");
         else if (method != null && !TabungHajiMethods.IsValid(method))
-            error = "Select a valid calculation method.";
+            error = Loc.T("Select a valid calculation method.");
         else if (fixedAmount is < 0)
-            error = "The fixed amount cannot be negative.";
+            error = Loc.T("The fixed amount cannot be negative.");
         else if (percentage is < 0 or > 100)
-            error = "The percentage must be between 0 and 100.";
+            error = Loc.T("The percentage must be between 0 and 100.");
 
         if (error == null)
         {
@@ -301,7 +407,7 @@ public class EmployeeTabungHajiModel(
                 && (x.EffectiveTo == null || x.EffectiveTo >= from)
             );
             if (overlap)
-                error = "That period overlaps an existing enrolment. End the existing one first.";
+                error = Loc.T("That period overlaps an existing enrolment. End the existing one first.");
         }
 
         if (error != null)
@@ -328,7 +434,7 @@ public class EmployeeTabungHajiModel(
         await context.SaveChangesAsync();
 
         TempData["Toast"] =
-            "Employee enrolled. The deduction applies to payroll runs for the covered months.";
+            Loc.T("Employee enrolled. The deduction applies to payroll runs for the covered months.");
         return Back(employeeId);
     }
 
@@ -349,7 +455,7 @@ public class EmployeeTabungHajiModel(
 
         if (endDate == default || endDate.Date < row.EffectiveFrom)
         {
-            TempData["Toast"] = "The end date cannot be before the start date.";
+            TempData["Toast"] = Loc.T("The end date cannot be before the start date.");
             return Back(row.EmployeeId);
         }
 
@@ -368,7 +474,7 @@ public class EmployeeTabungHajiModel(
         await context.SaveChangesAsync();
 
         TempData["Toast"] =
-            "Enrolment ended. Payroll runs already calculated keep their figures until they are refreshed.";
+            Loc.T("Enrolment ended. Payroll runs already calculated keep their figures until they are refreshed.");
         return Back(row.EmployeeId);
     }
 }

@@ -5,26 +5,26 @@
 @{
     Layout = "_DashboardLayout";
 
-    ViewData["Title"] = "Allowance & Deduction Setup";
+    ViewData["Title"] = L["Allowance & Deduction Setup"].Value;
     ViewData["CurrentModule"] = "allowance-deduction-admin";
 }
 
 <div class="dashboard-enter company-page setup-page module-page ad-admin-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Allowance & Deduction Setup"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Allowance & Deduction Setup"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Allowance &amp; Deduction Setup</h1>
-            <p>Manage fixed employee allowances and deductions.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Allowance & Deduction Setup"]</h1>
+            <p>@L["Manage fixed employee allowances and deductions."]</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">HR Manager / Super Admin</span>
+            <span class="access-badge">@L["HR Manager / Super Admin"]</span>
             <button type="button" class="dashboard-button company-cancel-button" onclick="openBulkModal()">
-                Bulk add
+                @L["Bulk add"]
             </button>
             <button type="button" class="dashboard-button company-primary-button" onclick="openGeneralModal()">
-                <span aria-hidden="true">＋</span> Add general item
+                <span aria-hidden="true">＋</span> @L["Add general item"]
             </button>
         </div>
     </header>
@@ -43,27 +43,25 @@
         </div>
     }
 
-    <section class="company-metric-grid cols-4" aria-label="Allowance and deduction summary">
+    <section class="company-metric-grid cols-4" aria-label="@L["Allowance and deduction summary"]">
         <article>
             <span class="company-metric-icon total">EM</span>
             <div>
-                <strong>@Model.Employees.Count</strong><small>Employees</small>
+                <strong>@Model.Employees.Count</strong><small>@L["Employees"]</small>
             </div>
         </article>
         <article>
             <span class="company-metric-icon active">+</span>
-            <div><strong>RM @Model.Employees.Sum(x => x.TotalAllowances).ToString("N2")</strong><small>Monthly
-                Allowances</small>
+            <div><strong>RM @Model.Employees.Sum(x => x.TotalAllowances).ToString("N2")</strong><small>@L["Monthly Allowances"]</small>
             </div>
         </article>
         <article><span class="company-metric-icon danger">–</span>
-            <div><strong>RM @Model.Employees.Sum(x => x.TotalDeductions).ToString("N2")</strong><small>Monthly
-                Deductions</small>
+            <div><strong>RM @Model.Employees.Sum(x => x.TotalDeductions).ToString("N2")</strong><small>@L["Monthly Deductions"]</small>
             </div>
         </article>
         <article>
             <span class="company-metric-icon info">GN</span>
-            <div><strong>@Model.GeneralItems.Count(x => x.IsActive)</strong><small>Active general items</small></div>
+            <div><strong>@Model.GeneralItems.Count(x => x.IsActive)</strong><small>@L["Active general items"]</small></div>
         </article>
     </section>
 
@@ -72,32 +70,30 @@
             <!-- GENERAL ALLOWANCES & DEDUCTIONS -->
             <section class="content-card company-list-card general-items-card">
                 <header class="company-card-header">
-                    <div><span>Defined once, applied to many</span>
-                        <h2>General Allowances &amp; Deductions</h2>
+                    <div><span>@L["Defined once, applied to many"]</span>
+                        <h2>@L["General Allowances & Deductions"]</h2>
                     </div>
                     <div class="module-card-actions">
-                        <small>@Model.GeneralItems.Count item@(Model.GeneralItems.Count == 1 ? "" : "s")</small>
+                        <small>@(Model.GeneralItems.Count == 1 ? L["{0} item", Model.GeneralItems.Count] : L["{0} items", Model.GeneralItems.Count])</small>
                     </div>
                 </header>
 
                 <p class="module-note">
-                    A general item is saved once and applied to every employee it covers, either all active employees
-                    or the departments you choose. Editing it updates all of them at once. Employees who join later
-                    are added with <strong>Sync</strong>.
+                    @L["A general item is saved once and applied to every employee it covers, either all active employees or the departments you choose. Editing it updates all of them at once. Employees who join later are added with"] <strong>@L["Sync"]</strong>.
                 </p>
 
                 <div class="company-table-wrap">
                     <table class="company-table general-items-table">
                         <thead>
                             <tr>
-                                <th>Item</th>
-                                <th>Type</th>
-                                <th class="num">Amount</th>
-                                <th>Effective</th>
-                                <th>Applies to</th>
-                                <th class="num">Employees</th>
-                                <th>Status</th>
-                                <th class="num">Actions</th>
+                                <th>@L["Item"]</th>
+                                <th>@L["Type"]</th>
+                                <th class="num">@L["Amount"]</th>
+                                <th>@L["Effective"]</th>
+                                <th>@L["Applies to"]</th>
+                                <th class="num">@L["Employees"]</th>
+                                <th>@L["Status"]</th>
+                                <th class="num">@L["Actions"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -105,9 +101,7 @@
                             {
                                 <tr>
                                     <td colspan="8">
-                                        <div class="company-empty"><span>GN</span><strong>No general items yet</strong><small>Click
-                                            “Add general item” to create an allowance or deduction that applies to many
-                                            employees.</small>
+                                        <div class="company-empty"><span>GN</span><strong>@L["No general items yet"]</strong><small>@L["Click “Add general item” to create an allowance or deduction that applies to many employees."]</small>
                                         </div>
                                     </td>
                                 </tr>
@@ -132,36 +126,34 @@
                                 <tr class="@(item.IsActive ? "" : "is-muted")">
                                     <td>
                                         <strong class="company-cell-primary">@item.Name</strong>
-                                        @if (item.ItemType == "Allowance")
-                                        {
-                                            <small>@(item.IsTaxable ? "Taxable" : "Non-taxable")</small>
-                                        }
-                                        else if (!string.IsNullOrWhiteSpace(item.Reason))
-                                        {
-                                            <small>@item.Reason</small>
-                                        }
+                                       <small>
+                                        @(item.IsTaxable ? L["Taxable"] : L["Non-taxable"])
+                                        @(item.ItemType == "Deduction" && !string.IsNullOrWhiteSpace(item.Reason) ? " · " + item.Reason : "")
+                                       </small>
                                     </td>
                                     <td>
-                                        <span class="company-status @(item.ItemType == "Allowance" ? "approved" : "rejected")"><i></i>@item.ItemType</span>
+                                        <span class="company-status @(item.ItemType == "Allowance" ? "approved" : "rejected")"><i></i>@L[item.ItemType ?? ""]</span>
                                     </td>
                                     <td class="num">
                                         RM @item.Amount.ToString("N2")
-                                        <small>@item.Frequency</small>
+                                        <small>
+                                            @(item.Frequency == "OneTime" ? L["One time"].Value : L[item.Frequency ?? ""].Value)
+                                        </small>                                    
                                     </td>
                                     <td class="nowrap">
                                         @item.EffectiveFrom
-                                        <small>@(item.EffectiveTo != null ? "to " + item.EffectiveTo : "No end date")</small>
+                                        <small>@(item.EffectiveTo != null ? L["to {0}", item.EffectiveTo].Value : L["No end date"].Value)</small>
                                     </td>
-                                    <td class="general-scope-cell">@item.AppliesTo</td>
+                                    <td class="general-scope-cell">@L[item.AppliesTo ?? ""]</td>
                                     <td class="num">@item.LinkedCount</td>
                                     <td>
                                         @if (item.IsActive)
                                         {
-                                            <span class="company-status active"><i></i>Active</span>
+                                            <span class="company-status active"><i></i>@L["Active"]</span>
                                         }
                                         else
                                         {
-                                            <span class="company-status inactive"><i></i>Inactive</span>
+                                            <span class="company-status inactive"><i></i>@L["Inactive"]</span>
                                         }
                                     </td>
                                     <td class="num actions">
@@ -170,17 +162,17 @@
                                             <div class="module-actions end">
                                                 <button type="button" class="ms-mini-button sm primary" data-item="@json"
                                                         onclick="openGeneralModal(this)">
-                                                    Edit
+                                                    @L["Edit"]
                                                 </button>
                                                 <form method="post" asp-page-handler="SyncGeneral"
-                                                      title="Add employees who joined the covered group since this item was saved">
+                                                      title="@L["Add employees who joined the covered group since this item was saved"]">
                                                     <input type="hidden" name="id" value="@item.Id" />
-                                                    <button type="submit" class="ms-mini-button sm">Sync</button>
+                                                    <button type="submit" class="ms-mini-button sm">@L["Sync"]</button>
                                                 </form>
                                                 <form method="post" asp-page-handler="DeactivateGeneral"
-                                                      onsubmit="return confirm('Deactivate this general item? It will be ended today for all @item.LinkedCount employee(s).');">
+                                                      onsubmit='return confirm(@Json.Serialize(L["Deactivate this general item? It will be ended today for all {0} employee(s).", item.LinkedCount].Value));'>
                                                     <input type="hidden" name="id" value="@item.Id" />
-                                                    <button type="submit" class="ms-mini-button sm danger">Deactivate</button>
+                                                    <button type="submit" class="ms-mini-button sm danger">@L["Deactivate"]</button>
                                                 </form>
                                             </div>
                                         }
@@ -199,21 +191,21 @@
             <!-- EMPLOYEE TABLE -->
             <section class="content-card company-list-card">
                 <header class="company-card-header">
-                    <div><span>Fixed payroll items</span>
-                        <h2>Employee Allowance &amp; Deduction List</h2>
+                    <div><span>@L["Fixed payroll items"]</span>
+                        <h2>@L["Employee Allowance & Deduction List"]</h2>
                     </div>
-                    <small>Select an employee to manage their fixed payroll items.</small>
+                    <small>@L["Select an employee to manage their fixed payroll items."]</small>
                 </header>
 
                 <div class="company-table-wrap">
                     <table class="company-table ad-table">
                         <thead>
                             <tr>
-                                <th>Employee</th>
-                                <th>Employee No.</th>
-                                <th class="num">Monthly Allowances</th>
-                                <th class="num">Monthly Deductions</th>
-                                <th class="num">Action</th>
+                                <th>@L["Employee"]</th>
+                                <th>@L["Employee No."]</th>
+                                <th class="num">@L["Monthly Allowances"]</th>
+                                <th class="num">@L["Monthly Deductions"]</th>
+                                <th class="num">@L["Action"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -221,9 +213,7 @@
                             {
                                 <tr>
                                     <td colspan="5">
-                                        <div class="company-empty"><span>EM</span><strong>No employees
-                                            found</strong><small>There are no employees available for payroll item
-                                            setup.</small>
+                                        <div class="company-empty"><span>EM</span><strong>@L["No employees found"]</strong><small>@L["There are no employees available for payroll item setup."]</small>
                                         </div>
                                     </td>
                                 </tr>
@@ -246,7 +236,7 @@
                                                 <span class="company-logo initials">@initials</span>
                                                 <div>
                                                     <strong>@employee.EmployeeName</strong>
-                                                    <small>Employee ID: @employee.EmployeeID</small>
+                                                    <small>@L["Employee ID: {0}", employee.EmployeeID]</small>
                                                 </div>
                                             </div>
                                         </td>
@@ -256,7 +246,7 @@
                                         <td class="num actions">
                                             <button type="button" class="ms-mini-button sm primary"
                                                     onclick="openManageModal(@employee.EmployeeID)">
-                                                Manage
+                                                @L["Manage"]
                                             </button>
                                         </td>
                                     </tr>
@@ -273,22 +263,22 @@
         <div class="module-panel-stack" id="panelStack">
             <!-- MANAGE EMPLOYEE PANEL -->
             <aside id="manageModal" class="content-card company-editor module-panel is-toggled" data-module-panel
-                   aria-label="Employee payroll setup" aria-hidden="true">
+                   aria-label="@L["Employee payroll setup"]" aria-hidden="true">
                 <header>
                     <div>
-                        <span>Employee payroll setup</span>
-                        <h2 id="manageEmployeeName">Employee</h2>
-                        <p id="manageEmployeeNumber" class="module-panel-sub">Employee Number</p>
+                        <span>@L["Employee payroll setup"]</span>
+                        <h2 id="manageEmployeeName">@L["Employee"]</h2>
+                        <p id="manageEmployeeNumber" class="module-panel-sub">@L["Employee Number"]</p>
                     </div>
                     <button type="button" onclick="closeManageModal()" data-module-panel-close
-                            aria-label="Close">×</button>
+                            aria-label="@L["Close"]">×</button>
                 </header>
 
                 <div class="module-panel-body">
                     <!-- LOADING -->
                     <div id="manageLoading" class="ad-loading">
                         <div class="ad-spinner"></div>
-                        <span>Loading employee payroll information...</span>
+                        <span>@L["Loading employee payroll information..."]</span>
                     </div>
 
                     <!-- CONTENT -->
@@ -296,12 +286,12 @@
                         <section class="module-panel-section ad-management-section">
                             <div class="module-section-head">
                                 <div>
-                                    <h3>Allowances <span id="allowanceCount" class="ad-count-badge">0</span></h3>
-                                    <p>Fixed allowances included in the employee's payroll.</p>
+                                    <h3>@L["Allowances"] <span id="allowanceCount" class="ad-count-badge">0</span></h3>
+                                    <p>@L["Fixed allowances included in the employee's payroll."]</p>
                                 </div>
                                 <button type="button" class="ms-mini-button sm primary ad-add-button"
                                         onclick="openAddAllowanceModal()">
-                                    + Add Allowance
+                                    @L["+ Add Allowance"]
                                 </button>
                             </div>
                             <div id="allowanceList" class="ad-record-list"></div>
@@ -310,13 +300,13 @@
                         <section class="module-panel-section ad-management-section">
                             <div class="module-section-head">
                                 <div>
-                                    <h3>Deductions <span id="deductionCount" class="ad-count-badge deduction">0</span>
+                                    <h3>@L["Deductions"] <span id="deductionCount" class="ad-count-badge deduction">0</span>
                                     </h3>
-                                    <p>Fixed deductions applied to the employee's payroll.</p>
+                                    <p>@L["Fixed deductions applied to the employee's payroll."]</p>
                                 </div>
                                 <button type="button" class="ms-mini-button sm primary ad-add-button ad-add-deduction"
                                         onclick="openAddDeductionModal()">
-                                    + Add Deduction
+                                    @L["+ Add Deduction"]
                                 </button>
                             </div>
                             <div id="deductionList" class="ad-record-list"></div>
@@ -326,19 +316,19 @@
 
                 <div class="module-panel-footer">
                     <button type="button" class="dashboard-button company-cancel-button"
-                            onclick="closeManageModal()">Close</button>
+                            onclick="closeManageModal()">@L["Close"]</button>
                 </div>
             </aside>
 
             <!-- GENERAL ITEM PANEL -->
             <aside id="generalModal" class="content-card company-editor module-panel is-toggled" data-module-panel
-                   aria-label="General allowance or deduction" aria-hidden="true">
+                   aria-label="@L["General allowance or deduction"]" aria-hidden="true">
                 <header>
-                    <div><span>General allowance / deduction</span>
-                        <h2 id="generalModalTitle">Add general item</h2>
+                    <div><span>@L["General allowance / deduction"]</span>
+                        <h2 id="generalModalTitle">@L["Add general item"]</h2>
                     </div>
                     <button type="button" onclick="closeGeneralModal()" data-module-panel-close
-                            aria-label="Close">×</button>
+                            aria-label="@L["Close"]">×</button>
                 </header>
 
                 <form method="post" id="generalForm" asp-page-handler="SaveGeneral" class="company-form"
@@ -347,83 +337,77 @@
 
                     <div class="company-form-grid">
                         <div class="module-field">
-                            <span class="module-label">Type</span>
+                            <span class="module-label">@L["Type"]</span>
                             <div class="module-form-row">
                                 <label class="module-check">
                                     <input type="radio" name="itemType" id="generalTypeAllowance" value="Allowance" checked
                                            onchange="updateGeneralType()" />
-                                    <span>Allowance</span>
+                                    <span>@L["Allowance"]</span>
                                 </label>
                                 <label class="module-check">
                                     <input type="radio" name="itemType" id="generalTypeDeduction" value="Deduction"
                                            onchange="updateGeneralType()" />
-                                    <span>Deduction</span>
+                                    <span>@L["Deduction"]</span>
                                 </label>
                             </div>
                         </div>
 
                         <div class="module-field">
-                            <label for="generalName">Name</label>
+                            <label for="generalName">@L["Name"]</label>
                             <input type="text" id="generalName" name="itemName" maxlength="100"
-                                   placeholder="e.g. Transport Allowance" required />
+                                   placeholder="@L["e.g. Transport Allowance"]" required />
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="generalAmount">Amount (RM)</label>
+                                <label for="generalAmount">@L["Amount (RM)"]</label>
                                 <input type="number" id="generalAmount" name="amount" min="0.01" step="0.01"
                                        placeholder="0.00" required />
                             </div>
-                            <div class="module-field">
-                                <label for="generalFrequency">Frequency</label>
-                                <select id="generalFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                            @await Html.PartialAsync("_RecurrenceField", "general")
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="generalFrom">Effective From</label>
+                                <label for="generalFrom">@L["Effective From"]</label>
                                 <input type="date" id="generalFrom" name="effectiveFrom" required />
                             </div>
                             <div class="module-field">
-                                <label for="generalTo">Effective To <span class="optional">Optional</span></label>
+                                <label for="generalTo">@L["Effective To"] <span class="optional">@L["Optional"]</span></label>
                                 <input type="date" id="generalTo" name="effectiveTo" />
                             </div>
                         </div>
 
-                        <label class="module-check" id="generalTaxableRow">
+                        <label class="company-status-toggle">
                             <input type="checkbox" id="generalTaxable" name="isTaxable" value="true" />
-                            <span>Taxable allowance</span>
+                            <span><i></i></span>
+                            <p><strong>@L["Taxable"]</strong><small id="generalTaxableHint"></small></p>
                         </label>
 
                         <div class="module-field" id="generalReasonRow" style="display:none;">
-                            <label for="generalReason">Reason <span class="optional">Optional</span></label>
+                            <label for="generalReason">@L["Reason"] <span class="optional">@L["Optional"]</span></label>
                             <textarea id="generalReason" name="reason" maxlength="500" rows="3"
-                                      placeholder="Reason for this deduction..."></textarea>
+                                      placeholder="@L["Reason for this deduction..."]"></textarea>
                         </div>
 
                         <div class="module-field">
-                            <span class="module-label">Apply to</span>
+                            <span class="module-label">@L["Apply to"]</span>
                             <label class="module-check">
                                 <input type="radio" name="scope" id="generalScopeAll" value="All" checked
                                        onchange="updateGeneralScope()" />
-                                <span>All active employees (@Model.ActiveEmployeeCount)</span>
+                                <span>@L["All active employees ({0})", Model.ActiveEmployeeCount]</span>
                             </label>
                             <label class="module-check">
                                 <input type="radio" name="scope" id="generalScopeDepartments" value="Departments"
                                        onchange="updateGeneralScope()" />
-                                <span>Selected departments</span>
+                                <span>@L["Selected departments"]</span>
                             </label>
                         </div>
 
                         <div class="module-field" id="generalDepartments" style="display:none;">
                             @if (!Model.DepartmentOptions.Any())
                             {
-                                <small class="module-muted">No active departments found.</small>
+                                <small class="module-muted">@L["No active departments found."]</small>
                             }
                             @foreach (var dept in Model.DepartmentOptions)
                             {
@@ -438,30 +422,29 @@
                         <div class="company-support-note general-form-note">
                             <span aria-hidden="true">i</span>
                             <p id="generalFormNote">
-                                Saved once and applied to every employee covered. You can edit it later and all of them
-                                update together.
+                                @L["Saved once and applied to every employee covered. You can edit it later and all of them update together."]
                             </p>
                         </div>
                     </div>
 
                     <footer>
                         <button type="button" class="dashboard-button company-cancel-button"
-                                onclick="closeGeneralModal()">Cancel</button>
+                                onclick="closeGeneralModal()">@L["Cancel"]</button>
                         <button type="submit" class="dashboard-button company-primary-button"
-                                id="generalSubmitButton">Save general item</button>
+                                id="generalSubmitButton">@L["Save general item"]</button>
                     </footer>
                 </form>
             </aside>
 
             <!-- BULK ADD PANEL -->
             <aside id="bulkModal" class="content-card company-editor module-panel is-toggled" data-module-panel
-                   aria-label="Bulk add" aria-hidden="true">
+                   aria-label="@L["Bulk add"]" aria-hidden="true">
                 <header>
-                    <div><span>Bulk add</span>
-                        <h2>Add to multiple employees</h2>
+                    <div><span>@L["Bulk add"]</span>
+                        <h2>@L["Add to multiple employees"]</h2>
                     </div>
                     <button type="button" onclick="closeBulkModal()" data-module-panel-close
-                            aria-label="Close">×</button>
+                            aria-label="@L["Close"]">×</button>
                 </header>
 
                 <form method="post" id="bulkForm" asp-page-handler="BulkAdd" class="company-form"
@@ -471,89 +454,81 @@
                     <div class="company-support-note general-form-note">
                         <span aria-hidden="true">i</span>
                         <p>
-                            Bulk add creates a separate item for each employee. To define one item and edit it once
-                            for everyone, use <strong>Add general item</strong> instead.
+                            @L["Bulk add creates a separate item for each employee. To define one item and edit it once for everyone, use"] <strong>@L["Add general item"]</strong> @L["instead."]
                         </p>
                     </div>
 
                     <div class="company-form-grid">
 
                         <div class="module-field">
-                            <label>Type</label>
+                            <label>@L["Type"]</label>
                             <div class="module-form-row">
                                 <label class="module-check">
                                     <input type="radio" name="itemType" value="Allowance" checked
                                            onchange="updateBulkType()" />
-                                    <span>Allowance</span>
+                                    <span>@L["Allowance"]</span>
                                 </label>
                                 <label class="module-check">
                                     <input type="radio" name="itemType" value="Deduction" onchange="updateBulkType()" />
-                                    <span>Deduction</span>
+                                    <span>@L["Deduction"]</span>
                                 </label>
                             </div>
                         </div>
 
                         <div class="module-field">
-                            <label for="bulkName">Name</label>
+                            <label for="bulkName">@L["Name"]</label>
                             <input type="text" id="bulkName" name="itemName" maxlength="150"
-                                   placeholder="e.g. Phone Allowance" required />
+                                   placeholder="@L["e.g. Phone Allowance"]" required />
+                        </div>
+
+                        <div class="module-form-row">
+                           <div class="module-field">
+                                <label for="bulkAmount">@L["Amount (RM)"]</label>
+                                <input type="number" id="bulkAmount" name="amount" min="0.01" step="0.01" placeholder="0.00" required />
+                            </div>
+                        @await Html.PartialAsync("_RecurrenceField", "bulk")
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="bulkAmount">Amount (RM)</label>
-                                <input type="number" id="bulkAmount" name="amount" min="0.01" step="0.01"
-                                       placeholder="0.00" required />
-                            </div>
-                            <div class="module-field">
-                                <label for="bulkFrequency">Frequency</label>
-                                <select id="bulkFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="module-form-row">
-                            <div class="module-field">
-                                <label for="bulkFrom">Effective From</label>
+                                <label for="bulkFrom">@L["Effective From"]</label>
                                 <input type="date" id="bulkFrom" name="effectiveFrom" required />
                             </div>
                             <div class="module-field">
-                                <label for="bulkTo">Effective To </label>
+                                <label for="bulkTo">@L["Effective To"] </label>
                                 <input type="date" id="bulkTo" name="effectiveTo" />
-                                <span class="optional">Optional</span>
+                                <span class="optional">@L["Optional"]</span>
                             </div>
                         </div>
 
-                        <label class="module-check" id="bulkTaxableRow">
+                       <label class="company-status-toggle">
                             <input type="checkbox" name="isTaxable" value="true" />
-                            <span>Taxable allowance</span>
+                            <span><i></i></span>
+                            <p><strong>@L["Taxable"]</strong><small id="bulkTaxableHint"></small></p>
                         </label>
 
                         <div class="module-field" id="bulkReasonRow" style="display:none;">
-                            <label for="bulkReason">Reason <span class="optional">Optional</span></label>
+                            <label for="bulkReason">@L["Reason"] <span class="optional">@L["Optional"]</span></label>
                             <textarea id="bulkReason" name="reason" maxlength="500" rows="3"
-                                      placeholder="Reason for this deduction..."></textarea>
+                                      placeholder="@L["Reason for this deduction..."]"></textarea>
                         </div>
 
                         <div class="module-field">
-                            <label>Apply to</label>
+                            <label>@L["Apply to"]</label>
                             <label class="module-check">
                                 <input type="radio" name="scope" value="All" checked onchange="updateBulkScope()" />
-                                <span>All active employees (@Model.ActiveEmployeeCount)</span>
+                                <span>@L["All active employees ({0})", Model.ActiveEmployeeCount]</span>
                             </label>
                             <label class="module-check">
                                 <input type="radio" name="scope" value="Departments" onchange="updateBulkScope()" />
-                                <span>Selected departments</span>
+                                <span>@L["Selected departments"]</span>
                             </label>
                         </div>
 
                         <div class="module-field" id="bulkDepartments" style="display:none;">
                             @if (!Model.DepartmentOptions.Any())
                             {
-                                <small class="module-muted">No active departments found.</small>
+                                <small class="module-muted">@L["No active departments found."]</small>
                             }
                             @foreach (var dept in Model.DepartmentOptions)
                             {
@@ -568,23 +543,23 @@
 
                     <footer>
                         <button type="button" class="dashboard-button company-cancel-button"
-                                onclick="closeBulkModal()">Cancel</button>
-                        <button type="submit" class="dashboard-button company-primary-button">Add to employees</button>
+                                onclick="closeBulkModal()">@L["Cancel"]</button>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Add to employees"]</button>
                     </footer>
                 </form>
             </aside>
 
             <!-- ADD / EDIT ALLOWANCE PANEL -->
             <aside id="allowanceModal" class="content-card company-editor module-panel is-toggled" data-module-panel
-                   aria-label="Allowance" aria-hidden="true">
+                   aria-label="@L["Allowance"]" aria-hidden="true">
                 <header>
                     <div>
-                        <button type="button" class="module-back" onclick="closeAllowanceModal()">‹ Back to employee</button>
-                        <span>Allowance</span>
-                        <h2 id="allowanceModalTitle">Add Allowance</h2>
+                        <button type="button" class="module-back" onclick="closeAllowanceModal()">@L["‹ Back to employee"]</button>
+                        <span>@L["Allowance"]</span>
+                        <h2 id="allowanceModalTitle">@L["Add Allowance"]</h2>
                     </div>
                     <button type="button" onclick="closeAllowanceModal()" data-module-panel-close
-                            aria-label="Back to employee">×</button>
+                            aria-label="@L["Back to employee"]">×</button>
                 </header>
                 <form method="post" id="allowanceForm" class="company-form">
 
@@ -597,52 +572,46 @@
                     <div class="company-form-grid">
 
                         <div class="module-field">
-                            <label for="allowanceName">Allowance Name</label>
+                            <label for="allowanceName">@L["Allowance Name"]</label>
                             <input type="text" id="allowanceName" name="allowanceName" maxlength="150"
-                                   placeholder="e.g. Housing Allowance" required />
+                                   placeholder="@L["e.g. Housing Allowance"]" required />
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="allowanceAmount">Amount (RM)</label>
+                                <label for="allowanceAmount">@L["Amount (RM)"]</label>
                                 <input type="number" id="allowanceAmount" name="amount" min="0.01" step="0.01"
                                        placeholder="0.00" required />
                             </div>
 
-                            <div class="module-field">
-                                <label for="allowanceFrequency">Frequency</label>
-                                <select id="allowanceFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                            @await Html.PartialAsync("_RecurrenceField", "allowance")
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="allowanceEffectiveFrom">Effective From</label>
+                                <label for="allowanceEffectiveFrom">@L["Effective From"]</label>
                                 <input type="date" id="allowanceEffectiveFrom" name="effectiveFrom" required />
                             </div>
 
                             <div class="module-field">
-                                <label for="allowanceEffectiveTo">Effective To <span class="optional">Optional</span></label>
+                                <label for="allowanceEffectiveTo">@L["Effective To"] <span class="optional">@L["Optional"]</span></label>
                                 <input type="date" id="allowanceEffectiveTo" name="effectiveTo" />
                             </div>
                         </div>
 
-                        <label class="module-check">
+                       <label class="company-status-toggle">
                             <input type="checkbox" id="allowanceTaxable" name="isTaxable" value="true" />
-                            <span>Taxable allowance</span>
+                            <span><i></i></span>
+                            <p><strong>@L["Taxable"]</strong><small>@L["Included in the pay used to work out PCB (tax). Leave off for a non-taxable allowance."]</small></p>
                         </label>
 
                     </div>
 
                     <footer>
                         <button type="button" class="dashboard-button company-cancel-button"
-                                onclick="closeAllowanceModal()">Cancel</button>
+                                onclick="closeAllowanceModal()">@L["Cancel"]</button>
                         <button type="submit" class="dashboard-button company-primary-button"
-                                id="allowanceSubmitButton">Save Allowance</button>
+                                id="allowanceSubmitButton">@L["Save Allowance"]</button>
                     </footer>
 
                 </form>
@@ -650,15 +619,15 @@
 
             <!-- ADD / EDIT DEDUCTION PANEL -->
             <aside id="deductionModal" class="content-card company-editor module-panel is-toggled" data-module-panel
-                   aria-label="Deduction" aria-hidden="true">
+                   aria-label="@L["Deduction"]" aria-hidden="true">
                 <header>
                     <div>
-                        <button type="button" class="module-back" onclick="closeDeductionModal()">‹ Back to employee</button>
-                        <span>Deduction</span>
-                        <h2 id="deductionModalTitle">Add Deduction</h2>
+                        <button type="button" class="module-back" onclick="closeDeductionModal()">@L["‹ Back to employee"]</button>
+                        <span>@L["Deduction"]</span>
+                        <h2 id="deductionModalTitle">@L["Add Deduction"]</h2>
                     </div>
                     <button type="button" onclick="closeDeductionModal()" data-module-panel-close
-                            aria-label="Back to employee">×</button>
+                            aria-label="@L["Back to employee"]">×</button>
                 </header>
                 <form method="post" id="deductionForm" class="company-form">
 
@@ -671,53 +640,51 @@
                     <div class="company-form-grid">
 
                         <div class="module-field">
-                            <label for="deductionName">Deduction Name</label>
+                            <label for="deductionName">@L["Deduction Name"]</label>
                             <input type="text" id="deductionName" name="deductionName" maxlength="150"
-                                   placeholder="e.g. Staff Loan" required />
+                                   placeholder="@L["e.g. Staff Loan"]" required />
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="deductionAmount">Amount (RM)</label>
-                                <input type="number" id="deductionAmount" name="amount" min="0.01" step="0.01"
-                                       placeholder="0.00" required />
+                                <label for="deductionAmount">@L["Amount (RM)"]</label>
+                                <input type="number" id="deductionAmount" name="amount" min="0.01" step="0.01" placeholder="0.00" required />
                             </div>
 
-                            <div class="module-field">
-                                <label for="deductionFrequency">Frequency</label>
-                                <select id="deductionFrequency" name="frequency" required>
-                                    <option value="Monthly">Monthly</option>
-                                    <option value="Daily">Daily</option>
-                                    <option value="OneTime">One Time</option>
-                                </select>
-                            </div>
+                            @await Html.PartialAsync("_RecurrenceField", "deduction")
                         </div>
 
                         <div class="module-form-row">
                             <div class="module-field">
-                                <label for="deductionEffectiveFrom">Effective From</label>
+                                <label for="deductionEffectiveFrom">@L["Effective From"]</label>
                                 <input type="date" id="deductionEffectiveFrom" name="effectiveFrom" required />
                             </div>
 
                             <div class="module-field">
-                                <label for="deductionEffectiveTo">Effective To <span class="optional">Optional</span></label>
+                                <label for="deductionEffectiveTo">@L["Effective To"] <span class="optional">@L["Optional"]</span></label>
                                 <input type="date" id="deductionEffectiveTo" name="effectiveTo" />
                             </div>
                         </div>
 
+                        <label class="company-status-toggle">
+                            <input type="checkbox" id="deductionTaxable" name="isTaxable" value="true" />
+                            <span><i></i></span>
+                            <p><strong>@L["Taxable"]</strong><small>@L["Recorded with the deduction for reporting. It does not change PCB."]</small></p>
+                        </label>
+
                         <div class="module-field">
-                            <label for="deductionReason">Reason <span class="optional">Optional</span></label>
+                            <label for="deductionReason">@L["Reason"] <span class="optional">@L["Optional"]</span></label>
                             <textarea id="deductionReason" name="reason" maxlength="500" rows="3"
-                                      placeholder="Reason for this deduction..."></textarea>
+                                      placeholder="@L["Reason for this deduction..."]"></textarea>
                         </div>
 
                     </div>
 
                     <footer>
                         <button type="button" class="dashboard-button company-cancel-button"
-                                onclick="closeDeductionModal()">Cancel</button>
+                                onclick="closeDeductionModal()">@L["Cancel"]</button>
                         <button type="submit" class="dashboard-button company-primary-button"
-                                id="deductionSubmitButton">Save Deduction</button>
+                                id="deductionSubmitButton">@L["Save Deduction"]</button>
                     </footer>
 
                 </form>
@@ -727,6 +694,58 @@
 </div>
 
 <script>
+
+const RECURRENCE_HINTS = {
+    Monthly: t("Applied in every monthly payroll run."),
+    Yearly: t("Applied once a year, in the payroll run of the month in the effective-from date."),
+    Daily: t("Applied for each working day in the month."),
+    OneTime: t("Applied once, in the payroll run of the effective-from month.")
+};
+
+const TAXABLE_HINT_ALLOWANCE =
+    t("Included in the pay used to work out PCB (tax). Leave off for a non-taxable allowance.");
+const TAXABLE_HINT_DEDUCTION =
+    t("Recorded with the deduction for reporting. It does not change PCB.");
+
+// Works out the single posted "frequency" value from the Recurring toggle and the Repeats list.
+function syncFrequency(prefix) {
+    const toggle = document.getElementById(prefix + "Recurring");
+    const period = document.getElementById(prefix + "Period");
+    const hidden = document.getElementById(prefix + "Frequency");
+    const options = document.getElementById(prefix + "RecurrenceOptions");
+    const hint = document.getElementById(prefix + "RecurrenceHint");
+    if (!toggle || !period || !hidden) return;
+
+    const value = toggle.checked ? period.value : "OneTime";
+    hidden.value = value;
+    if (options) options.style.display = toggle.checked ? "" : "none";
+    if (hint) hint.textContent = RECURRENCE_HINTS[value] || "";
+}
+
+function setFrequency(prefix, value) {
+    const toggle = document.getElementById(prefix + "Recurring");
+    const period = document.getElementById(prefix + "Period");
+    if (!toggle || !period) return;
+
+    const recurring = value !== "OneTime";
+    toggle.checked = recurring;
+    if (recurring) {
+        const known = Array.from(period.options).some(o => o.value === value);
+        period.value = known ? value : "Monthly";
+    }
+    syncFrequency(prefix);
+}
+
+function frequencyLabel(value) {
+    return value === "OneTime" ? t("One time") : t(value);
+}
+
+document.addEventListener("change", function (event) {
+    const field = event.target.closest(".recurrence-field");
+    if (field) syncFrequency(field.dataset.recurrence);
+});
+
+["allowance", "deduction", "bulk", "general"].forEach(syncFrequency);
 
     let currentEmployeeId = null;
     let currentEmployeeData = null;
@@ -775,7 +794,7 @@
 
             if (!response.ok) {
                 throw new Error(
-                    "Unable to load employee information."
+                    t("Unable to load employee information.")
                 );
             }
 
@@ -808,14 +827,14 @@
         document.getElementById(
             "manageEmployeeName"
         ).textContent =
-            data.employeeName || "Employee";
+            data.employeeName || t("Employee");
 
         document.getElementById(
             "manageEmployeeNumber"
         ).textContent =
             data.employeeNumber
-                ? `Employee No. ${data.employeeNumber}`
-                : `Employee ID ${data.employeeId}`;
+                ? t("Employee No. {0}", data.employeeNumber)
+                : t("Employee ID {0}", data.employeeId);
 
 
         renderAllowances(
@@ -830,7 +849,7 @@
 
     // Rows that come from a general item are edited once, under General allowances & deductions.
     const GENERAL_NOTE =
-        `<span class="ad-record-note">From a general item. Edit it under General allowances &amp; deductions.</span>`;
+        `<span class="ad-record-note">${escapeHtml(t("From a general item. Edit it under General allowances & deductions."))}</span>`;
 
 
     // ============================================================
@@ -855,10 +874,10 @@
                     <div class="ad-record-empty-icon">+</div>
 
                     <div>
-                        <strong>No active allowances</strong>
+                        <strong>${escapeHtml(t("No active allowances"))}</strong>
 
                         <span>
-                            Add an allowance using the button above.
+                            ${escapeHtml(t("Add an allowance using the button above."))}
                         </span>
                     </div>
                 </div>
@@ -887,19 +906,19 @@
 
                                 <div class="ad-record-name">
                                     ${escapeHtml(allowance.name)}
-                                    ${general ? '<span class="ad-general-tag">General</span>' : ""}
+                                    ${general ? '<span class="ad-general-tag">' + escapeHtml(t("General")) + '</span>' : ""}
                                 </div>
 
                                 <div class="ad-record-meta">
 
-                                    ${escapeHtml(allowance.frequency)}
+                                    ${escapeHtml(frequencyLabel(allowance.frequency))}
 
-                                    · Effective from
+                                    · ${escapeHtml(t("Effective from"))}
                                     ${formatDate(allowance.effectiveFrom)}
 
                                     ${allowance.isTaxable
-                            ? " · Taxable"
-                            : " · Non-taxable"}
+                            ? " · " + escapeHtml(t("Taxable"))
+                            : " · " + escapeHtml(t("Non-taxable"))}
 
                                 </div>
 
@@ -920,7 +939,7 @@
                                     class="ad-small-button edit"
                                     onclick="editAllowance(${allowance.id})">
 
-                                Edit
+                                ${escapeHtml(t("Edit"))}
 
                             </button>
 
@@ -928,7 +947,7 @@
                                     class="ad-small-button deactivate"
                                     onclick="deactivateAllowance(${allowance.id})">
 
-                                Deactivate
+                                ${escapeHtml(t("Deactivate"))}
 
                             </button>`}
 
@@ -965,10 +984,10 @@
                     </div>
 
                     <div>
-                        <strong>No active deductions</strong>
+                        <strong>${escapeHtml(t("No active deductions"))}</strong>
 
                         <span>
-                            Add a deduction using the button above.
+                            ${escapeHtml(t("Add a deduction using the button above."))}
                         </span>
                     </div>
                 </div>
@@ -997,15 +1016,16 @@
 
                                 <div class="ad-record-name">
                                     ${escapeHtml(deduction.name)}
-                                    ${general ? '<span class="ad-general-tag">General</span>' : ""}
+                                    ${general ? '<span class="ad-general-tag">' + escapeHtml(t("General")) + '</span>' : ""}
                                 </div>
 
                                 <div class="ad-record-meta">
 
-                                    ${escapeHtml(deduction.frequency)}
+                                    ${escapeHtml(frequencyLabel(deduction.frequency))}
 
-                                    · Effective from
+                                    · ${escapeHtml(t("Effective from"))}
                                     ${formatDate(deduction.effectiveFrom)}
+                                    ${deduction.isTaxable ? " · " + escapeHtml(t("Taxable")) : " · " + escapeHtml(t("Non-taxable"))}
 
                                 </div>
 
@@ -1026,7 +1046,7 @@
                                     class="ad-small-button edit"
                                     onclick="editDeduction(${deduction.id})">
 
-                                Edit
+                                ${escapeHtml(t("Edit"))}
 
                             </button>
 
@@ -1034,7 +1054,7 @@
                                     class="ad-small-button deactivate"
                                     onclick="deactivateDeduction(${deduction.id})">
 
-                                Deactivate
+                                ${escapeHtml(t("Deactivate"))}
 
                             </button>`}
 
@@ -1060,12 +1080,12 @@
         document.getElementById(
             "allowanceModalTitle"
         ).textContent =
-            "Add Allowance";
+            t("Add Allowance");
 
         document.getElementById(
             "allowanceSubmitButton"
         ).textContent =
-            "Save Allowance";
+            t("Save Allowance");
 
         document.getElementById(
             "allowanceId"
@@ -1084,9 +1104,7 @@
             "allowanceAmount"
         ).value = "";
 
-        document.getElementById(
-            "allowanceFrequency"
-        ).value = "Monthly";
+        setFrequency("allowance", "Monthly");
 
         document.getElementById(
             "allowanceEffectiveFrom"
@@ -1131,13 +1149,13 @@
         document.getElementById(
             "allowanceModalTitle"
         ).textContent =
-            "Edit Allowance";
+            t("Edit Allowance");
 
 
         document.getElementById(
             "allowanceSubmitButton"
         ).textContent =
-            "Update Allowance";
+            t("Update Allowance");
 
 
         document.getElementById(
@@ -1164,10 +1182,7 @@
             allowance.amount;
 
 
-        document.getElementById(
-            "allowanceFrequency"
-        ).value =
-            allowance.frequency;
+        setFrequency("allowance", allowance.frequency);
 
 
         document.getElementById(
@@ -1210,7 +1225,7 @@
 
         const confirmed =
             confirm(
-                `Deactivate "${allowance.name}"?`
+                t('Deactivate "{0}"?', allowance.name)
             );
 
         if (!confirmed)
@@ -1256,13 +1271,13 @@
         document.getElementById(
             "deductionModalTitle"
         ).textContent =
-            "Add Deduction";
+            t("Add Deduction");
 
 
         document.getElementById(
             "deductionSubmitButton"
         ).textContent =
-            "Save Deduction";
+            t("Save Deduction");
 
 
         document.getElementById(
@@ -1286,10 +1301,8 @@
         ).value = "";
 
 
-        document.getElementById(
-            "deductionFrequency"
-        ).value =
-            "Monthly";
+        setFrequency("deduction", "Monthly");
+        document.getElementById("deductionTaxable").checked = false;
 
 
         document.getElementById(
@@ -1337,13 +1350,13 @@
         document.getElementById(
             "deductionModalTitle"
         ).textContent =
-            "Edit Deduction";
+            t("Edit Deduction");
 
 
         document.getElementById(
             "deductionSubmitButton"
         ).textContent =
-            "Update Deduction";
+            t("Update Deduction");
 
 
         document.getElementById(
@@ -1370,10 +1383,8 @@
             deduction.amount;
 
 
-        document.getElementById(
-            "deductionFrequency"
-        ).value =
-            deduction.frequency;
+        setFrequency("deduction", deduction.frequency);
+        document.getElementById("deductionTaxable").checked = !!deduction.isTaxable;
 
 
         document.getElementById(
@@ -1416,7 +1427,7 @@
 
         const confirmed =
             confirm(
-                `Deactivate "${deduction.name}"?`
+                t('Deactivate "{0}"?', deduction.name)
             );
 
         if (!confirmed)
@@ -1527,6 +1538,7 @@
 
     function openBulkModal() {
         document.getElementById("bulkForm").reset();
+        setFrequency("bulk", "Monthly");
         document.getElementById("bulkFrom").value = new Date().toISOString().split("T")[0];
         updateBulkType();
         updateBulkScope();
@@ -1541,10 +1553,22 @@
         const isAllowance =
             document.querySelector("#bulkForm input[name='itemType']:checked").value === "Allowance";
 
-        document.getElementById("bulkTaxableRow").style.display = isAllowance ? "" : "none";
         document.getElementById("bulkReasonRow").style.display = isAllowance ? "none" : "";
+        document.getElementById("bulkTaxableHint").textContent =
+            isAllowance ? TAXABLE_HINT_ALLOWANCE : TAXABLE_HINT_DEDUCTION;
         document.getElementById("bulkName").placeholder =
-            isAllowance ? "e.g. Phone Allowance" : "e.g. Parking Fee";
+            isAllowance ? t("e.g. Phone Allowance") : t("e.g. Parking Fee");
+    }
+
+    function updateGeneralType() {
+        const isAllowance =
+            document.querySelector("#generalForm input[name='itemType']:checked").value === "Allowance";
+
+        document.getElementById("generalReasonRow").style.display = isAllowance ? "none" : "";
+        document.getElementById("generalTaxableHint").textContent =
+            isAllowance ? TAXABLE_HINT_ALLOWANCE : TAXABLE_HINT_DEDUCTION;
+        document.getElementById("generalName").placeholder =
+            isAllowance ? t("e.g. Transport Allowance") : t("e.g. Parking Fee");
     }
 
     function updateBulkScope() {
@@ -1560,21 +1584,23 @@
         const amount = Number(document.getElementById("bulkAmount").value || 0).toFixed(2);
         const scope = document.querySelector("#bulkForm input[name='scope']:checked").value;
 
-        let who = "ALL active employees";
+        let who = t("ALL active employees");
         if (scope === "Departments") {
             const picked = Array.from(
                 document.querySelectorAll("#bulkForm input[name='departmentIds']:checked")
             ).map(x => x.dataset.name);
 
             if (picked.length === 0) {
-                alert("Select at least one department.");
+                alert(t("Select at least one department."));
                 return false;
             }
 
-            who = "employees in: " + picked.join(", ");
+            who = t("employees in: {0}", picked.join(", "));
         }
 
-        return confirm(`Add ${type.toLowerCase()} "${name}" (RM ${amount}) to ${who}?`);
+        return confirm(type === "Allowance"
+            ? t('Add allowance "{0}" (RM {1}) to {2}?', name, amount, who)
+            : t('Add deduction "{0}" (RM {1}) to {2}?', name, amount, who));
     }
 
 
@@ -1601,12 +1627,12 @@
 
         document.getElementById("generalId").value = item ? item.id : "";
         document.getElementById("generalModalTitle").textContent =
-            item ? "Edit general item" : "Add general item";
+            item ? t("Edit general item") : t("Add general item");
         document.getElementById("generalSubmitButton").textContent =
-            item ? "Update general item" : "Save general item";
+            item ? t("Update general item") : t("Save general item");
         document.getElementById("generalFormNote").textContent = item
-            ? "Saving updates every employee this item covers, and adds anyone who now falls in the selected group."
-            : "Saved once and applied to every employee covered. You can edit it later and all of them update together.";
+            ? t("Saving updates every employee this item covers, and adds anyone who now falls in the selected group.")
+            : t("Saved once and applied to every employee covered. You can edit it later and all of them update together.");
 
         if (item) {
             const isAllowance = item.itemType === "Allowance";
@@ -1617,7 +1643,6 @@
 
             document.getElementById("generalName").value = item.name || "";
             document.getElementById("generalAmount").value = item.amount;
-            document.getElementById("generalFrequency").value = item.frequency;
             document.getElementById("generalFrom").value = item.effectiveFrom || "";
             document.getElementById("generalTo").value = item.effectiveTo || "";
             document.getElementById("generalTaxable").checked = !!item.isTaxable;
@@ -1636,6 +1661,7 @@
             document.getElementById("generalFrom").value = new Date().toISOString().split("T")[0];
         }
 
+        setFrequency("general", item ? item.frequency : "Monthly");
         updateGeneralType();
         updateGeneralScope();
         showModal("generalModal");
@@ -1643,16 +1669,6 @@
 
     function closeGeneralModal() {
         hideModal("generalModal");
-    }
-
-    function updateGeneralType() {
-        const isAllowance =
-            document.querySelector("#generalForm input[name='itemType']:checked").value === "Allowance";
-
-        document.getElementById("generalTaxableRow").style.display = isAllowance ? "" : "none";
-        document.getElementById("generalReasonRow").style.display = isAllowance ? "none" : "";
-        document.getElementById("generalName").placeholder =
-            isAllowance ? "e.g. Transport Allowance" : "e.g. Parking Fee";
     }
 
     function updateGeneralScope() {
@@ -1669,23 +1685,27 @@
         const scope = document.querySelector("#generalForm input[name='scope']:checked").value;
         const editing = document.getElementById("generalId").value !== "";
 
-        let who = "ALL active employees";
+        let who = t("ALL active employees");
         if (scope === "Departments") {
             const picked = Array.from(
                 document.querySelectorAll("#generalForm input[name='departmentIds']:checked")
             ).map(x => x.dataset.name);
 
             if (picked.length === 0) {
-                alert("Select at least one department.");
+                alert(t("Select at least one department."));
                 return false;
             }
 
-            who = "employees in: " + picked.join(", ");
+            who = t("employees in: {0}", picked.join(", "));
         }
 
         return confirm(editing
-            ? `Update general ${type.toLowerCase()} "${name}" (RM ${amount}) for ${who}?`
-            : `Create general ${type.toLowerCase()} "${name}" (RM ${amount}) for ${who}?`);
+            ? (type === "Allowance"
+                ? t('Update general allowance "{0}" (RM {1}) for {2}?', name, amount, who)
+                : t('Update general deduction "{0}" (RM {1}) for {2}?', name, amount, who))
+            : (type === "Allowance"
+                ? t('Create general allowance "{0}" (RM {1}) for {2}?', name, amount, who)
+                : t('Create general deduction "{0}" (RM {1}) for {2}?', name, amount, who)));
     }
 
 

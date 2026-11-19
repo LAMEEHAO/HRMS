@@ -2,7 +2,7 @@
 @model HrmsLogin.Pages.Dashboard.CareerPageSetupModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Career Page Settings";
+    ViewData["Title"] = L["Career Page Settings"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "career-page-setup";
     var role = Model.Definition.Slug;
@@ -13,28 +13,28 @@
 
 <div class="dashboard-enter setup-page">
     <nav class="breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a>
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
         <span>›</span>
-        <a asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">Recruitment Setup</a>
+        <a asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">@L["Recruitment Setup"]</a>
         <span>›</span>
-        <strong>Career Page Settings</strong>
+        <strong>@L["Career Page Settings"]</strong>
     </nav>
 
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment · @Model.CompanyName</span>
-            <h1>Public Career Page Settings</h1>
-            <p>Customize the public careers portal for your company, including URL slug, branding headline, theme accent colour, and contact information.</p>
+            <span class="page-kicker">@L["Recruitment"] · @Model.CompanyName</span>
+            <h1>@L["Public Career Page Settings"]</h1>
+            <p>@L["Customize the public careers portal for your company, including URL slug, branding headline, theme accent colour, and contact information."]</p>
         </div>
         <div class="header-actions">
             @if (Model.Input.IsEnabled && !string.IsNullOrWhiteSpace(Model.Input.PublicSlug))
             {
                 <a class="dashboard-button secondary" href="@Model.PublicCareerUrl" target="_blank" rel="noopener noreferrer">
-                    Open public page ↗
+                    @L["Open public page"] ↗
                 </a>
             }
             <a class="dashboard-button secondary" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">
-                Back to setup
+                @L["Back to setup"]
             </a>
         </div>
     </header>
@@ -63,16 +63,16 @@
     <section class="content-card">
         <header class="company-card-header">
             <div>
-                <span>Portal configuration</span>
-                <h2>Company Career Branding</h2>
+                <span>@L["Portal configuration"]</span>
+                <h2>@L["Company Career Branding"]</h2>
             </div>
             @if (Model.Input.IsEnabled)
             {
-                <span class="status-pill status-pill-success">Portal active</span>
+                <span class="status-pill status-pill-success">@L["Portal active"]</span>
             }
             else
             {
-                <span class="status-pill status-pill-neutral">Portal disabled</span>
+                <span class="status-pill status-pill-neutral">@L["Portal disabled"]</span>
             }
         </header>
 
@@ -82,28 +82,28 @@
 
             <div class="company-form-grid">
                 <label class="span-two">
-                    <span asp-for="Input.IsEnabled">Portal publication</span>
+                    <span asp-for="Input.IsEnabled">@L["Portal publication"]</span>
                     <span class="recruitment-check" style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;">
                         <input asp-for="Input.IsEnabled" type="checkbox" />
-                        <span>Enable public careers portal for @Model.CompanyName</span>
+                        <span>@L["Enable public careers portal for {0}", Model.CompanyName]</span>
                     </span>
                     <small style="display:block;margin-top:4px;color:var(--dash-muted,#666);">
-                        When disabled, public URLs for this company return 404 Not Found and no jobs are publicly visible.
+                        @L["When disabled, public URLs for this company return 404 Not Found and no jobs are publicly visible."]
                     </small>
                 </label>
 
                 <label>
-                    <span>Public URL slug *</span>
+                    <span>@L["Public URL slug *"]</span>
                     <div style="display:flex;align-items:center;gap:6px;">
                         <span style="color:var(--dash-muted,#666);font-family:monospace;font-size:0.9rem;">/careers/</span>
-                        <input asp-for="Input.PublicSlug" required maxlength="100" placeholder="e.g. hq-technologies" style="flex:1;" />
+                        <input asp-for="Input.PublicSlug" required maxlength="100" placeholder="@L["e.g. hq-technologies"]" style="flex:1;" />
                     </div>
                     <span asp-validation-for="Input.PublicSlug"></span>
-                    <small style="color:var(--dash-muted,#666);">Lowercase letters, digits, and hyphens only. Stable identifier.</small>
+                    <small style="color:var(--dash-muted,#666);">@L["Lowercase letters, digits, and hyphens only. Stable identifier."]</small>
                 </label>
 
                 <label>
-                    <span>Theme accent colour</span>
+                    <span>@L["Theme accent colour"]</span>
                     <div style="display:flex;align-items:center;gap:8px;">
                         <input type="color" value="@(string.IsNullOrWhiteSpace(Model.Input.AccentColour) ? "#0f766e" : Model.Input.AccentColour)"
                                onchange="document.getElementById('accent_hex_input').value = this.value"
@@ -111,39 +111,39 @@
                         <input asp-for="Input.AccentColour" id="accent_hex_input" placeholder="#0f766e" maxlength="10" style="flex:1;font-family:monospace;" />
                     </div>
                     <span asp-validation-for="Input.AccentColour"></span>
-                    <small style="color:var(--dash-muted,#666);">Hex colour used for buttons, links, and highlights on your career pages.</small>
+                    <small style="color:var(--dash-muted,#666);">@L["Hex colour used for buttons, links, and highlights on your career pages."]</small>
                 </label>
 
                 <label class="span-two">
-                    <span>Intro headline</span>
-                    <input asp-for="Input.IntroHeadline" maxlength="200" placeholder="e.g. Join our team and make an impact" />
+                    <span>@L["Intro headline"]</span>
+                    <input asp-for="Input.IntroHeadline" maxlength="200" placeholder="@L["e.g. Join our team and make an impact"]" />
                     <span asp-validation-for="Input.IntroHeadline"></span>
                 </label>
 
                 <label class="span-two">
-                    <span>Intro text / About our company</span>
-                    <textarea asp-for="Input.IntroText" rows="4" maxlength="2000" placeholder="Tell candidates what makes working at your company special..."></textarea>
+                    <span>@L["Intro text / About our company"]</span>
+                    <textarea asp-for="Input.IntroText" rows="4" maxlength="2000" placeholder="@L["Tell candidates what makes working at your company special..."]"></textarea>
                     <span asp-validation-for="Input.IntroText"></span>
                 </label>
 
                 <label>
-                    <span>Public contact email</span>
+                    <span>@L["Public contact email"]</span>
                     <input asp-for="Input.ContactEmail" type="email" maxlength="200" placeholder="careers@company.com" />
                     <span asp-validation-for="Input.ContactEmail"></span>
-                    <small style="color:var(--dash-muted,#666);">Shown in footer for candidate inquiries. Optional.</small>
+                    <small style="color:var(--dash-muted,#666);">@L["Shown in footer for candidate inquiries. Optional."]</small>
                 </label>
 
                 <label>
-                    <span>Custom privacy notice URL</span>
+                    <span>@L["Custom privacy notice URL"]</span>
                     <input asp-for="Input.PrivacyNoticeUrl" type="url" maxlength="500" placeholder="https://company.com/privacy" />
                     <span asp-validation-for="Input.PrivacyNoticeUrl"></span>
-                    <small style="color:var(--dash-muted,#666);">Leave empty to use our platform default recruitment privacy statement.</small>
+                    <small style="color:var(--dash-muted,#666);">@L["Leave empty to use our platform default recruitment privacy statement."]</small>
                 </label>
             </div>
 
             <footer class="company-form-footer" style="margin-top:24px;display:flex;justify-content:flex-end;gap:12px;">
-                <a class="dashboard-button secondary" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">Cancel</a>
-                @if (Model.CanEdit) { <button type="submit" class="dashboard-button primary">Save career settings</button> }
+                <a class="dashboard-button secondary" asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role">@L["Cancel"]</a>
+                @if (Model.CanEdit) { <button type="submit" class="dashboard-button primary">@L["Save career settings"]</button> }
             </footer>
         </form>
     </section>

@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -29,17 +30,23 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     [BindProperty] public LifecycleInput Input { get; set; } = new();
     public string Title => Action switch
     {
-        "exit" => "Exit management & history",
-        "reactivate" => "Reactivate employee",
-        "history" => "Assignment history",
-        _ => "Assignment & history"
+        "exit" => Loc.T("Exit management & history"),
+        "reactivate" => Loc.T("Reactivate employee"),
+        "history" => Loc.T("Assignment history"),
+        _ => Loc.T("Assignment & history")
     };
     public string PrimaryActionLabel => Action switch
     {
-        "reactivate" => "Reactivate employee",
-        "assignment" => "Save assignment change",
+        "reactivate" => Loc.T("Reactivate employee"),
+        "assignment" => Loc.T("Save assignment change"),
         _ => Title
     };
+    public sealed record SupervisorOption(long Id, string Label, int GradeLevel, long PositionId);
+    public sealed record SupervisorPositionGroup(long PositionId, string PositionTitle, string GradeName, int GradeLevel, List<SupervisorOption> Supervisors);
+    public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
+    public bool HasOtherCompanyLeader { get; private set; }
+    public int CurrentLeaderGradeLevel { get; private set; }
+    public string? CurrentLeaderLabel { get; private set; }
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
     public sealed record ExitHistoryRow(
         DateOnly? NoticeDate,
@@ -119,18 +126,18 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         if (!await AccessAsync(ct) || !CanEdit) return Forbid();
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             if (Action == "assignment") await lifecycle.ChangeAsync(Input, ct);
             else if (Action == "reactivate") await lifecycle.ReactivateAsync(Input, ct);
             else if (Action == "exit" && operation is "notice" or "exit") await lifecycle.ExitAsync(Input, operation == "notice", ct);
             else return BadRequest();
-            TempData["SuccessMessage"] = Action == "reactivate" ? "Employee reactivated. Review linked login access separately." : "Employee lifecycle action saved.";
+            TempData["SuccessMessage"] = Action == "reactivate" ? Loc.T("Employee reactivated. Review linked login access separately.") : Loc.T("Employee lifecycle action saved.");
             return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard, scope = "company", mode = "details", id = Input.EmployeeId });
         }
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : "This record changed or conflicts with existing history. Refresh and try again.");
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This record changed or conflicts with existing history. Refresh and try again."));
             await LoadAsync(Input.EmployeeId, ct);
             return Page();
         }
@@ -149,6 +156,53 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
         if (Employee == null) return;
         Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
+        var downlineIds = (await lifecycle.DownlineAsync(Employee.Id, ct)).ToHashSet();
+        var otherLeader = await db.Employees.AsNoTracking()
+            .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
+            .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
+            .ThenBy(e => e.Id)
+            .Select(e => new { Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"), GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
+            .FirstOrDefaultAsync(ct);
+        HasOtherCompanyLeader = otherLeader != null;
+        CurrentLeaderGradeLevel = otherLeader?.GradeLevel ?? 0;
+        CurrentLeaderLabel = otherLeader?.Label;
+
+        var isSoleLeader = Action == "assignment" && Employee.IsActive && Employee.SuperiorId == null && !HasOtherCompanyLeader;
+        var maxOtherGrade = isSoleLeader
+            ? await db.Employees.AsNoTracking()
+                .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null)
+                .Select(e => (int?)e.JobGrade.GradeLevel)
+                .MaxAsync(ct) ?? 0
+            : 0;
+
+        var supervisorRows = await (from e in db.Employees.AsNoTracking()
+            join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
+            join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
+            where e.CompanyId == _company && e.IsActive && e.DeletedAt == null
+                  && e.Id != Employee.Id
+                  && (!downlineIds.Contains(e.Id) || (isSoleLeader && !p.ReportsToPositionId.HasValue && g.GradeLevel >= maxOtherGrade))
+            orderby g.GradeLevel descending, p.PositionTitle, e.FullName
+            select new
+            {
+                e.Id,
+                e.EmployeeNo,
+                FullName = e.FullName ?? "Employee",
+                PositionId = p.Id,
+                p.PositionTitle,
+                g.GradeName,
+                g.GradeLevel
+            }).ToListAsync(ct);
+
+        SupervisorGroups = supervisorRows
+            .GroupBy(x => new { x.PositionId, x.PositionTitle, x.GradeName, x.GradeLevel })
+            .Select(grp => new SupervisorPositionGroup(
+                grp.Key.PositionId,
+                grp.Key.PositionTitle,
+                grp.Key.GradeName,
+                grp.Key.GradeLevel,
+                grp.Select(x => new SupervisorOption(x.Id, $"{x.EmployeeNo} · {x.FullName}", x.GradeLevel, x.PositionId)).ToList()
+            ))
+            .ToList();
         if (!IsExitWorkflow)
         {
             History = await (from h in db.EmployeeAssignmentHistories.AsNoTracking()

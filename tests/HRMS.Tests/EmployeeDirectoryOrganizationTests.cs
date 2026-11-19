@@ -188,6 +188,304 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         await search.OnGetAsync("hr-manager","company",default);Assert.Empty(search.Rows);
     }
 
+    [Fact]
+    public async Task Lifecycle_supervisor_groups_are_grouped_by_position_and_exclude_self_and_subordinates()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);
+        var key=Guid.NewGuid().ToString("N")[..8];var now=DateTimeOffset.UtcNow;
+        var ceoGrade=new JobGrade{GradeCode="SM"+key,GradeName="Senior Management",GradeLevel=10,IsActive=true,CreatedAt=now};
+        var mgrGrade=new JobGrade{GradeCode="M2"+key,GradeName="Manager",GradeLevel=5,IsActive=true,CreatedAt=now};
+        var execGrade=new JobGrade{GradeCode="E3"+key,GradeName="Executive",GradeLevel=2,IsActive=true,CreatedAt=now};
+        db.AddRange(ceoGrade,mgrGrade,execGrade);await db.SaveChangesAsync();
+
+        var deptId=s.Current.DepartmentId;var branchId=s.Current.BranchId;
+        var ceoPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=ceoGrade.Id,PositionCode="CEO"+key,PositionTitle="Chief Executive Officer",IsActive=true,CreatedAt=now};
+        var mgrPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=mgrGrade.Id,PositionCode="MGR"+key,PositionTitle="Finance Manager",IsActive=true,CreatedAt=now};
+        var execPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=execGrade.Id,PositionCode="EXC"+key,PositionTitle="Finance Executive",IsActive=true,CreatedAt=now};
+        db.AddRange(ceoPos,mgrPos,execPos);await db.SaveChangesAsync();
+
+        // Assign distinct positions/grades and build a 3-level chain: Current (CEO, leader) -> Probation (Manager) -> Notice (Executive), plus MissingStatus (Manager peer)
+        s.Current.PositionId=ceoPos.Id;s.Current.JobGradeId=ceoGrade.Id;s.Current.SuperiorId=null;
+        s.Probation.PositionId=mgrPos.Id;s.Probation.JobGradeId=mgrGrade.Id;s.Probation.SuperiorId=s.Current.Id;
+        s.Notice.PositionId=execPos.Id;s.Notice.JobGradeId=execGrade.Id;s.Notice.SuperiorId=s.Probation.Id;
+        s.MissingStatus.PositionId=mgrPos.Id;s.MissingStatus.JobGradeId=mgrGrade.Id;s.MissingStatus.SuperiorId=s.Current.Id;
+        // Inactive/terminated/foreign/deleted must also not appear.
+        s.Terminated.PositionId=ceoPos.Id;s.Terminated.JobGradeId=ceoGrade.Id;s.Terminated.IsActive=false;
+        await db.SaveChangesAsync();
+
+        var module=await db.Modules.SingleOrDefaultAsync(m=>m.RouteSlug==RetiredModuleSlugs.EmploymentManagementSlug&&m.DeletedAt==null);
+        if(module==null)
+        {
+            module=new Module{ModuleCode="EMPLOYMENT_MANAGEMENT",ModuleName="Employment Management",RouteSlug=RetiredModuleSlugs.EmploymentManagementSlug,WorkspaceScope="COMPANY",DataScope="COMPANY",SupportsEdit=true,IsActive=true,CreatedAt=now};
+            db.Add(module);await db.SaveChangesAsync();
+        }
+        else if(module.DataScope!="COMPANY")
+        {
+            module.DataScope="COMPANY";await db.SaveChangesAsync();
+        }
+
+        var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())],"Test"))}};
+        var company=new CurrentCompanyContext(http);var audit=new HrmsAuditWriter(db,http);var parameters=new SystemParameterService(db,company);var time=new CompanyTimeService(db,company);
+        var nav=new LifecycleNavigation(module.Id);
+        var lifecycle=new EmployeeLifecycleService(db,audit,http,company,parameters,time);
+        var model=new EmployeeLifecycleModel(db,lifecycle,nav){PageContext=new PageContext{HttpContext=http.HttpContext},Action="assignment"};
+
+        Assert.IsType<PageResult>(await model.OnGetAsync("hr-manager",s.Probation.Id,default));
+        Assert.True(model.HasOtherCompanyLeader);
+        Assert.Equal(10,model.CurrentLeaderGradeLevel);
+
+        var ids=model.SupervisorGroups.SelectMany(g=>g.Supervisors).Select(x=>x.Id).ToList();
+        Assert.Contains(s.Current.Id,ids); // CEO leader
+        Assert.Contains(s.MissingStatus.Id,ids); // Peer manager
+        Assert.DoesNotContain(s.Probation.Id,ids); // Self excluded
+        Assert.DoesNotContain(s.Notice.Id,ids); // Direct subordinate excluded
+        Assert.DoesNotContain(s.Terminated.Id,ids);
+        Assert.DoesNotContain(s.Foreign.Id,ids);
+
+        // Groups are ordered highest grade level first: CEO (10) before Finance Manager (5)
+        Assert.True(model.SupervisorGroups.Count>=2);
+        Assert.Equal(ceoPos.Id,model.SupervisorGroups[0].PositionId);
+        Assert.Equal("Chief Executive Officer",model.SupervisorGroups[0].PositionTitle);
+        Assert.Equal("Senior Management",model.SupervisorGroups[0].GradeName);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_supports_replacing_and_reassigning_company_leader_and_syncs_history()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);
+        var key=Guid.NewGuid().ToString("N")[..8];var now=DateTimeOffset.UtcNow;
+
+        var ceoGrade=new JobGrade{GradeCode="SM"+key,GradeName="Senior Management",GradeLevel=10,IsActive=true,CreatedAt=now};
+        var mgrGrade=new JobGrade{GradeCode="M2"+key,GradeName="Manager",GradeLevel=5,IsActive=true,CreatedAt=now};
+        db.AddRange(ceoGrade,mgrGrade);await db.SaveChangesAsync();
+        db.AddRange(
+            new CompanyJobGrade{CompanyId=s.Company.Id,JobGradeId=ceoGrade.Id,IsActive=true,CreatedAt=now},
+            new CompanyJobGrade{CompanyId=s.Company.Id,JobGradeId=mgrGrade.Id,IsActive=true,CreatedAt=now});
+
+        var reasonType=await db.ReferenceTypes.SingleOrDefaultAsync(t=>t.TypeCode=="EMPLOYEE_CHANGE_REASON");
+        if(reasonType==null){reasonType=new ReferenceType{TypeCode="EMPLOYEE_CHANGE_REASON",Name="Change reason",IsActive=true,CreatedAt=now};db.Add(reasonType);await db.SaveChangesAsync();}
+        var reason=await db.ReferenceValues.SingleOrDefaultAsync(r=>r.ReferenceTypeId==reasonType.Id&&r.CompanyId==null&&r.IsActive);
+        if(reason==null){reason=new ReferenceValue{ReferenceTypeId=reasonType.Id,ValueCode="TRANSFER"+key,ValueName="Transfer",IsActive=true,CreatedAt=now};db.Add(reason);await db.SaveChangesAsync();}
+
+        var deptId=s.Current.DepartmentId;var branchId=s.Current.BranchId;
+        var ceoPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=ceoGrade.Id,PositionCode="CEO"+key,PositionTitle="Chief Executive Officer",IsActive=true,CreatedAt=now};
+        var mgrPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=mgrGrade.Id,PositionCode="MGR"+key,PositionTitle="Manager",IsActive=true,CreatedAt=now};
+        db.AddRange(ceoPos,mgrPos);await db.SaveChangesAsync();
+
+        // Make s.Current the sole active top leader (CEO 10), s.Probation a peer CEO (10) reporting to s.Current, and others Manager (5) reporting to s.Current.
+        s.Current.PositionId=ceoPos.Id;s.Current.JobGradeId=ceoGrade.Id;s.Current.SuperiorId=null;
+        s.Probation.PositionId=ceoPos.Id;s.Probation.JobGradeId=ceoGrade.Id;s.Probation.SuperiorId=s.Current.Id;
+        s.Notice.PositionId=mgrPos.Id;s.Notice.JobGradeId=mgrGrade.Id;s.Notice.SuperiorId=s.Current.Id;
+        s.MissingStatus.PositionId=mgrPos.Id;s.MissingStatus.JobGradeId=mgrGrade.Id;s.MissingStatus.SuperiorId=s.Current.Id;
+        s.Terminated.IsActive=false;
+        db.AddRange(
+            new EmployeeAssignmentHistory{EmployeeId=s.Current.Id,CompanyId=s.Company.Id,BranchId=branchId,DepartmentId=deptId,PositionId=ceoPos.Id,JobGradeId=ceoGrade.Id,SuperiorId=null,EffectiveFrom=s.Current.DateOfJoining,CreatedAt=now},
+            new EmployeeAssignmentHistory{EmployeeId=s.Probation.Id,CompanyId=s.Company.Id,BranchId=branchId,DepartmentId=deptId,PositionId=ceoPos.Id,JobGradeId=ceoGrade.Id,SuperiorId=s.Current.Id,EffectiveFrom=s.Probation.DateOfJoining,CreatedAt=now});
+        await db.SaveChangesAsync();
+
+        var module=await db.Modules.SingleOrDefaultAsync(m=>m.RouteSlug==RetiredModuleSlugs.EmploymentManagementSlug&&m.DeletedAt==null);
+        if(module==null){module=new Module{ModuleCode="EMPLOYMENT_MANAGEMENT",ModuleName="Employment Management",RouteSlug=RetiredModuleSlugs.EmploymentManagementSlug,WorkspaceScope="COMPANY",DataScope="COMPANY",SupportsEdit=true,IsActive=true,CreatedAt=now};db.Add(module);await db.SaveChangesAsync();}
+        else if(module.DataScope!="COMPANY"){module.DataScope="COMPANY";await db.SaveChangesAsync();}
+
+        var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())],"Test"))}};
+        var company=new CurrentCompanyContext(http);var audit=new HrmsAuditWriter(db,http);var parameters=new SystemParameterService(db,company);var time=new CompanyTimeService(db,company);
+        var today=await time.GetTodayAsync(default);
+        var lifecycle=new EmployeeLifecycleService(db,audit,http,company,parameters,time);
+        var model=new EmployeeLifecycleModel(db,lifecycle,new LifecycleNavigation(module.Id)){PageContext=new PageContext{HttpContext=http.HttpContext},Action="assignment"};
+
+        // When viewing the sole active Company Leader (s.Current), only eligible top-tier successor s.Probation appears (not lower-tier subordinates).
+        Assert.IsType<PageResult>(await model.OnGetAsync("hr-manager",s.Current.Id,default));
+        var rootCandidates=model.SupervisorGroups.SelectMany(g=>g.Supervisors).Select(x=>x.Id).ToList();
+        Assert.Contains(s.Probation.Id,rootCandidates);
+        Assert.DoesNotContain(s.Notice.Id,rootCandidates);
+
+        // 1. Lower grade cannot be promoted to Company Leader via ChangeAsync.
+        var freshNotice=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Notice.Id);
+        var lowerErr=await Assert.ThrowsAsync<EmployeeRuleException>(()=>lifecycle.ChangeAsync(new LifecycleInput
+        {
+            EmployeeId=s.Notice.Id,RowVersion=Convert.ToBase64String(freshNotice.RowVersion),
+            BranchId=branchId,PositionId=mgrPos.Id,SuperiorId=null,EffectiveDate=today,ReasonId=reason.Id,AcknowledgeWarning=true
+        },default));
+        Assert.Contains("at least as senior",lowerErr.Message,StringComparison.OrdinalIgnoreCase);
+
+        // 2. Case A: Promote s.Probation (CEO 10) to Company Leader (SuperiorId = null) -> previous leader s.Current reports to s.Probation.
+        var freshProbation=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Probation.Id);
+        await lifecycle.ChangeAsync(new LifecycleInput
+        {
+            EmployeeId=s.Probation.Id,RowVersion=Convert.ToBase64String(freshProbation.RowVersion),
+            BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=null,EffectiveDate=today.AddDays(-1),ReasonId=reason.Id,Remarks="Appointed new CEO",AcknowledgeWarning=true
+        },default);
+
+        var updatedProbation=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Probation.Id);
+        var updatedCurrent=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Current.Id);
+        Assert.Null(updatedProbation.SuperiorId);
+        Assert.Equal(updatedProbation.Id,updatedCurrent.SuperiorId);
+        var openCurrentHist=await db.EmployeeAssignmentHistories.AsNoTracking().SingleAsync(h=>h.EmployeeId==s.Current.Id&&h.DeletedAt==null&&h.EffectiveTo==null);
+        Assert.Equal(updatedProbation.Id,openCurrentHist.SuperiorId);
+
+        // 3. Case B: Assign supervisor s.Current back above the sole active Company Leader (s.Probation) -> s.Current becomes Company Leader.
+        await lifecycle.ChangeAsync(new LifecycleInput
+        {
+            EmployeeId=s.Probation.Id,RowVersion=Convert.ToBase64String(updatedProbation.RowVersion),
+            BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=s.Current.Id,EffectiveDate=today,ReasonId=reason.Id,Remarks="Reassigned under founder",AcknowledgeWarning=true
+        },default);
+
+        updatedProbation=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Probation.Id);
+        updatedCurrent=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Current.Id);
+        Assert.Equal(s.Current.Id,updatedProbation.SuperiorId);
+        Assert.Null(updatedCurrent.SuperiorId);
+        var openFounderHist=await db.EmployeeAssignmentHistories.AsNoTracking().SingleAsync(h=>h.EmployeeId==s.Current.Id&&h.DeletedAt==null&&h.EffectiveTo==null);
+        Assert.Null(openFounderHist.SuperiorId);
+        Assert.Equal(2,await db.AuditLogs.AsNoTracking().CountAsync(a=>a.CompanyId==s.Company.Id&&a.EntityType=="EmployeeReporting"));
+    }
+
+    [Fact]
+    public async Task AddEmployee_uses_onboarding_user_groups_enforces_mandatory_fields_and_allows_leader_replacement()
+    {
+        await using var db=fixture.NewContext();var s=await Seed(db);
+        var key=Guid.NewGuid().ToString("N")[..8];var now=DateTimeOffset.UtcNow;
+
+        var ceoGrade=new JobGrade{GradeCode="SM"+key,GradeName="Senior Management",GradeLevel=10,IsActive=true,CreatedAt=now};
+        var staffGrade=new JobGrade{GradeCode="S"+key,GradeName="Staff",GradeLevel=3,IsActive=true,CreatedAt=now};
+        db.AddRange(ceoGrade,staffGrade);await db.SaveChangesAsync();
+        db.AddRange(
+            new CompanyJobGrade{CompanyId=s.Company.Id,JobGradeId=ceoGrade.Id,IsActive=true,CreatedAt=now},
+            new CompanyJobGrade{CompanyId=s.Company.Id,JobGradeId=staffGrade.Id,IsActive=true,CreatedAt=now});
+
+        async Task<ReferenceValue> EnsureRef(string typeCode,string valueCode,string valueName){
+            var rt=await db.ReferenceTypes.SingleOrDefaultAsync(t=>t.TypeCode==typeCode);
+            if(rt==null){rt=new ReferenceType{TypeCode=typeCode,Name=typeCode,IsActive=true,CreatedAt=now};db.Add(rt);await db.SaveChangesAsync();}
+            var rv=await db.ReferenceValues.SingleOrDefaultAsync(r=>r.ReferenceTypeId==rt.Id&&r.ValueCode==valueCode&&r.CompanyId==null);
+            if(rv==null){rv=new ReferenceValue{ReferenceTypeId=rt.Id,ValueCode=valueCode,ValueName=valueName,IsActive=true,CreatedAt=now};db.Add(rv);await db.SaveChangesAsync();}
+            return rv;
+        }
+        var empType=await EnsureRef("EMPLOYMENT_TYPE","PERMANENT","Permanent");
+        var confirmed=await EnsureRef("EMPLOYMENT_STATUS","CONFIRMED","Confirmed");
+        var salaryType=await EnsureRef("SALARY_TYPE","MONTHLY","Monthly");
+        var bankRef=await EnsureRef("BANK","MBB","Maybank");
+        var relRef=await EnsureRef("RELATIONSHIP","SPOUSE","Spouse");
+        _=(confirmed,salaryType,bankRef);
+
+        var deptId=s.Current.DepartmentId;var branchId=s.Current.BranchId;
+        var ceoPos=new Position{CompanyId=s.Company.Id,DepartmentId=deptId,JobGradeId=ceoGrade.Id,PositionCode="CEO"+key,PositionTitle="Chief Executive Officer",IsActive=true,CreatedAt=now};
+        db.Add(ceoPos);await db.SaveChangesAsync();
+
+        // Make s.Current the active company top leader (grade 10)
+        s.Current.PositionId=ceoPos.Id;s.Current.JobGradeId=ceoGrade.Id;s.Current.SuperiorId=null;
+        await db.SaveChangesAsync();
+
+        var assignableGroup=new Role{RoleCode="STAFF_"+key,RoleName="Assignable Staff",IsActive=true,CreatedAt=now};
+        var restrictedGroup=new Role{RoleCode="ADMIN_"+key,RoleName="Restricted Admin",IsActive=true,CreatedAt=now};
+        db.AddRange(assignableGroup,restrictedGroup);await db.SaveChangesAsync();
+        db.RecruitmentRestrictedRoles.Add(new RecruitmentRestrictedRole{CompanyId=s.Company.Id,RoleId=restrictedGroup.Id,CreatedAt=now,CreatedBy=1});
+
+        await db.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID('dbo.test_add_emp_numbers','SO') IS NULL EXEC('CREATE SEQUENCE dbo.test_add_emp_numbers AS bigint START WITH 1');
+            IF OBJECT_ID('dbo.sp_next_hrms_business_number','P') IS NULL EXEC('CREATE PROCEDURE dbo.sp_next_hrms_business_number
+                @counter_type varchar(50), @company_id bigint=NULL, @prefix varchar(30), @counter_year int=NULL,
+                @position_abbreviation varchar(30)=NULL, @generated_number varchar(100) OUTPUT AS
+                SET @generated_number=CONCAT(@prefix,''-TEST-'',NEXT VALUE FOR dbo.test_add_emp_numbers)');
+            """);
+        await db.SaveChangesAsync();
+
+        var actorUser=await db.Users.FirstAsync(u=>u.IsActive&&u.DeletedAt==null);
+        var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier,actorUser.Id.ToString()),
+            new Claim(ClaimTypes.Role,"HR_MANAGER"),
+            new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),
+            new Claim("employee_id",s.Current.Id.ToString())
+        ],"Test"))}};
+        var company=new CurrentCompanyContext(http);
+        var audit=new HrmsAuditWriter(db,http);
+        var parameters=new SystemParameterService(db,company);
+        var time=new CompanyTimeService(db,company);
+        var lifecycle=new EmployeeLifecycleService(db,audit,http,company,parameters,time);
+        var protector=PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new FakeHostEnvironment());
+        var grants=new UserGroupGrantService(db,new AddEmployeeNav(),http);
+        var creation=new EmployeeCreationService(db,lifecycle,audit,protector,parameters,SqlServerFixture.Hasher,grants);
+
+        var today=await time.GetTodayAsync(default);
+
+        // 1. GetRecruitmentAssignableAsync excludes restrictedGroup and includes assignableGroup
+        var availableGroups=await grants.GetRecruitmentAssignableAsync(default);
+        Assert.Contains(availableGroups,g=>g.Id==assignableGroup.Id);
+        Assert.DoesNotContain(availableGroups,g=>g.Id==restrictedGroup.Id);
+
+        EmployeeCreationInput BaseInput(long groupId)=>new()
+        {
+            Employment=new NewEmployeeEmployment
+            {
+                FullName="New Top Leader "+key,BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=null,
+                DateOfJoining=today,EmploymentTypeId=empType.Id,StatusId=confirmed.Id,ConfirmationDate=today,BasicSalary=15000m
+            },
+            Personal=new NewEmployeePersonal{IdentityNumber="900101-10-"+key[..4],DateOfBirth=new DateOnly(1990,1,1)},
+            Contact=new NewEmployeeContact{MobileNumber="0123456789",CurrentAddress="10 JalanAmpang, Kuala Lumpur"},
+            Bank=new NewEmployeeBank{BankName="Custom Written Bank "+key,AccountHolder="New Top Leader "+key,AccountNumber="1234567890"},
+            EmergencyContacts=[new NewEmployeeEmergencyContact{ContactName="Jane Doe",RelationshipId=relRef.Id,ContactNumber="0198765432"}],
+            PrimaryEmergencyContact=0,
+            LoginAccount=new NewEmployeeLoginAccount{CreateLogin=true,LoginEmail="leader."+key+"@example.invalid",UserGroupId=groupId}
+        };
+
+        // 2. Missing CurrentAddress rejected for Add Employee
+        var noAddress=BaseInput(assignableGroup.Id);noAddress.Contact.CurrentAddress=null;
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>creation.CreateAsync(noAddress,default));
+
+        // 3. Missing Bank rejected for Add Employee
+        var noBank=BaseInput(assignableGroup.Id);noBank.Bank=new NewEmployeeBank();
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>creation.CreateAsync(noBank,default));
+
+        // 4. Missing EmergencyContact or missing Relationship rejected for Add Employee
+        var noEmergency=BaseInput(assignableGroup.Id);noEmergency.EmergencyContacts=[];
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>creation.CreateAsync(noEmergency,default));
+        var noRel=BaseInput(assignableGroup.Id);noRel.EmergencyContacts[0].RelationshipId=null;
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>creation.CreateAsync(noRel,default));
+
+        // 5. Restricted user group rejected
+        var badGroup=BaseInput(restrictedGroup.Id);
+        await Assert.ThrowsAsync<EmployeeRuleException>(()=>creation.CreateAsync(badGroup,default));
+
+        // 6. Valid Add Employee as new Company Top Leader (SuperiorId == null, grade 10 >= 10) succeeds and reassigns previous leader
+        var valid=BaseInput(assignableGroup.Id);
+        var created=await creation.CreateAsync(valid,default);
+        var newLeader=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==created.EmployeeId);
+        var oldLeader=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Current.Id);
+        Assert.Null(newLeader.SuperiorId);
+        Assert.Equal(newLeader.Id,oldLeader.SuperiorId);
+        var savedBank=await db.EmployeeBankAccounts.AsNoTracking().SingleAsync(b=>b.EmployeeId==created.EmployeeId);
+        var createdBankRef=await db.ReferenceValues.AsNoTracking().SingleAsync(r=>r.Id==savedBank.BankNameId);
+        Assert.Equal("Custom Written Bank "+key,createdBankRef.ValueName);
+    }
+
+    private sealed class AddEmployeeNav:INavigationPermissionService
+    {
+        public bool IsDatabaseDriven=>false;public IReadOnlyList<string> SystemRoleCodes=>[];
+        public bool IsSystemRoleCode(string? code)=>false;
+        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(false);
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(null);
+        public Task<IReadOnlyDictionary<long,ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult<IReadOnlyDictionary<long,ModuleAccess>?>(null);
+    }
+
+    private sealed class FakeHostEnvironment:IWebHostEnvironment
+    {
+        public string EnvironmentName{get;set;}="Development";
+        public string ApplicationName{get;set;}="HRMS.Tests";
+        public string ContentRootPath{get;set;}=Path.GetTempPath();
+        public string WebRootPath{get;set;}=Path.GetTempPath();
+        public IFileProvider ContentRootFileProvider{get;set;}=new NullFileProvider();
+        public IFileProvider WebRootFileProvider{get;set;}=new NullFileProvider();
+    }
+
+    private sealed class LifecycleNavigation(long moduleId):INavigationPermissionService
+    {
+        public bool IsDatabaseDriven=>true;public IReadOnlyList<string> SystemRoleCodes=>[];
+        public bool IsSystemRoleCode(string? code)=>false;
+        public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(false);
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(slug==RetiredModuleSlugs.EmploymentManagementSlug?new(moduleId,"EMPLOYMENT_MANAGEMENT","Employee Management",slug,"Employment Management",true,true,true,false,false,false,"COMPANY"):null);
+        public Task<IReadOnlyDictionary<long,ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult<IReadOnlyDictionary<long,ModuleAccess>?>(null);
+    }
+
     private static EmployeeListModel Page(HrmsDbContext db,Scenario s,bool export=true,bool view=true)
     {
         var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())},"Test"))}};

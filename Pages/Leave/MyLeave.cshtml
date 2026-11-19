@@ -5,26 +5,26 @@
 
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "My Leave";
+    ViewData["Title"] = L["My Leave"].Value;
     ViewData["CurrentModule"] = "my-leave";
 }
 
 <div class="dashboard-enter company-page setup-page module-page my-leave-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "My Leave"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["My Leave"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Leave</span>
-            <h1>My Leave</h1>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["My Leave"]</h1>
             <p>
                 <strong>@Model.CurrentUserName</strong>
                 · @Model.CurrentUserPosition
-                · entitlements for @DateTime.Today.Year
+                · @L["entitlements for {0}", DateTime.Today.Year]
             </p>
         </div>
         <div class="company-heading-actions">
             <button class="dashboard-button company-primary-button" type="button" onclick="openLeavePopup()">
-                <span aria-hidden="true">＋</span> Apply for Leave
+                <span aria-hidden="true">＋</span> @L["Apply for Leave"]
             </button>
         </div>
     </header>
@@ -34,15 +34,15 @@
         <div class="company-support-note shift-note">
             <span aria-hidden="true">i</span>
             <p>
-                <strong>Your work shift: @Model.ShiftName</strong>
+                <strong>@L["Your work shift: {0}", Model.ShiftName]</strong>
                 @Model.ShiftSummary<br />
-                Leave days are counted and deducted using this shift: rest days and public holidays are not leave days.
+                @L["Leave days are counted and deducted using this shift: rest days and public holidays are not leave days."]
             </p>
         </div>
     }
 
     <!-- SUMMARY CARDS OF REMAINING LEAVES -->
-    <section class="module-balance-grid" aria-label="Leave balances">
+    <section class="module-balance-grid" aria-label="@L["Leave balances"]">
         @{
             const string unpaidLeaveColor = "#DC2626";
             const string otherLeaveColor = "#2563EB";
@@ -87,7 +87,7 @@
                         <span>/ @(Math.Floor(leave.Entitlement) + (leave.Entitlement - Math.Floor(leave.Entitlement) >= 0.5m
                                                                                                                                         ? 0.5m : 0m)) d</span>
                         </strong>
-                        <small>@leave.LeaveType remaining</small>
+                        <small>@L["{0} remaining", L[leave.LeaveType]]</small>
                         <div class="module-progress">
                             <div class="module-progress-bar">
                                 <div class="module-progress-fill"
@@ -135,7 +135,7 @@
                                 <span>/ @(Math.Floor(totalEntitlement) + (totalEntitlement - Math.Floor(totalEntitlement) >= 0.5m ?
                                                                                                                                                                         0.5m : 0m)) d</span>
                                 </strong>
-                                <small>@group.Title</small>
+                                <small>@L[group.Title]</small>
                                 <div class="module-progress">
                                     <div class="module-progress-bar">
                                         <div class="module-progress-fill"
@@ -147,8 +147,8 @@
                                     @foreach (var item in group.Leaves)
                                     {
                                         <div>
-                                            <span>@item.LeaveType</span>
-                                            <span>@item.Remaining / @item.Entitlement days</span>
+                                            <span>@L[item.LeaveType]</span>
+                                            <span>@L["{0} / {1} days", item.Remaining, item.Entitlement]</span>
                                         </div>
                                     }
                                 </div>
@@ -162,8 +162,7 @@
                     && !otherPaidLeaves.Any())
                 {
                     <div class="company-empty module-balance-empty">
-                        <span>▤</span><strong>No leave balances</strong><small>No leave balances available for the current
-                        year.</small>
+                        <span>▤</span><strong>@L["No leave balances"]</strong><small>@L["No leave balances available for the current year."]</small>
                     </div>
                 }
             </section>
@@ -172,22 +171,22 @@
                 <!-- LEAVE HISTORY -->
                 <section class="content-card company-list-card">
                     <header class="company-card-header">
-                        <div><span>History</span>
-                            <h2>Leave History</h2>
+                        <div><span>@L["History"]</span>
+                            <h2>@L["Leave History"]</h2>
                         </div>
-                        <small>Leaves applied in @DateTime.Today.Year</small>
+                        <small>@L["Leaves applied in {0}", DateTime.Today.Year]</small>
                     </header>
 
                     <div class="company-table-wrap">
                         <table class="company-table">
                             <thead>
                                 <tr>
-                                    <th>Dates</th>
-                                    <th>Type</th>
-                                    <th class="num">Days</th>
-                                    <th>Reason</th>
-                                    <th>Status</th>
-                                    <th>Approver Note</th>
+                                    <th>@L["Dates"]</th>
+                                    <th>@L["Type"]</th>
+                                    <th class="num">@L["Days"]</th>
+                                    <th>@L["Reason"]</th>
+                                    <th>@L["Status"]</th>
+                                    <th>@L["Approver Note"]</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -227,7 +226,7 @@
                                                         _ => "type-annual"
                                                     };
                                                 }
-                                                <span class="company-status info @typeClass"><i></i>@application.LeaveType</span>
+                                                <span class="company-status info @typeClass"><i></i>@L[application.LeaveType]</span>
                                             </td>
 
                                             <!-- DAYS -->
@@ -240,15 +239,15 @@
                                             <td>
                                                 @if (application.Status == "Approved")
                                                 {
-                                                    <span class="company-status approved"><i></i>Approved</span>
+                                                    <span class="company-status approved"><i></i>@L["Approved"]</span>
                                                 }
                                                 else if (application.Status == "Rejected")
                                                 {
-                                                    <span class="company-status rejected"><i></i>Rejected</span>
+                                                    <span class="company-status rejected"><i></i>@L["Rejected"]</span>
                                                 }
                                                 else
                                                 {
-                                                    <span class="company-status pending"><i></i>Pending</span>
+                                                    <span class="company-status pending"><i></i>@L["Pending"]</span>
                                                 }
                                             </td>
 
@@ -256,7 +255,7 @@
                                             <td class="approver">
                                                 @if (application.Status == "Pending")
                                                 {
-                                                    <span>Pending approval</span>
+                                                    <span>@L["Pending approval"]</span>
                                                 }
                                                 else
                                                 {
@@ -270,8 +269,7 @@
                                 {
                                     <tr>
                                         <td colspan="6">
-                                            <div class="company-empty"><span>⌕</span><strong>No leave applications</strong><small>No
-                                                leave applications found for @DateTime.Today.Year.</small></div>
+                                            <div class="company-empty"><span>⌕</span><strong>@L["No leave applications"]</strong><small>@L["No leave applications found for {0}.", DateTime.Today.Year]</small></div>
                                             </td>
                                         </tr>
                                     }
@@ -282,13 +280,13 @@
 
                     <!-- LEAVE APPLICATION PANEL -->
                     <aside id="leavePopup" class="content-card company-editor module-panel is-toggled" data-module-panel
-                           aria-label="Apply for leave">
+                           aria-label="@L["Apply for leave"]">
                         <header>
-                            <div><span>Leave application</span>
-                                <h2>Apply for Leave</h2>
+                            <div><span>@L["Leave application"]</span>
+                                <h2>@L["Apply for Leave"]</h2>
                             </div>
                             <button type="button" onclick="closeLeavePopup()" data-module-panel-close
-                                    aria-label="Close leave application">×</button>
+                                    aria-label="@L["Close leave application"]">×</button>
                         </header>
 
                         <form method="post" enctype="multipart/form-data" id="leaveForm" class="company-form">
@@ -298,7 +296,7 @@
                                 <div class="company-alert error" role="alert">
                                     <span>!</span>
                                     <div>
-                                        <strong>Application Error</strong>
+                                        <strong>@L["Application Error"]</strong>
                                         <div asp-validation-summary="All" class="validation-list"></div>
                                     </div>
                                 </div>
@@ -307,22 +305,22 @@
                             {
                                 <div class="company-alert error" role="alert">
                                     <span>!</span>
-                                    <p><strong>Error:</strong> @TempData["ErrorMessage"]</p>
+                                    <p><strong>@L["Error:"]</strong> @TempData["ErrorMessage"]</p>
                                 </div>
                             }
 
                             <div class="company-form-grid">
                                 <!-- Leave Type / Duration -->
                                 <div class="module-field">
-                                    <label asp-for="LeaveType">Leave Type</label>
+                                    <label asp-for="LeaveType">@L["Leave Type"]</label>
                                     <select asp-for="LeaveType">
                                         @foreach (var leave in Model.LeaveTypes)
                                         {
                                             <option value="@leave.Name" data-paid="@(leave.IsPaid ? "true" : "false")"
-                                                    data-basis="@LeaveProrationBasis.Label(leave.ProrationBasis)"
+                                                    data-basis="@L[LeaveProrationBasis.Label(leave.ProrationBasis)]"
                                                     data-fixed="@leave.ProrationFixedDays"
                                                     data-basis-key="@LeaveProrationBasis.Normalize(leave.ProrationBasis)">
-                                                @leave.Name Leave
+                                                @L[leave.Name]
                                                 data-notice="@leave.MinNoticeDays"
                                                 data-attachment="@(leave.RequiresAttachment ? "true" : "false")"
                                             </option>
@@ -332,22 +330,22 @@
                                 </div>
 
                                 <div class="module-field">
-                                    <label asp-for="Duration">Duration</label>
+                                    <label asp-for="Duration">@L["Duration"]</label>
                                     <select asp-for="Duration">
-                                        <option value="Full day(s)">Full day(s)</option>
-                                        <option value="Half day">Half day</option>
+                                        <option value="Full day(s)">@L["Full day(s)"]</option>
+                                        <option value="Half day">@L["Half day"]</option>
                                     </select>
                                 </div>
 
                                 <!-- From / To -->
                                 <div class="module-field">
-                                    <label asp-for="FromDate">From</label>
+                                    <label asp-for="FromDate">@L["From"]</label>
                                     <input asp-for="FromDate" type="date" id="FromDate"
                                            min="@DateTime.Today.ToString("yyyy-MM-dd")" />
                                 </div>
 
                                 <div class="module-field">
-                                    <label asp-for="ToDate">To</label>
+                                    <label asp-for="ToDate">@L["To"]</label>
                                     <input asp-for="ToDate" type="date" id="ToDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
                                 </div>
 
@@ -358,20 +356,20 @@
 
                                 <!-- Reason -->
                                 <div class="module-field span-two">
-                                    <label asp-for="Reason">Reason</label>
-                                    <textarea asp-for="Reason" placeholder="Enter reason..."></textarea>
+                                    <label asp-for="Reason">@L["Reason"]</label>
+                                    <textarea asp-for="Reason" placeholder="@L["Enter reason..."]"></textarea>
                                 </div>
 
                                 <!-- Attachment -->
                                 <div class="module-field span-two">
-                                    <span class="module-label" id="attachmentLabel">Attachment (optional)</span>
+                                    <span class="module-label" id="attachmentLabel">@L["Attachment (optional)"]</span>
                                     <div class="module-upload" id="uploadBox">
                                         <input asp-for="Attachment" type="file" id="Attachment" accept=".pdf,.jpg,.jpeg,.png" />
 
                                         <div class="module-upload-content" id="uploadContent">
                                             <span class="module-upload-icon" aria-hidden="true">↑</span>
-                                            <strong>Upload supporting document</strong>
-                                            <small>PDF, JPG or PNG</small>
+                                            <strong>@L["Upload supporting document"]</strong>
+                                            <small>@L["PDF, JPG or PNG"]</small>
                                         </div>
 
                                         <div class="module-selected-file" id="selectedFile" style="display:none;">
@@ -381,7 +379,7 @@
                                                 <div class="file-size" id="fileSize"></div>
                                             </div>
                                             <button type="button" class="remove-file" id="removeFile"
-                                                    aria-label="Remove file">×</button>
+                                                    aria-label="@L["Remove file"]">×</button>
                                         </div>
                                     </div>
                                 </div>
@@ -390,15 +388,14 @@
                             <!-- Balance Message -->
                             <div class="company-support-note balance-message">
                                 <span aria-hidden="true">▣</span>
-                                <p><strong>Balance check</strong>Please ensure you have sufficient remaining leave balance before
-                                    submitting.</p>
+                                <p><strong>@L["Balance check"]</strong>@L["Please ensure you have sufficient remaining leave balance before submitting."]</p>
                                 </div>
 
                                 <footer>
                                     <button type="button" class="dashboard-button company-cancel-button"
-                                            onclick="closeLeavePopup()">Cancel</button>
+                                            onclick="closeLeavePopup()">@L["Cancel"]</button>
                                     <button type="submit" class="dashboard-button company-primary-button">
-                                        <span aria-hidden="true">➤</span> Submit Application
+                                        <span aria-hidden="true">➤</span> @L["Submit Application"]
                                     </button>
                                 </footer>
                             </form>
@@ -517,7 +514,7 @@
                             const needsDoc = option && option.dataset.attachment === "true";
 
                             document.getElementById("attachmentLabel").textContent =
-                                needsDoc ? "Attachment (required)" : "Attachment (optional)";
+                                needsDoc ? @Json.Serialize(L["Attachment (required)"].Value) : @Json.Serialize(L["Attachment (optional)"].Value);
 
                             // Earliest start date for this leave type
                             const min = new Date();
@@ -527,18 +524,17 @@
                             if (!option) { typeNote.textContent = ""; }
                             else if (unpaid) {
                                 const fixed = option.dataset.basisKey === "FixedDays" && option.dataset.fixed
-                                    ? " (" + option.dataset.fixed + " days)" : "";
+                                    ? " " + @(Json.Serialize(L["({0} days)"].Value)).replace("{0}", option.dataset.fixed) : "";
                                 const method = option.dataset.basisKey === "PayrollDefault"
-                                    ? "the company payroll default"
+                                    ? @Json.Serialize(L["the company payroll default"].Value)
                                     : option.dataset.basis.toLowerCase() + fixed;
-                                typeNote.textContent = "Unpaid leave: salary is deducted using " + method +
-                                    ", with the days taken from your shift.";
+                                typeNote.textContent = @(Json.Serialize(L["Unpaid leave: salary is deducted using {0}, with the days taken from your shift."].Value)).replace("{0}", method);
                             } else {
-                                typeNote.textContent = "Paid leave: working days on your shift are taken from your balance.";
+                                typeNote.textContent = @Json.Serialize(L["Paid leave: working days on your shift are taken from your balance."].Value);
                             }
                             
                             if (option && notice > 0) {
-                                typeNote.textContent += " Needs at least " + notice + " day(s) notice.";
+                                typeNote.textContent += " " + @(Json.Serialize(L["Needs at least {0} day(s) notice."].Value)).replace("{0}", notice);
                             }
 
                             const from = parseDate(fromDate.value), to = parseDate(toDate.value);
@@ -549,18 +545,18 @@
                             const half = durationSelect.value === "Half day";
                             if (result.working === 0) {
                                 daysPreview.classList.add("warn");
-                                daysPreview.textContent = "No working days on your shift in this range (rest days and public holidays are not leave days).";
+                                daysPreview.textContent = @Json.Serialize(L["No working days on your shift in this range (rest days and public holidays are not leave days)."].Value);
                                 return;
                             }
                             if (half && result.working !== 1) {
                                 daysPreview.classList.add("warn");
-                                daysPreview.textContent = "A half day must fall on a single working day of your shift.";
+                                daysPreview.textContent = @Json.Serialize(L["A half day must fall on a single working day of your shift."].Value);
                                 return;
                             }
                             const counted = half ? 0.5 : result.working;
-                            let text = "Counts as " + counted + " leave day(s) on your shift.";
+                            let text = @(Json.Serialize(L["Counts as {0} leave day(s) on your shift."].Value)).replace("{0}", counted);
                             if (unpaid && !half && result.deduct !== result.working) {
-                                text += " Salary deduction: " + Number(result.deduct.toFixed(2)) + " day(s) including rest days/holidays inside the leave.";
+                                text += " " + @(Json.Serialize(L["Salary deduction: {0} day(s) including rest days/holidays inside the leave."].Value)).replace("{0}", Number(result.deduct.toFixed(2)));
                             }
                             daysPreview.textContent = text;
                         }

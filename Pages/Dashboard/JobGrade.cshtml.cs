@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -35,7 +36,7 @@ public sealed class JobGradeModel(
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
-    public string AccessLabel { get; private set; } = "View only";
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public bool IsSupportOnly { get; private set; }
     public bool IsManagerViewOnly { get; private set; }
     public int TotalJobGrades { get; private set; }
@@ -175,7 +176,7 @@ public sealed class JobGradeModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This Job Grade was updated by another user. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This Job Grade was updated by another user. Refresh and try again."));
             await LoadListAsync(cancellationToken);
             SelectedMode = "edit";
             SelectedJobGrade = await FindJobGradeAsync(jobGrade.Id, cancellationToken);
@@ -183,7 +184,7 @@ public sealed class JobGradeModel(
         }
         catch (DbUpdateException exception) when (IsDuplicateGradeCode(exception))
         {
-            ModelState.AddModelError("Input.GradeCode", "This Grade Code already exists.");
+            ModelState.AddModelError("Input.GradeCode", Loc.T("This Grade Code already exists."));
             await LoadListAsync(cancellationToken);
             SelectedMode = isNew ? "add" : "edit";
             SelectedJobGrade = isNew ? null : jobGrade;
@@ -191,8 +192,8 @@ public sealed class JobGradeModel(
         }
 
         SuccessMessage = isNew
-            ? $"{jobGrade.GradeCode} · {jobGrade.GradeName} was added successfully."
-            : $"{jobGrade.GradeCode} · {jobGrade.GradeName} was updated successfully.";
+            ? Loc.T("{0} · {1} was added successfully.", jobGrade.GradeCode, jobGrade.GradeName)
+            : Loc.T("{0} · {1} was updated successfully.", jobGrade.GradeCode, jobGrade.GradeName);
         return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
     }
 
@@ -212,7 +213,7 @@ public sealed class JobGradeModel(
 
         if (!HrMasterConcurrency.Apply(db.Entry(jobGrade), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
             return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
         }
 
@@ -230,7 +231,7 @@ public sealed class JobGradeModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = $"{jobGrade.GradeCode} is now {(companyAssignment.IsActive ? "active" : "inactive")} for the active company.";
+            SuccessMessage = companyAssignment.IsActive ? Loc.T("{0} is now active for the active company.", jobGrade.GradeCode) : Loc.T("{0} is now inactive for the active company.", jobGrade.GradeCode);
         }
         catch (EmployeeRuleException ex)
         {
@@ -239,7 +240,7 @@ public sealed class JobGradeModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The Job Grade was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The Job Grade was changed by another user. Refresh and try again.");
         }
 
         return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
@@ -281,7 +282,7 @@ public sealed class JobGradeModel(
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
         IsManagerViewOnly = _roleCode == "MANAGER_SUPERVISOR";
-        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        AccessLabel = CanManage ? Loc.T("View / Manage") : IsSupportOnly ? Loc.T("Technical support / View") : Loc.T("View only");
         _companyId = User.GetCompanyId();
         if (!_companyId.HasValue) return Forbid();
         return null;
@@ -353,9 +354,9 @@ public sealed class JobGradeModel(
     private async Task ValidateBusinessRulesAsync(CancellationToken cancellationToken)
     {
         if (Input.MinimumSalary.HasValue != Input.MaximumSalary.HasValue)
-            ModelState.AddModelError("Input.MaximumSalary", "Enter both Minimum Salary and Maximum Salary, or leave both blank.");
+            ModelState.AddModelError("Input.MaximumSalary", Loc.T("Enter both Minimum Salary and Maximum Salary, or leave both blank."));
         if (Input.MinimumSalary.HasValue && Input.MaximumSalary < Input.MinimumSalary)
-            ModelState.AddModelError("Input.MaximumSalary", "Maximum Salary must be greater than or equal to Minimum Salary.");
+            ModelState.AddModelError("Input.MaximumSalary", Loc.T("Maximum Salary must be greater than or equal to Minimum Salary."));
 
         if (await db.JobGrades.AnyAsync(value =>
                 value.DeletedAt == null
@@ -363,7 +364,7 @@ public sealed class JobGradeModel(
                 && value.Id != Input.Id,
                 cancellationToken))
         {
-            ModelState.AddModelError("Input.GradeCode", "This Grade Code already exists.");
+            ModelState.AddModelError("Input.GradeCode", Loc.T("This Grade Code already exists."));
         }
     }
 
@@ -442,7 +443,7 @@ public sealed class JobGradeModel(
     private bool TrySetSubmittedRowVersion(JobGrade jobGrade)
     {
         if (HrMasterConcurrency.Apply(db.Entry(jobGrade), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        ModelState.AddModelError(string.Empty, Loc.T("Refresh this record before saving. A valid version is required."));
         return false;
     }
 

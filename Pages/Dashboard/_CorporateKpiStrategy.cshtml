@@ -3,77 +3,42 @@
 @using HrmsLogin.Pages.Dashboard
 @{
     var table = Model.Mode == "table";
+    var resetVisible = Model.CycleFilter.HasValue || Model.Archived || !string.IsNullOrWhiteSpace(Model.Search);
     var filtered = Model.CycleFilter.HasValue || Model.Archived || !string.IsNullOrWhiteSpace(Model.Search);
     var counts = Model.Objectives.ToLookup(row => CorporateKpiDisplay.Status(row, Model.Today).Code);
     var linked = (Model.LinkedSiteKpis ?? []).ToLookup(item => item.CorporateGoalId);
 
 }
-<section class="content-card corporate-kpi-strip" aria-label="Strategy Map controls">
+<section class="content-card corporate-kpi-strip" aria-label="@L["Strategy Map controls"]">
     <div class="corporate-kpi-strip-title">
-        <h2>Strategy Map</h2>
-        <p>@Model.Total matching @(Model.Archived ? "archived" : "active") KPIs</p>
+        <h2>@L["Strategy Map"]</h2>
+        <p>@(Model.Archived ? L["{0} matching archived KPIs", Model.Total] : L["{0} matching active KPIs", Model.Total])</p>
     </div>
-    <nav class="corporate-kpi-views" aria-label="KPI view">
-        <a href="@Model.Link()" aria-current="@(!table ? "page" : null)">Map</a>
-        <a href="@Model.Link("table")" aria-current="@(table ? "page" : null)">Table</a>
-    </nav>
     @if (!Model.Archived && Model.Can("create"))
     {
         <a class="dashboard-button company-primary-button" href="@Model.Link("objective")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") Add KPI</a>
     }
-    <form method="get" class="appraisal-filters corporate-kpi-filters">
+    <form method="get" class="appraisal-filters corporate-kpi-filters" data-auto-kpi-filters data-default-cycle="0">
         @if (table) { <input type="hidden" name="Mode" value="table" /> }
-        <div class="corporate-kpi-field"><label for="corporate-kpi-cycle">Review cycle</label><select id="corporate-kpi-cycle" name="CycleFilter">
-            <option value="0" selected="@(!Model.CycleFilter.HasValue)">All cycles</option>
+        <div class="corporate-kpi-field"><label for="corporate-kpi-cycle">@L["Review cycle"]</label><select id="corporate-kpi-cycle" name="CycleFilter">
+            <option value="0" selected="@(!Model.CycleFilter.HasValue)">@L["All cycles"]</option>
             @foreach (var cycle in Model.Cycles)
             {
                 <option value="@cycle.Cycle.Id" selected="@(cycle.Cycle.Id == Model.CycleFilter)">@cycle.Cycle.CycleName</option>
             }
         </select></div>
-        <div class="corporate-kpi-field"><label for="corporate-kpi-records">Records</label><select id="corporate-kpi-records" name="Archived">
-            <option value="false" selected="@(!Model.Archived)">Active</option>
-            <option value="true" selected="@Model.Archived">Archived</option>
+        <div class="corporate-kpi-field"><label for="corporate-kpi-records">@L["Records"]</label><select id="corporate-kpi-records" name="Archived">
+            <option value="false" selected="@(!Model.Archived)">@L["Active"]</option>
+            <option value="true" selected="@Model.Archived">@L["Archived"]</option>
         </select></div>
-        <div class="corporate-kpi-field"><label for="corporate-kpi-search">Find a KPI</label><div class="corporate-kpi-search">
+        <div class="corporate-kpi-field"><label for="corporate-kpi-search">@L["Find a KPI"]</label><div class="corporate-kpi-search">
             @await Html.PartialAsync("_CorporateKpiIcon", "search")
-            <input id="corporate-kpi-search" name="Search" value="@Model.Search" maxlength="150" placeholder="Title or owner" />
-            <button type="button" data-kpi-clear-search hidden aria-label="Clear KPI search">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+            <input id="corporate-kpi-search" name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Title or owner"]" />
+            <button type="button" data-kpi-clear-search hidden aria-label="@L["Clear KPI search"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
         </div></div>
-        <button class="dashboard-button company-cancel-button corporate-kpi-apply">Apply filters</button>
-        @if (filtered)
-        {
-            <a class="corporate-kpi-reset" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section, Mode = table ? "table" : null })">Reset filters</a>
-        }
+        <button type="button" class="corporate-kpi-reset" data-kpi-reset hidden="@(!resetVisible)" aria-label="@L["Reset filters to default"]" title="@L["Reset filters to default"]" data-reset-url="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section, Mode = table ? "table" : null })">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw")<span>@L["Reset"]</span></button>
     </form>
-    <div class="corporate-kpi-status-bar">
-        <div class="corporate-kpi-status-chips" data-kpi-chips hidden role="group" aria-label="Filter by status on this page">
-            <button type="button" data-kpi-filter="all" aria-pressed="true">@await Html.PartialAsync("_CorporateKpiIcon", "all") All <span>@Model.Objectives.Count</span></button>
-            @foreach (var status in CorporateKpiDisplay.Legend)
-            {
-                var count = counts[status.Code].Count();
-                <button type="button" data-kpi-filter="@status.Code" data-kpi-status="@status.Code" data-empty="@(count == 0 ? "true" : "false")" aria-pressed="false">
-                    @await Html.PartialAsync("_CorporateKpiIcon", status.Code) @status.Label <span>@count</span>
-                </button>
-            }
-        </div>
-        <button type="button" class="corporate-kpi-guide-trigger" popovertarget="corporate-kpi-status-guide" aria-label="Status guide">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
-        <div id="corporate-kpi-status-guide" class="corporate-kpi-popover" popover role="dialog" aria-labelledby="corporate-kpi-status-title">
-            <h3 id="corporate-kpi-status-title" tabindex="-1" autofocus>Status guide</h3>
-            <div class="corporate-kpi-guide-grid">
-                @foreach (var status in CorporateKpiDisplay.Legend)
-                {
-                    @await Html.PartialAsync("_CorporateKpiStatus", (status.Code, status.Label, status.Icon))
-                    <small>@status.Meaning</small>
-                }
-            </div>
-            <footer><small>Weight badge = KPI’s share of the company score.</small></footer>
-        </div>
-        @if (Model.Pages > 1)
-        {
-            <small>Status counts and filtering apply to this page.</small>
-        }
-        <p data-kpi-filter-result role="status" class="visually-hidden"></p>
-    </div>
+
 </section>
 
 @if (!Model.Archived)
@@ -81,18 +46,18 @@
     @await Html.PartialAsync("_CorporateKpiSummary", Model)
 }
 
-@if (!table)
-{
-    <section class="content-card corporate-kpi-map" aria-labelledby="corporate-kpi-map-title">
+<div class="corporate-kpi-results">
+    @await Html.PartialAsync("_CorporateKpiStatusFilters", Model)
+    <section data-corporate-view="map" hidden="@table" class="content-card corporate-kpi-map" aria-labelledby="corporate-kpi-map-title">
         <header>
-            <h2 id="corporate-kpi-map-title">Corporate to site</h2>
-            <p>Open a KPI to compare its target and actual. Expand its branch to see linked site KPIs.</p>
+            <h2 id="corporate-kpi-map-title">@L["Corporate to site"]</h2>
+            <p>@L["Open a KPI to compare its target and actual. Expand its branch to see linked site KPIs."]</p>
         </header>
         @if (Model.Objectives.Count == 0)
         {
             <div class="appraisal-empty">
-                <strong>@(filtered ? "No KPIs match your filters" : "No KPIs defined yet")</strong>
-                <p>@(filtered ? "Try another cycle or search." : Model.Can("create") ? "Use Add KPI to set your first company target, then save and publish it." : "Published and draft KPIs will appear here once your KPI administrator adds them.")</p>
+                <strong>@(filtered ? L["No KPIs match your filters"] : L["No KPIs defined yet"])</strong>
+                <p>@(filtered ? L["Try another cycle or search."].Value : Model.Can("create") ? L["Use Add KPI to set your first company target, then save and publish it."] : L["Published and draft KPIs will appear here once your KPI administrator adds them."])</p>
             </div>
         }
         @foreach (var row in Model.Objectives)
@@ -110,13 +75,13 @@
                         <div class="corporate-kpi-owner">
                             <span aria-hidden="true">@initials</span>
                             <div>@row.Owner <span aria-hidden="true">·</span>
-                                <small class="@(status.Code == "overdue" ? "corporate-kpi-due-overdue" : dueSoon ? "corporate-kpi-due-soon" : null)">Due @measured.DueDate.ToString("dd MMM yyyy")</small>
+                                <small class="@(status.Code == "overdue" ? "corporate-kpi-due-overdue" : dueSoon ? "corporate-kpi-due-soon" : null)">@L["Due {0}", measured.DueDate.ToString("dd MMM yyyy")]</small>
                             </div>
                         </div>
                     </div>
                     @await Html.PartialAsync("_CorporateKpiProgress", row)
                     <div class="corporate-kpi-node-meta">
-                        <span class="appraisal-badge corporate-kpi-weight" title="Weight in company score">@CorporateKpiDisplay.Number(measured.Weight)% wt</span>
+                        <span class="appraisal-badge corporate-kpi-weight" title="@L["Weight in company score"]">@CorporateKpiDisplay.Number(measured.Weight)% wt</span>
                         @await Html.PartialAsync("_CorporateKpiStatus", status)
                     </div>
                     <span class="corporate-kpi-arrow">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</span>
@@ -136,14 +101,14 @@
                                     <small title="@site.Branch · @site.Owner · v@(site.Version.VersionNo)">@site.Branch · @site.Owner · v@(site.Version.VersionNo)</small>
                                 </div>
                                 <div class="corporate-kpi-node-meta">
-                                    <span class="appraisal-badge corporate-kpi-weight">Site</span>
+                                    <span class="appraisal-badge corporate-kpi-weight">@L["Site"]</span>
                                     @await Html.PartialAsync("_CorporateKpiStatus", siteStatus)
                                 </div>
                                 <div class="corporate-kpi-site-values">
-                                    <span><small>Actual</small><strong>@(site.Goal.ProgressActual is decimal actual ? CorporateKpiDisplay.Value(actual, site.Version.Unit) : "Not recorded")</strong></span>
-                                    <span><small>Target</small><strong>@CorporateKpiDisplay.Value(site.Version.Target, site.Version.Unit)</strong></span>
+                                    <span><small>@L["Actual"]</small><strong>@(site.Goal.ProgressActual is decimal actual ? CorporateKpiDisplay.Value(actual, site.Version.Unit) : L["Not recorded"].Value)</strong></span>
+                                    <span><small>@L["Target"]</small><strong>@CorporateKpiDisplay.Value(site.Version.Target, site.Version.Unit)</strong></span>
                                 </div>
-                                <a class="corporate-kpi-site-open" aria-label="Open site KPI @site.Version.Title" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="site-operational-kpi"
+                                <a class="corporate-kpi-site-open" aria-label="@L["Open site KPI {0}", site.Version.Title]" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="site-operational-kpi"
                                    asp-route-Mode="objective" asp-route-Id="@site.Goal.Id" asp-route-CycleFilter="@site.Goal.CycleId">
                                     @await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")
                                 </a>
@@ -152,21 +117,19 @@
                         </ul>
                     </details>
                 }
-                @await Html.PartialAsync("_CorporateKpiDrawer", (Model, row))
             </article>
         }
         @if (Model.Objectives.Count > 0 && Model.LinkedSiteKpis == null)
         {
-            <p class="corporate-kpi-cascade-note">Site KPI access is required to see linked objectives.</p>
+            <p class="corporate-kpi-cascade-note">@L["Site KPI access is required to see linked objectives."]</p>
         }
     </section>
-}
-else
+    <section data-corporate-view="table" hidden="@(!table)" class="corporate-kpi-table-region">
+        @await Html.PartialAsync("_CorporateKpiTable", Model)
+    </section>
+    <p class="appraisal-empty" data-kpi-no-status hidden>@L["No KPIs with this status on this page."]</p>
+</div>
+@foreach (var row in Model.Objectives)
 {
-    @await Html.PartialAsync("_CorporateKpiTable", Model)
-    @foreach (var row in Model.Objectives)
-    {
-        @await Html.PartialAsync("_CorporateKpiDrawer", (Model, row))
-    }
+    @await Html.PartialAsync("_CorporateKpiDrawer", (Model, row))
 }
-<p class="appraisal-empty" data-kpi-no-status hidden>No KPIs with this status on this page.</p>

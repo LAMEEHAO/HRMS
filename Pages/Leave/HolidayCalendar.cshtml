@@ -3,7 +3,7 @@
 
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Company Calendar";
+    ViewData["Title"] = L["Company Calendar"].Value;
     ViewData["CurrentModule"] = "holiday-calendar";
 
     var firstDayOfMonth =
@@ -26,19 +26,19 @@
 }
 
 <div class="dashboard-enter company-page setup-page module-page holiday-calendar-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Company Calendar"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Company Calendar"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Leave</span>
-            <h1>Company Calendar</h1>
-            <p>Manage company working days and public holidays</p>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Company Calendar"]</h1>
+            <p>@L["Manage company working days and public holidays"]</p>
         </div>
         <div class="company-heading-actions">
             @if (Model.IsSettingsTab && Model.CanCreateHolidays)
             {
                 <button type="button" class="dashboard-button company-primary-button" id="openHolidayButton">
-                    <span aria-hidden="true">＋</span> Add holiday
+                    <span aria-hidden="true">＋</span> @L["Add holiday"]
                 </button>
             }
         </div>
@@ -52,13 +52,13 @@
         </div>
     }
 
-    <nav class="module-tabs page-tabs" aria-label="Company calendar sections">
+    <nav class="module-tabs page-tabs" aria-label="@L["Company calendar sections"]">
         <a class="@(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
            asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-           asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">Calendar</a>
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">@L["Calendar"]</a>
         <a class="@(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
            asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
-           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">Holiday &amp; Workday Settings</a>
+           asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">@L["Holiday Settings"]</a>
     </nav>
 
     <div class="company-workspace panel-wide">
@@ -66,36 +66,35 @@
 
             @if (Model.IsSettingsTab)
             {
-                <section class="company-metric-grid cols-2" aria-label="Holiday summary">
+                <section class="company-metric-grid cols-2" aria-label="@L["Holiday summary"]">
                     <article><span class="company-metric-icon total">PH</span>
-                        <div><strong>@Model.Holidays.Count</strong><small>Public holidays</small></div>
+                        <div><strong>@Model.Holidays.Count</strong><small>@L["Public holidays"]</small></div>
                     </article>
                     <article><span class="company-metric-icon info">↻</span>
-                        <div><strong>@Model.Holidays.Count(h => h.IsRecurringYearly)</strong><small>Repeat every
-                            year</small></div>
+                        <div><strong>@Model.Holidays.Count(h => h.IsRecurringYearly)</strong><small>@L["Repeat every year"]</small></div>
                         </article>
                     </section>
 
                     <!-- PUBLIC HOLIDAY LIST -->
                     <section class="content-card company-list-card">
                         <header class="company-card-header">
-                            <div><span>Public holidays</span>
-                                <h2>Public Holidays</h2>
+                            <div><span>@L["Public holidays"]</span>
+                                <h2>@L["Public Holidays"]</h2>
                             </div>
-                            <small>@Model.Holidays.Count holiday(s)</small>
+                            <small>@L["{0} holiday(s)", Model.Holidays.Count]</small>
                         </header>
-                        <p class="module-note">Holidays currently configured for this company</p>
+                        <p class="module-note">@L["Holidays currently configured for this company"]</p>
 
                         <div class="company-table-wrap">
                             <table class="company-table holiday-table">
                                 <thead>
                                     <tr>
-                                        <th>Date</th>
-                                        <th>Holiday</th>
-                                        <th>Branch</th>
+                                        <th>@L["Date"]</th>
+                                        <th>@L["Holiday"]</th>
+                                        <th>@L["Branch"]</th>
                                         @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
                                         {
-                                            <th class="num">Actions</th>
+                                            <th class="num">@L["Actions"]</th>
                                         }
                                     </tr>
                                 </thead>
@@ -110,10 +109,10 @@
                                                     <strong class="company-cell-primary">@holiday.Name</strong>
                                                     @if (holiday.IsRecurringYearly)
                                                     {
-                                                        <span class="company-status info"><i></i>Every year</span>
+                                                        <span class="company-status info"><i></i>@L["Every year"]</span>
                                                     }
                                                 </td>
-                                                <td>@(holiday.Branch?.SiteName ?? "Branch unavailable")</td>
+                                                <td>@(holiday.Branch?.SiteName ?? L["Branch unavailable"].Value)</td>
                                                 @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
                                                 {
                                                     <td class="num actions">
@@ -125,19 +124,19 @@
                                                                         data-date="@holiday.Date.ToString("yyyy-MM-dd")"
                                                                         data-branch-id="@holiday.BranchId"
                                                                         data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
-                                                                    Edit
+                                                                    @L["Edit"]
                                                                 </button>
                                                             }
                                                             @if (Model.CanDeleteHolidays)
                                                             {
                                                                 <form method="post" asp-page-handler="Delete"
-                                                                      onsubmit="return confirm('Delete this holiday?');">
+                                                                      onsubmit='return confirm(@Json.Serialize(L["Delete this holiday?"].Value));'>
                                                                     <input type="hidden" name="id" value="@holiday.Id" />
                                                                     <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
                                                                     <input type="hidden" name="year" value="@Model.SelectedYear" />
                                                                     <input type="hidden" name="month" value="@Model.SelectedMonth" />
                                                                     <button type="submit" class="ms-mini-button sm danger"
-                                                                            title="Delete holiday">Delete</button>
+                                                                            title="@L["Delete holiday"]">@L["Delete"]</button>
                                                                 </form>
                                                             }
                                                         </div>
@@ -152,8 +151,8 @@
                                             <td colspan="@(Model.CanEditHolidays || Model.CanDeleteHolidays ? 4 : 3)">
                                                 <div class="company-empty">
                                                     <span>▤</span>
-                                                    <strong>No public holidays added</strong>
-                                                    <small>@(Model.CanCreateHolidays ? "Click “Add holiday” to create one." : "No holidays have been set up for this company yet.")</small>
+                                                    <strong>@L["No public holidays added"]</strong>
+                                                    <small>@(Model.CanCreateHolidays ? L["Click “Add holiday” to create one."] : L["No holidays have been set up for this company yet."])</small>
                                                 </div>
                                             </td>
                                         </tr>
@@ -163,63 +162,32 @@
                         </div>
                     </section>
 
-                    <!-- COMPANY WORKING DAYS -->
-                    <section class="content-card company-list-card shift-settings-card">
-                        <form method="post" asp-page-handler="SaveShifts" id="shiftForm"
-                              data-can-create="@Model.CanCreateHolidays.ToString().ToLowerInvariant()"
-                              data-can-edit="@Model.CanEditHolidays.ToString().ToLowerInvariant()"
-                              data-can-delete="@Model.CanDeleteHolidays.ToString().ToLowerInvariant()">
-                            <header class="company-card-header">
-                                <div><span>Working calendar</span>
-                                    <h2>Company Working Shifts</h2>
-                                </div>
-                                @if (Model.CanChangeShifts)
-                                {
-                                    <div class="module-card-actions">
-                                        <button type="submit" class="dashboard-button company-primary-button">Save Shifts</button>
-                                    </div>
-                                }
-                            </header>
-                            <p class="module-note">
-                                Add one or more shifts to a weekday to make it a working day.
-                                A weekday with no shifts is a non-working day. A shift that ends
-                                earlier than it starts runs overnight.
-                            </p>
-
-                            <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
-                            <input type="hidden" name="year" value="@Model.SelectedYear" />
-                            <input type="hidden" name="month" value="@Model.SelectedMonth" />
-
-                            <div class="module-shift-days" id="shiftDayList"></div>
-                        </form>
-                        <script type="application/json" id="shiftData">@Json.Serialize(Model.ShiftDays.Select(d => new { day = (int)d.Day, name = d.Day.ToString(), shifts = d.Shifts.Select(x => new { name = x.Name, start = x.Start, end = x.End, breakMinutes = x.BreakMinutes }) }))
-                        </script>
-                    </section>
+                 
                 }
 
                 @if (Model.IsCalendarTab)
                 {
                     <section class="content-card company-list-card module-calendar-card">
                         <header class="company-card-header">
-                            <div><span>Public holidays</span>
+                            <div><span>@L["Public holidays"]</span>
                                 <h2>@Model.MonthYear</h2>
                             </div>
                             <div class="module-card-actions">
                                 <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
                                    asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@previousMonth.Month"
                                    asp-route-year="@previousMonth.Year" asp-route-tab="calendar"
-                                   asp-route-employeeId="@Model.RouteEmployeeId" aria-label="Previous month">‹ Prev</a>
+                                   asp-route-employeeId="@Model.RouteEmployeeId" aria-label="@L["Previous month"]">‹ @L["Prev"]</a>
                                 @if (Model.SelectedMonth != today.Month || Model.SelectedYear != today.Year)
                                 {
                                     <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
                                        asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@today.Month"
                                        asp-route-year="@today.Year" asp-route-tab="calendar"
-                                       asp-route-employeeId="@Model.RouteEmployeeId">Go to Current Month</a>
+                                       asp-route-employeeId="@Model.RouteEmployeeId">@L["Go to Current Month"]</a>
                                 }
                                 <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
                                    asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@nextMonth.Month"
                                    asp-route-year="@nextMonth.Year" asp-route-tab="calendar"
-                                   asp-route-employeeId="@Model.RouteEmployeeId" aria-label="Next month">Next ›</a>
+                                   asp-route-employeeId="@Model.RouteEmployeeId" aria-label="@L["Next month"]">@L["Next"] ›</a>
                             </div>
                         </header>
 
@@ -232,10 +200,10 @@
                             @if (Model.EmployeeOptions.Count > 0 || Model.CanPickEmployee)
                             {
                                 <label>
-                                    <span class="sr-only">Working days for</span>
+                                    <span class="sr-only">@L["Working days for"]</span>
                                     <select id="employeeId" name="employeeId" onchange="this.form.submit()"
-                                            aria-label="Working days for">
-                                        <option value="0" selected="@(Model.SelectedEmployeeId == null)">Company default calendar
+                                            aria-label="@L["Working days for"]">
+                                        <option value="0" selected="@(Model.SelectedEmployeeId == null)">@L["Company default calendar"]
                                         </option>
                                         @foreach (var option in Model.EmployeeOptions)
                                         {
@@ -246,7 +214,7 @@
                                         }
                                     </select>
                                 </label>
-                                <noscript><button type="submit" class="company-filter-button">Show</button></noscript>
+                                <noscript><button type="submit" class="company-filter-button">@L["Show"]</button></noscript>
                             }
                             <span class="calendar-pattern-source module-muted">@Model.PatternSourceText</span>
                         </form>
@@ -254,13 +222,13 @@
                         <div class="module-calendar-scroll">
                             <div class="module-calendar">
                                 <div class="module-calendar-weekdays">
-                                    <div>MON</div>
-                                    <div>TUE</div>
-                                    <div>WED</div>
-                                    <div>THU</div>
-                                    <div>FRI</div>
-                                    <div>SAT</div>
-                                    <div>SUN</div>
+                                    <div>@L["MON"]</div>
+                                    <div>@L["TUE"]</div>
+                                    <div>@L["WED"]</div>
+                                    <div>@L["THU"]</div>
+                                    <div>@L["FRI"]</div>
+                                    <div>@L["SAT"]</div>
+                                    <div>@L["SUN"]</div>
                                 </div>
 
                                 <div class="module-calendar-grid">
@@ -322,7 +290,7 @@
                                             }
                                             else if (isWorkingDay)
                                             {
-                                                <div class="module-day-pattern" title="Working day">
+                                                <div class="module-day-pattern" title="@L["Working day"]">
                                                     @if (Model.ViewPattern.WorkingTimes.TryGetValue(currentDate.DayOfWeek, out var
                                                     dayTimes))
                                                     {
@@ -336,7 +304,7 @@
                                             }
                                             else
                                             {
-                                                <div class="module-day-pattern">Rest day</div>
+                                                <div class="module-day-pattern">@L["Rest day"]</div>
                                             }
 
                                             <div class="module-day-holidays">
@@ -345,19 +313,19 @@
                                                     <div class="module-holiday-event">
                                                         <div>
                                                             <strong>@holiday.Name</strong>
-                                                            <small>@(holiday.Branch?.SiteName ?? "Branch unavailable")</small>
+                                                            <small>@(holiday.Branch?.SiteName ?? L["Branch unavailable"].Value)</small>
                                                         </div>
 
                                                         @if (Model.CanDeleteHolidays)
                                                         {
                                                             <form method="post" asp-page-handler="Delete"
-                                                                  onsubmit="return confirm('Delete this holiday?');">
+                                                                  onsubmit='return confirm(@Json.Serialize(L["Delete this holiday?"].Value));'>
                                                                 <input type="hidden" name="id" value="@holiday.Id" />
                                                                 <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
                                                                 <input type="hidden" name="month" value="@Model.SelectedMonth" />
                                                                 <input type="hidden" name="year" value="@Model.SelectedYear" />
-                                                                <button type="submit" class="module-holiday-delete" title="Delete holiday"
-                                                                        aria-label="Delete holiday">×</button>
+                                                                <button type="submit" class="module-holiday-delete" title="@L["Delete holiday"]"
+                                                                        aria-label="@L["Delete holiday"]">×</button>
                                                             </form>
                                                         }
                                                     </div>
@@ -381,14 +349,12 @@
                                 </div>
 
                                 <div class="module-calendar-legend">
-                                    <div class="module-legend-item"><span class="module-legend-box working"></span><span>Working
-                                        Day</span></div>
-                                        <div class="module-legend-item"><span class="module-legend-box rest"></span><span>Rest
-                                            Day</span></div>
+                                    <div class="module-legend-item"><span class="module-legend-box working"></span><span>@L["Working Day"]</span></div>
+                                        <div class="module-legend-item"><span class="module-legend-box rest"></span><span>@L["Rest Day"]</span></div>
                                             <div class="module-legend-item"><span
-                                                class="module-legend-box holiday-off"></span><span>Holiday (day off)</span></div>
+                                                class="module-legend-box holiday-off"></span><span>@L["Holiday (day off)"]</span></div>
                                                 <div class="module-legend-item"><span
-                                                    class="module-legend-box today-legend"></span><span>Today</span></div>
+                                                    class="module-legend-box today-legend"></span><span>@L["Today"]</span></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -401,10 +367,10 @@
                             <aside id="holidayModal" class="content-card company-editor module-panel" data-module-panel
                                    aria-labelledby="holidayModalTitle" hidden>
                                 <header>
-                                    <div><span>Public holiday</span>
-                                        <h2 id="holidayModalTitle">Add holiday</h2>
+                                    <div><span>@L["Public holiday"]</span>
+                                        <h2 id="holidayModalTitle">@L["Add holiday"]</h2>
                                     </div>
-                                    <button type="button" id="closeHolidayButton" data-module-panel-close aria-label="Close">×</button>
+                                    <button type="button" id="closeHolidayButton" data-module-panel-close aria-label="@L["Close"]">×</button>
                                 </header>
 
                                 <form method="post" id="holidayForm" class="company-form">
@@ -419,19 +385,19 @@
 
                                     <div class="company-form-grid">
                                         <div class="module-field span-two">
-                                            <label asp-for="Input.Date">Date</label>
+                                            <label asp-for="Input.Date">@L["Date"]</label>
                                             <input asp-for="Input.Date" type="date" required />
                                         </div>
 
                                         <div class="module-field span-two">
-                                            <label asp-for="Input.Name">Name</label>
-                                            <input asp-for="Input.Name" type="text" placeholder="e.g. Hari Raya Aidilfitri" required />
+                                            <label asp-for="Input.Name">@L["Name"]</label>
+                                            <input asp-for="Input.Name" type="text" placeholder="@L["e.g. Hari Raya Aidilfitri"]" required />
                                         </div>
 
                                         <div class="module-field span-two">
-                                            <label asp-for="Input.BranchId">Branch</label>
+                                            <label asp-for="Input.BranchId">@L["Branch"]</label>
                                             <select asp-for="Input.BranchId">
-                                                <option value="">Select branch</option>
+                                                <option value="">@L["Select branch"]</option>
                                                 @foreach (var branch in Model.BranchOptions)
                                                 {
                                                     <option value="@branch.Id">@branch.SiteName</option>
@@ -444,15 +410,15 @@
                                     <label class="company-status-toggle">
                                         <input asp-for="Input.IsRecurringYearly" />
                                         <span><i></i></span>
-                                        <p><strong>Repeat every year</strong><small>The holiday appears on the same date each year.</small>
+                                        <p><strong>@L["Repeat every year"]</strong><small>@L["The holiday appears on the same date each year."]</small>
                                         </p>
                                     </label>
 
                                     <footer>
                                         <button type="button" class="dashboard-button company-cancel-button"
-                                                id="cancelHolidayButton">Cancel</button>
+                                                id="cancelHolidayButton">@L["Cancel"]</button>
                                         <button type="submit" class="dashboard-button company-primary-button"
-                                                id="holidaySaveButton">Save</button>
+                                                id="holidaySaveButton">@L["Save"]</button>
                                     </footer>
                                 </form>
                             </aside>
@@ -527,10 +493,10 @@
                             function openAddModal() {
 
                                 modalTitle.textContent =
-                                    "Add holiday";
+                                    @Json.Serialize(L["Add holiday"].Value);
 
                                 saveButton.textContent =
-                                    "Save";
+                                    @Json.Serialize(L["Save"].Value);
 
 
                                 form.reset();
@@ -586,10 +552,10 @@
 
 
                                 modalTitle.textContent =
-                                    "Edit holiday";
+                                    @Json.Serialize(L["Edit holiday"].Value);
 
                                 saveButton.textContent =
-                                    "Save changes";
+                                    @Json.Serialize(L["Save changes"].Value);
 
 
                                 holidayId.value =

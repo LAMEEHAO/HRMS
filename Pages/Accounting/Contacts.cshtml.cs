@@ -5,6 +5,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -59,8 +60,8 @@ public class ContactsModel : AccountingPageModel
     public bool IsSupplierList =>
         !string.Equals(KindQuery, "customer", StringComparison.OrdinalIgnoreCase);
 
-    public string KindLabel => IsSupplierList ? "Supplier" : "Customer";
-    public string KindLabelPlural => IsSupplierList ? "Suppliers" : "Customers";
+    public string KindLabel => IsSupplierList ? Loc.T("Supplier") : Loc.T("Customer");
+    public string KindLabelPlural => IsSupplierList ? Loc.T("Suppliers") : Loc.T("Customers");
     public string ModuleSlug => IsSupplierList ? "acc-suppliers" : "acc-customers";
     public string KindQueryValue => IsSupplierList ? "supplier" : "customer";
 
@@ -185,7 +186,7 @@ public class ContactsModel : AccountingPageModel
                 c.CompanyId == CompanyId && c.Id != Input.Id && c.Code == code
             );
             if (codeTaken)
-                ModelState.AddModelError("Input.Code", $"The code '{code}' is already used.");
+                ModelState.AddModelError("Input.Code", Loc.T("The code '{0}' is already used.", code));
         }
 
         if (!ModelState.IsValid)
@@ -240,7 +241,9 @@ public class ContactsModel : AccountingPageModel
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = creating ? $"{KindLabel} '{name}' added." : $"{KindLabel} '{name}' updated.";
+        Message = creating
+            ? (IsSupplierList ? Loc.T("Supplier '{0}' added.", name) : Loc.T("Customer '{0}' added.", name))
+            : (IsSupplierList ? Loc.T("Supplier '{0}' updated.", name) : Loc.T("Customer '{0}' updated.", name));
 
         return RedirectToPage(
             new
@@ -273,8 +276,8 @@ public class ContactsModel : AccountingPageModel
 
         IsSuccess = true;
         Message = contact.IsActive
-            ? $"'{contact.Name}' reactivated."
-            : $"'{contact.Name}' deactivated. Existing documents are kept.";
+            ? Loc.T("'{0}' reactivated.", contact.Name)
+            : Loc.T("'{0}' deactivated. Existing documents are kept.", contact.Name);
 
         return RedirectToPage(
             new
@@ -313,9 +316,9 @@ public class ContactsModel : AccountingPageModel
 
         string? error = null;
         if (file == null || file.Length == 0)
-            error = "Choose an Excel (.xlsx) file.";
+            error = Loc.T("Choose an Excel (.xlsx) file.");
         else if (file.Length > 5 * 1024 * 1024)
-            error = "The file is larger than 5 MB.";
+            error = Loc.T("The file is larger than 5 MB.");
         else if (
             !string.Equals(
                 Path.GetExtension(file.FileName),
@@ -323,7 +326,7 @@ public class ContactsModel : AccountingPageModel
                 StringComparison.OrdinalIgnoreCase
             )
         )
-            error = "Only .xlsx files are accepted. Save older .xls files as .xlsx first.";
+            error = Loc.T("Only .xlsx files are accepted. Save older .xls files as .xlsx first.");
 
         if (error != null)
         {
@@ -353,7 +356,7 @@ public class ContactsModel : AccountingPageModel
         {
             IsSuccess = false;
             Message =
-                "That file could not be read. Make sure it is a normal .xlsx workbook and try again.";
+                Loc.T("That file could not be read. Make sure it is a normal .xlsx workbook and try again.");
             return RedirectToPage(new { kind = KindQueryValue });
         }
 

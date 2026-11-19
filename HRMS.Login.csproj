@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Avoid stale shared-compiler Razor state during repeated local/watch builds. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
     <RootNamespace>HrmsLogin</RootNamespace>
     <UserSecretsId>hqhrms-local-development</UserSecretsId>
     <!-- Ignore a repository cloned inside this project directory. -->
@@ -12,6 +14,7 @@
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="MailKit" Version="4.18.1" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="2.1.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="Markdig" Version="1.5.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
@@ -39,5 +42,10 @@
   <ItemGroup>
     <InternalsVisibleTo Include="HRMS.Tests" />
     <EmbeddedResource Include="Data/Templates/EmployeeCandidateForm.xlsx" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- PDF fonts (Noto Sans SC, SIL OFL) registered at start-up by Services/PdfFonts.cs. -->
+    <None Update="Resources/fonts/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

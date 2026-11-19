@@ -1,4 +1,5 @@
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -26,7 +27,7 @@ public static class AccDocumentPdf
                 {
                     page.Size(PageSizes.A4);
                     page.Margin(36);
-                    page.DefaultTextStyle(x => x.FontSize(9));
+                    page.DefaultTextStyle(x => x.FontSize(9).FontFamily(PdfFonts.Families));
 
                     page.Header()
                         .Column(col =>
@@ -63,14 +64,14 @@ public static class AccDocumentPdf
                                         {
                                             c.Item()
                                                 .AlignRight()
-                                                .Text(info.Label.ToUpperInvariant())
+                                                .Text(Loc.T(info.Label).ToUpperInvariant())
                                                 .Bold()
                                                 .FontSize(16);
                                             c.Item().AlignRight().Text(doc.DocNo).Bold();
                                             if (doc.Status == "Draft")
                                                 c.Item()
                                                     .AlignRight()
-                                                    .Text("DRAFT")
+                                                    .Text(Loc.T("DRAFT"))
                                                     .Bold()
                                                     .FontColor(Colors.Red.Darken2);
                                         });
@@ -88,14 +89,14 @@ public static class AccDocumentPdf
                                         .Column(c =>
                                         {
                                             c.Item()
-                                                .Text(info.ContactLabel.ToUpperInvariant())
+                                                .Text(Loc.T(info.ContactLabel).ToUpperInvariant())
                                                 .FontSize(7)
                                                 .FontColor(Colors.Grey.Darken1);
                                             c.Item().Text(contact?.Name ?? "").Bold();
                                             if (!string.IsNullOrWhiteSpace(contact?.Address))
                                                 c.Item().Text(contact!.Address!);
                                             if (!string.IsNullOrWhiteSpace(contact?.ContactPerson))
-                                                c.Item().Text("Attn: " + contact!.ContactPerson);
+                                                c.Item().Text(Loc.T("Attn: {0}", contact!.ContactPerson));
                                             var reach = string.Join(
                                                 " · ",
                                                 new[] { contact?.Phone, contact?.Email }.Where(s =>
@@ -105,7 +106,7 @@ public static class AccDocumentPdf
                                             if (reach.Length > 0)
                                                 c.Item().Text(reach);
                                             if (!string.IsNullOrWhiteSpace(contact?.TaxNo))
-                                                c.Item().Text("Tax no: " + contact!.TaxNo);
+                                                c.Item().Text(Loc.T("Tax no: {0}", contact!.TaxNo));
                                         });
 
                                     row.ConstantItem(220)
@@ -126,13 +127,13 @@ public static class AccDocumentPdf
                                                             .Text(value);
                                                     });
                                             }
-                                            Meta(info.DateLabel, D(doc.IssueDate));
+                                            Meta(Loc.T(info.DateLabel), D(doc.IssueDate));
                                             Meta(
-                                                info.DueLabel,
+                                                Loc.T(info.DueLabel),
                                                 doc.DueDate.HasValue ? D(doc.DueDate.Value) : null
                                             );
-                                            Meta(info.ReferenceLabel, doc.ReferenceNo);
-                                            Meta("Currency", doc.Currency);
+                                            Meta(Loc.T(info.ReferenceLabel), doc.ReferenceNo);
+                                            Meta(Loc.T("Currency"), doc.Currency);
                                         });
                                 });
 
@@ -163,30 +164,30 @@ public static class AccDocumentPdf
                                     table.Header(h =>
                                     {
                                         h.Cell().Element(Head).Text("#").Bold();
-                                        h.Cell().Element(Head).Text("Description").Bold();
-                                        h.Cell().Element(Head).AlignRight().Text("Qty").Bold();
-                                        h.Cell().Element(Head).Text("Unit").Bold();
+                                        h.Cell().Element(Head).Text(Loc.T("Description")).Bold();
+                                        h.Cell().Element(Head).AlignRight().Text(Loc.T("Qty")).Bold();
+                                        h.Cell().Element(Head).Text(Loc.T("Unit")).Bold();
                                         if (prices)
                                         {
                                             h.Cell()
                                                 .Element(Head)
                                                 .AlignRight()
-                                                .Text("Unit price")
+                                                .Text(Loc.T("Unit price"))
                                                 .Bold();
                                             h.Cell()
                                                 .Element(Head)
                                                 .AlignRight()
-                                                .Text("Disc %")
+                                                .Text(Loc.T("Disc %"))
                                                 .Bold();
                                             h.Cell()
                                                 .Element(Head)
                                                 .AlignRight()
-                                                .Text("Tax %")
+                                                .Text(Loc.T("Tax %"))
                                                 .Bold();
                                             h.Cell()
                                                 .Element(Head)
                                                 .AlignRight()
-                                                .Text("Amount")
+                                                .Text(Loc.T("Amount"))
                                                 .Bold();
                                         }
                                     });
@@ -261,22 +262,22 @@ public static class AccDocumentPdf
                                                                 b.Bold();
                                                             }
                                                         });
-                                                Total("Subtotal", doc.Subtotal);
-                                                Total("Discount", doc.DiscountTotal);
-                                                Total("Tax", doc.TaxTotal);
-                                                Total("Total", doc.Total, true);
+                                                Total(Loc.T("Subtotal"), doc.Subtotal);
+                                                Total(Loc.T("Discount"), doc.DiscountTotal);
+                                                Total(Loc.T("Tax"), doc.TaxTotal);
+                                                Total(Loc.T("Total"), doc.Total, true);
                                             });
                                     });
                             }
 
                             if (!string.IsNullOrWhiteSpace(doc.Notes))
                             {
-                                col.Item().PaddingTop(14).Text("Notes").Bold();
+                                col.Item().PaddingTop(14).Text(Loc.T("Notes")).Bold();
                                 col.Item().Text(doc.Notes);
                             }
                             if (!string.IsNullOrWhiteSpace(doc.Terms))
                             {
-                                col.Item().PaddingTop(10).Text("Terms and conditions").Bold();
+                                col.Item().PaddingTop(10).Text(Loc.T("Terms and conditions")).Bold();
                                 col.Item().Text(doc.Terms);
                             }
                         });
@@ -286,9 +287,9 @@ public static class AccDocumentPdf
                         .Text(t =>
                         {
                             t.DefaultTextStyle(x => x.FontSize(8).FontColor(Colors.Grey.Darken1));
-                            t.Span($"{doc.DocNo} · Page ");
+                            t.Span(doc.DocNo + " · " + Loc.T("Page") + " ");
                             t.CurrentPageNumber();
-                            t.Span(" of ");
+                            t.Span(" " + Loc.T("of") + " ");
                             t.TotalPages();
                         });
                 })

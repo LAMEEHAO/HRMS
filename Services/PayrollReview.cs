@@ -116,14 +116,23 @@ public sealed class PayrollCarryOverService(HrmsDbContext db)
     {
         var list = items.ToList();
         var ids = list.Select(x => x.EmployeeId).ToList();
+        var runPeriod = run.PayPeriod;
         var rows = await db
             .PayrollCarryOverItems.Where(x =>
                 ids.Contains(x.EmployeeId)
                 && (
-                    // A carry-over raised from THIS run's report belongs to the NEXT run.
                     (
                         x.Status == "Pending"
-                        && (x.SourceRunId == null || x.SourceRunId != run.PayrollRunID)
+                        && (
+                            x.SourceRunId == null
+                            || (
+                                x.SourceRunId != run.PayrollRunID
+                                && db.PayrollRuns.Any(s =>
+                                    s.PayrollRunID == x.SourceRunId
+                                    && string.Compare(s.PayPeriod, runPeriod) < 0
+                                )
+                            )
+                        )
                     ) || (x.Status == "Applied" && x.TargetRunId == run.PayrollRunID)
                 )
             )

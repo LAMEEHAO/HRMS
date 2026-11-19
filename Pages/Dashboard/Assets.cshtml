@@ -13,10 +13,9 @@
 <link rel="stylesheet" href="~/css/asset-registers.css" asp-append-version="true" />
 <div class="company-page setup-page asset-page">
     <nav class="breadcrumb"><a asp-page="/Dashboard/Role"
-                                   asp-route-roleDashboard="@role">Dashboard</a><span>›</span><span>Asset
-        Management</span><span>›</span><strong>@Model.Title</strong></nav>
+                                   asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Asset Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
         <header class="page-heading company-page-heading asset-page-heading">
-            <div><span class="page-kicker">Asset Management</span>
+            <div><span class="page-kicker">@L["Asset Management"]</span>
                 <h1>@Model.Title</h1>
                 <p>@Model.Description</p>
             </div>
@@ -26,31 +25,31 @@
                     @if (Model.Section == "asset-dashboard" && Model.Rights.ContainsKey("assets"))
                     {
                         <a
-                        class="dashboard-button company-cancel-button" href="@Model.Link("assets")">View inventory</a>
+                        class="dashboard-button company-cancel-button" href="@Model.Link("assets")">@L["View inventory"]</a>
                     }
                     @if (Model.Section == "assets" && Model.Can("assets", "create"))
                     {
                         <a
                             class="dashboard-button company-primary-button" href="@Model.Link("assets","create")"><span
-                            aria-hidden="true">＋</span>Add asset</a>
+                            aria-hidden="true">＋</span>@L["Add asset"]</a>
                         }
                         @if (Model.Section == "asset-assignments" && Model.Can("asset-assignments", "create"))
                         {
                             <a
                             class="dashboard-button company-primary-button"
-                            href="@Model.ChooseLink()">Assign an asset</a>
+                            href="@Model.ChooseLink()">@L["Assign an asset"]</a>
                         }
                         @if (Model.Section == "asset-maintenance" && Model.Can("asset-maintenance", "create"))
                         {
                             <a
                             class="dashboard-button company-cancel-button"
-                            href="@Model.ChooseLink()">Schedule maintenance</a>
+                            href="@Model.ChooseLink()">@L["Schedule maintenance"]</a>
                         }
                         @if (Model.Section == "asset-setup" && Model.Can("asset-setup", "create"))
                         {
                             <a
                                 class="dashboard-button company-primary-button" href="@Model.Link("asset-setup","category")"><span
-                                aria-hidden="true">＋</span>Add category</a>
+                                aria-hidden="true">＋</span>@L["Add category"]</a>
                             }
                         }
                     </div>
@@ -63,21 +62,19 @@
                 {
                     <div class="asset-stats">
                         <a class="content-card asset-stat asset-stat-total"
-                           href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard")"><span>Total
-                            assets</span><strong>@Model.Counts.Values.Sum()</strong><small>All registered items</small></a>
+                           href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard")"><span>@L["Total assets"]</span><strong>@Model.Counts.Values.Sum()</strong><small>@L["All registered items"]</small></a>
                             @foreach (var status in AssetService.Statuses)
                             {
                                 <a
                                     class="content-card asset-stat @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(status)"
-                                    href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard",status:status)"><span>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</span><strong>@Model.Counts.GetValueOrDefault(status)</strong><small>Open
-                                    filtered list</small></a>
+                                    href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard",status:status)"><span>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</span><strong>@Model.Counts.GetValueOrDefault(status)</strong><small>@L["Open filtered list"]</small></a>
                                 }
                             </div>
                             <section class="content-card asset-panel">
                                 <header class="asset-section-heading">
-                                    <div><span>Inventory breakdown</span>
-                                        <h2>Assets by category</h2>
-                                    </div><small>@Model.CategoryCounts.Count categor@(Model.CategoryCounts.Count==1?"y":"ies") in use</small>
+                                    <div><span>@L["Inventory breakdown"]</span>
+                                        <h2>@L["Assets by category"]</h2>
+                                    </div><small>@(Model.CategoryCounts.Count==1?L["{0} category in use", Model.CategoryCounts.Count]:L["{0} categories in use", Model.CategoryCounts.Count])</small>
                                 </header>
                                 <div class="asset-category-counts">@foreach(var item in
                                     Model.CategoryCounts){
@@ -85,8 +82,8 @@
                                     }
                                     @if (Model.CategoryCounts.Count == 0)
                                     {
-                                        <div class="asset-empty compact"><strong>No assets registered</strong>
-                                            <p>Add the first asset to see its category summary here.</p>
+                                        <div class="asset-empty compact"><strong>@L["No assets registered"]</strong>
+                                            <p>@L["Add the first asset to see its category summary here."]</p>
                                         </div>
                                     }
                                 </div>
@@ -99,7 +96,7 @@
                                 <header class="asset-panel-heading">
                                     <div><span class="asset-panel-kicker">@Model.Title</span>
                                         <h2>@HrmsLogin.Pages.Dashboard.AssetsModel.ModeTitle(Model.Mode!) @(Model.Detail?.Code)</h2>
-                                    </div><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Close</a>
+                                    </div><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Close"]</a>
                                 </header>
                                 <form method="post" class="company-form">
                                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
@@ -107,39 +104,37 @@
                                     <div class="company-form-grid">
                                         @if (Model.Mode == "category")
                                         {
-                                            <label><span>Category name *</span><input asp-for="Input.Name" maxlength="100" required /></label>
-                                            <label class="asset-check"><input asp-for="Input.IsActive" /><span>Active — available when adding
-                                                assets</span></label>
+                                            <label><span>@L["Category name *"]</span><input asp-for="Input.Name" maxlength="100" required /></label>
+                                            <label class="asset-check"><input asp-for="Input.IsActive" /><span>@L["Active — available when adding assets"]</span></label>
                                             }else if (Model.Mode is "create" or "edit")
                                             {
-                                                <label><span>Asset name *</span><input asp-for="Input.Name" required /></label>
-                                                <label><span>Category *</span><select asp-for="Input.CategoryId" required>
-                                                    <option value="">Select category</option>@foreach(var category in
+                                                <label><span>@L["Asset name *"]</span><input asp-for="Input.Name" required /></label>
+                                                <label><span>@L["Category *"]</span><select asp-for="Input.CategoryId" required>
+                                                    <option value="">@L["Select category"]</option>@foreach(var category in
                                                     Model.Categories.Where(c => c.IsActive || c.Id == Model.Input.CategoryId)){
                                                         <option
                                                         value="@category.Id">@category.Name</option>
                                                     }
                                                 </select></label>
-                                                <label><span>Branch / Site</span><select asp-for="Input.BranchId">
-                                                    <option value="">Company inventory</option>@foreach(var branch in Model.Branches){
+                                                <label><span>@L["Branch / Site"]</span><select asp-for="Input.BranchId">
+                                                    <option value="">@L["Company inventory"]</option>@foreach(var branch in Model.Branches){
                                                     <option
                                                     value="@branch.Id">@branch.Label</option>
                                                 }
                                             </select></label>
-                                            <label><span>Brand</span><input asp-for="Input.Brand" /></label><label><span>Model</span><input
+                                            <label><span>@L["Brand"]</span><input asp-for="Input.Brand" /></label><label><span>@L["Model"]</span><input
                                             asp-for="Input.Model" /></label>
-                                            <label><span>Serial number</span><input asp-for="Input.SerialNumber" /></label><label><span>Vehicle
-                                            plate number</span><input asp-for="Input.PlateNumber" /></label>
-                                            <label><span>Purchase date</span><input asp-for="Input.PurchaseDate"
-                                                                                        type="date" /></label><label><span>Purchase cost (@Model.Currency)</span><input
+                                            <label><span>@L["Serial number"]</span><input asp-for="Input.SerialNumber" /></label><label><span>@L["Vehicle plate number"]</span><input asp-for="Input.PlateNumber" /></label>
+                                            <label><span>@L["Purchase date"]</span><input asp-for="Input.PurchaseDate"
+                                                                                        type="date" /></label><label><span>@L["Purchase cost ({0})", Model.Currency]</span><input
                                                 asp-for="Input.PurchaseCost" type="number" min="0" step="0.01" /></label>
-                                                <label><span>Warranty expiry</span><input asp-for="Input.WarrantyExpiryDate" type="date" /></label>
-                                                <label class="span-two"><span>Notes</span><textarea asp-for="Input.Notes" rows="3"></textarea></label>
+                                                <label><span>@L["Warranty expiry"]</span><input asp-for="Input.WarrantyExpiryDate" type="date" /></label>
+                                                <label class="span-two"><span>@L["Notes"]</span><textarea asp-for="Input.Notes" rows="3"></textarea></label>
                                             }else if (Model.Mode is "archive" or "delete-category")
                                             {
                                                 <div class="span-two asset-confirmation"><span aria-hidden="true">!</span>
-                                                    <div><strong>Remove this record from active lists?</strong>
-                                                        <p>Its database record is retained. Records already used in asset history cannot be removed.</p>
+                                                    <div><strong>@L["Remove this record from active lists?"]</strong>
+                                                        <p>@L["Its database record is retained. Records already used in asset history cannot be removed."]</p>
                                                     </div>
                                                 </div>
                                             }
@@ -147,83 +142,82 @@
                                             {
                                                 @if (Model.Mode == "assign")
                                                 {
-                                                    <label><span>Employee *</span><select asp-for="Input.EmployeeId" required>
-                                                        <option value="">Select employee</option>@foreach(var employee in Model.Employees){
+                                                    <label><span>@L["Employee *"]</span><select asp-for="Input.EmployeeId" required>
+                                                        <option value="">@L["Select employee"]</option>@foreach(var employee in Model.Employees){
                                                         <option
                                                         value="@employee.Id">@employee.Label</option>
                                                     }
                                                 </select></label>
-                                                <label><span>Expected return date</span><input asp-for="Input.ExpectedReturnDate" type="date" /></label>
+                                                <label><span>@L["Expected return date"]</span><input asp-for="Input.ExpectedReturnDate" type="date" /></label>
                                             }
                                             @if (Model.Mode != "status")
                                             {
-                                                <label><span>@(Model.Mode=="assign"?"Assigned date":Model.Mode=="return"?"Return date":Model.Mode=="maintain"?"Reported date":"Action date") *</span><input asp-for="Input.Date"
+                                                <label><span>@(Model.Mode=="assign"?L["Assigned date"]:Model.Mode=="return"?L["Return date"]:Model.Mode=="maintain"? L["Reported date"] : L["Action date"]) *</span><input asp-for="Input.Date"
                                                                                                                                                                                                                 type="date" required /></label>
                                                 }
                                                 @if (Model.Mode is "assign" or "return")
                                                 {
                                                     <label><span>Condition on @(Model.Mode=="assign"?"issue":"return") *</span><input
-                                                        asp-for="Input.Condition" required placeholder="For example: Good, charger included" /></label>
+                                                        asp-for="Input.Condition" required placeholder="@L["For example: Good, charger included"]" /></label>
                                                     }
                                                     @if (Model.Mode is "return" or "complete" or "status")
                                                     {
-                                                        <label><span>Resulting status</span><select asp-for="Input.Outcome">
-                                                            <option value="AVAILABLE">Available</option>
-                                                            <option value="DAMAGED">Damaged</option>
+                                                        <label><span>@L["Resulting status"]</span><select asp-for="Input.Outcome">
+                                                            <option value="AVAILABLE">@L["Available"]</option>
+                                                            <option value="DAMAGED">@L["Damaged"]</option>
                                                             @if (Model.Mode != "complete")
                                                             {
-                                                                <option value="LOST">Lost</option>
+                                                                <option value="LOST">@L["Lost"]</option>
                                                             }
                                                             @if (Model.Mode == "return")
                                                             {
-                                                                <option value="UNDER_MAINTENANCE">Send for maintenance</option>
+                                                                <option value="UNDER_MAINTENANCE">@L["Send for maintenance"]</option>
                                                             }
                                                             @if (Model.Mode == "status")
                                                             {
-                                                                <option value="RETIRED">Retired</option>
-                                                                <option value="DISPOSED">Disposed</option>
+                                                                <option value="RETIRED">@L["Retired"]</option>
+                                                                <option value="DISPOSED">@L["Disposed"]</option>
                                                             }
                                                         </select></label>
                                                     }
                                                     @if (Model.Mode == "maintain")
                                                     {
-                                                        <label><span>Maintenance type *</span><input asp-for="Input.MaintenanceType" required
-                                                                                                         placeholder="Repair or routine service" /></label><label><span>Planned service date</span><input
+                                                        <label><span>@L["Maintenance type *"]</span><input asp-for="Input.MaintenanceType" required
+                                                                                                         placeholder="@L["Repair or routine service"]" /></label><label><span>@L["Planned service date"]</span><input
                                                             asp-for="Input.ServiceDate" type="date" /></label>
                                                         }
                                                         @if (Model.Mode is "maintain" or "start" or "complete" or "cancel")
                                                         {
-                                                            <label><span>Service provider</span><input asp-for="Input.Provider" /></label><label><span>Maintenance
-                                                            cost (@Model.Currency)</span><input asp-for="Input.Cost" type="number" step="0.01"
+                                                            <label><span>@L["Service provider"]</span><input asp-for="Input.Provider" /></label><label><span>@L["Maintenance cost ({0})", Model.Currency]</span><input asp-for="Input.Cost" type="number" step="0.01"
                                                                                                 min="0" /></label>
                                                         }
-                                                        <label class="span-two"><span>@(Model.Mode=="maintain"?"Problem / description *":Model.Mode=="status"?"Reason for change *":"Remarks")</span><textarea asp-for="Input.Notes"
+                                                        <label class="span-two"><span>@(Model.Mode=="maintain"?L["Problem / description *"]:Model.Mode=="status"? L["Reason for change *"] : L["Remarks"])</span><textarea asp-for="Input.Notes"
                                                                                                                                                                                                                    rows="3" required="@(Model.Mode is "maintain" or "status")"></textarea></label>
                                                         }
                                                     </div>
                                                     <div class="asset-actions asset-form-actions"><a class="dashboard-button company-cancel-button"
-                                                                                                         href="@Model.Link(Model.Section)">Cancel</a><button type="submit"
-                                                                                                        class="dashboard-button @(Model.Mode is "archive" or "delete-category"?"asset-danger-button":"company-primary-button")">@(Model.Mode == "assign" ? "Assign asset" : Model.Mode == "return" ? "Record return" : Model.Mode == "archive" ||
-                                                                                                        Model.Mode == "delete-category" ? "Remove record" : "Save changes")</button></div>
+                                                                                                         href="@Model.Link(Model.Section)">@L["Cancel"]</a><button type="submit"
+                                                                                                        class="dashboard-button @(Model.Mode is "archive" or "delete-category"?"asset-danger-button":"company-primary-button")">@(Model.Mode == "assign" ? L["Assign asset"] : Model.Mode == "return" ? L["Record return"] : Model.Mode == "archive" ||
+                                                                                                        Model.Mode == "delete-category" ? L["Remove record"] : L["Save changes"])</button></div>
                                                     </form>
                                                 </section>
                                             }
                                             @if(Model.Section=="assets" && Model.Mode=="edit" && Model.Detail!=null)
                                             {
-                                                <section class="content-card asset-panel asset-lifecycle-actions" aria-label="Asset lifecycle actions">
-                                                    <header class="asset-section-heading"><div><span>Asset lifecycle</span><h2>Condition & retirement</h2><p>Save your edits before opening a lifecycle action. Each action is validated and recorded separately.</p></div></header>
+                                                <section class="content-card asset-panel asset-lifecycle-actions" aria-label="@L["Asset lifecycle actions"]">
+                                                    <header class="asset-section-heading"><div><span>@L["Asset lifecycle"]</span><h2>@L["Condition & retirement"]</h2><p>@L["Save your edits before opening a lifecycle action. Each action is validated and recorded separately."]</p></div></header>
                                                     <div class="asset-actions">
                                                         @if(Model.Detail.Status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED") && Model.Can("assets","edit"))
                                                         {
-                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","status",Model.Detail.Id)">Change condition / retire</a>
+                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","status",Model.Detail.Id)">@L["Change condition / retire"]</a>
                                                         }
                                                         else
                                                         {
-                                                            <p class="ms-field-hint">Return assigned assets or close maintenance before changing their condition. Disposed assets cannot change status.</p>
+                                                            <p class="ms-field-hint">@L["Return assigned assets or close maintenance before changing their condition. Disposed assets cannot change status."]</p>
                                                         }
                                                         @if(Model.Can("assets","delete") && Model.History.Count==0 && Model.Maintenance.Count==0)
                                                         {
-                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","archive",Model.Detail.Id)">Remove unused asset</a>
+                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","archive",Model.Detail.Id)">@L["Remove unused asset"]</a>
                                                         }
                                                     </div>
                                                 </section>
@@ -239,58 +233,57 @@
                                                     </header>
                                                     <div class="asset-detail-grid">
                                                         <div>
-                                                            <span>Category</span><strong>@Model.Categories.FirstOrDefault(c=>c.Id==Model.Detail.CategoryId)?.Name</strong>
+                                                            <span>@L["Category"]</span><strong>@Model.Categories.FirstOrDefault(c=>c.Id==Model.Detail.CategoryId)?.Name</strong>
                                                         </div>
-                                                        <div><span>Branch /
-                                                            Site</span><strong>@(Model.Branches.FirstOrDefault(b=>b.Id==Model.Detail.BranchId)?.Label??"Company inventory")</strong></div>
-                                                            <div><span>Brand / Model</span><strong>@Model.Detail.Brand @Model.Detail.Model</strong></div>
-                                                            <div><span>Serial number</span><strong>@(Model.Detail.SerialNumber??"Not provided")</strong></div>
-                                                            <div><span>Vehicle plate</span><strong>@(Model.Detail.PlateNumber??"Not applicable")</strong></div>
-                                                            <div><span>Warranty expiry</span><strong>@(Model.Detail.WarrantyExpiryDate?.ToString("dd MMM yyyy")??"Not provided")</strong></div>
+                                                        <div><span>@L["Branch / Site"]</span><strong>@(Model.Branches.FirstOrDefault(b=>b.Id==Model.Detail.BranchId)?.Label?? L["Company inventory"].Value)</strong></div>
+                                                            <div><span>@L["Brand / Model"]</span><strong>@Model.Detail.Brand @Model.Detail.Model</strong></div>
+                                                            <div><span>@L["Serial number"]</span><strong>@(Model.Detail.SerialNumber?? L["Not provided"].Value)</strong></div>
+                                                            <div><span>@L["Vehicle plate"]</span><strong>@(Model.Detail.PlateNumber?? L["Not applicable"].Value)</strong></div>
+                                                            <div><span>@L["Warranty expiry"]</span><strong>@(Model.Detail.WarrantyExpiryDate?.ToString("dd MMM yyyy")?? L["Not provided"].Value)</strong></div>
                                                             @if (!Model.Scoped)
                                                             {
-                                                                <div><span>Purchase date</span><strong>@(Model.Detail.PurchaseDate?.ToString("dd MMM yyyy")??"Not provided")</strong></div>
-                                                                <div><span>Purchase cost</span><strong>@(Model.Detail.PurchaseCost.HasValue?$"{Model.Currency}                  {Model.Detail.PurchaseCost:N2}":"Not provided")</strong></div>
-                                                                <div class="asset-detail-wide"><span>Notes</span><strong>@(Model.Detail.Notes??"None")</strong></div>
+                                                                <div><span>@L["Purchase date"]</span><strong>@(Model.Detail.PurchaseDate?.ToString("dd MMM yyyy")?? L["Not provided"].Value)</strong></div>
+                                                                <div><span>@L["Purchase cost"]</span><strong>@(Model.Detail.PurchaseCost.HasValue?$"{Model.Currency}                  {Model.Detail.PurchaseCost:N2}":L["Not provided"].Value)</strong></div>
+                                                                <div class="asset-detail-wide"><span>@L["Notes"]</span><strong>@(Model.Detail.Notes?? L["None"].Value)</strong></div>
                                                             }
                                                         </div>
                                                         <div class="asset-actions">
                                                             @if (Model.Section == "assets" && Model.Can("assets", "edit"))
                                                             {
                                                                 <a class="dashboard-button company-cancel-button"
-                                                                   href="@Model.Link("assets","edit",Model.Detail.Id)">Edit asset</a>
+                                                                   href="@Model.Link("assets","edit",Model.Detail.Id)">@L["Edit asset"]</a>
                                                             }
                                                             @if (Model.Section == "asset-assignments" && Model.Detail.Status == "AVAILABLE" && Model.Can("asset-assignments", "create"))
                                                             {
                                                                 <a
                                                                 class="dashboard-button company-primary-button"
-                                                                href="@Model.Link("asset-assignments","assign",Model.Detail.Id)">Assign asset</a>
+                                                                href="@Model.Link("asset-assignments","assign",Model.Detail.Id)">@L["Assign asset"]</a>
                                                             }
                                                             @if (Model.Section == "asset-assignments" && Model.Detail.Status == "ASSIGNED" && Model.Can("asset-assignments", "edit"))
                                                             {
                                                                 <a
                                                                 class="dashboard-button company-primary-button"
-                                                                href="@Model.Link("asset-assignments","return",Model.Detail.Id)">Return asset</a>
+                                                                href="@Model.Link("asset-assignments","return",Model.Detail.Id)">@L["Return asset"]</a>
                                                             }
                                                             @if (Model.Section == "asset-maintenance" && Model.Detail.Status is "AVAILABLE" or "DAMAGED" && Model.Can("asset-maintenance", "create"))
                                                             {
                                                                 <a
                                                                 class="dashboard-button company-cancel-button"
-                                                                href="@Model.Link("asset-maintenance","maintain",Model.Detail.Id)">Send for maintenance</a>
+                                                                href="@Model.Link("asset-maintenance","maintain",Model.Detail.Id)">@L["Send for maintenance"]</a>
                                                             }
                                                             @if (Model.Section == "asset-maintenance" && Model.Detail.Status == "UNDER_MAINTENANCE" && Model.Can("asset-maintenance", "edit"))
                                                             {
                                                                 @if (Model.Maintenance.Any(m => m.Status == "SCHEDULED"))
                                                                 {
                                                                     <a class="dashboard-button company-cancel-button"
-                                                                       href="@Model.Link("asset-maintenance","start",Model.Detail.Id)">Start service</a>
+                                                                       href="@Model.Link("asset-maintenance","start",Model.Detail.Id)">@L["Start service"]</a>
                                                                 }
                                                                 <a class="dashboard-button company-primary-button"
-                                                                   href="@Model.Link("asset-maintenance","complete",Model.Detail.Id)">Complete maintenance</a><a
+                                                                   href="@Model.Link("asset-maintenance","complete",Model.Detail.Id)">@L["Complete maintenance"]</a><a
                                                                 class="dashboard-button company-cancel-button"
-                                                                href="@Model.Link("asset-maintenance","cancel",Model.Detail.Id)">Cancel maintenance</a>
+                                                                href="@Model.Link("asset-maintenance","cancel",Model.Detail.Id)">@L["Cancel maintenance"]</a>
                                                             }
-                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Back to list</a>
+                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Back to list"]</a>
                                                         </div>
                                                     </section>
                                                 }
@@ -298,18 +291,18 @@
                                                 {
                                                     <section class="content-card asset-panel">
                                                         <header class="asset-section-heading">
-                                                            <div><span>Company configuration</span>
-                                                                <h2>Asset categories</h2>
-                                                                <p>Deactivate categories you no longer use. Existing records keep their category.</p>
-                                                            </div><small>@Model.Categories.Count total</small>
+                                                            <div><span>@L["Company configuration"]</span>
+                                                                <h2>@L["Asset categories"]</h2>
+                                                                <p>@L["Deactivate categories you no longer use. Existing records keep their category."]</p>
+                                                            </div><small>@L["{0} total", Model.Categories.Count]</small>
                                                         </header>
                                                         <div class="company-table-wrap">
                                                             <table class="company-table asset-setup-table">
                                                                 <thead>
                                                                     <tr>
-                                                                        <th>Category</th>
-                                                                        <th>Status</th>
-                                                                        <th>Actions</th>
+                                                                        <th>@L["Category"]</th>
+                                                                        <th>@L["Status"]</th>
+                                                                        <th>@L["Actions"]</th>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
@@ -318,18 +311,18 @@
                                                                         <tr>
                                                                             <td><strong>@c.Name</strong></td>
                                                                             <td><span
-                                                                                class="asset-status @(c.IsActive?"is-positive":"is-neutral")"><i></i>@(c.IsActive?"Active":"Inactive")</span>
+                                                                                class="asset-status @(c.IsActive?"is-positive":"is-neutral")"><i></i>@(c.IsActive? L["Active"] : L["Inactive"])</span>
                                                                             </td>
                                                                             <td class="asset-action-cell">
                                                                                 <div class="asset-inline-actions">@if(Model.Access.CanEdit){
                                                                                     <a class="asset-text-action"
-                                                                                       href="@Model.Link("asset-setup","category",c.Id)">Edit</a>
+                                                                                       href="@Model.Link("asset-setup","category",c.Id)">@L["Edit"]</a>
                                                                                 }
                                                                                 @if (Model.Access.CanDelete)
                                                                                 {
                                                                                     <a
                                                                                     class="asset-text-action danger"
-                                                                                    href="@Model.Link("asset-setup","delete-category",c.Id)">Remove</a>
+                                                                                    href="@Model.Link("asset-setup","delete-category",c.Id)">@L["Remove"]</a>
                                                                                 }
                                                                             </div>
                                                                         </td>
@@ -338,7 +331,7 @@
                                                                 @if (Model.Categories.Count == 0)
                                                                 {
                                                                     <tr>
-                                                                        <td colspan="3">Add a category to start registering assets.</td>
+                                                                        <td colspan="3">@L["Add a category to start registering assets."]</td>
                                                                     </tr>
                                                                 }
                                                             </tbody>
@@ -347,9 +340,9 @@
                                                 </section>
                                                 <section class="content-card asset-panel">
                                                     <header class="asset-section-heading">
-                                                        <div><span>Lifecycle guide</span>
-                                                            <h2>Asset statuses</h2>
-                                                            <p>Statuses update through assignment, return, service and retirement actions.</p>
+                                                        <div><span>@L["Lifecycle guide"]</span>
+                                                            <h2>@L["Asset statuses"]</h2>
+                                                            <p>@L["Statuses update through assignment, return, service and retirement actions."]</p>
                                                         </div>
                                                     </header>
                                                     <div class="asset-status-guide">@foreach(var status in AssetService.Statuses){
@@ -367,42 +360,42 @@
                                         {
                                             <section class="content-card asset-panel">
                                                 <header class="asset-section-heading">
-                                                    <div><span>@(Model.Scoped?"Assigned inventory":"Company inventory")</span>
-                                                        <h2>@(Model.ChooseAsset?"Choose an asset":"Asset records")</h2>
-                                                        @if(Model.ChooseAsset){<p>Select an asset to continue. No new asset record will be created.</p><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">Back to register</a>}
-                                                    </div><small>@Model.Count record@(Model.Count==1?"":"s")</small>
+                                                    <div><span>@(Model.Scoped? L["Assigned inventory"] : L["Company inventory"])</span>
+                                                        <h2>@(Model.ChooseAsset? L["Choose an asset"] : L["Asset records"])</h2>
+                                                        @if(Model.ChooseAsset){<p>@L["Select an asset to continue. No new asset record will be created."]</p><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Back to register"]</a>}
+                                                    </div><small>@(Model.Count==1?L["{0} record", Model.Count]:L["{0} records", Model.Count])</small>
                                                 </header>
-                                                <form method="get" class="asset-filters" aria-label="Filter assets">
+                                                <form method="get" class="asset-filters" aria-label="@L["Filter assets"]">
                                                     @if(Model.ChooseAsset){<input type="hidden" name="ChooseAsset" value="true"/>}
-                                                    <label class="asset-search-field"><span>Search assets</span><input name="Search" value="@Model.Search"
-                                                                                                                           placeholder="Name, code, serial number or plate" type="search" /></label>
-                                                        <label><span>Status</span><select name="Status">
-                                                            <option value="">All statuses</option>@foreach(var status in AssetService.Statuses){
+                                                    <label class="asset-search-field"><span>@L["Search assets"]</span><input name="Search" value="@Model.Search"
+                                                                                                                           placeholder="@L["Name, code, serial number or plate"]" type="search" /></label>
+                                                        <label><span>@L["Status"]</span><select name="Status">
+                                                            <option value="">@L["All statuses"]</option>@foreach(var status in AssetService.Statuses){
                                                             <option
                                                                 value="@status" selected="@(Model.Status==status)">
                                                                 @HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</option>
                                                             }
                                                         </select></label>
-                                                        <label><span>Category</span><select name="Category">
-                                                            <option value="">All categories</option>@foreach(var c in Model.Categories){
+                                                        <label><span>@L["Category"]</span><select name="Category">
+                                                            <option value="">@L["All categories"]</option>@foreach(var c in Model.Categories){
                                                             <option value="@c.Id"
                                                                     selected="@(Model.Category==c.Id)">@c.Name</option>
                                                         }
                                                     </select></label>
-                                                    <label><span>Assigned employee</span><select name="Employee">
-                                                        <option value="">All employees</option>@foreach(var e in Model.Employees){
+                                                    <label><span>@L["Assigned employee"]</span><select name="Employee">
+                                                        <option value="">@L["All employees"]</option>@foreach(var e in Model.Employees){
                                                         <option value="@e.Id"
                                                                 selected="@(Model.Employee==e.Id)">@e.Label</option>
                                                     }
                                                 </select></label>
-                                                <label><span>Sort by</span><select name="Sort">
-                                                    <option value="code" selected="@(Model.Sort=="code")">Asset code</option>
-                                                    <option value="name" selected="@(Model.Sort=="name")">Name</option>
-                                                    <option value="newest" selected="@(Model.Sort=="newest")">Newest first</option>
+                                                <label><span>@L["Sort by"]</span><select name="Sort">
+                                                    <option value="code" selected="@(Model.Sort=="code")">@L["Asset code"]</option>
+                                                    <option value="name" selected="@(Model.Sort=="name")">@L["Name"]</option>
+                                                    <option value="newest" selected="@(Model.Sort=="newest")">@L["Newest first"]</option>
                                                 </select></label>
                                                 <div class="asset-filter-actions"><button class="dashboard-button company-primary-button"
-                                                                                              type="submit">Apply filters</button><a class="dashboard-button company-cancel-button"
-                                                                                           href="@Model.Link(Model.Section)">Clear</a></div>
+                                                                                              type="submit">@L["Apply filters"]</button><a class="dashboard-button company-cancel-button"
+                                                                                           href="@Model.Link(Model.Section)">@L["Clear"]</a></div>
                                                 </form>
                                                 @if (Model.Rows.Count > 0)
                                                 {
@@ -410,12 +403,12 @@
                                                         <table class="company-table asset-table">
                                                             <thead>
                                                                 <tr>
-                                                                    <th>Asset</th>
-                                                                    <th>Category / Site</th>
-                                                                    @if(Model.Section=="assets"){<th>Identification / Warranty</th>}
-                                                                    <th>Assigned employee</th>
-                                                                    <th>Status</th>
-                                                                    <th><span class="visually-hidden">Actions</span></th>
+                                                                    <th>@L["Asset"]</th>
+                                                                    <th>@L["Category / Site"]</th>
+                                                                    @if(Model.Section=="assets"){<th>@L["Identification / Warranty"]</th>}
+                                                                    <th>@L["Assigned employee"]</th>
+                                                                    <th>@L["Status"]</th>
+                                                                    <th><span class="visually-hidden">@L["Actions"]</span></th>
                                                                 </tr>
                                                             </thead>
                                                             <tbody>
@@ -423,16 +416,14 @@
                                                                 {
                                                                     <tr>
                                                                         <td><strong class="asset-name">@a.Name</strong><small>@a.Code</small></td>
-                                                                        <td><strong>@a.Category</strong><small>@(a.Branch??"Company inventory")</small></td>
-                                                                        @if(Model.Section=="assets"){<td><strong>@(a.SerialNumber??"No serial number")</strong><small>Warranty @(a.WarrantyExpiryDate?.ToString("dd MMM yyyy")??"Not recorded")</small>@if(a.WarrantyExpiryDate<Model.Today){<span class="asset-status is-warning">Warranty expired</span>}</td>}
-                                                                        <td><strong>@(a.Employee??"Unassigned")</strong>@if(a.AssignedDate!=null){
-                                                                            <small>Assigned
-                                                                                @a.AssignedDate?.ToString("dd MMM yyyy")</small>
+                                                                        <td><strong>@a.Category</strong><small>@(a.Branch?? L["Company inventory"].Value)</small></td>
+                                                                        @if(Model.Section=="assets"){<td><strong>@(a.SerialNumber?? L["No serial number"].Value)</strong><small>@L["Warranty {0}", a.WarrantyExpiryDate?.ToString("dd MMM yyyy")?? L["Not recorded"].Value]</small>@if(a.WarrantyExpiryDate<Model.Today){<span class="asset-status is-warning">@L["Warranty expired"]</span>}</td>}
+                                                                        <td><strong>@(a.Employee?? L["Unassigned"].Value)</strong>@if(a.AssignedDate!=null){
+                                                                            <small>@L["Assigned {0}", a.AssignedDate?.ToString("dd MMM yyyy")]</small>
                                                                             }
                                                                             @if (a.ExpectedReturnDate != null)
                                                                             {
-                                                                                <small>Due
-                                                                                    @a.ExpectedReturnDate?.ToString("dd MMM yyyy")</small>
+                                                                                <small>@L["Due {0}", a.ExpectedReturnDate?.ToString("dd MMM yyyy")]</small>
                                                                                 }
                                                                             </td>
                                                                             <td><span
@@ -440,11 +431,11 @@
                                                                             </td>
                                                                             <td class="asset-action-cell">
                                                                                 @if(Model.ChooseAsset && a.Status=="AVAILABLE" && Model.Section=="asset-assignments" && Model.Can("asset-assignments","create")){
-                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"assign",a.Id)">Select & assign →</a>
+                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"assign",a.Id)">@L["Select & assign →"]</a>
                                                                                 }else if(Model.ChooseAsset && a.Status is "AVAILABLE" or "DAMAGED" && Model.Section=="asset-maintenance" && Model.Can("asset-maintenance","create")){
-                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"maintain",a.Id)">Select for service →</a>
+                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"maintain",a.Id)">@L["Select for service →"]</a>
                                                                                 }else{<a class="asset-row-action"
-                                                                                                             href="@Model.Link(Model.Section,"view",a.Id)">View details <span
+                                                                                                             href="@Model.Link(Model.Section,"view",a.Id)">@L["View details"] <span
                                                                                 aria-hidden="true">→</span></a>}</td>
                                                                             </tr>
                                                                         }
@@ -454,29 +445,27 @@
                                                         }else
                                                         {
 
-                                                            <div class="asset-empty"><span aria-hidden="true">⌕</span><strong>No assets found</strong>
-                                                                <p>@(string.IsNullOrWhiteSpace(Model.Search)&&string.IsNullOrWhiteSpace(Model.Status)&&Model.Category==null&&Model.Employee==null?"There are no asset records available in this view yet.":"Try clearing one or more filters to see additional records.")</p>@if(Model.Section=="assets"&&Model.Can("assets","create")){
+                                                            <div class="asset-empty"><span aria-hidden="true">⌕</span><strong>@L["No assets found"]</strong>
+                                                                <p>@(string.IsNullOrWhiteSpace(Model.Search)&&string.IsNullOrWhiteSpace(Model.Status)&&Model.Category==null&&Model.Employee==null? L["There are no asset records available in this view yet."] : L["Try clearing one or more filters to see additional records."])</p>@if(Model.Section=="assets"&&Model.Can("assets","create")){
                                                                 <a
-                                                                    class="dashboard-button company-primary-button" href="@Model.Link("assets","create")">Add the first
-                                                                    asset</a>
+                                                                    class="dashboard-button company-primary-button" href="@Model.Link("assets","create")">@L["Add the first asset"]</a>
                                                                 }
                                                             </div>
                                                         }
-                                                        <nav class="asset-pagination" aria-label="Asset pages"><span>@Model.Count assets · Page @Model.PageNumber of
-                                                            @Model.Pages</span>
+                                                        <nav class="asset-pagination" aria-label="@L["Asset pages"]"><span>@L["{0} assets", Model.Count] · @L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
                                                             <div class="asset-actions">
                                                                 @if (Model.PageNumber > 1)
                                                                 {
                                                                     <a asp-route-pageNumber="@(Model.PageNumber-1)" asp-route-search="@Model.Search"
                                                                        asp-route-status="@Model.Status" asp-route-category="@Model.Category"
-                                                                       asp-route-employee="@Model.Employee" asp-route-sort="@Model.Sort">Previous</a>
+                                                                       asp-route-employee="@Model.Employee" asp-route-sort="@Model.Sort">@L["Previous"]</a>
                                                                 }
                                                                 @if (Model.PageNumber < Model.Pages)
                                                                 {
                                                                     <a asp-route-pageNumber="@(Model.PageNumber+1)"
                                                                        asp-route-search="@Model.Search" asp-route-status="@Model.Status"
                                                                        asp-route-category="@Model.Category" asp-route-employee="@Model.Employee"
-                                                                       asp-route-sort="@Model.Sort">Next</a>
+                                                                       asp-route-sort="@Model.Sort">@L["Next"]</a>
                                                                 }
                                                             </div>
                                                         </nav>
@@ -488,18 +477,18 @@
                                                     {
                                                         <section class="content-card asset-panel">
                                                             <header class="asset-section-heading">
-                                                                <div><span>Custody records</span>
-                                                                    <h2>@(Model.Detail==null?"Assignments and returns":"Assignment and return history")</h2>
-                                                                    <p>See who received each asset and when it returned to company inventory.</p>
-                                                                </div><small>@Model.History.Count shown</small>
+                                                                <div><span>@L["Custody records"]</span>
+                                                                    <h2>@(Model.Detail==null? L["Assignments and returns"] : L["Assignment and return history"])</h2>
+                                                                    <p>@L["See who received each asset and when it returned to company inventory."]</p>
+                                                                </div><small>@L["{0} shown", Model.History.Count]</small>
                                                             </header>
                                                             <div class="company-table-wrap">
                                                                 <table class="company-table">
                                                                     <thead>
                                                                         <tr>
-                                                                            <th>Asset / Employee</th>
-                                                                            <th>Issued</th>
-                                                                            <th>Returned</th>
+                                                                            <th>@L["Asset / Employee"]</th>
+                                                                            <th>@L["Issued"]</th>
+                                                                            <th>@L["Returned"]</th>
                                                                         </tr>
                                                                     </thead>
                                                                     <tbody>
@@ -508,13 +497,12 @@
                                                                             <tr>
                                                                                 <td><strong>@h.AssetCode</strong><small>@h.Employee</small></td>
                                                                                 <td>@h.Record.AssignedDate.ToString("dd MMM yyyy")<small>@h.Record.IssueCondition</small><small>@h.Record.Remarks</small>@if(!Model.Scoped){
-                                                                                    <small>Issued
-                                                                                        by @h.AssignedBy</small>
+                                                                                    <small>@L["Issued by {0}", h.AssignedBy]</small>
                                                                                     }
                                                                                 </td>
-                                                                                <td>@(h.Record.ReturnDate?.ToString("dd MMM yyyy")??"Currently assigned")<small>@h.Record.ReturnCondition</small><small>@h.Record.ReturnRemarks</small>@if(!Model.Scoped
+                                                                                <td>@(h.Record.ReturnDate?.ToString("dd MMM yyyy")?? L["Currently assigned"].Value)<small>@h.Record.ReturnCondition</small><small>@h.Record.ReturnRemarks</small>@if(!Model.Scoped
                             && h.ReceivedBy != null){
-                                                                                        <small>Received by @h.ReceivedBy</small>
+                                                                                        <small>@L["Received by {0}", h.ReceivedBy]</small>
                                                                                     }
                                                                                 </td>
                                                                             </tr>
@@ -522,16 +510,15 @@
                                                                     </tbody>
                                                                 </table>
                                                             </div>
-                                                            <nav class="asset-pagination" aria-label="Assignment history pages"><span>Page @Model.HistoryPage of
-                                                                @Model.HistoryPages</span>
+                                                            <nav class="asset-pagination" aria-label="@L["Assignment history pages"]"><span>@L["Page {0} of {1}", Model.HistoryPage, Model.HistoryPages]</span>
                                                                 <div class="asset-actions">@if(Model.HistoryPage>1){
                                                                     <a
-                                                                    href="@Model.HistoryLink("history",Model.HistoryPage-1)">Previous</a>
+                                                                    href="@Model.HistoryLink("history",Model.HistoryPage-1)">@L["Previous"]</a>
                                                                 }
                                                                 @if (Model.HistoryPage < Model.HistoryPages)
                                                                 {
                                                                     <a
-                                                                    href="@Model.HistoryLink("history",Model.HistoryPage+1)">Next</a>
+                                                                    href="@Model.HistoryLink("history",Model.HistoryPage+1)">@L["Next"]</a>
                                                                 }
                                                             </div>
                                                         </nav>
@@ -541,31 +528,28 @@
                                                 {
                                                     <section class="content-card asset-panel">
                                                         <header class="asset-section-heading">
-                                                            <div><span>Service records</span>
-                                                                <h2>Maintenance history</h2>
-                                                                <p>Track reported issues, scheduled work, providers and completed repairs.</p>
-                                                            </div><small>@Model.Maintenance.Count shown</small>
+                                                            <div><span>@L["Service records"]</span>
+                                                                <h2>@L["Maintenance history"]</h2>
+                                                                <p>@L["Track reported issues, scheduled work, providers and completed repairs."]</p>
+                                                            </div><small>@L["{0} shown", Model.Maintenance.Count]</small>
                                                         </header>
                                                         <div class="company-table-wrap">
                                                             <table class="company-table">
                                                                 <thead>
                                                                     <tr>
-                                                                        <th>Asset / Work</th>
-                                                                        <th>Dates</th>
-                                                                        <th>Provider / Cost</th>
-                                                                        <th>Status</th>
+                                                                        <th>@L["Asset / Work"]</th>
+                                                                        <th>@L["Dates"]</th>
+                                                                        <th>@L["Provider / Cost"]</th>
+                                                                        <th>@L["Status"]</th>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
                                                                     @foreach (var m in Model.Maintenance)
                                                                     {
                                                                         <tr>
-                                                                            <td><a class="asset-name" href="@Model.Link("asset-maintenance","view",m.AssetId)">View
-                                                                                asset</a><small>@m.Type — @m.Description</small><small>@m.Remarks</small></td>
-                                                                                <td>Reported @m.ReportedDate.ToString("dd MMM yyyy")<small>Service:
-                                                                                    @(m.ServiceDate?.ToString("dd MMM yyyy")??"Not set")</small><small>Closed:
-                                                                                    @(m.CompletionDate?.ToString("dd MMM yyyy")??"Open")</small></td>
-                                                                                    <td>@(m.Provider??"Not provided")<small>@(m.Cost.HasValue?$"{Model.Currency} {m.Cost:N2}":"No cost recorded")</small></td>
+                                                                            <td><a class="asset-name" href="@Model.Link("asset-maintenance","view",m.AssetId)">@L["View asset"]</a><small>@m.Type — @m.Description</small><small>@m.Remarks</small></td>
+                                                                                <td>@L["Reported {0}", m.ReportedDate.ToString("dd MMM yyyy")]<small>@L["Service: {0}", m.ServiceDate?.ToString("dd MMM yyyy")?? L["Not set"].Value]</small><small>@L["Closed: {0}", m.CompletionDate?.ToString("dd MMM yyyy")?? L["Open"].Value]</small></td>
+                                                                                    <td>@(m.Provider?? L["Not provided"].Value)<small>@(m.Cost.HasValue?$"{Model.Currency} {m.Cost:N2}":L["No cost recorded"].Value)</small></td>
                                                                                     <td><span
                                                                                         class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(m.Status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(m.Status)</span>
                                                                                     </td>
@@ -574,16 +558,15 @@
                                                                         </tbody>
                                                                     </table>
                                                                 </div>
-                                                                <nav class="asset-pagination" aria-label="Maintenance history pages"><span>Page @Model.MaintenancePage of
-                                                                    @Model.MaintenancePages</span>
+                                                                <nav class="asset-pagination" aria-label="@L["Maintenance history pages"]"><span>@L["Page {0} of {1}", Model.MaintenancePage, Model.MaintenancePages]</span>
                                                                     <div class="asset-actions">@if(Model.MaintenancePage>1){
                                                                         <a
-                                                                        href="@Model.HistoryLink("maintenance",Model.MaintenancePage-1)">Previous</a>
+                                                                        href="@Model.HistoryLink("maintenance",Model.MaintenancePage-1)">@L["Previous"]</a>
                                                                     }
                                                                     @if (Model.MaintenancePage < Model.MaintenancePages)
                                                                     {
                                                                         <a
-                                                                        href="@Model.HistoryLink("maintenance",Model.MaintenancePage+1)">Next</a>
+                                                                        href="@Model.HistoryLink("maintenance",Model.MaintenancePage+1)">@L["Next"]</a>
                                                                     }
                                                                 </div>
                                                             </nav>
@@ -593,9 +576,9 @@
                                                     {
                                                         <section class="content-card asset-panel">
                                                             <header class="asset-section-heading">
-                                                                <div><span>Audit trail</span>
-                                                                    <h2>Asset activity</h2>
-                                                                    <p>A chronological record of important changes made to this asset.</p>
+                                                                <div><span>@L["Audit trail"]</span>
+                                                                    <h2>@L["Asset activity"]</h2>
+                                                                    <p>@L["A chronological record of important changes made to this asset."]</p>
                                                                 </div>
                                                             </header>
                                                             <ol class="asset-timeline">@foreach(var item in Model.Timeline){
@@ -604,16 +587,15 @@
                                                                 </li>
                                                             }
                                                         </ol>
-                                                        <nav class="asset-pagination" aria-label="Asset activity pages"><span>Page @Model.ActivityPage of
-                                                            @Model.ActivityPages</span>
+                                                        <nav class="asset-pagination" aria-label="@L["Asset activity pages"]"><span>@L["Page {0} of {1}", Model.ActivityPage, Model.ActivityPages]</span>
                                                             <div class="asset-actions">@if(Model.ActivityPage>1){
                                                                 <a
-                                                                href="@Model.HistoryLink("activity",Model.ActivityPage-1)">Previous</a>
+                                                                href="@Model.HistoryLink("activity",Model.ActivityPage-1)">@L["Previous"]</a>
                                                             }
                                                             @if (Model.ActivityPage < Model.ActivityPages)
                                                             {
                                                                 <a
-                                                                href="@Model.HistoryLink("activity",Model.ActivityPage+1)">Next</a>
+                                                                href="@Model.HistoryLink("activity",Model.ActivityPage+1)">@L["Next"]</a>
                                                             }
                                                         </div>
                                                     </nav>

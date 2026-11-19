@@ -42,7 +42,7 @@
     tree.addEventListener('click',event=>{
         const button=event.target.closest('.reporting-toggle');if(!button)return;
         const expanded=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!expanded));
-        button.textContent=expanded?'Expand':'Collapse';button.setAttribute('aria-label',`${expanded?'Expand':'Collapse'} reports under ${button.closest('li').querySelector('strong').textContent}`);
+        button.textContent=expanded?t('Expand'):t('Collapse');button.setAttribute('aria-label',(expanded?t('Expand reports under {0}',button.closest('li').querySelector('strong').textContent):t('Collapse reports under {0}',button.closest('li').querySelector('strong').textContent)));
         const childList=Array.from(button.closest('li').children).find(child=>child.classList.contains('reporting-children'));
         if(childList)childList.hidden=expanded;
         const collapsed=[];

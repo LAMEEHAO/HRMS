@@ -3,19 +3,20 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Interviews";
+    ViewData["Title"] = L["Interviews"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "recruitment-interviews";
     var role = Model.Definition.Slug;
 
     var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
     {
-        ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
-        ("Needs action", "needs-action", null, Model.Filter == "needs-action"),
-        ("Scheduled", "scheduled", null, Model.Filter == "scheduled"),
-        ("Completed", "completed", null, Model.Filter == "completed"),
-        ("Cancelled", "cancelled", null, Model.Filter == "cancelled"),
-        ("Archived", "archived", null, Model.Filter == "archived")
+        (L["All"].Value, "", null, string.IsNullOrEmpty(Model.Filter)),
+        (L["Needs action"].Value, "needs-action", null, Model.Filter == "needs-action"),
+        (L["Scheduled"].Value, "scheduled", null, Model.Filter == "scheduled"),
+        (L["Pending decision"].Value, "pending-decision", null, Model.Filter == "pending-decision"),
+        (L["Completed"].Value, "completed", null, Model.Filter == "completed"),
+        (L["Cancelled"].Value, "cancelled", null, Model.Filter == "cancelled"),
+        (L["Archived"].Value, "archived", null, Model.Filter == "archived")
     };
     var baseUrl = Url.Page("/Dashboard/RecruitmentInterviews", new { roleDashboard = role });
 }
@@ -25,18 +26,18 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment Pipeline</span>
-            <h1>Interviews &amp; Evaluations</h1>
-            <p>Interview scheduling, self-scheduling slot links, structured scorecard submissions, and evaluations.</p>
+            <span class="page-kicker">@L["Recruitment Pipeline"]</span>
+            <h1>@L["Interviews & Evaluations"]</h1>
+            <p>@L["Interview scheduling, self-scheduling slot links, structured scorecard submissions, and evaluations."]</p>
         </div>
         <div class="header-actions" style="display: flex; gap: 8px;">
             <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/MyInterviews", new { roleDashboard = role })">
-                My assigned interviews
+                @L["My assigned interviews"]
             </a>
             @if (Model.Access.CanCreate)
             {
                 <a class="dashboard-button primary" href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, Mode = "add" })">
-                    + Schedule interview
+                    + @L["Schedule interview"]
                 </a>
             }
         </div>
@@ -56,13 +57,13 @@
     <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
             <div style="font-weight: 600; font-size: 1.05rem;">
-                Interviews (@Model.TotalCount)
+                @L["Interviews ({0})", Model.TotalCount]
             </div>
             <form method="get" style="display: flex; gap: 8px;">
                 <input type="hidden" name="roleDashboard" value="@role" />
                 <input type="hidden" name="filter" value="@Model.Filter" />
-                <input type="search" name="search" value="@Model.Search" placeholder="Search candidate or position..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
-                <button type="submit" class="dashboard-button secondary small">Search</button>
+                <input type="search" name="search" value="@Model.Search" placeholder="@L["Search candidate or position..."]" class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                <button type="submit" class="dashboard-button secondary small">@L["Search"]</button>
             </form>
         </div>
 
@@ -70,14 +71,14 @@
             <table class="recruitment-table" style="width: 100%; border-collapse: collapse; min-width: 800px;">
                 <thead>
                     <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
-                        <th style="padding: 12px;">Candidate</th>
-                        <th style="padding: 12px;">Round / Position</th>
-                        <th style="padding: 12px;">Mode</th>
-                        <th style="padding: 12px;">Scheduled Date &amp; Time</th>
-                        <th style="padding: 12px;">Stage</th>
-                        <th style="padding: 12px;">Next step</th>
-                        <th style="padding: 12px;">Status</th>
-                        <th style="padding: 12px; text-align: right;">Action</th>
+                        <th style="padding: 12px;">@L["Candidate"]</th>
+                        <th style="padding: 12px;">@L["Round / Position"]</th>
+                        <th style="padding: 12px;">@L["Mode"]</th>
+                        <th style="padding: 12px;">@L["Scheduled Date & Time"]</th>
+                        <th style="padding: 12px;">@L["Stage"]</th>
+                        <th style="padding: 12px;">@L["Next step"]</th>
+                        <th style="padding: 12px;">@L["Status"]</th>
+                        <th style="padding: 12px; text-align: right;">@L["Action"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -85,7 +86,7 @@
                     {
                         <tr>
                             <td colspan="8" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">
-                                No interview rounds found matching the selected filter.
+                                @L["No interview rounds found matching the selected filter."]
                             </td>
                         </tr>
                     }
@@ -96,15 +97,15 @@
                             var pill = RecruitmentStatusRegistry.Resolve(i.StatusCode, "Interviews");
                             <tr style="border-bottom: 1px solid var(--dash-border-subtle, #f1f3f7);">
                                 <td style="padding: 12px; font-weight: 600;">
-                                    <a href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id })">
+                                    <a href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id, Tab = i.TargetTab })">
                                         @i.CandidateName
                                     </a>
                                 </td>
                                 <td style="padding: 12px;">
-                                    <div>Round @i.RoundNo</div>
+                                    <div>@L["Round {0}", i.RoundNo]</div>
                                     <small style="color: var(--dash-muted, #677287);">@i.PositionTitle</small>
                                 </td>
-                                <td style="padding: 12px; font-size: 0.85rem;">@i.InterviewMode</td>
+                                <td style="padding: 12px; font-size: 0.85rem;">@(i.InterviewMode == "VIRTUAL" ? L["Virtual"] : i.InterviewMode == "ONSITE" ? L["On-site"] : i.InterviewMode)</td>
                                 <td style="padding: 12px; font-size: 0.9rem;">
                                     <div>@i.ScheduledStart.ToString("d MMM yyyy")</div>
                                     <small style="color: var(--dash-muted, #677287);">@i.ScheduledStart.ToString("t") - @i.ScheduledEnd.ToString("t")</small>
@@ -121,10 +122,10 @@
                                 <td style="padding: 12px; text-align: right;">
                                     <div class="action-icon-group" style="justify-content: flex-end;">
                                         <a class="action-icon-btn is-manage"
-                                           href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id })"
-                                           aria-label="Manage interview">
+                                           href="@Url.Page("/Dashboard/Interviews", new { roleDashboard = role, id = i.Id, Tab = i.TargetTab })"
+                                           aria-label="@L["Manage interview"]">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-                                            <span class="action-tooltip">Manage</span>
+                                            <span class="action-tooltip">@L["Manage"]</span>
                                         </a>
                                     </div>
                                 </td>

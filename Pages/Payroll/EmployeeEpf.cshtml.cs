@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -97,19 +98,19 @@ public class EmployeeEpfModel(
     public static string Describe(EmployeeEpfSetting? s)
     {
         if (s == null)
-            return "Standard (company rates)";
+            return Loc.T("Standard (company rates)");
         if (s.IsExempt)
-            return "Exempt from EPF";
+            return Loc.T("Exempt from EPF");
         var text =
-            (s.IsMalaysianOrPr ? "Malaysian/PR" : "Foreign")
-            + (s.AgeUnder60 ? ", under 60" : ", 60 and above");
+            (s.IsMalaysianOrPr ? Loc.T("Malaysian/PR") : Loc.T("Foreign"))
+            + (s.Age60Above ? Loc.T(", 60 or above") : Loc.T(", under 60"));
         if (s.EmployeeRateOverride != null || s.EmployerRateOverride != null)
-            text += $" · EE {Rate(s.EmployeeRateOverride)} / ER {Rate(s.EmployerRateOverride)}";
+            text += Loc.T(" · EE {0} / ER {1}", Rate(s.EmployeeRateOverride), Rate(s.EmployerRateOverride));
         return text;
     }
 
     public static string Rate(decimal? rate) =>
-        rate == null ? "default" : (rate.Value * 100m).ToString("0.##") + "%";
+        rate == null ? Loc.T("default") : (rate.Value * 100m).ToString("0.##") + "%";
 
     // ------------------------------------------------------------ GET
     public async Task<IActionResult> OnGetAsync()
@@ -219,9 +220,9 @@ public class EmployeeEpfModel(
     )
     {
         if (employeeRate is < 0 or > 1 || employerRate is < 0 or > 1)
-            return "Rates must be between 0 and 1 (for example 0.11 for 11%).";
+            return Loc.T("Rates must be between 0 and 1 (for example 0.11 for 11%).");
         if (effectiveTo.HasValue && effectiveTo < effectiveFrom)
-            return "The end date cannot be before the start date.";
+            return Loc.T("The end date cannot be before the start date.");
 
         var to = effectiveTo ?? DateTime.MaxValue.Date;
         var overlap = await context.EmployeeEpfSettings.AnyAsync(x =>
@@ -231,7 +232,7 @@ public class EmployeeEpfModel(
             && (x.EffectiveTo == null || x.EffectiveTo >= effectiveFrom)
         );
         return overlap
-            ? "This employee already has an EPF setting covering those dates. End or change that one first."
+            ? Loc.T("This employee already has an EPF setting covering those dates. End or change that one first.")
             : null;
     }
 
@@ -261,7 +262,7 @@ public class EmployeeEpfModel(
         Add("EmployeeId", before?.EmployeeId, setting.EmployeeId);
         Add("Exempt", before?.IsExempt, setting.IsExempt);
         Add("Malaysian or PR", before?.IsMalaysianOrPr, setting.IsMalaysianOrPr);
-        Add("Under 60", before?.AgeUnder60, setting.AgeUnder60);
+        Add("Above 60", before?.Age60Above, setting.Age60Above);
         Add("Employee rate", before?.EmployeeRateOverride, setting.EmployeeRateOverride);
         Add("Employer rate", before?.EmployerRateOverride, setting.EmployerRateOverride);
         Add(
@@ -289,7 +290,7 @@ public class EmployeeEpfModel(
         long employeeId,
         bool isExempt,
         bool isMalaysianOrPr,
-        bool ageUnder60,
+        bool Age60Above,
         decimal? employeeRate,
         decimal? employerRate,
         DateTime effectiveFrom,
@@ -322,7 +323,7 @@ public class EmployeeEpfModel(
             EmployeeId = employeeId,
             IsExempt = isExempt,
             IsMalaysianOrPr = isMalaysianOrPr,
-            AgeUnder60 = ageUnder60,
+            Age60Above = Age60Above,
             EmployeeRateOverride = employeeRate,
             EmployerRateOverride = employerRate,
             EffectiveFrom = effectiveFrom.Date,
@@ -335,7 +336,7 @@ public class EmployeeEpfModel(
         await context.SaveChangesAsync();
         Record(AuditAction.Create, setting, null, "Added an employee EPF setting");
         await context.SaveChangesAsync();
-        TempData["Toast"] = "EPF setting added. It applies to payroll runs for the covered months.";
+        TempData["Toast"] = Loc.T("EPF setting added. It applies to payroll runs for the covered months.");
         return Back(employeeId);
     }
 
@@ -343,7 +344,7 @@ public class EmployeeEpfModel(
         int id,
         bool isExempt,
         bool isMalaysianOrPr,
-        bool ageUnder60,
+        bool Age60Above,
         decimal? employeeRate,
         decimal? employerRate,
         DateTime effectiveFrom,
@@ -383,7 +384,7 @@ public class EmployeeEpfModel(
             EmployeeId = row.EmployeeId,
             IsExempt = row.IsExempt,
             IsMalaysianOrPr = row.IsMalaysianOrPr,
-            AgeUnder60 = row.AgeUnder60,
+            Age60Above = row.Age60Above,
             EmployeeRateOverride = row.EmployeeRateOverride,
             EmployerRateOverride = row.EmployerRateOverride,
             EffectiveFrom = row.EffectiveFrom,
@@ -391,7 +392,7 @@ public class EmployeeEpfModel(
         };
         row.IsExempt = isExempt;
         row.IsMalaysianOrPr = isMalaysianOrPr;
-        row.AgeUnder60 = ageUnder60;
+        row.Age60Above = Age60Above;
         row.EmployeeRateOverride = employeeRate;
         row.EmployerRateOverride = employerRate;
         row.EffectiveFrom = effectiveFrom.Date;
@@ -400,7 +401,7 @@ public class EmployeeEpfModel(
         Record(AuditAction.Update, row, before, "Updated an employee EPF setting");
         await context.SaveChangesAsync();
         TempData["Toast"] =
-            "EPF setting updated. Payroll runs already calculated keep their figures until they are refreshed.";
+            Loc.T("EPF setting updated. Payroll runs already calculated keep their figures until they are refreshed.");
         return Back(row.EmployeeId);
     }
 
@@ -416,7 +417,7 @@ public class EmployeeEpfModel(
             return NotFound();
         if (endDate.Date < row.EffectiveFrom)
         {
-            TempData["Toast"] = "The end date cannot be before the start date.";
+            TempData["Toast"] = Loc.T("The end date cannot be before the start date.");
             return Back(row.EmployeeId);
         }
 
@@ -426,7 +427,7 @@ public class EmployeeEpfModel(
             EmployeeId = row.EmployeeId,
             IsExempt = row.IsExempt,
             IsMalaysianOrPr = row.IsMalaysianOrPr,
-            AgeUnder60 = row.AgeUnder60,
+            Age60Above = row.Age60Above,
             EmployeeRateOverride = row.EmployeeRateOverride,
             EmployerRateOverride = row.EmployerRateOverride,
             EffectiveFrom = row.EffectiveFrom,
@@ -435,7 +436,7 @@ public class EmployeeEpfModel(
         row.EffectiveTo = endDate.Date;
         Record(AuditAction.Update, row, before, "Ended an employee EPF setting");
         await context.SaveChangesAsync();
-        TempData["Toast"] = "EPF setting ended.";
+        TempData["Toast"] = Loc.T("EPF setting ended.");
         return Back(row.EmployeeId);
     }
 }
