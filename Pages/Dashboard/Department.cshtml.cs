@@ -96,11 +96,11 @@ public sealed class DepartmentModel(
                 return Forbid();
             var companyId =
                 CompanyFilter
-                ?? Companies
-                    .FirstOrDefault(company =>
-                        company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive
-                    )
-                    ?.Id
+                ?? (_companyId.HasValue
+                    ? Companies.FirstOrDefault(company =>
+                        company.Id == _companyId.Value && company.IsActive
+                    )?.Id
+                    : null)
                 ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
                 ?? 0;
             Input = new DepartmentInput

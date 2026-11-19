@@ -93,7 +93,9 @@ public sealed class PositionModel(
             if (!CanCreate) return Forbid();
             var department = DepartmentFilter.HasValue
                 ? Departments.FirstOrDefault(value => value.Id == DepartmentFilter.Value)
-                : Departments.FirstOrDefault(value => value.CompanyId == _runtimeParameters.DefaultCompanyId && value.IsActive)
+                : (_companyId.HasValue
+                    ? Departments.FirstOrDefault(value => value.CompanyId == _companyId.Value && value.IsActive)
+                    : null)
                     ?? Departments.FirstOrDefault(value => value.IsActive);
             var category = EmploymentCategories.FirstOrDefault(value => value.ValueCode == "FULL_TIME")
                 ?? EmploymentCategories.FirstOrDefault();

@@ -92,11 +92,11 @@ public sealed class BranchSiteModel(
                 return Forbid();
             var defaultCompanyId =
                 CompanyFilter
-                ?? Companies
-                    .FirstOrDefault(company =>
-                        company.Id == _runtimeParameters.DefaultCompanyId && company.IsActive
-                    )
-                    ?.Id
+                ?? (_companyId.HasValue
+                    ? Companies.FirstOrDefault(company =>
+                        company.Id == _companyId.Value && company.IsActive
+                    )?.Id
+                    : null)
                 ?? Companies.FirstOrDefault(company => company.IsActive)?.Id
                 ?? 0;
             Input = new BranchSiteInput

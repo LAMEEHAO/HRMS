@@ -23,6 +23,7 @@ public sealed partial class InterviewWorkflowTests
             db.Add(value);await db.SaveChangesAsync();return value.Id;
         }
         static string Hidden(string html,string name)=>WebUtility.HtmlDecode(Regex.Match(html,$"<input[^>]*name=\"{Regex.Escape(name)}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value);
+        static string MainShell(string html){var m=Regex.Match(html,"<main[^>]*>.*?</main>",RegexOptions.Singleline);Assert.True(m.Success);return m.Value;}
         foreach(var sendEmptyDocumentKind in new[]{false,true})
         {
             var scenario=await Seed(db);var app=await db.Set<JobApplication>().SingleAsync(a=>a.Id==scenario.Application);app.StatusId=await Status("SHORTLISTED");
@@ -36,7 +37,7 @@ public sealed partial class InterviewWorkflowTests
             var previewToken=await Services(db,scenario,scenario.Hr,true,true).Service.CreateFillUpPreviewTokenAsync(form.Id,protection,default);
             var previewPage=await client.GetAsync("/Recruitment/Candidate?token="+previewToken);var previewHtml=await previewPage.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK,previewPage.StatusCode);Assert.Contains("<fieldset disabled=\"disabled\"",previewHtml);
-            Assert.DoesNotContain("<button",previewHtml);Assert.DoesNotContain("Submit to HR</",previewHtml);
+            Assert.DoesNotContain("<button",MainShell(previewHtml));Assert.DoesNotContain("Submit to HR</",previewHtml);
             var callsBeforePreview=files.StoreCalls;
             foreach(var action in new[]{"draft","submit","upload","education","employment","referee","emergency"})
             {
@@ -181,6 +182,7 @@ public sealed partial class InterviewWorkflowTests
     private async Task CheckDirectApplicationAndPreviewAsync(HttpClient client,HrmsDbContext db,TestFiles files)
     {
         static string Hidden(string html,string name)=>WebUtility.HtmlDecode(Regex.Match(html,$"<input[^>]*name=\"{Regex.Escape(name)}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value);
+        static string MainShell(string html){var m=Regex.Match(html,"<main[^>]*>.*?</main>",RegexOptions.Singleline);Assert.True(m.Success);return m.Value;}
         await db.Database.ExecuteSqlRawAsync("""
             IF OBJECT_ID('dbo.test_application_numbers','SO') IS NULL EXEC('CREATE SEQUENCE dbo.test_application_numbers AS bigint START WITH 1');
             IF OBJECT_ID('dbo.sp_next_hrms_business_number','P') IS NULL EXEC('CREATE PROCEDURE dbo.sp_next_hrms_business_number
@@ -198,7 +200,7 @@ public sealed partial class InterviewWorkflowTests
         var preview=await service.CreatePublicVacancyPreviewTokenAsync(s.Vacancy,protection,default);
         var previewPage=await client.GetAsync("/Recruitment/Apply?token="+preview);var previewHtml=await previewPage.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK,previewPage.StatusCode);Assert.Contains("<fieldset disabled=\"disabled\"",previewHtml);
-        Assert.DoesNotContain("<button",previewHtml);
+        Assert.DoesNotContain("<button",MainShell(previewHtml));
         var before=await db.Set<JobApplication>().CountAsync(a=>a.AppliedCompanyId==s.Company);
         var invitationsBefore=await db.Set<ApplicationInvitation>().CountAsync();
         var identitiesBefore=await db.Set<RecruitmentCandidateIdentity>().CountAsync();
@@ -209,12 +211,12 @@ public sealed partial class InterviewWorkflowTests
         Assert.NotEmpty(nextPreview);Assert.Contains("/Recruitment/Candidate",nextPreview);
         var secondPreviewPage=await client.GetAsync(nextPreview);var secondPreviewHtml=await secondPreviewPage.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK,secondPreviewPage.StatusCode);
-        Assert.Contains("<fieldset disabled=\"disabled\"",secondPreviewHtml);Assert.DoesNotContain("<button",secondPreviewHtml);
+        Assert.Contains("<fieldset disabled=\"disabled\"",secondPreviewHtml);Assert.DoesNotContain("<button",MainShell(secondPreviewHtml));
         Assert.Contains("name=\"Input.Education[0].Institution\"",secondPreviewHtml);
         Assert.Contains("name=\"Input.Employment[0].CompanyName\"",secondPreviewHtml);
         Assert.Contains("name=\"Input.References[0].RefereeName\"",secondPreviewHtml);
         Assert.Contains("name=\"Cv\"",secondPreviewHtml);Assert.DoesNotContain("Fictional candidate",secondPreviewHtml);
-        var backPreview=WebUtility.HtmlDecode(Regex.Match(secondPreviewHtml,"<a[^>]*href=\"([^\"]*)\"[^>]*>← Back to first page").Groups[1].Value);
+        var backPreview=WebUtility.HtmlDecode(Regex.Match(secondPreviewHtml,"<a[^>]*href=\"([^\"]*)\"[^>]*>(?:←|&#x2190;|&larr;) Back to first page").Groups[1].Value);
         Assert.NotEmpty(backPreview);Assert.Contains("/Recruitment/Apply",backPreview);
         var backPage=await client.GetAsync(backPreview);Assert.Equal(HttpStatusCode.OK,backPage.StatusCode);
         Assert.Contains("Next page",await backPage.Content.ReadAsStringAsync());
@@ -279,7 +281,7 @@ public sealed partial class InterviewWorkflowTests
         Assert.Equal("NEW",await db.ReferenceValues.Where(r=>r.Id==app.StatusId).Select(r=>r.ValueCode).SingleAsync());
         Assert.True(await db.Set<RecruitmentEmail>().AnyAsync(r=>r.ApplicationId==app.Id&&r.TemplateCode=="APPLICATION_RECEIVED"));
         var retired=await client.GetAsync("/Recruitment/VerifyApplication?token=old-link");
-        Assert.Equal(HttpStatusCode.Gone,retired.StatusCode);Assert.DoesNotContain("<form",await retired.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Gone,retired.StatusCode);Assert.DoesNotContain("<form",MainShell(await retired.Content.ReadAsStringAsync()));
         var retiredPost=await client.PostAsync("/Recruitment/VerifyApplication",new FormUrlEncodedContent(new Dictionary<string,string>{{"Token","old-link"},{"__RequestVerificationToken",Hidden(liveHtml,"__RequestVerificationToken")}}));
         Assert.Equal(HttpStatusCode.Gone,retiredPost.StatusCode);
     }

@@ -535,6 +535,17 @@
 @if (Model.EnameCard is not null)
 {
     var card = Model.EnameCard;
+    var displayWebsite = string.IsNullOrWhiteSpace(card.CompanyWebsite)
+        ? null
+        : System.Text.RegularExpressions.Regex.Replace(
+            card.CompanyWebsite.Trim(),
+            "^https?://",
+            "",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase).TrimEnd('/');
+    if (string.IsNullOrWhiteSpace(displayWebsite))
+    {
+        displayWebsite = card.CompanyWebsite;
+    }
     <!-- Digital E-Name Card Modal -->
     <div id="enameCardModal" class="ename-modal lms-hidden" role="dialog" aria-modal="true" aria-labelledby="enameModalTitle">
         <div class="ename-modal-overlay" onclick="closeEnameCardModal()"></div>
@@ -563,19 +574,9 @@
                                         <stop offset="0%" stop-color="var(--ename-dark)" />
                                         <stop offset="100%" stop-color="var(--ename-dark-shade)" />
                                     </linearGradient>
-                                    <linearGradient id="frontFoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="var(--ename-accent)" />
-                                        <stop offset="100%" stop-color="var(--ename-accent-dark)" />
-                                    </linearGradient>
-                                    <filter id="origamiShadowFront" x="-10%" y="-10%" width="130%" height="130%">
-                                        <feDropShadow dx="-3" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.25" />
-                                    </filter>
                                 </defs>
-                                <polygon points="245,0 215,270 245,270 380,55 315,0" fill="rgba(0,0,0,0.06)" />
-                                <polygon points="220,270 380,55 480,55 480,270" fill="url(#frontNavyGrad)" />
-                                <polygon points="315,0 380,55 480,0" fill="var(--ename-dark)" />
-                                <polygon points="250,0 380,55 345,0" fill="url(#frontFoldGrad)" filter="url(#origamiShadowFront)" />
-                                <polygon points="345,0 380,55 390,0" fill="var(--ename-accent-dark)" />
+                                <polygon points="356,0 366,0 298,270 288,270" fill="var(--ename-accent)" />
+                                <polygon points="366,0 480,0 480,270 298,270" fill="url(#frontNavyGrad)" />
                             </svg>
 
                             <div class="ename-front-brand">
@@ -596,8 +597,8 @@
                                         </svg>
                                     }
                                 </div>
+                                <span class="ename-accent-bar" aria-hidden="true"></span>
                                 <h4 class="ename-front-comp-name">@card.CompanyName</h4>
-                                <span class="ename-front-comp-tagline">@L["Corporate Profile"]</span>
                             </div>
 
                             <div class="ename-front-slogan">
@@ -607,60 +608,28 @@
 
                         <!-- BACK FACE: Contact Side (Default Face) -->
                         <div class="ename-card-face ename-card-face-back">
-                            <!-- Geometric Origami Layer (Shifted left for generous right clearance) -->
                             <svg class="ename-card-bg-svg" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
                                 <defs>
                                     <linearGradient id="backNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                                         <stop offset="0%" stop-color="var(--ename-dark)" />
                                         <stop offset="100%" stop-color="var(--ename-dark-shade)" />
                                     </linearGradient>
-                                    <linearGradient id="backFoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="var(--ename-accent)" />
-                                        <stop offset="100%" stop-color="var(--ename-accent-dark)" />
-                                    </linearGradient>
-                                    <filter id="origamiShadowBack" x="-15%" y="-15%" width="140%" height="140%">
-                                        <feDropShadow dx="-4" dy="3" stdDeviation="5" flood-color="#000000" flood-opacity="0.32" />
-                                    </filter>
                                 </defs>
-                                <polygon points="230,0 480,0 480,270 280,270" fill="url(#backNavyGrad)" />
-                                <polygon points="230,0 185,135 250,185 280,270" fill="rgba(0,0,0,0.22)" />
-                                <polygon points="235,0 185,135 245,135" fill="url(#backFoldGrad)" filter="url(#origamiShadowBack)" />
-                                <polygon points="185,135 250,185 245,135" fill="var(--ename-accent-dark)" />
+                                <polygon points="0,0 344,0 314,270 0,270" fill="url(#backNavyGrad)" />
                             </svg>
 
-                            <!-- Left Side: Prominent Company Branding (Positioned further left) -->
-                            <div class="ename-back-left">
-                                <div class="ename-back-logo-wrap">
-                                    @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
-                                    {
-                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard, section = Model.Section })" alt="@card.CompanyName" class="ename-back-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
-                                        <svg class="ename-back-logo-svg ename-fallback-logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <rect x="5" y="5" width="30" height="30" rx="7" transform="rotate(45 20 20)" fill="currentColor" fill-opacity="0.14"></rect>
-                                            <path d="M14 22L20 15L26 22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"></path>
-                                        </svg>
-                                    }
-                                    else
-                                    {
-                                        <svg class="ename-back-logo-svg" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <rect x="5" y="5" width="30" height="30" rx="7" transform="rotate(45 20 20)" fill="currentColor" fill-opacity="0.14"></rect>
-                                            <path d="M14 22L20 15L26 22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"></path>
-                                        </svg>
-                                    }
-                                </div>
-                                <h5 class="ename-back-comp-name">@card.CompanyName</h5>
-                            </div>
-
-                            <!-- Right Side: Employee Details & Contact Info (Clear of all origami folds) -->
-                            <div class="ename-back-right">
+                            <!-- Left Dark Contact Block -->
+                            <div class="ename-back-info">
                                 <h4 id="enameEmpName" class="ename-contact-name">@card.FullName</h4>
-                                <span class="ename-contact-title">@card.JobTitle &middot; @card.Department</span>
+                                <span class="ename-contact-title">@card.JobTitle@if (!string.IsNullOrWhiteSpace(card.Department)) { <text> &middot; @card.Department</text> }</span>
+                                <span class="ename-accent-bar ename-back-accent-bar" aria-hidden="true"></span>
 
                                 <div class="ename-contact-list">
                                     @if (!string.IsNullOrWhiteSpace(card.OfficeAddress))
                                     {
                                         <div class="ename-contact-row" title="@card.OfficeAddress">
                                             <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
                                             </span>
                                             <span class="ename-contact-text">@card.OfficeAddress</span>
                                         </div>
@@ -669,7 +638,7 @@
                                     {
                                         <a href="tel:@card.MobilePhone" class="ename-contact-row" title="@L["Call {0}", card.MobilePhone]">
                                             <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
                                             </span>
                                             <span class="ename-contact-text">@card.MobilePhone</span>
                                         </a>
@@ -678,7 +647,7 @@
                                     {
                                         <a href="mailto:@card.WorkEmail" class="ename-contact-row" title="@L["Email {0}", card.WorkEmail]">
                                             <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                                             </span>
                                             <span class="ename-contact-text">@card.WorkEmail</span>
                                         </a>
@@ -687,13 +656,22 @@
                                     {
                                         <a href="@card.CompanyWebsite" target="_blank" rel="noopener noreferrer" class="ename-contact-row" title="@L["Visit {0}", card.CompanyWebsite]">
                                             <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                                             </span>
-                                            <span class="ename-contact-text">@card.CompanyWebsite</span>
+                                            <span class="ename-contact-text">@displayWebsite</span>
                                         </a>
                                     }
                                 </div>
                             </div>
+
+                            <!-- Right White QR Zone -->
+                            @if (!string.IsNullOrWhiteSpace(card.QrCodeDataUrl))
+                            {
+                                <div class="ename-back-qr-zone">
+                                    <img src="@card.QrCodeDataUrl" alt="@L["Contact QR code"]" class="ename-qr-img" />
+                                    <span class="ename-qr-caption">@L["Scan to save contact"]</span>
+                                </div>
+                            }
                         </div>
                     </div>
                 </div>

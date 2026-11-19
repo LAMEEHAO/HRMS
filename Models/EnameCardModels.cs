@@ -37,7 +37,8 @@ public sealed record EnameCardView(
     string ThemeDark,
     string ThemeAccent,
     string VCardText,
-    string ThemeClass = CompanyCardThemes.DefaultClass)
+    string ThemeClass = CompanyCardThemes.DefaultClass,
+    string? QrCodeDataUrl = null)
 {
     public static string BuildVCard(
         string fullName,

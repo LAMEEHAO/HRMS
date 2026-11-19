@@ -87,6 +87,13 @@ public sealed partial class InterviewWorkflowTests
         builder.Services.AddRateLimiter(options=>options.AddPolicy("recruitment-public",_=>RateLimitPartition.GetNoLimiter("isolated-public-form-test")));
         builder.Services.AddRateLimiter(options=>options.AddPolicy("careers-browse",_=>RateLimitPartition.GetNoLimiter("isolated-careers-test")));
         builder.Services.AddRazorPages().AddApplicationPart(typeof(InterviewsModel).Assembly);
+        var translationCatalog=new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root.FullName,"Resources","i18n"));
+        HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+        builder.Services.AddSingleton(translationCatalog);
+        builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory,HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+        builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>),typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+        builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(sp=>sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+        builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton(protection);
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();

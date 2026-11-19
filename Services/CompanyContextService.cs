@@ -84,23 +84,20 @@ public sealed class CurrentCompanyContext(IHttpContextAccessor httpContextAccess
 
 public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService? companyTime = null) : ICompanyContextService
 {
-    private static bool IsHeadquarters(string code, string name) =>
-        code.Trim().Equals("HQ", StringComparison.OrdinalIgnoreCase)
-        || name.Trim().Equals("HQ Holding Sdn Bhd", StringComparison.OrdinalIgnoreCase)
-        || name.Trim().Equals("HQ Holdings Sdn Bhd", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>
     /// Chooses a starting company exclusively from the caller's authorized
-    /// choices. The order is: sole company, HQ, configured default, home, then
-    /// the first deterministic choice.
+    /// choices. Employees always start in their home company (the company
+    /// whose employee list they belong to); accounts without an active home
+    /// company fall back to a configured default grant or the first
+    /// deterministic choice. Switching to another company happens only via
+    /// the company selection page.
     /// </summary>
     public static CompanyChoice? SelectDefault(IReadOnlyList<CompanyChoice> choices)
     {
         if (choices.Count == 0) return null;
         if (choices.Count == 1) return choices[0];
-        return choices.FirstOrDefault(choice => IsHeadquarters(choice.Code, choice.Name))
+        return choices.FirstOrDefault(choice => choice.IsHomeCompany)
             ?? choices.FirstOrDefault(choice => choice.IsDefault)
-            ?? choices.FirstOrDefault(choice => choice.IsHomeCompany)
             ?? choices[0];
     }
 
