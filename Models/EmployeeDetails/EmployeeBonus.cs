@@ -23,11 +23,6 @@ public sealed class EmployeeBonus
     [Column(TypeName = "decimal(18,2)")]
     public decimal Amount { get; set; }
 
-    [Required, MaxLength(30)]
-    public string Status { get; set; } = "Draft";
-
-    // Draft, PendingApproval, Approved, Rejected, Paid
-
     [MaxLength(500)]
     public string? Reason { get; set; }
 

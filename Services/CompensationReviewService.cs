@@ -530,13 +530,8 @@ public sealed class CompensationReviewService(
                                     Amount = r.BonusAmount,
                                     BonusType = "Performance / skills reward",
                                     Reason = $"Compensation review #{r.Id}",
-                                    Status = setup!.BonusRequireApproval
-                                        ? "PendingApproval"
-                                        : "Approved",
                                     CreatedBy = a.UserId.ToString(),
                                     CreatedAt = DateTime.UtcNow,
-                                    ApprovedBy = r.ApprovedBy.ToString(),
-                                    ApprovedAt = r.ApprovedAt?.UtcDateTime,
                                 };
                                 db.Add(bonus);
                                 await db.SaveChangesAsync(ct);
