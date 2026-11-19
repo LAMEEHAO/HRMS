@@ -128,7 +128,7 @@
                             <span class="company-status @(parameter.IsActive ? "active" : "inactive")"><i></i>@(parameter.IsActive ? L["Active"] : L["Inactive"])</span>
                         </div>
                         <div class="parameter-facts">
-                            <div class="parameter-value"><small>@L["Current value"]</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? L["Not set"].Value : parameter.DataType == "Company" ? Model.Companies.FirstOrDefault(value => value.Id.ToString() == parameter.Value).Name ?? L["Not set"].Value : parameter.Value)</strong><span>@L[parameter.DataType]</span></div>
+                            <div class="parameter-value"><small>@L["Current value"]</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? L["Not set"].Value : parameter.Value)</strong><span>@L[parameter.DataType]</span></div>
                             <div class="parameter-audit"><small>@L["Last updated"]</small><strong>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</strong><span>@parameter.UpdatedByName</span></div>
                         </div>
                         <footer class="parameter-actions">
@@ -207,11 +207,7 @@
                         </div>
                         <label class="parameter-value-field">
                             <span>@L["Parameter Value"] <b>*</b></span>
-                            @if (parameter.DataType == "Company")
-                            {
-                                <select asp-for="Input.Value"><option value="">@L["Not set"]</option>@foreach (var company in Model.Companies) { <option value="@company.Id">@company.Name</option> }</select>
-                            }
-                            else if (parameter.DataType == "Date Format")
+                            @if (parameter.DataType == "Date Format")
                             {
                                 <select asp-for="Input.Value"><option>dd MMM yyyy</option><option>dd/MM/yyyy</option><option>MM/dd/yyyy</option><option>yyyy-MM-dd</option></select>
                             }

@@ -823,6 +823,7 @@ public sealed class MyProfileModel(
             var addr = Employee.Branch?.Address ?? Employee.Company?.Address ?? string.Empty;
 
             var vCard = EnameCardView.BuildVCard(fullName, jobTitle, dept, compName, email, phone, addr, compWeb);
+            var qrCodeDataUrl = EnameCardQrCode.BuildPngDataUrl(vCard);
 
             EnameCard = new EnameCardView(
                 FullName: fullName,
@@ -839,7 +840,8 @@ public sealed class MyProfileModel(
                 ThemeDark: themeDark,
                 ThemeAccent: themeAccent,
                 VCardText: vCard,
-                ThemeClass: themeClass);
+                ThemeClass: themeClass,
+                QrCodeDataUrl: qrCodeDataUrl);
         }
 
         var typeCodes = new[] { "GENDER", "RACE", "RELIGION", "NATIONALITY", "MARITAL_STATUS", "RELATIONSHIP", "BANK", "DOCUMENT_TYPE", "TAX_RESIDENCY" };

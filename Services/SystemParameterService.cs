@@ -37,7 +37,6 @@ public sealed record SystemParameterView(
 
 public sealed record SystemParameterRuntimeValues(
     string EmployeeIdPrefix,
-    long? DefaultCompanyId,
     string DefaultCountry,
     string DefaultCurrency,
     string DateFormat,
@@ -49,7 +48,7 @@ public sealed record SystemParameterRuntimeValues(
     public string SystemName => "HQ HRMS";
 
     public static SystemParameterRuntimeValues Defaults { get; } = new(
-        "EMP", null, "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year);
+        "EMP", "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year);
 
     public string FormatDate(DateOnly value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
     public string FormatDate(DateTime value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
@@ -90,7 +89,6 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     private static readonly SystemParameterDefinition[] Definitions =
     [
         new("EMPLOYEE_ID_PREFIX", "Employee ID Prefix", "Employee", "Prefix", "EMP", "Employee numbers use the company code as prefix. Set a company override here to use a different prefix for that company."),
-        new("DEFAULT_COMPANY", "Default Company", "General", "Company", "", "Company selected by default in organisation-wide forms."),
         new("DEFAULT_COUNTRY", "Default Country", "General", "Country", "Malaysia", "Country preselected for new organisation and employee records."),
         new("DEFAULT_CURRENCY", "Default Currency", "Payroll", "Currency", "MYR", "ISO currency code used for monetary values."),
         new("DATE_FORMAT", "Date Format", "General", "Date Format", "dd MMM yyyy", "Standard display format for dates across the HRMS."),
@@ -134,12 +132,6 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                 .ToListAsync(cancellationToken);
             var existingKeys = existing.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var now = DateTimeOffset.UtcNow;
-            var defaultCompany = await db.Companies.AsNoTracking()
-                .Where(value => value.DeletedAt == null && value.IsActive
-                    && (!scopeCompanyId.HasValue || value.Id == scopeCompanyId.Value))
-                .OrderBy(value => value.Id)
-                .Select(value => value.Id.ToString())
-                .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
 
             var globalTemplates = scopeCompanyId.HasValue
                 ? await db.SystemSettings.AsNoTracking()
@@ -151,11 +143,9 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             {
                 var key = Key(definition.Code);
                 if (existingKeys.Contains(key)) continue;
-                var initial = definition.Code == "DEFAULT_COMPANY"
-                    ? defaultCompany
-                    : globalTemplates.TryGetValue(key, out var template)
-                        ? ReadMetadata(template.ValueJson).Value ?? definition.DefaultValue
-                        : definition.DefaultValue;
+                var initial = globalTemplates.TryGetValue(key, out var template)
+                    ? ReadMetadata(template.ValueJson).Value ?? definition.DefaultValue
+                    : definition.DefaultValue;
                 db.SystemSettings.Add(new SystemSetting
                 {
                     CompanyId = scopeCompanyId,
@@ -235,14 +225,12 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             values.TryGetValue(code, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : fallback;
 
         var defaults = SystemParameterRuntimeValues.Defaults;
-        var companyValue = Read(active, "DEFAULT_COMPANY", string.Empty);
         var pageSizeValue = Read(active, "DEFAULT_PAGE_SIZE", defaults.DefaultPageSize.ToString(CultureInfo.InvariantCulture));
         var timeoutValue = Read(active, "SESSION_TIMEOUT", defaults.SessionTimeoutMinutes.ToString(CultureInfo.InvariantCulture));
         var leaveYearValue = Read(active, "DEFAULT_LEAVE_YEAR", defaults.DefaultLeaveYear.ToString(CultureInfo.InvariantCulture));
 
         _runtimeValues = new SystemParameterRuntimeValues(
             Read(active, "EMPLOYEE_ID_PREFIX", defaults.EmployeeIdPrefix).ToUpperInvariant(),
-            long.TryParse(companyValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var companyId) ? companyId : null,
             Read(active, "DEFAULT_COUNTRY", defaults.DefaultCountry),
             Read(active, "DEFAULT_CURRENCY", defaults.DefaultCurrency).ToUpperInvariant(),
             Read(active, "DATE_FORMAT", defaults.DateFormat),
@@ -292,7 +280,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     public string? ValidateValue(SystemParameterView parameter, string? value)
     {
         var normalized = value?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(normalized)) return parameter.Code == "DEFAULT_COMPANY" ? null : Loc.T("A parameter value is required.");
+        if (string.IsNullOrWhiteSpace(normalized)) return Loc.T("A parameter value is required.");
         if (normalized.Length > 200) return Loc.T("The value cannot exceed 200 characters.");
 
         return parameter.DataType switch
@@ -304,10 +292,6 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             "Prefix" when !Regex.IsMatch(normalized, "^[A-Za-z0-9-]{1,10}$") => Loc.T("Use 1–10 letters, numbers, or hyphens."),
             "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => Loc.T("Enter a valid country name."),
             "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => Loc.T("Choose one of the supported date formats."),
-            "Company" when normalized.Length > 0 && (!long.TryParse(normalized, out var companyId)
-                || (!parameter.ScopeLabel.Equals("Global default", StringComparison.OrdinalIgnoreCase)
-                    && companyId != companyContext.CompanyId)
-                || !db.Companies.Any(value => value.Id == companyId && value.IsActive && value.DeletedAt == null)) => Loc.T("Choose the active company workspace."),
             "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => Loc.T("Enter a page size from 10 to 200."),
             "Integer" when parameter.Code is "RECRUITMENT_INVITATION_DAYS" or "RECRUITMENT_DECISION_DAYS" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 1 or > 30 => Loc.T("Enter between 1 and 30 days."),
             _ => null

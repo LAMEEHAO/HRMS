@@ -88,7 +88,10 @@
         error.hidden = true;
         try {
             await document.fonts.ready;
-            const logo = await loadExportLogo(flipper.querySelector('[data-export-logo]'));
+            const logoSource = sides
+                .map(side => flipper.querySelector('.ename-card-face-' + side.toLowerCase() + ' [data-export-logo]'))
+                .find(Boolean);
+            const logo = await loadExportLogo(logoSource);
             const faces = [];
             for (const side of sides) {
                 const face = flipper.querySelector('.ename-card-face-' + side.toLowerCase());
@@ -206,6 +209,10 @@
                         height: height / cardBounds.height
                     };
                     logoImage.style.visibility = 'hidden';
+                }
+                const qrImage = clonedFace.querySelector('.ename-qr-img');
+                if (qrImage && qrImage.src) {
+                    try { await qrImage.decode(); } catch { /* already decoded or fallback */ }
                 }
                 for (const icon of clonedFace.querySelectorAll('svg[stroke="currentColor"]')) {
                     icon.setAttribute('stroke', clone.defaultView.getComputedStyle(icon).color);

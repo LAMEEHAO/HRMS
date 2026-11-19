@@ -162,9 +162,9 @@ public sealed class LoginModel(
                      && !ReturnUrl.StartsWith("/ChooseCompany", StringComparison.OrdinalIgnoreCase)
             ? ReturnUrl
             : dashboardTarget;
-        // The effective default company is already signed into the cookie.
-        // Multi-company users enter it immediately and can switch later from
-        // the existing header selector.
+        // The employee's home company is signed into the cookie at login.
+        // Multi-company users switch to another authorized company explicitly
+        // from the company selection page.
         RedirectUrl = target;
         if (result.User.MustChangePassword)
         {

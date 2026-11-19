@@ -243,27 +243,14 @@ public sealed class CompanyAccessSetupModel(
 
         grant.ValidFrom = validFrom;
         grant.ValidUntil = validUntil;
-        grant.IsDefault = isDefault;
-
-        if (isDefault)
-        {
-            var otherDefaults = await db.UserCompanyAccesses
-                .Where(item => item.UserId == userId && item.CompanyId != companyId && item.IsDefault)
-                .ToListAsync(cancellationToken);
-            if (otherDefaults.Any(other => !_authorizedCompanyIds.Contains(other.CompanyId)))
-            {
-                ErrorMessage = Loc.T("An existing default belongs to a company you cannot manage. Ask an authorized administrator to change it.");
-                return Back(roleDashboard, userId);
-            }
-            foreach (var other in otherDefaults) other.IsDefault = false;
-        }
+        grant.IsDefault = false;
 
         audit.Record(
             "UserCompanyAccess",
             AuditAction.Update,
             userId,
             "Saved company access.",
-            new { UserId = userId, CompanyId = companyId, IsDefault = isDefault, ValidFrom = validFrom, ValidUntil = validUntil });
+            new { UserId = userId, CompanyId = companyId, IsDefault = false, ValidFrom = validFrom, ValidUntil = validUntil });
 
         try
         {
