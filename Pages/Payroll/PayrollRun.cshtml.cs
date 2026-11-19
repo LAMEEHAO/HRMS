@@ -385,7 +385,7 @@ namespace HrmsLogin.Pages.Payroll
 
             if (m < 1 || m > 12 || y < 2000 || y > 2100)
             {
-                TempData["Toast"] = "Choose a valid month and year (2000 to 2100).";
+                TempData["Toast"] = Loc.T("Choose a valid month and year (2000 to 2100).");
                 return RedirectToPage();
             }
 
@@ -416,7 +416,7 @@ namespace HrmsLogin.Pages.Payroll
             if (openRun != null)
             {
                 TempData["Toast"] =
-                    $"Finish the payroll run for {openRun} before starting another.";
+                    Loc.T("Finish the payroll run for {0} before starting another.", openRun);
                 return RedirectToPage();
             }
 
@@ -438,10 +438,10 @@ namespace HrmsLogin.Pages.Payroll
             var warning = "";
             if (laterRuns.Count > 0)
                 warning +=
-                    $" Later runs exist ({string.Join(", ", laterRuns)}); their PCB was not recalculated.";
+                    " " + Loc.T("Later runs exist ({0}); their PCB was not recalculated.", string.Join(", ", laterRuns));
             if (earlierMissing)
                 warning +=
-                    $" No earlier {y} run exists, so year-to-date PCB figures may be incomplete unless brought-forward values are set in the PCB profile.";
+                    " " + Loc.T("No earlier {0} run exists, so year-to-date PCB figures may be incomplete unless brought-forward values are set in the PCB profile.", y);
 
             // ============================================================
             // LOAD EMPLOYEES WITH VALID SALARY
@@ -515,7 +515,7 @@ namespace HrmsLogin.Pages.Payroll
             catch (DbUpdateException)
             {
                 TempData["Toast"] =
-                    $"A payroll run for {periodStart:MMMM yyyy} was just created. Refresh the page.";
+                    Loc.T("A payroll run for {0:MMMM yyyy} was just created. Refresh the page.", periodStart);
                 return RedirectToPage();
             }
             // Save first so PayrollRunID is generated.

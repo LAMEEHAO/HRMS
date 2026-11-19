@@ -582,7 +582,7 @@ public class PayslipModel : PageModel
                                 {
                                     if (payslip.TaxableAllowance > 0m)
                                     {
-                                        table.Cell().Text("Allowances — taxable");
+                                        table.Cell().Text(Loc.T("Allowances — taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -590,7 +590,7 @@ public class PayslipModel : PageModel
                                     }
                                     if (payslip.NonTaxableAllowance > 0m)
                                     {
-                                        table.Cell().Text("Allowances — non-taxable");
+                                        table.Cell().Text(Loc.T("Allowances — non-taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -599,7 +599,7 @@ public class PayslipModel : PageModel
                                 }
                                 else
                                 {
-                                    table.Cell().Text("Fixed Allowance");
+                                    table.Cell().Text(Loc.T("Fixed Allowance"));
                                     table
                                         .Cell()
                                         .AlignRight()
@@ -680,7 +680,7 @@ public class PayslipModel : PageModel
                                 {
                                     if (payslip.TaxableDeductions > 0m)
                                     {
-                                        table.Cell().Text("Other deductions — taxable");
+                                        table.Cell().Text(Loc.T("Other deductions — taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -688,7 +688,7 @@ public class PayslipModel : PageModel
                                     }
                                     if (payslip.NonTaxableDeductions > 0m)
                                     {
-                                        table.Cell().Text("Other deductions — non-taxable");
+                                        table.Cell().Text(Loc.T("Other deductions — non-taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -737,7 +737,7 @@ public class PayslipModel : PageModel
                         column
                             .Item()
                             .PaddingTop(4)
-                            .Text($"Net pay before PCB: RM {payslip.NetPay + payslip.Pcb:N2}")
+                            .Text(Loc.T("Net pay before PCB: RM {0:N2}", payslip.NetPay + payslip.Pcb))
                             .FontSize(8)
                             .FontColor("#64748B");
 
@@ -748,7 +748,7 @@ public class PayslipModel : PageModel
                                 .Item()
                                 .PaddingTop(6)
                                 .Text(
-                                    $"Taxable pay used for PCB this month: RM {payslip.TaxablePay:N2}"
+                                    Loc.T("Taxable pay used for PCB this month: RM {0:N2}", payslip.TaxablePay)
                                 )
                                 .FontSize(8)
                                 .FontColor("#64748B");
@@ -833,7 +833,7 @@ public class PayslipModel : PageModel
                     .Text(text =>
                     {
                         text.Span($"{companyName} · ");
-                        text.Span($"Payslip {payslip.Month} {payslip.Year}");
+                        text.Span(Loc.T("Payslip {0} {1}", payslip.Month, payslip.Year));
                     });
             });
         });

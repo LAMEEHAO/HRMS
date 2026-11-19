@@ -2,19 +2,18 @@
 @model HrmsLogin.Pages.Payroll.PcbClaimsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "PCB Relief Claims";
+    ViewData["Title"] = L["PCB Relief Claims"].Value;
     ViewData["CurrentModule"] = "pcb-claims";
 }
 
 <div class="dashboard-enter company-page setup-page module-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "PCB Relief Claims"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["PCB Relief Claims"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>PCB Relief Claims</h1>
-            <p>TP1 claims from employees. An approved claim reduces PCB from the month you choose. @Model.PendingCount
-                pending in @Model.Year.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["PCB Relief Claims"]</h1>
+            <p>@L["TP1 claims from employees. An approved claim reduces PCB from the month you choose."] @L["{0} pending in {1}.", Model.PendingCount, Model.Year]</p>
             </div>
         </header>
 
@@ -30,28 +29,28 @@
             <form method="get" class="company-filter-bar module-filter-bar">
                 <input type="hidden" name="PageNumber" value="1" />
                 <input type="number" name="Year" value="@Model.Year" min="2000" max="2100" style="width:90px"
-                       aria-label="Year" />
-                <select name="Status" onchange="this.form.submit()" aria-label="Status">
-                    <option value="">All statuses</option>
+                       aria-label="@L["Year"]" />
+                <select name="Status" onchange="this.form.submit()" aria-label="@L["Status"]">
+                    <option value="">@L["All statuses"]</option>
                     @foreach (var s in new[] { "Pending", "Approved", "Rejected" })
                     {
                         <option value="@s"
-                                selected="@(Model.Status == s)">@s</option>
+                                selected="@(Model.Status == s)">@L[s]</option>
                     }
                 </select>
-                <input type="search" name="Search" value="@Model.Search" placeholder="Employee name or number" />
-                <button type="submit" class="company-filter-button">Search</button>
+                <input type="search" name="Search" value="@Model.Search" placeholder="@L["Employee name or number"]" />
+                <button type="submit" class="company-filter-button">@L["Search"]</button>
             </form>
 
             <div class="company-table-wrap">
                 <table class="company-table">
                     <thead>
                         <tr>
-                            <th>Employee</th>
-                            <th>Claim</th>
-                            <th class="num">Amount (RM)</th>
-                            <th>Status</th>
-                            <th class="num">Action</th>
+                            <th>@L["Employee"]</th>
+                            <th>@L["Claim"]</th>
+                            <th class="num">@L["Amount (RM)"]</th>
+                            <th>@L["Status"]</th>
+                            <th class="num">@L["Action"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -59,7 +58,7 @@
                         {
                             <tr>
                                 <td colspan="5">
-                                    <div class="company-empty"><span>▤</span><strong>No claims found</strong></div>
+                                    <div class="company-empty"><span>▤</span><strong>@L["No claims found"]</strong></div>
                                 </td>
                             </tr>
                         }
@@ -68,15 +67,14 @@
                             <tr>
                                 <td><strong class="company-cell-primary">@r.EmployeeName</strong><small>@r.EmployeeNo</small>
                                 </td>
-                                <td>@r.Relief<small>@r.Description@(string.IsNullOrEmpty(r.Reference) ? "" : " · ref " +
-                                                                    r.Reference) · submitted @r.SubmittedAt.ToLocalTime().ToString("dd MMM yyyy")</small>
+                                <td>@r.Relief<small>@r.Description@(string.IsNullOrEmpty(r.Reference) ? "" : " · " + L["ref {0}", r.Reference]) · @L["submitted {0}", r.SubmittedAt.ToLocalTime().ToString("dd MMM yyyy")]</small>
                                 </td>
                                 <td class="num">@r.Amount.ToString("N2")</td>
                                 <td><span
-                                    class="company-status @(r.Status == "Approved" ? "approved" : r.Status == "Rejected" ? "rejected" : "pending")"><i></i>@r.Status</span>
+                                    class="company-status @(r.Status == "Approved" ? "approved" : r.Status == "Rejected" ? "rejected" : "pending")"><i></i>@L[r.Status]</span>
                                     @if (r.Status == "Approved")
                                     {
-                                        <small>from month @r.Month</small>
+                                        <small>@L["from month {0}", r.Month]</small>
                                     }
                                     @if (r.Status == "Rejected" && !string.IsNullOrEmpty(r.Reason))
                                     {
@@ -89,7 +87,7 @@
                                         <div class="module-actions end">
                                             <form method="post" asp-page-handler="Approve" class="module-actions">
                                                 <input type="hidden" name="id" value="@r.Id" />
-                                                <select name="month" aria-label="Applies from month">
+                                                <select name="month" aria-label="@L["Applies from month"]">
                                                     @for (var m = 1; m <= 12; m++)
                                                     {
                                                         <option value="@m"
@@ -98,13 +96,13 @@
                                                         </option>
                                                     }
                                                 </select>
-                                                <button type="submit" class="ms-mini-button sm primary">Approve</button>
+                                                <button type="submit" class="ms-mini-button sm primary">@L["Approve"]</button>
                                             </form>
                                             <form method="post" asp-page-handler="Reject" class="module-actions">
                                                 <input type="hidden" name="id" value="@r.Id" />
-                                                <input type="text" name="reason" maxlength="300" placeholder="Reason" required
+                                                <input type="text" name="reason" maxlength="300" placeholder="@L["Reason"]" required
                                                        style="width:140px" />
-                                                <button type="submit" class="ms-mini-button sm danger">Reject</button>
+                                                <button type="submit" class="ms-mini-button sm danger">@L["Reject"]</button>
                                             </form>
                                         </div>
                                     }
@@ -118,7 +116,7 @@
             @if (Model.Pages > 1)
             {
                 <footer class="company-pagination">
-                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                    <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
                     <div>
                         <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./PcbClaims" asp-route-Year="@Model.Year"
                            asp-route-Status="@Model.Status" asp-route-Search="@Model.Search"

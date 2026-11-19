@@ -209,10 +209,10 @@ public sealed class BonusesModel : PageModel
             string Who(long? id)
             {
                 if (id == null)
-                    return "System";
+                    return Loc.T("System");
                 var u = creators.FirstOrDefault(c => c.Id == id.Value);
                 if (u == null)
-                    return $"User {id}";
+                    return Loc.T("User {0}", id);
                 return
                     u.EmployeeId.HasValue
                     && empNames.TryGetValue(u.EmployeeId.Value, out var n)
@@ -243,7 +243,7 @@ public sealed class BonusesModel : PageModel
                     rowsOut.Add(
                         new SalaryChangeRow(
                             p?.EmployeeNo ?? "",
-                            p?.Name ?? $"Employee {current.EmployeeId}",
+                            p?.Name ?? Loc.T("Employee {0}", current.EmployeeId),
                             previous.BasicSalary,
                             current.BasicSalary,
                             current.EffectiveFrom,
@@ -270,7 +270,7 @@ public sealed class BonusesModel : PageModel
 
         string? Fail(string m)
         {
-            TempData["Error"] = Loc.T(m);
+            TempData["Error"] = m;
             return m;
         }
 
@@ -281,7 +281,7 @@ public sealed class BonusesModel : PageModel
             || effective == default
         )
         {
-            Fail("Choose an employee, a salary above zero and an effective date.");
+            Fail(Loc.T("Choose an employee, a salary above zero and an effective date."));
             return RedirectToPage();
         }
 
@@ -300,7 +300,7 @@ public sealed class BonusesModel : PageModel
 
         if (await IsOwnRecordAsync(employee.Id))
         {
-            Fail("You cannot change your own salary.");
+            Fail(Loc.T("You cannot change your own salary."));
             return RedirectToPage();
         }
 
@@ -315,7 +315,7 @@ public sealed class BonusesModel : PageModel
         )
         {
             Fail(
-                "Payroll for that month or later is already approved or paid. Choose a later effective date."
+                Loc.T("Payroll for that month or later is already approved or paid. Choose a later effective date.")
             );
             return RedirectToPage();
         }
@@ -325,7 +325,7 @@ public sealed class BonusesModel : PageModel
 
         if (rows.Any(h => h.EffectiveFrom >= effective))
         {
-            Fail("A salary already starts on or after that date. Choose a later date.");
+            Fail(Loc.T("A salary already starts on or after that date. Choose a later date."));
             return RedirectToPage();
         }
 
@@ -336,7 +336,7 @@ public sealed class BonusesModel : PageModel
             .FirstOrDefault();
         if (current != null && current.BasicSalary == newSalary)
         {
-            Fail("That is already the employee's salary on that date.");
+            Fail(Loc.T("That is already the employee's salary on that date."));
             return RedirectToPage();
         }
 
@@ -344,7 +344,7 @@ public sealed class BonusesModel : PageModel
         if (template == null)
         {
             Fail(
-                "This employee has no salary record to copy the salary type from. Add their first salary on the employee profile."
+                Loc.T("This employee has no salary record to copy the salary type from. Add their first salary on the employee profile.")
             );
             return RedirectToPage();
         }

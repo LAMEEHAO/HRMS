@@ -95,11 +95,11 @@
                                 <th>@L["Employee"]</th>
                                 <th>@L["Payroll Month"]</th>
                                 <th>@L["Bonus Type"]</th>
-                                <th>Assigned on</th>
-                                <th>Assigned by</th>
+                                <th>@L["Assigned on"]</th>
+                                <th>@L["Assigned by"]</th>
                                 <th class="num">@L["Amount"]</th>
                                 <th>@L["Payroll Run"]</th>
-                                <th>Reason</th>
+                                <th>@L["Reason"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -120,7 +120,7 @@
                                         <td>
                                             <strong class="company-cell-primary">
                                                 @(Model.Employees.FirstOrDefault(e => e.Id == bonus.EmployeeId)?.Name
-                                                    ?? $"Employee {bonus.EmployeeId}")
+                                                    ?? L["Employee {0}", bonus.EmployeeId].Value)
                                             </strong>
                                             <small>
                                                 @(Model.Employees.FirstOrDefault(e => e.Id == bonus.EmployeeId)?.EmployeeNo ?? "—")
@@ -142,13 +142,13 @@
                     {
                         <div class="salary-history-pagination" id="bonusPagination">
                             <span id="bonusPageInfo">
-                                Showing 1–10 of @Model.Bonuses.Count()
+                                @L["Showing {0}–{1} of {2}", 1, 10, Model.Bonuses.Count()]
                             </span>
                             <div class="salary-history-pagination-actions">
                                 <button type="button" id="bonusPrev" class="salary-history-arrow"
-                                        aria-label="Previous 10 records" disabled>‹</button>
+                                        aria-label="@L["Previous 10 records"]" disabled>‹</button>
                                 <button type="button" id="bonusNext" class="salary-history-arrow"
-                                        aria-label="Next 10 records">›</button>
+                                        aria-label="@L["Next 10 records"]">›</button>
                             </div>
                         </div>
                     }
@@ -215,16 +215,16 @@
                     @if (Model.SalaryChanges.Count > 10)
                     {
                         <div class="salary-history-pagination" id="salaryHistoryPagination">
-                            <span id="salaryHistoryPageInfo">Showing 1–10 of @Model.SalaryChanges.Count</span>
+                            <span id="salaryHistoryPageInfo">@L["Showing {0}–{1} of {2}", 1, 10, Model.SalaryChanges.Count]</span>
 
                             <div class="salary-history-pagination-actions">
                                 <button type="button" id="salaryHistoryPrev" class="salary-history-arrow"
-                                        aria-label="Previous 10 records" disabled>
+                                        aria-label="@L["Previous 10 records"]" disabled>
                                     ‹
                                 </button>
 
                                 <button type="button" id="salaryHistoryNext" class="salary-history-arrow"
-                                        aria-label="Next 10 records">
+                                        aria-label="@L["Next 10 records"]">
                                     ›
                                 </button>
                             </div>
@@ -351,14 +351,23 @@
 
 @section Scripts {
     <script>
+        const bonusText = {
+            confirmBonus: @Json.Serialize(L["Assign a bonus of RM {0} to {1} for {2}?\nThere is no approval step. It goes into payroll immediately."].Value),
+            confirmSalary: @Json.Serialize(L["Change basic salary for {0} from RM {1} to RM {2} effective {3}?\nPayroll will use it from that date."].Value),
+            effectiveSince: @Json.Serialize(L["Effective since {0}"].Value),
+            noSalary: @Json.Serialize(L["No salary on record"].Value),
+            noSalaryHint: @Json.Serialize(L["A salary type is copied from an existing record, so a first salary must be added on the employee profile."].Value),
+            showing: @Json.Serialize(L["Showing {0}–{1} of {2}"].Value)
+        };
+        const bonusFormat = (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => args[i] ?? m);
+
         document.getElementById('bonusForm')?.addEventListener('submit', function (e) {
             var f = e.target;
             var sel = f.querySelector('[name="Input.EmployeeId"]');
             var name = sel.selectedOptions[0] ? sel.selectedOptions[0].text.trim() : '';
             var amount = parseFloat(f.querySelector('[name="Input.Amount"]').value || '0').toFixed(2);
             var period = f.querySelector('[name="Input.PayPeriod"]').value;
-            if (!confirm('Assign a bonus of RM ' + amount + ' to ' + name + ' for ' + period +
-                '?\nThere is no approval step. It goes into payroll immediately.')) e.preventDefault();
+            if (!confirm(bonusFormat(bonusText.confirmBonus, amount, name, period))) e.preventDefault();
         });
 
         document.getElementById('salaryForm')?.addEventListener('submit', function (e) {
@@ -369,8 +378,7 @@
             var old = opt ? opt.dataset.salary : '';
             var amount = parseFloat(f.querySelector('[name="Salary.NewSalary"]').value || '0').toFixed(2);
             var date = f.querySelector('[name="Salary.EffectiveDate"]').value;
-            if (!confirm('Change basic salary for ' + name + ' from RM ' + old + ' to RM ' + amount +
-                ' effective ' + date + '?\nPayroll will use it from that date.')) e.preventDefault();
+            if (!confirm(bonusFormat(bonusText.confirmSalary, name, old, amount, date))) e.preventDefault();
         });
 
 
@@ -387,10 +395,10 @@
                 var since = document.getElementById('salaryCurrentSince');
                 if (salary && salary !== 'none') {
                     amount.textContent = 'RM ' + salary;
-                    since.textContent = opt.dataset.from ? 'Effective since ' + opt.dataset.from : '';
+                    since.textContent = opt.dataset.from ? bonusFormat(bonusText.effectiveSince, opt.dataset.from) : '';
                 } else {
-                    amount.textContent = 'No salary on record';
-                    since.textContent = 'A salary type is copied from an existing record, so a first salary must be added on the employee profile.';
+                    amount.textContent = bonusText.noSalary;
+                    since.textContent = bonusText.noSalaryHint;
                 }
                 box.style.display = '';
             }
@@ -464,7 +472,7 @@
 
                 if (pageInfo) {
                     pageInfo.textContent =
-                        `Showing ${start + 1}–${end} of ${rows.length}`;
+                        bonusFormat(bonusText.showing, start + 1, end, rows.length);
                 }
 
                 if (previousButton) {
@@ -521,7 +529,7 @@
 
                 if (pageInfo) {
                     pageInfo.textContent =
-                        `Showing ${start + 1}–${end} of ${rows.length}`;
+                        bonusFormat(bonusText.showing, start + 1, end, rows.length);
                 }
 
                 if (previousButton) {

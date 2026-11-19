@@ -28,15 +28,15 @@
                 <form method="post" asp-page-handler="CalculateBatch" id="start-run-form"
                       data-existing="@string.Join(",", Model.ExistingPeriods)"
                       style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                    <label class="sr-only" for="runMonth">Month</label>
+                    <label class="sr-only" for="runMonth">@L["Month"]</label>
                     <select id="runMonth" name="month">
                         @for (var i = 1; i <= 12; i++)
                         {
                             var name = System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(i);
-                            <option value="@i" data-name="@name" selected="@(i == Model.DefaultMonth)">@name</option>
+                            <option value="@i" data-name="@L[name]" selected="@(i == Model.DefaultMonth)">@L[name]</option>
                         }
                     </select>
-                    <label class="sr-only" for="runYear">Year</label>
+                    <label class="sr-only" for="runYear">@L["Year"]</label>
                     <input id="runYear" name="year" type="number" min="2000" max="2100" value="@Model.DefaultYear"/>
                     <button type="submit" class="dashboard-button company-primary-button">
                         <span aria-hidden="true">＋</span> @L["Start New Payroll Run"]
@@ -527,6 +527,7 @@
                     var m = document.getElementById('runMonth');
                     var y = document.getElementById('runYear');
                     var btn = f.querySelector('button[type=submit]');
+                    var alreadyExists = @Json.Serialize(L["{0} (already exists)"].Value);
 
                     function sync() {
                         var yr = parseInt(y.value, 10);
@@ -534,7 +535,7 @@
                             var key = yr + '-' + ('0' + o.value).slice(-2);
                             var isTaken = taken.indexOf(key) > -1;
                             o.disabled = isTaken;
-                            o.textContent = o.dataset.name + (isTaken ? ' (already exists)' : '');
+                            o.textContent = isTaken ? alreadyExists.replace('{0}', o.dataset.name) : o.dataset.name;
                         });
                         if (m.selectedOptions[0] && m.selectedOptions[0].disabled) {
                             var free = Array.prototype.find.call(m.options, function (o) { return !o.disabled; });
