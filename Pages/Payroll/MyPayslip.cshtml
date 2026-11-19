@@ -210,9 +210,23 @@
                         <span>@L["Fixed Allowance"]</span>
                         <strong id="modalAllowance"></strong>
                     </div>
-                    <div class="module-payslip-line total-line">
+                    <div class="module-payslip-line" id="modalTaxAllowRow" style="display:none;">
+                        <span>Allowances — taxable</span><strong id="modalTaxAllow"></strong>
+                    </div>
+                    <div class="module-payslip-line" id="modalNonTaxAllowRow" style="display:none;">
+                        <span>Allowances — non-taxable</span><strong id="modalNonTaxAllow"></strong>
+                    </div>
+                    <div class="module-payslip-line" id="modalOvertimeRow" style="display:none;">
+                        <span>Overtime</span><strong id="modalOvertime"></strong>
+                    </div>
+                    <div class="module-payslip-line" id="modalBonusRow" style="display:none;">
+                        <span>Bonus</span><strong id="modalBonus"></strong>
+                    </div>
+                     <div class="module-payslip-line total-line">
                         <span>@L["Gross Pay"]</span>
                         <strong id="modalGross"></strong>
+                    <div class="module-payslip-line" id="modalTaxablePayRow" style="display:none;">
+                        <small>Taxable pay used for PCB</small><small id="modalTaxablePay"></small>
                     </div>
                 </div>
 
@@ -243,6 +257,12 @@
                         <span>@L["Other Deductions"]</span>
                         <strong id="modalOtherDed"></strong>
                     </div>
+                    <div class="module-payslip-line" id="modalTaxDedRow" style="display:none;">
+                        <span>Other deductions — taxable</span><strong id="modalTaxDed"></strong>
+                    </div>
+                    <div class="module-payslip-line" id="modalNonTaxDedRow" style="display:none;">
+                        <span>Other deductions — non-taxable</span><strong id="modalNonTaxDed"></strong>
+                    </div>
                     <div class="module-payslip-line total-line">
                         <span>@L["Total Deductions"]</span>
                         <strong id="modalTotalDeductions"></strong>
@@ -253,6 +273,10 @@
                 <div class="module-highlight module-netpay">
                     <small>@L["Net Pay"]</small>
                     <strong id="modalNetPay">RM 0.00</strong>
+                </div>
+                <div class="module-payslip-line">
+                    <small>Net pay before PCB</small>
+                    <small id="modalNetBeforeTax"></small>
                 </div>
 
                 <!-- EMPLOYER CONTRIBUTIONS -->
@@ -403,14 +427,27 @@
             // EARNINGS
             // -------------------------------------------------
 
-            document.getElementById("modalBasicSalary").textContent =
-                formatRM(payslip.basicSalary);
+            const show = (id, on) => document.getElementById(id).style.display = on ? "" : "none";
 
-            document.getElementById("modalAllowance").textContent =
-                formatRM(payslip.fixedAllowance);
+            const taxAllow = Number(payslip.taxableAllowance || 0);
+            const nonTaxAllow = Number(payslip.nonTaxableAllowance || 0);
+            const split = taxAllow + nonTaxAllow > 0;
+            document.getElementById("modalAllowance").textContent = formatRM(payslip.fixedAllowance);
+            show("modalAllowanceRow", !split);
+            show("modalTaxAllowRow", split && taxAllow > 0);
+            show("modalNonTaxAllowRow", split && nonTaxAllow > 0);
+            document.getElementById("modalTaxAllow").textContent = formatRM(taxAllow);
+            document.getElementById("modalNonTaxAllow").textContent = formatRM(nonTaxAllow);
 
-            document.getElementById("modalGross").textContent =
-                formatRM(payslip.grossPay);
+            document.getElementById("modalOvertime").textContent = formatRM(payslip.overtime || 0);
+            show("modalOvertimeRow", (payslip.overtime || 0) > 0);
+            document.getElementById("modalBonus").textContent = formatRM(payslip.bonus || 0);
+            show("modalBonusRow", (payslip.bonus || 0) > 0);
+
+            document.getElementById("modalTaxablePay").textContent = formatRM(payslip.taxablePay || 0);
+            show("modalTaxablePayRow", (payslip.taxablePay || 0) > 0);
+
+
 
 
             // -------------------------------------------------
@@ -441,14 +478,16 @@
                 unpaidRow.style.display = "none";
             }
 
-            const otherRow = document.getElementById("modalOtherDedRow");
-            if ((payslip.otherDeductions || 0) > 0) {
-                document.getElementById("modalOtherDed").textContent =
-                    formatRM(payslip.otherDeductions);
-                otherRow.style.display = "";
-            } else {
-                otherRow.style.display = "none";
-            }
+            // Other deductions
+            const taxDed = Number(payslip.taxableDeductions || 0);
+            const nonTaxDed = Number(payslip.nonTaxableDeductions || 0);
+            const splitDed = taxDed + nonTaxDed > 0;
+            document.getElementById("modalTaxDed").textContent = formatRM(taxDed);
+            document.getElementById("modalNonTaxDed").textContent = formatRM(nonTaxDed);
+            document.getElementById("modalOtherDed").textContent = formatRM(payslip.otherDeductions || 0);
+            show("modalTaxDedRow", splitDed && taxDed > 0);
+            show("modalNonTaxDedRow", splitDed && nonTaxDed > 0);
+            show("modalOtherDedRow", !splitDed && (payslip.otherDeductions || 0) > 0);
 
             document.getElementById("modalTotalDeductions").textContent =
                 `− ${formatRM(payslip.totalDeductions)}`;
@@ -492,6 +531,7 @@
             document.getElementById("modalYtdPcb").textContent =
                 formatRM(payslip.ytdPcb);
 
+            document.getElementById("modalNetBeforeTax").textContent = formatRM(Number(payslip.netPay) + Number(payslip.pcb));
 
             // -------------------------------------------------
             // PDF LINK

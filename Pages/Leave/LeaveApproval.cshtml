@@ -18,6 +18,11 @@
         <div class="company-heading-actions">
             <span class="access-badge">@L["{0} pending", Model.Summary.PendingApproval]</span>
         </div>
+        <div class="company-heading-actions">
+            <a asp-page="/Approvals/ApprovalBackups" class="dashboard-button company-cancel-button">
+                Going away? Choose a backup approver →
+            </a>
+        </div>
     </header>
 
     <section class="company-metric-grid cols-4" aria-label="@L["Leave approval summary"]">
@@ -140,7 +145,8 @@
                                             @if (balanceAfter.HasValue)
                                             {
                                                 <span class="@(balanceAfter < 0 ? "module-negative" : "")">
-                                                    @(Math.Floor(balanceAfter.Value) + (balanceAfter.Value - Math.Floor(balanceAfter.Value) >= 0.5m ? 0.5m : 0m)) d
+                                                    @(Math.Floor(balanceAfter.Value) + (balanceAfter.Value -
+                                    Math.Floor(balanceAfter.Value) >= 0.5m ? 0.5m : 0m)) d
                                                 </span>
                                             }
                                             else
@@ -224,6 +230,10 @@
                                                         }
                                                         else
                                                         {
+                                                            @if (Model.DecidingAsBackup.TryGetValue(application.Id, out var coveredFor))
+                                                            {
+                                                                <div class="approval-flow-note">You are deciding as backup for @coveredFor.</div>
+                                                            }
                                                             <div class="approval-actions">
                                                                 <form method="post" asp-page-handler="Approve">
                                                                     <input type="hidden" name="id" value="@application.Id" />

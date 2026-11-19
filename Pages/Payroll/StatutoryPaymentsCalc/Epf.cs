@@ -16,11 +16,9 @@ public class EpfCalculator
         if (monthlyWage <= 0 || employee?.IsExempt == true)
             return new StatutoryResult();
 
-        // Employee rate: the age-60+ rate when 60 and above, otherwise the standard rate.
-        // A per-employee override wins over both.
         decimal employeeRate = Age60Above
-            ? settings.EpfEmployeeRate
-            : settings.EpfEmployeeRateAge60Plus;
+            ? settings.EpfEmployeeRateAge60Plus
+            : settings.EpfEmployeeRate;
         if (employee?.EmployeeRateOverride is decimal employeeOverride)
             employeeRate = employeeOverride;
 

@@ -50,6 +50,10 @@ namespace HrmsLogin.Pages.Payroll
         public Dictionary<long, string> DepartmentNameByEmployeeId { get; private set; } = new();
         public int FilteredTotal { get; private set; }
 
+        /// <summary>Pay periods ("yyyy-MM") that already have a run, so the form can disable them.</summary>
+        public List<string> ExistingPeriods { get; private set; } = new();
+        public int DefaultMonth => DateTime.Today.Month;
+        public int DefaultYear => DateTime.Today.Year;
         public int Pages => Math.Max(1, (int)Math.Ceiling(FilteredTotal / (double)PageSize));
 
         public PayrollRunModel(
@@ -343,7 +347,6 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task OnGetAsync()
         {
-            // Viewing a register must not recalculate or persist payroll. Refresh is an explicit POST.
             await LoadCurrentBatchAsync();
             await LoadRegisterFiltersAsync();
 
@@ -351,13 +354,20 @@ namespace HrmsLogin.Pages.Payroll
             RunValidationCheck();
 
             await LoadReportsAsync();
+
+            var companyId = _companyContext.RequireCompanyId();
+            ExistingPeriods = await _context
+                .PayrollRuns.AsNoTracking()
+                .Where(x => x.CompanyId == companyId)
+                .Select(x => x.PayPeriod)
+                .ToListAsync();
         }
 
         // ============================================================
         // STEP 1: CALCULATE
         // ============================================================
 
-        public async Task<IActionResult> OnPostCalculateBatchAsync()
+        public async Task<IActionResult> OnPostCalculateBatchAsync(int? month, int? year)
         {
             var companyId = _companyContext.RequireCompanyId();
 
@@ -368,44 +378,88 @@ namespace HrmsLogin.Pages.Payroll
             }
 
             // ============================================================
-            // DETERMINE PAYROLL PERIOD
+            // DETERMINE PAYROLL PERIOD (chosen by the user; defaults to this month)
             // ============================================================
+            var m = month ?? DateTime.Today.Month;
+            var y = year ?? DateTime.Today.Year;
 
-            var periodStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-
-            var periodEnd = periodStart.AddMonths(1).AddDays(-1);
-
-            var period = periodStart.ToString("yyyy-MM");
-
-            // ============================================================
-            // PREVENT DUPLICATE ACTIVE PAYROLL RUN
-            // ============================================================
-
-            // Prevent more than one payroll run for the same pay period
-            var existingPayroll = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
-                x.CompanyId == companyId && x.PayPeriod == period
-            );
-
-            if (existingPayroll != null)
+            if (m < 1 || m > 12 || y < 2000 || y > 2100)
             {
-                TempData["Toast"] =
-                    Loc.T("A payroll run already exists for {0} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.", period);
-                //+ $"Payroll Run #{existingPayroll.PayrollRunID} is currently '{existingPayroll.Status}'.";
-
+                TempData["Toast"] = "Choose a valid month and year (2000 to 2100).";
                 return RedirectToPage();
             }
+
+            var periodStart = new DateTime(y, m, 1);
+            var periodEnd = periodStart.AddMonths(1).AddDays(-1);
+            var period = periodStart.ToString("yyyy-MM");
+
+            var pcbSnapshots = new List<EmployeePcbHistory?>();
+
+            // ============================================================
+            // ONE RUN PER PAY PERIOD
+            // ============================================================
+            var periodTaken = await _context.PayrollRuns.AnyAsync(x =>
+                x.CompanyId == companyId && x.PayPeriod == period
+            );
+            if (periodTaken)
+            {
+                TempData["Toast"] =
+                    Loc.T("A payroll run already exists for {periodStart:MMMM yyyy} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.", period);
+                return RedirectToPage();
+            }
+
+            // The page only shows one unfinished run, so don't allow a second to start.
+            var openRun = await _context
+                .PayrollRuns.Where(x => x.CompanyId == companyId && x.Status != "Paid")
+                .Select(x => x.PayPeriod)
+                .FirstOrDefaultAsync();
+            if (openRun != null)
+            {
+                TempData["Toast"] =
+                    $"Finish the payroll run for {openRun} before starting another.";
+                return RedirectToPage();
+            }
+
+            var laterRuns = await _context
+                .PayrollRuns.Where(x =>
+                    x.CompanyId == companyId && string.Compare(x.PayPeriod, period) > 0
+                )
+                .Select(x => x.PayPeriod)
+                .ToListAsync();
+
+            var earlierMissing =
+                !await _context.PayrollRuns.AnyAsync(x =>
+                    x.CompanyId == companyId
+                    && x.PayPeriod.StartsWith(y + "-")
+                    && string.Compare(x.PayPeriod, period) < 0
+                )
+                && m > 1;
+
+            var warning = "";
+            if (laterRuns.Count > 0)
+                warning +=
+                    $" Later runs exist ({string.Join(", ", laterRuns)}); their PCB was not recalculated.";
+            if (earlierMissing)
+                warning +=
+                    $" No earlier {y} run exists, so year-to-date PCB figures may be incomplete unless brought-forward values are set in the PCB profile.";
+
             // ============================================================
             // LOAD EMPLOYEES WITH VALID SALARY
             // ============================================================
 
             var periodStartDate = DateOnly.FromDateTime(periodStart);
+            var periodEndDate = DateOnly.FromDateTime(periodEnd);
 
             var employees = await _context
                 .Employees.Where(e =>
                     e.CompanyId == companyId
                     && e.DeletedAt == null
+                    // Had joined by the end of the period
+                    && e.DateOfJoining <= periodEndDate
+                    // Still employed at some point in the period. With no last working date, the
+                    // employee must currently be active; with one, it must not be before the period.
                     && (
-                        e.IsActive
+                        (e.LastWorkingDate == null && e.IsActive)
                         || (e.LastWorkingDate != null && e.LastWorkingDate >= periodStartDate)
                     )
                     && _context
@@ -413,14 +467,12 @@ namespace HrmsLogin.Pages.Payroll
                         .Any(h =>
                             h.EmployeeId == e.Id
                             && h.BasicSalary > 0
-                            && h.EffectiveFrom <= DateOnly.FromDateTime(periodEnd)
-                            && (
-                                h.EffectiveTo == null
-                                || h.EffectiveTo >= DateOnly.FromDateTime(periodStart)
-                            )
+                            && h.EffectiveFrom <= periodEndDate
+                            && (h.EffectiveTo == null || h.EffectiveTo >= periodStartDate)
                         )
                 )
                 .ToListAsync();
+                
             if (!employees.Any())
             {
                 TempData["Toast"] =
@@ -456,7 +508,16 @@ namespace HrmsLogin.Pages.Payroll
             };
 
             _context.PayrollRuns.Add(payrollRun);
-
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                TempData["Toast"] =
+                    $"A payroll run for {periodStart:MMMM yyyy} was just created. Refresh the page.";
+                return RedirectToPage();
+            }
             // Save first so PayrollRunID is generated.
             await _context.SaveChangesAsync();
 
@@ -536,6 +597,7 @@ namespace HrmsLogin.Pages.Payroll
                     };
 
                     payrollItems.Add(payrollItem);
+                    pcbSnapshots.Add(result.PcbHistory);
                 }
                 catch (Exception ex)
                 {
@@ -565,6 +627,11 @@ namespace HrmsLogin.Pages.Payroll
 
             _context.PayrollItems.AddRange(payrollItems);
 
+            foreach (var snapshot in pcbSnapshots)
+                await _payrollCalculationService.SavePcbHistoryAsync(
+                    payrollRun.PayrollRunID,
+                    snapshot
+                );
             // ============================================================
             // LOCK APPROVED OVERTIME AND BONUSES TO THIS PAYROLL RUN
             // Only for the employees in this run, using the same rule the calculation used.
@@ -590,7 +657,7 @@ namespace HrmsLogin.Pages.Payroll
             await _context.SaveChangesAsync();
 
             TempData["Toast"] =
-                Loc.T("Payroll batch calculated successfully, including approved overtime and approved unpaid leave.");
+                Loc.T("Payroll batch {periodStart:MMMM yyyy} calculated successfully, including approved overtime and approved unpaid leave.") + warning;
 
             return RedirectToPage();
         }
@@ -622,6 +689,8 @@ namespace HrmsLogin.Pages.Payroll
             var refreshed = 0;
             var skipped = 0;
             var recalculated = new List<PayrollItem>();
+
+            var pcbSnapshots = new List<EmployeePcbHistory?>();
 
             foreach (var item in items)
             {
@@ -664,7 +733,8 @@ namespace HrmsLogin.Pages.Payroll
                     item.TaxableDeductions = result.TaxableDeductions;
                     item.NonTaxableDeductions = result.NonTaxableDeductions;
                     item.TaxablePay = result.TaxablePay;
-                    
+                    pcbSnapshots.Add(result.PcbHistory);
+
                     refreshed++;
                     recalculated.Add(item);
                 }
@@ -677,6 +747,9 @@ namespace HrmsLogin.Pages.Payroll
             // Nothing is saved if any employee failed, same as before.
             if (errors.Count > 0)
                 return (refreshed, skipped, errors);
+
+            foreach (var snapshot in pcbSnapshots)
+                await _payrollCalculationService.SavePcbHistoryAsync(batch.PayrollRunID, snapshot);
 
             await _payrollCalculationService.LockApprovedItemsAsync(
                 batch.PayrollRunID,
@@ -1263,6 +1336,20 @@ namespace HrmsLogin.Pages.Payroll
             record.NetSalary = record.GrossSalary - record.TotalDeductions;
             record.IsManuallyAdjusted = true;
 
+            var editMonth = DateTime.ParseExact(batch.PayPeriod + "-01", "yyyy-MM-dd", null);
+            var ledger = await _context
+                .Set<EmployeePcbHistory>()
+                .FirstOrDefaultAsync(h =>
+                    h.EmployeeId == record.EmployeeId
+                    && h.TaxYear == editMonth.Year
+                    && h.TaxMonth == editMonth.Month
+                );
+            if (ledger != null)
+            {
+                ledger.MtdPaid = record.Pcb;
+                ledger.Notes = "PCB edited manually";
+            }
+
             // The report this edit answers is closed as Amended (and the employee is notified).
             var closed = false;
             if (f.ReportId is int reportId)
@@ -1464,6 +1551,13 @@ namespace HrmsLogin.Pages.Payroll
                 payslip.TotalDeductions = item.TotalDeductions;
 
                 payslip.NetPay = item.NetSalary;
+
+                payslip.TaxableAllowance = item.TaxableAllowance;
+                payslip.NonTaxableAllowance = item.NonTaxableAllowance;
+                payslip.TaxableDeductions = item.TaxableDeductions;
+                payslip.NonTaxableDeductions = item.NonTaxableDeductions;
+                payslip.OtherDeductions = item.OtherDeductions;
+                payslip.TaxablePay = item.TaxablePay;
             }
         }
 
