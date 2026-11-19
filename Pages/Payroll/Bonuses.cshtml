@@ -106,7 +106,7 @@
                             @if (!Model.Bonuses.Any())
                             {
                                 <tr>
-                                    <td colspan="7">
+                                    <td colspan="8">
                                         <div class="company-empty"><span>▤</span><strong>@L["No bonus records found"]</strong><small>@L["Click “Create Bonus” to add one."]</small>
                                         </div>
                                     </td>
@@ -128,7 +128,7 @@
                                         </td>
                                         <td class="nowrap">@bonus.PayPeriod</td>
                                         <td>@L[bonus.BonusType ?? ""]</td>
-                                        <td>@bonus.CreatedAt</td>
+                                        <td class="nowrap">@bonus.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
                                         <td>@bonus.CreatedBy</td>
                                         <td class="num">@bonus.Amount.ToString("N2")</td>
                                         <td>@(bonus.PayrollRunID?.ToString() ?? L["Not assigned"].Value)</td>
