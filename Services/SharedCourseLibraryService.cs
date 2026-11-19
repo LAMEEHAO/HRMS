@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -215,19 +216,19 @@ public sealed class SharedCourseLibraryService(
             var access = await GetAccessAsync(user, ct);
             if (access is null || (!access.CanCreate && !access.CanEdit))
             {
-                return SharedCourseOperationResult.Fail("You are not authorized to create or edit shared courses.");
+                return SharedCourseOperationResult.Fail(Loc.T("You are not authorized to create or edit shared courses."));
             }
 
             if (string.IsNullOrWhiteSpace(input.Title))
             {
-                return SharedCourseOperationResult.Fail("Course title is required.");
+                return SharedCourseOperationResult.Fail(Loc.T("Course title is required."));
             }
 
             // 1. Validate enrolment_mode
             var validModes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SELF", "REQUIRED", "ASSIGNED_ONLY" };
             if (string.IsNullOrWhiteSpace(input.EnrolmentMode) || !validModes.Contains(input.EnrolmentMode.Trim()))
             {
-                return SharedCourseOperationResult.Fail("Enrolment mode must be one of: SELF, REQUIRED, ASSIGNED_ONLY.");
+                return SharedCourseOperationResult.Fail(Loc.T("Enrolment mode must be one of: SELF, REQUIRED, ASSIGNED_ONLY."));
             }
             var mode = input.EnrolmentMode.Trim().ToUpperInvariant();
             var isMandatory = string.Equals(mode, "REQUIRED", StringComparison.OrdinalIgnoreCase);
@@ -236,14 +237,14 @@ public sealed class SharedCourseLibraryService(
             var validScopes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL", "SELECTED" };
             if (string.IsNullOrWhiteSpace(input.AudienceScope) || !validScopes.Contains(input.AudienceScope.Trim()))
             {
-                return SharedCourseOperationResult.Fail("Audience scope must be one of: ALL, SELECTED.");
+                return SharedCourseOperationResult.Fail(Loc.T("Audience scope must be one of: ALL, SELECTED."));
             }
             var scope = input.AudienceScope.Trim().ToUpperInvariant();
 
             // 3. For mode REQUIRED, require due_days > 0
             if (mode == "REQUIRED" && (!input.DueDays.HasValue || input.DueDays.Value <= 0))
             {
-                return SharedCourseOperationResult.Fail("Courses with REQUIRED enrolment mode must specify due days greater than 0.");
+                return SharedCourseOperationResult.Fail(Loc.T("Courses with REQUIRED enrolment mode must specify due days greater than 0."));
             }
 
             // 4. Server-side validation of audience company and department IDs
@@ -252,13 +253,13 @@ public sealed class SharedCourseLibraryService(
                 var companyIds = input.SelectedCompanyIds?.Distinct().ToList() ?? [];
                 if (companyIds.Count == 0)
                 {
-                    return SharedCourseOperationResult.Fail("At least one company must be selected when audience scope is SELECTED.");
+                    return SharedCourseOperationResult.Fail(Loc.T("At least one company must be selected when audience scope is SELECTED."));
                 }
 
                 var activeCompanyCount = await db.Companies.CountAsync(c => companyIds.Contains(c.Id) && c.DeletedAt == null && c.IsActive, ct);
                 if (activeCompanyCount != companyIds.Count)
                 {
-                    return SharedCourseOperationResult.Fail("One or more selected companies are invalid or inactive.");
+                    return SharedCourseOperationResult.Fail(Loc.T("One or more selected companies are invalid or inactive."));
                 }
 
                 var deptSelections = input.SelectedDepartments ?? [];
@@ -272,7 +273,7 @@ public sealed class SharedCourseLibraryService(
 
                     if (validDepts.Count != deptIds.Count)
                     {
-                        return SharedCourseOperationResult.Fail("One or more selected departments are invalid.");
+                        return SharedCourseOperationResult.Fail(Loc.T("One or more selected departments are invalid."));
                     }
 
                     // Verify department belongs to the specified company
@@ -281,7 +282,7 @@ public sealed class SharedCourseLibraryService(
                         var match = validDepts.FirstOrDefault(d => d.Id == sel.DepartmentId);
                         if (match == null || match.CompanyId != sel.CompanyId)
                         {
-                            return SharedCourseOperationResult.Fail("Selected department does not belong to the chosen company.");
+                            return SharedCourseOperationResult.Fail(Loc.T("Selected department does not belong to the chosen company."));
                         }
                     }
                 }
@@ -308,7 +309,7 @@ public sealed class SharedCourseLibraryService(
             {
                 if (!access.CanCreate)
                 {
-                    return SharedCourseOperationResult.Fail("You do not have permission to create courses.");
+                    return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to create courses."));
                 }
 
                 // Create new shared course
@@ -357,7 +358,7 @@ public sealed class SharedCourseLibraryService(
             {
                 if (!access.CanEdit)
                 {
-                    return SharedCourseOperationResult.Fail("You do not have permission to edit courses.");
+                    return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to edit courses."));
                 }
 
                 course = await db.Courses
@@ -368,7 +369,7 @@ public sealed class SharedCourseLibraryService(
 
                 if (course is null)
                 {
-                    return SharedCourseOperationResult.Fail("Course not found.");
+                    return SharedCourseOperationResult.Fail(Loc.T("Course not found."));
                 }
 
                 // Resolve version
@@ -395,7 +396,7 @@ public sealed class SharedCourseLibraryService(
                 if (string.Equals(currentVersion.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(currentVersion.Status, "Retired", StringComparison.OrdinalIgnoreCase))
                 {
-                    return SharedCourseOperationResult.Fail($"Version {currentVersion.VersionNo} is {currentVersion.Status} and cannot be edited. Please create a new draft.");
+                    return SharedCourseOperationResult.Fail(Loc.T("Version {0} is {1} and cannot be edited. Please create a new draft.", currentVersion.VersionNo, Loc.T(currentVersion.Status)));
                 }
 
                 // Update course properties
@@ -459,7 +460,7 @@ public sealed class SharedCourseLibraryService(
                 await courseAccess.AutoEnrollCourseAsync(course.Id, db, ct);
             }
 
-            return SharedCourseOperationResult.Ok("Course saved successfully.", course.Id, version.Id);
+            return SharedCourseOperationResult.Ok(Loc.T("Course saved successfully."), course.Id, version.Id);
         }, ct);
     }
 
@@ -566,7 +567,7 @@ public sealed class SharedCourseLibraryService(
         var activeModules = version.Modules.Where(m => m.DeletedAt == null).ToList();
         if (activeModules.Count == 0)
         {
-            return SharedCourseOperationResult.Fail("Version must contain at least one module before it can be submitted or published.");
+            return SharedCourseOperationResult.Fail(Loc.T("Version must contain at least one module before it can be submitted or published."));
         }
 
         if (version.Quiz != null && version.Quiz.DeletedAt == null)
@@ -574,7 +575,7 @@ public sealed class SharedCourseLibraryService(
             var quizErrors = _courseContent.ValidateQuizEntity(version.Quiz);
             if (quizErrors.Count > 0)
             {
-                return SharedCourseOperationResult.Fail($"Quiz validation failed: {string.Join("; ", quizErrors)}");
+                return SharedCourseOperationResult.Fail(Loc.T("Quiz validation failed: {0}", string.Join("; ", quizErrors)));
             }
         }
 
@@ -583,7 +584,7 @@ public sealed class SharedCourseLibraryService(
         {
             if (!course.DueDays.HasValue || course.DueDays.Value <= 0)
             {
-                return SharedCourseOperationResult.Fail("Courses with REQUIRED enrolment mode must specify due days greater than 0.");
+                return SharedCourseOperationResult.Fail(Loc.T("Courses with REQUIRED enrolment mode must specify due days greater than 0."));
             }
         }
 
@@ -595,7 +596,7 @@ public sealed class SharedCourseLibraryService(
         var access = await GetAccessAsync(user, ct);
         if (access is null || (!access.CanEdit && !access.CanCreate))
         {
-            return SharedCourseOperationResult.Fail("You do not have permission to submit courses for approval.");
+            return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to submit courses for approval."));
         }
 
         var version = await db.CourseVersions
@@ -609,12 +610,12 @@ public sealed class SharedCourseLibraryService(
 
         if (version is null)
         {
-            return SharedCourseOperationResult.Fail("Version not found.");
+            return SharedCourseOperationResult.Fail(Loc.T("Version not found."));
         }
 
         if (version.Status != "Draft")
         {
-            return SharedCourseOperationResult.Fail($"Only Draft versions can be submitted. Current status: {version.Status}");
+            return SharedCourseOperationResult.Fail(Loc.T("Only Draft versions can be submitted. Current status: {0}", Loc.T(version.Status)));
         }
 
         var validationError = ValidateVersionForRelease(version);
@@ -645,7 +646,7 @@ public sealed class SharedCourseLibraryService(
         );
 
         await db.SaveChangesAsync(ct);
-        return SharedCourseOperationResult.Ok("Version submitted for approval.", courseId, versionId);
+        return SharedCourseOperationResult.Ok(Loc.T("Version submitted for approval."), courseId, versionId);
     }
 
     public async Task<SharedCourseOperationResult> PublishVersionAsync(long courseId, long versionId, ClaimsPrincipal user, CancellationToken ct = default)
@@ -655,7 +656,7 @@ public sealed class SharedCourseLibraryService(
             var access = await GetAccessAsync(user, ct);
             if (access is null || !access.CanApprove)
             {
-                return SharedCourseOperationResult.Fail("You do not have permission to publish or approve courses.");
+                return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to publish or approve courses."));
             }
 
             var version = await db.CourseVersions
@@ -669,12 +670,12 @@ public sealed class SharedCourseLibraryService(
 
             if (version is null)
             {
-                return SharedCourseOperationResult.Fail("Version not found.");
+                return SharedCourseOperationResult.Fail(Loc.T("Version not found."));
             }
 
             if (version.Status == "Published")
             {
-                return SharedCourseOperationResult.Fail("Version is already published.");
+                return SharedCourseOperationResult.Fail(Loc.T("Version is already published."));
             }
 
             var validationError = ValidateVersionForRelease(version);
@@ -694,7 +695,7 @@ public sealed class SharedCourseLibraryService(
                 var lastEditorId = version.SubmittedBy ?? version.CreatedBy;
                 if (lastEditorId.HasValue && userId > 0 && lastEditorId.Value == userId)
                 {
-                    return SharedCourseOperationResult.Fail("An approver must differ from the last editor. Assign another platform administrator to publish.");
+                    return SharedCourseOperationResult.Fail(Loc.T("An approver must differ from the last editor. Assign another platform administrator to publish."));
                 }
             }
 
@@ -740,7 +741,7 @@ public sealed class SharedCourseLibraryService(
                 await courseAccess.AutoEnrollCourseAsync(course.Id, db, ct);
             }
 
-            return SharedCourseOperationResult.Ok($"Version {version.VersionNo} published successfully.", courseId, versionId);
+            return SharedCourseOperationResult.Ok(Loc.T("Version {0} published successfully.", version.VersionNo), courseId, versionId);
         }, ct);
     }
 
@@ -749,7 +750,7 @@ public sealed class SharedCourseLibraryService(
         var access = await GetAccessAsync(user, ct);
         if (access is null || !access.CanApprove)
         {
-            return SharedCourseOperationResult.Fail("You do not have permission to retire courses.");
+            return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to retire courses."));
         }
 
         var version = await db.CourseVersions
@@ -758,7 +759,7 @@ public sealed class SharedCourseLibraryService(
 
         if (version is null)
         {
-            return SharedCourseOperationResult.Fail("Version not found.");
+            return SharedCourseOperationResult.Fail(Loc.T("Version not found."));
         }
 
         var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -790,7 +791,7 @@ public sealed class SharedCourseLibraryService(
         );
 
         await db.SaveChangesAsync(ct);
-        return SharedCourseOperationResult.Ok($"Version {version.VersionNo} retired.", courseId, versionId);
+        return SharedCourseOperationResult.Ok(Loc.T("Version {0} retired.", version.VersionNo), courseId, versionId);
     }
 
     public async Task<SharedCourseOperationResult> CreateDraftFromPublishedAsync(long courseId, ClaimsPrincipal user, string? changeNote, CancellationToken ct = default)
@@ -798,7 +799,7 @@ public sealed class SharedCourseLibraryService(
         var access = await GetAccessAsync(user, ct);
         if (access is null || (!access.CanEdit && !access.CanCreate))
         {
-            return SharedCourseOperationResult.Fail("You do not have permission to create drafts.");
+            return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to create drafts."));
         }
 
         var course = await db.Courses
@@ -807,7 +808,7 @@ public sealed class SharedCourseLibraryService(
 
         if (course is null)
         {
-            return SharedCourseOperationResult.Fail("Course not found.");
+            return SharedCourseOperationResult.Fail(Loc.T("Course not found."));
         }
 
         // Only one Draft or PendingApproval version per course
@@ -817,7 +818,7 @@ public sealed class SharedCourseLibraryService(
         if (existingActive is not null)
         {
             return SharedCourseOperationResult.Ok(
-                $"Opened existing {existingActive.Status} version {existingActive.VersionNo}.",
+                Loc.T("Opened existing {0} version {1}.", Loc.T(existingActive.Status), existingActive.VersionNo),
                 course.Id,
                 existingActive.Id
             );
@@ -940,7 +941,7 @@ public sealed class SharedCourseLibraryService(
         );
 
         await db.SaveChangesAsync(ct);
-        return SharedCourseOperationResult.Ok($"Created new Draft Version {newDraft.VersionNo}.", course.Id, newDraft.Id);
+        return SharedCourseOperationResult.Ok(Loc.T("Created new Draft Version {0}.", newDraft.VersionNo), course.Id, newDraft.Id);
     }
 
     public async Task<SharedCourseOperationResult> MoveLearnersToLatestVersionAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
@@ -948,7 +949,7 @@ public sealed class SharedCourseLibraryService(
         var access = await GetAccessAsync(user, ct);
         if (access is null || (!access.CanEdit && !access.CanApprove))
         {
-            return SharedCourseOperationResult.Fail("You do not have permission to manage course versions.");
+            return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to manage course versions."));
         }
 
         var course = await db.Courses
@@ -957,7 +958,7 @@ public sealed class SharedCourseLibraryService(
 
         if (course is null)
         {
-            return SharedCourseOperationResult.Fail("Course not found.");
+            return SharedCourseOperationResult.Fail(Loc.T("Course not found."));
         }
 
         var latestPublished = course.Versions
@@ -967,7 +968,7 @@ public sealed class SharedCourseLibraryService(
 
         if (latestPublished is null)
         {
-            return SharedCourseOperationResult.Fail("No published version available to move learners to.");
+            return SharedCourseOperationResult.Fail(Loc.T("No published version available to move learners to."));
         }
 
         // Only learners with incomplete enrolments are moved
@@ -979,7 +980,7 @@ public sealed class SharedCourseLibraryService(
 
         if (activeEnrollments.Count == 0)
         {
-            return SharedCourseOperationResult.Ok("No in-progress learners needed to be moved.", courseId, latestPublished.Id);
+            return SharedCourseOperationResult.Ok(Loc.T("No in-progress learners needed to be moved."), courseId, latestPublished.Id);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -1010,7 +1011,7 @@ public sealed class SharedCourseLibraryService(
         );
 
         await db.SaveChangesAsync(ct);
-        return SharedCourseOperationResult.Ok($"Successfully moved {activeEnrollments.Count} learner(s) to Version {latestPublished.VersionNo}.", courseId, latestPublished.Id);
+        return SharedCourseOperationResult.Ok(Loc.T("Successfully moved {0} learner(s) to Version {1}.", activeEnrollments.Count, latestPublished.VersionNo), courseId, latestPublished.Id);
     }
 
     public async Task<SharedCourseOperationResult> DeleteCourseAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
@@ -1018,7 +1019,7 @@ public sealed class SharedCourseLibraryService(
         var access = await GetAccessAsync(user, ct);
         if (access is null || !access.CanDelete)
         {
-            return SharedCourseOperationResult.Fail("You do not have permission to delete courses.");
+            return SharedCourseOperationResult.Fail(Loc.T("You do not have permission to delete courses."));
         }
 
         var course = await db.Courses
@@ -1028,14 +1029,14 @@ public sealed class SharedCourseLibraryService(
 
         if (course is null)
         {
-            return SharedCourseOperationResult.Fail("Course not found.");
+            return SharedCourseOperationResult.Fail(Loc.T("Course not found."));
         }
 
         // Hard/soft delete blocked if enrolments exist
         var hasEnrolments = await db.CourseEnrollments.AnyAsync(e => e.CourseId == courseId && e.DeletedAt == null, ct);
         if (hasEnrolments)
         {
-            return SharedCourseOperationResult.Fail("A course with existing enrolments cannot be deleted. Retire the course instead to preserve learner history and certificates.");
+            return SharedCourseOperationResult.Fail(Loc.T("A course with existing enrolments cannot be deleted. Retire the course instead to preserve learner history and certificates."));
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -1055,7 +1056,7 @@ public sealed class SharedCourseLibraryService(
         );
 
         await db.SaveChangesAsync(ct);
-        return SharedCourseOperationResult.Ok("Course deleted successfully.", courseId);
+        return SharedCourseOperationResult.Ok(Loc.T("Course deleted successfully."), courseId);
     }
 
     public async Task<List<SharedCourseAggregateReportItem>> GetAggregateReportAsync(long? courseId = null, CancellationToken ct = default)

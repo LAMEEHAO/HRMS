@@ -23,13 +23,19 @@ IF OBJECT_ID('dbo.recruitment_restricted_roles', 'U') IS NULL
 DECLARE @setup_id bigint =
 (
     SELECT TOP 1 id FROM dbo.modules
-    WHERE module_code IN ('RECRUITMENT_SETUP', 'RECRUITMENT')
+    WHERE module_code IN ('SYSTEM_COMPANY_ADMIN', 'IT_SETUP', 'SYSTEM', 'RECRUITMENT_SETUP', 'RECRUITMENT')
       AND deleted_at IS NULL
-    ORDER BY CASE WHEN module_code = 'RECRUITMENT_SETUP' THEN 0 ELSE 1 END, id
+    ORDER BY CASE module_code
+        WHEN 'SYSTEM_COMPANY_ADMIN' THEN 0
+        WHEN 'RECRUITMENT_SETUP' THEN 1
+        WHEN 'IT_SETUP' THEN 2
+        WHEN 'SYSTEM' THEN 3
+        ELSE 4
+    END, id
 );
 
 IF @setup_id IS NULL
-    THROW 55514, 'RECRUITMENT_SETUP module is missing.', 1;
+    THROW 55514, 'Expected parent container module for RECRUITMENT_USER_GROUPS_SETUP is missing.', 1;
 
 IF NOT EXISTS
 (

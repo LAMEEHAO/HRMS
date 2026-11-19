@@ -15597,8 +15597,16 @@ body.ename-modal-open {
 }
 
 /* Modal Footer Action Buttons */
+.ename-export-error {
+  margin: 0;
+  padding: 8px 20px;
+  color: #b91c1c;
+}
+
 .ename-modal-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding: 12px 20px;
@@ -15608,8 +15616,17 @@ body.ename-modal-open {
 
 .ename-btn-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.ename-export-format {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
 }
 
 .ename-card-btn {
@@ -15763,6 +15780,7 @@ body.ename-modal-open {
   .ename-modal-overlay,
   .ename-modal-header,
   .ename-modal-footer,
+  .ename-export-error,
   .ename-flip-hint {
     display: none !important;
   }

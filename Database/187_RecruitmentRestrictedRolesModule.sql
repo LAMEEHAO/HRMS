@@ -42,26 +42,21 @@ END;
 DECLARE @setup_id bigint =
 (
     SELECT TOP 1 id FROM dbo.modules
-    WHERE module_code = 'RECRUITMENT_SETUP'
+    WHERE module_code IN ('SYSTEM_COMPANY_ADMIN', 'IT_SETUP', 'SYSTEM', 'RECRUITMENT_SETUP', 'RECRUITMENT')
       AND deleted_at IS NULL
-    ORDER BY id
+    ORDER BY CASE module_code
+        WHEN 'SYSTEM_COMPANY_ADMIN' THEN 0
+        WHEN 'RECRUITMENT_SETUP' THEN 1
+        WHEN 'IT_SETUP' THEN 2
+        WHEN 'SYSTEM' THEN 3
+        ELSE 4
+    END, id
 );
 
 IF @setup_id IS NULL
-BEGIN
-    SET @setup_id =
-    (
-        SELECT TOP 1 id FROM dbo.modules
-        WHERE module_code = 'RECRUITMENT'
-          AND deleted_at IS NULL
-        ORDER BY id
-    );
-END;
+    THROW 55501, 'System Company Administration / Recruitment Setup container module could not be resolved.', 1;
 
-IF @setup_id IS NULL
-    THROW 55501, 'Recruitment Setup module could not be resolved.', 1;
-
--- 2. Insert or update child setup module RECRUITMENT_USER_GROUPS_SETUP under RECRUITMENT_SETUP
+-- 2. Insert or update child setup module RECRUITMENT_USER_GROUPS_SETUP under Current Company Administration
 IF NOT EXISTS (SELECT 1 FROM dbo.modules WHERE module_code = 'RECRUITMENT_USER_GROUPS_SETUP')
 BEGIN
     INSERT dbo.modules
@@ -73,9 +68,9 @@ BEGIN
     )
     VALUES
     (
-        'RECRUITMENT_USER_GROUPS_SETUP', N'Onboarding User Groups Setup', @setup_id,
-        N'Configure which HRMS user groups are assignable vs. restricted when converting a candidate to an employee.',
-        10, 1, @now, 'PAGE', 'recruitment-user-groups-setup',
+        'RECRUITMENT_USER_GROUPS_SETUP', N'Assignable User Groups', @setup_id,
+        N'Configure which active HRMS user groups are assignable vs. restricted in the selected company.',
+        40, 1, @now, 'PAGE', 'recruitment-user-groups-setup',
         0, 1, 0, 0,
         0, 0, 0, 'COMPANY', 'COMPANY'
     );
@@ -83,10 +78,10 @@ END
 ELSE
 BEGIN
     UPDATE dbo.modules
-    SET module_name = N'Onboarding User Groups Setup',
+    SET module_name = N'Assignable User Groups',
         parent_module_id = @setup_id,
-        description = N'Configure which HRMS user groups are assignable vs. restricted when converting a candidate to an employee.',
-        sort_order = 10,
+        description = N'Configure which active HRMS user groups are assignable vs. restricted in the selected company.',
+        sort_order = 40,
         is_active = 1,
         module_type = 'PAGE',
         route_slug = 'recruitment-user-groups-setup',

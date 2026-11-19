@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -42,15 +43,21 @@ public sealed class AddEmployeeModel(
     [TempData] public string? WarningMessage { get; set; }
 
     public sealed record Choice(long Id, string Label);
-    public sealed record PositionChoice(long Id, string Title, string DepartmentName, string GradeLabel, long? BranchId);
+    public sealed record PositionChoice(long Id, string Title, string DepartmentName, string GradeLabel, long? BranchId, int GradeLevel, long? ReportsToPositionId);
+    public sealed record SupervisorOption(long Id, string Label, int GradeLevel, long PositionId);
+    public sealed record SupervisorPositionGroup(long PositionId, string PositionTitle, string GradeName, int GradeLevel, List<SupervisorOption> Supervisors);
     public List<Choice> Branches { get; private set; } = [];
     public List<PositionChoice> Positions { get; private set; } = [];
     public List<Choice> Superiors { get; private set; } = [];
+    public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
     public List<ReferenceValue> References { get; private set; } = [];
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r => r.ReferenceType.TypeCode == type);
     public IEnumerable<ReferenceValue> StatusChoices => Ref("EMPLOYMENT_STATUS").Where(r => r.ValueCode is "PROBATION" or "CONFIRMED");
     public string CurrencyCode { get; private set; } = SystemParameterRuntimeValues.Defaults.DefaultCurrency;
     public bool HasTopLevelEmployee { get; private set; }
+    public bool HasOtherCompanyLeader { get; private set; }
+    public int CurrentLeaderGradeLevel { get; private set; }
+    public string? CurrentLeaderLabel { get; private set; }
     public bool ShowDuplicateAcknowledgement { get; private set; }
     public bool CanOpenEmployeeList { get; private set; }
     /// <summary>User groups the signed-in user may give (server-filtered; re-checked on POST).</summary>
@@ -80,7 +87,7 @@ public sealed class AddEmployeeModel(
         if (denied is not null) return denied;
         if (!await ConsumeSubmissionTokenAsync(ct))
         {
-            ModelState.AddModelError(string.Empty, "This form was already submitted or has expired. Check the Employee List before adding this employee again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This form was already submitted or has expired. Check the Employee List before adding this employee again."));
             KeepAcknowledgementOnlyForSameIdentity();
             return await RenderAsync(ct);
         }
@@ -92,7 +99,7 @@ public sealed class AddEmployeeModel(
 
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var result = await creation.CreateAsync(Input, ct);
             // The employee and login are committed. Only now is the setup link created and emailed
             // (never inside the transaction). SendSetupLinkAsync does not throw on delivery failure.
@@ -100,11 +107,11 @@ public sealed class AddEmployeeModel(
                 ? await passwordLinks.SendSetupLinkAsync(newUserId, ct)
                 : SetupLinkResult.NotEligible;
             SuccessMessage = result.LoginEmail is { } loginEmail
-                ? $"{result.FullName} was added as {result.EmployeeNo}. A login was created for {loginEmail} in group {result.UserGroupName}."
-                    + (setup == SetupLinkResult.Sent ? " A password setup link (valid for 48 hours) was emailed to that address." : string.Empty)
-                : $"{result.FullName} was added as {result.EmployeeNo}. No login account was created.";
+                ? Loc.T("{0} was added as {1}. A login was created for {2} in group {3}.", result.FullName, result.EmployeeNo, loginEmail, result.UserGroupName)
+                    + (setup == SetupLinkResult.Sent ? " " + Loc.T("A password setup link (valid for 48 hours) was emailed to that address.") : string.Empty)
+                : Loc.T("{0} was added as {1}. No login account was created.", result.FullName, result.EmployeeNo);
             var setupWarning = result.UserId.HasValue && setup != SetupLinkResult.Sent
-                ? "The setup email could not be sent, so the employee cannot sign in yet. Open the employee's Login account card and choose Resend setup link once email delivery works."
+                ? Loc.T("The setup email could not be sent, so the employee cannot sign in yet. Open the employee's Login account card and choose Resend setup link once email delivery works.")
                 : null;
             var warnings = new[] { result.Warning, result.LoginWarning, setupWarning }.Where(w => !string.IsNullOrWhiteSpace(w)).ToArray();
             WarningMessage = warnings.Length == 0 ? null : string.Join(" ", warnings);
@@ -118,7 +125,7 @@ public sealed class AddEmployeeModel(
             // Nothing was saved. The message never contains submitted values.
             db.ChangeTracker.Clear();
             ModelState.AddModelError(string.Empty, ex is EmployeeRuleException ? ex.Message
-                : "The employee could not be saved because the data changed or conflicts with existing records. Nothing was saved; review and try again.");
+                : Loc.T("The employee could not be saved because the data changed or conflicts with existing records. Nothing was saved; review and try again."));
             if (ex is DuplicateIdentityException duplicate)
             {
                 // A fresh warning for the identity just checked: issue its token and
@@ -190,7 +197,8 @@ public sealed class AddEmployeeModel(
     {
         Input.LoginAccount ??= new() { CreateLogin = true };
         Input.LoginAccount.CreateLogin = true;
-        UserGroups = await userGroups.GetGrantableAsync(ct);
+        if (Input.EmergencyContacts.Count == 0) Input.EmergencyContacts.Add(new());
+        UserGroups = await userGroups.GetRecruitmentAssignableAsync(ct);
         CanOpenEmployeeList = await CanOpenEmployeeListAsync(ct);
         CurrencyCode = (await systemParameters.GetRuntimeValuesAsync(ct)).DefaultCurrency;
         References = await db.ReferenceValues.AsNoTracking().Include(r => r.ReferenceType)
@@ -203,12 +211,47 @@ public sealed class AddEmployeeModel(
             .Where(p => p.CompanyId == _companyId && p.IsActive && p.DeletedAt == null && p.Department.IsActive && p.Department.DeletedAt == null)
             .OrderBy(p => p.PositionTitle)
             .Select(p => new PositionChoice(p.Id, p.PositionTitle, p.Department.DepartmentName,
-                p.JobGrade.GradeName + " (" + p.JobGrade.GradeCode + ")", p.Department.BranchId))
+                p.JobGrade.GradeName + " (" + p.JobGrade.GradeCode + ")", p.Department.BranchId, p.JobGrade.GradeLevel, p.ReportsToPositionId))
             .ToListAsync(ct);
-        Superiors = await db.Employees.AsNoTracking()
-            .Where(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null)
-            .OrderBy(e => e.FullName).Select(e => new Choice(e.Id, e.EmployeeNo + " · " + e.FullName)).ToListAsync(ct);
-        HasTopLevelEmployee = await db.Employees.AnyAsync(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null, ct);
+
+        var currentLeader = await db.Employees.AsNoTracking()
+            .Where(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
+            .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
+            .ThenBy(e => e.Id)
+            .Select(e => new { Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"), GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
+            .FirstOrDefaultAsync(ct);
+        HasTopLevelEmployee = currentLeader != null;
+        HasOtherCompanyLeader = currentLeader != null;
+        CurrentLeaderGradeLevel = currentLeader?.GradeLevel ?? 0;
+        CurrentLeaderLabel = currentLeader?.Label;
+
+        var supervisorRows = await (from e in db.Employees.AsNoTracking()
+            join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id
+            join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
+            where e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null
+            orderby g.GradeLevel descending, p.PositionTitle, e.FullName
+            select new
+            {
+                e.Id,
+                e.EmployeeNo,
+                FullName = e.FullName ?? "Employee",
+                PositionId = p.Id,
+                p.PositionTitle,
+                g.GradeName,
+                g.GradeLevel
+            }).ToListAsync(ct);
+
+        SupervisorGroups = supervisorRows
+            .GroupBy(x => new { x.PositionId, x.PositionTitle, x.GradeName, x.GradeLevel })
+            .Select(grp => new SupervisorPositionGroup(
+                grp.Key.PositionId,
+                grp.Key.PositionTitle,
+                grp.Key.GradeName,
+                grp.Key.GradeLevel,
+                grp.Select(x => new SupervisorOption(x.Id, $"{x.EmployeeNo} · {x.FullName}", x.GradeLevel, x.PositionId)).ToList()
+            ))
+            .ToList();
+        Superiors = supervisorRows.Select(x => new Choice(x.Id, $"{x.EmployeeNo} · {x.FullName}")).ToList();
     }
 
     private async Task IssueTokenAsync(CancellationToken cancellationToken)

@@ -4,18 +4,18 @@
 @using System.Text.Encodings.Web
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Vacancies & Postings";
+    ViewData["Title"] = L["Vacancies & Postings"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "recruitment-vacancies";
     var role = Model.Definition.Slug;
 
     var chips = new List<(string Label, string Value, int? Count, bool IsActive)>
     {
-        ("All", "", null, string.IsNullOrEmpty(Model.Filter)),
-        ("Draft", "draft", null, Model.Filter == "draft"),
-        ("Open", "open", null, Model.Filter == "open"),
-        ("Closed", "closed", null, Model.Filter == "closed"),
-        ("Archived", "archived", null, Model.Filter == "archived")
+        (L["All"].Value, "", null, string.IsNullOrEmpty(Model.Filter)),
+        (L["Draft"].Value, "draft", null, Model.Filter == "draft"),
+        (L["Open"].Value, "open", null, Model.Filter == "open"),
+        (L["Closed"].Value, "closed", null, Model.Filter == "closed"),
+        (L["Archived"].Value, "archived", null, Model.Filter == "archived")
     };
     var baseUrl = Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = Model.Tab });
 }
@@ -25,13 +25,13 @@
 <div class="dashboard-enter">
     <header class="page-heading">
         <div>
-            <span class="page-kicker">Recruitment Pipeline</span>
-            <h1>Vacancies &amp; Job Postings</h1>
-            <p>Active job openings and public career portal postings.</p>
+            <span class="page-kicker">@L["Recruitment Pipeline"]</span>
+            <h1>@L["Vacancies & Job Postings"]</h1>
+            <p>@L["Active job openings and public career portal postings."]</p>
         </div>
         <div class="header-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
             <a class="dashboard-button secondary" href="@(Model.CompanyCareerPageUrl ?? "/careers")" target="_blank" rel="noopener">
-                View public career page ↗
+                @L["View public career page ↗"]
             </a>
         </div>
     </header>
@@ -51,11 +51,11 @@
     <div style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 2px solid var(--dash-border-subtle, #f1f3f7); padding-bottom: 4px;">
         <a class="filter-chip @(Model.Tab == "vacancies" || string.IsNullOrEmpty(Model.Tab) ? "active" : "")"
            href="@Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = "vacancies" })">
-            Job Vacancies
+            @L["Job Vacancies"]
         </a>
         <a class="filter-chip @(Model.Tab == "postings" ? "active" : "")"
            href="@Url.Page("/Dashboard/RecruitmentVacancies", new { roleDashboard = role, Tab = "postings" })">
-            External Job Postings
+            @L["External Job Postings"]
         </a>
     </div>
 
@@ -63,23 +63,23 @@
     {
         <section class="dash-card" style="padding: 24px; border: 1px solid var(--dash-border, #e1e6f0); border-radius: 14px; background: var(--dash-surface, #fff);">
             <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 16px;">
-                External Postings (@Model.TotalCount)
+                @L["External Postings ({0})", Model.TotalCount]
             </div>
             <div class="table-scroll-wrapper" style="overflow-x: auto;">
                 <table class="recruitment-table" style="width: 100%; border-collapse: collapse;">
                     <thead>
                         <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
-                            <th style="padding: 12px;">Vacancy</th>
-                            <th style="padding: 12px;">Platform</th>
-                            <th style="padding: 12px;">Posting URL</th>
-                            <th style="padding: 12px;">Published</th>
-                            <th style="padding: 12px;">Status</th>
+                            <th style="padding: 12px;">@L["Vacancy"]</th>
+                            <th style="padding: 12px;">@L["Platform"]</th>
+                            <th style="padding: 12px;">@L["Posting URL"]</th>
+                            <th style="padding: 12px;">@L["Published"]</th>
+                            <th style="padding: 12px;">@L["Status"]</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (Model.Postings.Count == 0)
                         {
-                            <tr><td colspan="5" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">No external postings created yet.</td></tr>
+                            <tr><td colspan="5" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">@L["No external postings created yet."]</td></tr>
                         }
                         else
                         {
@@ -115,8 +115,8 @@
                     <input type="hidden" name="roleDashboard" value="@role" />
                     <input type="hidden" name="Tab" value="@Model.Tab" />
                     <input type="hidden" name="filter" value="@Model.Filter" />
-                    <input type="search" name="search" value="@Model.Search" placeholder="Search code or title..." class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
-                    <button type="submit" class="dashboard-button secondary small">Search</button>
+                    <input type="search" name="search" value="@Model.Search" placeholder="@L["Search code or title..."]" class="dashboard-input" style="padding: 6px 12px; font-size: 0.9rem;" />
+                    <button type="submit" class="dashboard-button secondary small">@L["Search"]</button>
                 </form>
             </div>
 
@@ -124,13 +124,13 @@
                 <table class="recruitment-table" style="width: 100%; border-collapse: collapse; min-width: 950px;">
                     <thead>
                         <tr style="border-bottom: 1px solid var(--dash-border, #e1e6f0); text-align: left; background: var(--dash-subtle, #f8fafc);">
-                            <th style="padding: 12px;">Code</th>
-                            <th style="padding: 12px;">Title / Dept</th>
-                            <th style="padding: 12px;">Openings</th>
-                            <th style="padding: 12px;">Stage</th>
-                            <th style="padding: 12px;">Status</th>
-                            <th style="padding: 12px;">Career Portal</th>
-                            <th style="padding: 12px; text-align: right;">Action</th>
+                            <th style="padding: 12px;">@L["Code"]</th>
+                            <th style="padding: 12px;">@L["Title / Dept"]</th>
+                            <th style="padding: 12px;">@L["Openings"]</th>
+                            <th style="padding: 12px;">@L["Stage"]</th>
+                            <th style="padding: 12px;">@L["Status"]</th>
+                            <th style="padding: 12px;">@L["Career Portal"]</th>
+                            <th style="padding: 12px; text-align: right;">@L["Action"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -138,7 +138,7 @@
                         {
                             <tr>
                                 <td colspan="7" style="padding: 32px; text-align: center; color: var(--dash-muted, #677287);">
-                                    No vacancies found matching the selected filter.
+                                    @L["No vacancies found matching the selected filter."]
                                 </td>
                             </tr>
                         }
@@ -159,9 +159,9 @@
                                         <div style="font-weight: 500;">@v.Title</div>
                                         <small style="color: var(--dash-muted, #677287);">@v.DepartmentName</small>
                                     </td>
-                                    <td style="padding: 12px;">@v.Openings openings</td>
+                                    <td style="padding: 12px;">@L["{0} openings", v.Openings]</td>
                                     <td style="padding: 12px; font-size: 0.9rem;">
-                                        <span style="font-weight: 500;">@v.Stage</span>
+                                        <span style="font-weight: 500;">@L[v.Stage]</span>
                                         <div style="font-size: 0.8rem; color: var(--dash-muted, #475569);">@v.NextStep</div>
                                     </td>
                                     <td style="padding: 12px;">
@@ -180,7 +180,7 @@
                                             {
                                                 <small>
                                                     <a href="@v.PublicJobUrl" target="_blank" rel="noopener" style="font-size: 0.8rem; color: #0f766e; text-decoration: underline;">
-                                                        View live ↗
+                                                        @L["View live ↗"]
                                                     </a>
                                                 </small>
                                             }
@@ -198,25 +198,25 @@
                                                     <input type="hidden" name="Search" value="@Model.Search" />
                                                     <button type="submit"
                                                             class="action-icon-btn @(v.HasCompanySitePosting ? "is-unpublish" : "is-publish")"
-                                                            aria-label="@(v.HasCompanySitePosting ? "Unpublish from career page" : "Publish to company career page")">
+                                                            aria-label="@(v.HasCompanySitePosting ? L["Unpublish from career page"] : L["Publish to company career page"])">
                                                         @if (v.HasCompanySitePosting)
                                                         {
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-                                                            <span class="action-tooltip">Unpublish</span>
+                                                            <span class="action-tooltip">@L["Unpublish"]</span>
                                                         }
                                                         else
                                                         {
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-                                                            <span class="action-tooltip">Publish to Careers</span>
+                                                            <span class="action-tooltip">@L["Publish to Careers"]</span>
                                                         }
                                                     </button>
                                                 </form>
                                                 <button type="button"
                                                         class="action-icon-btn is-details"
                                                         onclick="openCareerDetailsModal(@v.Id, '@JavaScriptEncoder.Default.Encode(v.VacancyCode)', '@JavaScriptEncoder.Default.Encode(v.Title)', '@JavaScriptEncoder.Default.Encode(v.PublicSlug ?? "")', '@JavaScriptEncoder.Default.Encode(v.PublicSummary ?? "")', '@JavaScriptEncoder.Default.Encode(v.PublicBenefits ?? "")', @(v.ShowSalaryOnCareerPage ? "true" : "false"))"
-                                                        aria-label="Career details">
+                                                        aria-label="@L["Career details"]">
                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                                                    <span class="action-tooltip">Career details</span>
+                                                    <span class="action-tooltip">@L["Career details"]</span>
                                                 </button>
                                             }
                                             @if (!string.IsNullOrEmpty(v.PreviewUrl))
@@ -225,9 +225,9 @@
                                                    href="@v.PreviewUrl"
                                                    target="_blank"
                                                    rel="noopener"
-                                                   aria-label="Preview application form">
+                                                   aria-label="@L["Preview application form"]">
                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                                                    <span class="action-tooltip">Preview</span>
+                                                    <span class="action-tooltip">@L["Preview"]</span>
                                                 </a>
                                             }
                                             @if (!string.IsNullOrEmpty(v.PublicJobUrl))
@@ -236,17 +236,17 @@
                                                         class="action-icon-btn copy-career-link-btn is-copy"
                                                         data-url="@v.PublicJobUrl"
                                                         onclick="copyCareerLink(this)"
-                                                        aria-label="Copy career link">
+                                                        aria-label="@L["Copy career link"]">
                                                     <svg class="copy-default-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                                                     <svg class="copy-success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;"><polyline points="20 6 9 17 4 12"/></svg>
-                                                    <span class="action-tooltip">Copy link</span>
+                                                    <span class="action-tooltip">@L["Copy link"]</span>
                                                 </button>
                                             }
                                             <a class="action-icon-btn is-manage"
                                                href="@Url.Page("/Dashboard/Recruitment", new { roleDashboard = role, section = "job-vacancies", mode = "edit", id = v.Id })"
-                                               aria-label="Manage vacancy">
+                                               aria-label="@L["Manage vacancy"]">
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-                                                <span class="action-tooltip">Manage</span>
+                                                <span class="action-tooltip">@L["Manage"]</span>
                                             </a>
                                         </div>
                                     </td>
@@ -270,7 +270,7 @@
 
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
             <div>
-                <h3 id="modalTitle" style="margin: 0; font-size: 1.15rem; font-weight: 600;">Career Portal Details</h3>
+                <h3 id="modalTitle" style="margin: 0; font-size: 1.15rem; font-weight: 600;">@L["Career Portal Details"]</h3>
                 <small id="modalSubtitle" style="color: var(--dash-muted, #677287);"></small>
             </div>
             <button type="button" onclick="closeCareerDetailsModal()" style="background: none; border: none; font-size: 1.3rem; cursor: pointer; color: var(--dash-muted, #677287);">&times;</button>
@@ -278,37 +278,37 @@
 
         <div style="display: flex; flex-direction: column; gap: 14px;">
             <div>
-                <label style="display: block; font-weight: 500; font-size: 0.88rem; margin-bottom: 4px;">Public Slug (Read-only)</label>
+                <label style="display: block; font-weight: 500; font-size: 0.88rem; margin-bottom: 4px;">@L["Public Slug (Read-only)"]</label>
                 <input type="text" id="modalPublicSlug" readonly aria-readonly="true" class="dashboard-input" style="width: 100%; background: var(--dash-subtle, #f8fafc); cursor: default;" />
-                <small style="color: var(--dash-muted, #677287); font-size: 0.8rem;">Auto-generated identifier used in public URL.</small>
+                <small style="color: var(--dash-muted, #677287); font-size: 0.8rem;">@L["Auto-generated identifier used in public URL."]</small>
             </div>
 
             <div>
-                <label style="display: block; font-weight: 500; font-size: 0.88rem; margin-bottom: 4px;">Public Summary</label>
-                <textarea name="publicSummary" id="modalPublicSummary" rows="2" class="dashboard-input" style="width: 100%; padding: 8px 10px; font-size: 0.9rem;" placeholder="Brief summary for job cards and previews..."></textarea>
-                <small style="color: var(--dash-muted, #677287); font-size: 0.8rem;">Leave blank to fall back to vacancy description excerpt.</small>
+                <label style="display: block; font-weight: 500; font-size: 0.88rem; margin-bottom: 4px;">@L["Public Summary"]</label>
+                <textarea name="publicSummary" id="modalPublicSummary" rows="2" class="dashboard-input" style="width: 100%; padding: 8px 10px; font-size: 0.9rem;" placeholder="@L["Brief summary for job cards and previews..."]"></textarea>
+                <small style="color: var(--dash-muted, #677287); font-size: 0.8rem;">@L["Leave blank to fall back to vacancy description excerpt."]</small>
             </div>
 
             <div>
-                <label style="display: block; font-weight: 500; font-size: 0.88rem; margin-bottom: 4px;">Public Benefits &amp; Perks</label>
-                <textarea name="publicBenefits" id="modalPublicBenefits" rows="3" class="dashboard-input" style="width: 100%; padding: 8px 10px; font-size: 0.9rem;" placeholder="Key benefits, insurance, allowances, leave entitlements..."></textarea>
-                <small style="color: var(--dash-muted, #677287); font-size: 0.8rem;">Displayed under the Benefits section on the public career detail page.</small>
+                <label style="display: block; font-weight: 500; font-size: 0.88rem; margin-bottom: 4px;">@L["Public Benefits & Perks"]</label>
+                <textarea name="publicBenefits" id="modalPublicBenefits" rows="3" class="dashboard-input" style="width: 100%; padding: 8px 10px; font-size: 0.9rem;" placeholder="@L["Key benefits, insurance, allowances, leave entitlements..."]"></textarea>
+                <small style="color: var(--dash-muted, #677287); font-size: 0.8rem;">@L["Displayed under the Benefits section on the public career detail page."]</small>
             </div>
 
             <div style="padding: 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;">
                 <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-weight: 500; font-size: 0.9rem; color: #92400e;">
                     <input type="checkbox" name="showSalaryOnCareerPage" id="modalShowSalary" value="true" style="margin-top: 3px;" />
-                    <span>Show salary range publicly on career page</span>
+                    <span>@L["Show salary range publicly on career page"]</span>
                 </label>
                 <div style="margin-top: 6px; font-size: 0.82rem; color: #b45309; line-height: 1.4;">
-                    ⚠️ <strong>Warning:</strong> When enabled, the internal minimum and maximum salary figures will be shown to public visitors on the career portal and indexed in Google JobPosting schema. Keep unchecked if salary is confidential.
+                    ⚠️ <strong>@L["Warning:"]</strong> @L["When enabled, the internal minimum and maximum salary figures will be shown to public visitors on the career portal and indexed in Google JobPosting schema. Keep unchecked if salary is confidential."]
                 </div>
             </div>
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; border-top: 1px solid var(--dash-border-subtle, #f1f3f7); padding-top: 16px;">
-            <button type="button" class="dashboard-button secondary" onclick="closeCareerDetailsModal()">Cancel</button>
-            <button type="submit" class="dashboard-button primary">Save details</button>
+            <button type="button" class="dashboard-button secondary" onclick="closeCareerDetailsModal()">@L["Cancel"]</button>
+            <button type="submit" class="dashboard-button primary">@L["Save details"]</button>
         </div>
     </form>
 </dialog>
@@ -317,7 +317,7 @@
 function openCareerDetailsModal(id, code, title, slug, summary, benefits, showSalary) {
     document.getElementById('modalVacancyId').value = id;
     document.getElementById('modalTitle').textContent = title;
-    document.getElementById('modalSubtitle').textContent = code + ' · Public Career Details';
+    document.getElementById('modalSubtitle').textContent = code + ' · ' + @Json.Serialize(L["Public Career Details"].Value);
     document.getElementById('modalPublicSlug').value = slug;
     document.getElementById('modalPublicSummary').value = summary;
     document.getElementById('modalPublicBenefits').value = benefits;
@@ -394,7 +394,7 @@ async function copyCareerLink(btn) {
 
     // 3. Fallback prompt if both clipboard methods fail
     if (!copied) {
-        window.prompt('Copy public career link:', fullUrl);
+        window.prompt(@Json.Serialize(L["Copy public career link:"].Value), fullUrl);
         copied = true;
     }
 
@@ -408,7 +408,7 @@ async function copyCareerLink(btn) {
             if (!tooltip.dataset.originalText) {
                 tooltip.dataset.originalText = tooltip.textContent.trim();
             }
-            tooltip.textContent = 'Copied!';
+            tooltip.textContent = @Json.Serialize(L["Copied!"].Value);
         }
         btn.classList.add('copy-success');
         btn.classList.add('show-tooltip');
@@ -418,7 +418,7 @@ async function copyCareerLink(btn) {
         if (btn._copyTimer) clearTimeout(btn._copyTimer);
         btn._copyTimer = setTimeout(() => {
             if (tooltip) {
-                tooltip.textContent = tooltip.dataset.originalText || 'Copy link';
+                tooltip.textContent = tooltip.dataset.originalText || @Json.Serialize(L["Copy link"].Value);
             }
             btn.classList.remove('copy-success');
             btn.classList.remove('show-tooltip');

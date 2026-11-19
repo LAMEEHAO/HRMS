@@ -16,12 +16,12 @@ public static class DashboardHelpContent
         var items = (menu?.Groups.SelectMany(x => x.Items) ?? []).Concat(menu?.TopLevelItems ?? [])
             .Where(x => !x.IsSection && Regex.IsMatch(x.Slug, "^[a-z0-9][a-z0-9-]*$", RegexOptions.CultureInvariant))
             .DistinctBy(x => x.Slug).ToDictionary(x => x.Slug, StringComparer.OrdinalIgnoreCase);
-        var steps = Steps(module ?? "");
+        var steps = Translate(Steps(module ?? ""));
         var guides = new List<DashboardHelpGuide>();
         foreach (var slug in new[] { module, "course-catalogue", "my-training", "team-training", "courses-training", "training-records", "learning-audit-trail", "shared-course-library", "my-leave", "my-payslip", "employee-list", RecruitmentModuleSlugs.Requisitions, "interview-schedules", RecruitmentModuleSlugs.Interviews, "email-templates", "asset-exit-clearance" }.Where(x => x != null).Distinct())
         {
             if (!items.TryGetValue(slug!, out var item) || menu == null) continue;
-            guides.Add(new(item.Title, Steps(item.Slug)[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
+            guides.Add(new(HrmsLogin.Services.Localization.Loc.T(item.Title), Translate(Steps(item.Slug))[0].Replace("\n", " "), $"/Dashboard/{Uri.EscapeDataString(menu.Slug)}/module/{Uri.EscapeDataString(item.Slug)}"));
             if (guides.Count == 4) break;
         }
         var contacts = new List<DashboardSupportContact>();
@@ -31,10 +31,14 @@ public static class DashboardHelpContent
             var value = config["Help:" + key]?.Trim();
             if (value is { Length: > 0 and <= 254 } && !value.Any(char.IsControl) && value.IndexOfAny(['?', '#', '%', '&', '/', '\\', ':']) < 0
                 && MailAddress.TryCreate(value, out var address) && address.DisplayName.Length == 0
-                && string.Equals(value, address.Address, StringComparison.OrdinalIgnoreCase)) contacts.Add(new(label, address.Address));
+                && string.Equals(value, address.Address, StringComparison.OrdinalIgnoreCase)) contacts.Add(new(HrmsLogin.Services.Localization.Loc.T(label), address.Address));
         }
-        return new(string.IsNullOrWhiteSpace(title) ? "Your workspace" : title, "A quick guide to the page you are viewing.", steps, guides, contacts);
+        return new(string.IsNullOrWhiteSpace(title) ? HrmsLogin.Services.Localization.Loc.T("Your workspace") : HrmsLogin.Services.Localization.Loc.T(title), HrmsLogin.Services.Localization.Loc.T("A quick guide to the page you are viewing."), steps, guides, contacts);
     }
+
+    // Each line of a step (heading and instructions) is translated on its own; the keys are the English lines below.
+    private static string[] Translate(string[] steps) =>
+        steps.Select(step => string.Join('\n', step.Split('\n').Select(HrmsLogin.Services.Localization.Loc.T))).ToArray();
 
     private static string[] Steps(string slug) => (slug switch
     {
@@ -53,7 +57,8 @@ public static class DashboardHelpContent
         "interview-schedules" or "interviews" or "my-interviews" => ["Filter the schedule and open an interview to see its details.", "Check the displayed timezone, interviewer and meeting format.", "Use the available scorecard or scheduling actions only within your assigned permissions."],
         "job-offers" => ["Open the candidate's offer to review its current stage and terms.", "Complete the required approvals before sending an offer.", "Sending, returning and rejecting are separate actions; check the selected action and reason before confirming."],
         "offer-letter-templates" => ["Switch between the Standard Permanent, Fixed-Term Contract and Executive Offer tabs to preview each layout.", "Review the sample placeholders and clauses that will be populated from the candidate's job offer.", "Select the matching template code in Section C when preparing a candidate's offer."],
-        "recruitment-user-groups-setup" => ["Checked user groups are assignable in the Convert Candidate to Employee dropdown.", "Uncheck any administrative or non-employee user group to restrict it from recruitment onboarding.", "Newly created user groups in User Group Setup automatically appear as assignable without manual setup."],
+        "recruitment-user-groups-setup" => ["Checked groups in Assignable User Groups appear when assigning employee user groups in this company.", "Uncheck any administrative or restricted group you want to exclude.", "Newly created user groups in User Group Setup automatically start checked."],
+        "recruitment-email-delivery" => ["Monitor outgoing system, onboarding, and recruitment emails queued in the email outbox.", "Filter or review status and attempts to diagnose delivery errors.", "Use Retry on queued or failed items once SMTP settings are resolved."],
         "email-templates" => ["Open a message type and keep its required placeholders.", "Preview with fictional data, then save a draft. Saving does not change live wording.", "Publishing requires permission and a reason. A queued test email is not confirmation of delivery."],
         "asset-exit-clearance" => ["Open an employee exit and review the assigned assets and clearance items.", "Record returns or exceptions using the available actions and evidence.", "Only finalize clearance when the required items and approvals are complete."],
         "appraisal-cycles" =>

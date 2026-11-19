@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Services;
@@ -39,7 +40,7 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
         CanExport=access.CanExport;
         var branding=await db.Companies.AsNoTracking().Where(c=>c.Id==company&&c.DeletedAt==null)
             .Select(c=>new { c.CompanyName,c.LogoUrl }).SingleOrDefaultAsync(ct);
-        CompanyName=branding?.CompanyName??"Current company";
+        CompanyName=branding?.CompanyName??Loc.T("Current company");
         CompanyLogoUrl=new CompanyChoice(company,"",CompanyName,false,false){LogoUrl=branding?.LogoUrl}.DisplayLogoUrl;
         TeamOnly=scope=="team"||access.DataScope=="TEAM";
         if(!TeamOnly&&access.DataScope is not ("COMPANY" or "ORGANIZATION"))return Forbid();
@@ -52,7 +53,7 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
             if(manager is null)return Forbid();
         }
         var people=await db.Employees.AsNoTracking().Where(e=>e.CompanyId==company&&e.DeletedAt==null)
-            .Select(e=>new ReportingPerson(e.Id,e.EmployeeNo??"—",e.FullName??"Unnamed employee",e.Department!=null?e.Department.DepartmentName:"Not assigned",e.Position!=null?e.Position.PositionTitle:"Not assigned",e.SuperiorId,e.PhotoUrl)).ToListAsync(ct);
+            .Select(e=>new ReportingPerson(e.Id,e.EmployeeNo??"—",e.FullName??Loc.T("Unnamed employee"),e.Department!=null?e.Department.DepartmentName:Loc.T("Not assigned"),e.Position!=null?e.Position.PositionTitle:Loc.T("Not assigned"),e.SuperiorId,e.PhotoUrl)).ToListAsync(ct);
         var all=EmployeeReportingStructure.Build(people,manager);
         DirectReportCounts=all.Where(r=>r.Person.SuperiorId.HasValue&&r.Person.SuperiorId!=r.Person.Id).GroupBy(r=>r.Person.SuperiorId!.Value).ToDictionary(g=>g.Key,g=>g.Count());
         Total=all.Count;Issues=all.Count(r=>r.Issue!=null);
@@ -76,7 +77,7 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
                 HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath, ct);
             return logo is null ? NotFound() : File(logo.Bytes, "image/png");
         }
-        catch (EmployeeRuleException) { return BadRequest("The company logo could not be loaded. Check its image in Company setup."); }
+        catch (EmployeeRuleException) { return BadRequest(Loc.T("The company logo could not be loaded. Check its image in Company setup.")); }
     }
 
 }

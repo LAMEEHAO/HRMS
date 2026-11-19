@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -114,11 +115,11 @@ public sealed class PlayerModel(
         var enrollment = await courseAccess.EnrollAsync(courseId, User, ct);
         if (enrollment is null)
         {
-            ErrorMessage = "Self-enrollment is only available for general compliance courses visible to your company. Targeted courses require assignment.";
+            ErrorMessage = Loc.T("Self-enrollment is only available for general compliance courses visible to your company. Targeted courses require assignment.");
             return RedirectToPage(new { roleDashboard, courseId });
         }
 
-        Message = "Course started! You can now track your learning progress.";
+        Message = Loc.T("Course started! You can now track your learning progress.");
         return RedirectToPage(new { roleDashboard, courseId });
     }
 
@@ -249,7 +250,7 @@ public sealed class PlayerModel(
                 await db.SaveChangesAsync(ct);
             }
 
-            Message = $"🎉 Congratulations! You have completed '{course.Title}'!";
+            Message = "🎉 " + Loc.T("Congratulations! You have completed '{0}'!", course.Title);
             if (cert is not null)
             {
                 return RedirectToPage("/Learning/Certificate", new { roleDashboard, certificateId = cert.Id });

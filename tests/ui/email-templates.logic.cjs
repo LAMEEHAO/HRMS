@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/localized-vm.cjs');
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
 const view = read('Pages/Dashboard/_EmailTemplateEditor.cshtml');
 
@@ -10,9 +10,12 @@ test('templates separate register/editor, use safe sandbox previews and keep bot
   for (const value of ['Global fallback · all companies', 'Supported placeholders', 'Version history', 'Restore default as draft', 'Publish saved draft', 'Copy as draft', 'Fictional data only', 'Revert to global', 'Global wording · read only']) assert.ok(view.includes(value));
   assert.match(view, /if\(Model.Selected is/);
   assert.match(view, /sandbox="" referrerpolicy="no-referrer" srcdoc="@preview.Html"/);
-  assert.match(view, /aria-label="Message formatting"/);
+  assert.match(view, /aria-label="@L\["Message formatting"\]"/);
   assert.equal((view.match(/Back to templates/g) || []).length, 1);
-  assert.doesNotMatch(view, /Html\.Raw|contenteditable|onclick=|javascript:/i);
+  const visualEditor = view.split('\n').find(line => line.includes('id="email-template-visual-editor"'));
+  assert.ok(visualEditor?.includes('contenteditable="@(Model.Access.CanEdit?"true":"false")"'));
+  assert.doesNotMatch(view.replace(visualEditor, ''), /contenteditable/i);
+  assert.doesNotMatch(view, /Html\.Raw|onclick=|javascript:/i);
 });
 
 test('draft/publish actions and placeholders remain permission-gated and responsive', () => {
@@ -22,8 +25,7 @@ test('draft/publish actions and placeholders remain permission-gated and respons
   for (const value of ['--dash-border', '--dash-surface', '--dash-ink', ':focus-visible', '@media(max-width:620px)', 'overflow-x:auto']) assert.ok(css.includes(value));
 });
 
-test('formatting toolbar inserts safe source text, links on a separate line, and confirms publication/cancellation', () => {
-  const buttons = {};
+test('plain-text fallback formats selections, separates links, and confirms publication', () => {
   function button(dataset) { return { dataset, addEventListener(event, fn) { this.click = fn; } }; }
   const body = { value: 'Hello', selectionStart: 0, selectionEnd: 5, readOnly: false,
     setRangeText(text, start, end) { this.value = this.value.slice(0, start) + text + this.value.slice(end); this.selectionStart = this.selectionEnd = start + text.length; },
@@ -32,8 +34,13 @@ test('formatting toolbar inserts safe source text, links on a separate line, and
   const form = { dataset: { emailConfirm: 'Publish system-wide?' }, addEventListener(event, fn) { this.submit = fn; } };
   let accepted = false, prevented = 0;
   vm.runInNewContext(read('wwwroot/js/email-templates.js'), { document: {
-    getElementById: () => body,
-    querySelectorAll: selector => selector.includes('placeholder') ? [link] : selector.includes('format') ? [bold] : [form]
+    getElementById: id => id === 'email-template-body' ? body : null,
+    querySelector: () => null,
+    querySelectorAll: selector => ({
+      '[data-email-placeholder]': [link],
+      '[data-email-format]': [bold],
+      'form[data-email-confirm]': [form]
+    })[selector] || []
   }, Event: function () {}, window: { confirm: () => accepted } });
   bold.click(); assert.equal(body.value, '**Hello**');
   link.click(); assert.match(body.value, /\n\{\{ActionLink\}\}\n/);

@@ -5,15 +5,15 @@
     var children = Model.Page.LinkedSiteKpis?.Where(kpi => kpi.CorporateGoalId == Model.Row.Goal.Id).ToList();
 }
 <section>
-    <h3>Actual source</h3>
-    <p>@(source == "SUM" ? "Sum of published site results" : source == "RATE" ? "Rate from combined site counts" : "Manual entry")</p>
+    <h3>@L["Actual source"]</h3>
+    <p>@(source == "SUM" ? L["Sum of published site results"].Value : source == "RATE" ? L["Rate from combined site counts"] : L["Manual entry"])</p>
     @if (children == null)
     {
-        <p>Site KPI access is required to view individual contributions.</p>
+        <p>@L["Site KPI access is required to view individual contributions."]</p>
     }
     else if (children.Count == 0)
     {
-        <p>No linked site KPIs yet.</p>
+        <p>@L["No linked site KPIs yet."]</p>
     }
     else
     {
@@ -27,13 +27,13 @@
                         <a asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Page.Definition.Slug"
                            asp-route-section="site-operational-kpi" asp-route-Mode="objective" asp-route-Id="@site.Goal.Id"
                            asp-route-CycleFilter="@site.Goal.CycleId">@site.Version.Title</a>
-                        <small>@site.Branch · Corporate v@(child.ParentVersion)</small>
-                        <small>@(!site.Version.IsPublished ? "Draft" : source == "MANUAL" && site.Goal.ProgressActual is decimal manual
+                        <small>@site.Branch · @L["Corporate v{0}", child.ParentVersion]</small>
+                        <small>@(!site.Version.IsPublished ? L["Draft"].Value : source == "MANUAL" && site.Goal.ProgressActual is decimal manual
                             ? CorporateKpiDisplay.Value(manual, site.Version.Unit) : child.Measurement?.Actual is decimal actual
-                            ? CorporateKpiDisplay.Value(actual, site.Version.Unit) : "Result missing")</small>
+                            ? CorporateKpiDisplay.Value(actual, site.Version.Unit) : L["Result missing"].Value)</small>
                         @if (source == "RATE" && child.Measurement?.Denominator is decimal denominator)
                         {
-                            <small>@CorporateKpiDisplay.Number(child.Measurement.Numerator!.Value) successful out of @CorporateKpiDisplay.Number(denominator) measured</small>
+                            <small>@L["{0} successful out of {1} measured", CorporateKpiDisplay.Number(child.Measurement.Numerator!.Value), CorporateKpiDisplay.Number(denominator)]</small>
                         }
                     </li>
                 }
@@ -42,6 +42,6 @@
     }
     @if (source != "MANUAL" && Model.Row.PublishedDefinition != null && Model.Row.Goal.ProgressActual == null)
     {
-        <p>Rollup pending. Each linked, published site must supply a compatible result, with one KPI per site.</p>
+        <p>@L["Rollup pending. Each linked, published site must supply a compatible result, with one KPI per site."]</p>
     }
 </section>

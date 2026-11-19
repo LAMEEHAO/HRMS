@@ -3,10 +3,9 @@
 @using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Onboarding User Groups Setup";
+    ViewData["Title"] = "Assignable User Groups";
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = RecruitmentModuleSlugs.RecruitmentUserGroupsSetup;
-    var role = Model.Definition.Slug;
     var assignableCount = Model.Groups.Count(g => g.IsAssignable);
     var restrictedCount = Model.Groups.Count - assignableCount;
 }
@@ -198,22 +197,16 @@
 <div class="dashboard-enter company-page setup-page recruitment-page">
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Current company · @Model.CompanyName</span>
-            <h1>Onboarding User Groups Setup</h1>
+            <span class="page-kicker">System Setup · Current Company Administration · @Model.CompanyName</span>
+            <h1>@L["Assignable User Groups"]</h1>
             <p>
-                Choose which active HRMS user groups appear in <strong>Convert Candidate to Employee</strong>.
-                Checked groups are <strong>assignable</strong>; unchecked groups are <strong>restricted</strong>.
+                Choose which active HRMS user groups are assignable in this company.
+                Checked groups are <strong>@L["assignable"]</strong>; unchecked groups are <strong>@L["restricted"]</strong>.
                 Any new group created in User Group Setup starts checked automatically.
             </p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <span class="access-badge">@(Model.CanEdit ? "View / Manage" : "View only")</span>
-            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
-                Job Offers
-            </a>
-            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
-                Back to Recruitment Setup
-            </a>
         </div>
     </header>
 
@@ -223,17 +216,17 @@
     }
     <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 
-    <div class="rug-metrics" aria-label="Onboarding user group counts">
+    <div class="rug-metrics" aria-label="@L["Assignable user group counts"]">
         <div class="rug-metric-card">
-            <span>Total active groups</span>
+            <span>@L["Total active groups"]</span>
             <strong data-rug-total>@Model.Groups.Count</strong>
         </div>
         <div class="rug-metric-card">
-            <span>Assignable ([✓] Checked)</span>
+            <span>@L["Assignable ([✓] Checked)"]</span>
             <strong data-rug-assignable>@assignableCount</strong>
         </div>
         <div class="rug-metric-card">
-            <span>Restricted ([ ] Unchecked)</span>
+            <span>@L["Restricted ([ ] Unchecked)"]</span>
             <strong data-rug-restricted>@restrictedCount</strong>
         </div>
     </div>
@@ -242,23 +235,23 @@
         <header class="company-card-header">
             <div>
                 <span>@Model.CompanyName</span>
-                <h2>Active HRMS User Groups</h2>
-                <p>User groups are managed centrally in User Group Setup. Uncheck any administrative or non-employee group you want to hide from Recruitment conversion.</p>
+                <h2>@L["Active HRMS User Groups"]</h2>
+                <p>@L["User groups are managed centrally in User Group Setup. Uncheck any administrative or restricted group you want to exclude when assigning user groups in this company."]</p>
             </div>
         </header>
 
         <form method="post" class="company-form" data-rug-form>
             <div class="rug-toolbar">
                 <label class="company-search-field rug-search">
-                    <span class="sr-only">Filter user groups</span>
-                    <input type="search" placeholder="Search by group name or code…" data-rug-search />
+                    <span class="sr-only">@L["Filter user groups"]</span>
+                    <input type="search" placeholder="@L["Search by group name or code…"]" data-rug-search />
                 </label>
 
                 @if (Model.CanEdit)
                 {
                     <div class="rug-bulk-actions">
-                        <button type="button" class="dashboard-button secondary" data-rug-select-all>Check all</button>
-                        <button type="button" class="dashboard-button secondary" data-rug-clear-all>Uncheck all</button>
+                        <button type="button" class="dashboard-button secondary" data-rug-select-all>@L["Check all"]</button>
+                        <button type="button" class="dashboard-button secondary" data-rug-clear-all>@L["Uncheck all"]</button>
                     </div>
                 }
             </div>
@@ -266,8 +259,8 @@
             @if (Model.Groups.Count == 0)
             {
                 <div class="company-empty">
-                    <strong>No active user groups found</strong>
-                    <small>Create active user groups in IT Setup → User Group Setup first.</small>
+                    <strong>@L["No active user groups found"]</strong>
+                    <small>@L["Create active user groups in IT Setup → User Group Setup first."]</small>
                 </div>
             }
             else
@@ -292,7 +285,7 @@
                                         <code>@group.Code</code>
                                         @if (group.IsSystem)
                                         {
-                                            <code>Built-in</code>
+                                            <code>@L["Built-in"]</code>
                                         }
                                     </span>
                                     @if (!string.IsNullOrWhiteSpace(group.Description))
@@ -303,7 +296,7 @@
                             </span>
                             <span class="rug-badge @(group.IsAssignable ? "rug-badge-assignable" : "rug-badge-restricted")"
                                   data-rug-badge>
-                                @(group.IsAssignable ? "Assignable" : "Restricted")
+                                @(group.IsAssignable ? L["Assignable"] : L["Restricted"])
                             </span>
                         </label>
                     }
@@ -312,11 +305,11 @@
 
             <footer class="rug-footer">
                 <p style="margin:0; font-size:0.84rem; color:var(--dash-muted, #64748b);">
-                    Changes apply immediately to <strong>Convert Candidate to Employee</strong> for <strong>@Model.CompanyName</strong>.
+                    Changes apply immediately to assignable user group selections for <strong>@Model.CompanyName</strong>.
                 </p>
                 @if (Model.CanEdit && Model.Groups.Count > 0)
                 {
-                    <button type="submit" class="dashboard-button company-primary-button">Save changes</button>
+                    <button type="submit" class="dashboard-button company-primary-button">@L["Save changes"]</button>
                 }
             </footer>
         </form>
@@ -347,7 +340,7 @@
                 assignable++;
                 row.classList.remove('is-restricted');
                 if (badge) {
-                    badge.textContent = 'Assignable';
+                    badge.textContent = @Json.Serialize(L["Assignable"].Value);
                     badge.classList.remove('rug-badge-restricted');
                     badge.classList.add('rug-badge-assignable');
                 }
@@ -355,7 +348,7 @@
                 restricted++;
                 row.classList.add('is-restricted');
                 if (badge) {
-                    badge.textContent = 'Restricted';
+                    badge.textContent = @Json.Serialize(L["Restricted"].Value);
                     badge.classList.remove('rug-badge-assignable');
                     badge.classList.add('rug-badge-restricted');
                 }

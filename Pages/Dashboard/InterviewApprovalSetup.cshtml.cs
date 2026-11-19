@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -99,25 +100,25 @@ public sealed class InterviewApprovalSetupModel(
         try
         {
             if (RoleId <= 0)
-                ModelState.AddModelError("RoleId", "Select a valid user group for interview approvals.");
+                ModelState.AddModelError("RoleId", Loc.T("Select a valid user group for interview approvals."));
 
             if (ApproverUserId.HasValue && !await security.IsUserInRoleAsync(ApproverUserId.Value, RoleId, ct))
-                ModelState.AddModelError("ApproverUserId", "The primary approver must belong to the selected user group.");
+                ModelState.AddModelError("ApproverUserId", Loc.T("The primary approver must belong to the selected user group."));
             if (AlternateUserId.HasValue && !await security.IsUserInRoleAsync(AlternateUserId.Value, RoleId, ct))
-                ModelState.AddModelError("AlternateUserId", "The alternate approver must belong to the selected user group.");
+                ModelState.AddModelError("AlternateUserId", Loc.T("The alternate approver must belong to the selected user group."));
 
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Review the highlighted fields.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
             var savedId = await service.SaveInterviewApprovalRuleAsync(
                 Id, RowVersion, DepartmentId,
                 RoleId, ApproverUserId, AlternateUserId,
                 IsActive, ct);
-            Message = "Interview approval route saved successfully.";
+            Message = Loc.T("Interview approval route saved successfully.");
             return RedirectToPage(new { roleDashboard = Definition.Slug, id = savedId });
         }
         catch (Exception e) when (e is EmployeeRuleException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError(e is RecruitmentFieldRuleException f ? f.Field : "", e is EmployeeRuleException ? e.Message : "This rule changed. Reload before saving.");
+            ModelState.AddModelError(e is RecruitmentFieldRuleException f ? f.Field : "", e is EmployeeRuleException ? e.Message : Loc.T("This rule changed. Reload before saving."));
             await LoadAsync(ct);
             return Page();
         }

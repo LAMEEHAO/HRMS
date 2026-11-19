@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -35,10 +36,10 @@ public sealed class UserGroupGrantService(
     INavigationPermissionService navigation,
     IHttpContextAccessor httpContextAccessor)
 {
-    public const string SelectGroupMessage = "Select a user group for the login account.";
-    public const string SystemGroupMessage = "The System Developer and Super Admin groups cannot be given to an employee login.";
-    public const string ForbiddenGroupMessage = "You cannot give this user group: it has rights you do not hold yourself. Choose another group.";
-    public const string RestrictedRecruitmentGroupMessage = "This user group is restricted from candidate onboarding in this company. Choose an assignable user group.";
+    public static string SelectGroupMessage => Loc.T("Select a user group for the login account.");
+    public static string SystemGroupMessage => Loc.T("The System Developer and Super Admin groups cannot be given to an employee login.");
+    public static string ForbiddenGroupMessage => Loc.T("You cannot give this user group: it has rights you do not hold yourself. Choose another group.");
+    public static string RestrictedRecruitmentGroupMessage => Loc.T("This user group is restricted from candidate onboarding in this company. Choose an assignable user group.");
 
     private sealed record Candidate(long Id, string Code, string Name);
     private sealed record ModuleRow(long Id, long? ParentId, string Type, string WorkspaceScope,

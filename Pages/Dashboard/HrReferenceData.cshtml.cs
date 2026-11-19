@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -37,7 +38,7 @@ public sealed class HrReferenceDataModel(
     public bool CanManage => CanCreate || CanEdit;
     public bool CanEditReference(ReferenceValue value) => CanEdit
         && (_companyId.HasValue ? value.CompanyId == _companyId.Value : value.CompanyId == null);
-    public string AccessLabel { get; private set; } = "View only";
+    public string AccessLabel { get; private set; } = Loc.T("View only");
     public bool IsSupportOnly { get; private set; }
     public int TotalReferenceValues { get; private set; }
     public int ActiveReferenceValues { get; private set; }
@@ -180,20 +181,20 @@ public sealed class HrReferenceDataModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError(string.Empty, "This reference value was updated by another user. Refresh and try again.");
+            ModelState.AddModelError(string.Empty, Loc.T("This reference value was updated by another user. Refresh and try again."));
             await PrepareInvalidFormAsync(savedReferenceValue, cancellationToken);
             return Page();
         }
         catch (DbUpdateException exception) when (IsDuplicateReferenceCode(exception))
         {
-            ModelState.AddModelError("Input.ReferenceCode", "This Reference Code already exists inside the selected Reference Type.");
+            ModelState.AddModelError("Input.ReferenceCode", Loc.T("This Reference Code already exists inside the selected Reference Type."));
             await PrepareInvalidFormAsync(isNew ? null : savedReferenceValue, cancellationToken);
             return Page();
         }
 
         SuccessMessage = isNew
-            ? $"{savedReferenceValue.ValueCode} · {savedReferenceValue.ValueName} was added successfully."
-            : $"{savedReferenceValue.ValueCode} · {savedReferenceValue.ValueName} was updated successfully.";
+            ? Loc.T("{0} · {1} was added successfully.", savedReferenceValue.ValueCode, savedReferenceValue.ValueName)
+            : Loc.T("{0} · {1} was updated successfully.", savedReferenceValue.ValueCode, savedReferenceValue.ValueName);
         return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
     }
 
@@ -214,7 +215,7 @@ public sealed class HrReferenceDataModel(
 
         if (!HrMasterConcurrency.Apply(db.Entry(referenceValue), rowVersion))
         {
-            ErrorMessage = "Refresh this record before changing its status. A valid version is required.";
+            ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
             return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
         }
 
@@ -225,7 +226,7 @@ public sealed class HrReferenceDataModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = $"{referenceValue.ValueCode} is now {(referenceValue.IsActive ? "active" : "inactive")}.";
+            SuccessMessage = referenceValue.IsActive ? Loc.T("{0} is now active.", referenceValue.ValueCode) : Loc.T("{0} is now inactive.", referenceValue.ValueCode);
         }
         catch (EmployeeRuleException ex)
         {
@@ -234,7 +235,7 @@ public sealed class HrReferenceDataModel(
         }
         catch (DbUpdateConcurrencyException)
         {
-            ErrorMessage = "The reference value was changed by another user. Refresh and try again.";
+            ErrorMessage = Loc.T("The reference value was changed by another user. Refresh and try again.");
         }
 
         return RedirectToPage("/Dashboard/HrReferenceData", new { roleDashboard });
@@ -266,7 +267,7 @@ public sealed class HrReferenceDataModel(
         }
 
         IsSupportOnly = _roleCode == "SYSTEM_DEVELOPER" && !CanManage;
-        AccessLabel = CanManage ? "View / Manage" : IsSupportOnly ? "Technical support / View" : "View only";
+        AccessLabel = CanManage ? Loc.T("View / Manage") : IsSupportOnly ? Loc.T("Technical support / View") : Loc.T("View only");
         _companyId = User.GetCompanyId();
         if (!_companyId.HasValue) return Forbid();
         return null;
@@ -357,7 +358,7 @@ public sealed class HrReferenceDataModel(
             && value.DeletedAt == null,
             cancellationToken);
         if (!typeExists)
-            ModelState.AddModelError("Input.ReferenceTypeId", "Select an available Reference Type.");
+            ModelState.AddModelError("Input.ReferenceTypeId", Loc.T("Select an available Reference Type."));
 
         if (await db.ReferenceValues.AsNoTracking().AnyAsync(value =>
                 value.DeletedAt == null
@@ -369,7 +370,7 @@ public sealed class HrReferenceDataModel(
                 && value.Id != Input.Id,
                 cancellationToken))
         {
-            ModelState.AddModelError("Input.ReferenceCode", "This Reference Code already exists inside the selected Reference Type.");
+            ModelState.AddModelError("Input.ReferenceCode", Loc.T("This Reference Code already exists inside the selected Reference Type."));
         }
     }
 
@@ -423,7 +424,7 @@ public sealed class HrReferenceDataModel(
     private bool TrySetSubmittedRowVersion(ReferenceValue referenceValue)
     {
         if (HrMasterConcurrency.Apply(db.Entry(referenceValue), Input.RowVersion)) return true;
-        ModelState.AddModelError(string.Empty, "Refresh this record before saving. A valid version is required.");
+        ModelState.AddModelError(string.Empty, Loc.T("Refresh this record before saving. A valid version is required."));
         return false;
     }
 
@@ -437,30 +438,30 @@ public sealed class HrReferenceDataModel(
     private static (int Order, string Name, string Description) GetReferenceTypeCategory(string typeCode)
     {
         if (typeCode.StartsWith("APPRAISAL_", StringComparison.OrdinalIgnoreCase))
-            return (4, "Performance & appraisal", "Goals, reviews, outcomes and HR actions");
+            return (4, Loc.T("Performance & appraisal"), Loc.T("Goals, reviews, outcomes and HR actions"));
 
         if (typeCode.StartsWith("APPLICATION_", StringComparison.OrdinalIgnoreCase)
             || typeCode.StartsWith("INTERVIEW_", StringComparison.OrdinalIgnoreCase)
             || typeCode is "OFFER_STATUS" or "VACANCY_STATUS" or "ONBOARDING_STATUS" or "TASK_STATUS")
-            return (3, "Recruitment", "Candidates, interviews and offers; retained legacy reference values");
+            return (3, Loc.T("Recruitment"), Loc.T("Candidates, interviews and offers; retained legacy reference values"));
 
         if (typeCode.StartsWith("EMPLOYMENT_", StringComparison.OrdinalIgnoreCase)
             || typeCode.StartsWith("EMPLOYEE_", StringComparison.OrdinalIgnoreCase)
             || typeCode.StartsWith("SALARY_", StringComparison.OrdinalIgnoreCase))
-            return (1, "Employment & organisation", "Employment, employee changes and salary classifications");
+            return (1, Loc.T("Employment & organisation"), Loc.T("Employment, employee changes and salary classifications"));
 
         if (typeCode is "LEAVE_TYPE" or "EXIT_TYPE" or "EXIT_REASON" or "CLEARANCE_STATUS")
-            return (5, "Leave & employee exit", "Time off, resignations, terminations and clearance");
+            return (5, Loc.T("Leave & employee exit"), Loc.T("Time off, resignations, terminations and clearance"));
 
         if (typeCode.StartsWith("SENSITIVE_", StringComparison.OrdinalIgnoreCase)
             || typeCode == "AUDIT_ACTION_TYPE")
-            return (6, "Security & audit", "Sensitive data handling and audit activity");
+            return (6, Loc.T("Security & audit"), Loc.T("Sensitive data handling and audit activity"));
 
         if (typeCode is "GENDER" or "MARITAL_STATUS" or "NATIONALITY" or "RACE" or "RELIGION"
             or "RELATIONSHIP" or "DOCUMENT_TYPE" or "BANK" or "TAX_RESIDENCY" or "EDUCATION_LEVEL")
-            return (2, "Personal & profile", "Personal particulars, documents, education and banking");
+            return (2, Loc.T("Personal & profile"), Loc.T("Personal particulars, documents, education and banking"));
 
-        return (7, "Other HR lookups", "Additional reusable HRMS reference values");
+        return (7, Loc.T("Other HR lookups"), Loc.T("Additional reusable HRMS reference values"));
     }
 
     public sealed record ReferenceTypeGroup(

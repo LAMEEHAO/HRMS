@@ -2,60 +2,60 @@
 @model HrmsLogin.Pages.Dashboard.ReportingStructureModel
 @{
     Layout="_DashboardLayout";
-    ViewData["Title"]="Reporting Structure";
+    ViewData["Title"] = L["Reporting Structure"].Value;
     ViewData["DashboardDefinition"]=Model.Definition;
     ViewData["CurrentModule"]=Model.TeamOnly?"team-employee-list":"employee-list";
 }
 <link rel="stylesheet" href="~/css/reporting-structure.css" asp-append-version="true" />
 <div class="company-page setup-page reporting-page">
-    <nav class="breadcrumb" aria-label="Breadcrumb"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a><span>›</span><span>Employee Management</span><span>›</span><strong>Reporting Structure</strong></nav>
-    <header class="page-heading company-page-heading"><div><span class="page-kicker">Employee Management</span><h1>Reporting Structure</h1><p>@(Model.TeamOnly?"Your reporting hierarchy, including direct and indirect reports.":"See who reports to whom in your current company.")</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">@(Model.TeamOnly?"Back to My Team":"Back to Employee List")</a></header>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["Reporting Structure"]</strong></nav>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">@L["Employee Management"]</span><h1>@L["Reporting Structure"]</h1><p>@(Model.TeamOnly? L["Your reporting hierarchy, including direct and indirect reports."] : L["See who reports to whom in your current company."])</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">@(Model.TeamOnly? L["Back to My Team"] : L["Back to Employee List"])</a></header>
     @if(Model.CanExport && Model.Rows.Count > 0){
         <div class="reporting-export-actions">
-            <button type="button" class="dashboard-button company-cancel-button" data-reporting-print>Download PDF</button>
-            <span>Downloads the current @(Model.View=="hierarchy"?"expanded hierarchy":"filtered list").</span>
+            <button type="button" class="dashboard-button company-cancel-button" data-reporting-print>@L["Download PDF"]</button>
+            <span>@(Model.View=="hierarchy"?L["Downloads the current expanded hierarchy."]:L["Downloads the current filtered list."])</span>
             <span role="status" data-reporting-print-status></span>
         </div>
     }
     <template data-reporting-print-brand>
         <header class="reporting-print-brand">
-            @if(!string.IsNullOrEmpty(Model.CompanyLogoUrl)){<img src="@Url.Page("/Dashboard/ReportingStructure", "ExportLogo", new { roleDashboard=Model.Definition.Slug, scope=Model.Scope })" alt="@Model.CompanyName logo" />}
-            <div><strong>@Model.CompanyName</strong><h1>Reporting Structure</h1><p>@(Model.TeamOnly?"My Team":"Company hierarchy") · <span data-reporting-print-count></span> employees shown</p></div>
+            @if(!string.IsNullOrEmpty(Model.CompanyLogoUrl)){<img src="@Url.Page("/Dashboard/ReportingStructure", "ExportLogo", new { roleDashboard=Model.Definition.Slug, scope=Model.Scope })" alt="@L["{0} logo", Model.CompanyName]" />}
+            <div><strong>@Model.CompanyName</strong><h1>@L["Reporting Structure"]</h1><p>@(Model.TeamOnly? L["My Team"] : L["Company hierarchy"]) · <span data-reporting-print-count></span> @L["employees shown"]</p></div>
         </header>
     </template>
-    <div class="reporting-metrics"><section class="content-card"><span>Employees in scope</span><strong>@Model.Total</strong></section><section class="content-card"><span>Reporting links to review</span><strong>@Model.Issues</strong></section></div>
+    <div class="reporting-metrics"><section class="content-card"><span>@L["Employees in scope"]</span><strong>@Model.Total</strong></section><section class="content-card"><span>@L["Reporting links to review"]</span><strong>@Model.Issues</strong></section></div>
     <section class="content-card reporting-register">
         <form method="get" class="reporting-filters">
-            <label><span>Search employees</span><input name="Search" value="@Model.Search" placeholder="Name or employee number" maxlength="150" /></label>
-            <label><span>Department</span><select name="Department"><option value="">All departments</option>@foreach(var d in Model.Departments){<option value="@d" selected="@(d==Model.Department)">@d</option>}</select></label>
-            <label><span>View</span><select name="View"><option value="hierarchy" selected="@(Model.View=="hierarchy")">Hierarchy</option><option value="list" selected="@(Model.View=="list")">List</option></select></label>
-            <div class="reporting-actions"><button class="dashboard-button company-primary-button">Apply</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">Clear</a></div>
+            <label><span>@L["Search employees"]</span><input name="Search" value="@Model.Search" placeholder="@L["Name or employee number"]" maxlength="150" /></label>
+            <label><span>@L["Department"]</span><select name="Department"><option value="">@L["All departments"]</option>@foreach(var d in Model.Departments){<option value="@d" selected="@(d==Model.Department)">@d</option>}</select></label>
+            <label><span>@L["View"]</span><select name="View"><option value="hierarchy" selected="@(Model.View=="hierarchy")">@L["Hierarchy"]</option><option value="list" selected="@(Model.View=="list")">@L["List"]</option></select></label>
+            <div class="reporting-actions"><button class="dashboard-button company-primary-button">@L["Apply"]</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">@L["Clear"]</a></div>
         </form>
-        <div class="reporting-intro"><h2>@(Model.View=="list"?"Reporting list":"Reporting hierarchy")</h2><p>@Model.Rows.Count employees shown. Employees without login accounts are included. @if(Model.View=="hierarchy"){<span>Managers appear above their teams. Scroll across the chart to explore each branch.</span>}</p></div>
-        @if(Model.Rows.Count==0){<div class="reporting-empty">No employees match this view.</div>}
+        <div class="reporting-intro"><h2>@(Model.View=="list"? L["Reporting list"] : L["Reporting hierarchy"])</h2><p>@L["{0} employees shown. Employees without login accounts are included.", Model.Rows.Count] @if(Model.View=="hierarchy"){<span>@L["Managers appear above their teams. Scroll across the chart to explore each branch."]</span>}</p></div>
+        @if(Model.Rows.Count==0){<div class="reporting-empty">@L["No employees match this view."]</div>}
         else if(Model.View=="list"){
-            <div class="company-table-wrap"><table class="company-table"><thead><tr><th>Employee</th><th>Department / Position</th><th>Reports to</th><th>Review</th></tr></thead><tbody>
+            <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Employee"]</th><th>@L["Department / Position"]</th><th>@L["Reports to"]</th><th>@L["Review"]</th></tr></thead><tbody>
             @foreach(var row in Model.Rows){<tr><td><strong>@row.Person.Name</strong><small>@row.Person.Number</small></td><td>@row.Person.Department<small>@row.Person.Position</small></td><td>@row.ReportsTo</td><td>@(row.Issue??"—")</td></tr>}
             </tbody></table></div>
         }else{
-            <div class="reporting-chart-hint"><span aria-hidden="true">↔</span> Two-finger swipe to scroll · Pinch in/out to zoom · Ctrl + wheel to zoom <label class="reporting-zoom-label">Zoom <select data-reporting-zoom aria-label="Chart zoom"><option data-custom-zoom value="custom" hidden>Custom</option><option value="1">100%</option><option value="0.8" selected>80%</option><option value="0.6">60%</option></select></label></div>
-            <div class="reporting-chart-scroll" tabindex="0" role="region" aria-label="Organisation chart, scroll horizontally"><ul class="reporting-tree" aria-label="Reporting hierarchy">
+            <div class="reporting-chart-hint"><span aria-hidden="true">↔</span> @L["Two-finger swipe to scroll · Pinch in/out to zoom · Ctrl + wheel to zoom"] <label class="reporting-zoom-label">@L["Zoom"] <select data-reporting-zoom aria-label="@L["Chart zoom"]"><option data-custom-zoom value="custom" hidden>@L["Custom"]</option><option value="1">100%</option><option value="0.8" selected>80%</option><option value="0.6">60%</option></select></label></div>
+            <div class="reporting-chart-scroll" tabindex="0" role="region" aria-label="@L["Organisation chart, scroll horizontally"]"><ul class="reporting-tree" aria-label="@L["Reporting hierarchy"]">
             @for(var i=0;i<Model.Rows.Count;i++){
                 var row=Model.Rows[i];var hasChildren=i+1<Model.Rows.Count&&Model.Rows[i+1].Depth>row.Depth;
                 var directCount=Model.DirectReportCounts.GetValueOrDefault(row.Person.Id);
                 <li class="@(row.Depth==0?"reporting-root":"reporting-branch")" data-person-id="@row.Person.Id" data-superior-id="@row.Person.SuperiorId" data-reporting-depth="@row.Depth" style="--reporting-level:@Math.Min(row.Depth,8)">
                     <article class="reporting-person">
-                        <div class="reporting-person-heading">@await Html.PartialAsync("_ProfilePhoto",new HrmsLogin.Models.ProfilePhotoView(row.Person.PhotoUrl,row.Person.Name,"reporting-avatar",row.Person.Id))<div><strong>@row.Person.Name</strong><small>@row.Person.Number <span class="reporting-department">@row.Person.Department</span></small></div><span class="reporting-level-label">Level @(row.Depth+1)</span></div>
-                        <div class="reporting-role"><span class="reporting-field-label">Position</span><p>@row.Person.Position</p></div>
-                        <div class="reporting-supervisor"><span class="reporting-field-label">Reports to</span><p>@row.ReportsTo</p></div>
-                        <div class="reporting-branch-actions"><span class="reporting-report-count">@directCount @(directCount==1?"direct report":"direct reports")</span>@if(hasChildren){<button type="button" class="reporting-toggle" aria-expanded="true" aria-label="Collapse reports under @row.Person.Name">Collapse</button>}</div>
+                        <div class="reporting-person-heading">@await Html.PartialAsync("_ProfilePhoto",new HrmsLogin.Models.ProfilePhotoView(row.Person.PhotoUrl,row.Person.Name,"reporting-avatar",row.Person.Id))<div><strong>@row.Person.Name</strong><small>@row.Person.Number <span class="reporting-department">@row.Person.Department</span></small></div><span class="reporting-level-label">@L["Level {0}", row.Depth+1]</span></div>
+                        <div class="reporting-role"><span class="reporting-field-label">@L["Position"]</span><p>@row.Person.Position</p></div>
+                        <div class="reporting-supervisor"><span class="reporting-field-label">@L["Reports to"]</span><p>@row.ReportsTo</p></div>
+                        <div class="reporting-branch-actions"><span class="reporting-report-count">@(directCount==1?L["{0} direct report", directCount]:L["{0} direct reports", directCount])</span>@if(hasChildren){<button type="button" class="reporting-toggle" aria-expanded="true" aria-label="@L["Collapse reports under {0}", row.Person.Name]">@L["Collapse"]</button>}</div>
                         @if(row.Issue!=null){<span class="reporting-issue">@row.Issue</span>}
                     </article>
                 </li>
             }
             </ul></div>
         }
-        <footer class="reporting-note">Read-only view of employee reporting links. Authorized HR users can correct relationships through the existing employee assignment workflow. This page does not change records.</footer>
+        <footer class="reporting-note">@L["Read-only view of employee reporting links. Authorized HR users can correct relationships through the existing employee assignment workflow. This page does not change records."]</footer>
     </section>
 </div>
 @section Scripts {<script src="~/vendor/html2canvas/html2canvas-1.4.1.min.js" asp-append-version="true" defer></script><script src="~/js/reporting-pdf.js" asp-append-version="true" defer></script><script src="~/js/reporting-structure-print.js" asp-append-version="true" defer></script><script src="~/js/reporting-structure.js" asp-append-version="true" defer></script>}

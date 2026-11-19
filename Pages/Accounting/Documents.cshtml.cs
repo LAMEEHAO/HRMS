@@ -4,6 +4,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
@@ -218,7 +219,7 @@ public class DocumentsModel : AccountingPageModel
             && (info.ContactIsSupplier ? c.IsSupplier : c.IsCustomer)
         );
         if (contact == null)
-            return Back($"Choose a {info.ContactLabel.ToLower()} from the list.", false);
+            return Back(info.ContactIsSupplier ? Loc.T("Choose a supplier from the list.") : Loc.T("Choose a customer from the list."), false);
 
         var (bytes, error) = await AccFileStore.ReadPdfAsync(importFile);
         if (bytes == null)
@@ -297,10 +298,10 @@ public class DocumentsModel : AccountingPageModel
 
         Message =
             !extracted.HasText
-                ? $"{doc.DocNo} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand."
+                ? Loc.T("{0} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand.", doc.DocNo)
             : n == 0
-                ? $"{doc.DocNo} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand."
-            : $"{doc.DocNo} created from the PDF: {n} line(s) found. Review every field before using it.";
+                ? Loc.T("{0} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand.", doc.DocNo)
+            : Loc.T("{0} created from the PDF: {1} line(s) found. Review every field before using it.", doc.DocNo, n);
 
         string? duplicateNote = null;
         if (info.Code == "SQ" && !string.IsNullOrWhiteSpace(extracted.Number))
@@ -319,13 +320,13 @@ public class DocumentsModel : AccountingPageModel
                 .FirstOrDefaultAsync();
             if (dup != null)
                 duplicateNote =
-                    $" Note: this supplier already has a quotation numbered {extracted.Number} ({dup}).";
+                    " " + Loc.T("Note: this supplier already has a quotation numbered {0} ({1}).", extracted.Number, dup);
         }
 
         Message +=
             (
                 info.Code == "SQ"
-                    ? " Confirm it once it is correct so it can be used for a purchase order."
+                    ? " " + Loc.T("Confirm it once it is correct so it can be used for a purchase order.")
                     : ""
             ) + duplicateNote;
 

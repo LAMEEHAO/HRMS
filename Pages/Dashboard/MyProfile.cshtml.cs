@@ -33,10 +33,10 @@ public sealed class MyProfileModel(
     public bool SensitiveRevealed { get; private set; }
     public bool HasProtectedSection => Section is "personal" or "bank" or "statutory" or "dependants";
     public string ProtectedValue(byte[]? ciphertext) => ciphertext is not { Length: > 0 }
-        ? "Not provided"
+        ? HrmsLogin.Services.Localization.Loc.T("Not provided")
         : SensitiveRevealed && CanViewSensitiveCurrent
             ? personalDataProtector.DecryptForAuthorizedView(ciphertext)
-            : "•••• Protected record on file";
+            : "•••• " + HrmsLogin.Services.Localization.Loc.T("Protected record on file");
 
     public async Task<IActionResult> OnPostRevealSensitiveAsync(
         string roleDashboard, string? section, CancellationToken cancellationToken)
@@ -100,7 +100,7 @@ public sealed class MyProfileModel(
         if (result is not null) return result;
         if (!CanEditPhoto || Employee?.IsActive != true) return Forbid();
         // Stale tabs/bookmarks must not silently save or discard a name on the overview.
-        ErrorMessage = "Profile customization has moved. Review and save your changes in Profile settings.";
+        ErrorMessage = HrmsLogin.Services.Localization.Loc.T("Profile customization has moved. Review and save your changes in Profile settings.");
         return RedirectToPage("/Dashboard/ProfileSettings", new { roleDashboard, section = Section });
     }
     public bool CanCreateCurrent { get; private set; }
@@ -125,6 +125,23 @@ public sealed class MyProfileModel(
         return result ?? Page();
     }
 
+    public async Task<IActionResult> OnGetCardLogoAsync(string roleDashboard, string? section, CancellationToken ct)
+    {
+        var result = await PrepareAsync(roleDashboard, section, ct);
+        if (result is not null) return result;
+        if (Employee?.Company is not { } company) return NotFound();
+
+        try
+        {
+            var logo = await CandidateFormLogo.LoadAsync(db,
+                HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                company.Id, EnameCard?.CompanyLogoUrl,
+                HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().WebRootPath, ct);
+            return logo is null ? NotFound() : File(logo.Bytes, "image/png");
+        }
+        catch (EmployeeRuleException) { return NotFound(); }
+    }
+
     public async Task<IActionResult> OnPostSavePersonalAsync(
         string roleDashboard,
         PersonalForm personal,
@@ -140,7 +157,7 @@ public sealed class MyProfileModel(
         await ValidateReferenceAsync(personal.NationalityId, "NATIONALITY", nameof(personal.NationalityId), cancellationToken);
         await ValidateReferenceAsync(personal.MaritalStatusId, "MARITAL_STATUS", nameof(personal.MaritalStatusId), cancellationToken);
         if (personal.DateOfBirth > await companyTime.GetTodayAsync(cancellationToken))
-            ModelState.AddModelError(nameof(personal.DateOfBirth), "Date of birth cannot be in the future.");
+            ModelState.AddModelError(nameof(personal.DateOfBirth), HrmsLogin.Services.Localization.Loc.T("Date of birth cannot be in the future."));
 
         if (!ModelState.IsValid)
         {
@@ -195,7 +212,7 @@ public sealed class MyProfileModel(
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = personalChanges });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = "Personal information saved.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Personal information saved.");
         return RedirectToProfile(roleDashboard, "personal");
     }
 
@@ -252,7 +269,7 @@ public sealed class MyProfileModel(
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = contactChanges });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = "Contact information saved.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Contact information saved.");
         return RedirectToProfile(roleDashboard, "contact");
     }
 
@@ -267,7 +284,7 @@ public sealed class MyProfileModel(
 
         await ValidateReferenceAsync(emergency.RelationshipId, "RELATIONSHIP", nameof(emergency.RelationshipId), cancellationToken);
         if (string.IsNullOrWhiteSpace(emergency.ContactNumber) && string.IsNullOrWhiteSpace(emergency.Email))
-            ModelState.AddModelError(nameof(emergency.ContactNumber), "Enter a contact number or email address.");
+            ModelState.AddModelError(nameof(emergency.ContactNumber), HrmsLogin.Services.Localization.Loc.T("Enter a contact number or email address."));
         if (!ModelState.IsValid) return Page();
 
         EmployeeEmergencyContact contact;
@@ -318,7 +335,7 @@ public sealed class MyProfileModel(
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = emergencyChanges });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = emergency.Id.HasValue ? "Emergency contact updated." : "Emergency contact added.";
+        SuccessMessage = emergency.Id.HasValue ? HrmsLogin.Services.Localization.Loc.T("Emergency contact updated.") : HrmsLogin.Services.Localization.Loc.T("Emergency contact added.");
         return RedirectToProfile(roleDashboard, "emergency");
     }
 
@@ -340,7 +357,7 @@ public sealed class MyProfileModel(
         audit.Record("EmployeeEmergencyContact", AuditAction.Delete, contact.Id, "Employee removed their own emergency contact.",
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, wasPrimary = contact.IsPrimary });
         await db.SaveChangesAsync(cancellationToken);
-        SuccessMessage = "Emergency contact removed.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Emergency contact removed.");
         return RedirectToProfile(roleDashboard, "emergency");
     }
 
@@ -355,9 +372,9 @@ public sealed class MyProfileModel(
 
         await ValidateReferenceAsync(dependant.RelationshipId, "RELATIONSHIP", nameof(dependant.RelationshipId), cancellationToken);
         if (dependant.DateOfBirth > await companyTime.GetTodayAsync(cancellationToken))
-            ModelState.AddModelError(nameof(dependant.DateOfBirth), "Date of birth cannot be in the future.");
+            ModelState.AddModelError(nameof(dependant.DateOfBirth), HrmsLogin.Services.Localization.Loc.T("Date of birth cannot be in the future."));
         if (dependant.IsNominee && !dependant.NominationPercentage.HasValue)
-            ModelState.AddModelError(nameof(dependant.NominationPercentage), "Enter a nomination percentage for a nominee.");
+            ModelState.AddModelError(nameof(dependant.NominationPercentage), HrmsLogin.Services.Localization.Loc.T("Enter a nomination percentage for a nominee."));
         if (!ModelState.IsValid) return Page();
 
         var userId = CurrentUserId();
@@ -406,7 +423,7 @@ public sealed class MyProfileModel(
         await SyncDependantsCountAsync(Employee.Id, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = dependant.Id.HasValue ? "Dependant updated." : "Dependant added.";
+        SuccessMessage = dependant.Id.HasValue ? HrmsLogin.Services.Localization.Loc.T("Dependant updated.") : HrmsLogin.Services.Localization.Loc.T("Dependant added.");
         return RedirectToProfile(roleDashboard, "dependants");
     }
 
@@ -431,7 +448,7 @@ public sealed class MyProfileModel(
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, wasNominee = record.IsNominee });
         await SyncDependantsCountAsync(Employee.Id, CurrentUserId(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        SuccessMessage = "Dependant removed.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Dependant removed.");
         return RedirectToProfile(roleDashboard, "dependants");
     }
 
@@ -446,7 +463,7 @@ public sealed class MyProfileModel(
 
         await ValidateReferenceAsync(bank.BankNameId, "BANK", nameof(bank.BankNameId), cancellationToken);
         if (bank.ValidFrom.HasValue && bank.ValidUntil.HasValue && bank.ValidUntil < bank.ValidFrom)
-            ModelState.AddModelError(nameof(bank.ValidUntil), "Valid until must be on or after valid from.");
+            ModelState.AddModelError(nameof(bank.ValidUntil), HrmsLogin.Services.Localization.Loc.T("Valid until must be on or after valid from."));
         if (!ModelState.IsValid)
         {
             Bank = bank;
@@ -473,7 +490,7 @@ public sealed class MyProfileModel(
         audit.Record("EmployeeBankAccount", AuditAction.Update, account.Id, "Employee updated non-secret fields on their own bank account.",
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = bankChanges });
         await db.SaveChangesAsync(cancellationToken);
-        SuccessMessage = "Bank information saved. The protected account number was not changed.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Bank information saved. The protected account number was not changed.");
         return RedirectToProfile(roleDashboard, "bank");
     }
 
@@ -550,7 +567,7 @@ public sealed class MyProfileModel(
             throw;
         }
 
-        SuccessMessage = "Document uploaded securely.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Document uploaded securely.");
         return RedirectToProfile(roleDashboard, "documents");
     }
 
@@ -579,7 +596,7 @@ public sealed class MyProfileModel(
         audit.Record("EmployeeDocument", AuditAction.Update, record.Id, "Employee updated document metadata on their own profile.", new { employeeId = Employee.Id });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = "Document details saved.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Document details saved.");
         return RedirectToProfile(roleDashboard, "documents");
     }
 
@@ -603,7 +620,7 @@ public sealed class MyProfileModel(
         audit.Record("EmployeeDocument", AuditAction.Delete, record.Id, "Employee removed a document from their own profile.", new { employeeId = Employee.Id });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = "Document removed from your profile.";
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Document removed from your profile.");
         return RedirectToProfile(roleDashboard, "documents");
     }
 
@@ -635,7 +652,7 @@ public sealed class MyProfileModel(
     }
 
     public string ReferenceName(long? id, string fallback = "Not provided") =>
-        !id.HasValue ? fallback : _referenceNames.TryGetValue(id.Value, out var name) ? name : fallback;
+        !id.HasValue ? HrmsLogin.Services.Localization.Loc.T(fallback) : _referenceNames.TryGetValue(id.Value, out var name) ? name : HrmsLogin.Services.Localization.Loc.T(fallback);
 
     public string DocumentName(EmployeeDocument document)
     {
@@ -796,7 +813,10 @@ public sealed class MyProfileModel(
             var empNo = Employee.EmployeeNo ?? string.Empty;
             var compName = Employee.Company?.CompanyName ?? "Company";
             var compRegNo = Employee.Company?.RegistrationNumber;
-            var compLogo = HrmsLogin.Services.ProfileImageService.SafeSource(Employee.Company?.LogoUrl) ?? Employee.Company?.LogoUrl;
+            var compLogo = new CompanyChoice(companyId, string.Empty, compName, false, false)
+            {
+                LogoUrl = Employee.Company?.LogoUrl
+            }.DisplayLogoUrl;
             var compWeb = Employee.Company?.Website ?? string.Empty;
             var email = Account?.Email ?? ContactDetail?.PersonalEmail ?? Employee.Company?.Email ?? string.Empty;
             var phone = ContactDetail?.MobileNumber ?? Employee.Branch?.Phone ?? Employee.Company?.Phone ?? string.Empty;
@@ -894,30 +914,30 @@ public sealed class MyProfileModel(
                 || (reference.CompanyId == null && reference.IsSystem))
             && reference.ReferenceType.TypeCode == typeCode,
             cancellationToken);
-        if (!valid) ModelState.AddModelError(field, "Choose a valid value.");
+        if (!valid) ModelState.AddModelError(field, HrmsLogin.Services.Localization.Loc.T("Choose a valid value."));
     }
 
     private async Task ValidateDocumentFormAsync(DocumentForm document, CancellationToken cancellationToken)
     {
         await ValidateReferenceAsync(document.DocumentTypeId, "DOCUMENT_TYPE", nameof(document.DocumentTypeId), cancellationToken);
         if (document.IssueDate.HasValue && document.ExpiryDate.HasValue && document.ExpiryDate < document.IssueDate)
-            ModelState.AddModelError(nameof(document.ExpiryDate), "Expiry date must be on or after the issue date.");
+            ModelState.AddModelError(nameof(document.ExpiryDate), HrmsLogin.Services.Localization.Loc.T("Expiry date must be on or after the issue date."));
     }
 
     private async Task ValidateDocumentFileAsync(IFormFile? documentFile, CancellationToken cancellationToken)
     {
         if (documentFile is null || documentFile.Length == 0)
         {
-            ModelState.AddModelError("DocumentFile", "Choose a document to upload.");
+            ModelState.AddModelError("DocumentFile", HrmsLogin.Services.Localization.Loc.T("Choose a document to upload."));
             return;
         }
 
         if (documentFile.Length > MaximumDocumentBytes)
-            ModelState.AddModelError("DocumentFile", "Documents must be 10 MB or smaller.");
+            ModelState.AddModelError("DocumentFile", HrmsLogin.Services.Localization.Loc.T("Documents must be 10 MB or smaller."));
         var extension = Path.GetExtension(documentFile.FileName);
         if (!AllowedDocumentExtensions.Contains(extension))
         {
-            ModelState.AddModelError("DocumentFile", "Upload a PDF, PNG, JPG or JPEG file.");
+            ModelState.AddModelError("DocumentFile", HrmsLogin.Services.Localization.Loc.T("Upload a PDF, PNG, JPG or JPEG file."));
             return;
         }
 
@@ -932,7 +952,7 @@ public sealed class MyProfileModel(
             _ => false
         };
         if (!contentMatches)
-            ModelState.AddModelError("DocumentFile", "The file content does not match its extension.");
+            ModelState.AddModelError("DocumentFile", HrmsLogin.Services.Localization.Loc.T("The file content does not match its extension."));
     }
 
     private string ResolveDocumentPath(string objectKey)

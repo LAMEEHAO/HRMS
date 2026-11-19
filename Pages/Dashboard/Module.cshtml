@@ -2,26 +2,26 @@
 @model HrmsLogin.Pages.Dashboard.ModuleModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = Model.Module.Item.Title;
+    ViewData["Title"] = L[Model.Module.Item.Title].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     var deferredAppraisal = new[]{"360-appraisal","assigned-peer-reviews","assigned-360-reviews"}.Contains(Model.Module.Item.Slug);
 }
 
 <div class="dashboard-enter">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Dashboard</a>
-        <span>›</span><span>@Model.Module.Group.Title</span><span>›</span><strong>@Model.Module.Item.Title</strong>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a>
+        <span>›</span><span>@L[Model.Module.Group.Title]</span><span>›</span><strong>@L[Model.Module.Item.Title]</strong>
     </nav>
 
     <header class="page-heading module-page-heading">
         <div>
-            <span class="page-kicker">@Model.Module.Group.Title</span>
-            <h1>@Model.Module.Item.Title</h1>
-            <p>@(deferredAppraisal?"360° and peer reviews are not available in the current appraisal release.":"This page is ready for the next HRMS implementation phase.")</p>
+            <span class="page-kicker">@L[Model.Module.Group.Title]</span>
+            <h1>@L[Model.Module.Item.Title]</h1>
+            <p>@(deferredAppraisal?L["360° and peer reviews are not available in the current appraisal release."]:L["This page is ready for the next HRMS implementation phase."])</p>
         </div>
         @if (!string.IsNullOrWhiteSpace(Model.Module.Item.AccessNote))
         {
-            <span class="access-badge">@Model.Module.Item.AccessNote</span>
+            <span class="access-badge">@L[Model.Module.Item.AccessNote]</span>
         }
     </header>
 
@@ -29,20 +29,20 @@
         <div class="placeholder-illustration" aria-hidden="true">
             <span></span><span></span><span></span>
         </div>
-        <span class="placeholder-kicker">@(deferredAppraisal?"Not available yet":"Module page prepared")</span>
-        <h2>@Model.Module.Item.Title</h2>
-        <p>@(deferredAppraisal?"Use the available goals, self-assessment and assigned manager review pages. Peer and 360° reviews require a separate review design and are deferred.":"The navigation, authentication and role access boundary are active. Business forms, tables and workflows can be added here later without changing the dashboard structure.")</p>
-        <a class="dashboard-button primary" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">Back to dashboard</a>
+        <span class="placeholder-kicker">@(deferredAppraisal?L["Not available yet"]:L["Module page prepared"])</span>
+        <h2>@L[Model.Module.Item.Title]</h2>
+        <p>@(deferredAppraisal?L["Use the available goals, self-assessment and assigned manager review pages. Peer and 360° reviews require a separate review design and are deferred."]:L["The navigation, authentication and role access boundary are active. Business forms, tables and workflows can be added here later without changing the dashboard structure."])</p>
+        <a class="dashboard-button primary" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Back to dashboard"]</a>
     </section>
 
     <section class="content-card related-pages-card">
-        <header class="card-heading"><div><span>@Model.Module.Group.Title</span><h2>Related pages</h2></div></header>
+        <header class="card-heading"><div><span>@L[Model.Module.Group.Title]</span><h2>@L["Related pages"]</h2></div></header>
         <div class="related-links">
             @foreach (var item in Model.Module.Group.Items.Where(x => !x.IsSection))
             {
                 <a class="@(item.Slug == Model.Module.Item.Slug ? "active" : "")" asp-page="/Dashboard/Module"
                    asp-route-roleDashboard="@Model.Definition.Slug" asp-route-moduleSlug="@item.Slug">
-                    <span>@item.Title</span><small>@item.AccessNote</small>
+                    <span>@L[item.Title]</span><small>@L[item.AccessNote]</small>
                 </a>
             }
         </div>

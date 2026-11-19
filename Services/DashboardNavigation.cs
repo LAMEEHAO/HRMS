@@ -9,7 +9,11 @@ public sealed record DashboardNavItem(
 public sealed record DashboardNavGroup(
     string Title,
     string Icon,
-    IReadOnlyList<DashboardNavItem> Items);
+    IReadOnlyList<DashboardNavItem> Items)
+{
+    public string ModuleCode { get; init; } = string.Empty;
+    public bool IsWorkspace => ModuleCode is "MY_SPACE" or "MY_TEAM";
+}
 
 public sealed record RoleDashboardDefinition(
     string RoleCode,

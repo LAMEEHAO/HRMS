@@ -5,6 +5,7 @@ using HrmsLogin.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Approval;
 
@@ -44,7 +45,7 @@ public class LeaveApprovalsModel : PageModel
             long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var me)
             && application.UserId == me.ToString()
         )
-            return "You cannot decide your own leave application.";
+            return Loc.T("You cannot decide your own leave application.");
 
         return null;
     }
@@ -117,7 +118,7 @@ public class LeaveApprovalsModel : PageModel
         if (request.Status != ApprovalStatuses.Pending)
         {
             TempData["Error"] =
-                "The approval flow for this leave has already ended. Refresh the page.";
+                Loc.T("The approval flow for this leave has already ended. Refresh the page.");
             return RedirectToPage();
         }
 
@@ -155,8 +156,8 @@ public class LeaveApprovalsModel : PageModel
     public string SelectedBranchName =>
         SelectedBranchId.HasValue
             ? Branches.FirstOrDefault(b => b.Id == SelectedBranchId.Value)?.SiteName
-                ?? "Selected branch"
-            : "All branches";
+                ?? Loc.T("Selected branch")
+            : Loc.T("All branches");
 
     public List<BranchSite> Branches { get; set; } = new();
 
@@ -592,8 +593,8 @@ public class LeaveApprovalsModel : PageModel
         if (balance == null && !isUnpaidLeave)
         {
             TempData["Error"] =
-                $"Unable to approve {application.EmployeeName}'s leave. "
-                + $"No leave balance was found for {application.LeaveType}.";
+                Loc.T("Unable to approve {0}'s leave. No leave balance was found for {1}.",
+                    application.EmployeeName, Loc.T(application.LeaveType));
 
             return RedirectToPage();
         }
@@ -616,7 +617,7 @@ public class LeaveApprovalsModel : PageModel
 
         if (!applicantEmployeeId.HasValue)
         {
-            TempData["Error"] = "Unable to determine the employee for this leave application.";
+            TempData["Error"] = Loc.T("Unable to determine the employee for this leave application.");
             return RedirectToPage();
         }
 
@@ -627,7 +628,7 @@ public class LeaveApprovalsModel : PageModel
         if (applicantEmployee == null)
         {
             TempData["Error"] =
-                "Unable to determine the employee's company for this leave application.";
+                Loc.T("Unable to determine the employee's company for this leave application.");
             return RedirectToPage();
         }
 
@@ -651,7 +652,7 @@ public class LeaveApprovalsModel : PageModel
         if (requestedDays <= 0)
         {
             TempData["Error"] =
-                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded.";
+                Loc.T("This leave contains no working days for the employee's shift because rest days and public holidays are excluded.");
             return RedirectToPage();
         }
 
@@ -666,10 +667,9 @@ public class LeaveApprovalsModel : PageModel
         if (!isUnpaidLeave && requestedDays > currentRemaining)
         {
             TempData["Error"] =
-                $"Insufficient {application.LeaveType} balance for "
-                + $"{application.EmployeeName}. "
-                + $"Available: {currentRemaining:0.#} day(s). "
-                + $"Requested: {requestedDays:0.#} day(s).";
+                Loc.T("Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
+                    Loc.T(application.LeaveType), application.EmployeeName,
+                    currentRemaining.ToString("0.#"), requestedDays.ToString("0.#"));
 
             return RedirectToPage();
         }
@@ -694,7 +694,7 @@ public class LeaveApprovalsModel : PageModel
         await _context.SaveChangesAsync();
 
         TempData["Success"] =
-            $"Leave application for {application.EmployeeName} approved successfully.";
+            Loc.T("Leave application for {0} approved successfully.", application.EmployeeName);
 
         return RedirectToPage();
     }
@@ -735,7 +735,7 @@ public class LeaveApprovalsModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = "Leave application rejected.";
+        TempData["Success"] = Loc.T("Leave application rejected.");
 
         return RedirectToPage();
     }

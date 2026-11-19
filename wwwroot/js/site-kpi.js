@@ -14,7 +14,7 @@
   const visible=records.filter(r=>r.tagName==='ARTICLE'&&matches(r,true));
   const perSite=new Map();visible.forEach(r=>{const val=r.querySelector('progress')?.value;if(val!=null&&r.dataset.status!=='archived'){const a=perSite.get(r.dataset.siteKey)||[];a.push(val);perSite.set(r.dataset.siteKey,a);}});
   const avgs=[...perSite.values()].map(a=>a.reduce((x,y)=>x+y,0)/a.length), score=avgs.length?avgs.reduce((x,y)=>x+y,0)/avgs.length:null;
-  root.querySelector('.site-gauge').setAttribute('aria-label',score==null?'No recorded site attainment':`Average site attainment ${score.toFixed(2)} percent`);
+  root.querySelector('.site-gauge').setAttribute('aria-label',score==null?t('No recorded site attainment'):t('Average site attainment {0} percent',score.toFixed(2)));
   const circumference=2*Math.PI*64;
   root.querySelector('.site-score-unit').hidden=score==null;
   arc.style.strokeDasharray=String(circumference);arc.style.stroke=score>=100?'#16a34a':'#d97706';
@@ -36,7 +36,7 @@
   const scoped=records.filter(r=>r.tagName==='ARTICLE'&&matches(r,true));
   root.querySelectorAll('[data-site-count]').forEach(c=>{const n=scoped.filter(r=>c.dataset.siteCount==='all'||r.dataset.status===c.dataset.siteCount).length;c.textContent=n;c.closest('button').dataset.empty=String(n===0);});
   const n=records.filter(r=>r.tagName==='ARTICLE'&&!r.hidden).length;
-  root.querySelector('[data-site-results]').textContent=`${n} of ${records.length/2} ${records.length/2===1?'objective':'objectives'} on this page`;
+  root.querySelector('[data-site-results]').textContent=(records.length/2===1?t('{0} of {1} objective on this page',n,records.length/2):t('{0} of {1} objectives on this page',n,records.length/2));
   root.querySelector('[data-site-empty]').hidden=n>0;
   root.querySelectorAll('[data-site-clear]').forEach(b=>b.hidden=!(site||state!=='all'||search.value));
  };

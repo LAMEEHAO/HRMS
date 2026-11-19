@@ -7,7 +7,11 @@ if(typeof document==='undefined')return;
 if(window.hrmsTimeline){window.hrmsTimeline();return;}
 window.hrmsTimeline=()=>{
  const root=document.querySelector('.appraisal-roadmap'),grid=root?.querySelector('.appraisal-roadmap-grid'),view=root?.querySelector('.appraisal-roadmap-scroll');
- if(!grid||root.dataset.timelineReady)return;root.dataset.timelineReady='true';root.classList.add('interactive-roadmap');
+ if(!grid||root.dataset.timelineReady)return;
+ // Initialize even if the shared translation script is unavailable.
+ const t=(key,...args)=>typeof window.t==='function'
+  ? window.t(key,...args)
+  : key.replace(/\{(\d+)\}/g,(token,index)=>args[index]??token);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),axis=grid.querySelector('.appraisal-roadmap-axis');
  let rows=[...grid.querySelectorAll('.appraisal-roadmap-lane')].map((lane,i)=>({lane,label:lane.previousElementSibling,start:parse(lane.dataset.start),end:parse(lane.dataset.end)+DAY,index:i}));
  grid.querySelectorAll('.appraisal-cycle-drawer').forEach(d=>root.append(d));
@@ -17,15 +21,15 @@ window.hrmsTimeline=()=>{
  let start=fitStart,span=fitSpan,level='Fit',frame=0,inertia=0,moved=false,drag=null,controlTarget=null;
  const today=parse(root.dataset.today),maxSpan=Math.max(365*DAY,fitSpan),pointers=new Map();
  const measure=document.createElement('canvas').getContext('2d');
- const tools=document.createElement('nav');tools.className='timeline-tools';tools.setAttribute('aria-label','Timeline controls');
- for(const [key,label]of [['out','−'],['in','+'],['fit','Fit'],['today','Today'],['Year','Year'],['Quarter','Quarter'],['Month','Month'],['Week','Week']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.timelineAction=key;b.setAttribute('aria-label',({out:'Zoom out',in:'Zoom in',fit:'Fit cycles',today:'Go to today'})[key]||key+' zoom');tools.append(b);}
+ const tools=document.createElement('nav');tools.className='timeline-tools';tools.setAttribute('aria-label',t('Timeline controls'));
+ for(const [key,label]of [['out','−'],['in','+'],['fit',t('Fit')],['today',t('Today')],['Year',t('Year')],['Quarter',t('Quarter')],['Month',t('Month')],['Week',t('Week')]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.timelineAction=key;b.setAttribute('aria-label',({out:t('Zoom out'),in:t('Zoom in'),fit:t('Fit cycles'),today:t('Go to today')})[key]||t('{0} zoom',label));tools.append(b);}
  const groups=[['out','in'],['fit','today'],['Year','Quarter','Month','Week']];
- groups.forEach((keys,i)=>{const group=document.createElement('div');group.className='timeline-control-group';group.setAttribute('role','group');group.setAttribute('aria-label',['Zoom','Position','Zoom level'][i]);keys.forEach(key=>group.append(tools.querySelector(`[data-timeline-action="${key}"]`)));tools.append(group);});
+ groups.forEach((keys,i)=>{const group=document.createElement('div');group.className='timeline-control-group';group.setAttribute('role','group');group.setAttribute('aria-label',[t('Zoom'),t('Position'),t('Zoom level')][i]);keys.forEach(key=>group.append(tools.querySelector(`[data-timeline-action="${key}"]`)));tools.append(group);});
  const heading=root.querySelector('.appraisal-roadmap-heading h2');heading.append(root.querySelector('.appraisal-roadmap-heading > .appraisal-badge'));
  root.querySelector('.appraisal-roadmap-heading').append(tools);
  const panWrap=document.createElement('div');panWrap.className='timeline-pan-wrap';
- const panLabel=document.createElement('span');panLabel.textContent='Scroll timeline';panLabel.className='timeline-pan-label';
- const panRail=document.createElement('div');panRail.className='timeline-pan-rail';panRail.tabIndex=0;panRail.setAttribute('role','region');panRail.setAttribute('aria-label','Scroll timeline left or right to see earlier or later dates');
+ const panLabel=document.createElement('span');panLabel.textContent=t('Scroll timeline');panLabel.className='timeline-pan-label';
+ const panRail=document.createElement('div');panRail.className='timeline-pan-rail';panRail.tabIndex=0;panRail.setAttribute('role','region');panRail.setAttribute('aria-label',t('Scroll timeline left or right to see earlier or later dates'));
  const panContent=document.createElement('div');panRail.append(panContent);panWrap.append(panLabel,panRail);view.after(panWrap);
  let scrollMin=fitStart,expectedScroll=0;
  const datedRows=allRows.filter(r=>Number.isFinite(r.start)&&Number.isFinite(r.end));
@@ -61,7 +65,7 @@ window.hrmsTimeline=()=>{
   const step=effective==='Year'?30*DAY:effective==='Week'?DAY:7*DAY;
   placeLabels(bottom,ticks.map((t,i)=>({start:t,end:effective==='Year'?(monthTicks[i]?.end??t+step):t+step,text:fmt(new Date(t),effective==='Year'?{month:'short'}:effective==='Week'?{day:'numeric',weekday:'short'}:{day:'numeric',month:'short'})})));
   const tx=(today-start)/span*100;
-  if(tx>=0&&tx<=100){const mark=document.createElement('span');mark.className='timeline-today-chip';mark.textContent='Today · '+fmt(new Date(today),{day:'numeric',month:'short'});strip.append(mark);mark.style.left=Math.max(4,Math.min(width-mark.offsetWidth-4,tx/100*width-mark.offsetWidth/2))+'px';}
+  if(tx>=0&&tx<=100){const mark=document.createElement('span');mark.className='timeline-today-chip';mark.textContent=t('Today')+' · '+fmt(new Date(today),{day:'numeric',month:'short'});strip.append(mark);mark.style.left=Math.max(4,Math.min(width-mark.offsetWidth-4,tx/100*width-mark.offsetWidth/2))+'px';}
   grid.style.gridTemplateRows=`72px repeat(${rows.length},56px)`;
   const first=Math.max(0,Math.floor(view.scrollTop/56)-4),last=first+Math.ceil(view.clientHeight/56)+8;
   rows.forEach((r,index)=>{
@@ -86,12 +90,12 @@ window.hrmsTimeline=()=>{
    const left=Math.max(start,r.start),right=Math.min(start+span,r.end);bar.hidden=!scheduled||right<=left;
    if(!r.empty){r.empty=document.createElement('span');r.empty.className='timeline-empty-marker';r.lane.append(r.empty);}
    r.empty.hidden=!bar.hidden;
-   if(bar.hidden){r.empty.classList.toggle('at-right',scheduled&&r.start>=start+span);r.empty.textContent=!scheduled?'No schedule set':r.start>=start+span?'Starts '+fmt(new Date(r.start),{day:'numeric',month:'short'})+' →':'← Ended '+fmt(new Date(r.end-DAY),{day:'numeric',month:'short'});}
+   if(bar.hidden){r.empty.classList.toggle('at-right',scheduled&&r.start>=start+span);r.empty.textContent=!scheduled?t('No schedule set'):r.start>=start+span?t('Starts {0}',fmt(new Date(r.start),{day:'numeric',month:'short'}))+' →':'← '+t('Ended {0}',fmt(new Date(r.end-DAY),{day:'numeric',month:'short'}));}
 
    bar.style.setProperty('--roadmap-start',((left-start)/span*100)+'%');bar.style.setProperty('--roadmap-width',(Math.max(0,right-left)/span*100)+'%');
    bar.classList.toggle('continues-left',r.start<start);bar.classList.toggle('continues-right',r.end>start+span);
-   if(scheduled)bar.title=`${r.label.querySelector('a').textContent.trim()} · ${fmt(new Date(r.start),{dateStyle:'medium'})} – ${fmt(new Date(r.end-DAY),{dateStyle:'medium'})}${r.start<start?' · Continues before '+fmt(new Date(start),{day:'numeric',month:'short'}):''}${r.end>start+span?' · Continues after '+fmt(new Date(start+span),{day:'numeric',month:'short'}):''}`;
-   bar.querySelectorAll('[data-start]').forEach(p=>{const a=parse(p.dataset.start),b=parse(p.dataset.end),duration=Math.max(0,Math.min(b,right)-Math.max(a,left));p.style.flexGrow=String(duration);p.style.minWidth=duration?'4px':'0';p.style.display=duration?'':'none';p.title=`${p.dataset.label}: ${fmt(new Date(a),{dateStyle:'medium'})} – ${fmt(new Date(b-DAY),{dateStyle:'medium'})} · ${Math.max(0,Math.ceil((b-today)/DAY))} days left`;measure.font='600 11px '+getComputedStyle(p).fontFamily;const labelWidth=measure.measureText(p.dataset.label).width;p.classList.toggle('show-phase-label',duration/span*width>=labelWidth+16);});
+   if(scheduled)bar.title=`${r.label.querySelector('a').textContent.trim()} · ${fmt(new Date(r.start),{dateStyle:'medium'})} – ${fmt(new Date(r.end-DAY),{dateStyle:'medium'})}${r.start<start?' · '+t('Continues before {0}',fmt(new Date(start),{day:'numeric',month:'short'})):''}${r.end>start+span?' · '+t('Continues after {0}',fmt(new Date(start+span),{day:'numeric',month:'short'})):''}`;
+   bar.querySelectorAll('[data-start]').forEach(p=>{const a=parse(p.dataset.start),b=parse(p.dataset.end),duration=Math.max(0,Math.min(b,right)-Math.max(a,left));p.style.flexGrow=String(duration);p.style.minWidth=duration?'4px':'0';p.style.display=duration?'':'none';p.title=`${p.dataset.label}: ${fmt(new Date(a),{dateStyle:'medium'})} – ${fmt(new Date(b-DAY),{dateStyle:'medium'})} · ${t('{0} days left',Math.max(0,Math.ceil((b-today)/DAY)))}`;measure.font='600 11px '+getComputedStyle(p).fontFamily;const labelWidth=measure.measureText(p.dataset.label).width;p.classList.toggle('show-phase-label',duration/span*width>=labelWidth+16);});
   });
   scrollMin=Math.min(earliest-span*.05,start);
   const scrollEnd=Math.max(latest+span*.05,start+span);
@@ -122,17 +126,18 @@ window.hrmsTimeline=()=>{
  const resize=new ResizeObserver(()=>{if(!root.isConnected){resize.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(inertia);}else schedule();});resize.observe(view);
  rows.forEach(r=>{r.lane.querySelector('.appraisal-roadmap-bar').style.setProperty('--timeline-delay',Math.min(r.index*60,400)+'ms');});
  const form=root.querySelector('.appraisal-filters');
- const stageLabel=form.querySelector('select[name="State"]').closest('label');stageLabel.querySelector('span').textContent='Status';stageLabel.querySelector('option[value=""]').textContent='All statuses';
- const phaseLabel=document.createElement('label');phaseLabel.innerHTML='<span>Schedule phase</span><select aria-label="Schedule phase"><option value="">All phases</option><option value="0">Goal agreement</option><option value="1">Self-assessment</option><option value="2">Manager review</option><option value="3">HR finalization</option><option value="period">Review period only</option></select>';
+ const stageLabel=form.querySelector('select[name="State"]').closest('label');stageLabel.querySelector('span').textContent=t('Status');stageLabel.querySelector('option[value=""]').textContent=t('All statuses');
+ const phaseLabel=document.createElement('label');phaseLabel.innerHTML='<span></span><select><option value=""></option><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="period"></option></select>';phaseLabel.querySelector('span').textContent=t('Schedule phase');phaseLabel.querySelector('select').setAttribute('aria-label',t('Schedule phase'));[t('All phases'),t('Goal agreement'),t('Self-assessment'),t('Manager review'),t('HR finalization'),t('Review period only')].forEach((text,i)=>{phaseLabel.querySelectorAll('option')[i].textContent=text;});
  stageLabel.before(phaseLabel);
  phaseLabel.querySelector('select').addEventListener('change',e=>{
    allRows.forEach(r=>{r.label.remove();r.lane.remove();});
    rows=allRows.filter(r=>{const phases=[...r.lane.querySelectorAll('[data-start]')];const phase=phases.findIndex(p=>today>=parse(p.dataset.start)&&today<parse(p.dataset.end));return !e.target.value||(e.target.value==='period'?phases.length===0:phase===Number(e.target.value));});
-   let empty=root.querySelector('[data-timeline-empty]');if(!empty){empty=document.createElement('p');empty.dataset.timelineEmpty='';empty.className='appraisal-empty';empty.textContent='No cycles match this schedule phase.';view.after(empty);}empty.hidden=rows.length>0;
+   let empty=root.querySelector('[data-timeline-empty]');if(!empty){empty=document.createElement('p');empty.dataset.timelineEmpty='';empty.className='appraisal-empty';empty.textContent=t('No cycles match this schedule phase.');view.after(empty);}empty.hidden=rows.length>0;
    if(rows.length){const relevant=rows.filter(r=>r.lane.dataset.historical!=='true');const chosen=relevant.length?relevant:rows;const a=Math.min(...chosen.map(r=>r.start)),b=Math.max(...chosen.map(r=>r.end));const n=Math.max(7*DAY,(b-a)*1.1);fitStart=a-(n-b+a)/2;fitSpan=n;setRange(fitStart,fitSpan);}else schedule();
  });
  root.querySelector('.appraisal-filters').addEventListener('change',e=>{if(e.target.name==='State'||e.target.name==='Search')e.currentTarget.requestSubmit();});
- root.classList.add('timeline-loading');requestAnimationFrame(()=>{render();root.classList.remove('timeline-loading');});
+ root.dataset.timelineReady='true';
+ root.classList.add('interactive-roadmap','timeline-loading');requestAnimationFrame(()=>{render();root.classList.remove('timeline-loading');});
 };
 document.addEventListener('hrms:page-ready',window.hrmsTimeline);window.hrmsTimeline();
 })();

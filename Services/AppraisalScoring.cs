@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Services;
 
 public sealed class AppraisalRuleException(string message) : Exception(message);
@@ -19,11 +20,11 @@ public static class AppraisalScoring
         if (item.NotApplicable)
         {
             if (item.Required || string.IsNullOrWhiteSpace(item.NotApplicableReason) || item.Value.HasValue)
-                throw new AppraisalRuleException("Only optional items can be marked N/A, with a reason and no numeric value.");
+                throw new AppraisalRuleException(Loc.T("Only optional items can be marked N/A, with a reason and no numeric value."));
             return 0;
         }
-        if (item.Value is not decimal value) throw new AppraisalRuleException("Complete every item, or explicitly mark an optional item N/A with a reason.");
-        if (value < 0) throw new AppraisalRuleException("Scores and actual results cannot be negative.");
+        if (item.Value is not decimal value) throw new AppraisalRuleException(Loc.T("Complete every item, or explicitly mark an optional item N/A with a reason."));
+        if (value < 0) throw new AppraisalRuleException(Loc.T("Scores and actual results cannot be negative."));
         decimal normalized = item.Direction switch
         {
             "RATING" when item.Minimum >= 0 && item.Maximum > item.Minimum && value >= item.Minimum && value <= item.Maximum
@@ -31,24 +32,24 @@ public static class AppraisalScoring
             "HIGHER" when item.Target > 0 => value >= item.Target ? 100 : 100m * value / item.Target,
             "LOWER" when item.Target > 0 => value <= item.Target ? 100 : 100m * item.Target / value,
             "MILESTONE" when value is 0 or 1 => value * 100,
-            _ => throw new AppraisalRuleException("Check the target, direction and published rating range. Numeric targets must be positive; milestones use 0 or 1.")
+            _ => throw new AppraisalRuleException(Loc.T("Check the target, direction and published rating range. Numeric targets must be positive; milestones use 0 or 1."))
         };
         return Math.Clamp(normalized, 0, 100);
     }
     public static decimal Section(IReadOnlyList<AppraisalMeasure> items)
     {
         if (items.Count == 0 || items.Any(x => x.Weight <= 0 || x.Weight > 100) || items.Sum(x => x.Weight) != 100)
-            throw new AppraisalRuleException("Item weights within each section must total 100%.");
+            throw new AppraisalRuleException(Loc.T("Item weights within each section must total 100%."));
         foreach (var i in items) _ = Normalize(i);
         var applicable = items.Where(x => !x.NotApplicable).ToList();
         var weight = applicable.Sum(x => x.Weight);
-        if (weight == 0) throw new AppraisalRuleException("At least one item in each section must apply.");
+        if (weight == 0) throw new AppraisalRuleException(Loc.T("At least one item in each section must apply."));
         return applicable.Sum(x => Normalize(x) * x.Weight) / weight;
     }
     public static AppraisalScoreResult Calculate(IReadOnlyList<AppraisalSectionScore> sections)
     {
         if (sections.Count == 0 || sections.Any(x => x.Weight <= 0 || x.Weight > 100) || sections.Sum(x => x.Weight) != 100 || sections.Select(x => x.Id).Distinct().Count() != sections.Count)
-            throw new AppraisalRuleException("Section weights must total 100%, with unique sections.");
+            throw new AppraisalRuleException(Loc.T("Section weights must total 100%, with unique sections."));
         var contributions = sections.Select(x => { var normalized = Section(x.Items); var exact = normalized * x.Weight / 100; return new AppraisalContribution(x.Id, normalized, exact, Round(exact), 0); }).ToList();
         var total = Round(contributions.Sum(x => x.ExactContribution));
         var residual = total - contributions.Sum(x => x.StoredContribution);

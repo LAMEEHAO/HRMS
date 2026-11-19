@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Data;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -53,12 +54,12 @@ public sealed class ExistingEmployeeLoginService(
         if (!await CanCreateAsync(actor, ct)) return new(false, null, []);
         var employee = await db.Employees.AsNoTracking().Include(e => e.EmploymentStatus)
             .SingleOrDefaultAsync(e => e.Id == employeeId && e.CompanyId == company.RequireCompanyId() && e.DeletedAt == null, ct);
-        if (employee is null) return new(false, "Employee is unavailable in the current company.", []);
+        if (employee is null) return new(false, Loc.T("Employee is unavailable in the current company."), []);
         var existing = await db.Users.AsNoTracking().Where(u => u.EmployeeId == employeeId).Select(u => new { u.DeletedAt }).FirstOrDefaultAsync(ct);
-        if (existing is not null) return new(false, existing.DeletedAt is not null ? ArchivedAccountMessage : ExistingAccountMessage, []);
-        if (!ActiveEmployee(employee)) return new(false, "Only active employees can receive a new login. Review their employment status first.", []);
+        if (existing is not null) return new(false, Loc.T(existing.DeletedAt is not null ? ArchivedAccountMessage : ExistingAccountMessage), []);
+        if (!ActiveEmployee(employee)) return new(false, Loc.T("Only active employees can receive a new login. Review their employment status first."), []);
         var grantable = await groups.GetGrantableAsync(ct);
-        return new(grantable.Count > 0, grantable.Count == 0 ? "No assignable user groups are available. Review User Group Setup and Access Right Setup." : null, grantable);
+        return new(grantable.Count > 0, grantable.Count == 0 ? Loc.T("No assignable user groups are available. Review User Group Setup and Access Right Setup.") : null, grantable);
     }
 
     public async Task<ExistingEmployeeLoginResult> CreateAsync(long employeeId, ExistingEmployeeLoginInput input, ClaimsPrincipal actor, CancellationToken ct)
@@ -67,10 +68,10 @@ public sealed class ExistingEmployeeLoginService(
         try
         {
             // An outer transaction would invalidate the promise that email is sent only after commit.
-            if (db.Database.CurrentTransaction is not null) throw new EmployeeRuleException("Finish the current operation before creating login access.");
+            if (db.Database.CurrentTransaction is not null) throw new EmployeeRuleException(Loc.T("Finish the current operation before creating login access."));
             saved = await lifecycle.TransactionAsync(async () =>
             {
-                if (!await CanCreateAsync(actor, ct)) throw new LoginCreationRuleException("", "Administrator access in this company is required to create login accounts.");
+                if (!await CanCreateAsync(actor, ct)) throw new LoginCreationRuleException("", Loc.T("Administrator access in this company is required to create login accounts."));
                 var plan = Validate(input);
                 await RequireIndexesAsync(ct);
                 // Transaction-owned locks avoid duplicate clicks and deadlock-prone simultaneous range reads.
@@ -78,10 +79,10 @@ public sealed class ExistingEmployeeLoginService(
                 await LockAsync("HRMS.ExistingLogin.Email." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plan.Email.ToUpperInvariant()))), ct);
                 var employee = await db.Employees.Include(e => e.EmploymentStatus)
                     .SingleOrDefaultAsync(e => e.Id == employeeId && e.CompanyId == company.RequireCompanyId() && e.DeletedAt == null, ct)
-                    ?? throw new LoginCreationRuleException("", "Employee is unavailable in the current company.");
-                if (!ActiveEmployee(employee)) throw new LoginCreationRuleException("", "Only active employees can receive a new login. Review their employment status first.");
+                    ?? throw new LoginCreationRuleException("", Loc.T("Employee is unavailable in the current company."));
+                if (!ActiveEmployee(employee)) throw new LoginCreationRuleException("", Loc.T("Only active employees can receive a new login. Review their employment status first."));
                 var existing = await db.Users.AsNoTracking().Where(u => u.EmployeeId == employeeId).Select(u => new { u.DeletedAt }).FirstOrDefaultAsync(ct);
-                if (existing is not null) throw new LoginCreationRuleException("", existing.DeletedAt is not null ? ArchivedAccountMessage : ExistingAccountMessage);
+                if (existing is not null) throw new LoginCreationRuleException("", Loc.T(existing.DeletedAt is not null ? ArchivedAccountMessage : ExistingAccountMessage));
                 GrantableUserGroup group;
                 try { group = await groups.RequireGrantableAsync(plan.UserGroupId, ct); }
                 catch (EmployeeRuleException ex) { throw new LoginCreationRuleException(GroupField, ex.Message); }
@@ -97,7 +98,7 @@ public sealed class ExistingEmployeeLoginService(
             await RecordAttemptAsync(employeeId, "RejectedOrFailed", ct);
             if (ex is LoginCreationRuleException) throw;
             if (ex is EmployeeRuleException rule) throw new LoginCreationRuleException("", rule.Message);
-            throw new LoginCreationRuleException("", "The request could not be completed because records changed or conflicted. Refresh the Login account card before retrying; do not create a replacement account.");
+            throw new LoginCreationRuleException("", Loc.T("The request could not be completed because records changed or conflicted. Refresh the Login account card before retrying; do not create a replacement account."));
         }
 
         // The account and its primary membership/audit have committed; email can fail independently.
@@ -126,7 +127,7 @@ public sealed class ExistingEmployeeLoginService(
 
     private static EmployeeCreationService.LoginPlan Validate(ExistingEmployeeLoginInput input)
     {
-        if (!input.ConfirmEmail) throw new LoginCreationRuleException("CreateLogin.ConfirmEmail", "Confirm that this mailbox belongs to the selected employee before sending access.");
+        if (!input.ConfirmEmail) throw new LoginCreationRuleException("CreateLogin.ConfirmEmail", Loc.T("Confirm that this mailbox belongs to the selected employee before sending access."));
         try
         {
             return EmployeeCreationService.ValidateLogin(new NewEmployeeLoginAccount { CreateLogin = true, LoginEmail = input.Email, UserGroupId = input.UserGroupId })!;
@@ -155,7 +156,7 @@ public sealed class ExistingEmployeeLoginService(
                   WHERE c.object_id=i.object_id AND c.index_id=i.index_id AND c.key_ordinal=1
                     AND ((i.name=N'UX_users_email' AND col.name=N'email') OR(i.name=N'UX_users_employee' AND col.name=N'employee_id')))
             """).SingleAsync(ct);
-        if (count != 2) throw new EmployeeRuleException("Login creation is unavailable because the required account uniqueness indexes are missing or disabled. Ask an administrator to review the database; no schema changes were applied.");
+        if (count != 2) throw new EmployeeRuleException(Loc.T("Login creation is unavailable because the required account uniqueness indexes are missing or disabled. Ask an administrator to review the database; no schema changes were applied."));
     }
 
     private async Task LockAsync(string resource, CancellationToken ct)
@@ -164,6 +165,6 @@ public sealed class ExistingEmployeeLoginService(
             (SqlConnection)db.Database.GetDbConnection(), (SqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction());
         command.Parameters.Add("@resource", SqlDbType.NVarChar, 255).Value = resource;
         var result = Convert.ToInt32(await command.ExecuteScalarAsync(ct));
-        if (result < 0) throw new EmployeeRuleException("Another account request is being processed. Refresh the Login account card before trying again.");
+        if (result < 0) throw new EmployeeRuleException(Loc.T("Another account request is being processed. Refresh the Login account card before trying again."));
     }
 }

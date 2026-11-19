@@ -24,6 +24,6 @@ test('history uses encoded Razor output, semantic dates and a conditional transi
 });
 test('interview review history keeps its existing access gate and starts collapsed',()=>{
   const view=read('Pages/Dashboard/Interviews.cshtml');
-  assert.match(view,/@if\(Model.CanReview\)\{<details class="recruitment-history-disclosure"><summary>Decision and correction history/);
+  assert.match(view,/@if\(Model.CanReview\)\{<details class="recruitment-history-disclosure"><summary>@L\["Decision and correction history"\]/);
   assert.doesNotMatch(view,/<details class="recruitment-history-disclosure" open/);
 });

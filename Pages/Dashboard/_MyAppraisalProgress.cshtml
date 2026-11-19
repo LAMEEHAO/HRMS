@@ -4,13 +4,13 @@
     var pageModel = Model.PageModel;
     var stages = new (string State, string Label)[]
     {
-        ("GOAL_DRAFT", "Prepare goals"),
-        ("GOALS_PENDING", "Goal agreement"),
-        ("SELF_ASSESSMENT", "Self-assessment"),
-        ("MANAGER_REVIEW", "Manager review"),
-        ("HR_REVIEW", "HR finalization"),
-        ("FINALIZED", "Results released"),
-        ("ACKNOWLEDGED", "Acknowledged")
+        ("GOAL_DRAFT", L["Prepare goals"].Value),
+        ("GOALS_PENDING", L["Goal agreement"].Value),
+        ("SELF_ASSESSMENT", L["Self-assessment"].Value),
+        ("MANAGER_REVIEW", L["Manager review"].Value),
+        ("HR_REVIEW", L["HR finalization"].Value),
+        ("FINALIZED", L["Results released"].Value),
+        ("ACKNOWLEDGED", L["Acknowledged"].Value)
     };
     var current = Model.Legacy ? -1 : Array.FindIndex(stages, stage => stage.State == Model.State);
     var stageLabel = current >= 0 ? stages[current].Label : AppraisalsModel.Label(Model.State);
@@ -18,19 +18,19 @@
     var awaitingOpen = !Model.Legacy && Model.State == "GOAL_DRAFT" && Model.CycleState == "DRAFT";
     var (message, action, target) = (Model.Legacy, Model.State) switch
     {
-        (true, _) => ("This appraisal is available for reference.", "View historical appraisal", ""),
-        (_, "GOAL_DRAFT") when awaitingOpen => ("You can prepare your goals once HR opens the cycle.", "View appraisal", ""),
-        (_, "GOAL_DRAFT") when cycleOpen && pageModel.Can("edit", "goals.submit") => ("Review your goals and submit them for agreement.", "Prepare and submit goals", "#appraisal-goals"),
-        (_, "GOAL_DRAFT") when cycleOpen && pageModel.Can("edit") => ("You can work on your goal drafts.", "Prepare goals", "#appraisal-goals"),
-        (_, "GOALS_PENDING") => ("Your reviewer is checking the submitted goals.", "View goals", "#appraisal-goals"),
-        (_, "SELF_ASSESSMENT") when cycleOpen && pageModel.Can("edit") => ("Record your achievements and complete your self-assessment.", "Open self-assessment", "#appraisal-self"),
-        (_, "MANAGER_REVIEW") => ("Your manager is completing the review.", "View appraisal", ""),
-        (_, "HR_REVIEW") => ("Your review is with HR for finalization.", "View appraisal", ""),
-        (_, "FINALIZED") when (cycleOpen || Model.CycleState == "CLOSED") && pageModel.Can("edit", "acknowledge") => ("Read the released result, then acknowledge it.", "Review and acknowledge", "#appraisal-result"),
-        (_, "FINALIZED") => ("Your appraisal result is available.", "View result", ""),
-        (_, "ACKNOWLEDGED") => ("You have acknowledged your result.", "View appraisal", ""),
-        (_, "CANCELLED") => ("This review was cancelled.", "View appraisal", ""),
-        _ => ("Open your appraisal to see the recorded details.", "View appraisal", "")
+        (true, _) => (L["This appraisal is available for reference."].Value, L["View historical appraisal"].Value, ""),
+        (_, "GOAL_DRAFT") when awaitingOpen => (L["You can prepare your goals once HR opens the cycle."].Value, L["View appraisal"].Value, ""),
+        (_, "GOAL_DRAFT") when cycleOpen && pageModel.Can("edit", "goals.submit") => (L["Review your goals and submit them for agreement."].Value, L["Prepare and submit goals"].Value, "#appraisal-goals"),
+        (_, "GOAL_DRAFT") when cycleOpen && pageModel.Can("edit") => (L["You can work on your goal drafts."].Value, L["Prepare goals"].Value, "#appraisal-goals"),
+        (_, "GOALS_PENDING") => (L["Your reviewer is checking the submitted goals."].Value, L["View goals"].Value, "#appraisal-goals"),
+        (_, "SELF_ASSESSMENT") when cycleOpen && pageModel.Can("edit") => (L["Record your achievements and complete your self-assessment."].Value, L["Open self-assessment"].Value, "#appraisal-self"),
+        (_, "MANAGER_REVIEW") => (L["Your manager is completing the review."].Value, L["View appraisal"].Value, ""),
+        (_, "HR_REVIEW") => (L["Your review is with HR for finalization."].Value, L["View appraisal"].Value, ""),
+        (_, "FINALIZED") when (cycleOpen || Model.CycleState == "CLOSED") && pageModel.Can("edit", "acknowledge") => (L["Read the released result, then acknowledge it."].Value, L["Review and acknowledge"].Value, "#appraisal-result"),
+        (_, "FINALIZED") => (L["Your appraisal result is available."].Value, L["View result"].Value, ""),
+        (_, "ACKNOWLEDGED") => (L["You have acknowledged your result."].Value, L["View appraisal"].Value, ""),
+        (_, "CANCELLED") => (L["This review was cancelled."].Value, L["View appraisal"].Value, ""),
+        _ => (L["Open your appraisal to see the recorded details."].Value, L["View appraisal"].Value, "")
     };
     var titleId = $"my-appraisal-{Model.Id}";
     var overdue = !awaitingOpen && Model.Due < pageModel.Today;
@@ -39,16 +39,16 @@
 <article class="my-appraisal-progress @(Model.State=="CANCELLED" ? "is-cancelled" : null)" aria-labelledby="@titleId">
     <header class="my-appraisal-heading">
         <div>
-            <span class="page-kicker">Official appraisal</span>
+            <span class="page-kicker">@L["Official appraisal"]</span>
             <h2 id="@titleId">@Model.Cycle</h2>
-            <p>Reviewer · @Model.Reviewer</p>
+            <p>@L["Reviewer"] · @Model.Reviewer</p>
         </div>
-        <span class="appraisal-badge">@(awaitingOpen ? "Cycle not open" : stageLabel)</span>
+        <span class="appraisal-badge">@(awaitingOpen ? L["Cycle not open"].Value : stageLabel)</span>
     </header>
 
     @if (current >= 0)
     {
-        <ol class="my-appraisal-steps" aria-label="Review progress">
+        <ol class="my-appraisal-steps" aria-label="@L["Review progress"]">
             @for (var i = 0; i < stages.Length; i++)
             {
                 <li class="@(i < current ? "is-complete" : "")" aria-current="@(i == current ? "step" : null)">
@@ -61,28 +61,28 @@
 
     <dl class="my-appraisal-facts">
         <div>
-            <dt>Current deadline</dt>
+            <dt>@L["Current deadline"]</dt>
             <dd class="@(overdue ? "appraisal-overdue" : "")">
                 @if (!Model.Legacy && Model.Due is { } due)
                 {
                     <time datetime="@due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">@due.ToString("dd MMM yyyy")</time>
-                    @if (overdue) { <small>Overdue</small> }
+                    @if (overdue) { <small>@L["Overdue"]</small> }
                 }
                 else
                 {
-                    <span>No pending deadline</span>
+                    <span>@L["No pending deadline"]</span>
                 }
             </dd>
         </div>
         <div>
-            <dt>@(Model.Legacy ? "Historical result" : "Latest released result")</dt>
-            <dd>@(Model.Score is { } score ? score.ToString("0.00") : "Not released")</dd>
+            <dt>@(Model.Legacy ? L["Historical result"] : L["Latest released result"])</dt>
+            <dd>@(Model.Score is { } score ? score.ToString("0.00") : L["Not released"].Value)</dd>
         </div>
     </dl>
 
     <footer class="my-appraisal-next">
         <div>
-            <strong>Next step</strong>
+            <strong>@L["Next step"]</strong>
             <p>@message</p>
         </div>
         @if (!Model.Detail || target.Length > 0)

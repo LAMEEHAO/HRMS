@@ -2,9 +2,9 @@
 @model HrmsLogin.Pages.Payroll.EmployeeEpfModel
 @using System.Globalization
 @{
-    Layout = "_DashboardLayout";
-    ViewData["Title"] = "Employee EPF Settings";
-    ViewData["CurrentModule"] = "employee-epf";
+  Layout = "_DashboardLayout";
+  ViewData["Title"] = L["Employee EPF Settings"].Value;
+  ViewData["CurrentModule"] = "employee-epf";
 
     var inv = CultureInfo.InvariantCulture;
 
@@ -13,21 +13,20 @@
 }
 
 <div class="dashboard-enter company-page setup-page module-page epf-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Employee EPF Settings"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Employee EPF Settings"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Employee EPF settings</h1>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Employee EPF settings"]</h1>
             <p>
-                Choose an employee to see their EPF settings.
-                Employees with no setting use the company rates from Payroll Setup.
+                @L["Choose an employee to see their EPF settings. Employees with no setting use the company rates from Payroll Setup."]
             </p>
         </div>
         <div class="company-heading-actions">
             @if (Model.CanView)
             {
-                <span class="access-badge">@(Model.CanEdit ? "Can edit" : "View only")</span>
+                <span class="access-badge">@(Model.CanEdit ? L["Can edit"] : L["View only"])</span>
             }
         </div>
     </header>
@@ -44,10 +43,9 @@
         <div class="company-support-note">
             <span aria-hidden="true">!</span>
             <p>
-                <strong>Access required</strong>
-                You do not have access to view employees' EPF settings. Ask your HR Manager or administrator to give you
-                access to
-                <strong>Employee EPF</strong>.
+                <strong>@L["Access required"]</strong>
+                @L["You do not have access to view employees' EPF settings. Ask your HR Manager or administrator to give you access to"]
+                <strong>@L["Employee EPF"]</strong>.
             </p>
         </div>
         return;
@@ -57,7 +55,7 @@
     {
         <div class="company-support-note">
             <span aria-hidden="true">i</span>
-            <p>You can view EPF settings but not change them.</p>
+            <p>@L["You can view EPF settings but not change them."]</p>
         </div>
     }
 
@@ -65,13 +63,8 @@
         <!-- EMPLOYEE LIST -->
         <section class="content-card company-list-card epf-employee-list">
             <header class="company-card-header">
-                <div><span>Employees</span>
-                    <h2>EPF by employee</h2>
-                </div>
-                <small>
-                    @Model.Total employee@(Model.Total == 1 ? "" : "s") · Page @Model.PageNumber of
-                    @Model.Pages
-                </small>
+                <div><span>@L["Employees"]</span><h2>@L["EPF by employee"]</h2></div>
+                <small>@(Model.Total == 1 ? L["{0} employee", Model.Total] : L["{0} employees", Model.Total]) · @L["Page {0} of {1}", Model.PageNumber, Model.Pages]</small>
             </header>
 
             <!--Search Bar-->
@@ -79,18 +72,15 @@
                 <input type="hidden" name="employee" value="@Model.SelectedEmployeeId" />
                 <input type="hidden" name="PageNumber" value="1" />
                 <label class="company-search-field span-2">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="11" cy="11" r="7" />
-                        <path d="m20 20-4-4" />
-                    </svg>
-                    <span class="sr-only">Search</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+                    <span class="sr-only">@L["Search"]</span>
                     <input type="search" name="Search" value="@Model.Search" maxlength="100"
-                           placeholder="Name or employee number" />
+                           placeholder="@L["Name or employee number"]" />
                 </label>
                 <label>
-                    <span class="sr-only">Branch</span>
+                    <span class="sr-only">@L["Branch"]</span>
                     <select name="BranchId" onchange="this.form.PageNumber.value=1; this.form.submit()">
-                        <option value="">All branches</option>
+                        <option value="">@L["All branches"]</option>
                         @foreach (var b in Model.Branches)
                         {
                             <option value="@b.Id" selected="@(Model.BranchId == b.Id)">
@@ -100,9 +90,9 @@
                     </select>
                 </label>
                 <label>
-                    <span class="sr-only">Department</span>
+                    <span class="sr-only">@L["Department"]</span>
                     <select name="DepartmentId" onchange="this.form.PageNumber.value=1; this.form.submit()">
-                        <option value="">All departments</option>
+                        <option value="">@L["All departments"]</option>
                         @foreach (var d in Model.Departments)
                         {
                             <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">
@@ -112,8 +102,8 @@
                     </select>
                 </label>
                 <div class="company-filter-actions">
-                    <button class="company-filter-button" type="submit">Search</button>
-                    <a class="company-clear-filter" asp-page="./EmployeeEpf">Clear</a>
+                    <button class="company-filter-button" type="submit">@L["Search"]</button>
+                    <a class="company-clear-filter" asp-page="./EmployeeEpf">@L["Clear"]</a>
                 </div>
             </form>
 
@@ -121,22 +111,16 @@
                 <table class="company-table">
                     <thead>
                         <tr>
-                            <th>Employee</th>
-                            <th>Branch / Department</th>
-                            <th>EPF today</th>
-                            <th>Action</th>
+                            <th>@L["Employee"]</th>
+                            <th>@L["Branch / Department"]</th>
+                            <th>@L["EPF today"]</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (Model.Rows.Count == 0)
                         {
                             <tr>
-                                <td>
-                                    <div class="company-empty">
-                                        <span>⌕</span><strong>No employees</strong><small>No employees match these
-                                        filters.</small>
-                                    </div>
-                                </td>
+                                <td colspan="3"><div class="company-empty"><span>⌕</span><strong>@L["No employees"]</strong><small>@L["No employees match these filters."]</small></div></td>
                             </tr>
                         }
                         @foreach (var e in Model.Rows)
@@ -171,17 +155,15 @@
 
             @if (Model.Pages > 1)
             {
-                <footer class="company-pagination" aria-label="Employee pages">
-                    <span>Page @Model.PageNumber of @Model.Pages</span>
+                <footer class="company-pagination" aria-label="@L["Employee pages"]">
+                    <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
                     <div>
-                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./EmployeeEpf"
-                           asp-route-BranchId="@Model.BranchId" asp-route-DepartmentId="@Model.DepartmentId"
-                           asp-route-Search="@Model.Search" asp-route-employee="@Model.SelectedEmployeeId"
-                           asp-route-PageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
-                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./EmployeeEpf"
-                           asp-route-BranchId="@Model.BranchId" asp-route-DepartmentId="@Model.DepartmentId"
-                           asp-route-Search="@Model.Search" asp-route-employee="@Model.SelectedEmployeeId"
-                           asp-route-PageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+                           asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                           asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber - 1)" aria-label="@L["Previous page"]">‹</a>
+                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+                           asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                           asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber + 1)" aria-label="@L["Next page"]">›</a>
                     </div>
                 </footer>
             }
@@ -189,16 +171,13 @@
 
         <!-- SELECTED EMPLOYEE SIDE PANEL -->
         <aside class="content-card company-editor module-panel" id="epfDetailPanel" data-module-panel
-               aria-label="Selected employee EPF details" aria-hidden="@(Model.Selected == null ? "true" : "false")"
+               aria-label="@L["Selected employee EPF details"]" aria-hidden="@(Model.Selected == null ? "true" : "false")"
                hidden="@(Model.Selected == null)">
             <header>
-                <div><span>Employee profile</span>
-                    <h2>EPF Details</h2>
-                </div>
-                <a class="module-close" id="epfDetailClose" asp-page="./EmployeeEpf"
-                   asp-route-BranchId="@Model.BranchId" asp-route-DepartmentId="@Model.DepartmentId"
-                   asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.PageNumber"
-                   aria-label="Close employee details">&times;</a>
+                <div><span>@L["Employee profile"]</span><h2>@L["EPF Details"]</h2></div>
+                <a class="module-close" id="epfDetailClose" asp-page="./EmployeeEpf" asp-route-BranchId="@Model.BranchId"
+                   asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
+                   asp-route-PageNumber="@Model.PageNumber" aria-label="@L["Close employee details"]">&times;</a>
             </header>
 
             <div class="module-panel-body epf-detail-content">
@@ -206,8 +185,8 @@
                 {
                     <div class="company-empty">
                         <span aria-hidden="true">&#9776;</span>
-                        <strong>Select an employee</strong>
-                        <small>Choose an employee from the list to view their current EPF settings and history.</small>
+                        <strong>@L["Select an employee"]</strong>
+                        <small>@L["Choose an employee from the list to view their current EPF settings and history."]</small>
                     </div>
                 }
                 else
@@ -226,7 +205,7 @@
                             </div>
                         </div>
                         <div class="module-highlight">
-                            <small>EPF today</small>
+                            <small>@L["EPF today"]</small>
                             <strong>@HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(Model.Current)</strong>
                             @if (Model.Current?.Remarks is { Length: > 0 } note)
                             {
@@ -237,11 +216,11 @@
 
                     <!-- EPF HISTORY -->
                     <div class="module-panel-section">
-                        <h3>EPF history</h3>
+                        <h3>@L["EPF history"]</h3>
 
                         @if (Model.History.Count == 0)
                         {
-                            <p>No EPF setting has been recorded. Payroll uses the company rates.</p>
+                            <p>@L["No EPF setting has been recorded. Payroll uses the company rates."]</p>
                         }
 
                         @foreach (var h in Model.History)
@@ -251,12 +230,12 @@
                                     <strong class="epf-history-date">
                                         @h.EffectiveFrom.ToString("dd/MM/yyyy")
                                         –
-                                        @(h.EffectiveTo?.ToString("dd/MM/yyyy") ?? "ongoing")
+                                        @(h.EffectiveTo?.ToString("dd/MM/yyyy") ?? L["ongoing"].Value)
                                     </strong>
                                     @if (h.EffectiveFrom <= DateTime.Today
                                    && (h.EffectiveTo == null || h.EffectiveTo >= DateTime.Today))
                                     {
-                                        <span class="company-status active"><i></i>Current</span>
+                                        <span class="company-status active"><i></i>@L["Current"]</span>
                                     }
                                 </div>
 
@@ -270,14 +249,13 @@
                                 }
 
                                 <small>
-                                    Added @h.CreatedAt.ToString("dd/MM/yyyy")
-                                    @(h.CreatedBy != null ? "by " + h.CreatedBy : "")
+                                    @(h.CreatedBy != null ? L["Added {0} by {1}", h.CreatedAt.ToString("dd/MM/yyyy"), h.CreatedBy] : L["Added {0}", h.CreatedAt.ToString("dd/MM/yyyy")])
                                 </small>
 
                                 @if (Model.CanEdit)
                                 {
                                     <details class="module-details">
-                                        <summary>Edit</summary>
+                                        <summary>@L["Edit"]</summary>
 
                                         <!-- UPDATE EXISTING SETTING -->
                                         <form method="post" asp-page-handler="Update" class="company-form">
@@ -287,48 +265,42 @@
                                             <input type="hidden" name="Search" value="@Model.Search" />
                                             <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
                                             <div class="company-form-grid">
-                                                <div class="module-field">
-                                                    <label>From</label>
-                                                    <input name="effectiveFrom" type="date" value="@Day(h.EffectiveFrom)"
-                                                           required />
-                                                </div>
-                                                <div class="module-field">
-                                                    <label>To (blank = ongoing)</label>
-                                                    <input name="effectiveTo" type="date" value="@Day(h.EffectiveTo)" />
-                                                </div>
-                                                <div class="module-field">
-                                                    <label>Employee rate (0.11 = 11%)</label>
-                                                    <input name="employeeRate" type="number" step="0.0001" min="0" max="1"
-                                                           value="@Rate(h.EmployeeRateOverride)" placeholder="default" />
-                                                </div>
-                                                <div class="module-field">
-                                                    <label>Employer rate</label>
-                                                    <input name="employerRate" type="number" step="0.0001" min="0" max="1"
-                                                           value="@Rate(h.EmployerRateOverride)" placeholder="default" />
-                                                </div>
-                                                <div class="module-field span-two module-check-row">
-                                                    <label class="module-check">
-                                                        <input type="checkbox" name="isExempt" value="true" checked="@h.IsExempt" />
-                                                        <span>Exempt</span>
-                                                    </label>
-                                                    <label class="module-check">
-                                                        <input type="checkbox" name="isMalaysianOrPr" value="true"
-                                                               checked="@h.IsMalaysianOrPr" />
-                                                        <span>Malaysian/PR</span>
-                                                    </label>
-                                                    <label class="module-check">
-                                                        <input type="checkbox" name="Age60Above" value="true"
-                                                               checked="@h.Age60Above" />
-                                                        <span>60 or Above</span>
-                                                    </label>
-                                                </div>
-                                                <div class="module-field span-two">
-                                                    <input name="remarks" maxlength="500" value="@h.Remarks"
-                                                           placeholder="Remarks (optional)" />
-                                                </div>
-                                            </div>
+                                        <div class="module-field">
+                                            <label>@L["From"]</label>
+                                            <input name="effectiveFrom" type="date" value="@Day(h.EffectiveFrom)" required />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>@L["To (blank = ongoing)"]</label>
+                                            <input name="effectiveTo" type="date" value="@Day(h.EffectiveTo)" />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>@L["Employee rate (0.11 = 11%)"]</label>
+                                            <input name="employeeRate" type="number" step="0.0001" min="0" max="1" value="@Rate(h.EmployeeRateOverride)" placeholder="@L["default"]" />
+                                        </div>
+                                        <div class="module-field">
+                                            <label>@L["Employer rate"]</label>
+                                            <input name="employerRate" type="number" step="0.0001" min="0" max="1" value="@Rate(h.EmployerRateOverride)" placeholder="@L["default"]" />
+                                        </div>
+                                        <div class="module-field span-two module-check-row">
+                                            <label class="module-check">
+                                                <input type="checkbox" name="isExempt" value="true" checked="@h.IsExempt" />
+                                                <span>@L["Exempt"]</span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="checkbox" name="isMalaysianOrPr" value="true" checked="@h.IsMalaysianOrPr" />
+                                                <span>@L["Malaysian/PR"]</span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="checkbox" name="Age60Above" value="true" checked="@h.Age60Above" />
+                                                <span>@L["60 or Above"]</span>
+                                            </label>
+                                        </div>
+                                        <div class="module-field span-two">
+                                            <input name="remarks" maxlength="500" value="@h.Remarks" placeholder="@L["Remarks (optional)"]" />
+                                        </div>
+                                    </div>
                                             <div class="module-actions end">
-                                                <button type="submit" class="ms-mini-button sm primary">Save changes</button>
+                                                <button type="submit" class="ms-mini-button sm primary">@L["Save changes"]</button>
                                             </div>
                                         </form>
 
@@ -338,12 +310,11 @@
                                             <form method="post" asp-page-handler="End" class="module-inline-form">
                                                 <input type="hidden" name="id" value="@h.Id" />
                                                 <input type="hidden" name="BranchId" value="@Model.BranchId" />
-                                                <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                                                <input type="hidden" name="Search" value="@Model.Search" />
-                                                <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-                                                <input type="date" name="endDate" class="module-cell-input" aria-label="End date"
-                                                       required />
-                                                <button type="submit" class="ms-mini-button sm">End setting</button>
+                                    <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                                    <input type="hidden" name="Search" value="@Model.Search" />
+                                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                                <input type="date" name="endDate" class="module-cell-input" aria-label="@L["End date"]" required />
+                                                <button type="submit" class="ms-mini-button sm">@L["End setting"]</button>
                                             </form>
                                         }
                                     </details>
@@ -357,7 +328,7 @@
                     {
                         <div class="module-panel-section">
                             <details class="module-details" open="@(Model.History.Count == 0)">
-                                <summary>+ Add EPF setting for @s.Name</summary>
+                                <summary>+ @L["Add EPF setting for {0}", s.Name]</summary>
 
                                 <form method="post" asp-page-handler="Save" class="company-form">
                                     <input type="hidden" name="employeeId" value="@s.Id" />
@@ -367,43 +338,41 @@
                                     <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
                                     <div class="company-form-grid">
                                         <div class="module-field">
-                                            <label>From</label>
+                                            <label>@L["From"]</label>
                                             <input name="effectiveFrom" type="date" required />
                                         </div>
                                         <div class="module-field">
-                                            <label>To (blank = ongoing)</label>
+                                            <label>@L["To (blank = ongoing)"]</label>
                                             <input name="effectiveTo" type="date" />
                                         </div>
                                         <div class="module-field">
-                                            <label>Employee rate (0.11 = 11%)</label>
-                                            <input name="employeeRate" type="number" step="0.0001" min="0" max="1"
-                                                   placeholder="default" />
+                                            <label>@L["Employee rate (0.11 = 11%)"]</label>
+                                            <input name="employeeRate" type="number" step="0.0001" min="0" max="1" placeholder="@L["default"]" />
                                         </div>
                                         <div class="module-field">
-                                            <label>Employer rate</label>
-                                            <input name="employerRate" type="number" step="0.0001" min="0" max="1"
-                                                   placeholder="default" />
+                                            <label>@L["Employer rate"]</label>
+                                            <input name="employerRate" type="number" step="0.0001" min="0" max="1" placeholder="@L["default"]" />
                                         </div>
                                         <div class="module-field span-two module-check-row">
                                             <label class="module-check">
                                                 <input type="checkbox" name="isExempt" value="true" />
-                                                <span>Exempt</span>
+                                                <span>@L["Exempt"]</span>
                                             </label>
                                             <label class="module-check">
                                                 <input type="checkbox" name="isMalaysianOrPr" value="true" checked />
-                                                <span>Malaysian/PR</span>
+                                                <span>@L["Malaysian/PR"]</span>
                                             </label>
                                             <label class="module-check">
                                                 <input type="checkbox" name="Age60Above" value="true" checked />
-                                                <span>60 or Above</span>
+                                                <span>@L["60 or Above"]</span>
                                             </label>
                                         </div>
                                         <div class="module-field span-two">
-                                            <input name="remarks" maxlength="500" placeholder="Remarks (optional)" />
+                                            <input name="remarks" maxlength="500" placeholder="@L["Remarks (optional)"]" />
                                         </div>
                                     </div>
                                     <div class="module-actions end">
-                                        <button type="submit" class="ms-mini-button sm primary">Add setting</button>
+                                        <button type="submit" class="ms-mini-button sm primary">@L["Add setting"]</button>
                                     </div>
                                 </form>
                             </details>

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -28,7 +29,7 @@ public sealed partial class RecruitmentService
     {
         if(security!=null)_=await security.AccessAsync(RecruitmentModuleSlugs.Vacancies,ct);
         var vacancy=await db.Set<JobVacancy>().AsNoTracking().SingleOrDefaultAsync(v=>v.Id==vacancyId&&v.CompanyId==Company&&v.DeletedAt==null,ct)
-            ??throw new EmployeeRuleException("Vacancy is unavailable in this company.");
+            ??throw new EmployeeRuleException(Loc.T("Vacancy is unavailable in this company."));
         await EnsureVacancyAcceptingAsync(vacancy,ct);
         var expiry=DateTimeOffset.UtcNow.AddDays(30);
         var payload=JsonSerializer.Serialize(new PublicVacancyToken(vacancy.CompanyId,vacancy.Id,expiry.ToUnixTimeSeconds(),preview));
@@ -84,7 +85,7 @@ public sealed partial class RecruitmentService
         =>lifecycle.TransactionAsync(async()=>
         {
             var payload=ReadVacancyToken(token,protection);
-            if(payload.IsPreview)throw new EmployeeRuleException("Applications cannot be started or submitted in preview mode.");
+            if(payload.IsPreview)throw new EmployeeRuleException(Loc.T("Applications cannot be started or submitted in preview mode."));
             publicCompany=payload.CompanyId;
             try
             {
@@ -93,15 +94,15 @@ public sealed partial class RecruitmentService
                     ??throw PublicVacancyUnavailable();
                 await EnsureVacancyAcceptingAsync(vacancy,ct);
                 if(string.IsNullOrWhiteSpace(input.FullName)||string.IsNullOrWhiteSpace(input.PersonalEmail)||string.IsNullOrWhiteSpace(input.MobileNo))
-                    throw new EmployeeRuleException("Enter your full name, personal email and mobile number.");
+                    throw new EmployeeRuleException(Loc.T("Enter your full name, personal email and mobile number."));
                 if(!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(input.PersonalEmail)
                     ||!System.Text.RegularExpressions.Regex.IsMatch(input.MobileNo,@"^[0-9+()\- ]{6,50}$"))
-                    throw new EmployeeRuleException("Review your personal email and mobile number.");
-                if(!input.DataConsent)throw new EmployeeRuleException("Confirm the recruitment privacy notice to continue.");
+                    throw new EmployeeRuleException(Loc.T("Review your personal email and mobile number."));
+                if(!input.DataConsent)throw new EmployeeRuleException(Loc.T("Confirm the recruitment privacy notice to continue."));
                 await OptionalReference(input.SourceId,"APPLICATION_SOURCE",ct);
                 input.VacancyId=vacancy.Id;input.Id=null;input.PrivacyNoticeVersion="RECRUITMENT_V1";ClearPreHire(input);
                 var normalized = RecruitmentRules.Email(input.PersonalEmail);
-                if (normalized.Length > 320) throw new EmployeeRuleException("Review your personal email.");
+                if (normalized.Length > 320) throw new EmployeeRuleException(Loc.T("Review your personal email."));
                 // The identity lock and serializable transaction also protect simultaneous
                 // submissions. Never resume or expose someone else's existing application.
                 var identity=await CandidateIdentityAsync(input.PersonalEmail,ct);
@@ -121,7 +122,7 @@ public sealed partial class RecruitmentService
                 db.Add(invitation);await db.SaveChangesAsync(ct);
                 input.RowVersion=Convert.ToBase64String(invitation.RowVersion);
                 var draft = JsonSerializer.SerializeToUtf8Bytes(input);
-                if (draft.Length > 100000) throw new EmployeeRuleException("The application draft is too large.");
+                if (draft.Length > 100000) throw new EmployeeRuleException(Loc.T("The application draft is too large."));
                 invitation.DraftCiphertext=protection.CreateProtector("Recruitment.CandidateDraft.v1").Protect(draft);
                 return continuationToken;
             }
@@ -167,5 +168,5 @@ public sealed partial class RecruitmentService
             [new SqlParameter("@type","APPLICATION_NO"),new SqlParameter("@company",DBNull.Value),new SqlParameter("@prefix","APP"),new SqlParameter("@year",today.Year),new SqlParameter("@abbr",DBNull.Value),output],ct);
         return (string)output.Value;
     }
-    private static EmployeeRuleException PublicVacancyUnavailable()=>new("This vacancy is closed or no longer accepting applications.");
+    private static EmployeeRuleException PublicVacancyUnavailable()=>new(Loc.T("This vacancy is closed or no longer accepting applications."));
 }

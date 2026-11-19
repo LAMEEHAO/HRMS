@@ -3,19 +3,19 @@
 
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "My Payslips";
+    ViewData["Title"] = L["My Payslips"].Value;
     ViewData["CurrentModule"] = "my-payslip";
 
 }
 
 <div class="dashboard-enter company-page setup-page module-page payslip-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "My Payslips"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["My Payslips"].Value))
 
     <!--Content Header-->
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>My Payslips</h1>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["My Payslips"]</h1>
             <p>@Model.EmployeeName · @Model.EmployeeId · @Model.JobTitle</p>
         </div>
     </header>
@@ -42,7 +42,7 @@
     }
 
     <!-- Payslip Summary Card Grid -->
-    <section class="company-metric-grid" aria-label="Payslip summary">
+    <section class="company-metric-grid" aria-label="@L["Payslip summary"]">
         <!-- Net Pay Summary Card -->
         <article>
             <span class="company-metric-icon active">
@@ -56,7 +56,7 @@
             </span>
             <div>
                 <strong>RM @Model.LatestNetPay.ToString("N2")</strong>
-                <small>Net Pay — @Model.LatestMonth (pay date @Model.LatestPayDate)</small>
+                <small>@L["Net Pay — {0} (pay date {1})", Model.LatestMonth, Model.LatestPayDate]</small>
             </div>
         </article>
 
@@ -69,7 +69,7 @@
                     <polyline points="17 6 23 6 23 12"></polyline>
                 </svg>
             </span>
-            <div><strong>RM @Model.YtdGross.ToString("N2")</strong><small>YTD Gross Earnings</small></div>
+            <div><strong>RM @Model.YtdGross.ToString("N2")</strong><small>@L["YTD Gross Earnings"]</small></div>
         </article>
 
         <!-- YTD EPF Contribution-->
@@ -80,7 +80,7 @@
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 </svg>
             </span>
-            <div><strong>RM @Model.YtdEpf.ToString("N2")</strong><small>YTD EPF Contribution</small></div>
+            <div><strong>RM @Model.YtdEpf.ToString("N2")</strong><small>@L["YTD EPF Contribution"]</small></div>
         </article>
     </section>
 
@@ -89,22 +89,22 @@
         <section class="content-card company-list-card">
             <header class="company-card-header">
                 <div>
-                    <span>History</span>
-                    <h2>Payslip History</h2>
+                    <span>@L["History"]</span>
+                    <h2>@L["Payslip History"]</h2>
                 </div>
-                <small>Click View for the full statement</small>
+                <small>@L["Click View for the full statement"]</small>
             </header>
 
             <div class="company-table-wrap">
                 <table class="company-table payslip-table">
                     <thead>
                         <tr>
-                            <th>Month</th>
-                            <th class="num">Gross</th>
-                            <th class="num">Deductions</th>
-                            <th class="num">Net Pay</th>
-                            <th>Status</th>
-                            <th class="num">Actions</th>
+                            <th>@L["Month"]</th>
+                            <th class="num">@L["Gross"]</th>
+                            <th class="num">@L["Deductions"]</th>
+                            <th class="num">@L["Net Pay"]</th>
+                            <th>@L["Status"]</th>
+                            <th class="num">@L["Actions"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -113,8 +113,7 @@
                             <tr>
                                 <td colspan="6">
                                     <div class="company-empty">
-                                        <span>▤</span><strong>No payslips yet</strong><small>Your
-                                        payslips will appear here once payroll is processed.</small>
+                                        <span>▤</span><strong>@L["No payslips yet"]</strong><small>@L["Your payslips will appear here once payroll is processed."]</small>
                                     </div>
                                 </td>
                             </tr>
@@ -129,18 +128,18 @@
                                 <td>
                                     @if (payslip.Status == "Paid")
                                     {
-                                        <span class="company-status paid"><i></i>Paid</span>
+                                        <span class="company-status paid"><i></i>@L["Paid"]</span>
                                     }
                                     else
                                     {
-                                        <span class="company-status pending"><i></i>Processing</span>
+                                        <span class="company-status pending"><i></i>@L["Processing"]</span>
                                     }
                                 </td>
                                 <td class="num actions">
                                     <div class="module-actions end">
                                         <button type="button" class="ms-mini-button sm primary payslip-view-btn"
                                                 onclick="openPayslip(@payslip.Id)">
-                                            View
+                                            @L["View"]
                                         </button>
                                         <a asp-page-handler="DownloadPdf" asp-route-id="@payslip.Id"
                                            class="ms-mini-button sm payslip-pdf-btn">
@@ -157,13 +156,13 @@
 
         <!-- PAYSLIP PANEL -->
         <aside id="payslipModal" class="content-card company-editor module-panel is-toggled" data-module-panel
-               aria-label="Payslip" aria-hidden="true">
+               aria-label="@L["Payslip"]" aria-hidden="true">
             <header>
-                <div><span>Payslip</span>
-                    <h2 id="modalTitle">Payslip</h2>
+                <div><span>@L["Payslip"]</span>
+                    <h2 id="modalTitle">@L["Payslip"]</h2>
                 </div>
                 <button type="button" onclick="closePayslip()" data-module-panel-close
-                        aria-label="Close payslip">×</button>
+                        aria-label="@L["Close payslip"]">×</button>
             </header>
 
             <div class="module-panel-body">
@@ -174,40 +173,42 @@
                         <img id="modalLogo" alt=""
                              style="display:none;max-height:44px;max-width:80px;object-fit:contain;" />
                         <div>
-                            <strong id="modalCompany">Company</strong>
-                            <small id="modalSubtitle">Payslip</small>
+                            <strong id="modalCompany">@L["Company"]</strong>
+                            <small id="modalSubtitle">@L["Payslip"]</small>
                         </div>
                     </div>
                     <div id="modalStatus" class="modal-paid-status">
                         <span class="status-dot"></span>
-                        Paid
+                        @L["Paid"]
                     </div>
                 </div>
 
                 <!-- EMPLOYEE INFORMATION -->
                 <dl class="module-kv payslip-information">
                     <div class="span-two">
-                        <dt>Employee</dt>
+                        <dt>@L["Employee"]</dt>
                         <dd id="modalEmployee"></dd>
                     </div>
                     <div>
-                        <dt>Position</dt>
+                        <dt>@L["Position"]</dt>
                         <dd id="modalPosition"></dd>
                     </div>
                     <div>
-                        <dt>Bank</dt>
+                        <dt>@L["Bank"]</dt>
                         <dd id="modalBank"></dd>
                     </div>
                 </dl>
 
                 <!-- EARNINGS -->
                 <div class="module-panel-section">
-                    <h3 class="module-title-positive">Earnings</h3>
+                    <h3 class="module-title-positive">@L["Earnings"]</h3>
                     <div class="module-payslip-line">
-                        <span>Basic Salary</span><strong id="modalBasicSalary"></strong>
+                        <span>@L["Basic Salary"]</span>
+                        <strong id="modalBasicSalary"></strong>
                     </div>
-                    <div class="module-payslip-line" id="modalAllowanceRow">
-                        <span>Fixed Allowance</span><strong id="modalAllowance"></strong>
+                    <div class="module-payslip-line">
+                        <span>@L["Fixed Allowance"]</span>
+                        <strong id="modalAllowance"></strong>
                     </div>
                     <div class="module-payslip-line" id="modalTaxAllowRow" style="display:none;">
                         <span>Allowances — taxable</span><strong id="modalTaxAllow"></strong>
@@ -221,9 +222,9 @@
                     <div class="module-payslip-line" id="modalBonusRow" style="display:none;">
                         <span>Bonus</span><strong id="modalBonus"></strong>
                     </div>
-                    <div class="module-payslip-line total-line">
-                        <span>Gross Pay</span><strong id="modalGross"></strong>
-                    </div>
+                     <div class="module-payslip-line total-line">
+                        <span>@L["Gross Pay"]</span>
+                        <strong id="modalGross"></strong>
                     <div class="module-payslip-line" id="modalTaxablePayRow" style="display:none;">
                         <small>Taxable pay used for PCB</small><small id="modalTaxablePay"></small>
                     </div>
@@ -231,29 +232,30 @@
 
                 <!-- DEDUCTIONS -->
                 <div class="module-panel-section">
-                    <h3 class="module-title-negative">Deductions</h3>
+                    <h3 class="module-title-negative">@L["Deductions"]</h3>
                     <div class="module-payslip-line">
-                        <span>EPF — Employee (<span id="modalEpfRate">11%</span>)</span>
+                        <span>@L["EPF — Employee"] (<span id="modalEpfRate">11%</span>)</span>
                         <strong id="modalEpf"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>SOCSO — Employee</span>
+                        <span>@L["SOCSO — Employee"]</span>
                         <strong id="modalSocso"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>EIS — Employee</span>
+                        <span>@L["EIS — Employee"]</span>
                         <strong id="modalEis"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>PCB (Income Tax)</span>
+                        <span>@L["PCB (Income Tax)"]</span>
                         <strong id="modalPcb"></strong>
                     </div>
                     <div class="module-payslip-line" id="modalUnpaidLeaveRow" style="display:none;">
-                        <span>Unpaid Leave (<span id="modalUnpaidLeaveDays">0</span> day(s))</span>
+                        <span>@L["Unpaid Leave"] (<span id="modalUnpaidLeaveDays">0</span> @L["day(s)"])</span>
                         <strong id="modalUnpaidLeave"></strong>
                     </div>
                     <div class="module-payslip-line" id="modalOtherDedRow" style="display:none;">
-                        <span>Other Deductions</span><strong id="modalOtherDed"></strong>
+                        <span>@L["Other Deductions"]</span>
+                        <strong id="modalOtherDed"></strong>
                     </div>
                     <div class="module-payslip-line" id="modalTaxDedRow" style="display:none;">
                         <span>Other deductions — taxable</span><strong id="modalTaxDed"></strong>
@@ -262,14 +264,14 @@
                         <span>Other deductions — non-taxable</span><strong id="modalNonTaxDed"></strong>
                     </div>
                     <div class="module-payslip-line total-line">
-                        <span>Total Deductions</span>
+                        <span>@L["Total Deductions"]</span>
                         <strong id="modalTotalDeductions"></strong>
                     </div>
                 </div>
 
                 <!-- NET PAY -->
                 <div class="module-highlight module-netpay">
-                    <small>Net Pay</small>
+                    <small>@L["Net Pay"]</small>
                     <strong id="modalNetPay">RM 0.00</strong>
                 </div>
                 <div class="module-payslip-line">
@@ -279,34 +281,34 @@
 
                 <!-- EMPLOYER CONTRIBUTIONS -->
                 <div class="module-panel-section">
-                    <h3>Employer Contributions</h3>
+                    <h3>@L["Employer Contributions"]</h3>
                     <div class="module-payslip-line">
-                        <span>EPF — Employer (<span id="modalEmployerEpfRate">13%</span>)</span>
+                        <span>@L["EPF — Employer"] (<span id="modalEmployerEpfRate">13%</span>)</span>
                         <strong id="modalEmployerEpf"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>SOCSO — Employer</span>
+                        <span>@L["SOCSO — Employer"]</span>
                         <strong id="modalEmployerSocso"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>EIS — Employer</span>
+                        <span>@L["EIS — Employer"]</span>
                         <strong id="modalEmployerEis"></strong>
                     </div>
                 </div>
 
                 <!-- YEAR TO DATE -->
                 <div class="module-panel-section">
-                    <h3 id="modalYtdTitle">Year to Date</h3>
+                    <h3 id="modalYtdTitle">@L["Year to Date"]</h3>
                     <div class="module-payslip-line">
-                        <span>Gross</span>
+                        <span>@L["Gross"]</span>
                         <strong id="modalYtdGross"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>EPF (Employee)</span>
+                        <span>@L["EPF (Employee)"]</span>
                         <strong id="modalYtdEpf"></strong>
                     </div>
                     <div class="module-payslip-line">
-                        <span>PCB</span>
+                        <span>@L["PCB"]</span>
                         <strong id="modalYtdPcb"></strong>
                     </div>
                 </div>
@@ -315,10 +317,10 @@
             <!-- FOOTER -->
             <div class="module-panel-footer">
                 <button type="button" class="dashboard-button company-cancel-button"
-                        onclick="closePayslip()">Close</button>
+                        onclick="closePayslip()">@L["Close"]</button>
                 <a id="modalDownloadButton" href="#"
                    class="dashboard-button company-primary-button payslip-download-button">
-                    Download PDF
+                    @L["Download PDF"]
                 </a>
             </div>
         </aside>
@@ -328,6 +330,19 @@
 <!-- JAVASCRIPT -->
 
 <script>
+
+    const payslipText = {
+        title: @Json.Serialize(L["Payslip — {0} {1}"].Value),
+        paid: @Json.Serialize(L["Paid"].Value),
+        processing: @Json.Serialize(L["Processing"].Value),
+        ytd: @Json.Serialize(L["Year to Date ({0})"].Value),
+        loadError: @Json.Serialize(L["Unable to load payslip details."].Value)
+    };
+
+    function payslipFormat(text) {
+        const args = Array.prototype.slice.call(arguments, 1);
+        return String(text).replace(/\{(\d+)\}/g, function (m, i) { return args[+i] === undefined ? m : args[+i]; });
+    }
 
     async function openPayslip(id) {
 
@@ -345,10 +360,10 @@
             // HEADER
 
             document.getElementById("modalTitle").textContent =
-                `Payslip — ${payslip.month} ${payslip.year}`;
+                payslipFormat(payslipText.title, payslip.month, payslip.year);
 
             document.getElementById("modalSubtitle").textContent =
-                `Payslip — ${payslip.month} ${payslip.year}`;
+                payslipFormat(payslipText.title, payslip.month, payslip.year);
 
             // EPF percentages from Payroll Setup
             document.getElementById("modalEpfRate").textContent =
@@ -376,8 +391,8 @@
 
             if (payslip.status === "Paid") {
 
-                status.innerHTML =
-                    `<span class="status-dot"></span> Paid`;
+                status.innerHTML = `<span class="status-dot"></span> `;
+                status.appendChild(document.createTextNode(payslipText.paid));
 
                 status.className =
                     "modal-paid-status";
@@ -385,8 +400,8 @@
             }
             else {
 
-                status.innerHTML =
-                    `<span class="status-dot"></span> Processing`;
+                status.innerHTML = `<span class="status-dot"></span> `;
+                status.appendChild(document.createTextNode(payslipText.processing));
 
                 status.className =
                     "modal-processing-status";
@@ -505,7 +520,7 @@
             // -------------------------------------------------
 
             document.getElementById("modalYtdTitle").textContent =
-                `Year to Date (${payslip.year})`;
+                payslipFormat(payslipText.ytd, payslip.year);
 
             document.getElementById("modalYtdGross").textContent =
                 formatRM(payslip.ytdGross);
@@ -544,8 +559,8 @@
 
             console.error(error);
 
-            if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: "Unable to load payslip details." });
-            else alert("Unable to load payslip details.");
+            if (window.hrmsToast) window.hrmsToast.show({ type: "error", message: payslipText.loadError });
+            else alert(payslipText.loadError);
 
         }
 

@@ -51,11 +51,11 @@
             var defOpt = document.createElement('option');
             defOpt.value = '';
             if (isAlt) {
-                defOpt.textContent = 'No alternate';
+                defOpt.textContent = t('No alternate');
             } else {
                 defOpt.textContent = roleId > 0
-                    ? (filteredUsers.length > 0 ? 'Any member in user group' : 'No users in this user group')
-                    : 'Select a user group first';
+                    ? (filteredUsers.length > 0 ? t('Any member in user group') : t('No users in this user group'))
+                    : t('Select a user group first');
             }
             sel.appendChild(defOpt);
 

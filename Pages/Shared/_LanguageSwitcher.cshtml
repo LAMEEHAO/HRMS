@@ -1,0 +1,26 @@
+@using HrmsLogin.Services.Localization
+@*
+    EN | 中文 | BM switcher. Usage: <partial name="_LanguageSwitcher" />
+    Optional ViewData["LanguageSwitcherClass"] adds a CSS class (e.g. "language-switcher--compact").
+*@
+@{
+    var current = AppCultures.Current;
+    var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+    var extraClass = ViewData["LanguageSwitcherClass"] as string;
+    var labelId = "language-switcher-label-" + Guid.NewGuid().ToString("N")[..8];
+}
+<form method="post" action="~/Language" class="language-switcher @extraClass" data-language-switcher>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="returnUrl" value="@returnUrl" />
+    <span class="language-switcher__label" id="@labelId">@L["Language"]</span>
+    <div class="language-switcher__options" role="group" aria-labelledby="@labelId">
+        @foreach (var language in AppCultures.Supported)
+        {
+            var active = language.Code == current;
+            <button type="submit" name="culture" value="@language.Code"
+                    class="language-switcher__option@(active ? " is-active" : "")"
+                    lang="@language.Code" title="@language.NativeName"
+                    aria-pressed="@(active ? "true" : "false")">@language.ShortLabel</button>
+        }
+    </div>
+</form>

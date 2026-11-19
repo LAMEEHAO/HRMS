@@ -16,12 +16,12 @@ public sealed class PictureModel(ProfileImageService images, INavigationPermissi
         try
         {
             if ((await navigation.GetDefinitionAsync(User, ct))?.Slug != roleDashboard) return Forbid();
-            if (picture == null || !ModelState.IsValid) return BadRequest(new { error = "Choose an image and check the crop settings." });
+            if (picture == null || !ModelState.IsValid) return BadRequest(new { error = HrmsLogin.Services.Localization.Loc.T("Choose an image and check the crop settings.") });
             return new JsonResult(await images.SaveAsync(User, kind, id, version ?? "", picture, new(rotation, zoom, panX, panY, fit, wide), ct));
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
-        catch (PictureRuleException e) { return BadRequest(new { error = e.Message }); }
-        catch (PictureBusyException) { return StatusCode(429, new { error = "Image processing is busy. Please try again shortly." }); }
-        catch (DbUpdateConcurrencyException) { return StatusCode(409, new { error = "This record changed. Refresh before uploading again." }); }
+        catch (PictureRuleException e) { return BadRequest(new { error = HrmsLogin.Services.Localization.Loc.T(e.Message) }); }
+        catch (PictureBusyException) { return StatusCode(429, new { error = HrmsLogin.Services.Localization.Loc.T("Image processing is busy. Please try again shortly.") }); }
+        catch (DbUpdateConcurrencyException) { return StatusCode(409, new { error = HrmsLogin.Services.Localization.Loc.T("This record changed. Refresh before uploading again.") }); }
     }
 }

@@ -9,7 +9,7 @@ const css=fs.readFileSync(path.join(root,'wwwroot/css/dashboard.css'),'utf8');
 
 test('directory separates employment views from neutral login badges',()=>{
   for(const label of ['Current employees','Former / inactive','Total employees','Login access','Not enabled'])assert.ok((view+model).includes(label));
-  assert.match(view,/aria-label="Employee directory views"/);
+  assert.match(view,/aria-label="@L\["Employee directory views"\]"/);
   assert.match(view,/aria-current=/);
   assert.match(view,/employee-login-badge @employee.LoginAccessStyle/);
   assert.match(view,/Staff records do not require a login account/);
@@ -24,6 +24,6 @@ test('paging, profile return and actual PDF handler preserve the selected direct
   assert.match(view,/asp-page-handler="ExportPdf"/);assert.doesNotMatch(view,/>Export CSV</);
   assert.ok((view.match(/asp-all-route-data="@Model.DirectoryRoutes/g)||[]).length>=6);
   assert.match(view,/DirectoryRoutes\(view.Key, 1\)/);
-  assert.match(view,/aria-label="Previous page"/);assert.match(view,/aria-label="Next page"/);
+  assert.match(view,/aria-label="@L\["Previous page"\]"/);assert.match(view,/aria-label="@L\["Next page"\]"/);
   assert.match(model,/DirectoryView, LoginAccess/);
 });

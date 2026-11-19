@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -41,17 +42,17 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public int ActivityPages {get;private set;}=1;
     [BindProperty] public AssetInput Input {get;set;}=new();
     [TempData] public string? Message {get;set;}
-    public string Title=>AssetService.Sections.GetValueOrDefault(Section,"Assets");
+    public string Title=>AssetService.Sections.GetValueOrDefault(Section,"Assets") is var t ? Loc.T(t) : "";
     public string Description=>Section switch
     {
-        "asset-dashboard"=>"A clear view of company assets and their current condition.",
-        "assets"=>"Register, locate and manage every company-owned item.",
-        "asset-assignments"=>"Issue assets to employees and keep every return traceable.",
-        "asset-maintenance"=>"Track repairs and servicing from report through completion.",
-        "asset-setup"=>"Maintain the categories used to organise company assets.",
-        "my-assets"=>"View the company items currently assigned to you.",
-        "team-assets"=>"View the company items currently held by your reporting team.",
-        _=>"Track company items, their custodians and their history."
+        "asset-dashboard"=>Loc.T("A clear view of company assets and their current condition."),
+        "assets"=>Loc.T("Register, locate and manage every company-owned item."),
+        "asset-assignments"=>Loc.T("Issue assets to employees and keep every return traceable."),
+        "asset-maintenance"=>Loc.T("Track repairs and servicing from report through completion."),
+        "asset-setup"=>Loc.T("Maintain the categories used to organise company assets."),
+        "my-assets"=>Loc.T("View the company items currently assigned to you."),
+        "team-assets"=>Loc.T("View the company items currently held by your reporting team."),
+        _=>Loc.T("Track company items, their custodians and their history.")
     };
     public Dictionary<string,ModuleAccess> Rights {get;}=[];
     public List<AssetCategory> Categories {get;private set;}=[];
@@ -147,14 +148,14 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         if(!await InitializeAsync(ct) || !CanAction(Mode??""))return Forbid();
         try
         {
-            if(!ModelState.IsValid)throw new AssetRuleException("Review the highlighted fields.");
-            var id=await service.SaveAsync(Section,Mode!,Input,ct);Message="Changes saved.";
+            if(!ModelState.IsValid)throw new AssetRuleException(Loc.T("Review the highlighted fields."));
+            var id=await service.SaveAsync(Section,Mode!,Input,ct);Message=Loc.T("Changes saved.");
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode=Section=="asset-setup" || Mode=="archive"?null:"view",id=Section=="asset-setup" || Mode=="archive"?(long?)null:id});
         }
         catch(UnauthorizedAccessException){return Forbid();}
         catch(Exception ex) when(ex is AssetRuleException or ValidationException or DbUpdateException)
         {
-            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is DbUpdateException?"This record changed or conflicts with another record. Refresh and try again.":ex.Message);
+            db.ChangeTracker.Clear();ModelState.AddModelError("",ex is DbUpdateException?Loc.T("This record changed or conflicts with another record. Refresh and try again."):ex.Message);
             if(Section!="asset-setup")Detail=await service.VisibleAssets(_scope).SingleOrDefaultAsync(a=>a.Id==Input.Id,ct);
             await LoadAsync(ct);return Page();
         }
@@ -209,7 +210,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         History=await (from x in assignmentQuery orderby x.Id descending
             join e in db.Employees.Where(e=>e.CompanyId==service.CompanyId) on x.EmployeeId equals e.Id
             join a in service.CompanyAssets on x.AssetId equals a.Id
-            select new HistoryRow(x,e.EmployeeNo+" · "+e.FullName,db.Users.Where(u=>u.Id==x.AssignedBy).Select(u=>u.Email).FirstOrDefault()??"Historical user",db.Users.Where(u=>u.Id==x.ReceivedBy).Select(u=>u.Email).FirstOrDefault(),a.Code,a.Name,a.Status)).Skip((HistoryPage-1)*20).Take(20).ToListAsync(ct);
+            select new HistoryRow(x,e.EmployeeNo+" · "+e.FullName,db.Users.Where(u=>u.Id==x.AssignedBy).Select(u=>u.Email).FirstOrDefault()??Loc.T("Historical user"),db.Users.Where(u=>u.Id==x.ReceivedBy).Select(u=>u.Email).FirstOrDefault(),a.Code,a.Name,a.Status)).Skip((HistoryPage-1)*20).Take(20).ToListAsync(ct);
         if(!Scoped)
         {
             var maintenanceQuery=db.Set<AssetMaintenance>().AsNoTracking().Where(m=>service.CompanyAssets.Select(a=>a.Id).Contains(m.AssetId) && (detailId==null || m.AssetId==detailId));
@@ -242,16 +243,16 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     private static string ActivityText(AuditLog log)
     {
         var action=log.ActionDescription?.Replace("Asset management: ","")??"edit";
-        var label=action switch{"create"=>"Asset registered","edit"=>"Asset details updated","assign"=>"Asset assigned","return"=>"Asset returned","maintain"=>"Maintenance scheduled","start"=>"Maintenance started","complete"=>"Maintenance completed","cancel"=>"Maintenance cancelled","status"=>"Asset condition changed",_=>"Asset updated"};
+        var label=action switch{"create"=>Loc.T("Asset registered"),"edit"=>Loc.T("Asset details updated"),"assign"=>Loc.T("Asset assigned"),"return"=>Loc.T("Asset returned"),"maintain"=>Loc.T("Maintenance scheduled"),"start"=>Loc.T("Maintenance started"),"complete"=>Loc.T("Maintenance completed"),"cancel"=>Loc.T("Maintenance cancelled"),"status"=>Loc.T("Asset condition changed"),_=>Loc.T("Asset updated")};
         if(action=="status" && log.MetadataJson!=null)
         {
             using var json=System.Text.Json.JsonDocument.Parse(log.MetadataJson);
-            if(json.RootElement.TryGetProperty("After",out var after) && after.TryGetProperty("Status",out var status))label+=" to "+Label(status.GetString()??"");
+            if(json.RootElement.TryGetProperty("After",out var after) && after.TryGetProperty("Status",out var status))label=Loc.T("{0} to {1}",label,Label(status.GetString()??""));
             if(json.RootElement.TryGetProperty("Reason",out var reason) && reason.ValueKind==System.Text.Json.JsonValueKind.String)label+=" — "+reason.GetString();
         }
         return label;
     }
-    public static string Label(string value)=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_',' ').ToLowerInvariant());
+    public static string Label(string value)=>Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_',' ').ToLowerInvariant()));
     public static string StatusClass(string value)=>value switch
     {
         "AVAILABLE" or "COMPLETED"=>"is-positive",
@@ -263,18 +264,18 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     };
     public static string ModeTitle(string value)=>value switch
     {
-        "create"=>"Add asset",
-        "edit"=>"Edit asset",
-        "assign"=>"Assign asset",
-        "return"=>"Return asset",
-        "maintain"=>"Record maintenance",
-        "start"=>"Start maintenance",
-        "complete"=>"Complete maintenance",
-        "cancel"=>"Cancel maintenance",
-        "status"=>"Change asset status",
-        "archive"=>"Remove asset",
-        "category"=>"Asset category",
-        "delete-category"=>"Remove category",
+        "create"=>Loc.T("Add asset"),
+        "edit"=>Loc.T("Edit asset"),
+        "assign"=>Loc.T("Assign asset"),
+        "return"=>Loc.T("Return asset"),
+        "maintain"=>Loc.T("Record maintenance"),
+        "start"=>Loc.T("Start maintenance"),
+        "complete"=>Loc.T("Complete maintenance"),
+        "cancel"=>Loc.T("Cancel maintenance"),
+        "status"=>Loc.T("Change asset status"),
+        "archive"=>Loc.T("Remove asset"),
+        "category"=>Loc.T("Asset category"),
+        "delete-category"=>Loc.T("Remove category"),
         _=>Label(value)
     };
 }

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -40,7 +41,7 @@ public sealed class PlatformMembershipsModel(HrmsDbContext db, INavigationPermis
     {
         if (!await Gate(roleDashboard, ct) || !CanEdit) return Forbid();
         var id = await db.Users.Where(u => u.Email == Email.Trim() && u.DeletedAt == null).Select(u => (long?)u.Id).SingleOrDefaultAsync(ct);
-        if (!id.HasValue) { Message = "Account not found. Use its existing login email."; return RedirectToPage(new { roleDashboard }); }
+        if (!id.HasValue) { Message = Loc.T("Account not found. Use its existing login email."); return RedirectToPage(new { roleDashboard }); }
         var result = await service.SaveAsync(id.Value, RoleId, From, Until, false, ct); Message = result.Message;
         return RedirectToPage(new { roleDashboard });
     }

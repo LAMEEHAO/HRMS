@@ -2,22 +2,22 @@
 @model HrmsLogin.Pages.Payroll.CarryOverModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Payroll Carry-Over";
+    ViewData["Title"] = L["Payroll Carry-Over"].Value;
     ViewData["CurrentModule"] = "payroll-carry-over";
 }
 
 <div class="dashboard-enter company-page setup-page module-page carryover-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Payroll Carry-Over"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Payroll Carry-Over"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>Payroll Carry-Over</h1>
-            <p>Manage outstanding employee payroll adjustments and amounts carried into future runs.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["Payroll Carry-Over"]</h1>
+            <p>@L["Manage outstanding employee payroll adjustments and amounts carried into future runs."]</p>
         </div>
         <div class="company-heading-actions">
             <button type="button" class="dashboard-button company-primary-button" data-module-panel-open="#carryoverPanel">
-                <span aria-hidden="true">＋</span> Add carry-over item
+                <span aria-hidden="true">＋</span> @L["Add carry-over item"]
             </button>
         </div>
     </header>
@@ -26,51 +26,50 @@
         <summary>
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
-                <strong>How carry-over works</strong>
-                <small>Positive amounts add to pay; negative amounts deduct from pay.</small>
+                <strong>@L["How carry-over works"]</strong>
+                <small>@L["Positive amounts add to pay; negative amounts deduct from pay."]</small>
             </span>
             <span class="setup-guidance-action" aria-hidden="true"></span>
         </summary>
         <div class="setup-guidance-body">
             <p>
-                Positive amounts add to employee pay; negative amounts deduct from pay.
-                Pending items have not yet been applied to a payroll run.
+                @L["Positive amounts add to employee pay; negative amounts deduct from pay. Pending items have not yet been applied to a payroll run."]
             </p>
         </div>
     </details>
 
-    <section class="company-metric-grid" aria-label="Carry-over summary">
-        <article><span class="company-metric-icon total">CO</span><div><strong>@Model.Items.Count</strong><small>Carry-over items</small></div></article>
-        <article><span class="company-metric-icon warn">!</span><div><strong>@Model.Items.Count(x => string.Equals((x.Status ?? "").Trim(), "Pending", StringComparison.OrdinalIgnoreCase))</strong><small>Pending</small></div></article>
-        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.Items.Count(x => string.Equals((x.Status ?? "").Trim(), "Applied", StringComparison.OrdinalIgnoreCase))</strong><small>Applied</small></div></article>
+    <section class="company-metric-grid" aria-label="@L["Carry-over summary"]">
+        <article><span class="company-metric-icon total">CO</span><div><strong>@Model.Items.Count</strong><small>@L["Carry-over items"]</small></div></article>
+        <article><span class="company-metric-icon warn">!</span><div><strong>@Model.Items.Count(x => string.Equals((x.Status ?? "").Trim(), "Pending", StringComparison.OrdinalIgnoreCase))</strong><small>@L["Pending"]</small></div></article>
+        <article><span class="company-metric-icon active">✓</span><div><strong>@Model.Items.Count(x => string.Equals((x.Status ?? "").Trim(), "Applied", StringComparison.OrdinalIgnoreCase))</strong><small>@L["Applied"]</small></div></article>
     </section>
 
     <div class="company-workspace">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Adjustments</span><h2>Carry-over records</h2></div>
-                <small>@Model.Items.Count item(s)</small>
+                <div><span>@L["Adjustments"]</span><h2>@L["Carry-over records"]</h2></div>
+                <small>@L["{0} item(s)", Model.Items.Count]</small>
             </header>
-            <p class="module-note">Review adjustments and check whether they have been applied.</p>
+            <p class="module-note">@L["Review adjustments and check whether they have been applied."]</p>
 
             <div class="company-table-wrap">
                 <table class="company-table carryover-table">
                     <thead>
                         <tr>
-                            <th>Employee</th>
-                            <th>Section</th>
-                            <th>Description</th>
-                            <th class="num">Amount (RM)</th>
-                            <th>Status</th>
-                            <th>Applied to run</th>
-                            <th class="num">Action</th>
+                            <th>@L["Employee"]</th>
+                            <th>@L["Section"]</th>
+                            <th>@L["Description"]</th>
+                            <th class="num">@L["Amount (RM)"]</th>
+                            <th>@L["Status"]</th>
+                            <th>@L["Applied to run"]</th>
+                            <th class="num">@L["Action"]</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (Model.Items.Count == 0)
                         {
                             <tr>
-                                <td colspan="7"><div class="company-empty"><span>▤</span><strong>No carry-over items yet</strong><small>Add an employee adjustment using “Add carry-over item”.</small></div></td>
+                                <td colspan="7"><div class="company-empty"><span>▤</span><strong>@L["No carry-over items yet"]</strong><small>@L["Add an employee adjustment using “Add carry-over item”."]</small></div></td>
                             </tr>
                         }
                         else
@@ -98,14 +97,14 @@
                                         <strong class="company-cell-primary">@(Model.Names.GetValueOrDefault(i.EmployeeId, i.EmployeeId.ToString()))</strong>
                                     </td>
                                     <td>
-                                        @HrmsLogin.Services.PayrollReview.LabelFor(
-                                            HrmsLogin.Services.PayrollReview.NormalizeSection(i.Section))
+                                        @L[HrmsLogin.Services.PayrollReview.LabelFor(
+                                            HrmsLogin.Services.PayrollReview.NormalizeSection(i.Section))]
                                     </td>
                                     <td class="approval-reason">@(string.IsNullOrWhiteSpace(i.Description) ? "—" : i.Description)</td>
                                     <td class="num">
                                         <strong class="@amountClass">@(i.Amount > 0 ? "+" : "")@i.Amount.ToString("N2")</strong>
                                     </td>
-                                    <td><span class="company-status @statusClass"><i></i>@i.Status</span></td>
+                                    <td><span class="company-status @statusClass"><i></i>@L[i.Status ?? ""]</span></td>
                                     <td>
                                         @if (i.TargetRunId.HasValue)
                                         {
@@ -113,16 +112,16 @@
                                         }
                                         else
                                         {
-                                            <span class="module-muted">Not yet applied</span>
+                                            <span class="module-muted">@L["Not yet applied"]</span>
                                         }
                                     </td>
                                     <td class="num actions">
                                         @if (i.Status == "Pending")
                                         {
                                             <form method="post" asp-page-handler="Cancel"
-                                                  onsubmit="return confirm('Cancel this pending carry-over item?');">
+                                                  onsubmit='return confirm(@Json.Serialize(L["Cancel this pending carry-over item?"].Value));'>
                                                 <input type="hidden" name="id" value="@i.Id" />
-                                                <button type="submit" class="ms-mini-button sm danger">Cancel</button>
+                                                <button type="submit" class="ms-mini-button sm danger">@L["Cancel"]</button>
                                             </form>
                                         }
                                         else
@@ -139,24 +138,24 @@
 
             @if (Model.Items.Count > 0)
             {
-                <p class="module-note">Showing @Model.Items.Count carry-over item(s)</p>
+                <p class="module-note">@L["Showing {0} carry-over item(s)", Model.Items.Count]</p>
             }
         </section>
 
         <!-- ADD CARRY-OVER ITEM PANEL -->
         <aside id="carryoverPanel" class="content-card company-editor module-panel" data-module-panel="auto"
-               aria-label="Add carry-over item" hidden>
+               aria-label="@L["Add carry-over item"]" hidden>
             <header>
-                <div><span>New adjustment</span><h2>Add carry-over item</h2></div>
-                <button type="button" data-module-panel-close aria-label="Close">×</button>
+                <div><span>@L["New adjustment"]</span><h2>@L["Add carry-over item"]</h2></div>
+                <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
             </header>
 
             <form method="post" asp-page-handler="Add" class="company-form">
                 <div class="company-form-grid">
                     <div class="module-field span-two">
-                        <label for="employeeId">Employee <b>*</b></label>
+                        <label for="employeeId">@L["Employee"] <b>*</b></label>
                         <select id="employeeId" name="employeeId" required>
-                            <option value="">Select employee</option>
+                            <option value="">@L["Select employee"]</option>
                             @foreach (var e in Model.Employees)
                             {
                                 <option value="@e.Id">@e.Name</option>
@@ -165,30 +164,30 @@
                     </div>
 
                     <div class="module-field span-two">
-                        <label for="section">Payroll section <b>*</b></label>
+                        <label for="section">@L["Payroll section"] <b>*</b></label>
                         <select id="section" name="section" required>
                             @foreach (var s in HrmsLogin.Services.PayrollReview.Sections)
                             {
-                                <option value="@s.Code">@s.Label</option>
+                                <option value="@s.Code">@L[s.Label]</option>
                             }
                         </select>
                     </div>
 
                     <div class="module-field span-two">
-                        <label for="description">Description</label>
-                        <input id="description" name="description" maxlength="2000" placeholder="e.g. Previous month overtime" />
+                        <label for="description">@L["Description"]</label>
+                        <input id="description" name="description" maxlength="2000" placeholder="@L["e.g. Previous month overtime"]" />
                     </div>
 
                     <div class="module-field span-two">
-                        <label for="amount">Amount (RM) <b>*</b></label>
-                        <input id="amount" name="amount" type="number" step="0.01" placeholder="e.g. 150.00 or -50.00" required />
-                        <small>Enter an employee adjustment for a future payroll run.</small>
+                        <label for="amount">@L["Amount (RM)"] <b>*</b></label>
+                        <input id="amount" name="amount" type="number" step="0.01" placeholder="@L["e.g. 150.00 or -50.00"]" required />
+                        <small>@L["Enter an employee adjustment for a future payroll run."]</small>
                     </div>
                 </div>
 
                 <footer>
-                    <button type="button" class="dashboard-button company-cancel-button" data-module-panel-close>Cancel</button>
-                    <button type="submit" class="dashboard-button company-primary-button">+ Add carry-over item</button>
+                    <button type="button" class="dashboard-button company-cancel-button" data-module-panel-close>@L["Cancel"]</button>
+                    <button type="submit" class="dashboard-button company-primary-button">+ @L["Add carry-over item"]</button>
                 </footer>
             </form>
         </aside>

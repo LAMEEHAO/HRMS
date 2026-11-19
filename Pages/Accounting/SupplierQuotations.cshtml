@@ -3,7 +3,7 @@
 @model HrmsLogin.Pages.Accounting.SupplierQuotationsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "RFQ and supplier quotations";
+    ViewData["Title"] = L["RFQ and supplier quotations"].Value;
     ViewData["CurrentModule"] = Model.RfqInfo.Slug;
     var today = DateTime.Today;
 }
@@ -11,23 +11,22 @@
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
 
 <div class="dashboard-enter company-page setup-page module-page acc-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Accounting", "RFQ and supplier quotations"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Accounting"].Value, L["RFQ and supplier quotations"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Accounting · Purchase / Procurement</span>
-            <h1>RFQ and supplier quotations</h1>
-            <p>Send requests for quotation to suppliers, and record the quotations they send back. Confirm a quotation,
-                then create a purchase order from it.</p>
+            <span class="page-kicker">@L["Accounting"] · @L["Purchase / Procurement"]</span>
+            <h1>@L["RFQ and supplier quotations"]</h1>
+            <p>@L["Send requests for quotation to suppliers, and record the quotations they send back. Confirm a quotation, then create a purchase order from it."]</p>
             </div>
             <div class="company-heading-actions">
                 @if (Model.CanCreate)
                 {
                     <a class="dashboard-button company-cancel-button" asp-page="./Document" asp-route-type="RFQ">
-                        <span aria-hidden="true">＋</span> New RFQ
+                        <span aria-hidden="true">＋</span> @L["New RFQ"]
                     </a>
                     <a class="dashboard-button company-primary-button" asp-page="./Document" asp-route-type="SQ">
-                        <span aria-hidden="true">＋</span> Record supplier quotation
+                        <span aria-hidden="true">＋</span> @L["Record supplier quotation"]
                     </a>
                 }
             </div>
@@ -41,32 +40,32 @@
             </div>
         }
 
-        <section class="company-metric-grid cols-4" aria-label="Summary">
+        <section class="company-metric-grid cols-4" aria-label="@L["Summary"]">
             <article><span class="company-metric-icon info">RFQ</span>
-                <div><strong>@Model.RfqWaiting</strong><small>RFQs waiting for a reply</small></div>
+                <div><strong>@Model.RfqWaiting</strong><small>@L["RFQs waiting for a reply"]</small></div>
             </article>
             <article><span class="company-metric-icon warn">!</span>
-                <div><strong>@Model.SqToConfirm</strong><small>Quotations to confirm</small></div>
+                <div><strong>@Model.SqToConfirm</strong><small>@L["Quotations to confirm"]</small></div>
             </article>
             <article><span class="company-metric-icon active">✓</span>
-                <div><strong>@Model.SqReady</strong><small>Ready for a purchase order</small></div>
+                <div><strong>@Model.SqReady</strong><small>@L["Ready for a purchase order"]</small></div>
             </article>
-            <article><span class="company-metric-icon total">PO</span>
-                <div><strong>@Model.SqUsed</strong><small>Already used in a PO</small></div>
+            <article><span class="company-metric-icon total">@L["PO"]</span>
+                <div><strong>@Model.SqUsed</strong><small>@L["Already used in a PO"]</small></div>
             </article>
         </section>
 
 
-        <nav class="acc-subpage-tabs" aria-label="RFQ and supplier quotation sections">
+        <nav class="acc-subpage-tabs" aria-label="@L["RFQ and supplier quotation sections"]">
             <a asp-page="./SupplierQuotations" asp-route-tab="rfq" class="@(Model.Tab == "rfq" ? "active" : "")"
                aria-current="@(Model.Tab == "rfq" ? "page" : null)">
-                <span>Requests for Quotation</span>
+                <span>@L["Requests for Quotation"]</span>
                 <small>@Model.RfqTotal</small>
             </a>
 
             <a asp-page="./SupplierQuotations" asp-route-tab="sq" class="@(Model.Tab == "sq" ? "active" : "")"
                aria-current="@(Model.Tab == "sq" ? "page" : null)">
-                <span>Supplier Quotations</span>
+                <span>@L["Supplier Quotations"]</span>
                 <small>@Model.SqTotal</small>
             </a>
         </nav>
@@ -76,11 +75,10 @@
                 @* ===================== REQUESTS FOR QUOTATION ===================== *@
                 <section class="content-card company-list-card">
                     <header class="company-card-header">
-                        <div><span>Sent to suppliers</span>
-                            <h2>Requests for quotation</h2>
+                        <div><span>@L["Sent to suppliers"]</span>
+                            <h2>@L["Requests for quotation"]</h2>
                         </div>
-                        <small>@Model.RfqTotal record@(Model.RfqTotal == 1 ? "" : "s") · Page @Model.RfqPage of
-                            @Model.RfqPages</small>
+                        <small>@(Model.RfqTotal == 1 ? L["{0} record", Model.RfqTotal] : L["{0} records", Model.RfqTotal]) · @L["Page {0} of {1}", Model.RfqPage, Model.RfqPages]</small>
                         </header>
 
                         <form method="get" class="company-filter-bar module-filter-bar">
@@ -90,26 +88,26 @@
                             <input type="hidden" name="SqPage" value="@Model.SqPage" />
                             <input type="hidden" name="RfqPage" value="1" />
                             <label class="company-search-field span-2">
-                                <span class="sr-only">Search RFQs</span>
+                                <span class="sr-only">@L["Search RFQs"]</span>
                                 <input type="search" name="RfqSearch" value="@Model.RfqSearch" maxlength="100"
-                                       placeholder="RFQ number or supplier" />
+                                       placeholder="@L["RFQ number or supplier"]" />
                             </label>
                             <label>
-                                <span class="sr-only">Status</span>
+                                <span class="sr-only">@L["Status"]</span>
                                 <select name="RfqStatus" onchange="this.form.RfqPage.value=1; this.form.submit()">
-                                    <option value="">All statuses</option>
+                                    <option value="">@L["All statuses"]</option>
                                     @foreach (var s in Model.RfqInfo.Statuses)
                                     {
-                                        <option value="@s" selected="@(Model.RfqStatus == s)">@AccountingWorkflow.StatusLabel(s)
+                                        <option value="@s" selected="@(Model.RfqStatus == s)">@L[AccountingWorkflow.StatusLabel(s)]
                                         </option>
                                     }
                                 </select>
                             </label>
                             <div class="company-filter-actions">
-                                <button type="submit" class="company-filter-button">Search</button>
+                                <button type="submit" class="company-filter-button">@L["Search"]</button>
                                 <a class="company-clear-filter" asp-page="./SupplierQuotations" asp-route-Tab="@Model.Tab"
                                    asp-route-SqSearch="@Model.SqSearch" asp-route-SqStatus="@Model.SqStatus"
-                                   asp-route-SqPage="@Model.SqPage">Clear</a>
+                                   asp-route-SqPage="@Model.SqPage">@L["Clear"]</a>
                             </div>
                         </form>
 
@@ -117,13 +115,13 @@
                             <table class="company-table">
                                 <thead>
                                     <tr>
-                                        <th>Number</th>
-                                        <th>Supplier</th>
-                                        <th>RFQ date</th>
-                                        <th>Reply needed by</th>
-                                        <th>Status</th>
-                                        <th>Supplier quotation</th>
-                                        <th class="num">Action</th>
+                                        <th>@L["Number"]</th>
+                                        <th>@L["Supplier"]</th>
+                                        <th>@L["RFQ date"]</th>
+                                        <th>@L["Reply needed by"]</th>
+                                        <th>@L["Status"]</th>
+                                        <th>@L["Supplier quotation"]</th>
+                                        <th class="num">@L["Action"]</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -131,8 +129,8 @@
                                     {
                                         <tr>
                                             <td colspan="7">
-                                                <div class="company-empty"><span>RFQ</span><strong>No requests for quotation</strong>
-                                                    <small>@(Model.CanCreate ? "Click “New RFQ” to create one." : "Nothing matches these filters.")</small>
+                                                <div class="company-empty"><span>RFQ</span><strong>@L["No requests for quotation"]</strong>
+                                                    <small>@(Model.CanCreate ? L["Click “New RFQ” to create one."] : L["Nothing matches these filters."])</small>
                                                 </div>
                                             </td>
                                         </tr>
@@ -152,7 +150,7 @@
                                             <td class="nowrap">@(d.DueDate.HasValue ? d.DueDate.Value.ToString("dd MMM yyyy") : "—")
                                             </td>
                                             <td><span
-                                                class="company-status @AccountingWorkflow.StatusClass(d.Status)"><i></i>@AccountingWorkflow.StatusLabel(d.Status)</span>
+                                                class="company-status @AccountingWorkflow.StatusClass(d.Status)"><i></i>@L[AccountingWorkflow.StatusLabel(d.Status)]</span>
                                             </td>
                                             <td>
                                                 @if (Model.RfqLinked.TryGetValue(d.Id, out var quotes))
@@ -164,7 +162,7 @@
                                                 }
                                                 else if (d.Status == "Sent")
                                                 {
-                                                    <span class="module-muted">Waiting for reply</span>
+                                                    <span class="module-muted">@L["Waiting for reply"]</span>
                                                 }
                                                 else
                                                 {
@@ -173,7 +171,7 @@
                                                 }
                                             </td>
                                             <td class="num actions"><a class="ms-mini-button sm primary" asp-page="./Document"
-                                                                           asp-route-id="@d.Id">Open</a></td>
+                                                                           asp-route-id="@d.Id">@L["Open"]</a></td>
                                             </tr>
                                         }
                                     </tbody>
@@ -182,8 +180,8 @@
 
                             @if (Model.RfqPages > 1)
                             {
-                                <footer class="company-pagination" aria-label="RFQ pages">
-                                    <span>Page @Model.RfqPage of @Model.RfqPages</span>
+                                <footer class="company-pagination" aria-label="@L["RFQ pages"]">
+                                    <span>@L["Page {0} of {1}", Model.RfqPage, Model.RfqPages]</span>
                                     <div>
                                         <a class="@(Model.RfqPage > 1 ? "" : "disabled")" asp-page="./SupplierQuotations"
                                            asp-route-Tab="@Model.Tab" asp-route-RfqSearch="@Model.RfqSearch"
@@ -205,32 +203,30 @@
                         @* ===================== SUPPLIER QUOTATIONS ===================== *@
                         <section class="content-card company-list-card">
                             <header class="company-card-header">
-                                <div><span>Received from suppliers</span>
-                                    <h2>Supplier quotations</h2>
+                                <div><span>@L["Received from suppliers"]</span>
+                                    <h2>@L["Supplier quotations"]</h2>
                                 </div>
-                                <small>@Model.SqTotal record@(Model.SqTotal == 1 ? "" : "s") · Page @Model.SqPage of
-                                    @Model.SqPages</small>
+                                <small>@(Model.SqTotal == 1 ? L["{0} record", Model.SqTotal] : L["{0} records", Model.SqTotal]) · @L["Page {0} of {1}", Model.SqPage, Model.SqPages]</small>
                                 </header>
 
                                 @if (Model.CanCreate)
                                 {
                                     <details class="acc-import">
-                                        <summary><strong>Import a supplier quotation (PDF)</strong></summary>
+                                        <summary><strong>@L["Import a supplier quotation (PDF)"]</strong></summary>
                                         <p class="module-note">
-                                            The PDF is attached and a draft is created from whatever can be read (number, date and item lines).
-                                            Check the draft, then confirm it. Scanned PDFs cannot be read and open as an empty draft.
+                                            @L["The PDF is attached and a draft is created from whatever can be read (number, date and item lines). Check the draft, then confirm it. Scanned PDFs cannot be read and open as an empty draft."]
                                         </p>
                                         <form method="post" asp-page="./Documents" asp-page-handler="ImportPdf" asp-route-type="SQ"
                                               enctype="multipart/form-data" class="company-filter-bar module-filter-bar">
                                             <select name="importContactId" required>
-                                                <option value="">Select supplier…</option>
+                                                <option value="">@L["Select supplier…"]</option>
                                                 @foreach (var c in Model.Suppliers)
                                                 {
                                                     <option value="@c.Id">@c.Name</option>
                                                 }
                                             </select>
                                             <input type="file" name="importFile" accept=".pdf,application/pdf" required />
-                                            <button type="submit" class="company-filter-button">Import</button>
+                                            <button type="submit" class="company-filter-button">@L["Import"]</button>
                                         </form>
                                     </details>
                                 }
@@ -242,25 +238,25 @@
                                     <input type="hidden" name="RfqPage" value="@Model.RfqPage" />
                                     <input type="hidden" name="SqPage" value="1" />
                                     <label class="company-search-field span-2">
-                                        <span class="sr-only">Search quotations</span>
+                                        <span class="sr-only">@L["Search quotations"]</span>
                                         <input type="search" name="SqSearch" value="@Model.SqSearch" maxlength="100"
-                                               placeholder="Number, supplier or supplier's quotation no." />
+                                               placeholder="@L["Number, supplier or supplier's quotation no."]" />
                                     </label>
                                     <label>
-                                        <span class="sr-only">Status</span>
+                                        <span class="sr-only">@L["Status"]</span>
                                         <select name="SqStatus" onchange="this.form.SqPage.value=1; this.form.submit()">
-                                            <option value="">All statuses</option>
+                                            <option value="">@L["All statuses"]</option>
                                             @foreach (var s in Model.SqInfo.Statuses)
                                             {
-                                                <option value="@s" selected="@(Model.SqStatus == s)">@AccountingWorkflow.StatusLabel(s)</option>
+                                                <option value="@s" selected="@(Model.SqStatus == s)">@L[AccountingWorkflow.StatusLabel(s)]</option>
                                             }
                                         </select>
                                     </label>
                                     <div class="company-filter-actions">
-                                        <button type="submit" class="company-filter-button">Search</button>
+                                        <button type="submit" class="company-filter-button">@L["Search"]</button>
                                         <a class="company-clear-filter" asp-page="./SupplierQuotations" asp-route-Tab="@Model.Tab"
                                            asp-route-RfqSearch="@Model.RfqSearch" asp-route-RfqStatus="@Model.RfqStatus"
-                                           asp-route-RfqPage="@Model.RfqPage">Clear</a>
+                                           asp-route-RfqPage="@Model.RfqPage">@L["Clear"]</a>
                                     </div>
                                 </form>
 
@@ -268,14 +264,14 @@
                                     <table class="company-table">
                                         <thead>
                                             <tr>
-                                                <th>Number</th>
-                                                <th>Supplier</th>
-                                                <th>Quotation date</th>
-                                                <th>Valid until</th>
-                                                <th>Status</th>
-                                                <th>Purchase order</th>
-                                                <th class="num">Total</th>
-                                                <th class="num">Action</th>
+                                                <th>@L["Number"]</th>
+                                                <th>@L["Supplier"]</th>
+                                                <th>@L["Quotation date"]</th>
+                                                <th>@L["Valid until"]</th>
+                                                <th>@L["Status"]</th>
+                                                <th>@L["Purchase order"]</th>
+                                                <th class="num">@L["Total"]</th>
+                                                <th class="num">@L["Action"]</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -283,9 +279,8 @@
                                             {
                                                 <tr>
                                                     <td colspan="8">
-                                                        <div class="company-empty"><span>SQ</span><strong>No supplier quotations</strong>
-                                                            <small>@(Model.CanCreate ? "Click “Record supplier quotation” or import a PDF." :
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      "Nothing matches these filters.")</small>
+                                                        <div class="company-empty"><span>SQ</span><strong>@L["No supplier quotations"]</strong>
+                                                            <small>@(Model.CanCreate ? L["Click “Record supplier quotation” or import a PDF."] : L["Nothing matches these filters."])</small>
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -306,11 +301,11 @@
                                                         <td class="nowrap">@(d.DueDate.HasValue ? d.DueDate.Value.ToString("dd MMM yyyy") : "—")
                                                             @if (pastValidity)
                                                             {
-                                                                <small class="module-negative">Past validity date</small>
+                                                                <small class="module-negative">@L["Past validity date"]</small>
                                                             }
                                                         </td>
                                                         <td><span
-                                                            class="company-status @AccountingWorkflow.StatusClass(d.Status)"><i></i>@AccountingWorkflow.StatusLabel(d.Status)</span>
+                                                            class="company-status @AccountingWorkflow.StatusClass(d.Status)"><i></i>@L[AccountingWorkflow.StatusLabel(d.Status)]</span>
                                                         </td>
                                                         <td>
                                                             @if (Model.SqLinked.TryGetValue(d.Id, out var pos))
@@ -322,12 +317,12 @@
                                                             }
                                                             else
                                                             {
-                                                                <span class="module-muted">Not linked</span>
+                                                                <span class="module-muted">@L["Not linked"]</span>
                                                             }
                                                         </td>
                                                         <td class="num nowrap">@d.Currency @d.Total.ToString("N2")</td>
                                                         <td class="num actions"><a class="ms-mini-button sm primary" asp-page="./Document"
-                                                                                       asp-route-id="@d.Id">Open</a></td>
+                                                                                       asp-route-id="@d.Id">@L["Open"]</a></td>
                                                         </tr>
                                                     }
                                                 </tbody>
@@ -336,8 +331,8 @@
 
                                         @if (Model.SqPages > 1)
                                         {
-                                            <footer class="company-pagination" aria-label="Quotation pages">
-                                                <span>Page @Model.SqPage of @Model.SqPages</span>
+                                            <footer class="company-pagination" aria-label="@L["Quotation pages"]">
+                                                <span>@L["Page {0} of {1}", Model.SqPage, Model.SqPages]</span>
                                                 <div>
                                                     <a class="@(Model.SqPage > 1 ? "" : "disabled")" asp-page="./SupplierQuotations"
                                                        asp-route-SqSearch="@Model.SqSearch" asp-route-SqStatus="@Model.SqStatus"

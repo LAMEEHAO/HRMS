@@ -5,17 +5,17 @@
     <div class="candidate-document-content">
         <strong>@Model.FileName</strong>
         <div class="candidate-document-metadata">
-            <span class="candidate-detail-badge">@(currentCv?"Current CV":Model.Kind)</span>
-            @if(!Model.Exists){<span class="candidate-file-state is-missing">File unavailable</span>}
-            else if(Model.IsClean){<span class="candidate-file-state is-clean">Clean</span>}
-            else{<span class="candidate-file-state is-quarantined" title="File is quarantined or scanner is unconfigured">Quarantined</span>}
-            <time datetime="@Model.UploadedAt.ToString("O")">Uploaded @Model.UploadedAt.ToString("dd MMM yyyy HH:mm")</time>
+            <span class="candidate-detail-badge">@(currentCv?L["Current CV"].Value:Model.Kind)</span>
+            @if(!Model.Exists){<span class="candidate-file-state is-missing">@L["File unavailable"]</span>}
+            else if(Model.IsClean){<span class="candidate-file-state is-clean">@L["Clean"]</span>}
+            else{<span class="candidate-file-state is-quarantined" title="@L["File is quarantined or scanner is unconfigured"]">@L["Quarantined"]</span>}
+            <time datetime="@Model.UploadedAt.ToString("O")">@L["Uploaded {0}", Model.UploadedAt.ToString("dd MMM yyyy HH:mm")]</time>
         </div>
     </div>
     <div class="candidate-document-actions">
         @if(Model.Exists){
-            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@Model.Id" asp-route-inline="true" target="_blank" rel="noopener noreferrer" title="View @Model.FileName" aria-label="View @Model.FileName"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</a>
-            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@Model.Id" data-smooth-navigation="off" title="Download @Model.FileName" aria-label="Download @Model.FileName"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Download</a>
-        }else{<span class="candidate-document-unavailable">Contact HR to check this file.</span>}
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@Model.Id" asp-route-inline="true" target="_blank" rel="noopener noreferrer" title="@L["View {0}", Model.FileName]" aria-label="@L["View {0}", Model.FileName]"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>@L["View"]</a>
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/RecruitmentDocument" asp-route-id="@Model.Id" data-smooth-navigation="off" title="@L["Download {0}", Model.FileName]" aria-label="@L["Download {0}", Model.FileName]"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>@L["Download"]</a>
+        }else{<span class="candidate-document-unavailable">@L["Contact HR to check this file."]</span>}
     </div>
 </article>

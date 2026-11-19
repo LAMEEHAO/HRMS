@@ -2,21 +2,21 @@
 @model HrmsLogin.Pages.Approval.LeaveApprovalsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Leave Approvals";
+    ViewData["Title"] = L["Leave Approvals"].Value;
     ViewData["CurrentModule"] = "leave-approval";
 }
 
 <div class="dashboard-enter company-page setup-page module-page leave-approval-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Leave Approvals"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Leave Approvals"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Leave</span>
-            <h1>Leave Approvals</h1>
-            <p>Team leave requests &amp; coverage calendar</p>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Leave Approvals"]</h1>
+            <p>@L["Team leave requests & coverage calendar"]</p>
         </div>
         <div class="company-heading-actions">
-            <span class="access-badge">@Model.Summary.PendingApproval pending</span>
+            <span class="access-badge">@L["{0} pending", Model.Summary.PendingApproval]</span>
         </div>
         <div class="company-heading-actions">
             <a asp-page="/Approvals/ApprovalBackups" class="dashboard-button company-cancel-button">
@@ -25,7 +25,7 @@
         </div>
     </header>
 
-    <section class="company-metric-grid cols-4" aria-label="Leave approval summary">
+    <section class="company-metric-grid cols-4" aria-label="@L["Leave approval summary"]">
         <article>
             <span class="company-metric-icon warn">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -34,7 +34,7 @@
                     <polyline points="12 7 12 12 15 14"></polyline>
                 </svg>
             </span>
-            <div><strong>@Model.Summary.PendingApproval</strong><small>Pending Approval</small></div>
+            <div><strong>@Model.Summary.PendingApproval</strong><small>@L["Pending Approval"]</small></div>
         </article>
         <article>
             <span class="company-metric-icon active">
@@ -43,8 +43,7 @@
                     <polyline points="20 6 9 17 4 12"></polyline>
                 </svg>
             </span>
-            <div><strong>@Model.Summary.ApprovedCurrMonth</strong><small>Approved
-                (@DateTime.Today.ToString("MMMM"))</small></div>
+            <div><strong>@Model.Summary.ApprovedCurrMonth</strong><small>@L["Approved ({0})", DateTime.Today.ToString("MMMM", System.Globalization.CultureInfo.CurrentUICulture)]</small></div>
             </article>
             <article>
                 <span class="company-metric-icon total">
@@ -56,7 +55,7 @@
                         <path d="M18 21v-2a6 6 0 0 0-4-5.65"></path>
                     </svg>
                 </span>
-                <div><strong>@Model.Summary.OnLeaveToday</strong><small>On Leave Today</small></div>
+                <div><strong>@Model.Summary.OnLeaveToday</strong><small>@L["On Leave Today"]</small></div>
             </article>
             <article>
                 <span class="company-metric-icon info">
@@ -66,7 +65,7 @@
                         <polyline points="14 7 21 7 21 14"></polyline>
                     </svg>
                 </span>
-                <div><strong>@Model.Summary.AverageApprovalTime.ToString("0.0") d</strong><small>Avg Approval Time</small>
+                <div><strong>@Model.Summary.AverageApprovalTime.ToString("0.0") d</strong><small>@L["Avg Approval Time"]</small>
                 </div>
             </article>
         </section>
@@ -74,24 +73,24 @@
         <div class="module-main">
             <section class="content-card company-list-card">
                 <header class="company-card-header">
-                    <div><span>Approval inbox</span>
-                        <h2>Pending Requests</h2>
+                    <div><span>@L["Approval inbox"]</span>
+                        <h2>@L["Pending Requests"]</h2>
                     </div>
-                    <small>Approve or reject with one click</small>
+                    <small>@L["Approve or reject with one click"]</small>
                 </header>
 
                 <div class="company-table-wrap">
                     <table class="company-table">
                         <thead>
                             <tr>
-                                <th>Staff</th>
-                                <th>Type</th>
-                                <th>Dates</th>
-                                <th class="num">Days</th>
-                                <th>Reason</th>
-                                <th class="num">Balance After</th>
-                                <th>Attachments</th>
-                                <th>Action</th>
+                                <th>@L["Staff"]</th>
+                                <th>@L["Type"]</th>
+                                <th>@L["Dates"]</th>
+                                <th class="num">@L["Days"]</th>
+                                <th>@L["Reason"]</th>
+                                <th class="num">@L["Balance After"]</th>
+                                <th>@L["Attachments"]</th>
+                                <th>@L["Action"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -99,8 +98,7 @@
                             {
                                 <tr>
                                     <td colspan="8">
-                                        <div class="company-empty"><span>✓</span><strong>No leave requests</strong><small>There
-                                            are no leave requests to review right now.</small></div>
+                                        <div class="company-empty"><span>✓</span><strong>@L["No leave requests"]</strong><small>@L["There are no leave requests to review right now."]</small></div>
                                         </td>
                                     </tr>
                                 }
@@ -112,13 +110,13 @@
                                                 <span class="company-logo initials">@application.EmployeeInitials</span>
                                                 <div>
                                                     <strong>@application.EmployeeName</strong>
-                                                    <small>@(application.EmployeePosition ?? "unassigned")</small>
+                                                    <small>@(application.EmployeePosition ?? L["unassigned"].Value)</small>
                                                 </div>
                                             </div>
                                         </td>
 
                                         <td>
-                                            <span class="company-status info"><i></i>@application.LeaveType</span>
+                                            <span class="company-status info"><i></i>@L[application.LeaveType]</span>
                                         </td>
 
                                         <td class="wrap" style="width: 10%;">
@@ -162,7 +160,7 @@
                                             {
                                                 <a href="@application.AttachmentPath" target="_blank" rel="noopener noreferrer"
                                                    class="module-link attachment-link">
-                                                    View Attachment
+                                                    @L["View Attachment"]
                                                 </a>
                                             }
                                             else
@@ -174,11 +172,11 @@
                                         <td class="approval-action">
                                             @if (application.Status == "Approved")
                                             {
-                                                <span class="company-status approved"><i></i>Approved</span>
+                                                <span class="company-status approved"><i></i>@L["Approved"]</span>
                                             }
                                             else if (application.Status == "Rejected")
                                             {
-                                                <span class="company-status rejected"><i></i>Rejected</span>
+                                                <span class="company-status rejected"><i></i>@L["Rejected"]</span>
                                             }
                                             else
                                             {
@@ -189,7 +187,7 @@
                                                     <div class="approval-flow">
                                                         <div>
                                                             <strong>@flow.FlowName</strong>
-                                                            &middot; level @flow.CurrentLevel of @flow.TotalLevels
+                                                            &middot; @L["level {0} of {1}", flow.CurrentLevel, flow.TotalLevels]
                                                         </div>
                                                         <ul class="approval-flow-steps">
                                                             @foreach (var step in flow.Steps)
@@ -222,14 +220,11 @@
                                                     <div class="approval-flow-note">
                                                         @if (Model.DecidedEarlier.Contains(application.Id))
                                                         {
-                                                            <text>You already approved an earlier level. A different approver must decide level
-                                                                @flow.CurrentLevel (@(waitingOn?.AssignedLabel ?? "the next approver")).</text>
+                                                            <text>@L["You already approved an earlier level. A different approver must decide level {0} ({1}).", flow.CurrentLevel, waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
                                                             }
                                                 else
                                                             {
-                                                                <text>Waiting for @(waitingOn?.AssignedLabel ?? "the next approver"). Only the
-                                                                    approver at
-                                                                    this level can decide it.</text>
+                                                                <text>@L["Waiting for {0}. Only the approver at this level can decide it.", waitingOn?.AssignedLabel ?? L["the next approver"].Value]</text>
                                                                 }
                                                             </div>
                                                         }
@@ -243,16 +238,16 @@
                                                                 <form method="post" asp-page-handler="Approve">
                                                                     <input type="hidden" name="id" value="@application.Id" />
                                                                     <button type="submit" class="ms-mini-button sm success btn-approve">
-                                                                        <span>✓</span> Approve
+                                                                        <span>✓</span> @L["Approve"]
                                                                     </button>
                                                                 </form>
 
                                                                 <form method="post" asp-page-handler="Reject" class="module-inline-form">
                                                                     <input type="hidden" name="id" value="@application.Id" />
                                                                     <button type="submit" class="ms-mini-button sm danger btn-reject">
-                                                                        <span>✕</span> Reject
+                                                                        <span>✕</span> @L["Reject"]
                                                                     </button>
-                                                                    <input type="text" name="comment" placeholder="Reason" class="module-cell-input"
+                                                                    <input type="text" name="comment" placeholder="@L["Reason"]" class="module-cell-input"
                                                                            required />
                                                   
                                                                 </form>
@@ -269,18 +264,18 @@
 
                         <section class="content-card company-list-card module-calendar-card">
                             <header class="company-card-header">
-                                <div><span>Coverage calendar</span>
-                                    <h2>Leave Calendar — @DateTime.Today.ToString("Y")</h2>
+                                <div><span>@L["Coverage calendar"]</span>
+                                    <h2>@L["Leave Calendar — {0}", DateTime.Today.ToString("Y", System.Globalization.CultureInfo.CurrentUICulture)]</h2>
                                 </div>
                                 <small>@Model.SelectedBranchName</small>
                             </header>
 
                             <form method="get" class="company-filter-bar module-filter-bar">
                                 <label>
-                                    <span class="sr-only">Branch</span>
-                                    <select id="SelectedBranchId" name="SelectedBranchId" aria-label="Filter calendar by branch"
+                                    <span class="sr-only">@L["Branch"]</span>
+                                    <select id="SelectedBranchId" name="SelectedBranchId" aria-label="@L["Filter calendar by branch"]"
                                             onchange="this.form.submit()">
-                                        <option value="">All branches</option>
+                                        <option value="">@L["All branches"]</option>
                                         @foreach (var branch in Model.Branches)
                                         {
                                             if (Model.SelectedBranchId == branch.Id)
@@ -299,20 +294,20 @@
                                     </select>
                                 </label>
                                 <noscript>
-                                    <button type="submit" class="company-filter-button">View Calendar</button>
+                                    <button type="submit" class="company-filter-button">@L["View Calendar"]</button>
                                 </noscript>
                             </form>
 
                             <div class="module-calendar-scroll">
                                 <div class="module-calendar">
                                     <div class="module-calendar-weekdays">
-                                        <div>MON</div>
-                                        <div>TUE</div>
-                                        <div>WED</div>
-                                        <div>THU</div>
-                                        <div>FRI</div>
-                                        <div>SAT</div>
-                                        <div>SUN</div>
+                                        <div>@L["MON"]</div>
+                                        <div>@L["TUE"]</div>
+                                        <div>@L["WED"]</div>
+                                        <div>@L["THU"]</div>
+                                        <div>@L["FRI"]</div>
+                                        <div>@L["SAT"]</div>
+                                        <div>@L["SUN"]</div>
                                     </div>
 
                                     <div class="module-calendar-grid">
@@ -351,7 +346,7 @@
                                                         @day
                                                         @if (day == DateTime.Today.Day)
                                                         {
-                                                            <span>Today</span>
+                                                            <span>@L["Today"]</span>
                                                         }
                                                     </div>
 
@@ -429,18 +424,18 @@
 
                                             <div class="module-legend-item">
                                                 <span class="module-legend-box" style="background-color: @color;"></span>
-                                                @leaveType.Name
+                                                @L[leaveType.Name]
                                             </div>
                                         }
 
                                         <div class="module-legend-item">
                                             <span class="module-legend-box" style="background-color: #2563EB;"></span>
-                                            Other Leaves
+                                            @L["Other Leaves"]
                                         </div>
 
                                         <div class="module-legend-item">
                                             <span class="module-legend-box" style="background-color: #DC2626;"></span>
-                                            Unpaid Leaves
+                                            @L["Unpaid Leaves"]
                                         </div>
                                     </div>
                                 </div>

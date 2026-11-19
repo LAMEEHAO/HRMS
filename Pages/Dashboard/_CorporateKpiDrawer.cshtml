@@ -12,31 +12,31 @@
 <dialog id="@drawerId" class="appraisal-cycle-drawer corporate-kpi-drawer corporate-kpi-modal" aria-labelledby="@(drawerId + "-title")">
     <header>
         <div>
-            <span class="corporate-kpi-modal-label">Corporate KPI</span>
+            <span class="corporate-kpi-modal-label">@L["Corporate KPI"]</span>
             <h2 id="@(drawerId + "-title")" tabindex="-1">@row.Version.Title</h2>
             @await Html.PartialAsync("_CorporateKpiStatus", status)
         </div>
-        <button type="button" class="corporate-kpi-close" data-close-cycle-drawer aria-label="Close KPI details">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+        <button type="button" class="corporate-kpi-close" data-close-cycle-drawer aria-label="@L["Close KPI details"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
     </header>
     <div class="corporate-kpi-detail-overview">
-    <section class="corporate-kpi-comparison" data-kpi-status="@status.Code" aria-label="Target and actual">
-        <h3>Performance</h3>
+    <section class="corporate-kpi-comparison" data-kpi-status="@status.Code" aria-label="@L["Target and actual"]">
+        <h3>@L["Performance"]</h3>
         @await Html.PartialAsync("_CorporateKpiProgress", row)
         <dl>
-            <div><dt>Measurement</dt><dd>@(definition.Direction == "LOWER" ? "Lower is better" : definition.Direction == "MILESTONE" ? "Milestone" : "Higher is better")</dd></div>
-            <div><dt>Definition</dt><dd>v@(definition.VersionNo) · @(definition.IsPublished ? "Published" : "Draft")</dd></div>
+            <div><dt>@L["Measurement"]</dt><dd>@(definition.Direction == "LOWER" ? L["Lower is better"].Value : definition.Direction == "MILESTONE" ? L["Milestone"] : L["Higher is better"])</dd></div>
+            <div><dt>@L["Definition"]</dt><dd>v@(definition.VersionNo) · @(definition.IsPublished ? L["Published"] : L["Draft"])</dd></div>
         </dl>
         @if (definition.Id != row.Version.Id)
         {
-            <p>Progress uses published v@(definition.VersionNo). Draft v@(row.Version.VersionNo) is awaiting publication.</p>
+            <p>@L["Progress uses published v{0}. Draft v{1} is awaiting publication.", definition.VersionNo, row.Version.VersionNo]</p>
         }
     </section>
-    <section aria-label="Ownership and delivery">
-        <h3>Ownership and delivery</h3>
+    <section aria-label="@L["Ownership and delivery"]">
+        <h3>@L["Ownership and delivery"]</h3>
         <dl>
-            <div><dt>Owner</dt><dd>@row.Owner</dd></div>
-            <div><dt>Due</dt><dd>@definition.DueDate.ToString("dd MMM yyyy")</dd></div>
-            <div><dt>Cycle</dt><dd>@(cycle?.CycleName ?? "Recorded cycle")</dd></div>
+            <div><dt>@L["Owner"]</dt><dd>@row.Owner</dd></div>
+            <div><dt>@L["Due"]</dt><dd>@definition.DueDate.ToString("dd MMM yyyy")</dd></div>
+            <div><dt>@L["Cycle"]</dt><dd>@(cycle?.CycleName ?? L["Recorded cycle"].Value)</dd></div>
         </dl>
         @if (!string.IsNullOrWhiteSpace(definition.Description)) { <p class="appraisal-preserve">@definition.Description</p> }
     </section>
@@ -45,7 +45,7 @@
     @await Html.PartialAsync("_CorporateKpiContributions", (page, row))
     <footer class="corporate-kpi-drawer-actions">
         @await Html.PartialAsync("_AppraisalObjectiveActions", (page, row))
-        <a class="dashboard-button company-cancel-button" href="@(page.Link("objective", row.Goal.Id))">@(canEdit ? "Edit KPI" : "View definition")</a>
+        <a class="dashboard-button company-cancel-button" href="@(page.Link("objective", row.Goal.Id))">@(canEdit ? L["Edit KPI"] : L["View definition"])</a>
         @await Html.PartialAsync("_CorporateKpiArchive", (page, row))
     </footer>
 </dialog>

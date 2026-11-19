@@ -32,7 +32,7 @@ public abstract class AuditTrailPageModel(AuditTrailReadService reader, INavigat
         try
         {
             // Binding failures (e.g. a nonnumeric actor) must not broaden the query.
-            if (!ModelState.IsValid) throw new ArgumentException("Some filter values are invalid. Clear the filters and try again.");
+            if (!ModelState.IsValid) throw new ArgumentException(HrmsLogin.Services.Localization.Loc.T("Some filter values are invalid. Clear the filters and try again."));
             Result = await reader.ReadAsync(User, slug, Filter, ct);
             Definition = (await navigation.GetDefinitionAsync(User, ct))!;
             if (Definition is null) return Forbid();

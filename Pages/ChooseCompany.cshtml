@@ -2,22 +2,22 @@
 @model HrmsLogin.Pages.ChooseCompanyModel
 @inject HrmsLogin.Services.ISystemParameterService SystemParameters
 @{
-    ViewData["Title"] = "Choose company";
+    ViewData["Title"] = L["Choose company"].Value;
     var systemName = (await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted)).SystemName;
 }
 
 <main class="auth-page company-choice-page">
     <section class="company-choice-card" aria-labelledby="company-choice-title">
         <header class="company-choice-heading">
-            <a class="company-choice-brand" href="/" aria-label="@systemName home">
+            <a class="company-choice-brand" href="/" aria-label="@L["{0} home", systemName]">
                 <span aria-hidden="true">H</span><strong>@systemName</strong>
             </a>
             <div class="company-choice-icon" aria-hidden="true">
                 <span></span><span></span><span></span>
             </div>
-            <p class="company-choice-kicker">Company context</p>
-            <h1 id="company-choice-title">Where are you working today?</h1>
-            <p>Select the company whose records you want to work with. System Administration remains available after you enter.</p>
+            <p class="company-choice-kicker">@L["Company context"]</p>
+            <h1 id="company-choice-title">@L["Where are you working today?"]</h1>
+            <p>@L["Select the company whose records you want to work with. System Administration remains available after you enter."]</p>
         </header>
 
         @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
@@ -45,10 +45,10 @@
                         </span>
                         <span class="company-choice-copy">
                             <strong>@company.Name</strong>
-                            <small>@company.Code @(company.IsHomeCompany ? "· Home company" : "· Additional access")</small>
+                            <small>@company.Code · @(company.IsHomeCompany ? L["Home company"] : L["Additional access"])</small>
                         </span>
-                        @if (company.IsDefault) { <span class="company-choice-default">Default</span> }
-                        @if (isCurrent) { <span class="company-choice-current">Current</span> }
+                        @if (company.IsDefault) { <span class="company-choice-default">@L["Default"]</span> }
+                        @if (isCurrent) { <span class="company-choice-current">@L["Current"]</span> }
                         <span class="company-choice-arrow" aria-hidden="true">→</span>
                     </button>
                 </form>
@@ -57,7 +57,7 @@
 
         <footer class="company-choice-footer">
             <span aria-hidden="true">✓</span>
-            <p><strong>Access is checked on the server.</strong><small>Only companies assigned to your account are shown.</small></p>
+            <p><strong>@L["Access is checked on the server."]</strong><small>@L["Only companies assigned to your account are shown."]</small></p>
         </footer>
     </section>
 </main>

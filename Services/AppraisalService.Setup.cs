@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,10 +12,10 @@ public sealed partial class AppraisalService
     {
         Setup(actor, i.Id == 0 ? "create" : "edit", "cycle.manage");
         if (i.PeriodStart == default || i.PeriodStart > i.PeriodEnd || i.GoalsDue < i.PeriodStart || i.GoalsDue > i.SelfDue || i.SelfDue > i.ManagerDue || i.ManagerDue > i.FinalizationDue || i.FinalizationDue < i.PeriodEnd)
-            throw new AppraisalRuleException("Check the review period and stage deadlines: goals, self-assessment, manager review, then finalization; finalization cannot precede the period end.");
+            throw new AppraisalRuleException(Loc.T("Check the review period and stage deadlines: goals, self-assessment, manager review, then finalization; finalization cannot precede the period end."));
         var version = await Template(i.TemplateVersionId, actor, ct);
         var existing = i.Id == 0 ? null : await Cycle(i.Id, actor, ct);
-        if (!version.IsImmutable || (version.IsRetired && existing?.TemplateVersionId != version.Id) || version.ScoringVersion != 2) throw new AppraisalRuleException("Select a published, current version-2 template.");
+        if (!version.IsImmutable || (version.IsRetired && existing?.TemplateVersionId != version.Id) || version.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Select a published, current version-2 template."));
         AppraisalCycle cycle;
         if (i.Id == 0)
         {
@@ -24,14 +25,14 @@ public sealed partial class AppraisalService
         else
         {
             cycle = existing!; CheckVersion(cycle.RowVersion, i.Version);
-            if (cycle.WorkflowVersion != 2 || cycle.WorkflowState == "CLOSED") throw new AppraisalRuleException("Closed and historical cycles are read-only.");
-            if (cycle.WorkflowState == "OPEN") _ = Required(i.Reason, "a reason for changing open-cycle deadlines");
+            if (cycle.WorkflowVersion != 2 || cycle.WorkflowState == "CLOSED") throw new AppraisalRuleException(Loc.T("Closed and historical cycles are read-only."));
+            if (cycle.WorkflowState == "OPEN") _ = Required(i.Reason, Loc.T("a reason for changing open-cycle deadlines"));
             if (cycle.TemplateVersionId != i.TemplateVersionId && await db.Set<Appraisal>().AnyAsync(a => a.AppraisalCycleId == cycle.Id, ct))
-                throw new AppraisalRuleException("A cycle's template cannot change after participants have been assigned.");
+                throw new AppraisalRuleException(Loc.T("A cycle's template cannot change after participants have been assigned."));
             Stamp(cycle, actor);
         }
         var before = new { cycle.CycleCode, cycle.TemplateVersionId, cycle.CycleName, cycle.PeriodStart, cycle.PeriodEnd, cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue };
-        cycle.CycleCode = Required(i.Code, "a cycle code", 100); cycle.CycleName = Required(i.Name, "a cycle name", 200);
+        cycle.CycleCode = Required(i.Code, Loc.T("a cycle code"), 100); cycle.CycleName = Required(i.Name, Loc.T("a cycle name"), 200);
         cycle.PeriodStart = i.PeriodStart; cycle.PeriodEnd = i.PeriodEnd; cycle.GoalsDue = i.GoalsDue; cycle.SelfDue = i.SelfDue; cycle.ManagerDue = i.ManagerDue; cycle.FinalizationDue = i.FinalizationDue; cycle.TemplateVersionId = version.Id;
         await RefreshCycleNotificationDeadlines(cycle, ct);
         await db.SaveChangesAsync(ct); Audit("AppraisalCycle", cycle.Id, i.Id == 0 ? "Create cycle" : "Update cycle", actor, before, new { cycle.CycleCode, cycle.TemplateVersionId, cycle.CycleName, cycle.PeriodStart, cycle.PeriodEnd, cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue, reason = i.Reason }); return cycle.Id;
@@ -53,29 +54,29 @@ public sealed partial class AppraisalService
     private async Task<long> CycleTransition(AppraisalActor actor, string op, AppraisalEdit i, CancellationToken ct)
     {
         Setup(actor, "edit", op == "close-cycle" ? "cycle.close" : "cycle.open"); var c = await Cycle(i.Id, actor, ct); CheckVersion(c.RowVersion, i.Version);
-        if (c.WorkflowVersion != 2) throw new AppraisalRuleException("Historical cycles are read-only.");
-        var reason = Required(i.Reason, "a reason"); var before = c.WorkflowState;
+        if (c.WorkflowVersion != 2) throw new AppraisalRuleException(Loc.T("Historical cycles are read-only."));
+        var reason = Required(i.Reason, Loc.T("a reason")); var before = c.WorkflowState;
         if (op == "reopen-cycle")
         {
-            if (c.WorkflowState != "CLOSED") throw new AppraisalRuleException("Only a closed workflow cycle can be reopened.");
+            if (c.WorkflowState != "CLOSED") throw new AppraisalRuleException(Loc.T("Only a closed workflow cycle can be reopened."));
             c.WorkflowState = "OPEN";
         }
         else if (op == "open-cycle")
         {
-            if (c.WorkflowState != "DRAFT") throw new AppraisalRuleException("Only a draft cycle can be opened.");
+            if (c.WorkflowState != "DRAFT") throw new AppraisalRuleException(Loc.T("Only a draft cycle can be opened."));
             var template = await Template(c.TemplateVersionId ?? 0, actor, ct);
-            if (!template.IsImmutable || template.IsRetired || template.ScoringVersion != 2) throw new AppraisalRuleException("Publish the selected template before opening this cycle.");
+            if (!template.IsImmutable || template.IsRetired || template.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Publish the selected template before opening this cycle."));
             var participants = await Reviews(actor.CompanyId).Where(a => a.AppraisalCycleId == c.Id && a.WorkflowVersion == 2).ToListAsync(ct);
-            if (participants.Count == 0) throw new AppraisalRuleException("Assign at least one eligible employee before opening the cycle.");
+            if (participants.Count == 0) throw new AppraisalRuleException(Loc.T("Assign at least one eligible employee before opening the cycle."));
             foreach (var a in participants) { await ActiveStaff(a.EmployeeId, actor.CompanyId, ct); await Reviewer(a.SupervisorId, a.EmployeeId, actor.CompanyId, ct); }
             c.WorkflowState = "OPEN";
             foreach (var appraisal in participants) db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = appraisal.Id, State = $"{appraisal.ReviewRevision}:{appraisal.WorkflowState}", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
         }
         else
         {
-            if (c.WorkflowState != "OPEN") throw new AppraisalRuleException("Only an open cycle can be closed.");
+            if (c.WorkflowState != "OPEN") throw new AppraisalRuleException(Loc.T("Only an open cycle can be closed."));
             if (await Reviews(actor.CompanyId).AnyAsync(a => a.AppraisalCycleId == c.Id && a.WorkflowState != "FINALIZED" && a.WorkflowState != "ACKNOWLEDGED" && a.WorkflowState != "CANCELLED", ct))
-                throw new AppraisalRuleException("Finish or explicitly cancel every unfinished appraisal before closing the cycle.");
+                throw new AppraisalRuleException(Loc.T("Finish or explicitly cancel every unfinished appraisal before closing the cycle."));
             c.WorkflowState = "CLOSED";
         }
         c.StatusId = await Status(c.WorkflowState, ct); Stamp(c, actor); Audit("AppraisalCycle", c.Id, op, actor, new { state = before }, new { state = c.WorkflowState, reason }); return c.Id;
@@ -84,32 +85,32 @@ public sealed partial class AppraisalService
         await db.Set<AppraisalFormVersion>().SingleOrDefaultAsync(v => v.Id == id && v.DeletedAt == null && db.Set<AppraisalForm>().Any(f => f.Id == v.AppraisalFormId && f.CompanyId == actor.CompanyId && f.DeletedAt == null && f.IsActive), ct) ?? throw new KeyNotFoundException();
     private static void ValidateSections(IReadOnlyList<AppraisalSectionDraft> sections)
     {
-        if (sections.Count is < 1 or > 10 || sections.Sum(s => s.Weight) != 100 || sections.Any(s => s.Weight <= 0 || s.Weight > 100 || decimal.Round(s.Weight, 2) != s.Weight)) throw new AppraisalRuleException("Add 1–10 sections with positive weights totaling 100%.");
+        if (sections.Count is < 1 or > 10 || sections.Sum(s => s.Weight) != 100 || sections.Any(s => s.Weight <= 0 || s.Weight > 100 || decimal.Round(s.Weight, 2) != s.Weight)) throw new AppraisalRuleException(Loc.T("Add 1–10 sections with positive weights totaling 100%."));
         foreach (var s in sections)
         {
-            _ = Required(s.Name, "a section name", 200);
-            if (s.Kind is not ("KPI" or "RATING")) throw new AppraisalRuleException("Select a KPI or rating section.");
+            _ = Required(s.Name, Loc.T("a section name"), 200);
+            if (s.Kind is not ("KPI" or "RATING")) throw new AppraisalRuleException(Loc.T("Select a KPI or rating section."));
             if (s.Kind == "KPI") continue;
             if (s.Criteria.Count is < 1 or > 30 || s.Criteria.Sum(c => c.Weight) != 100 || s.Criteria.Any(c => c.Weight <= 0 || c.Weight > 100 || c.Minimum < 0 || c.Maximum <= c.Minimum || c.Maximum > 100 || decimal.Round(c.Weight, 2) != c.Weight || decimal.Round(c.Minimum, 2) != c.Minimum || decimal.Round(c.Maximum, 2) != c.Maximum))
-                throw new AppraisalRuleException("Each rating section needs 1–30 criteria, weights totaling 100%, and valid 0–100 rating ranges.");
+                throw new AppraisalRuleException(Loc.T("Each rating section needs 1–30 criteria, weights totaling 100%, and valid 0–100 rating ranges."));
             foreach (var c in s.Criteria)
             {
-                _ = Required(c.Name, "a criterion name", 200); _ = Required(c.Guidance, "rating guidance", 2000);
-                if (c.Description?.Length > 1000) throw new AppraisalRuleException("Criterion descriptions must be no longer than 1,000 characters.");
+                _ = Required(c.Name, Loc.T("a criterion name"), 200); _ = Required(c.Guidance, Loc.T("rating guidance"), 2000);
+                if (c.Description?.Length > 1000) throw new AppraisalRuleException(Loc.T("Criterion descriptions must be no longer than 1,000 characters."));
             }
         }
     }
     private async Task<long> SaveTemplate(AppraisalActor actor, AppraisalEdit i, CancellationToken ct)
     {
         Setup(actor, i.Id == 0 ? "create" : "edit", "template.manage"); ValidateSections(i.Sections);
-        var name = Required(i.Name, "a template version name", 200); AppraisalFormVersion v;
+        var name = Required(i.Name, Loc.T("a template version name"), 200); AppraisalFormVersion v;
         if (i.Id == 0)
         {
-            var code = Required(i.Code, "a template code", 100);
+            var code = Required(i.Code, Loc.T("a template code"), 100);
             var form = await db.Set<AppraisalForm>().SingleOrDefaultAsync(f => f.CompanyId == actor.CompanyId && f.FormCode == code && f.DeletedAt == null, ct);
             if (form == null) { form = new() { CompanyId = actor.CompanyId, FormCode = code, FormName = name }; db.Add(form); Stamp(form, actor, true); await db.SaveChangesAsync(ct); }
             if (await db.Set<AppraisalFormVersion>().AnyAsync(x => x.AppraisalFormId == form.Id && !x.IsImmutable && x.ScoringVersion == 2 && x.DeletedAt == null, ct))
-                throw new AppraisalRuleException("This template already has a draft. Open it to continue editing.");
+                throw new AppraisalRuleException(Loc.T("This template already has a draft. Open it to continue editing."));
             var next = (await db.Set<AppraisalFormVersion>().Where(x => x.AppraisalFormId == form.Id).MaxAsync(x => (int?)x.VersionNo, ct) ?? 0) + 1;
             v = new() { AppraisalFormId = form.Id, VersionNo = next, StatusId = await FormStatus("DRAFT", ct), EffectiveFrom = i.PeriodStart == default ? await time.GetTodayAsync(ct) : i.PeriodStart, ScoringVersion = 2, ScoringPolicyJson = AppraisalScoring.Policy };
             db.Add(v); Stamp(v, actor, true); await db.SaveChangesAsync(ct);
@@ -117,7 +118,7 @@ public sealed partial class AppraisalService
         else
         {
             v = await Template(i.Id, actor, ct); CheckVersion(v.RowVersion, i.Version);
-            if (v.IsImmutable || v.ScoringVersion != 2) throw new AppraisalRuleException("Create a new version to change a published or historical template.");
+            if (v.IsImmutable || v.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Create a new version to change a published or historical template."));
             var criteria = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == v.Id).ToListAsync(ct); db.RemoveRange(criteria); await db.SaveChangesAsync(ct);
             db.RemoveRange(await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == v.Id).ToListAsync(ct)); await db.SaveChangesAsync(ct); Stamp(v, actor);
         }
@@ -155,7 +156,7 @@ public sealed partial class AppraisalService
     private async Task<long> ReviseTemplate(AppraisalActor actor, AppraisalEdit i, CancellationToken ct)
     {
         Setup(actor, "create", "template.manage"); var old = await Template(i.Id, actor, ct); CheckVersion(old.RowVersion, i.Version);
-        if (!old.IsImmutable || old.ScoringVersion != 2) throw new AppraisalRuleException("Clone a published version-2 template. Historical templates require a new explicit scoring configuration.");
+        if (!old.IsImmutable || old.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Clone a published version-2 template. Historical templates require a new explicit scoring configuration."));
         var form = await db.Set<AppraisalForm>().SingleAsync(f => f.Id == old.AppraisalFormId, ct);
         var sections = await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == old.Id).OrderBy(s => s.DisplayOrder).ToListAsync(ct);
         var criteria = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == old.Id).OrderBy(c => c.DisplayOrder).ToListAsync(ct);
@@ -165,16 +166,16 @@ public sealed partial class AppraisalService
     private async Task<long> TemplateTransition(AppraisalActor actor, string op, AppraisalEdit i, CancellationToken ct)
     {
         Setup(actor, "edit", "template.publish"); var v = await Template(i.Id, actor, ct); CheckVersion(v.RowVersion, i.Version);
-        if (v.ScoringVersion != 2) throw new AppraisalRuleException("Historical template versions are read-only."); var reason = Required(i.Reason, "a publication/retirement reason");
+        if (v.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Historical template versions are read-only.")); var reason = Required(i.Reason, Loc.T("a publication/retirement reason"));
         if (op == "publish-template")
         {
-            if (v.IsImmutable || v.IsRetired) throw new AppraisalRuleException("This version cannot be published again.");
+            if (v.IsImmutable || v.IsRetired) throw new AppraisalRuleException(Loc.T("This version cannot be published again."));
             var sections = await db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == v.Id).ToListAsync(ct);
             var criteria = await db.Set<AppraisalCriterion>().Where(c => c.FormVersionId == v.Id).ToListAsync(ct);
             ValidateSections(sections.Select(s => new AppraisalSectionDraft { Name = s.Name, Kind = s.Kind, Weight = s.Weight, Criteria = criteria.Where(c => c.SectionId == s.Id).Select(c => new AppraisalCriterionDraft { Name = c.CriterionName, Guidance = c.RatingGuidance, Weight = c.WeightPercentage, Minimum = c.MinScore, Maximum = c.MaxScore }).ToList() }).ToList());
             v.IsImmutable = true; v.PublishedAt = DateTimeOffset.UtcNow; v.PublishedBy = actor.UserId; v.StatusId = await FormStatus("PUBLISHED", ct);
         }
-        else { if (!v.IsImmutable || v.IsRetired) throw new AppraisalRuleException("Only a published current template can be retired."); v.IsRetired = true; }
+        else { if (!v.IsImmutable || v.IsRetired) throw new AppraisalRuleException(Loc.T("Only a published current template can be retired.")); v.IsRetired = true; }
         Stamp(v, actor); Audit("AppraisalTemplate", v.Id, op, actor, after: new { v.VersionNo, reason }); return v.Id;
     }
     private async Task<HashSet<long>> EligibleReviewerIds(long company, CancellationToken ct, bool finalizer = false)
@@ -207,16 +208,16 @@ public sealed partial class AppraisalService
     private async Task ValidateFinalizer(long? finalizer,long employee,long reviewer,long company,CancellationToken ct)
     {
         if(finalizer is null)return;
-        if(finalizer==employee||finalizer==reviewer)throw new AppraisalRuleException("HR finalizer must differ from the employee and reviewer.");
-        if(!(await EligibleReviewerIds(company,ct,true)).Contains(finalizer.Value))throw new AppraisalRuleException("Choose an active company HR finalizer with sensitive-content, approval and finalization permissions.");
+        if(finalizer==employee||finalizer==reviewer)throw new AppraisalRuleException(Loc.T("HR finalizer must differ from the employee and reviewer."));
+        if(!(await EligibleReviewerIds(company,ct,true)).Contains(finalizer.Value))throw new AppraisalRuleException(Loc.T("Choose an active company HR finalizer with sensitive-content, approval and finalization permissions."));
     }
     private async Task<long> AssignFinalizer(AppraisalActor actor,AppraisalEdit input,CancellationToken ct)
     {
         Setup(actor,"edit","reassign");var a=await Reviews(actor.CompanyId).SingleOrDefaultAsync(a=>a.Id==input.Id,ct)??throw new KeyNotFoundException();CheckVersion(a.RowVersion,input.Version);
-        if(a.WorkflowVersion!=2||a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED")throw new AppraisalRuleException("Only unfinished current appraisals can change HR finalizer.");
-        if(input.HrFinalizerId is null)throw new AppraisalRuleException("Choose an HR finalizer.");
+        if(a.WorkflowVersion!=2||a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED")throw new AppraisalRuleException(Loc.T("Only unfinished current appraisals can change HR finalizer."));
+        if(input.HrFinalizerId is null)throw new AppraisalRuleException(Loc.T("Choose an HR finalizer."));
         await ValidateFinalizer(input.HrFinalizerId,a.EmployeeId,a.SupervisorId,actor.CompanyId,ct);
-        var reason=Required(input.Reason,"a reason");var previous=a.AssignedHrEmployeeId;a.AssignedHrEmployeeId=input.HrFinalizerId;Stamp(a,actor);
+        var reason=Required(input.Reason, Loc.T("a reason"));var previous=a.AssignedHrEmployeeId;a.AssignedHrEmployeeId=input.HrFinalizerId;Stamp(a,actor);
         Audit("Appraisal",a.Id,"HR finalizer assignment",actor,new{hrEmployeeId=previous},new{hrEmployeeId=a.AssignedHrEmployeeId,reason});
         // Resolve old HR task routing and generate fresh tasks using the existing outbox.
         if(a.WorkflowState=="HR_REVIEW"){
@@ -228,15 +229,15 @@ public sealed partial class AppraisalService
     }
     private async Task Reviewer(long reviewer, long subject, long company, CancellationToken ct)
     {
-        if(reviewer==subject)throw new AppraisalRuleException("Assign a different employee as reviewer.");
+        if(reviewer==subject)throw new AppraisalRuleException(Loc.T("Assign a different employee as reviewer."));
         await ActiveStaff(reviewer,company,ct);
-        if(!(await EligibleReviewerIds(company,ct)).Contains(reviewer))throw new AppraisalRuleException("The reviewer needs explicit company review, sensitive-content, goal-agreement and manager-submission permissions.");
+        if(!(await EligibleReviewerIds(company,ct)).Contains(reviewer))throw new AppraisalRuleException(Loc.T("The reviewer needs explicit company review, sensitive-content, goal-agreement and manager-submission permissions."));
     }
     private async Task<long> AssignMany(AppraisalActor actor,AppraisalEdit input,CancellationToken ct)
     {
         Setup(actor,"edit","assign");
-        if(input.EmployeeIds.Count is <1 or >100||input.EmployeeIds.Distinct().Count()!=input.EmployeeIds.Count)throw new AppraisalRuleException("Select 1–100 different employees.");
-        if(input.EmployeeIds.Contains(input.ReviewerId))throw new AppraisalRuleException("The reviewer cannot review their own appraisal.");
+        if(input.EmployeeIds.Count is <1 or >100||input.EmployeeIds.Distinct().Count()!=input.EmployeeIds.Count)throw new AppraisalRuleException(Loc.T("Select 1–100 different employees."));
+        if(input.EmployeeIds.Contains(input.ReviewerId))throw new AppraisalRuleException(Loc.T("The reviewer cannot review their own appraisal."));
         var cycle=await Cycle(input.CycleId,actor,ct);CheckVersion(cycle.RowVersion,input.Version);
         await Reviewer(input.ReviewerId,0,actor.CompanyId,ct);
         // ExecuteAsync owns the transaction: any invalid employee rolls back the entire batch.
@@ -247,11 +248,11 @@ public sealed partial class AppraisalService
     private async Task<long> Assign(AppraisalActor actor, AppraisalEdit i, CancellationToken ct, bool reviewerChecked = false)
     {
         Setup(actor, "edit", "assign"); var c = await Cycle(i.CycleId, actor, ct); CheckVersion(c.RowVersion, i.Version);
-        if (c.WorkflowVersion != 2 || c.WorkflowState is not ("DRAFT" or "OPEN")) throw new AppraisalRuleException("Assign employees to a draft or open workflow cycle.");
+        if (c.WorkflowVersion != 2 || c.WorkflowState is not ("DRAFT" or "OPEN")) throw new AppraisalRuleException(Loc.T("Assign employees to a draft or open workflow cycle."));
         await ActiveStaff(i.EmployeeId, actor.CompanyId, ct); if(!reviewerChecked)await Reviewer(i.ReviewerId, i.EmployeeId, actor.CompanyId, ct);
-        if (await db.Set<Appraisal>().AnyAsync(a => a.AppraisalCycleId == c.Id && a.EmployeeId == i.EmployeeId, ct)) throw new AppraisalRuleException("This employee already has an appraisal in this cycle.");
+        if (await db.Set<Appraisal>().AnyAsync(a => a.AppraisalCycleId == c.Id && a.EmployeeId == i.EmployeeId, ct)) throw new AppraisalRuleException(Loc.T("This employee already has an appraisal in this cycle."));
         await ValidateFinalizer(i.HrFinalizerId,i.EmployeeId,i.ReviewerId,actor.CompanyId,ct);
-        var a = new Appraisal { AssignedHrEmployeeId=i.HrFinalizerId, AppraisalCycleId = c.Id, EmployeeId = i.EmployeeId, SupervisorId = i.ReviewerId, FormVersionId = c.TemplateVersionId ?? throw new AppraisalRuleException("Choose a published cycle template first."), StatusId = await Status("GOAL_DRAFT", ct), WorkflowVersion = 2, WorkflowState = "GOAL_DRAFT" };
+        var a = new Appraisal { AssignedHrEmployeeId=i.HrFinalizerId, AppraisalCycleId = c.Id, EmployeeId = i.EmployeeId, SupervisorId = i.ReviewerId, FormVersionId = c.TemplateVersionId ?? throw new AppraisalRuleException(Loc.T("Choose a published cycle template first.")), StatusId = await Status("GOAL_DRAFT", ct), WorkflowVersion = 2, WorkflowState = "GOAL_DRAFT" };
         db.Add(a); Stamp(a, actor, true); Stamp(c, actor); await db.SaveChangesAsync(ct);
         var agreement = new AppraisalGoalAgreement { AppraisalId = a.Id, Revision = 1 }; db.Add(agreement); Stamp(agreement, actor, true); await db.SaveChangesAsync(ct); a.GoalAgreementId = agreement.Id;
         Audit("Appraisal", a.Id, "Create participant assignment", actor, after: new { a.EmployeeId, a.SupervisorId, a.AssignedHrEmployeeId, a.AppraisalCycleId, a.FormVersionId });

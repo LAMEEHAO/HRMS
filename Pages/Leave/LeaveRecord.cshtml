@@ -4,54 +4,54 @@
 @{
     Layout = "_DashboardLayout";
 
-    ViewData["Title"] = "Leave Records";
+    ViewData["Title"] = L["Leave Records"].Value;
     ViewData["CurrentModule"] = "leave-records";
 
     var periodLabel = Model.SelectedMonth == 0
         ? Model.SelectedYear.ToString()
-        : $"{new DateTime(Model.SelectedYear, Model.SelectedMonth, 1):MMMM yyyy}";
+        : new DateTime(Model.SelectedYear, Model.SelectedMonth, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentUICulture);
 }
 
 <div class="dashboard-enter company-page setup-page module-page leave-record-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Leave Records"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Leave Records"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Leave</span>
-            <h1>Leave Records</h1>
-            <p>Leave applications for @Model.CurrentCompanyName</p>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Leave Records"]</h1>
+            <p>@L["Leave applications for {0}", Model.CurrentCompanyName]</p>
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">@periodLabel</span>
         </div>
     </header>
 
-    <section class="company-metric-grid" aria-label="Leave record summary">
-        <article><span class="company-metric-icon total">LR</span><div><strong>@Model.TotalRecords</strong><small>Records</small></div></article>
-        <article><span class="company-metric-icon active">D</span><div><strong>@Model.TotalLeaveDays.ToString("0.##")</strong><small>Total leave days</small></div></article>
-        <article><span class="company-metric-icon info">▤</span><div><strong>@periodLabel</strong><small>Period</small></div></article>
+    <section class="company-metric-grid" aria-label="@L["Leave record summary"]">
+        <article><span class="company-metric-icon total">LR</span><div><strong>@Model.TotalRecords</strong><small>@L["Records"]</small></div></article>
+        <article><span class="company-metric-icon active">D</span><div><strong>@Model.TotalLeaveDays.ToString("0.##")</strong><small>@L["Total leave days"]</small></div></article>
+        <article><span class="company-metric-icon info">▤</span><div><strong>@periodLabel</strong><small>@L["Period"]</small></div></article>
     </section>
 
     <div class="module-main">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Leave history</span><h2>Leave Records</h2></div>
+                <div><span>@L["Leave history"]</span><h2>@L["Leave Records"]</h2></div>
                 <small>
                     @if (Model.SelectedMonth == 0)
                     {
-                        @($"Employee leave history for year {Model.SelectedYear} ")
+                        @L["Employee leave history for year {0}", Model.SelectedYear]
                     }
                     else
                     {
-                        @($"{new DateTime(Model.SelectedYear, Model.SelectedMonth, 1):MMMM yyyy} applications")
+                        @L["{0} applications", periodLabel]
                     }
                 </small>
             </header>
 
             <form method="get" class="company-filter-bar module-filter-bar">
                 <label>
-                    <span class="sr-only">Year</span>
-                    <select asp-for="SelectedYear" id="SelectedYear" aria-label="Year">
+                    <span class="sr-only">@L["Year"]</span>
+                    <select asp-for="SelectedYear" id="SelectedYear" aria-label="@L["Year"]">
                         @foreach (var year in Model.AvailableYears)
                         {
                             <option value="@year">
@@ -62,27 +62,27 @@
                 </label>
 
                 <label>
-                    <span class="sr-only">Month</span>
-                    <select asp-for="SelectedMonth" id="SelectedMonth" aria-label="Month">
-                        <option value="0">All Months</option>
-                        <option value="1">January</option>
-                        <option value="2">February</option>
-                        <option value="3">March</option>
-                        <option value="4">April</option>
-                        <option value="5">May</option>
-                        <option value="6">June</option>
-                        <option value="7">July</option>
-                        <option value="8">August</option>
-                        <option value="9">September</option>
-                        <option value="10">October</option>
-                        <option value="11">November</option>
-                        <option value="12">December</option>
+                    <span class="sr-only">@L["Month"]</span>
+                    <select asp-for="SelectedMonth" id="SelectedMonth" aria-label="@L["Month"]">
+                        <option value="0">@L["All Months"]</option>
+                        <option value="1">@L["January"]</option>
+                        <option value="2">@L["February"]</option>
+                        <option value="3">@L["March"]</option>
+                        <option value="4">@L["April"]</option>
+                        <option value="5">@L["May"]</option>
+                        <option value="6">@L["June"]</option>
+                        <option value="7">@L["July"]</option>
+                        <option value="8">@L["August"]</option>
+                        <option value="9">@L["September"]</option>
+                        <option value="10">@L["October"]</option>
+                        <option value="11">@L["November"]</option>
+                        <option value="12">@L["December"]</option>
                     </select>
                 </label>
 
                 <div class="company-filter-actions">
-                    <button type="submit" class="company-filter-button">Apply filter</button>
-                    <a asp-page="/Leave/LeaveRecord" class="company-clear-filter">Reset</a>
+                    <button type="submit" class="company-filter-button">@L["Apply filter"]</button>
+                    <a asp-page="/Leave/LeaveRecord" class="company-clear-filter">@L["Reset"]</a>
                 </div>
             </form>
 
@@ -90,13 +90,13 @@
                 <table class="company-table leave-record-table">
                     <thead>
                         <tr>
-                            <th>Employee</th>
-                            <th>Dates</th>
-                            <th>Type</th>
-                            <th class="num">Days</th>
-                            <th>Reason</th>
-                            <th>Status</th>
-                            <th>Approver Note</th>
+                            <th>@L["Employee"]</th>
+                            <th>@L["Dates"]</th>
+                            <th>@L["Type"]</th>
+                            <th class="num">@L["Days"]</th>
+                            <th>@L["Reason"]</th>
+                            <th>@L["Status"]</th>
+                            <th>@L["Approver Note"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -138,7 +138,7 @@
                                                     _ => "type-annual"
                                                 };
                                         }
-                                        <span class="company-status info @typeClass"><i></i>@application.LeaveType</span>
+                                        <span class="company-status info @typeClass"><i></i>@L[application.LeaveType]</span>
                                     </td>
 
                                     <td class="num">@application.Days.ToString("0.##")</td>
@@ -150,11 +150,11 @@
                                        "Approved",
                                        StringComparison.OrdinalIgnoreCase))
                                         {
-                                            <span class="company-status approved"><i></i>Approved</span>
+                                            <span class="company-status approved"><i></i>@L["Approved"]</span>
                                         }
                                         else
                                         {
-                                            <span class="company-status rejected"><i></i>Rejected</span>
+                                            <span class="company-status rejected"><i></i>@L["Rejected"]</span>
                                         }
                                     </td>
 
@@ -163,7 +163,7 @@
                                        "Pending",
                                        StringComparison.OrdinalIgnoreCase))
                                         {
-                                            <span>Pending approval</span>
+                                            <span>@L["Pending approval"]</span>
                                         }
                                         else if (!string.IsNullOrWhiteSpace(
                                        application.ApproverComment))
@@ -182,7 +182,7 @@
                         {
                             <tr>
                                 <td colspan="7">
-                                    <div class="company-empty"><span>⌕</span><strong>No leave records found</strong><small>There are no leave applications for the selected period.</small></div>
+                                    <div class="company-empty"><span>⌕</span><strong>@L["No leave records found"]</strong><small>@L["There are no leave applications for the selected period."]</small></div>
                                 </td>
                             </tr>
                         }

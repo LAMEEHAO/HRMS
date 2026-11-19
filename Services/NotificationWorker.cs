@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
+using HrmsLogin.Services.Localization;
+
 namespace HrmsLogin.Services;
 
 public sealed class NotificationWorker(
@@ -264,7 +266,7 @@ public sealed class NotificationProcessor(
                     )
                 )
                 {
-                    var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(row.Category,true),row.CompanyId,ct);
+                    var pin=templates==null?null:await templates.PinAsync(EmailTemplateCatalog.NotificationKey(row.Category,true),row.CompanyId,ct,await EmailLanguage.ForUserAsync(db,row.UserId,ct));
                     db.NotificationDeliveries.Add(
                         new NotificationDelivery
                         {
@@ -417,23 +419,22 @@ public sealed class NotificationProcessor(
                             ) == 0
                     )
                         continue;
+                    var culture = await EmailLanguage.ForUserAsync(db, recipient.UserId, ct);
                     var outgoing = new EmailMessage(
                             address,
-                            "HRMS notification",
-                            "You have an HRMS update"
-                                + (
-                                    delivery.Channel.StartsWith("REMINDER")
-                                        ? " requiring attention"
-                                        : ""
-                                )
-                                + ". Sign in to review your notifications: "
-                                + origin.ToString().TrimEnd('/')
-                                + "/Dashboard/notifications"
+                            Loc.For(culture, "HRMS notification"),
+                            Loc.ForFormat(
+                                culture,
+                                delivery.Channel.StartsWith("REMINDER")
+                                    ? "You have an HRMS update requiring attention. Sign in to review your notifications: {0}"
+                                    : "You have an HRMS update. Sign in to review your notifications: {0}",
+                                origin.ToString().TrimEnd('/') + "/Dashboard/notifications"
+                            )
                         );
                     if(templates!=null && delivery.EmailTemplateKey is {} templateKey)
                     {
-                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token,recipient.CompanyId,delivery.EmailTemplateDefaultSubject,delivery.EmailTemplateDefaultBody);
-                        outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html};
+                        var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token,recipient.CompanyId,delivery.EmailTemplateDefaultSubject,delivery.EmailTemplateDefaultBody,culture);
+                        outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html,InlineImages=rendered.Images};
                     }
                     await sender.SendAsync(outgoing,timeout.Token);
                     delivery.Status = "DELIVERED";

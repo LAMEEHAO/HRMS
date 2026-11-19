@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const vm=require('node:vm');
+const vm=require('./helpers/localized-vm.cjs');
 const fs=require('node:fs');
 const context={module:{exports:{}},document:{querySelector:()=>null,addEventListener:()=>{}},window:{matchMedia:()=>({matches:true,addEventListener:()=>{}})}};
 vm.runInNewContext(fs.readFileSync('wwwroot/js/appraisals.js','utf8'),context);

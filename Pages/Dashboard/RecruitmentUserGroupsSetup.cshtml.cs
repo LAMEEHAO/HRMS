@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
@@ -54,7 +55,8 @@ public sealed class RecruitmentUserGroupsSetupModel(
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return false;
 
-        Access = await navigation.GetRecruitmentAccessAsync(User, RecruitmentModuleSlugs.RecruitmentUserGroupsSetup, ct);
+        Access = await navigation.GetModuleAccessAsync(User, RecruitmentModuleSlugs.RecruitmentUserGroupsSetup, ct)
+            ?? await navigation.GetRecruitmentAccessAsync(User, RecruitmentModuleSlugs.RecruitmentUserGroupsSetup, ct);
         var isAccessAdmin = await IsAccessAdminAsync(ct);
 
         CanView = RecruitmentStageAccess.HasCompanyScope(Access) || isAccessAdmin;
@@ -95,7 +97,7 @@ public sealed class RecruitmentUserGroupsSetupModel(
 
         if (activeRoleIds.Count > 0 && assignableSet.Count == 0)
         {
-            ModelState.AddModelError(string.Empty, "Keep at least one assignable user group for candidate conversion.");
+            ModelState.AddModelError(string.Empty, Loc.T("Keep at least one assignable user group."));
             await LoadAsync(ct, overrideRestrictedIds: activeRoleSet);
             return Page();
         }
@@ -134,7 +136,7 @@ public sealed class RecruitmentUserGroupsSetupModel(
             "RecruitmentRestrictedRole",
             AuditAction.Update,
             companyId,
-            "Updated onboarding assignable user groups.",
+            "Updated assignable user groups.",
             new
             {
                 companyId,
@@ -145,7 +147,7 @@ public sealed class RecruitmentUserGroupsSetupModel(
 
         await db.SaveChangesAsync(ct);
 
-        Message = "Onboarding user group settings saved.";
+        Message = Loc.T("Assignable user group settings saved.");
         return RedirectToPage(new { roleDashboard = Definition.Slug });
     }
 

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
+const vm = require('./helpers/localized-vm.cjs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const script = fs.readFileSync(path.join(root, 'wwwroot/js/dashboard.js'), 'utf8');
@@ -82,4 +82,13 @@ test('direct sidebar links remain selected when their module has no redirect lin
   f.select('/Dashboard/Interviews?Id=12', 'interview-schedules');
   assert.equal(f.links[0].attrs['aria-current'], 'page');
   assert.equal(f.groups.get('recruitment').summary.classList.contains('active'), true);
+});
+
+test('moved personal and team pages select their new workspace without changing URLs', () => {
+  const f = fixture([['my-profile','space'],['my-leave','space'],['my-payslip','space'],['my-interviews','space'],['my-scorecard','space'],['my-training','space'],['my-assets','space'],['team-employee-list','team'],['team-leave','team'],['team-scorecards','team'],['team-training','team'],['team-assets','team'],['corporate-kpi','admin']]);
+  for (const [slug,parent] of [['my-leave','space'],['my-scorecard','space'],['team-scorecards','team'],['team-assets','team'],['corporate-kpi','admin']]) {
+    f.select('/Dashboard/employee/module/'+slug, slug);
+    assert.equal(f.groups.get(parent).summary.classList.contains('active'), true);
+    assert.deepEqual(f.links.filter(a=>a.attrs['aria-current']==='page').map(a=>a.slug),[slug]);
+  }
 });

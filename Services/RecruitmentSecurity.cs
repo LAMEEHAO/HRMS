@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -12,7 +13,7 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     public long? CompanyId => company.CompanyId;
     public long Company => company.RequireCompanyId();
     public long Actor => long.TryParse(http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
-        ? id : throw new EmployeeRuleException("Sign in before continuing.");
+        ? id : throw new EmployeeRuleException(Loc.T("Sign in before continuing."));
     public async Task<bool> UserAssignedAsync(long id, CancellationToken ct, long? targetCompanyId = null)
     {
         var targetCompany = targetCompanyId ?? company.CompanyId;
@@ -83,21 +84,21 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     }
     public async Task<ModuleAccess> AccessAsync(string module, CancellationToken ct)
     {
-        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException(Loc.T("Sign in before continuing."));
         var access = await navigation.GetRecruitmentAccessAsync(user, module, ct);
         if (access == null)
-            throw new EmployeeRuleException("You do not have access to this recruitment page.");
+            throw new EmployeeRuleException(Loc.T("You do not have access to this recruitment page."));
 
         if ((RecruitmentModuleSlugs.IsStageSlug(module) || module is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools)
             && (access.DataScope is "SELF" or "TEAM" or "ASSIGNED"))
-            throw new EmployeeRuleException("This page requires company recruitment access.");
+            throw new EmployeeRuleException(Loc.T("This page requires company recruitment access."));
         return access;
     }
     // Page visibility plus an active assignment is sufficient for a personal scorecard.
     // Broad recruitment write or sensitive privileges are deliberately not required.
     public async Task<ModuleAccess> InterviewAccessAsync(CancellationToken ct)
     {
-        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException(Loc.T("Sign in before continuing."));
         var moduleAccess = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Interviews, ct)
             ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
         if (moduleAccess != null) return moduleAccess;
@@ -112,11 +113,11 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
                 CanCreate: false, CanEdit: false, CanDelete: false, CanApprove: false, CanExport: false, CanViewSensitive: false,
                 DataScope: "ASSIGNED", IsSystemAccount: false);
         }
-        throw new EmployeeRuleException("You do not have access to interviews.");
+        throw new EmployeeRuleException(Loc.T("You do not have access to interviews."));
     }
     public async Task<bool> IsInterviewCoordinatorAsync(CancellationToken ct)
     {
-        var user = http.HttpContext?.User ?? throw new EmployeeRuleException("Sign in before continuing.");
+        var user = http.HttpContext?.User ?? throw new EmployeeRuleException(Loc.T("Sign in before continuing."));
         var access = await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Interviews, ct)
             ?? await navigation.GetModuleAccessAsync(user, RecruitmentModuleSlugs.Canonical, ct);
         if (access == null) return false;
@@ -124,19 +125,19 @@ public sealed class RecruitmentSecurity(HrmsDbContext db, INavigationPermissionS
     }
     public async Task RequireInterviewCoordinatorAsync(CancellationToken ct)
     {
-        if (!await IsInterviewCoordinatorAsync(ct)) throw new EmployeeRuleException("Recruitment approval and sensitive access in this company are required.");
+        if (!await IsInterviewCoordinatorAsync(ct)) throw new EmployeeRuleException(Loc.T("Recruitment approval and sensitive access in this company are required."));
     }
     public async Task RequireAsync(string action, CancellationToken ct, string module = RecruitmentModuleSlugs.Canonical)
     {
         var a = await AccessAsync(module, ct);
         if (!(action switch { "view" => true, "create" => a.CanCreate, "edit" => a.CanEdit, "approve" => a.CanApprove,
             "delete" => a.CanDelete, "export" => a.CanExport, "sensitive" => a.CanViewSensitive, _ => false }))
-            throw new EmployeeRuleException("You do not have permission for this action.");
+            throw new EmployeeRuleException(Loc.T("You do not have permission for this action."));
     }
     public async Task RequireConversionAsync(CancellationToken ct)
     {
         if(!await RecruitmentConversionReadiness.CanConvertAsync(navigation,http.HttpContext?.User??new(),ct))
-            throw new EmployeeRuleException("Employee conversion requires company offer Create, Edit and View sensitive rights plus Employee List Create and View sensitive rights.");
+            throw new EmployeeRuleException(Loc.T("Employee conversion requires company offer Create, Edit and View sensitive rights plus Employee List Create and View sensitive rights."));
     }
     public Task<long?> EmployeeIdAsync(CancellationToken ct) =>
         (from u in db.Users join e in db.Employees on u.EmployeeId equals e.Id

@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Services;
 
 public sealed record ReportingPerson(long Id, string Number, string Name, string Department, string Position, long? SuperiorId, string? PhotoUrl = null);
@@ -33,8 +34,8 @@ public static class EmployeeReportingStructure
             while(stack.TryPop(out var item)){
                 if(!emitted.Add(item.Id))continue;
                 var p=byId[item.Id];
-                var issue=p.SuperiorId==p.Id?"Reports to self":cycles.Contains(p.Id)?"Circular reporting link":p.SuperiorId.HasValue&&!byId.ContainsKey(p.SuperiorId.Value)?"Supervisor unavailable or outside company":null;
-                var parent=p.SuperiorId is { } parentId&&allowed.Contains(parentId)?$"{byId[parentId].Name} · {byId[parentId].Number}":p.SuperiorId.HasValue?"Outside displayed hierarchy":"No manager assigned";
+                var issue=p.SuperiorId==p.Id?Loc.T("Reports to self"):cycles.Contains(p.Id)?Loc.T("Circular reporting link"):p.SuperiorId.HasValue&&!byId.ContainsKey(p.SuperiorId.Value)?Loc.T("Supervisor unavailable or outside company"):null;
+                var parent=p.SuperiorId is { } parentId&&allowed.Contains(parentId)?$"{byId[parentId].Name} · {byId[parentId].Number}":p.SuperiorId.HasValue?Loc.T("Outside displayed hierarchy"):Loc.T("No manager assigned");
                 rows.Add(new(p,item.Depth,parent,issue));
                 foreach(var child in children[p.Id].Where(c=>allowed.Contains(c.Id)).Reverse())stack.Push((child.Id,item.Depth+1));
             }

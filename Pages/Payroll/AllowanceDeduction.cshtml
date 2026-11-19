@@ -2,30 +2,30 @@
 @model HrmsLogin.Pages.Payroll.AllowanceDeductionModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "Allowances & Deductions";
+    ViewData["Title"] = L["Allowances & Deductions"].Value;
     ViewData["CurrentModule"] = "allowance-deductions";
 }
 
 <div class="dashboard-enter company-page setup-page module-page my-allowance-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "My Allowances & Deductions"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["My Allowances & Deductions"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>My Allowances &amp; Deductions</h1>
-            <p>View your current payroll allowances and deductions.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["My Allowances & Deductions"]</h1>
+            <p>@L["View your current payroll allowances and deductions."]</p>
         </div>
     </header>
 
     <!-- SUMMARY -->
-    <section class="company-metric-grid cols-2" aria-label="Allowance and deduction summary">
+    <section class="company-metric-grid cols-2" aria-label="@L["Allowance and deduction summary"]">
         <article>
             <span class="company-metric-icon active">+</span>
-            <div><strong>RM @Model.TotalAllowances.ToString("N2")</strong><small>Monthly Allowances</small></div>
+            <div><strong>RM @Model.TotalAllowances.ToString("N2")</strong><small>@L["Monthly Allowances"]</small></div>
         </article>
         <article>
             <span class="company-metric-icon danger">–</span>
-            <div><strong>RM @Model.TotalDeductions.ToString("N2")</strong><small>Monthly Deductions</small></div>
+            <div><strong>RM @Model.TotalDeductions.ToString("N2")</strong><small>@L["Monthly Deductions"]</small></div>
         </article>
     </section>
 
@@ -33,13 +33,13 @@
         <!-- ALLOWANCES -->
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Earnings</span><h2>My Allowances</h2></div>
-                <small>Allowances currently applied to your payroll.</small>
+                <div><span>@L["Earnings"]</span><h2>@L["My Allowances"]</h2></div>
+                <small>@L["Allowances currently applied to your payroll."]</small>
             </header>
 
             @if (!Model.Allowances.Any())
             {
-                <div class="company-empty"><span>▤</span><strong>No allowances</strong><small>No active allowances are currently assigned to you.</small></div>
+                <div class="company-empty"><span>▤</span><strong>@L["No allowances"]</strong><small>@L["No active allowances are currently assigned to you."]</small></div>
             }
             else
             {
@@ -47,11 +47,11 @@
                     <table class="company-table">
                         <thead>
                             <tr>
-                                <th>Allowance</th>
-                                <th class="num">Amount</th>
-                                <th>Frequency</th>
-                                <th>Effective From</th>
-                                <th>Taxable</th>
+                                <th>@L["Allowance"]</th>
+                                <th class="num">@L["Amount"]</th>
+                                <th>@L["Frequency"]</th>
+                                <th>@L["Effective From"]</th>
+                                <th>@L["Taxable"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -60,9 +60,9 @@
                                 <tr>
                                     <td><strong class="company-cell-primary">@allowance.AllowanceName</strong></td>
                                     <td class="num">RM @allowance.Amount.ToString("N2")</td>
-                                    <td>@allowance.Frequency</td>
+                                    <td>@L[allowance.Frequency]</td>
                                     <td class="nowrap">@allowance.EffectiveFrom.ToString("dd MMM yyyy")</td>
-                                    <td>@(allowance.IsTaxable ? "Yes" : "No")</td>
+                                    <td>@(allowance.IsTaxable ? L["Yes"] : L["No"])</td>
                                 </tr>
                             }
                         </tbody>
@@ -74,13 +74,13 @@
         <!-- DEDUCTIONS -->
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Deductions</span><h2>My Deductions</h2></div>
-                <small>Deductions currently applied to your payroll.</small>
+                <div><span>@L["Deductions"]</span><h2>@L["My Deductions"]</h2></div>
+                <small>@L["Deductions currently applied to your payroll."]</small>
             </header>
 
             @if (!Model.Deductions.Any())
             {
-                <div class="company-empty"><span>▤</span><strong>No deductions</strong><small>No active deductions are currently assigned to you.</small></div>
+                <div class="company-empty"><span>▤</span><strong>@L["No deductions"]</strong><small>@L["No active deductions are currently assigned to you."]</small></div>
             }
             else
             {
@@ -88,10 +88,10 @@
                     <table class="company-table">
                         <thead>
                             <tr>
-                                <th>Deduction</th>
-                                <th class="num">Amount</th>
-                                <th>Frequency</th>
-                                <th>Effective From</th>
+                                <th>@L["Deduction"]</th>
+                                <th class="num">@L["Amount"]</th>
+                                <th>@L["Frequency"]</th>
+                                <th>@L["Effective From"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -100,7 +100,7 @@
                                 <tr>
                                     <td><strong class="company-cell-primary">@deduction.DeductionName</strong></td>
                                     <td class="num">RM @deduction.Amount.ToString("N2")</td>
-                                    <td>@deduction.Frequency</td>
+                                    <td>@L[deduction.Frequency]</td>
                                     <td class="nowrap">@deduction.EffectiveFrom.ToString("dd MMM yyyy")</td>
                                 </tr>
                             }
@@ -112,7 +112,7 @@
 
         <div class="company-support-note">
             <span aria-hidden="true">i</span>
-            <p>Allowances and deductions are managed by your HR or payroll administrator. Contact HR if you believe any information is incorrect.</p>
+            <p>@L["Allowances and deductions are managed by your HR or payroll administrator. Contact HR if you believe any information is incorrect."]</p>
         </div>
     </div>
 </div>

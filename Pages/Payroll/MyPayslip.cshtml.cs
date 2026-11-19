@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -325,7 +326,7 @@ public class PayslipModel : PageModel
 
         if (employee == null)
         {
-            TempData["Error"] = "Your employee record could not be found.";
+            TempData["Error"] = Loc.T("Your employee record could not be found.");
 
             return RedirectToPage();
         }
@@ -344,7 +345,7 @@ public class PayslipModel : PageModel
         if (payroll == null)
         {
             TempData["Error"] =
-                "There is currently no approved payroll available for payslip generation.";
+                Loc.T("There is currently no approved payroll available for payslip generation.");
 
             return RedirectToPage();
         }
@@ -359,7 +360,7 @@ public class PayslipModel : PageModel
 
         if (payrollItem == null)
         {
-            TempData["Error"] = "Payroll information for your employee record could not be found.";
+            TempData["Error"] = Loc.T("Payroll information for your employee record could not be found.");
 
             return RedirectToPage();
         }
@@ -374,7 +375,7 @@ public class PayslipModel : PageModel
 
         if (existingPayslip != null)
         {
-            TempData["Info"] = $"Your payslip for {payroll.PayPeriod} has already been generated.";
+            TempData["Info"] = Loc.T("Your payslip for {0} has already been generated.", payroll.PayPeriod);
 
             return RedirectToPage();
         }
@@ -427,7 +428,7 @@ public class PayslipModel : PageModel
         // 8. SUCCESS
         // ---------------------------------------------------------
 
-        TempData["Success"] = $"Payslip for {payroll.PayPeriod} has been generated successfully.";
+        TempData["Success"] = Loc.T("Payslip for {0} has been generated successfully.", payroll.PayPeriod);
 
         return RedirectToPage();
     }
@@ -468,7 +469,7 @@ public class PayslipModel : PageModel
             return NotFound();
         QuestPDF.Settings.License = LicenseType.Community;
         var companyName = string.IsNullOrWhiteSpace(payslip.CompanyName)
-            ? "Company"
+            ? Loc.T("Company")
             : payslip.CompanyName;
 
         var logo = await LoadLogoAsync(payslip.LogoUrl);
@@ -489,7 +490,8 @@ public class PayslipModel : PageModel
 
                 page.Margin(40);
 
-                page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial"));
+                // Fallback fonts render Chinese labels when the host has a CJK font installed.
+                page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", "SimSun"));
 
                 // =================================================
                 // HEADER
@@ -509,7 +511,7 @@ public class PayslipModel : PageModel
                                 column.Item().Text(companyName).Bold().FontSize(18);
                                 column
                                     .Item()
-                                    .Text($"Payslip — {payslip.Month} {payslip.Year}")
+                                    .Text(Loc.T("Payslip — {0} {1}", payslip.Month, payslip.Year))
                                     .FontSize(12)
                                     .FontColor("#64748B");
                             });
@@ -526,7 +528,7 @@ public class PayslipModel : PageModel
                         // EMPLOYEE INFORMATION
                         // =================================================
 
-                        column.Item().Text("Employee Information").Bold().FontSize(13);
+                        column.Item().Text(Loc.T("Employee Information")).Bold().FontSize(13);
 
                         column
                             .Item()
@@ -539,15 +541,15 @@ public class PayslipModel : PageModel
                                     columns.RelativeColumn();
                                 });
 
-                                table.Cell().Text("Employee").Bold();
+                                table.Cell().Text(Loc.T("Employee")).Bold();
 
                                 table.Cell().Text($"{payslip.EmployeeName} ({payslip.EmployeeId})");
 
-                                table.Cell().Text("Position").Bold();
+                                table.Cell().Text(Loc.T("Position")).Bold();
 
                                 table.Cell().Text($"{payslip.Position} · {payslip.Location}");
 
-                                table.Cell().Text("Bank").Bold();
+                                table.Cell().Text(Loc.T("Bank")).Bold();
 
                                 table.Cell().Text(payslip.Bank);
                             });
@@ -558,7 +560,7 @@ public class PayslipModel : PageModel
 
                         column.Item().PaddingTop(25).LineHorizontal(1);
 
-                        column.Item().PaddingTop(20).Text("Earnings").Bold().FontSize(13);
+                        column.Item().PaddingTop(20).Text(Loc.T("Earnings")).Bold().FontSize(13);
 
                         column
                             .Item()
@@ -571,7 +573,7 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
-                                table.Cell().Text("Basic Salary");
+                                table.Cell().Text(Loc.T("Basic Salary"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.BasicSalary:N2}");
                                 var splitAllowance =
@@ -606,18 +608,18 @@ public class PayslipModel : PageModel
 
                                 if (payslip.Overtime > 0m)
                                 {
-                                    table.Cell().Text("Overtime");
+                                    table.Cell().Text(Loc.T("Overtime"));
                                     table.Cell().AlignRight().Text($"RM {payslip.Overtime:N2}");
                                 }
 
                                 if (payslip.Bonus > 0m)
                                 {
-                                    table.Cell().Text("Bonus");
+                                    table.Cell().Text(Loc.T("Bonus"));
 
                                     table.Cell().AlignRight().Text($"RM {payslip.Bonus:N2}");
                                 }
 
-                                table.Cell().PaddingTop(8).Text("Gross Pay").Bold();
+                                table.Cell().PaddingTop(8).Text(Loc.T("Gross Pay")).Bold();
 
                                 table
                                     .Cell()
@@ -631,7 +633,7 @@ public class PayslipModel : PageModel
                         // DEDUCTIONS
                         // =================================================
 
-                        column.Item().PaddingTop(25).Text("Deductions").Bold().FontSize(13);
+                        column.Item().PaddingTop(25).Text(Loc.T("Deductions")).Bold().FontSize(13);
 
                         column
                             .Item()
@@ -644,19 +646,19 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
-                                table.Cell().Text("EPF — Employee");
+                                table.Cell().Text(Loc.T("EPF — Employee"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.EpfEmployee:N2}");
 
-                                table.Cell().Text("SOCSO — Employee");
+                                table.Cell().Text(Loc.T("SOCSO — Employee"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.SocsoEmployee:N2}");
 
-                                table.Cell().Text("EIS — Employee");
+                                table.Cell().Text(Loc.T("EIS — Employee"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.EisEmployee:N2}");
 
-                                table.Cell().Text("PCB (Income Tax)");
+                                table.Cell().Text(Loc.T("PCB (Income Tax)"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.Pcb:N2}");
 
@@ -665,7 +667,7 @@ public class PayslipModel : PageModel
                                     table
                                         .Cell()
                                         .Text(
-                                            $"Unpaid Leave ({payslip.UnpaidLeaveDays:0.##} day(s))"
+                                            Loc.T("Unpaid Leave ({0} day(s))", payslip.UnpaidLeaveDays.ToString("0.##"))
                                         );
 
                                     table
@@ -695,14 +697,15 @@ public class PayslipModel : PageModel
                                 }
                                 else if (payslip.OtherDeductions > 0m)
                                 {
-                                    table.Cell().Text("Other Deductions");
+                                    table.Cell().Text(Loc.T("Other Deductions"));
+
                                     table
                                         .Cell()
                                         .AlignRight()
                                         .Text($"RM {payslip.OtherDeductions:N2}");
                                 }
 
-                                table.Cell().PaddingTop(8).Text("Total Deductions").Bold();
+                                table.Cell().PaddingTop(8).Text(Loc.T("Total Deductions")).Bold();
 
                                 table
                                     .Cell()
@@ -723,7 +726,7 @@ public class PayslipModel : PageModel
                             .Padding(15)
                             .Row(row =>
                             {
-                                row.RelativeItem().Text("Net Pay").Bold().FontSize(14);
+                                row.RelativeItem().Text(Loc.T("Net Pay")).Bold().FontSize(14);
 
                                 row.ConstantItem(150)
                                     .AlignRight()
@@ -757,7 +760,7 @@ public class PayslipModel : PageModel
                         column
                             .Item()
                             .PaddingTop(25)
-                            .Text("Employer Contributions")
+                            .Text(Loc.T("Employer Contributions"))
                             .Bold()
                             .FontSize(13);
 
@@ -772,15 +775,15 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
-                                table.Cell().Text("EPF — Employer");
+                                table.Cell().Text(Loc.T("EPF — Employer"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.EpfEmployer:N2}");
 
-                                table.Cell().Text("SOCSO — Employer");
+                                table.Cell().Text(Loc.T("SOCSO — Employer"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.SocsoEmployer:N2}");
 
-                                table.Cell().Text("EIS — Employer");
+                                table.Cell().Text(Loc.T("EIS — Employer"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.EisEmployer:N2}");
                             });
@@ -792,7 +795,7 @@ public class PayslipModel : PageModel
                         column
                             .Item()
                             .PaddingTop(25)
-                            .Text($"Year to Date ({payslip.Year})")
+                            .Text(Loc.T("Year to Date ({0})", payslip.Year))
                             .Bold()
                             .FontSize(13);
 
@@ -807,15 +810,15 @@ public class PayslipModel : PageModel
                                     columns.ConstantColumn(120);
                                 });
 
-                                table.Cell().Text("Gross");
+                                table.Cell().Text(Loc.T("Gross"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.YtdGross:N2}");
 
-                                table.Cell().Text("EPF (Employee)");
+                                table.Cell().Text(Loc.T("EPF (Employee)"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.YtdEpf:N2}");
 
-                                table.Cell().Text("PCB");
+                                table.Cell().Text(Loc.T("PCB"));
 
                                 table.Cell().AlignRight().Text($"RM {payslip.YtdPcb:N2}");
                             });
@@ -961,9 +964,9 @@ public class PayslipModel : PageModel
 
             Position = "",
 
-            Location = "N/A",
+            Location = Loc.T("N/A"),
 
-            Bank = "N/A",
+            Bank = Loc.T("N/A"),
 
             BasicSalary = payslip.BasicSalary,
 

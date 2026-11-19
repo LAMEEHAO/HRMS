@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Globalization;
 
 namespace HrmsLogin.Services;
@@ -33,11 +34,11 @@ public static class EmployeeImportColumnMapping
     public static IReadOnlyList<EmployeeImportRow> Apply(EmployeeImportSource source, int?[] mapping)
     {
         if (mapping.Length != EmployeeImportWorkbook.Headers.Length || mapping.Any(i => i is < 0 || i >= source.Headers.Length))
-            throw new EmployeeRuleException("Choose valid source columns for every mapped field.");
+            throw new EmployeeRuleException(Loc.T("Choose valid source columns for every mapped field."));
         if (EmployeeImportWorkbook.RequiredColumns.Any(i => mapping[i] == null))
-            throw new EmployeeRuleException("Map every required HRMS field before continuing.");
+            throw new EmployeeRuleException(Loc.T("Map every required HRMS field before continuing."));
         if (mapping.Where(i => i.HasValue).Distinct().Count() != mapping.Count(i => i.HasValue))
-            throw new EmployeeRuleException("Use each source column only once. Keep login email and personal email mappings separate.");
+            throw new EmployeeRuleException(Loc.T("Use each source column only once. Keep login email and personal email mappings separate."));
         return source.Rows.Select(row =>
         {
             var cells = Enumerable.Repeat("", mapping.Length).ToArray();
@@ -48,12 +49,12 @@ public static class EmployeeImportColumnMapping
                 if (value.Length > 0 && type is null or "n")
                 {
                     if (EmployeeImportWorkbook.TextOnly.Contains(field))
-                        throw new EmployeeRuleException($"Row {row.Number}: format {EmployeeImportWorkbook.Headers[field]} as Text in Excel to preserve leading zeros.");
+                        throw new EmployeeRuleException(Loc.T("Row {0}: format {1} as Text in Excel to preserve leading zeros.", row.Number, EmployeeImportWorkbook.Headers[field]));
                     if (EmployeeImportWorkbook.Dates.Contains(field))
                     {
                         if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial)
                             || !double.IsFinite(serial) || serial < 1 || serial > 100000 || serial != Math.Truncate(serial))
-                            throw new EmployeeRuleException($"Row {row.Number}: enter dates as YYYY-MM-DD without a time.");
+                            throw new EmployeeRuleException(Loc.T("Row {0}: enter dates as YYYY-MM-DD without a time.", row.Number));
                         value = DateTime.FromOADate(serial + (source.Date1904 ? 1462 : serial < 60 ? 1 : 0)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                     }
                 }

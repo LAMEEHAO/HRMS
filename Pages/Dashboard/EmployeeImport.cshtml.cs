@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -77,7 +78,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
         try
         {
             if (Workbook == null || Workbook.Length == 0 || Workbook.Length > EmployeeImportWorkbook.MaxBytes)
-                throw new EmployeeRuleException("Choose an .xlsx workbook between 1 byte and 2 MB.");
+                throw new EmployeeRuleException(Loc.T("Choose an .xlsx workbook between 1 byte and 2 MB."));
             using var stream = Workbook.OpenReadStream();
             var id = await imports.UploadAsync(Workbook.FileName, stream, ct, allowMapping: true);
             return RedirectToPage(new { roleDashboard = Definition.Slug, id });
@@ -89,7 +90,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
         var denied = await AuthorizeAsync(roleDashboard, ct); if (denied != null) return denied;
         try
         {
-            if (!ModelState.IsValid) throw new EmployeeRuleException("Choose valid source columns.");
+            if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Choose valid source columns."));
             await imports.ApplyMappingAsync(BatchId, RowVersion, ColumnMap, ct);
         }
         catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; }

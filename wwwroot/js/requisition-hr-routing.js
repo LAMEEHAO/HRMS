@@ -8,7 +8,7 @@
         if (!panel) return;
         pending?.abort();
         const controller = pending = new AbortController();
-        panel.querySelector("[data-hr-reviewer]").textContent = "Checking assignment…";
+        panel.querySelector("[data-hr-reviewer]").textContent = t("Checking assignment…");
         const issue = panel.querySelector("[data-hr-route-issue]");
         issue.textContent = "";
         try {
@@ -38,8 +38,8 @@
             }
         } catch (error) {
             if (error.name === "AbortError" || !panel.isConnected) return;
-            panel.querySelector("[data-hr-reviewer]").textContent = "Assignment unavailable";
-            issue.textContent = "Unable to check the route. Retry selecting the position. Submission always verifies the route server-side.";
+            panel.querySelector("[data-hr-reviewer]").textContent = t("Assignment unavailable");
+            issue.textContent = t("Unable to check the route. Retry selecting the position. Submission always verifies the route server-side.");
         }
     });
 })();

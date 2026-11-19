@@ -7,7 +7,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('workflow forms provide a non-submitting return link alongside bottom actions', () => {
   const view = read('Pages/Dashboard/RecruitmentWorkflow.cshtml');
-  assert.match(view, /<div class="company-form-actions">\s*<a class="[^"]*recruitment-return-link" href="@listUrl">← Back to list<\/a>/);
+  assert.match(view, /<div class="company-form-actions">\s*<a class="[^"]*recruitment-return-link" href="@listUrl">← @L\["Back to list"\]<\/a>/);
   assert.doesNotMatch(view, /class="recruitment-back-navigation"/);
 });
 
@@ -17,6 +17,6 @@ test('standard recruitment and fill-up footers use the same filter-preserving re
   const footers = [...view.matchAll(/<footer class="recruitment-form-footer(?:\s[^\n]*?)?">([\s\S]*?)<\/footer>/g)];
   assert.equal(footers.length, 2);
   for (const [, footer] of footers)
-    assert.match(footer, /^\s*<a class="[^"]*recruitment-return-link" href="@listUrl">← Back to list<\/a>/);
+    assert.match(footer, /^\s*<a class="[^"]*recruitment-return-link" href="@listUrl">← @L\["Back to list"\]<\/a>/);
   assert.match(read('wwwroot/css/recruitment-workflow.css'), /\.recruitment-page \.recruitment-return-link\s*\{[^}]*flex-basis: 100%/);
 });

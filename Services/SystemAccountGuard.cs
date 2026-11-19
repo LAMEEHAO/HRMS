@@ -1,4 +1,5 @@
 using HrmsLogin.Data;
+using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
@@ -12,11 +13,11 @@ public sealed class SystemAccountGuard(
     INavigationPermissionService navigation,
     IHttpContextAccessor httpContextAccessor)
 {
-    public const string ProtectedGroupMessage =
-        "Only an authorized administrator can change user groups or assign and remove members.";
+    public static string ProtectedGroupMessage =>
+        Loc.T("Only an authorized administrator can change user groups or assign and remove members.");
 
-    public const string ProtectedAccountMessage =
-        "You do not have permission to change this user's group assignments.";
+    public static string ProtectedAccountMessage =>
+        Loc.T("You do not have permission to change this user's group assignments.");
 
     public bool IsSystemRoleCode(string? roleCode) => navigation.IsSystemRoleCode(roleCode);
 

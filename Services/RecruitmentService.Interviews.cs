@@ -1,11 +1,12 @@
 using System.Text.Json;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
 public sealed class InterviewValidationException(IReadOnlyList<(string Field, string Message)> errors)
-    : EmployeeRuleException("Review the highlighted fields.")
+    : EmployeeRuleException(Loc.T("Review the highlighted fields."))
 {
     public IReadOnlyList<(string Field, string Message)> Errors { get; } = errors;
 }
@@ -52,7 +53,7 @@ public sealed partial class RecruitmentService
     private async Task<ApplicationInterview> WritableInterviewAsync(long id, CancellationToken ct)
     {
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == id && i.DeletedAt == null && i.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("Interview is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Interview is unavailable."));
         await ApplicationAsync(interview.ApplicationId, ct);
         return interview;
     }
@@ -64,21 +65,21 @@ public sealed partial class RecruitmentService
     private static void InterviewReason(string? reason)
     {
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5 || reason.Length > 2000)
-            throw new EmployeeRuleException("Enter a reason of 5–2000 characters.");
+            throw new EmployeeRuleException(Loc.T("Enter a reason of 5–2000 characters."));
     }
 
     public Task<long> SaveInterviewTemplateAsync(InterviewTemplateInput input, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         await security!.RequireAsync(input.Id.HasValue ? "edit" : "create", ct, RecruitmentModuleSlugs.InterviewTemplatesSetup);
         await security.RequireAsync("approve", ct, RecruitmentModuleSlugs.InterviewTemplatesSetup);
-        if((await security.AccessAsync(RecruitmentModuleSlugs.InterviewTemplatesSetup,ct)).DataScope is not ("COMPANY" or "ORGANIZATION"))throw new EmployeeRuleException("Company recruitment tools access is required.");
+        if((await security.AccessAsync(RecruitmentModuleSlugs.InterviewTemplatesSetup,ct)).DataScope is not ("COMPANY" or "ORGANIZATION"))throw new EmployeeRuleException(Loc.T("Company recruitment tools access is required."));
         var errors = InterviewScorecards.ValidateTemplate(input).ToList();
         if (errors.Count > 0) throw new InterviewValidationException(errors);
         if (input.PositionId.HasValue) await PositionAsync(input.PositionId.Value, ct);
         if (input.VacancyId.HasValue && !await db.Set<JobVacancy>().AnyAsync(v => v.Id == input.VacancyId && v.CompanyId == Company && v.DeletedAt == null
-            && (!input.PositionId.HasValue || v.PositionId == input.PositionId), ct)) throw new EmployeeRuleException("Choose a vacancy for this company and position.");
+            && (!input.PositionId.HasValue || v.PositionId == input.PositionId), ct)) throw new EmployeeRuleException(Loc.T("Choose a vacancy for this company and position."));
         var template = input.Id.HasValue ? await db.Set<InterviewScorecardTemplate>().SingleOrDefaultAsync(t => t.Id == input.Id && t.CompanyId == Company && t.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Template is unavailable.") : new InterviewScorecardTemplate { CompanyId = Company };
+            ?? throw new EmployeeRuleException(Loc.T("Template is unavailable.")) : new InterviewScorecardTemplate { CompanyId = Company };
         if (input.Id.HasValue) Version(template, input.RowVersion); else db.Add(template);
         template.Name = input.Name.Trim(); template.PositionId = input.PositionId; template.VacancyId = input.VacancyId;
         template.RoundNo = input.RoundNo; template.IsActive = input.IsActive; template.CriteriaJson = JsonSerializer.Serialize(input.Criteria);
@@ -91,7 +92,7 @@ public sealed partial class RecruitmentService
     {
         if (interview.CriteriaJson != null)
         {
-            if (interview.ScorecardTemplateId != input.ScorecardTemplateId) throw new EmployeeRuleException("This round's scorecard is already fixed. Use a new round for different criteria.");
+            if (interview.ScorecardTemplateId != input.ScorecardTemplateId) throw new EmployeeRuleException(Loc.T("This round's scorecard is already fixed. Use a new round for different criteria."));
             return;
         }
         // Never invent criterion ratings for a historical round with submitted feedback.
@@ -102,7 +103,7 @@ public sealed partial class RecruitmentService
             var template = await db.Set<InterviewScorecardTemplate>().SingleOrDefaultAsync(t => t.Id == input.ScorecardTemplateId && t.CompanyId == Company
                 && t.DeletedAt == null && t.IsActive && (t.PositionId == null || t.PositionId == app.AppliedPositionId)
                 && (t.VacancyId == null || t.VacancyId == app.VacancyId) && (t.RoundNo == null || t.RoundNo == input.RoundNo), ct)
-                ?? throw new EmployeeRuleException("Choose an active template matching this vacancy, position and round.");
+                ?? throw new EmployeeRuleException(Loc.T("Choose an active template matching this vacancy, position and round."));
             criteria = InterviewScorecards.Read<InterviewCriterion>(template.CriteriaJson);
             interview.ScorecardTemplateId = template.Id;
         }
@@ -113,21 +114,21 @@ public sealed partial class RecruitmentService
     public Task<bool> SaveInterviewScorecardAsync(InterviewScorecardInput input, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         await security!.InterviewAccessAsync(ct);
-        var employee = await security.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("A linked employee is required.");
+        var employee = await security.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException(Loc.T("A linked employee is required."));
         var interview = await WritableInterviewAsync(input.InterviewId, ct);
         if (!await db.Set<ApplicationInterviewer>().AnyAsync(p => p.InterviewId == interview.Id && p.DeletedAt == null && p.WaivedAt == null && p.InterviewerEmployeeId == employee, ct))
-            throw new EmployeeRuleException("This interview is not assigned to you for evaluation.");
+            throw new EmployeeRuleException(Loc.T("This interview is not assigned to you for evaluation."));
         Version(interview, input.InterviewVersion);
         if (interview.FeedbackLockedAt != null || interview.OnHoldAt != null || interview.ScheduledStart > Now
-            || await CodeAsync(interview.StatusId, ct) is "CANCELLED" or "NO_SHOW" or "PENDING_SLOT_SELECTION") throw new EmployeeRuleException("Evaluation is not open for this interview.");
+            || await CodeAsync(interview.StatusId, ct) is "CANCELLED" or "NO_SHOW" or "PENDING_SLOT_SELECTION") throw new EmployeeRuleException(Loc.T("Evaluation is not open for this interview."));
         var feedback = await db.Set<InterviewFeedback>().SingleOrDefaultAsync(f => f.InterviewId == interview.Id && f.InterviewerEmployeeId == employee && f.DeletedAt == null, ct);
-        if (feedback?.SubmittedAt != null) throw new EmployeeRuleException("Your final evaluation is locked. Ask an authorised coordinator to reopen it with a reason.");
+        if (feedback?.SubmittedAt != null) throw new EmployeeRuleException(Loc.T("Your final evaluation is locked. Ask an authorised coordinator to reopen it with a reason."));
         if (feedback != null) Version(feedback, input.RowVersion);
-        else if (!string.IsNullOrEmpty(input.RowVersion)) throw new EmployeeRuleException("Reload your scorecard before saving.");
+        else if (!string.IsNullOrEmpty(input.RowVersion)) throw new EmployeeRuleException(Loc.T("Reload your scorecard before saving."));
         if (interview.CriteriaJson == null)
         {
             if (await db.Set<InterviewFeedback>().AnyAsync(f => f.InterviewId == interview.Id && f.DeletedAt == null && f.SubmittedAt != null, ct))
-                throw new EmployeeRuleException("This is a historical overall-score round. Complete its legacy evaluation from the legacy action.");
+                throw new EmployeeRuleException(Loc.T("This is a historical overall-score round. Complete its legacy evaluation from the legacy action."));
             interview.CriteriaJson = JsonSerializer.Serialize(InterviewScorecards.DefaultCriteria()); Stamp(interview, false);
         }
         var criteria = InterviewScorecards.Read<InterviewCriterion>(interview.CriteriaJson);
@@ -174,22 +175,22 @@ public sealed partial class RecruitmentService
     {
         await security!.RequireInterviewCoordinatorAsync(ct);
         var interview = await WritableInterviewAsync(id, ct); Version(interview, version);
-        if (interview.FeedbackLockedAt != null) throw new EmployeeRuleException("This round has a final decision and is locked.");
+        if (interview.FeedbackLockedAt != null) throw new EmployeeRuleException(Loc.T("This round has a final decision and is locked."));
         var currentEmployee = await security.EmployeeIdAsync(ct);
         var ownPending = await BlindInterviewAsync(interview.ApplicationId, ct);
-        if (ownPending.HasValue) throw new EmployeeRuleException("Complete your independent evaluation before coordinating this candidate's review.");
+        if (ownPending.HasValue) throw new EmployeeRuleException(Loc.T("Complete your independent evaluation before coordinating this candidate's review."));
         switch (action)
         {
             case "release":
-                if (!await AllInterviewEvaluationsResolvedAsync(id, ct)) throw new EmployeeRuleException("Resolve every active panel evaluation before releasing this round.");
-                if (interview.EvaluationsReleasedAt.HasValue) throw new EmployeeRuleException("This round is already released.");
+                if (!await AllInterviewEvaluationsResolvedAsync(id, ct)) throw new EmployeeRuleException(Loc.T("Resolve every active panel evaluation before releasing this round."));
+                if (interview.EvaluationsReleasedAt.HasValue) throw new EmployeeRuleException(Loc.T("This round is already released."));
                 interview.EvaluationsReleasedAt = Now; interview.EvaluationsReleasedBy = Actor;
                 InterviewEvent(interview, "RELEASED", "Submitted panel evaluations released for discussion.");
                 break;
             case "complete":
-                if (interview.ScheduledStart > Now) throw new EmployeeRuleException("An interview cannot be marked completed before its scheduled start time.");
+                if (interview.ScheduledStart > Now) throw new EmployeeRuleException(Loc.T("An interview cannot be marked completed before its scheduled start time."));
                 var currentStatus = await CodeAsync(interview.StatusId, ct);
-                if (currentStatus is not ("SCHEDULED" or "RESCHEDULED")) throw new EmployeeRuleException("Only a scheduled or rescheduled interview round can be marked completed.");
+                if (currentStatus is not ("SCHEDULED" or "RESCHEDULED")) throw new EmployeeRuleException(Loc.T("Only a scheduled or rescheduled interview round can be marked completed."));
                 interview.StatusId = await lifecycle.ReferenceAsync("INTERVIEW_STATUS", "COMPLETED", ct);
                 interview.OutcomeId ??= await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "INTERVIEW_OUTCOME" && r.ValueCode == "COMPLETED" && r.DeletedAt == null).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
                 interview.DecisionDueDate ??= RecruitmentRules.DecisionDue(await TodayAsync(ct), settings == null ? 3 : await settings.NumberAsync(Company, "RECRUITMENT_DECISION_DAYS", 3, 1, 30, ct));
@@ -197,11 +198,11 @@ public sealed partial class RecruitmentService
                 break;
             case "reopen":
                 InterviewReason(reason);
-                if (employeeId == currentEmployee) throw new EmployeeRuleException("Another authorised coordinator must reopen your own evaluation.");
+                if (employeeId == currentEmployee) throw new EmployeeRuleException(Loc.T("Another authorised coordinator must reopen your own evaluation."));
                 var feedback = await db.Set<InterviewFeedback>().SingleOrDefaultAsync(f => f.InterviewId == id && f.InterviewerEmployeeId == employeeId && f.DeletedAt == null && f.SubmittedAt != null, ct)
-                    ?? throw new EmployeeRuleException("Choose a submitted evaluation.");
+                    ?? throw new EmployeeRuleException(Loc.T("Choose a submitted evaluation."));
                 if (!await db.Set<ApplicationInterviewer>().AnyAsync(p => p.InterviewId == id && p.InterviewerEmployeeId == employeeId && p.DeletedAt == null && p.WaivedAt == null, ct))
-                    throw new EmployeeRuleException("Restore the panel assignment before reopening its evaluation.");
+                    throw new EmployeeRuleException(Loc.T("Restore the panel assignment before reopening its evaluation."));
                 db.Add(new InterviewFeedbackRevision { FeedbackId = feedback.Id, Revision = feedback.Revision,
                     SubmissionCiphertext = protector.Encrypt(JsonSerializer.Serialize(feedback))!, Reason = reason!.Trim(), CreatedAt = Now, CreatedBy = Actor });
                 feedback.Revision++; feedback.SubmittedAt = null; Stamp(feedback, false);
@@ -211,15 +212,15 @@ public sealed partial class RecruitmentService
             case "waive":
             case "restore-evaluation":
                 InterviewReason(reason);
-                if (employeeId == currentEmployee) throw new EmployeeRuleException("Another authorised coordinator must change your evaluation requirement.");
+                if (employeeId == currentEmployee) throw new EmployeeRuleException(Loc.T("Another authorised coordinator must change your evaluation requirement."));
                 var assignment = await db.Set<ApplicationInterviewer>().SingleOrDefaultAsync(p => p.InterviewId == id && p.InterviewerEmployeeId == employeeId && p.DeletedAt == null, ct)
-                    ?? throw new EmployeeRuleException("Choose an active panel member.");
-                if (action == "waive" && assignment.WaivedAt != null || action == "restore-evaluation" && assignment.WaivedAt == null) throw new EmployeeRuleException("This requirement already has that state.");
+                    ?? throw new EmployeeRuleException(Loc.T("Choose an active panel member."));
+                if (action == "waive" && assignment.WaivedAt != null || action == "restore-evaluation" && assignment.WaivedAt == null) throw new EmployeeRuleException(Loc.T("This requirement already has that state."));
                 assignment.WaivedAt = action == "waive" ? Now : null; assignment.WaivedBy = action == "waive" ? Actor : null; assignment.WaiverReason = reason!.Trim(); Stamp(assignment, false);
                 interview.EvaluationsReleasedAt = null; interview.EvaluationsReleasedBy = null;
                 InterviewEvent(interview, action == "waive" ? "EVALUATION_WAIVED" : "EVALUATION_RESTORED", reason.Trim());
                 break;
-            default: throw new EmployeeRuleException("Choose a valid evaluation action.");
+            default: throw new EmployeeRuleException(Loc.T("Choose a valid evaluation action."));
         }
         Stamp(interview, false); return true;
     }, ct);
@@ -234,20 +235,20 @@ public sealed partial class RecruitmentService
 
     public async Task<long> SaveInterviewerAvailabilityAsync(InterviewerAvailabilityInput input, CancellationToken ct)
     {
-        var employee = await security!.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("You must be an employee in this company to declare interview availability.");
+        var employee = await security!.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException(Loc.T("You must be an employee in this company to declare interview availability."));
         var duration = input.SlotDurationMinutes <= 0 ? 30 : input.SlotDurationMinutes;
         if (!InterviewerAvailability.AllowedSlotDurations.Contains(duration))
-            throw new EmployeeRuleException("Choose a valid slot duration (15, 30, 45, 60, 90, or 120 minutes).");
+            throw new EmployeeRuleException(Loc.T("Choose a valid slot duration (15, 30, 45, 60, 90, or 120 minutes)."));
         if (input.EndTime <= input.StartTime)
-            throw new EmployeeRuleException("End time must be after start time.");
+            throw new EmployeeRuleException(Loc.T("End time must be after start time."));
         if ((input.EndTime - input.StartTime).TotalMinutes < duration)
-            throw new EmployeeRuleException($"The availability window must be at least {duration} minutes long to fit one interview slot.");
+            throw new EmployeeRuleException(Loc.T("The availability window must be at least {0} minutes long to fit one interview slot.", duration));
         if (!input.IsRecurring && input.Date < await TodayAsync(ct))
-            throw new EmployeeRuleException("Cannot set availability in the past.");
+            throw new EmployeeRuleException(Loc.T("Cannot set availability in the past."));
         
         var record = input.Id.HasValue
             ? await db.Set<InterviewerAvailability>().SingleOrDefaultAsync(a => a.Id == input.Id && a.CompanyId == Company && a.EmployeeId == employee && a.DeletedAt == null, ct)
-                ?? throw new EmployeeRuleException("Availability slot is unavailable.")
+                ?? throw new EmployeeRuleException(Loc.T("Availability slot is unavailable."))
             : new InterviewerAvailability { CompanyId = Company, EmployeeId = employee, UserId = Actor };
         
         record.Date = input.Date;
@@ -264,9 +265,9 @@ public sealed partial class RecruitmentService
 
     public async Task DeleteInterviewerAvailabilityAsync(long availabilityId, CancellationToken ct)
     {
-        var employee = await security!.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException("You must be an employee in this company.");
+        var employee = await security!.EmployeeIdAsync(ct) ?? throw new EmployeeRuleException(Loc.T("You must be an employee in this company."));
         var record = await db.Set<InterviewerAvailability>().SingleOrDefaultAsync(a => a.Id == availabilityId && a.CompanyId == Company && a.EmployeeId == employee && a.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Availability block is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Availability block is unavailable."));
         
         var zone = await companyTime!.GetTimeZoneAsync(ct);
         var nowUtc = DateTimeOffset.UtcNow;
@@ -311,7 +312,7 @@ public sealed partial class RecruitmentService
         }
 
         if (hasBookedCandidate)
-            throw new EmployeeRuleException("Cannot delete availability that contains a booked interview. Cancel or reschedule the candidate interview first.");
+            throw new EmployeeRuleException(Loc.T("Cannot delete availability that contains a booked interview. Cancel or reschedule the candidate interview first."));
 
         record.DeletedAt = Now;
         Stamp(record, false);
@@ -570,12 +571,12 @@ public sealed partial class RecruitmentService
     public Task CancelInterviewAsync(long interviewId, string reason, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("Interview is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Interview is unavailable."));
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == interview.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Application is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Application is unavailable."));
         var oldStatus = await CodeAsync(interview.StatusId, ct);
         if (oldStatus is "CANCELLED" or "COMPLETED" or "NO_SHOW")
-            throw new EmployeeRuleException("This interview is already finalized and cannot be cancelled.");
+            throw new EmployeeRuleException(Loc.T("This interview is already finalized and cannot be cancelled."));
         InterviewReason(reason);
         interview.StatusId = await lifecycle.ReferenceAsync("INTERVIEW_STATUS", "CANCELLED", ct);
         interview.CancelledAt = Now;
@@ -593,9 +594,9 @@ public sealed partial class RecruitmentService
     public Task ResendInterviewBookingInvitationAsync(long interviewId, string bookingUrl, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
         var interview = await db.Set<ApplicationInterview>().SingleOrDefaultAsync(i => i.Id == interviewId && i.DeletedAt == null && i.ArchivedAt == null, ct)
-            ?? throw new EmployeeRuleException("Interview is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Interview is unavailable."));
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == interview.ApplicationId && a.AppliedCompanyId == Company && a.DeletedAt == null, ct)
-            ?? throw new EmployeeRuleException("Application is unavailable.");
+            ?? throw new EmployeeRuleException(Loc.T("Application is unavailable."));
         if (messaging != null)
         {
             await messaging.InterviewInvitationAsync(Company, app, interview, bookingUrl, ct);

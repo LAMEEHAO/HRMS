@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.ComponentModel.DataAnnotations;
 using HrmsLogin.Models;
 using Microsoft.EntityFrameworkCore;
@@ -16,13 +17,13 @@ public sealed partial class EmployeeCreationService
                 throw new EmployeeRuleException(string.Join(" ", errors.Select(e => e.ErrorMessage)));
         }
         var today = await lifecycle.TodayAsync(ct);
-        var plan = ValidateStatic(input, null, today);
+        var plan = ValidateStatic(input, new(Source: "EMPLOYEE_EXCEL_IMPORT"), today);
         await ValidateEmploymentAsync(input, today, ct);
         await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
         await lifecycle.EmployeeNumberPrefixAsync(ct);
         if (await db.EmployeePersonalProfiles.AsNoTracking().AnyAsync(p => p.DeletedAt == null
             && p.NricOrPassportBlindIndex == protector.BlindIndex(plan.Identity!), ct))
-            throw new EmployeeRuleException("Identity matches an existing employee. Review it individually; imports cannot acknowledge duplicate identities.");
+            throw new EmployeeRuleException(Loc.T("Identity matches an existing employee. Review it individually; imports cannot acknowledge duplicate identities."));
         if (input.Statutory.TaxResidencyId.HasValue)
             await lifecycle.ValidateReferenceAsync(input.Statutory.TaxResidencyId, "TAX_RESIDENCY", ct);
         if (plan.BankDigits != null) await lifecycle.ValidateReferenceAsync(input.Bank.BankId, "BANK", ct);
@@ -41,23 +42,23 @@ public sealed partial class EmployeeCreationService
         var personal = input.Personal;
         var status = await lifecycle.ValidateReferenceAsync(employment.StatusId, "EMPLOYMENT_STATUS", ct);
         if (status.ValueCode is not ("PROBATION" or "CONFIRMED"))
-            throw new EmployeeRuleException("Choose Probation or Confirmed for a new employee.");
+            throw new EmployeeRuleException(Loc.T("Choose Probation or Confirmed for a new employee."));
         await lifecycle.ValidateReferenceAsync(employment.EmploymentTypeId, "EMPLOYMENT_TYPE", ct);
         var joined = employment.DateOfJoining!.Value;
         DateOnly? probationEnd = null, confirmation = null;
         if (status.ValueCode == "PROBATION")
         {
             if (!employment.ProbationEndDate.HasValue || employment.ProbationEndDate < joined)
-                throw new EmployeeRuleException("Enter a probation end date on or after the hire date.");
+                throw new EmployeeRuleException(Loc.T("Enter a probation end date on or after the hire date."));
             probationEnd = employment.ProbationEndDate;
         }
         else
         {
             if (!employment.ConfirmationDate.HasValue)
-                throw new EmployeeRuleException("Enter the confirmation date for confirmed employment.");
+                throw new EmployeeRuleException(Loc.T("Enter the confirmation date for confirmed employment."));
             var maxConfirmationDate = joined > today ? joined : today;
             if (employment.ConfirmationDate < joined || employment.ConfirmationDate > maxConfirmationDate)
-                throw new EmployeeRuleException("Confirmation date must be between hire date and today.");
+                throw new EmployeeRuleException(Loc.T("Confirmation date must be between hire date and today."));
             confirmation = employment.ConfirmationDate;
         }
 

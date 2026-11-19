@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,8 @@ namespace HrmsLogin.Services;
 public sealed record RecruitmentMail(string To, string Subject, string Body, string? Calendar = null, string? PasswordSetupEmail = null,
     long? NotificationUserId = null, string? NotificationEntityType = null, long? NotificationEntityId = null,
     string? NotificationState = null, bool NotificationAction = false,
-    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null, bool TemplateResolved = false);
+    string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null, bool TemplateResolved = false,
+    string? Culture = null, IReadOnlyList<Guid>? InlineImageIds = null);
 
 // Coalesces outbox wake-ups so a newly queued message is picked up promptly without
 // continuously polling the database. A periodic fallback in the worker still handles
@@ -47,9 +49,12 @@ public sealed class RecruitmentOutboxSignal
 
 // Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
 public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
-    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null, EmailTemplateRenderer? templates = null)
+    RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null, EmailTemplateRenderer? templates = null,
+    IHttpContextAccessor? http = null)
 {
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
+    public void NotifyOutbox() => outboxSignal?.Notify();
+
     public async Task QueueAsync(long company, long? application, string template, string key, RecruitmentMail mail, CancellationToken ct)
     {
         if (await db.Set<RecruitmentEmail>().AnyAsync(x => x.DeduplicationKey == key, ct)) return;
@@ -58,6 +63,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         mail=await ApplyTemplateAsync(template,mail,ct,company);
         db.Add(new RecruitmentEmail { CompanyId = company, ApplicationId = application, TemplateCode = template,
             DeduplicationKey = key, Payload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mail))),
+            Status = mail.InlineImageIds is { Count: > 0 } ? "PENDING_INLINE" : "PENDING",
             NextAttemptAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow });
         outboxSignal?.Notify();
     }
@@ -67,11 +73,24 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var key=mail.TemplateKey??EmailTemplateCatalog.RecruitmentKey(code,mail.NotificationUserId.HasValue);
         if(templates!=null && EmailTemplateCatalog.All.Any(d=>d.Code==key))
         {
-            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct,company);
-            mail=mail with{Subject=rendered.Subject,Body=rendered.Text,Html=rendered.Html,TemplateVersionId=rendered.VersionId,TemplateKey=key};
+            // The message goes out in the recipient's language (their saved preference, or the
+            // candidate's own browser language when they triggered it themselves); otherwise English.
+            var culture=mail.Culture??await RecipientCultureAsync(mail,ct);
+            var rendered=await templates.RenderAsync(key,mail.TemplateValues??new Dictionary<string,string>(),ct,company,culture);
+            var imageIds=rendered.Images is{Count:>0}?rendered.Images.Select(x=>x.Id).ToArray():null;
+            mail=mail with{Subject=rendered.Subject,Body=rendered.Text,Html=rendered.Html,TemplateVersionId=rendered.VersionId,TemplateKey=key,Culture=culture,InlineImageIds=imageIds};
         }
         // Never persist a second copy of runtime values; resolved text/HTML stays in the existing encrypted payload.
         return mail with{TemplateValues=null,TemplateResolved=true};
+    }
+    private async Task<string?> RecipientCultureAsync(RecruitmentMail mail,CancellationToken ct)
+    {
+        var saved=await EmailLanguage.ResolveAsync(db,mail.NotificationUserId,mail.To,ct);
+        if(saved!=null||mail.NotificationUserId.HasValue)return saved;
+        // External candidates have no account. When the candidate's own action on a public
+        // recruitment page queues the message, that request's language is theirs.
+        var path=http?.HttpContext?.Request.Path??PathString.Empty;
+        return path.StartsWithSegments("/Recruitment")||path.StartsWithSegments("/careers")?EmailLanguage.NonDefault(AppCultures.Current):null;
     }
     public async Task<string> InviteAsync(long company, JobApplication app, string purpose, JobOffer? offer, CancellationToken ct)
     {
@@ -194,8 +213,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
         var positionTitle = await db.Positions.Where(p => p.Id == offer.PositionId).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct) ?? "Position";
         var companyName = await db.Companies.Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Company";
         var users = await db.Users.Where(u => approverUserIds.Contains(u.Id) && u.IsActive && u.DeletedAt == null).Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        var languages = await EmailLanguage.ForUsersAsync(db, users.Select(u => u.Id), ct);
         foreach (var u in users)
         {
+            var culture = languages.GetValueOrDefault(u.Id);
             var key = $"offer-approval:{request.Id}:step:{task.StepOrder}:user:{u.Id}";
             var subject = $"Job Offer Approval Required · {offer.OfferNo} ({personName})";
             var body = $"Hello,\n\nJob offer {offer.OfferNo} for {personName} ({positionTitle} at {companyName}) requires your approval at Step {task.StepOrder} ({task.StepName}).\n\nProposed Start Date: {offer.ProposedStartDate?.ToString("dd MMM yyyy") ?? "TBD"}\nOffer Expiry Date: {offer.ExpiryDate?.ToString("dd MMM yyyy") ?? "TBD"}\n\nPlease sign in to HRMS Recruitment Management (Job Offers) to review the full employment terms and record your decision.";
@@ -206,7 +227,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                     NotificationEntityId: app.Id,
                     NotificationState: "job-offers:" + offer.Id,
                     NotificationAction: true,TemplateValues:new Dictionary<string,string>{{"OfferNo",offer.OfferNo},{"CandidateName",personName},{"PositionTitle",positionTitle},{"CompanyName",companyName},
-                        {"StepOrder",task.StepOrder.ToString()},{"StepName",task.StepName},{"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"}}), ct);
+                        {"StepOrder",task.StepOrder.ToString()},{"StepName",task.StepName},{"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??Loc.For(culture,"TBD")},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??Loc.For(culture,"TBD")}},Culture:culture), ct);
         }
     }
 
@@ -313,7 +334,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 TemplateCode = "OFFER",
                 DeduplicationKey = dedupKey,
                 Payload = protectedPayload,
-                Status = "PENDING",
+                Status = mailPayload.InlineImageIds is { Count: > 0 } ? "PENDING_INLINE" : "PENDING",
                 Attempts = 0,
                 NextAttemptAt = now,
                 CreatedAt = now
@@ -332,7 +353,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             try
             {
                 var liveBody = body.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl);
-                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody,mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}",baseUrl)), ct);
+                var inlineImages = mailPayload.InlineImageIds is { Count: > 0 } && templates != null
+                    ? (await templates.LoadInlineImagesAsync(mailPayload.InlineImageIds, company, ct)).Values.ToList()
+                    : null;
+                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody, mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl), InlineImages: inlineImages), ct);
                 outboxRow.Status = "SENT";
                 outboxRow.SentAt = now;
                 outboxRow.LastError = null;
@@ -598,12 +622,15 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
         await db.Set<RecruitmentEmail>().Where(x=>x.Status=="SENDING"&&x.Attempts>=5&&x.UpdatedAt<now.AddMinutes(-10)&&x.DeletedAt==null)
             .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.Status,"FAILED").SetProperty(x=>x.LastError,"Delivery lease expired after the final attempt. Review delivery before retrying."),ct);
         var candidates = await db.Set<RecruitmentEmail>().Where(x => x.DeletedAt == null && x.Attempts < 5 && x.NextAttemptAt <= now
-            && (x.Status == "PENDING" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10)))).OrderBy(x => x.Id).Take(10).Select(x => x.Id).ToListAsync(ct);
-        foreach (var id in candidates)
+            && (x.Status == "PENDING" || x.Status == "PENDING_INLINE" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10))))
+            .OrderBy(x => x.Id).Take(10).Select(x => new { x.Id, IsInline = x.Status == "PENDING_INLINE" }).ToListAsync(ct);
+        foreach (var candidate in candidates)
         {
+            var id = candidate.Id;
+            var retryStatus = candidate.IsInline ? "PENDING_INLINE" : "PENDING";
             // Atomic lease: multiple app instances cannot normally send the same row simultaneously.
             var claimed = await db.Set<RecruitmentEmail>().Where(x => x.Id == id && x.Attempts < 5 && x.NextAttemptAt <= now
-                && (x.Status == "PENDING" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10))))
+                && (x.Status == "PENDING" || x.Status == "PENDING_INLINE" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10))))
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "SENDING").SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Attempts, x => x.Attempts + 1), ct);
             if (claimed == 0) continue;
             var row = await db.Set<RecruitmentEmail>().SingleAsync(x => x.Id == id, ct);
@@ -663,16 +690,25 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                     if(token==null){row.Status="CANCELLED";row.UpdatedAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);continue;}
                     mail=mail with {Body=mail.Body.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token)),Html=mail.Html?.Replace("{{PASSWORD_SETUP_TOKEN}}",Uri.EscapeDataString(token))};
                 }
+                IReadOnlyList<EmailInlineImage>? inlineImages = null;
+                if (mail.InlineImageIds is { Count: > 0 })
+                {
+                    retryStatus = "PENDING_INLINE";
+                    if (scope.ServiceProvider.GetService<EmailTemplateRenderer>() is { } renderer)
+                        inlineImages = (await renderer.LoadInlineImagesAsync(mail.InlineImageIds, row.CompanyId, ct)).Values.ToList();
+                }
                 await scope.ServiceProvider.GetRequiredService<IHrmsEmailSender>().SendAsync(new(mail.To, mail.Subject, mail.Body,
                     Html:mail.Html,
-                    Attachments: mail.Calendar == null ? [] : [new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar))]), ct);
+                    Attachments: mail.Calendar == null ? [] : [new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar))],
+                    InlineImages: inlineImages), ct);
                 row.Status = "SENT"; row.SentAt = DateTimeOffset.UtcNow; row.LastError = null;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                row.Status = ex is EmployeeRuleException || row.Attempts >= 5 ? "FAILED" : "PENDING";
+                var retry = !(ex is EmployeeRuleException || row.Attempts >= 5);
+                row.Status = retry ? retryStatus : "FAILED";
                 row.LastError = SafeDeliveryError(ex);
-                if(row.Status=="PENDING")row.NextAttemptAt = DateTimeOffset.UtcNow.Add(RetryDelay(row.Attempts));
+                if (retry) row.NextAttemptAt = DateTimeOffset.UtcNow.Add(RetryDelay(row.Attempts));
                 log.LogWarning("Recruitment message {Id} delivery failed on attempt {Attempt}.", id, row.Attempts);
             }
             row.UpdatedAt = DateTimeOffset.UtcNow;

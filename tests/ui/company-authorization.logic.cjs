@@ -32,7 +32,7 @@ test('new company choices use existing form layout and do not silently select co
   const page = read('Pages/Dashboard/Company.cshtml');
   assert.match(page, /Model.UsesScopedAuthorization/);
   assert.match(page, /asp-for="AccessInitialization" required/);
-  assert.match(page, /value="">Choose an option/);
+  assert.match(page, /value="">@L\["Choose an option"\]/);
   assert.match(page, /company-form-grid/);
   assert.doesNotMatch(page, /<label class="company-status-toggle">\s*@if/);
   const init = read('Services/CompanyAccessInitialization.cs');

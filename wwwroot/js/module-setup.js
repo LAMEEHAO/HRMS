@@ -298,7 +298,7 @@
             var state = snapshot();
             if (historyIndex >= 0 && sameState(history[historyIndex].state, state)) return;
             history = history.slice(0, historyIndex + 1);
-            history.push({ state: state, label: label || "Permission change" });
+            history.push({ state: state, label: label || t("Permission change") });
             historyIndex = history.length - 1;
             updateHistoryButtons();
         }
@@ -313,7 +313,7 @@
             restoringHistory = false;
             refreshViewCount();
             updateHistoryButtons();
-            if (historyStatus) historyStatus.textContent = actionLabel + ": " + history[index].label;
+            if (historyStatus) historyStatus.textContent = t("{0}: {1}", actionLabel, history[index].label);
         }
 
         function refreshViewCount() {
@@ -341,7 +341,7 @@
             }
 
             refreshViewCount();
-            recordState("Changed module access");
+            recordState(t("Changed module access"));
         });
 
         var grantView = arForm.querySelector("[data-ar-check-column='view']");
@@ -351,7 +351,7 @@
                     if (!b.disabled) b.checked = true;
                 });
                 refreshViewCount();
-                recordState("Granted view to all modules");
+                recordState(t("Granted view to all modules"));
             });
         }
 
@@ -362,32 +362,32 @@
                     if (!b.disabled) b.checked = false;
                 });
                 refreshViewCount();
-                recordState("Cleared all module access");
+                recordState(t("Cleared all module access"));
             });
         }
 
         if (undoButton) {
             undoButton.addEventListener("click", function () {
-                if (historyIndex > 0) restoreState(historyIndex - 1, "Undid");
+                if (historyIndex > 0) restoreState(historyIndex - 1, t("Undid"));
             });
         }
         if (redoButton) {
             redoButton.addEventListener("click", function () {
-                if (historyIndex < history.length - 1) restoreState(historyIndex + 1, "Redid");
+                if (historyIndex < history.length - 1) restoreState(historyIndex + 1, t("Redid"));
             });
         }
         arForm.addEventListener("keydown", function (event) {
             if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
             event.preventDefault();
             if (event.shiftKey) {
-                if (historyIndex < history.length - 1) restoreState(historyIndex + 1, "Redid");
+                if (historyIndex < history.length - 1) restoreState(historyIndex + 1, t("Redid"));
             } else if (historyIndex > 0) {
-                restoreState(historyIndex - 1, "Undid");
+                restoreState(historyIndex - 1, t("Undid"));
             }
         });
 
         refreshViewCount();
-        recordState("Loaded saved access rights");
+        recordState(t("Loaded saved access rights"));
     }
 
     // ---- Confirmation prompts ---------------------------------------------

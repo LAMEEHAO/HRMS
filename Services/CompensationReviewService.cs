@@ -1,3 +1,4 @@
+using HrmsLogin.Services.Localization;
 using System.Data;
 using System.Text.Json;
 using HrmsLogin.Data;
@@ -56,16 +57,16 @@ public sealed class CompensationReviewService(
     {
         if (i.EmployeeId <= 0 || (i.AppraisalId is null && i.CertificateId is null))
             throw new AppraisalRuleException(
-                "Select a finalized appraisal or a current course certificate."
+                Loc.T("Select a finalized appraisal or a current course certificate.")
             );
         if (string.IsNullOrWhiteSpace(i.Reason) || i.Reason.Trim().Length > 1000)
-            throw new AppraisalRuleException("Enter a reason (up to 1,000 characters).");
+            throw new AppraisalRuleException(Loc.T("Enter a reason (up to 1,000 characters)."));
         if (
             i.ProposedSalary is { } salary
             && (salary <= current || salary > 999999999.99m || decimal.Round(salary, 2) != salary)
         )
             throw new AppraisalRuleException(
-                "Proposed salary must exceed the current salary, with at most two decimal places."
+                Loc.T("Proposed salary must exceed the current salary, with at most two decimal places.")
             );
         if (
             i.BonusAmount < 0
@@ -74,11 +75,11 @@ public sealed class CompensationReviewService(
             || (i.ProposedSalary is null && i.BonusAmount == 0)
         )
             throw new AppraisalRuleException(
-                "Enter a salary increase or positive bonus, with at most two decimal places."
+                Loc.T("Enter a salary increase or positive bonus, with at most two decimal places.")
             );
         if (i.EffectiveDate < today || i.EffectiveDate.Day != 1)
             throw new AppraisalRuleException(
-                "Choose a future month's first day to avoid changing historical payroll."
+                Loc.T("Choose a future month's first day to avoid changing historical payroll.")
             );
         if (
             i.BonusAmount > 0
@@ -94,7 +95,7 @@ public sealed class CompensationReviewService(
             )
         )
             throw new AppraisalRuleException(
-                "Choose a valid current or future bonus payroll period (yyyy-MM)."
+                Loc.T("Choose a valid current or future bonus payroll period (yyyy-MM).")
             );
     }
 
@@ -113,7 +114,7 @@ public sealed class CompensationReviewService(
             .ToListAsync(ct);
         if (rows.Count != 1 || rows[0].BasicSalary <= 0)
             throw new AppraisalRuleException(
-                "A single valid salary record is required. Resolve missing or overlapping salaries first."
+                Loc.T("A single valid salary record is required. Resolve missing or overlapping salaries first.")
             );
         return rows[0];
     }
@@ -150,7 +151,7 @@ public sealed class CompensationReviewService(
                 || (revision.HasValue && revision != review.ReviewRevision)
             )
                 throw new AppraisalRuleException(
-                    "The appraisal must be a currently finalized result for this employee and company."
+                    Loc.T("The appraisal must be a currently finalized result for this employee and company.")
                 );
         }
         if (certificate.HasValue)
@@ -173,7 +174,7 @@ public sealed class CompensationReviewService(
             ).SingleOrDefaultAsync(ct);
             if (cert is null)
                 throw new AppraisalRuleException(
-                    "Select a current system-issued certificate from a completed enrollment in this company."
+                    Loc.T("Select a current system-issued certificate from a completed enrollment in this company.")
                 );
         }
         return JsonSerializer.Serialize(
@@ -211,7 +212,7 @@ public sealed class CompensationReviewService(
                 var a = await AccessAsync(ct);
                 if (!await ReadyAsync(ct))
                     throw new AppraisalRuleException(
-                        "Compensation setup must be installed before saving reviews."
+                        Loc.T("Compensation setup must be installed before saving reviews.")
                     );
                 var today = await time.GetTodayAsync(ct);
                 if (
@@ -242,7 +243,7 @@ public sealed class CompensationReviewService(
                         )
                     )
                         throw new AppraisalRuleException(
-                            "Select an active employee in this company."
+                            Loc.T("Select an active employee in this company.")
                         );
                     var salary = await Salary(input.EmployeeId, input.EffectiveDate, ct);
                     Validate(input, salary.BasicSalary, today);
@@ -275,7 +276,7 @@ public sealed class CompensationReviewService(
                             )
                     )
                         throw new AppraisalRuleException(
-                            "This evidence already has an active compensation review."
+                            Loc.T("This evidence already has an active compensation review.")
                         );
                     int? rev = input.AppraisalId.HasValue
                         ? await db.Set<Appraisal>()
@@ -312,7 +313,7 @@ public sealed class CompensationReviewService(
                         ?? throw new KeyNotFoundException();
                     if (version != Convert.ToBase64String(r.RowVersion))
                         throw new AppraisalRuleException(
-                            "This review has changed. Reload before continuing."
+                            Loc.T("This review has changed. Reload before continuing.")
                         );
                     before = JsonSerializer.Serialize(r);
                     switch (operation)
@@ -349,7 +350,7 @@ public sealed class CompensationReviewService(
                                 || r.Status == "Cancelled"
                             )
                                 throw new AppraisalRuleException(
-                                    "This review cannot be cancelled."
+                                    Loc.T("This review cannot be cancelled.")
                                 );
                             if (r.Status == "Draft")
                             {
@@ -363,7 +364,7 @@ public sealed class CompensationReviewService(
                                 Independent(a, r);
                             }
                             if (string.IsNullOrWhiteSpace(decision) || decision.Length > 1000)
-                                throw new AppraisalRuleException("Enter a cancellation reason.");
+                                throw new AppraisalRuleException(Loc.T("Enter a cancellation reason."));
                             r.Status = "Cancelled";
                             r.ActiveEvidence = false;
                             r.DecisionReason = decision.Trim();
@@ -388,7 +389,7 @@ public sealed class CompensationReviewService(
                             Independent(a, r);
                             if (string.IsNullOrWhiteSpace(decision) || decision.Length > 1000)
                                 throw new AppraisalRuleException(
-                                    "Enter a decision reason (up to 1,000 characters)."
+                                    Loc.T("Enter a decision reason (up to 1,000 characters).")
                                 );
                             if (operation == "approve")
                                 await Evidence(
@@ -410,7 +411,7 @@ public sealed class CompensationReviewService(
                             RequireState(r, "Approved");
                             if (a.EmployeeId is null || a.EmployeeId == r.EmployeeId)
                                 throw new AppraisalRuleException(
-                                    "You cannot apply a reward to yourself."
+                                    Loc.T("You cannot apply a reward to yourself.")
                                 );
                             if (
                                 !await db.Employees.AnyAsync(
@@ -423,7 +424,7 @@ public sealed class CompensationReviewService(
                                 )
                             )
                                 throw new AppraisalRuleException(
-                                    "The employee is no longer active in this company."
+                                    Loc.T("The employee is no longer active in this company.")
                                 );
                             await Evidence(
                                 r.CompanyId,
@@ -454,7 +455,7 @@ public sealed class CompensationReviewService(
                                 || Convert.ToBase64String(current.RowVersion) != r.SalaryVersion
                             )
                                 throw new AppraisalRuleException(
-                                    "Salary changed after recommendation. Reject and prepare a new review."
+                                    Loc.T("Salary changed after recommendation. Reject and prepare a new review.")
                                 );
                             if (r.ProposedSalary.HasValue)
                             {
@@ -470,7 +471,7 @@ public sealed class CompensationReviewService(
                                         )
                                 )
                                     throw new AppraisalRuleException(
-                                        "Resolve existing future salary changes first."
+                                        Loc.T("Resolve existing future salary changes first.")
                                     );
                                 if (
                                     await db.PayrollRuns.AnyAsync(
@@ -484,7 +485,7 @@ public sealed class CompensationReviewService(
                                     )
                                 )
                                     throw new AppraisalRuleException(
-                                        "Payroll already exists for the salary effective period or later. Choose a future period."
+                                        Loc.T("Payroll already exists for the salary effective period or later. Choose a future period.")
                                     );
                                 current.EffectiveTo = r.EffectiveDate.AddDays(-1);
                                 var next = new EmployeeSalaryHistory
@@ -514,12 +515,12 @@ public sealed class CompensationReviewService(
                                     )
                                 )
                                     throw new AppraisalRuleException(
-                                        "Payroll already exists for this bonus period. Create a new recommendation for a future period."
+                                        Loc.T("Payroll already exists for this bonus period. Create a new recommendation for a future period.")
                                     );
                                 var setup = await PayrollSettings.LoadAsync(db, r.CompanyId, ct);
                                 if (setup?.BonusEnabled != true)
                                     throw new AppraisalRuleException(
-                                        "Bonus processing must be enabled in Payroll Setup."
+                                        Loc.T("Bonus processing must be enabled in Payroll Setup.")
                                     );
                                 var bonus = new EmployeeBonus
                                 {
@@ -570,7 +571,7 @@ public sealed class CompensationReviewService(
                             r.AppliedAt = DateTimeOffset.UtcNow;
                             break;
                         default:
-                            throw new AppraisalRuleException("Unknown compensation action.");
+                            throw new AppraisalRuleException(Loc.T("Unknown compensation action."));
                     }
                 }
                 await db.SaveChangesAsync(ct);
@@ -598,7 +599,7 @@ public sealed class CompensationReviewService(
     {
         if (r.Status != state)
             throw new AppraisalRuleException(
-                "This action is no longer available. Reload the review."
+                Loc.T("This action is no longer available. Reload the review.")
             );
     }
 
@@ -610,7 +611,7 @@ public sealed class CompensationReviewService(
             || (a.UserId == r.CreatedBy || a.EmployeeId == r.ProposerEmployeeId)
         )
             throw new AppraisalRuleException(
-                "The approver must be a different staff member from the recipient and proposer."
+                Loc.T("The approver must be a different staff member from the recipient and proposer.")
             );
     }
 }

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
 
@@ -62,7 +63,7 @@ public sealed class CertificateModel(
         }
 
         CertificateData = cert;
-        LearnerName = cert.Employee?.FullName ?? "Valued Team Member";
+        LearnerName = cert.Employee?.FullName ?? Loc.T("Valued Team Member");
         CompanyName = cert.Employee?.Company?.CompanyName ?? "HQ HRMS";
 
         return Page();

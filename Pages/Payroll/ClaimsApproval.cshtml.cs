@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -86,12 +87,12 @@ public class ClaimsApprovalModel(
         );
         if (c == null)
         {
-            TempData["Toast"] = "Only pending claims can be decided.";
+            TempData["Toast"] = Loc.T("Only pending claims can be decided.");
             return RedirectToPage();
         }
         if (c.UserId == uid)
         {
-            TempData["Toast"] = "You cannot decide your own claim.";
+            TempData["Toast"] = Loc.T("You cannot decide your own claim.");
             return RedirectToPage();
         }
         // A claim that follows a multi-level approval flow is decided level by level in My
@@ -99,7 +100,7 @@ public class ClaimsApprovalModel(
         if (approvals != null && await approvals.HasRequestAsync(ApprovalProcess.Claim, c.Id))
         {
             TempData["Toast"] =
-                "This claim follows a multi-level approval flow. Decide it in My Approvals.";
+                Loc.T("This claim follows a multi-level approval flow. Decide it in My Approvals.");
             return RedirectToPage();
         }
         c.Status = approve ? "Approved" : "Rejected";
