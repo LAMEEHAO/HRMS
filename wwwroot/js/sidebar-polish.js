@@ -1,5 +1,6 @@
 (() => {
  'use strict';
+ const tr=(k,...a)=>typeof window.t==='function'?window.t(k,...a):k.replace(/\{(\d+)\}/g,(m,i)=>a[i]??m);
  const sidebar=document.querySelector('.dashboard-sidebar'),menu=sidebar?.querySelector('.sidebar-profile-menu');
  if(!menu||menu.dataset.polishReady)return;menu.dataset.polishReady='true';
  const trigger=menu.querySelector('summary'),panel=menu.querySelector('.profile-dropdown'),dialog=document.querySelector('#sb-signout');
@@ -48,9 +49,9 @@
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  dialog.addEventListener('click',e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dismiss();});
  dialog.addEventListener('close',()=>{document.body.style.overflow=oldOverflow||'';trigger.focus();});
- confirm.addEventListener('click',async()=>{if(busy)return;busy=true;cancel.disabled=confirm.disabled=true;spinner.hidden=false;label.textContent=t('Signing out...');error.hidden=true;
- try{const response=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin'});if(!response.ok||!response.redirected)throw Error('Sign out failed');location.assign(response.url);}
- catch{busy=false;cancel.disabled=confirm.disabled=false;spinner.hidden=true;label.textContent=t('Sign out');error.textContent=t('Unable to sign out. Please try again.');error.hidden=false;cancel.focus();}
+ confirm.addEventListener('click',async()=>{if(busy)return;busy=true;cancel.disabled=confirm.disabled=true;spinner.hidden=false;error.hidden=true;
+ try{label.textContent=tr('Signing out...');const response=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin'});if(!response.ok||!response.redirected)throw Error('Sign out failed');location.assign(response.url);}
+ catch{busy=false;cancel.disabled=confirm.disabled=false;spinner.hidden=true;label.textContent=tr('Sign out');error.textContent=tr('Unable to sign out. Please try again.');error.hidden=false;cancel.focus();}
  });
  // Enhance existing authorised links; no cloned routes or extra menu entries.
  const shell=sidebar.closest('.dashboard-shell'),groups=[...sidebar.querySelectorAll('.nav-group')];
@@ -79,8 +80,8 @@
  const tooltip=document.createElement('div');tooltip.className='sb-nav-tooltip';tooltip.setAttribute('popover','manual');sidebar.append(tooltip);let tipTimer;
  const hideTip=()=>{clearTimeout(tipTimer);if(tooltip.matches(':popover-open'))tooltip.hidePopover();};
  sidebar.querySelectorAll('.nav-group-summary,.sidebar-dashboard-link').forEach(item=>{
-  item.setAttribute('aria-label',item.querySelector('.nav-label')?.textContent.trim()||t('Dashboard'));
-  const show=()=>{hideTip();if(!isRail()||flyout)return;tipTimer=setTimeout(()=>{tooltip.textContent=item.querySelector('.nav-label')?.textContent.trim()||t('Dashboard');const r=item.getBoundingClientRect();tooltip.style.left=(sidebar.getBoundingClientRect().right+8)+'px';tooltip.style.top=r.top+'px';tooltip.showPopover();},150);};
+  item.setAttribute('aria-label',item.querySelector('.nav-label')?.textContent.trim()||tr('Dashboard'));
+  const show=()=>{hideTip();if(!isRail()||flyout)return;tipTimer=setTimeout(()=>{tooltip.textContent=item.querySelector('.nav-label')?.textContent.trim()||tr('Dashboard');const r=item.getBoundingClientRect();tooltip.style.left=(sidebar.getBoundingClientRect().right+8)+'px';tooltip.style.top=r.top+'px';tooltip.showPopover();},150);};
   item.addEventListener('pointerenter',show);item.addEventListener('focus',show);item.addEventListener('pointerleave',hideTip);item.addEventListener('blur',hideTip);item.addEventListener('click',hideTip);
  });
  document.addEventListener('click',e=>{if(flyout&&!flyout.contains(e.target)&&!flyoutTrigger?.contains(e.target))closeFlyout();},true);

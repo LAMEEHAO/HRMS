@@ -14,8 +14,11 @@ public sealed partial class CompanyScopedAuthorizationTests
         var module=new Module { ModuleCode="RECRUITMENT_INTERVIEWS",ModuleName="Interviews",RouteSlug=RecruitmentModuleSlugs.Interviews,WorkspaceScope="COMPANY",DataScope="COMPANY",ModuleType="PAGE",IsActive=true,SupportsApprove=true,SupportsEdit=true,IsSensitive=true };
         db.Add(module);await db.SaveChangesAsync();
         db.Add(new RoleModulePermission { CompanyId=s.Company,RoleId=s.Role,ModuleId=module.Id,CanView=true,CanEdit=true,CanApprove=true,CanViewSensitive=true });await db.SaveChangesAsync();
-        var http=Http(s.User,s.Company);var scope=new CurrentCompanyContext(http);
-        RecruitmentSecurity Security()=>new(db,Navigation(db,http),http,scope,new CompanyContextService(db));
+        RecruitmentSecurity Security()
+        {
+            var http=Http(s.User,s.Company);
+            return new(db,Navigation(db,http),http,new CurrentCompanyContext(http),new CompanyContextService(db));
+        }
         Assert.True(await Security().IsInterviewCoordinatorAsync(default));
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/165_CleanRecruitmentAccessRights.sql")));
         Assert.False(await Security().IsInterviewCoordinatorAsync(default));

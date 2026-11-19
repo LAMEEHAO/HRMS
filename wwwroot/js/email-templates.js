@@ -8,10 +8,21 @@
     const imageStatus = document.getElementById('email-image-status');
     const fontSizeSelect = document.getElementById('email-font-size');
     const formatButtons = Array.from(document.querySelectorAll('[data-email-format]'));
+    const undoButton = document.querySelector('[data-email-history="undo"]');
+    const redoButton = document.querySelector('[data-email-history="redo"]');
+    const testTools = document.getElementById('email-test-tools');
+    const testStatus = document.getElementById('email-test-status');
+    const testButton = form?.querySelector?.('button[name="operation"][value="test"]') || null;
     const csrfToken = () => document.querySelector('#email-template-editor input[name="__RequestVerificationToken"]')?.value || '';
     const isVisualActive = Boolean(body && visual);
     const canEdit = Boolean(visual && !body?.readOnly);
+    const canModifyBody = () => Boolean(body && !body.readOnly);
+    const MAX_HISTORY = 100;
     let savedRange = null;
+    let history = [];
+    let historyIndex = -1;
+    let typingTimer = null;
+    let isApplyingHistory = false;
 
     function imageSrcUrl(id) {
         const base = visual?.dataset.imageBaseUrl || '';
@@ -250,14 +261,202 @@
         });
     }
 
+    function getVisualCaretOffset() {
+        if (!visual || typeof document.createRange !== 'function') return null;
+        const sel = window.getSelection?.();
+        let range = null;
+        if (sel && sel.rangeCount > 0 && visual.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+            range = sel.getRangeAt(0);
+        } else if (savedRange && visual.contains(savedRange.commonAncestorContainer)) {
+            range = savedRange;
+        }
+        if (!range) return null;
+        try {
+            const pre = document.createRange();
+            pre.selectNodeContents(visual);
+            pre.setEnd(range.endContainer, range.endOffset);
+            return pre.toString().length;
+        } catch {
+            return null;
+        }
+    }
+
+    function restoreVisualCaretOffset(targetOffset) {
+        if (!visual || typeof document.createRange !== 'function') return;
+        const sel = window.getSelection?.();
+        if (!sel) return;
+        const range = document.createRange();
+        if (typeof targetOffset === 'number' && typeof document.createTreeWalker === 'function' && typeof NodeFilter !== 'undefined') {
+            const walker = document.createTreeWalker(visual, NodeFilter.SHOW_TEXT);
+            let remaining = Math.max(0, targetOffset);
+            let node = walker.nextNode();
+            while (node) {
+                const len = node.nodeValue ? node.nodeValue.length : 0;
+                if (remaining <= len) {
+                    range.setStart(node, remaining);
+                    range.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    savedRange = range.cloneRange();
+                    return;
+                }
+                remaining -= len;
+                node = walker.nextNode();
+            }
+        }
+        range.selectNodeContents(visual);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        savedRange = range.cloneRange();
+    }
+
+    function clearTypingTimer() {
+        if (typingTimer != null && typeof clearTimeout === 'function') {
+            clearTimeout(typingTimer);
+            typingTimer = null;
+        }
+    }
+
+    function captureHistorySnapshot() {
+        return {
+            value: body ? body.value : '',
+            caret: isVisualActive ? getVisualCaretOffset() : null,
+            start: !isVisualActive && body ? body.selectionStart : null,
+            end: !isVisualActive && body ? body.selectionEnd : null
+        };
+    }
+
+    function updateHistoryButtons() {
+        const hasPending = Boolean(body && historyIndex >= 0 && history[historyIndex] && body.value !== history[historyIndex].value);
+        if (undoButton) undoButton.disabled = !canModifyBody() || (historyIndex <= 0 && !hasPending);
+        if (redoButton) redoButton.disabled = !canModifyBody() || hasPending || historyIndex >= history.length - 1;
+    }
+
+    function pushHistorySnapshot(force = false) {
+        if (!body || isApplyingHistory) return;
+        if (force) clearTypingTimer();
+        const snap = captureHistorySnapshot();
+        if (historyIndex >= 0 && history[historyIndex].value === snap.value) {
+            history[historyIndex] = snap;
+            updateHistoryButtons();
+            return;
+        }
+        if (historyIndex < history.length - 1) history.length = historyIndex + 1;
+        history.push(snap);
+        if (history.length > MAX_HISTORY) history.shift();
+        historyIndex = history.length - 1;
+        updateHistoryButtons();
+    }
+
+    function scheduleTypingSnapshot() {
+        if (!body || isApplyingHistory) return;
+        updateHistoryButtons();
+        clearTypingTimer();
+        if (typeof setTimeout === 'function') {
+            typingTimer = setTimeout(() => {
+                typingTimer = null;
+                pushHistorySnapshot(false);
+            }, 450);
+        } else {
+            pushHistorySnapshot(false);
+        }
+    }
+
+    function flushHistoryBeforeAction() {
+        if (!body || isApplyingHistory) return;
+        clearTypingTimer();
+        if (historyIndex < 0 || history[historyIndex].value !== body.value) {
+            pushHistorySnapshot(true);
+        }
+    }
+
+    function applyHistorySnapshot(snap) {
+        if (!body || !snap) return;
+        clearTypingTimer();
+        isApplyingHistory = true;
+        try {
+            body.value = snap.value;
+            if (isVisualActive) {
+                renderTemplateToVisual(snap.value);
+                visual.focus?.({ preventScroll: true });
+                restoreVisualCaretOffset(snap.caret);
+                saveSelectionIfInsideVisual();
+                updateToolbarStates();
+                syncGallerySizesFromBody();
+            } else {
+                body.focus?.({ preventScroll: true });
+                if (typeof snap.start === 'number' && typeof snap.end === 'number') {
+                    body.setSelectionRange?.(snap.start, snap.end);
+                }
+            }
+            body.dispatchEvent?.(new Event('input', { bubbles: true }));
+        } finally {
+            isApplyingHistory = false;
+            updateHistoryButtons();
+        }
+    }
+
+    function performUndo() {
+        if (!canModifyBody() || !body) return;
+        if (isVisualActive) syncVisualToBody();
+        if (historyIndex < 0) return;
+        if (body.value !== history[historyIndex].value) {
+            pushHistorySnapshot(true);
+        } else {
+            clearTypingTimer();
+        }
+        if (historyIndex <= 0) {
+            updateHistoryButtons();
+            return;
+        }
+        historyIndex -= 1;
+        applyHistorySnapshot(history[historyIndex]);
+    }
+
+    function performRedo() {
+        if (!canModifyBody() || !body) return;
+        if (isVisualActive) syncVisualToBody();
+        clearTypingTimer();
+        if (historyIndex < 0 || body.value !== history[historyIndex].value || historyIndex >= history.length - 1) {
+            updateHistoryButtons();
+            return;
+        }
+        historyIndex += 1;
+        applyHistorySnapshot(history[historyIndex]);
+    }
+
+    function handleHistoryKeydown(event) {
+        if (!canModifyBody() || !event) return;
+        if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+            const key = String(event.key || '').toLowerCase();
+            if (key === 'z' && !event.shiftKey) {
+                event.preventDefault();
+                performUndo();
+                return;
+            }
+            if ((key === 'y' && !event.shiftKey) || (key === 'z' && event.shiftKey)) {
+                event.preventDefault();
+                performRedo();
+                return;
+            }
+        }
+        if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            if (isVisualActive) syncVisualToBody();
+            flushHistoryBeforeAction();
+        }
+    }
+
     function insertTextFallback(before, after = '') {
         if (!body || body.readOnly) return;
+        flushHistoryBeforeAction();
         const start = body.selectionStart, end = body.selectionEnd;
         const value = before + body.value.slice(start, end) + after;
         if (body.value.length - (end - start) + value.length > 20000) return;
         body.setRangeText(value, start, end, 'end');
         if (after && start === end) body.setSelectionRange(start + before.length, start + before.length);
         body.dispatchEvent(new Event('input', { bubbles: true }));
+        pushHistorySnapshot(true);
         body.focus({ preventScroll: true });
     }
 
@@ -266,6 +465,7 @@
             insertTextFallback(text);
             return;
         }
+        flushHistoryBeforeAction();
         visual.focus({ preventScroll: true });
         const range = getActiveVisualRange();
         if (!range) return;
@@ -294,10 +494,12 @@
             savedRange = afterRange.cloneRange();
         }
         syncVisualToBody();
+        pushHistorySnapshot(true);
     }
 
     function applyVisualFontSize(size) {
         if (!visual || !canEdit || !size) return;
+        flushHistoryBeforeAction();
         visual.focus({ preventScroll: true });
         const range = getActiveVisualRange();
         if (!range) return;
@@ -324,6 +526,7 @@
             sel?.addRange(next);
             savedRange = next.cloneRange();
             syncVisualToBody();
+            pushHistorySnapshot(true);
             return;
         }
 
@@ -372,6 +575,7 @@
             savedRange = next.cloneRange();
         }
         syncVisualToBody();
+        pushHistorySnapshot(true);
     }
 
     function insertImageToken(token) {
@@ -386,6 +590,7 @@
             return;
         }
         if (!canEdit) return;
+        flushHistoryBeforeAction();
         visual.focus({ preventScroll: true });
         const range = getActiveVisualRange();
         if (!range) return;
@@ -419,12 +624,14 @@
         sel?.addRange(afterRange);
         savedRange = afterRange.cloneRange();
         syncVisualToBody();
+        pushHistorySnapshot(true);
     }
 
-    function updateTokenInBody(id, width) {
-        if (!id || !canEdit) return;
+    function updateTokenInBody(id, width, immediate = true) {
+        if (!id || !canModifyBody()) return;
         const cleanWidth = normalizeWidth(width);
         if (isVisualActive) {
+            if (immediate) flushHistoryBeforeAction();
             let changed = false;
             visual.querySelectorAll('img[data-email-inline-id="' + id + '"]').forEach(img => {
                 changed = true;
@@ -438,17 +645,24 @@
                     img.style.width = 'auto';
                 }
             });
-            if (changed) syncVisualToBody();
+            if (changed) {
+                syncVisualToBody();
+                if (immediate) pushHistorySnapshot(true);
+                else scheduleTypingSnapshot();
+            }
             return;
         }
         if (!body || body.readOnly) return;
         const pattern = new RegExp('\\[\\[img:' + id + '(?::[0-9]+)?\\]\\]', 'g');
         if (!pattern.test(body.value)) return;
+        if (immediate) flushHistoryBeforeAction();
         const replacement = buildImageToken(id, cleanWidth);
         const pos = body.selectionStart;
         body.value = body.value.replace(pattern, replacement);
         body.setSelectionRange(Math.min(pos, body.value.length), Math.min(pos, body.value.length));
         body.dispatchEvent(new Event('input', { bubbles: true }));
+        if (immediate) pushHistorySnapshot(true);
+        else scheduleTypingSnapshot();
     }
 
     if (isVisualActive) {
@@ -459,8 +673,11 @@
         visual.addEventListener('input', () => {
             saveSelectionIfInsideVisual();
             syncVisualToBody();
+            scheduleTypingSnapshot();
             updateToolbarStates();
         });
+
+        visual.addEventListener('keydown', handleHistoryKeydown);
 
         visual.addEventListener('click', event => {
             const img = event.target.closest('img.email-visual-inline-image');
@@ -475,7 +692,10 @@
             saveSelectionIfInsideVisual();
             updateToolbarStates();
         });
-        visual.addEventListener('blur', () => syncVisualToBody());
+        visual.addEventListener('blur', () => {
+            syncVisualToBody();
+            pushHistorySnapshot(true);
+        });
         visual.addEventListener('keyup', () => {
             saveSelectionIfInsideVisual();
             updateToolbarStates();
@@ -493,8 +713,75 @@
             saveSelectionIfInsideVisual();
             updateToolbarStates();
         });
-        form?.addEventListener('submit', () => syncVisualToBody());
+    } else if (body) {
+        body.addEventListener?.('input', () => {
+            if (!isApplyingHistory) scheduleTypingSnapshot();
+        });
+        body.addEventListener?.('keydown', handleHistoryKeydown);
     }
+
+    if (body) {
+        history = [captureHistorySnapshot()];
+        historyIndex = 0;
+        updateHistoryButtons();
+    }
+
+    undoButton?.addEventListener('click', () => performUndo());
+    redoButton?.addEventListener('click', () => performRedo());
+
+    function setTestStatus(message, isError = false) {
+        if (!testStatus) return;
+        if (!message) {
+            testStatus.hidden = true;
+            testStatus.textContent = '';
+            return;
+        }
+        testStatus.hidden = false;
+        testStatus.classList.toggle('is-error', isError);
+        testStatus.textContent = message;
+    }
+
+    let testSubmitPending = false;
+    testButton?.addEventListener?.('click', () => {
+        testSubmitPending = true;
+    });
+    form?.addEventListener?.('invalid', () => {
+        testSubmitPending = false;
+    }, true);
+
+    form?.addEventListener?.('submit', async event => {
+        if (isVisualActive) syncVisualToBody();
+        const submitter = event.submitter;
+        const isTestSubmit = (submitter?.name === 'operation' && submitter?.value === 'test') || (!submitter && testSubmitPending);
+        testSubmitPending = false;
+        if (!isTestSubmit || typeof fetch !== 'function') return;
+
+        event.preventDefault();
+        if (testTools) testTools.open = true;
+        if (testButton) testButton.disabled = true;
+        setTestStatus(testTools?.dataset.sendingLabel || 'Queuing test email…', false);
+
+        const formData = new FormData(form);
+        formData.set('operation', 'test');
+        const url = submitter?.getAttribute?.('formaction') || testButton?.getAttribute?.('formaction') || form.getAttribute?.('action') || window.location.href;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                setTestStatus(payload.error || testTools?.dataset.errorLabel || 'Could not queue test email.', true);
+                return;
+            }
+            setTestStatus(payload.message || '', false);
+        } catch {
+            setTestStatus(testTools?.dataset.errorLabel || 'Could not queue test email.', true);
+        } finally {
+            if (testButton) testButton.disabled = false;
+        }
+    });
 
     document.querySelectorAll('[data-email-placeholder]').forEach(button => button.addEventListener('click', () => {
         const name = button.dataset.emailPlaceholder;
@@ -506,12 +793,14 @@
     formatButtons.forEach(button => button.addEventListener('click', () => {
         const type = button.dataset.emailFormat;
         if (isVisualActive && canEdit) {
+            flushHistoryBeforeAction();
             visual.focus({ preventScroll: true });
             getActiveVisualRange();
             const cmd = ({ bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough', bullet: 'insertUnorderedList' })[type];
             if (cmd) document.execCommand(cmd, false, null);
             saveSelectionIfInsideVisual();
             syncVisualToBody();
+            pushHistorySnapshot(true);
             updateToolbarStates();
             return;
         }
@@ -538,11 +827,13 @@
             insertTextFallback('[size:' + size + ']', '[/size]');
             return;
         }
+        flushHistoryBeforeAction();
         const raw = body.value.slice(start, end).replace(/\[\/?size(?::\d+)?\]/gi, '');
         const wrapped = raw.split('\n').map(line => (line.length > 0 ? '[size:' + size + ']' + line + '[/size]' : '')).join('\n');
         if (body.value.length - (end - start) + wrapped.length > 20000) return;
         body.setRangeText(wrapped, start, end, 'select');
         body.dispatchEvent(new Event('input', { bubbles: true }));
+        pushHistorySnapshot(true);
         body.focus({ preventScroll: true });
     });
 
@@ -721,7 +1012,7 @@
         if (raw === '' || (/^\d+$/.test(raw) && Number(raw) >= 40 && Number(raw) <= 600)) {
             const select = card?.querySelector('.email-image-size');
             if (select) select.value = ['160', '320', '480'].includes(raw) ? raw : '';
-            updateTokenInBody(id, raw);
+            updateTokenInBody(id, raw, false);
         }
     });
 
@@ -749,6 +1040,7 @@
             }
             const delId = delBtn.dataset.emailDeleteImage;
             if (delId) {
+                flushHistoryBeforeAction();
                 if (isVisualActive) {
                     visual.querySelectorAll('img[data-email-inline-id]').forEach(img => {
                         if (img.dataset.emailInlineId !== delId) return;
@@ -763,6 +1055,7 @@
                     const tokenRe = new RegExp(`\\n?\\[\\[img:${delId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?::\\d+)?\\]\\]`, 'gi');
                     body.value = body.value.replace(tokenRe, '');
                 }
+                pushHistorySnapshot(true);
             }
             delBtn.closest('.email-image-card')?.remove();
             if (galleryList.querySelectorAll('.email-image-card').length === 0) {

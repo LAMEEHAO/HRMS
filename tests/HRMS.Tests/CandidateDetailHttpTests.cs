@@ -62,12 +62,12 @@ public sealed partial class InterviewWorkflowTests
                 Assert.Equal(HttpStatusCode.OK,hubResponse.StatusCode);
                 var hubHtml=await hubResponse.Content.ReadAsStringAsync();
                 Assert.Contains("Offer letter templates",hubHtml);
-                Assert.Contains("Onboarding user groups setup",hubHtml);
+                Assert.DoesNotContain("Onboarding user groups setup",hubHtml);
 
                 var groupsSetupResponse=await client.GetAsync("/Dashboard/hr-manager/recruitment-user-groups-setup");
                 Assert.Equal(HttpStatusCode.OK,groupsSetupResponse.StatusCode);
                 var groupsSetupHtml=await groupsSetupResponse.Content.ReadAsStringAsync();
-                Assert.Contains("Onboarding User Groups Setup",groupsSetupHtml);
+                Assert.Contains("Assignable User Groups",groupsSetupHtml);
                 Assert.Contains("name=\"AssignableRoleIds\"",groupsSetupHtml);
 
                 var tokenMatch = Regex.Match(groupsSetupHtml, @"name=""__RequestVerificationToken""[^>]*value=""([^""]+)""");

@@ -40,6 +40,8 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
     public RenderedTemplate? Preview {get;private set;}
     public IReadOnlyList<EmailTemplateImageItem> Images {get;private set;}=[];
     [TempData]public string? Message {get;set;}
+    public string? InlineMessage {get;private set;}
+    public bool KeepTestToolsOpen {get;private set;}
     // Template rule messages are English sentences (some name a {{Placeholder}}); show them in the admin's language.
     private static string RuleMessage(string message)
     {
@@ -96,18 +98,40 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
     public async Task<IActionResult> OnPostAsync(string operation,CancellationToken ct)
     {
         Code=Input.Code;Lang=Input.Culture;Input.Culture=Culture;
+        var isAjax=string.Equals(Request.Headers["X-Requested-With"],"XMLHttpRequest",StringComparison.OrdinalIgnoreCase);
         try
         {
             await InitializeAsync(ct);
-            if(!ModelState.IsValid){await LoadAsync(false,ct);return Page();}
+            if(!ModelState.IsValid)
+            {
+                if(isAjax && operation=="test")
+                {
+                    var firstError=ModelState.Values.SelectMany(v=>v.Errors).Select(e=>e.ErrorMessage).FirstOrDefault(m=>!string.IsNullOrWhiteSpace(m))??Loc.T("Could not queue test email.");
+                    return BadRequest(new{error=firstError});
+                }
+                if(operation=="test")KeepTestToolsOpen=true;
+                await LoadAsync(false,ct);return Page();
+            }
             await service.SaveAsync(operation,Input,ct,IsCompany);
-            Message=operation switch{"publish"=>IsCompany?Loc.T("Template published for this company. Queued messages are unchanged."):Loc.T("Global template published. Companies without an override will use this revision."),"revert"=>Loc.T("Using global wording again. History is retained; queued messages are unchanged."),"test"=>Loc.T("Test email queued with sample data. Delivery follows the existing mail outbox."),_=>Loc.T("Draft saved. Live emails are unchanged until an authorized user publishes it.")};
+            if(operation=="test")
+            {
+                var testMessage=Loc.T("Test email queued with sample data. Delivery follows the existing mail outbox.");
+                if(isAjax)return new JsonResult(new{message=testMessage});
+                InlineMessage=testMessage;KeepTestToolsOpen=true;
+                await LoadAsync(false,ct);
+                Preview=await service.RenderPreviewAsync(Selected!.Definition,Input.Subject,Input.Body,Sample(Selected.Definition),IsCompany,Culture,ct);
+                return Page();
+            }
+            Message=operation switch{"publish"=>IsCompany?Loc.T("Template published for this company. Queued messages are unchanged."):Loc.T("Global template published. Companies without an override will use this revision."),"revert"=>Loc.T("Using global wording again. History is retained; queued messages are unchanged."),_=>Loc.T("Draft saved. Live emails are unchanged until an authorized user publishes it.")};
             return RedirectToPage(new{roleDashboard=Definition.Slug,Code,Search,Group,HistoryPage,Lang=Culture});
         }
         catch(UnauthorizedAccessException){return Forbid();}catch(ArgumentException){return NotFound();}
         catch(Exception ex) when(ex is EmailTemplateRuleException or ValidationException or DbUpdateConcurrencyException)
         {
-            ModelState.AddModelError("",ex is DbUpdateConcurrencyException?Loc.T("Another user changed this template. Refresh before saving."):RuleMessage(ex.Message));
+            var errorMessage=ex is DbUpdateConcurrencyException?Loc.T("Another user changed this template. Refresh before saving."):RuleMessage(ex.Message);
+            if(isAjax && operation=="test")return BadRequest(new{error=errorMessage});
+            if(operation=="test")KeepTestToolsOpen=true;
+            ModelState.AddModelError("",errorMessage);
             await LoadAsync(false,ct);return Page();
         }
     }
