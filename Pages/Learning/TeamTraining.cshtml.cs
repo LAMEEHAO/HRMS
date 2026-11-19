@@ -366,6 +366,7 @@ public sealed class TeamTrainingModel(
                 string subject;
                 string textBody;
                 string? htmlBody;
+                IReadOnlyList<EmailInlineImage>? inlineImages;
 
                 if (templates != null)
                 {
@@ -373,6 +374,7 @@ public sealed class TeamTrainingModel(
                     subject = rendered.Subject;
                     textBody = rendered.Text;
                     htmlBody = rendered.Html;
+                    inlineImages = rendered.Images;
                 }
                 else
                 {
@@ -381,13 +383,15 @@ public sealed class TeamTrainingModel(
                     subject = rendered.Subject;
                     textBody = rendered.Text;
                     htmlBody = rendered.Html;
+                    inlineImages = rendered.Images;
                 }
 
                 var emailMessage = new EmailMessage(
                     targetUser.Email,
                     subject,
                     textBody,
-                    htmlBody
+                    htmlBody,
+                    InlineImages: inlineImages
                 );
                 await emailSender.SendAsync(emailMessage, ct);
                 emailSent = true;

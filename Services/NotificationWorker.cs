@@ -434,7 +434,7 @@ public sealed class NotificationProcessor(
                     if(templates!=null && delivery.EmailTemplateKey is {} templateKey)
                     {
                         var rendered=await templates.RenderPinnedAsync(templateKey,delivery.EmailTemplateVersionId,new Dictionary<string,string>{{"ActionLink",origin.ToString().TrimEnd('/')+"/Dashboard/notifications"}},timeout.Token,recipient.CompanyId,delivery.EmailTemplateDefaultSubject,delivery.EmailTemplateDefaultBody,culture);
-                        outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html};
+                        outgoing=outgoing with{Subject=rendered.Subject,Text=rendered.Text,Html=rendered.Html,InlineImages=rendered.Images};
                     }
                     await sender.SendAsync(outgoing,timeout.Token);
                     delivery.Status = "DELIVERED";

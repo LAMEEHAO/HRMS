@@ -159,6 +159,7 @@ run_sql_file Database/122_RetireOnboarding.sql
 run_sql_file Database/133_RecruitmentFormVersioning.sql
 run_sql_file Database/189_UserLanguagePreference.sql
 run_sql_file Database/194_EmailTemplateLanguages.sql
+run_sql_file Database/195_EmailTemplateImages.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

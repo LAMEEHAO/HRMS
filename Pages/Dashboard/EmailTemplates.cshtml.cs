@@ -38,6 +38,7 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
     public IReadOnlyList<SystemEmailTemplate> Heads {get;private set;}=[];
     public EmailTemplateState? Selected {get;private set;}
     public RenderedTemplate? Preview {get;private set;}
+    public IReadOnlyList<EmailTemplateImageItem> Images {get;private set;}=[];
     [TempData]public string? Message {get;set;}
     // Template rule messages are English sentences (some name a {{Placeholder}}); show them in the admin's language.
     private static string RuleMessage(string message)
@@ -59,13 +60,14 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
             Selected=await service.ReadAsync(Code,HistoryPage,ct,IsCompany,Culture);HistoryPage=Math.Clamp(HistoryPage,1,Math.Max(1,(Selected.HistoryCount+19)/20));
             if(IsCompany)GlobalReference=await service.GlobalReferenceAsync(Code,ct,Culture);
             BuiltIn=await service.BuiltInAsync(Code,Culture,ct);
+            Images=await service.ListImagesAsync(ct,IsCompany);
             if(editor)
             {
                 var source=Selected.Draft??Selected.Published;
                 var user=long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 Input=new(){Code=Code,Culture=Culture,Version=Version(Selected.Head?.RowVersion),Subject=source?.Subject??GlobalReference?.Subject??BuiltIn?.Subject??Selected.Definition.Subject,Body=source?.Body??GlobalReference?.Body??BuiltIn?.Body??Selected.Definition.Body,
                     TestRecipient=await db.Users.AsNoTracking().Where(u=>u.Id==user).Select(u=>u.Email).SingleAsync(ct)};
-                Preview=EmailTemplateRenderer.Render(Selected.Definition,Input.Subject,Input.Body,Sample(Selected.Definition),culture:Culture);
+                Preview=await service.RenderPreviewAsync(Selected.Definition,Input.Subject,Input.Body,Sample(Selected.Definition),IsCompany,Culture,ct);
             }
         }
         else
@@ -85,7 +87,7 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
         try
         {
             await InitializeAsync(ct);await LoadAsync(false,ct);
-            if(ModelState.IsValid)Preview=EmailTemplateRenderer.Render(Selected!.Definition,Input.Subject,Input.Body,Sample(Selected.Definition),culture:Culture);
+            if(ModelState.IsValid)Preview=await service.RenderPreviewAsync(Selected!.Definition,Input.Subject,Input.Body,Sample(Selected.Definition),IsCompany,Culture,ct);
             return Page();
         }
         catch(UnauthorizedAccessException){return Forbid();}catch(ArgumentException){return NotFound();}
@@ -108,5 +110,40 @@ public sealed class EmailTemplatesModel(EmailTemplateAdminService service,INavig
             ModelState.AddModelError("",ex is DbUpdateConcurrencyException?Loc.T("Another user changed this template. Refresh before saving."):RuleMessage(ex.Message));
             await LoadAsync(false,ct);return Page();
         }
+    }
+    public async Task<IActionResult> OnGetImageAsync(string roleDashboard,Guid id,CancellationToken ct)
+    {
+        try
+        {
+            await InitializeAsync(ct);if(roleDashboard!=Definition.Slug)return NotFound();
+            var image=await service.ReadImageBytesAsync(id,ct,IsCompany);if(image==null)return NotFound();
+            Response.Headers.CacheControl="private, max-age=300";Response.Headers.XContentTypeOptions="nosniff";
+            return File(image.Value.Bytes,image.Value.ContentType);
+        }
+        catch(UnauthorizedAccessException){return Forbid();}
+    }
+    public async Task<IActionResult> OnPostUploadImageAsync(string roleDashboard,IFormFile? file,CancellationToken ct)
+    {
+        try
+        {
+            await InitializeAsync(ct);if(roleDashboard!=Definition.Slug)return Forbid();
+            if(file==null)return BadRequest(new{error=Loc.T("Choose an image up to 5 MB.")});
+            var item=await service.UploadImageAsync(file,ct,IsCompany);
+            return new JsonResult(new{id=item.Id.ToString("N"),fileName=item.FileName,width=item.Width,height=item.Height,isGlobal=item.IsGlobal,canDelete=item.CanDelete,token=item.Token,
+                url=Url.Page(EditorPage,"Image",new{roleDashboard=Definition.Slug,id=item.Id})});
+        }
+        catch(UnauthorizedAccessException){return Forbid();}
+        catch(EmailTemplateRuleException ex){return BadRequest(new{error=RuleMessage(ex.Message)});}
+    }
+    public async Task<IActionResult> OnPostDeleteImageAsync(string roleDashboard,Guid id,CancellationToken ct)
+    {
+        try
+        {
+            await InitializeAsync(ct);if(roleDashboard!=Definition.Slug)return Forbid();
+            await service.DeleteImageAsync(id,ct,IsCompany);
+            return new JsonResult(new{deleted=id.ToString("N")});
+        }
+        catch(UnauthorizedAccessException){return Forbid();}
+        catch(EmailTemplateRuleException ex){return BadRequest(new{error=RuleMessage(ex.Message)});}
     }
 }

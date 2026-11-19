@@ -26,3 +26,17 @@ public sealed class SystemEmailTemplateVersion
     public DateTimeOffset CreatedAt { get; set; }
     public long CreatedBy { get; set; }
 }
+
+// Reusable encrypted inline images for Global (CompanyId = null) and Company email templates.
+public sealed class SystemEmailTemplateImage
+{
+    public Guid Id { get; set; }
+    public long? CompanyId { get; set; }
+    [MaxLength(120)] public string FileName { get; set; } = "";
+    [MaxLength(32)] public string ContentType { get; set; } = "";
+    public byte[] Content { get; set; } = [];
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long CreatedBy { get; set; }
+}

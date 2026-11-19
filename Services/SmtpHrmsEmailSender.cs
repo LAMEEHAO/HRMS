@@ -36,6 +36,12 @@ public sealed class SmtpHrmsEmailSender(
         message.To.Add(MailboxAddress.Parse(mail.To)); message.Subject = mail.Subject;
         if (!string.IsNullOrWhiteSpace(config["Recruitment:Smtp:ReplyTo"])) message.ReplyTo.Add(MailboxAddress.Parse(config["Recruitment:Smtp:ReplyTo"]!));
         var body = new BodyBuilder { TextBody = mail.Text, HtmlBody = mail.Html ?? "<p>" + System.Net.WebUtility.HtmlEncode(mail.Text).Replace("\n", "<br>") + "</p>" };
+        foreach (var inline in mail.InlineImages ?? [])
+        {
+            var resource = body.LinkedResources.Add(inline.FileName, inline.Content, ContentType.Parse(inline.ContentType));
+            resource.ContentId = inline.ContentId;
+            resource.ContentDisposition = new ContentDisposition(ContentDisposition.Inline) { FileName = inline.FileName };
+        }
         foreach (var attachment in mail.Attachments ?? []) body.Attachments.Add(attachment.Name, attachment.Content, ContentType.Parse(attachment.ContentType));
         message.Body = body.ToMessageBody();
         using var smtp = new MailKit.Net.Smtp.SmtpClient { Timeout = 30000 };
