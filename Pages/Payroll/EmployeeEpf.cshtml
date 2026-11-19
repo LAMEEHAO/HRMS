@@ -6,10 +6,10 @@
   ViewData["Title"] = L["Employee EPF Settings"].Value;
   ViewData["CurrentModule"] = "employee-epf";
 
-  var inv = CultureInfo.InvariantCulture;
+    var inv = CultureInfo.InvariantCulture;
 
-  string Day(DateTime? d) => d?.ToString("yyyy-MM-dd") ?? "";
-  string Rate(decimal? r) => r?.ToString("0.######", inv) ?? "";
+    string Day(DateTime? d) => d?.ToString("yyyy-MM-dd") ?? "";
+    string Rate(decimal? r) => r?.ToString("0.######", inv) ?? "";
 }
 
 <div class="dashboard-enter company-page setup-page module-page epf-page">
@@ -33,7 +33,9 @@
 
     @if (TempData["Toast"] is string toast)
     {
-        <div class="company-alert success" role="status"><span>✓</span><p>@toast</p></div>
+        <div class="company-alert success" role="status"><span>✓</span>
+            <p>@toast</p>
+        </div>
     }
 
     @if (!Model.CanView)
@@ -126,11 +128,7 @@
                             var active = Model.SelectedEmployeeId == e.Id;
                             <tr class="@(active ? "epf-selected-row is-selected" : "")">
                                 <td>
-                                    <a asp-page="./EmployeeEpf" asp-route-employee="@e.Id" asp-route-BranchId="@Model.BranchId"
-                                       asp-route-DepartmentId="@Model.DepartmentId" asp-route-Search="@Model.Search"
-                                       asp-route-PageNumber="@Model.PageNumber" class="module-link epf-employee-link">
-                                        @e.Name
-                                    </a>
+                                    <strong class="company-cell-primary">@e.Name</strong>
                                     <small>@e.EmployeeNo</small>
                                 </td>
                                 <td>
@@ -139,6 +137,15 @@
                                 </td>
                                 <td>
                                     @HrmsLogin.Pages.Payroll.EmployeeEpfModel.Describe(e.Current)
+                                </td>
+                                <td class="actions">
+                                    <a asp-page="./EmployeeEpf" asp-route-employee="@e.Id"
+                                       asp-route-BranchId="@Model.BranchId" asp-route-DepartmentId="@Model.DepartmentId"
+                                       asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.PageNumber"
+                                       class="ms-mini-button sm @(active ? "primary" : "")"
+                                       aria-label="@(Model.CanEdit ? "View or edit" : "View") EPF settings for @e.Name">
+                                        @(Model.CanEdit ? "View / Edit" : "View")
+                                    </a>
                                 </td>
                             </tr>
                         }
@@ -189,7 +196,9 @@
                     <!-- EMPLOYEE SUMMARY -->
                     <div class="module-panel-section">
                         <div class="company-identity">
-                            <span class="company-logo initials">@(string.IsNullOrWhiteSpace(s.Name) ? "?" : s.Name.Trim()[0].ToString().ToUpperInvariant())</span>
+                            <span class="company-logo initials">
+                                @(string.IsNullOrWhiteSpace(s.Name) ? "?" : s.Name.Trim()[0].ToString().ToUpperInvariant())
+                            </span>
                             <div>
                                 <strong>@s.Name</strong>
                                 <small>@s.EmployeeNo · @s.Branch · @s.Department</small>
@@ -252,9 +261,9 @@
                                         <form method="post" asp-page-handler="Update" class="company-form">
                                             <input type="hidden" name="id" value="@h.Id" />
                                             <input type="hidden" name="BranchId" value="@Model.BranchId" />
-                                    <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                                    <input type="hidden" name="Search" value="@Model.Search" />
-                                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                            <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                                            <input type="hidden" name="Search" value="@Model.Search" />
+                                            <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
                                             <div class="company-form-grid">
                                         <div class="module-field">
                                             <label>@L["From"]</label>
@@ -379,58 +388,58 @@
 </div>
 
 <script>
-  (() => {
-    const panel = document.getElementById("epfDetailPanel");
-    const closeButton = document.getElementById("epfDetailClose");
-    const backdrop = document.getElementById("epfDetailBackdrop");
+    (() => {
+        const panel = document.getElementById("epfDetailPanel");
+        const closeButton = document.getElementById("epfDetailClose");
+        const backdrop = document.getElementById("epfDetailBackdrop");
 
-    if (!panel || !closeButton || !backdrop) {
-      return;
-    }
+        if (!panel || !closeButton || !backdrop) {
+            return;
+        }
 
-    const mobile = window.matchMedia("(max-width: 767.98px)");
+        const mobile = window.matchMedia("(max-width: 767.98px)");
 
-    function openDrawer() {
-      if (!mobile.matches) {
-        return;
-      }
+        function openDrawer() {
+            if (!mobile.matches) {
+                return;
+            }
 
-      panel.classList.add("is-open");
-      backdrop.classList.add("is-visible");
-      document.body.classList.add("epf-drawer-open");
-      panel.setAttribute("aria-hidden", "false");
-      closeButton.focus();
-    }
+            panel.classList.add("is-open");
+            backdrop.classList.add("is-visible");
+            document.body.classList.add("epf-drawer-open");
+            panel.setAttribute("aria-hidden", "false");
+            closeButton.focus();
+        }
 
-    function closeDrawer() {
-      panel.classList.remove("is-open");
-      backdrop.classList.remove("is-visible");
-      document.body.classList.remove("epf-drawer-open");
-      panel.setAttribute("aria-hidden", mobile.matches ? "true" : "false");
-    }
+        function closeDrawer() {
+            panel.classList.remove("is-open");
+            backdrop.classList.remove("is-visible");
+            document.body.classList.remove("epf-drawer-open");
+            panel.setAttribute("aria-hidden", mobile.matches ? "true" : "false");
+        }
 
-    closeButton.addEventListener("click", closeDrawer);
-    backdrop.addEventListener("click", closeDrawer);
+        closeButton.addEventListener("click", closeDrawer);
+        backdrop.addEventListener("click", closeDrawer);
 
-    document.addEventListener("keydown", event => {
-      if (event.key === "Escape") {
-        closeDrawer();
-      }
-    });
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                closeDrawer();
+            }
+        });
 
-    // When an employee has been selected, open the drawer automatically
-    // on mobile after the page reloads.
-    const query = new URLSearchParams(window.location.search);
+        // When an employee has been selected, open the drawer automatically
+        // on mobile after the page reloads.
+        const query = new URLSearchParams(window.location.search);
 
-    if (mobile.matches && query.has("employee")) {
-      openDrawer();
-    } else {
-      panel.setAttribute("aria-hidden", mobile.matches ? "true" : "false");
-    }
+        if (mobile.matches && query.has("employee")) {
+            openDrawer();
+        } else {
+            panel.setAttribute("aria-hidden", mobile.matches ? "true" : "false");
+        }
 
-    mobile.addEventListener("change", () => {
-      closeDrawer();
-      panel.setAttribute("aria-hidden", mobile.matches ? "true" : "false");
-    });
-  })();
+        mobile.addEventListener("change", () => {
+            closeDrawer();
+            panel.setAttribute("aria-hidden", mobile.matches ? "true" : "false");
+        });
+    })();
 </script>

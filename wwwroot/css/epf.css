@@ -1271,3 +1271,46 @@ body.th-modal-open {
 .th-switch-label {
   min-width: 22px;
 }
+/* Salary history pagination */
+.bonus-page .salary-history-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px;
+    border-top: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.bonus-page .salary-history-pagination-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.bonus-page .salary-history-arrow {
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #4f46e5;
+    font-size: 23px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .2s, border-color .2s;
+}
+
+.bonus-page .salary-history-arrow:hover:not(:disabled) {
+    background: #eef2ff;
+    border-color: #4f46e5;
+}
+
+.bonus-page .salary-history-arrow:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}

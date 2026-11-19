@@ -21,10 +21,10 @@ static class CompanyContextChecks
     {
         var hq = new CompanyChoice(1, "HQ", "HQ Holdings Sdn Bhd", true, false);
         var other = new CompanyChoice(2, "OI", "Original Intelligence Sdn Bhd", false, true);
-        await AssertClaimsAsync([hq, other], null, 1, true,
-            "missing company session is repaired to HQ without opening the chooser");
-        await AssertClaimsAsync([hq, other], 99, 1, true,
-            "revoked company session is repaired to an assigned default company");
+        await AssertClaimsAsync([hq, other], null, 2, true,
+            "missing company session is repaired to home company without opening the chooser");
+        await AssertClaimsAsync([hq, other], 99, 2, true,
+            "revoked company session is repaired to home company");
         await AssertClaimsAsync([hq, other], 2, 2, true,
             "an authorized switched company remains active for a multi-company user");
         await AssertClaimsAsync([other with { IsDefault = true }], 2, 2, false,

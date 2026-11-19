@@ -524,4 +524,5 @@ public sealed class EmployeeSalaryHistory
     public DateTimeOffset CreatedAt { get; set; }
     public long? CreatedBy { get; set; }
     public byte[] RowVersion { get; set; } = [];
+    public string? Remarks { get; set; }
 }

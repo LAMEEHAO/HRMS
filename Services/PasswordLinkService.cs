@@ -33,7 +33,7 @@ public sealed class PasswordLinkService(
     /// Forgot password. Does nothing for an unknown, inactive or deleted account and never
     /// throws because of delivery problems (cancellation excepted).
     /// </summary>
-    public async Task SendResetLinkAsync(string typedEmail, string? ipAddress, CancellationToken ct)
+    public async Task SendResetLinkAsync(string typedEmail, string? ipAddress, CancellationToken ct, string? preferredCulture = null)
     {
         long? userId = null;
         try
@@ -55,7 +55,7 @@ public sealed class PasswordLinkService(
             else
             {
                 var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
-                var culture=await EmailLanguage.ForUserAsync(db,user.Id,ct); // the account holder's saved language
+                var culture=HrmsLogin.Services.Localization.AppCultures.Normalize(preferredCulture)??await EmailLanguage.ForUserAsync(db,user.Id,ct); // active request language wins when provided, else the account holder's saved language
                 var rendered=await templates.RenderAsync("PASSWORD_RESET",new Dictionary<string,string>{{"ActionLink",link}},ct,home,culture);
                 await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images),ct);
             }

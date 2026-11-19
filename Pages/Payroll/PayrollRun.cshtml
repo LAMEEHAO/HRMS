@@ -25,7 +25,19 @@
             <a asp-page="/Payroll/PayrollRecords" class="dashboard-button company-cancel-button">@L["Payroll Records"]</a>
             @if (Model.CurrentBatch == null && Model.CanManagePayroll)
             {
-                <form method="post" asp-page-handler="CalculateBatch">
+                <form method="post" asp-page-handler="CalculateBatch" id="start-run-form"
+                      data-existing="@string.Join(",", Model.ExistingPeriods)"
+                      style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <label class="sr-only" for="runMonth">Month</label>
+                    <select id="runMonth" name="month">
+                        @for (var i = 1; i <= 12; i++)
+                        {
+                            var name = System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(i);
+                            <option value="@i" data-name="@name" selected="@(i == Model.DefaultMonth)">@name</option>
+                        }
+                    </select>
+                    <label class="sr-only" for="runYear">Year</label>
+                    <input id="runYear" name="year" type="number" min="2000" max="2100" value="@Model.DefaultYear"/>
                     <button type="submit" class="dashboard-button company-primary-button">
                         <span aria-hidden="true">＋</span> @L["Start New Payroll Run"]
                     </button>
@@ -505,3 +517,33 @@
                     </div>
                 }
             </div>
+
+
+            <script>
+                (function () {
+                    var f = document.getElementById('start-run-form');
+                    if (!f) return;
+                    var taken = (f.dataset.existing || '').split(',').filter(Boolean);
+                    var m = document.getElementById('runMonth');
+                    var y = document.getElementById('runYear');
+                    var btn = f.querySelector('button[type=submit]');
+
+                    function sync() {
+                        var yr = parseInt(y.value, 10);
+                        Array.prototype.forEach.call(m.options, function (o) {
+                            var key = yr + '-' + ('0' + o.value).slice(-2);
+                            var isTaken = taken.indexOf(key) > -1;
+                            o.disabled = isTaken;
+                            o.textContent = o.dataset.name + (isTaken ? ' (already exists)' : '');
+                        });
+                        if (m.selectedOptions[0] && m.selectedOptions[0].disabled) {
+                            var free = Array.prototype.find.call(m.options, function (o) { return !o.disabled; });
+                            if (free) m.value = free.value;
+                        }
+                        btn.disabled = isNaN(yr) || !m.selectedOptions[0] || m.selectedOptions[0].disabled;
+                    }
+                    y.addEventListener('input', sync);
+                    m.addEventListener('change', sync);
+                    sync();
+                })();
+            </script>

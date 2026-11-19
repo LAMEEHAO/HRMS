@@ -22,12 +22,18 @@ public sealed class SystemParameterRetirementTests(SqlServerFixture fixture) : I
             CompanyId = companyId, SettingKey = "parameter.system_name",
             ValueJson = "{\"value\":\"Previous custom branding\"}", CreatedAt = DateTimeOffset.UtcNow
         };
+        var legacyDefaultCompany = new SystemSetting
+        {
+            CompanyId = companyId, SettingKey = "parameter.default_company", IsOverride = companyId.HasValue,
+            ValueJson = "{\"name\":\"Default Company\",\"category\":\"General\",\"value\":\"1\",\"dataType\":\"Company\",\"editable\":true}",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
         var country = new SystemSetting
         {
             CompanyId = companyId, SettingKey = "parameter.default_country", IsOverride = true,
             ValueJson = "{\"value\":\"Singapore\"}", CreatedAt = DateTimeOffset.UtcNow
         };
-        db.SystemSettings.AddRange(legacy, country);
+        db.SystemSettings.AddRange(legacy, legacyDefaultCompany, country);
         await db.SaveChangesAsync();
         var claims = companyId.HasValue ? new[] { new Claim(CompanyClaims.CompanyId, companyId.ToString()!) } : [];
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext
@@ -36,17 +42,23 @@ public sealed class SystemParameterRetirementTests(SqlServerFixture fixture) : I
 
         var parameters = await service.GetSafeParametersAsync();
         Assert.DoesNotContain(parameters, p => p.Code == "SYSTEM_NAME" || p.Name == "System Name");
+        Assert.DoesNotContain(parameters, p => p.Code == "DEFAULT_COMPANY" || p.Name == "Default Company");
         Assert.Null(service.ToView(legacy));
+        Assert.Null(service.ToView(legacyDefaultCompany));
         Assert.Null(await service.FindSafeSettingAsync(legacy.Id));
+        Assert.Null(await service.FindSafeSettingAsync(legacyDefaultCompany.Id));
         Assert.Equal("Singapore", (await service.GetRuntimeValuesAsync()).DefaultCountry);
         Assert.Equal("HQ HRMS", (await service.GetRuntimeValuesAsync()).SystemName);
 
         legacy.IsActive = false;
         legacy.DeletedAt = DateTimeOffset.UtcNow;
+        legacyDefaultCompany.IsActive = false;
+        legacyDefaultCompany.DeletedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         await service.EnsureReadyAsync();
         Assert.Equal(1, await db.SystemSettings.CountAsync(s => s.CompanyId == companyId && s.SettingKey == "parameter.system_name"));
-        Assert.Contains(parameters, p => p.Code == "DEFAULT_COMPANY");
+        Assert.Equal(1, await db.SystemSettings.CountAsync(s => s.CompanyId == companyId && s.SettingKey == "parameter.default_company"));
+        Assert.Contains(parameters, p => p.Code == "DEFAULT_COUNTRY");
         Assert.Contains(parameters, p => p.Code == "SESSION_TIMEOUT");
     }
 }

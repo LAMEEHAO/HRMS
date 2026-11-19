@@ -162,9 +162,9 @@ public sealed class LoginModel(
                      && !ReturnUrl.StartsWith("/ChooseCompany", StringComparison.OrdinalIgnoreCase)
             ? ReturnUrl
             : dashboardTarget;
-        // The effective default company is already signed into the cookie.
-        // Multi-company users enter it immediately and can switch later from
-        // the existing header selector.
+        // The employee's home company is signed into the cookie at login.
+        // Multi-company users switch to another authorized company explicitly
+        // from the company selection page.
         RedirectUrl = target;
         if (result.User.MustChangePassword)
         {
@@ -193,22 +193,23 @@ public sealed class LoginModel(
             value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true);
 
     /// <summary>
-    /// The user's saved interface language wins; otherwise the language picked on the
-    /// login page (cookie) becomes their saved preference.
+    /// Respect the language selected in the browser cookie (such as on the login page)
+    /// and save it as the user's preference; fall back to the user's previously saved
+    /// preference when no language cookie is set yet.
     /// </summary>
-    private async Task ApplyLanguagePreferenceAsync(long userId, CancellationToken cancellationToken)
+    internal async Task ApplyLanguagePreferenceAsync(long userId, CancellationToken cancellationToken)
     {
         if (languagePreferences is null) return;
-        var saved = await languagePreferences.GetAsync(userId, cancellationToken);
-        if (saved is not null)
-        {
-            HrmsLogin.Services.Localization.RequestLanguageMiddleware.WriteCookie(Response, saved, Request.IsHttps);
-            return;
-        }
-
         var chosen = HrmsLogin.Services.Localization.AppCultures.Normalize(
             Request.Cookies[HrmsLogin.Services.Localization.AppCultures.CookieName]);
         if (chosen is not null)
+        {
             await languagePreferences.SetAsync(userId, chosen, cancellationToken);
+            return;
+        }
+
+        var saved = await languagePreferences.GetAsync(userId, cancellationToken);
+        if (saved is not null)
+            HrmsLogin.Services.Localization.RequestLanguageMiddleware.WriteCookie(Response, saved, Request.IsHttps);
     }
 }

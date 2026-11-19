@@ -279,5 +279,9 @@
   "Text size": "Saiz teks",
   "Text size must be between 10 and 36 pixels.": "Saiz teks mestilah antara 10 hingga 36 piksel.",
   "Text size tags cannot be used in email subjects.": "Tag saiz teks tidak boleh digunakan dalam subjek e-mel.",
-  "Underline selected text": "Garis bawah teks yang dipilih"
+  "Underline selected text": "Garis bawah teks yang dipilih",
+  "Undo (Ctrl+Z)": "Buat asal (Ctrl+Z)",
+  "Redo (Ctrl+Y)": "Buat semula (Ctrl+Y)",
+  "Queuing test email…": "Sedang membaris gilir e-mel ujian…",
+  "Could not queue test email.": "Tidak dapat membaris gilir e-mel ujian."
 }

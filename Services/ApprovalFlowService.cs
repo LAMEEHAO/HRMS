@@ -99,7 +99,12 @@ public sealed record ApprovalStartInput(
 public sealed record ApprovalResult(bool Success, string Message, string? FinalStatus = null);
 
 /// <summary>Who is deciding: their user, employee and the roles they hold today.</summary>
-public sealed record ApproverContext(long UserId, long? EmployeeId, HashSet<string> RoleCodes);
+public sealed record ApproverContext(
+    long UserId,
+    long? EmployeeId,
+    HashSet<string> RoleCodes,
+    HashSet<long>? BackupForUserIds = null
+);
 
 public sealed class ApprovalInboxItem
 {
@@ -381,7 +386,11 @@ public sealed class ApprovalFlowService
     // WHO MAY DECIDE
     // =========================================================
 
-    public async Task<ApproverContext> GetContextAsync(long userId, CancellationToken ct = default)
+    public async Task<ApproverContext> GetContextAsync(
+        long userId,
+        CancellationToken ct = default,
+        long? companyId = null
+    )
     {
         var employeeId = await _db
             .Users.AsNoTracking()
@@ -400,10 +409,24 @@ public sealed class ApprovalFlowService
             )
             .Select(r => r.Role.RoleCode)
             .ToListAsync(ct);
+
+        var covered = await _db
+            .ApprovalBackups.AsNoTracking()
+            .Where(b =>
+                b.BackupUserId == userId
+                && b.IsActive
+                && (companyId == null || b.CompanyId == companyId)
+                && b.ValidFrom <= today
+                && (b.ValidUntil == null || b.ValidUntil >= today)
+            )
+            .Select(b => b.ApproverUserId)
+            .ToListAsync(ct);
+
         return new ApproverContext(
             userId,
             employeeId,
-            codes.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            codes.ToHashSet(StringComparer.OrdinalIgnoreCase),
+            covered.ToHashSet()
         );
     }
 
@@ -427,6 +450,8 @@ public sealed class ApprovalFlowService
         if (DecidedEarlierLevel(request, step, me.UserId))
             return false;
         if (step.AssignedUserId == me.UserId)
+            return true;
+        if (step.AssignedUserId is long assigned && me.BackupForUserIds?.Contains(assigned) == true)
             return true;
         if (step.RoleCode != null && me.RoleCodes.Contains(step.RoleCode))
             return true;
@@ -453,6 +478,7 @@ public sealed class ApprovalFlowService
         CancellationToken ct = default
     )
     {
+        var me = await GetContextAsync(userId, ct, companyId);
         var request = await _db
             .ApprovalFlowRequests.Include(r => r.Steps)
             .FirstOrDefaultAsync(r => r.Id == requestId && r.CompanyId == companyId, ct);
@@ -467,7 +493,6 @@ public sealed class ApprovalFlowService
         if (step == null)
             return new(false, Loc.T("This request has no level waiting for a decision."));
 
-        var me = await GetContextAsync(userId, ct);
         if (DecidedEarlierLevel(request, step, userId))
             return new(
                 false,
@@ -485,6 +510,12 @@ public sealed class ApprovalFlowService
             return new(false, Loc.T("This type of request can no longer be approved."));
 
         var name = await DisplayNameAsync(userId, me.EmployeeId, ct);
+        if (
+            step.AssignedUserId is long owner
+            && owner != userId
+            && me.BackupForUserIds?.Contains(owner) == true
+        )
+            name = $"{name} (backup for {step.AssignedLabel})";
 
         var now = DateTime.UtcNow;
         var oldStatus = request.Status;
