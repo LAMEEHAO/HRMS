@@ -404,7 +404,7 @@ namespace HrmsLogin.Pages.Payroll
             if (periodTaken)
             {
                 TempData["Toast"] =
-                    Loc.T("A payroll run already exists for {periodStart:MMMM yyyy} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.", period);
+                    Loc.T("A payroll run already exists for {0:MMMM yyyy} and cannot be recalculated. Please delete the existing run first if you wish to recalculate.", periodStart);
                 return RedirectToPage();
             }
 
@@ -657,7 +657,7 @@ namespace HrmsLogin.Pages.Payroll
             await _context.SaveChangesAsync();
 
             TempData["Toast"] =
-                Loc.T("Payroll batch {periodStart:MMMM yyyy} calculated successfully, including approved overtime and approved unpaid leave.") + warning;
+                Loc.T("Payroll batch {0:MMMM yyyy} calculated successfully, including approved overtime and approved unpaid leave.", periodStart) + warning;
 
             return RedirectToPage();
         }
