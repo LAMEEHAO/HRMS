@@ -16,10 +16,10 @@
             <span class="page-kicker">@L["Accounting"] · @L["Stock"]</span>
             <h1>@plural</h1>
             <p>@(Model.IsDo
-                                ? L["Goods delivered to customers, with serial numbers. Create one from an issued invoice."]
-                                : L["Goods received from suppliers, with serial numbers. Create one from a posted supplier bill."])</p>
-                                                                                                                                                                                                                ? "Goods delivered to customers, with serial numbers. Create one from an issued invoice."
-                                                                                                                                                                                                                : "Goods received from suppliers, with serial numbers. Create one from a posted supplier bill.")</p>
+                                                ? L["Goods delivered to customers, with serial numbers. Create one from an issued invoice."]
+                                            : L["Goods received from suppliers, with serial numbers. Create one from a posted supplier bill."])</p>
+                ? "Goods delivered to customers, with serial numbers. Create one from an issued invoice."
+                : "Goods received from suppliers, with serial numbers. Create one from a posted supplier bill.")</p>
             </div>
         </header>
 
@@ -74,7 +74,8 @@
                                 <td colspan="6">
                                     <div class="company-empty"><span>▤</span>
                                         <strong>@(Model.IsDo ? L["No delivery orders yet"] : L["No goods received notes yet"])</strong>
-                                        <small>@(Model.IsDo ? L["Open an issued invoice and use the stock action there."] : L["Open a posted supplier bill and use the stock action there."])</small>
+                                        <small>@(Model.IsDo? L["Open an issued invoice and use the stock action there."] :
+                                    L["Open a posted supplier bill and use the stock action there."])</small>
                                         </div>
                                     </td>
                                 </tr>
@@ -90,7 +91,8 @@
                                                    asp-route-id="@d.SourceDocumentId">@sourceNo</a></td>
                                             <td class="nowrap">@d.DocDate.ToString("dd MMM yyyy")</td>
                                             <td><span
-                                                class="company-status @(d.Status == "Posted" ? "approved" : d.Status == "Cancelled" ? "rejected" : "pending")"><i></i>@L[d.Status ?? ""]</span>
+                                                class="company-status @(d.Status == "Posted" ? "approved" : d.Status == "Cancelled" ? "rejected" : "pending")"><i></i>@L[d.Status
+                                                ?? ""]</span>
                                             </td>
                                             <td class="num actions"><a class="ms-mini-button sm primary" asp-page="./StockDocument"
                                                                            asp-route-id="@d.Id">@L["Open"]</a></td>
@@ -112,52 +114,48 @@
                                            asp-route-kind="@Model.Kind" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
                                            asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
                                     </div>
-                                </td>
-                            </tr>
-                        }
-                        @foreach (var d in Model.Documents)
-                        {
-                            Model.SourceNos.TryGetValue(d.SourceDocumentId, out var sourceNo);
-                            <tr>
-                                <td>
-                                    <a class="module-link" asp-page="./StockDocument"
-                                       asp-route-id="@d.Id"><strong>@d.DocNo</strong></a>
-                                </td>
-                                <td>@(d.Contact?.Name ?? "—")</td>
-                                <td>
-                                    <a class="module-link" asp-page="./Document"
-                                       asp-route-id="@d.SourceDocumentId">@sourceNo</a>
-                                </td>
-                                <td class="nowrap">@d.DocDate.ToString("dd MMM yyyy")</td>
-                                <td>
-                                    <span
-                                        class="company-status @(d.Status == "Posted" ? "approved" : d.Status == "Cancelled" ? "rejected" : "pending")">
-                                        <i></i>@d.Status
-                                    </span>
-                                </td>
-                                <td class="num actions">
-                                    <a class="ms-mini-button sm primary" asp-page="./StockDocument"
-                                       asp-route-id="@d.Id">Open</a>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+                                </footer>
+                            }
+                            @foreach (var d in Model.Documents)
+                            {
+                                Model.SourceNos.TryGetValue(d.SourceDocumentId, out var sourceNo);
+                                <tr>
+                                    <td>
+                                        <a class="module-link" asp-page="./StockDocument" asp-route-id="@d.Id"><strong>@d.DocNo</strong></a>
+                                    </td>
+                                    <td>@(d.Contact?.Name ?? "—")</td>
+                                    <td>
+                                        <a class="module-link" asp-page="./Document" asp-route-id="@d.SourceDocumentId">@sourceNo</a>
+                                    </td>
+                                    <td class="nowrap">@d.DocDate.ToString("dd MMM yyyy")</td>
+                                    <td>
+                                        <span
+                                            class="company-status @(d.Status == "Posted" ? "approved" : d.Status == "Cancelled" ? "rejected" : "pending")">
+                                            <i></i>@d.Status
+                                        </span>
+                                    </td>
+                                    <td class="num actions">
+                                        <a class="ms-mini-button sm primary" asp-page="./StockDocument" asp-route-id="@d.Id">Open</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
 
-            @if (Model.Pages > 1)
-            {
-                <footer class="company-pagination">
-                    <span>Page @Model.PageNumber of @Model.Pages</span>
-                    <div>
-                        <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./StockDocuments"
-                           asp-route-kind="@Model.Kind" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
-                           asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
-                        <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./StockDocuments"
-                           asp-route-kind="@Model.Kind" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
-                           asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
-                    </div>
-                </footer>
-            }
-        </section>
-    </div>
+                @if (Model.Pages > 1)
+                {
+                    <footer class="company-pagination">
+                        <span>Page @Model.PageNumber of @Model.Pages</span>
+                        <div>
+                            <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./StockDocuments" asp-route-kind="@Model.Kind"
+                               asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
+                               asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                            <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./StockDocuments"
+                               asp-route-kind="@Model.Kind" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status"
+                               asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                        </div>
+                    </footer>
+                }
+            </section>
+        </div>
