@@ -1,0 +1,18 @@
+@model HrmsLogin.Services.TaskScoreBreakdown
+<div class="task-score-summary" aria-label="@L["Task performance"]">
+    <dl>
+        <div><dt>@L["Completed this cycle"]</dt><dd>@(Model is null ? "—" : $"{Model.Completed} / {Model.Eligible}")</dd></div>
+        <div><dt>@L["On-time rate"]</dt><dd>@(Model?.OnTime is decimal onTime ? $"{onTime:0.##}%" : "—")</dd></div>
+        <div><dt>@L["Average quality"]</dt><dd>@(Model?.Quality is decimal quality ? $"{quality:0.##} / 5" : "—")</dd></div>
+        <div><dt>@L["Task performance"]</dt><dd>@(Model?.Score is decimal score ? $"{score:0.##}%" : "—")</dd></div>
+        <div><dt>@L["Appraisal weight"]</dt><dd>@(Model is null ? "—" : $"{Model.Contribution}%")</dd></div>
+    </dl>
+    @if (Model is not null)
+    {
+        <details><summary>@L["How task performance is calculated"]</summary>
+            <p>@L["Task score = completion × {0}% + on-time submission rate × {1}% + quality percentage × {2}%. Ratings are converted to percentages; unavailable signals are omitted and the available weights are rescaled.", Model.CompletionWeight, Model.OnTimeWeight, Model.QualityWeight]</p>
+            <p>@L["Tasks count once their original deadline arrives or work is submitted. Personal and cancelled tasks are excluded. Timeliness uses the first submission and original deadline."]</p>
+            <p>@L["Final rating = existing appraisal score × (100% − task weight) + task score × task weight. Without a task score, the appraisal uses its existing score."]</p>
+        </details>
+    }
+</div>

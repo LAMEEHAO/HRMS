@@ -7,6 +7,12 @@ public static class AppraisalMapping
 {
     public static void ConfigureAppraisals(this ModelBuilder b)
     {
+        b.Entity<AppraisalTask>().HasIndex(x => new { x.CompanyId, x.EmployeeId, x.DueDate });
+        b.Entity<AppraisalTask>().HasIndex(x => new { x.CompanyId, x.CreatedBy, x.RequestId, x.EmployeeId, x.Occurrence }).IsUnique();
+        b.Entity<AppraisalTask>().HasIndex(x => new { x.CycleId, x.EmployeeId });
+        b.Entity<AppraisalTask>().HasMany(x => x.Files).WithOne().HasForeignKey(x => x.AppraisalTaskId);
+        b.Entity<AppraisalTask>().HasMany(x => x.Comments).WithOne().HasForeignKey(x => x.AppraisalTaskId);
+        b.Entity<AppraisalTaskPolicy>();
         Map<FeedbackRound>(b, "feedback_rounds", false);
         Map<FeedbackAssignment>(b, "feedback_assignments", false);
         Map<FeedbackSummary>(b, "feedback_summaries", false);

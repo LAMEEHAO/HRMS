@@ -1,0 +1,85 @@
+@model HrmsLogin.Pages.Dashboard.TaskCalendarModel
+@using HrmsLogin.Pages.Dashboard
+@using HrmsLogin.Services
+@{
+    var item = Model.Selected!;
+    var version = Convert.ToBase64String(item.Version);
+    var assigned = item.AssignerId.HasValue;
+    var closed = assigned && !Model.Cycles.Any(c => c.Id == item.CycleId && c.WorkflowState == "OPEN");
+    var canAct = Model.CanEdit && !closed && AppraisalTaskService.IsOpen(item.Status);
+    var review = Model.Team && Model.CanApprove && !closed && item.Status == "SUBMITTED";
+    var reschedule = canAct && !Model.Team && !assigned;
+    var canReopen = Model.Team && Model.CanApprove && !closed && item.Status == "APPROVED";
+}
+<a class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
+<h2>@item.Title</h2>
+<p>@item.StartDate.ToString("dd MMM") – <strong>@item.DueDate.ToString("dd MMM yyyy")</strong> · @L[item.Priority == "HIGH" ? "High priority" : item.Priority == "LOW" ? "Low priority" : "Normal priority"]</p>
+@if (item.DueDate != item.OriginalDue) { <p class="task-muted">@L["Original due date"] · @item.OriginalDue.ToString("dd MMM yyyy")</p> }
+<span class="appraisal-badge" data-task-status="@item.Status">@L[TaskCalendarModel.Label(item.Status)]</span>
+@if (item.DueDate < Model.Today && AppraisalTaskService.IsOpen(item.Status))
+{ <span class="appraisal-badge task-overdue">@L["Overdue"]</span> }
+@if (assigned)
+{
+    <p class="task-muted">@L["Assigned by"] @Model.CommentAuthors.GetValueOrDefault(item.AssignerId!.Value, L["Supervisor"].Value)
+        @if (Model.Team) { <span> · @Model.CommentAuthors.GetValueOrDefault(item.EmployeeId)</span> }
+    </p>
+    <ol class="task-stepper" aria-label="@L["Task progress"]">
+        @foreach (var state in new[]{ "TODO", "IN_PROGRESS", "SUBMITTED", item.Status == "RETURNED" ? "RETURNED" : "APPROVED" })
+        { <li aria-current="@(state == item.Status ? "step" : null)">@L[TaskCalendarModel.Label(state)]</li> }
+    </ol>
+}
+@if (Model.LinkedGoal != null) { <p><strong>@L["Linked KPI"]</strong> · @Model.LinkedGoal</p> }
+@if (item.Quality != null) { <p><strong>@L["Quality rating"]</strong> · @item.Quality / 5</p> }
+@if (item.Description.Length > 0) { <div class="task-description">@Html.Raw(LearningMarkdownRenderer.RenderToHtml(item.Description, allowImages: false))</div> }
+@foreach (var group in Model.Files.GroupBy(x => x.Submission))
+{
+    <section class="task-detail-section"><h3>@(group.Key ? L["Submitted files"] : L["Supervisor materials"])</h3><ul>
+        @foreach (var file in group)
+        {
+            var href = Model.FileLink(file.Id);
+            <li><a href="@href" download>@file.Name</a>
+                @if (System.IO.Path.GetExtension(file.Name).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".txt")
+                { <button type="button" class="task-link-button" data-task-preview="@href">@L["Preview"]</button> }
+            </li>
+        }
+    </ul></section>
+}
+@if (Model.Comments.Count > 0)
+{
+    <section class="task-detail-section"><h3>@L["Comments"]</h3>
+    @foreach (var comment in Model.Comments)
+    { <article><strong>@Model.CommentAuthors.GetValueOrDefault(comment.AuthorId, L["Employee"].Value)</strong><p>@comment.Text</p></article> }
+    </section>
+}
+@if (Model.CanEdit && item.Status != "CANCELLED" || review || canReopen)
+{
+    <form method="post" enctype="multipart/form-data" data-smooth-navigation="off" class="task-form task-detail-section">
+        <input type="hidden" name="Input.Id" value="@item.Id" /><input type="hidden" name="Input.Version" value="@version" />
+        @if (review) { <label>@L["Quality rating (1–5)"]<input asp-for="Input.Quality" type="number" min="1" max="5" /></label> }
+        @if (canAct && !Model.Team && assigned) { <label>@L["Work files"]<input name="Input.Files" type="file" multiple /></label> }
+        <label>@L["Note or reason"]<textarea asp-for="Input.Note" rows="3" maxlength="4000"></textarea></label>
+        @if (reschedule || Model.Team && canAct) { <label>@L["New due date"]<input name="Input.DueDate" type="date" value="@TaskCalendarModel.Iso(item.DueDate)" /></label> }
+        <div class="task-action-row">
+            @if (review)
+            {
+                <button name="Input.Operation" value="approve" class="dashboard-button company-primary-button">@L["Approve"]</button>
+                <button name="Input.Operation" value="return" class="dashboard-button company-cancel-button">@L["Return for rework"]</button>
+            }
+            else if (canAct && !Model.Team)
+            {
+                <button name="Input.Operation" value="@(assigned ? "submit" : "complete")" class="dashboard-button company-primary-button">@(assigned ? L["Submit work"] : L["Complete"])</button>
+                @if (assigned && item.Status == "TODO") { <button name="Input.Operation" value="start" class="dashboard-button company-cancel-button">@L["Start work"]</button> }
+            }
+            @if (canReopen) { <button name="Input.Operation" value="reopen" class="dashboard-button company-cancel-button">@L["Reopen"]</button> }
+            @if (Model.Team && canAct) { <button name="Input.Operation" value="extend" class="dashboard-button company-cancel-button">@L["Extend deadline"]</button> }
+            @if (reschedule) { <button name="Input.Operation" value="reschedule" class="dashboard-button company-cancel-button">@L["Reschedule"]</button> }
+            @if (canAct && (Model.Team || !assigned)) { <button name="Input.Operation" value="cancel" class="dashboard-button company-cancel-button">@L["Cancel task"]</button> }
+            @if (Model.CanEdit) { <button name="Input.Operation" value="comment" class="dashboard-button company-cancel-button">@L["Add comment"]</button> }
+        </div>
+    </form>
+}
+<dialog class="task-preview" data-task-preview-dialog aria-label="@L["Attachment preview"]">
+    <form method="dialog"><button class="dashboard-button company-cancel-button">@L["Close"]</button></form>
+    <p data-task-preview-loading>@L["Loading preview…"]</p><p data-task-preview-error hidden>@L["Preview unavailable. Download the attachment to open it."]</p>
+    <div data-task-preview-content></div>
+</dialog>

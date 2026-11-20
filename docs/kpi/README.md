@@ -86,3 +86,25 @@ node --test tests/ui/*.logic.cjs
 For a manual company test, use three distinct, explicitly authorized staff accounts: employee, assigned reviewer and HR finalizer. Publish a template, assign the employee in a draft cycle, open the cycle, then complete the workflow in those roles. Verify that self/manager/HR cannot finalize their own review, other-company IDs are denied, revoked permissions take effect, manager drafts stay hidden from the employee, and old results survive returns/reopening. Use a non-delivering test mail sender. No live email is sent by the automated tests.
 
 Review registers use server-side pagination; cycle/template/objective registers have search/filter controls. Selection lists are bounded (cycles 100, template choices 200, objectives 200, people/participant metadata 2,000) and histories show up to 100 recent entries. These limits do not delete historical records. Large-directory searchable selectors and additional history pagination are future enhancements.
+
+### Task calendar
+
+After the KPI workflow and My Space / My Team navigation are installed, run
+`Database/196_AppraisalTaskCalendar.sql` against HRMS. It creates calendar, attachment,
+comment and scoring-policy tables. On first install it copies company page grants
+from My Scorecard and Team Scorecards. Manage subsequent grants through Access Right
+Setup. Team Tasks checks the employee's current reporting hierarchy on each request.
+
+Assignments and submissions use the existing `Recruitment:Files:ScannerPath`
+scanner (exit zero for a clean file). Configure `KpiAppraisal:Tasks:MaxFileBytes`
+to set the per-file limit. The default is 10 MB, with 25 MB and ten files per request.
+The private database stores files and downloads require a current task grant and a
+signed ten-minute link. For an isolated development environment only, explicitly
+set `KpiAppraisal:Tasks:AllowUnscannedDevelopmentUploads` to permit uploads without
+a scanner.
+
+Under Appraisal Cycles, open a cycle to configure task scoring. The default
+completion/on-time/quality weights are 40/30/30 and the default appraisal
+contribution is 0%. An unavailable signal is omitted and the available weights
+are rescaled. The first submission is compared to the original deadline in
+company time. Finalization snapshots the score and contribution for that revision.

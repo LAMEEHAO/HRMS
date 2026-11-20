@@ -1,0 +1,17 @@
+@using HrmsLogin.Pages.Dashboard
+@using HrmsLogin.Services
+@model (TaskCalendarModel Page, CalendarCard Card, string Link)
+@{
+    var card = Model.Card;
+    var state = Model.Page.Overdue(card) ? "OVERDUE" : card.Status;
+    var person = card.AssignerId.HasValue ? Model.Page.CommentAuthors.GetValueOrDefault(card.AssignerId.Value) : null;
+    var assignee = Model.Page.Team ? Model.Page.CommentAuthors.GetValueOrDefault(card.EmployeeId) : null;
+    var canDrag = card.Personal && Model.Page.CanEdit && AppraisalTaskService.IsOpen(card.Status);
+}
+<a class="task-chip" href="@Model.Link" data-task-status="@state" draggable="@(canDrag ? "true" : "false")"
+   data-personal-task="@(canDrag ? card.Id : null)" data-task-version="@(canDrag ? card.Version : null)"
+   aria-label="@L["{0}, {1}", L[card.Title], L[TaskCalendarModel.Label(state)]]">
+    @if (person is { Length: > 0 }) { <span class="task-avatar" title="@person" aria-label="@person">@System.Globalization.StringInfo.GetNextTextElement(person)</span> }
+    <span class="task-chip-copy"><strong>@(card.Milestone == null ? card.Title : L[card.Title].Value)</strong>@if (assignee != null) { <small>@assignee</small> }</span>
+    @if (card.Priority == "HIGH") { <span class="task-priority" title="@L["High priority"]" aria-label="@L["High priority"]">!</span> }
+</a>

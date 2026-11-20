@@ -1,0 +1,158 @@
+@page "/Dashboard/{roleDashboard}/tasks/{section}"
+@model HrmsLogin.Pages.Dashboard.TaskCalendarModel
+@using HrmsLogin.Pages.Dashboard
+@using HrmsLogin.Services
+@using System.Globalization
+@{
+    Layout = "_DashboardLayout";
+    var heading = Model.Team ? L["Team Tasks"] : L["My Tasks"];
+    ViewData["Title"] = heading.Value;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = Model.Section;
+    var calendarCards = Model.Cards.Where(c => c.Due >= Model.GridStart && c.Due <= Model.GridEnd).ToLookup(c => c.Due);
+    var agenda = Model.Cards.Where(c => c.Due >= Model.RangeStart && c.Due <= Model.RangeEnd).OrderBy(c => c.Due).ToList();
+    var open = Model.Cards.Where(c => AppraisalTaskService.IsOpen(c.Status)).ToList();
+    var buckets = Model.Team
+        ? new[] { (L["Needs review"].Value, Model.Cards.Where(c => c.Id.HasValue && c.Status == "SUBMITTED")) }
+        : new[] { (L["Overdue"].Value, open.Where(Model.Overdue)), (L["Due today"].Value, open.Where(c => c.Due == Model.Today)),
+            (L["Next 7 days"].Value, open.Where(c => c.Due > Model.Today && c.Due <= Model.Today.AddDays(7))) };
+    var formOpen = Model.Draft.HasValue && Model.CanCreate;
+    string CardLink(CalendarCard c) => Model.Link(id: c.Id, milestone: c.Milestone);
+}
+<link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" />
+<div class="company-page kpi-appraisal-page task-calendar-page" data-task-calendar>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@(Model.Team ? L["My Team"] : L["My Space"])</span><span>›</span><span>@L["Performance"]</span><span>›</span><strong>@heading</strong></nav>
+    @if (Model.Message != null) { <div class="company-alert" role="status">@L[Model.Message]</div> }
+    <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+    @if (!Model.Ready)
+    {
+        <section class="content-card appraisal-panel"><h1>@heading</h1><p>@L["The task calendar database update is required."]</p></section>
+    }
+    else
+    {
+        <section class="content-card appraisal-roadmap task-workspace" aria-labelledby="task-calendar-title">
+            <header class="appraisal-roadmap-heading task-workspace-heading">
+                <div><h1 id="task-calendar-title">@heading</h1><p>@(Model.Team ? L["Assign work and review submissions across your reporting line."] : L["Plan your work and follow appraisal deadlines."])</p></div>
+                <div class="task-toolbar">
+                    <div class="task-segment" aria-label="@L["Calendar date"]">
+                        <a href="@Model.Link(Model.Previous)" aria-label="@L["Previous period"]">‹</a>
+                        <a href="@Model.Link(Model.Today)">@L["Today"]</a>
+                        <a href="@Model.Link(Model.Next)" aria-label="@L["Next period"]">›</a>
+                    </div>
+                    <div class="task-segment task-views" aria-label="@L["Calendar view"]">
+                        @foreach (var view in new[] { "Month", "Week", "Agenda" })
+                        { <a href="@Model.Link(view: view)" aria-current="@(Model.View == view ? "true" : null)">@L[view]</a> }
+                    </div>
+                    @if (Model.CanCreate && !formOpen && Model.Selected == null && Model.SelectedMilestone == null)
+                    { <a class="dashboard-button company-primary-button" href="@Model.Link(draft: Model.Anchor)">@(Model.Team ? L["Assign task"] : L["Add task"])</a> }
+                </div>
+            </header>
+            <form method="get" class="appraisal-filters task-filters" data-smooth-navigation="off">
+                <input type="hidden" name="Date" value="@TaskCalendarModel.Iso(Model.Anchor)" />
+                <input type="hidden" name="View" value="@Model.View" />
+                @if (Model.Team)
+                {
+                    <label>@L["Person"]<select name="Person"><option value="">@L["All reports"]</option>
+                        @foreach (var p in Model.People) { <option value="@p.Id" selected="@(p.Id == Model.Person)">@p.Name</option> }
+                    </select></label>
+                    <label>@L["Status"]<select name="Status"><option value="">@L["All statuses"]</option>
+                        @foreach (var state in new[]{"TODO","IN_PROGRESS","SUBMITTED","APPROVED","RETURNED","OVERDUE","CANCELLED"})
+                        { <option value="@state" selected="@(state == Model.Status)">@L[TaskCalendarModel.Label(state)]</option> }
+                    </select></label>
+                }
+                <label>@L["Cycle"]<select name="Cycle"><option value="">@L["All cycles"]</option>
+                    @foreach (var cycle in Model.Cycles) { <option value="@cycle.Id" selected="@(cycle.Id == Model.Cycle)">@cycle.CycleName</option> }
+                </select></label>
+                <button class="dashboard-button company-cancel-button">@L["Apply filters"]</button>
+            </form>
+            @if (!Model.Team)
+            {
+                @await Html.PartialAsync("_TaskScoreBreakdown", Model.Score)
+            }
+            <div class="task-columns">
+                <section aria-label="@L["Calendar"]" class="task-calendar-main">
+                    <h2>@(Model.View == "Month" ? Model.Anchor.ToString("MMMM yyyy") : $"{Model.RangeStart:dd MMM} – {Model.RangeEnd:dd MMM yyyy}")</h2>
+                    @if (Model.View != "Agenda")
+                    {
+                        <div class="task-month" aria-label="@L["Calendar grid"]">
+                            @for (var offset = 0; offset < 7; offset++)
+                            {
+                                <strong class="task-weekday">@CultureInfo.CurrentCulture.DateTimeFormat.AbbreviatedDayNames[(offset + 1) % 7]</strong>
+                            }
+                            @for (var day = Model.GridStart; day <= Model.GridEnd; day = day.AddDays(1))
+                            {
+                                <div class="task-day @(day == Model.Today ? "is-today" : null) @(day < Model.RangeStart || day > Model.RangeEnd ? "is-outside" : null)" data-task-day="@TaskCalendarModel.Iso(day)">
+                                    @if (Model.CanCreate && !Model.Team)
+                                    { <a class="task-day-number" aria-label="@L["Add task on {0}", day.ToString("D")]" href="@Model.Link(draft: day)">@day.Day</a> }
+                                    else { <span class="task-day-number">@day.Day</span> }
+                                    @if (day == Model.Today) { <span class="task-today">@L["Today"]</span> }
+                                    @foreach (var item in calendarCards[day])
+                                    { @await Html.PartialAsync("_TaskCalendarChip", (Model, item, CardLink(item))) }
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="task-agenda @(Model.View != "Agenda" ? "mobile-agenda" : null)">
+                        @if (agenda.Count == 0) { <p class="task-empty">@L["No tasks in this period."]</p> }
+                        @foreach (var group in agenda.GroupBy(c => c.Due))
+                        {
+                            <section><h3>@group.Key.ToString("ddd, dd MMM") @if (group.Key == Model.Today) { <span class="task-today">@L["Today"]</span> }</h3>
+                                @foreach (var item in group) { @await Html.PartialAsync("_TaskCalendarChip", (Model, item, CardLink(item))) }
+                            </section>
+                        }
+                    </div>
+                </section>
+                <aside class="task-rail @(formOpen || Model.Selected != null || Model.SelectedMilestone != null ? "task-drawer-active" : null)" aria-label="@L["Task details"]">
+                    @if (formOpen)
+                    {
+                        @await Html.PartialAsync("_TaskCalendarCreate", Model)
+                    }
+                    else if (Model.Selected is { } task)
+                    {
+                        @await Html.PartialAsync("_TaskCalendarDetail", Model)
+                    }
+                    else if (Model.SelectedMilestone is { } milestone)
+                    {
+                        <a class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
+                        <h2>@L[milestone.Title]</h2><p>@L["Appraisal milestone"] · @milestone.Due.ToString("D")</p>
+                        <span class="appraisal-badge">@L[milestone.CompletedAt.HasValue ? "Completed" : "To do"]</span>
+                        @if (!Model.Team)
+                        {
+                            <p><a class="dashboard-button company-primary-button" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@milestone.Section" asp-route-mode="view" asp-route-id="@milestone.AppraisalId">@L["Open review"]</a></p>
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var group in buckets)
+                        {
+                            <section class="task-bucket"><h2>@group.Item1</h2>
+                                @if (!group.Item2.Any()) { <p class="task-empty">@L["Nothing to show."]</p> }
+                                @foreach (var item in group.Item2.OrderBy(c => c.Due))
+                                {
+                                    <div class="task-rail-row">
+                                        @if (item.Personal && Model.CanEdit)
+                                        {
+                                            <form method="post" data-smooth-navigation="off" class="task-quick">
+                                                <input type="hidden" name="Input.Id" value="@item.Id" /><input type="hidden" name="Input.Version" value="@item.Version" />
+                                                <input type="hidden" name="Input.Operation" value="complete" />
+                                                <input type="checkbox" data-task-complete aria-label="@L["Complete {0}", item.Title]" />
+                                                <noscript><button>@L["Complete"]</button></noscript>
+                                            </form>
+                                        }
+                                        @await Html.PartialAsync("_TaskCalendarChip", (Model, item, CardLink(item)))
+                                    </div>
+                                }
+                            </section>
+                        }
+                    }
+                </aside>
+            </div>
+        </section>
+        <form method="post" data-task-reschedule data-smooth-navigation="off" hidden>
+            <input type="hidden" name="Input.Operation" value="reschedule" />
+            <input type="hidden" name="Input.Id" /><input type="hidden" name="Input.Version" /><input type="hidden" name="Input.DueDate" />
+        </form>
+    }
+</div>
+@section Scripts { <script src="~/js/task-calendar.js" asp-append-version="true" defer></script> }

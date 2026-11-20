@@ -233,7 +233,7 @@ public sealed class NotificationProcessor(
                         && x.Category == row.Category,
                     ct
                 );
-            if (preference?.RemindersEnabled == false || !await access.CanViewAsync(row, ct))
+            if (row.EntityType == nameof(AppraisalTask) || preference?.RemindersEnabled == false || !await access.CanViewAsync(row, ct))
                 continue;
             // Compare-and-set reserves this reminder across instances. Tasks remain unread
             // independently of reminders; neither read state nor business state is changed.

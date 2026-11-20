@@ -72,6 +72,10 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public string FeedbackLink(long? round = null, bool create = false) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = "appraisal-360", Id = round, CycleFilter = Id, Create = create })!;
     public IReadOnlyList<EmployeeFeedback> FeedbackSummaries { get; private set; } = [];
     public AppraisalDetail? Detail { get; private set; }
+    public TaskScoreBreakdown? TaskPerformance { get; private set; }
+    public bool TaskCalendarReady { get; private set; }
+    public AppraisalTaskPolicy? TaskPolicy { get; private set; }
+
     public AppraisalFormVersion? Template { get; private set; }
     public IReadOnlyList<AppraisalFormSection> TemplateSections { get; private set; } = [];
     public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
@@ -102,6 +106,17 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     private async Task Load(bool editor, CancellationToken ct)
     {
         if (!Ready) return;
+        if (IsSetup && Id is long taskCycle && Mode == "cycle" && await AppraisalTaskService.ReadyAsync(db, ct))
+        {
+            var valid = await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == taskCycle && c.CompanyId == Actor.CompanyId
+                && c.WorkflowVersion == 2 && c.DeletedAt == null, ct);
+            if (valid)
+            {
+                TaskCalendarReady = true;
+                TaskPolicy = await db.Set<AppraisalTaskPolicy>().AsNoTracking().SingleOrDefaultAsync(p => p.CycleId == taskCycle, ct)
+                    ?? new AppraisalTaskPolicy { CycleId = taskCycle };
+            }
+        }
         if (!IsSetup)
             Cycles = await service.CycleRowsAsync(Section, ct);
         if (IsSetup)
@@ -207,6 +222,30 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             if (Id.HasValue)
             {
                 Detail = await service.DetailAsync(Section, Id.Value, ct);
+                if (Section == "my-scorecard" && Detail != null && await AppraisalTaskService.ReadyAsync(db, ct))
+                {
+                    var review = Detail;
+                    if (!review.Legacy && review.ReleasedAt.HasValue)
+                    {
+                        var snapshot = await db.Set<AppraisalReviewVersion>().AsNoTracking()
+                            .Where(v => v.AppraisalId == review.Id && v.Revision == review.Revision && v.Kind == "FINAL")
+                            .Select(v => v.PayloadJson).SingleOrDefaultAsync(ct);
+                        if (snapshot != null)
+                        {
+                            using var document = JsonDocument.Parse(snapshot);
+                            if (document.RootElement.GetProperty("payload").TryGetProperty("taskPerformance", out var breakdown)
+                                && breakdown.ValueKind == JsonValueKind.Object)
+                                TaskPerformance = breakdown.Deserialize<TaskScoreBreakdown>();
+                        }
+                    }
+                    else if (!review.Legacy)
+                    {
+                        var cycleId = await db.Set<Appraisal>().Where(a => a.Id == review.Id)
+                            .Select(a => a.AppraisalCycleId).SingleAsync(ct);
+                        TaskPerformance = await AppraisalTaskService.ScoreAsync(db, Actor.CompanyId, cycleId,
+                            review.EmployeeId, DateTimeOffset.UtcNow, CompanyZone, ct);
+                    }
+                }
                 if (Section == "my-appraisal" && Actor.EmployeeId.HasValue && HttpContext.RequestServices.GetService<FeedbackService>() is { } feedback && await feedback.Ready(ct))
                 {
                     var cycle = await db.Set<Appraisal>().Where(a => a.Id == Id.Value).Select(a => a.AppraisalCycleId).SingleAsync(ct);
@@ -270,6 +309,53 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         catch (Exception e) when (e is AppraisalRuleException or System.ComponentModel.DataAnnotations.ValidationException)
         { ModelState.AddModelError("", e.Message); await Load(false, ct); return Page(); }
     }
+    public async Task<IActionResult> OnPostTaskPolicyAsync(long taskCycle, int? completion, int? onTime,
+        int? quality, int? contribution, string? policyVersion, CancellationToken ct)
+    {
+        try
+        {
+            await Initialize(ct);
+            if (!IsSetup || !Can("edit", "cycle.manage") || !await AppraisalTaskService.ReadyAsync(db, ct)) return Forbid();
+            if (!ModelState.IsValid || completion is not (>= 0 and <= 100) || onTime is not (>= 0 and <= 100)
+                || quality is not (>= 0 and <= 100) || contribution is not (>= 0 and <= 100)
+                || completion + onTime + quality != 100)
+                throw new AppraisalRuleException(Loc.T("Enter signal weights totaling 100% and an appraisal contribution from 0 to 100%."));
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+                var actor = await service.AccessAsync(Section, ct);
+                AppraisalAuthorization.Operation(actor, "edit", "cycle.manage");
+                var cycle = await db.Set<AppraisalCycle>().SingleOrDefaultAsync(c => c.Id == taskCycle
+                    && c.CompanyId == actor.CompanyId && c.DeletedAt == null && c.WorkflowVersion == 2, ct);
+                if (cycle == null) throw new UnauthorizedAccessException();
+                if (cycle.WorkflowState is not ("DRAFT" or "OPEN") || await db.Set<Appraisal>().AnyAsync(a =>
+                    a.AppraisalCycleId == taskCycle && a.ReleasedAt != null, ct))
+                    throw new AppraisalRuleException(Loc.T("Task scoring is locked after the first result is released or the cycle closes."));
+                var policy = await db.Set<AppraisalTaskPolicy>().SingleOrDefaultAsync(p => p.CycleId == taskCycle, ct);
+                if (Convert.ToBase64String(policy?.Version ?? []) != (policyVersion ?? ""))
+                    throw new AppraisalRuleException(Loc.T("The scoring policy changed. Reload before saving."));
+                if (policy == null) { policy = new() { CycleId = taskCycle }; db.Add(policy); }
+                policy.Completion = completion.Value;
+                policy.OnTime = onTime.Value;
+                policy.Quality = quality.Value;
+                policy.Contribution = contribution.Value;
+                HttpContext.RequestServices.GetRequiredService<IHrmsAuditWriter>().Record(nameof(AppraisalCycle), AuditAction.Update,
+                    taskCycle, "Task calendar scoring policy updated", new { companyId = actor.CompanyId, completion, onTime, quality, contribution });
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            });
+            Message = Loc.T("Task scoring policy saved.");
+            return Redirect(Link("cycle", taskCycle));
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (Exception ex) when (ex is AppraisalRuleException or DbUpdateConcurrencyException)
+        {
+            Message = ex is AppraisalRuleException ? ex.Message : Loc.T("The scoring policy changed. Reload before saving.");
+            return Redirect(Link("cycle", taskCycle));
+        }
+    }
+
     public async Task<IActionResult> OnGetExportAsync(CancellationToken ct)
     {
         try

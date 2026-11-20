@@ -199,6 +199,7 @@ builder.Services.AddScoped<NotificationRouter>();
 builder.Services.AddScoped<NotificationInbox>();
 builder.Services.AddScoped<NotificationProcessor>();
 builder.Services.AddHostedService<NotificationWorker>();
+builder.Services.AddHostedService<AppraisalTaskReminderWorker>();
 builder.Services.AddHostedService<NotificationEmailWorker>();
 builder.Services.AddRateLimiter(options =>
 {
@@ -356,6 +357,7 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
 }
 builder.Services.AddScoped<AppraisalAuthorization>();
 builder.Services.AddScoped<AppraisalService>();
+builder.Services.AddScoped<AppraisalTaskService>();
 builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<CompensationReviewService>();
 builder.Services.AddScoped<AssetService>();
