@@ -3,12 +3,13 @@
 @model (TaskCalendarModel Page, CalendarCard Card, string Link)
 @{
     var card = Model.Card;
-    var state = Model.Page.Overdue(card) ? "OVERDUE" : card.Status;
+    var overdue = Model.Page.Team ? Model.Page.Overdue(card) : card.Due < Model.Page.Today && card.Status is "TODO" or "IN_PROGRESS";
+    var state = overdue ? "OVERDUE" : card.Status;
     var person = card.AssignerId.HasValue ? Model.Page.CommentAuthors.GetValueOrDefault(card.AssignerId.Value) : null;
     var assignee = Model.Page.Team ? Model.Page.CommentAuthors.GetValueOrDefault(card.EmployeeId) : null;
     var canDrag = card.Personal && Model.Page.CanEdit && AppraisalTaskService.IsOpen(card.Status);
 }
-<a class="task-chip" href="@Model.Link" data-task-status="@state" draggable="@(canDrag ? "true" : "false")"
+<a class="task-chip" href="@Model.Link" data-task-status="@state" data-task-personal="@(card.Personal ? "true" : null)" draggable="@(canDrag ? "true" : "false")"
    data-personal-task="@(canDrag ? card.Id : null)" data-task-version="@(canDrag ? card.Version : null)"
    aria-label="@L["{0}, {1}", L[card.Title], L[TaskCalendarModel.Label(state)]]">
     @if (person is { Length: > 0 }) { <span class="task-avatar" title="@person" aria-label="@person">@System.Globalization.StringInfo.GetNextTextElement(person)</span> }

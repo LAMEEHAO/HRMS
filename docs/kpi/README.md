@@ -108,3 +108,34 @@ completion/on-time/quality weights are 40/30/30 and the default appraisal
 contribution is 0%. An unavailable signal is omitted and the available weights
 are rescaled. The first submission is compared to the original deadline in
 company time. Finalization snapshots the score and contribution for that revision.
+
+### Task attachments (phase 1)
+
+Install `Database/197_TaskAttachments.sql` after the task calendar migration.
+It adds attachment metadata and private SQL blob storage for existing task IDs.
+The original calendar upload flow remains in use while the new components are
+integrated. The new API is available to Razor pages through `_TaskFilePanel`,
+with `task-files.css` and `task-files.js`.
+
+The authenticated Razor Page is `/Dashboard/{roleDashboard}/tasks/{section}/files`.
+Use the My Tasks or Team Tasks section for the owner or reporting line. Use the
+Staff Scorecard section for authorized HR readers of assigned tasks. All POSTs
+use the standard Razor antiforgery header.
+
+| Method and handler | Request |
+| --- | --- |
+| GET | `taskId` and optional `history=true` |
+| POST `Upload` | Multipart `taskId`, `kind`, `uploadId` (a request GUID), and repeated `attachments` |
+| POST `Replace` | Multipart `taskId`, `uploadId`, `expectedVersion` from the list response, and repeated `attachments` |
+| POST `Remove` | `taskId` and `fileId` |
+| GET `Download` | Use the signed download URL from the list response |
+
+Uploads require `Recruitment:Files:ScannerPath`. The API saves only scanned files.
+Configure `KpiAppraisal:Tasks:MaxFileBytes`, `MaxFilesPerTask` and
+`DeniedExtensions` in the same section. The default is 10 MB per file and ten
+active files per task, with a 30 MB per request limit. Replacement keeps
+superseded submissions available through history and excludes them from the
+active file limit. Soft-deleted files disappear from both lists and can no
+longer be downloaded. Downloads expire after five minutes and remain subject to
+current access and scan status. PDF preview depends on browser support, with
+download available as a fallback.

@@ -44,6 +44,19 @@ public sealed class AppraisalTaskService(HrmsDbContext db, ICompanyTimeService t
         await db.Employees.AsNoTracking().Where(x => x.CompanyId == company && x.IsActive && x.DeletedAt == null)
             .OrderBy(x => x.FullName).ThenBy(x => x.Id).Select(x => new TaskPerson(x.Id, x.FullName ?? x.EmployeeNo ?? "", x.SuperiorId)).ToListAsync(ct);
 
+    public async Task<HashSet<long>> EmployeesWithActiveLoginsAsync(long companyId, IEnumerable<long> employeeIds, CancellationToken ct)
+    {
+        var ids = employeeIds.Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        var linked = await (from user in db.Users
+                            join employee in db.Employees on user.EmployeeId equals employee.Id
+                            where ids.Contains(employee.Id) && employee.CompanyId == companyId
+                                && employee.IsActive && employee.DeletedAt == null
+                                && user.IsActive && user.DeletedAt == null && user.LockedAt == null
+                            select employee.Id).Distinct().ToListAsync(ct);
+        return linked.ToHashSet();
+    }
+
     public static HashSet<long> Reports(IEnumerable<TaskPerson> people, long supervisor)
     {
         var children = people.ToLookup(x => x.SuperiorId);
@@ -224,12 +237,12 @@ public sealed class AppraisalTaskService(HrmsDbContext db, ICompanyTimeService t
             throw new AppraisalRuleException(Loc.T("Personal tasks cannot be scored or carry supervisor materials."));
         if (team)
         {
+            var eligible = await EmployeesWithActiveLoginsAsync(actor.CompanyId, assignees, ct);
+            if (assignees.Any(id => !eligible.Contains(id)))
+                throw new AppraisalRuleException(Loc.T("Each assignee needs an active linked HRMS login to see this task."));
             var cycle = await db.Set<AppraisalCycle>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == input.CycleId
                 && x.CompanyId == actor.CompanyId && x.WorkflowVersion == 2 && x.WorkflowState == "OPEN"
                 && x.DeletedAt == null, ct) ?? throw new AppraisalRuleException(Loc.T("Select an open appraisal cycle."));
-            if (input.DueDate.AddDays((input.Repeat - 1) * input.EveryDays) > (cycle.FinalizationDue ?? cycle.PeriodEnd)
-                || input.StartDate < cycle.PeriodStart)
-                throw new AppraisalRuleException(Loc.T("Every occurrence must fit within the cycle dates."));
             if (input.GoalId is long goal && !await db.Set<AppraisalGoal>().AnyAsync(x => x.Id == goal
                 && x.CompanyId == actor.CompanyId && x.CycleId == cycle.Id && x.DeletedAt == null && x.ArchivedAt == null
                 && x.PublishedVersionId != null && (x.Kind == "CORPORATE" || (assignees.Length == 1 && x.OwnerEmployeeId == assignees[0])), ct))

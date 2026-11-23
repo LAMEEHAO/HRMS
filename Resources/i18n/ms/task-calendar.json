@@ -106,5 +106,15 @@
   "Select an open appraisal cycle.": "Pilih kitaran penilaian yang dibuka.",
   "This action is unavailable in the current status or requires a reason.": "Tindakan ini tidak tersedia dalam status semasa atau memerlukan sebab.",
   "This appraisal cycle is closed.": "Kitaran penilaian ini telah ditutup.",
-  "This task changed. Reload it before continuing.": "Tugas ini telah berubah. Muat semula sebelum meneruskan."
+  "This task changed. Reload it before continuing.": "Tugas ini telah berubah. Muat semula sebelum meneruskan.",
+  "Counts {0}% of your appraisal": "Menyumbang {0}% kepada penilaian anda",
+  "Materials": "Bahan",
+  "Nothing here": "Tiada rekod",
+  "Your submission": "Serahan anda",
+  "Assigned to": "Ditugaskan kepada",
+  "The attachment scanner is not configured. Contact your HRMS administrator.": "Pengimbas lampiran belum dikonfigurasikan. Hubungi pentadbir HRMS anda.",
+  "The attachment did not pass the virus scan.": "Lampiran gagal melepasi imbasan virus.",
+  "Each assignee needs an active linked HRMS login to see this task.": "Setiap penerima tugas memerlukan akaun HRMS aktif yang dipautkan untuk melihat tugas ini.",
+  "{0} · Login unavailable": "{0} · Log masuk tidak tersedia",
+  "The assignee cannot see this task until their HRMS login is active and linked.": "Penerima tidak dapat melihat tugas ini sehingga akaun HRMS mereka dipautkan dan aktif."
 }

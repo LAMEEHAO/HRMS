@@ -8,32 +8,52 @@
     var closed = assigned && !Model.Cycles.Any(c => c.Id == item.CycleId && c.WorkflowState == "OPEN");
     var canAct = Model.CanEdit && !closed && AppraisalTaskService.IsOpen(item.Status);
     var review = Model.Team && Model.CanApprove && !closed && item.Status == "SUBMITTED";
+    var canComment = Model.CanEdit && !review && (Model.Team || !assigned) && item.Status != "CANCELLED";
     var reschedule = canAct && !Model.Team && !assigned;
     var canReopen = Model.Team && Model.CanApprove && !closed && item.Status == "APPROVED";
+    var priority = item.Priority == "HIGH" ? "High priority" : item.Priority == "LOW" ? "Low priority" : "Normal priority";
+    var overdue = item.DueDate < Model.Today && (Model.Team ? AppraisalTaskService.IsOpen(item.Status) : item.Status is "TODO" or "IN_PROGRESS");
+    var steps = new[] { "TODO", "IN_PROGRESS", "SUBMITTED", "APPROVED" };
+    var current = item.Status == "RETURNED" ? 1 : Array.IndexOf(steps, item.Status);
 }
 <a class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
 <h2>@item.Title</h2>
-<p>@item.StartDate.ToString("dd MMM") – <strong>@item.DueDate.ToString("dd MMM yyyy")</strong> · @L[item.Priority == "HIGH" ? "High priority" : item.Priority == "LOW" ? "Low priority" : "Normal priority"]</p>
-@if (item.DueDate != item.OriginalDue) { <p class="task-muted">@L["Original due date"] · @item.OriginalDue.ToString("dd MMM yyyy")</p> }
-<span class="appraisal-badge" data-task-status="@item.Status">@L[TaskCalendarModel.Label(item.Status)]</span>
-@if (item.DueDate < Model.Today && AppraisalTaskService.IsOpen(item.Status))
-{ <span class="appraisal-badge task-overdue">@L["Overdue"]</span> }
-@if (assigned)
+@if (Model.Team && !Model.EmployeesWithActiveLogins.Contains(item.EmployeeId))
 {
-    <p class="task-muted">@L["Assigned by"] @Model.CommentAuthors.GetValueOrDefault(item.AssignerId!.Value, L["Supervisor"].Value)
-        @if (Model.Team) { <span> · @Model.CommentAuthors.GetValueOrDefault(item.EmployeeId)</span> }
-    </p>
-    <ol class="task-stepper" aria-label="@L["Task progress"]">
-        @foreach (var state in new[]{ "TODO", "IN_PROGRESS", "SUBMITTED", item.Status == "RETURNED" ? "RETURNED" : "APPROVED" })
-        { <li aria-current="@(state == item.Status ? "step" : null)">@L[TaskCalendarModel.Label(state)]</li> }
-    </ol>
+    <p class="task-muted" role="status">@L["The assignee cannot see this task until their HRMS login is active and linked."]</p>
 }
-@if (Model.LinkedGoal != null) { <p><strong>@L["Linked KPI"]</strong> · @Model.LinkedGoal</p> }
+<div class="task-detail-badges">
+    <span class="task-chip" data-task-status="@(overdue ? "OVERDUE" : item.Status)">@L[TaskCalendarModel.Label(overdue ? "OVERDUE" : item.Status)]</span>
+    @if (Model.Team && overdue && item.Status == "RETURNED")
+    { <span class="appraisal-badge">@L[TaskCalendarModel.Label(item.Status)]</span> }
+    <span class="appraisal-badge">@(assigned ? L["Supervisor"] : L["Personal"])</span>
+    <span class="appraisal-badge">@L[priority]</span>
+</div>
+<ol class="task-stepper" aria-label="@L["Task progress"]">
+    @for (var i = 0; i < steps.Length; i++)
+    { <li class="@(i < current ? "is-done" : null)" aria-current="@(i == current ? "step" : null)"><span aria-hidden="true">@(i + 1)</span>@L[TaskCalendarModel.Label(steps[i])]</li> }
+</ol>
+<dl class="task-meta">
+    @if (Model.Team)
+    {
+        <dt>@L["Assigned to"]</dt><dd>@Model.CommentAuthors.GetValueOrDefault(item.EmployeeId, L["Employee"].Value)</dd>
+        <dt>@L["Start date"]</dt><dd>@item.StartDate.ToString("dd MMM yyyy")</dd>
+    }
+    <dt>@L["Due date"]</dt><dd>@item.DueDate.ToString("dd MMM yyyy")</dd>
+    @if (item.DueDate != item.OriginalDue) { <dt>@L["Original due date"]</dt><dd>@item.OriginalDue.ToString("dd MMM yyyy")</dd> }
+    <dt>@L["Priority"]</dt><dd>@L[priority]</dd>
+    <dt>@L["Linked KPI"]</dt><dd>@(Model.LinkedGoal ?? "—")</dd>
+    <dt>@L["Assigned by"]</dt><dd>@(assigned ? Model.CommentAuthors.GetValueOrDefault(item.AssignerId!.Value, L["Supervisor"].Value) : "—")</dd>
+</dl>
 @if (item.Quality != null) { <p><strong>@L["Quality rating"]</strong> · @item.Quality / 5</p> }
 @if (item.Description.Length > 0) { <div class="task-description">@Html.Raw(LearningMarkdownRenderer.RenderToHtml(item.Description, allowImages: false))</div> }
+@if (!Model.Team && !Model.Files.Any(file => !file.Submission))
+{
+    <section class="task-detail-section"><h3>@L["Materials"]</h3><p class="task-empty">@L["Nothing here"]</p></section>
+}
 @foreach (var group in Model.Files.GroupBy(x => x.Submission))
 {
-    <section class="task-detail-section"><h3>@(group.Key ? L["Submitted files"] : L["Supervisor materials"])</h3><ul>
+    <section class="task-detail-section"><h3>@(group.Key ? L["Submitted files"] : L[Model.Team ? "Supervisor materials" : "Materials"])</h3><ul>
         @foreach (var file in group)
         {
             var href = Model.FileLink(file.Id);
@@ -44,19 +64,12 @@
         }
     </ul></section>
 }
-@if (Model.Comments.Count > 0)
+@if (canAct || canComment || review || canReopen)
 {
-    <section class="task-detail-section"><h3>@L["Comments"]</h3>
-    @foreach (var comment in Model.Comments)
-    { <article><strong>@Model.CommentAuthors.GetValueOrDefault(comment.AuthorId, L["Employee"].Value)</strong><p>@comment.Text</p></article> }
-    </section>
-}
-@if (Model.CanEdit && item.Status != "CANCELLED" || review || canReopen)
-{
-    <form method="post" enctype="multipart/form-data" data-smooth-navigation="off" class="task-form task-detail-section">
+    <form method="post" data-smooth-navigation="off" class="task-form task-detail-section">
         <input type="hidden" name="Input.Id" value="@item.Id" /><input type="hidden" name="Input.Version" value="@version" />
         @if (review) { <label>@L["Quality rating (1–5)"]<input asp-for="Input.Quality" type="number" min="1" max="5" /></label> }
-        @if (canAct && !Model.Team && assigned) { <label>@L["Work files"]<input name="Input.Files" type="file" multiple /></label> }
+        @if (canAct && !Model.Team && assigned) { <h3>@L["Your submission"]</h3><label>@L["Work files"]<input name="Input.Files" type="file" multiple /></label> }
         <label>@L["Note or reason"]<textarea asp-for="Input.Note" rows="3" maxlength="4000"></textarea></label>
         @if (reschedule || Model.Team && canAct) { <label>@L["New due date"]<input name="Input.DueDate" type="date" value="@TaskCalendarModel.Iso(item.DueDate)" /></label> }
         <div class="task-action-row">
@@ -67,16 +80,23 @@
             }
             else if (canAct && !Model.Team)
             {
-                <button name="Input.Operation" value="@(assigned ? "submit" : "complete")" class="dashboard-button company-primary-button">@(assigned ? L["Submit work"] : L["Complete"])</button>
+                <button name="Input.Operation" value="@(assigned ? "submit" : "complete")" formenctype="@(assigned ? "multipart/form-data" : null)" class="dashboard-button company-primary-button">@(assigned ? L["Submit work"] : L["Complete"])</button>
                 @if (assigned && item.Status == "TODO") { <button name="Input.Operation" value="start" class="dashboard-button company-cancel-button">@L["Start work"]</button> }
             }
             @if (canReopen) { <button name="Input.Operation" value="reopen" class="dashboard-button company-cancel-button">@L["Reopen"]</button> }
             @if (Model.Team && canAct) { <button name="Input.Operation" value="extend" class="dashboard-button company-cancel-button">@L["Extend deadline"]</button> }
             @if (reschedule) { <button name="Input.Operation" value="reschedule" class="dashboard-button company-cancel-button">@L["Reschedule"]</button> }
             @if (canAct && (Model.Team || !assigned)) { <button name="Input.Operation" value="cancel" class="dashboard-button company-cancel-button">@L["Cancel task"]</button> }
-            @if (Model.CanEdit) { <button name="Input.Operation" value="comment" class="dashboard-button company-cancel-button">@L["Add comment"]</button> }
+            @if (canComment) { <button name="Input.Operation" value="comment" class="dashboard-button company-cancel-button">@L["Add comment"]</button> }
         </div>
     </form>
+}
+@if (Model.Comments.Count > 0)
+{
+    <section class="task-detail-section"><h3>@L["Comments"]</h3>
+    @foreach (var comment in Model.Comments)
+    { <article><strong>@Model.CommentAuthors.GetValueOrDefault(comment.AuthorId, L["Employee"].Value)</strong><p>@comment.Text</p></article> }
+    </section>
 }
 <dialog class="task-preview" data-task-preview-dialog aria-label="@L["Attachment preview"]">
     <form method="dialog"><button class="dashboard-button company-cancel-button">@L["Close"]</button></form>

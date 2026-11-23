@@ -23,7 +23,7 @@
 </section>
 <div class="score-tiles" aria-label="@L["Filter scorecards on this page"]" title="@L["Counts and quick filters cover the scorecards on this page."]">
 @foreach(var tile in new[]{("active",L["Active scorecards"].Value,rows.Count(r=>!Complete(r.State)&&r.State!="CANCELLED"),"list"),("action",L["Needs action"].Value,rows.Count(r=>Actionable(r.State)),"draft"),("overdue",L["Overdue"].Value,rows.Count(r=>!Complete(r.State)&&r.State!="CANCELLED"&&r.Due<Model.Today),"overdue"),("complete",L["Completed"].Value,rows.Count(r=>Complete(r.State)),"met")}){
-<button type="button" class="content-card" data-score-filter="@tile.Item1" aria-pressed="@(tile.Item1=="active"?"true":"false")"><span class="score-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon",tile.Item4)</span><span><strong>@tile.Item3</strong><small>@tile.Item2</small></span></button>}
+<button type="button" class="content-card" data-score-filter="@tile.Item1" data-dashboard-press-card aria-pressed="@(tile.Item1=="active"?"true":"false")"><span class="score-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon",tile.Item4)</span><span><strong>@tile.Item3</strong><small>@tile.Item2</small></span></button>}
 </div>
 <form method="get" class="content-card score-filters" data-score-filters>
 <label><span>@L["Search"]</span><span class="score-search">@await Html.PartialAsync("_CorporateKpiIcon","search")<input name="Search" value="@Model.Search" placeholder="@L["Cycle name"]" maxlength="150" /></span></label>

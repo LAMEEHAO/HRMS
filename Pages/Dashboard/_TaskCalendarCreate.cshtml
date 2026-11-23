@@ -10,10 +10,18 @@
     @if (Model.Team)
     {
         <label>@L["Assignees"]<select asp-for="Input.Assignees" multiple required size="5">
-            @foreach (var person in Model.People) { <option value="@person.Id">@person.Name</option> }
-        </select></label>
+            @foreach (var person in Model.People)
+            {
+                var hasLogin = Model.EmployeesWithActiveLogins.Contains(person.Id);
+                <option value="@person.Id" disabled="@(!hasLogin)">@(hasLogin ? person.Name : L["{0} · Login unavailable", person.Name].Value)</option>
+            }
+        </select>
+        @if (Model.People.Any(person => !Model.EmployeesWithActiveLogins.Contains(person.Id)))
+        { <small>@L["Each assignee needs an active linked HRMS login to see this task."]</small> }
+        </label>
         <label>@L["Review cycle"]<select asp-for="Input.CycleId" required><option value="">@L["Select cycle"]</option>
-            @foreach (var cycle in Model.Cycles.Where(c => c.WorkflowState == "OPEN")) { <option value="@cycle.Id">@cycle.CycleName</option> }
+            @foreach (var cycle in Model.Cycles.Where(c => c.WorkflowState == "OPEN"))
+            { <option value="@cycle.Id">@cycle.CycleName</option> }
         </select></label>
         <label>@L["Linked KPI"]<select asp-for="Input.GoalId"><option value="">@L["None"]</option>
             @foreach (var goal in Model.Goals) { <option value="@goal.Id" data-cycle="@goal.CycleId" data-employee="@goal.EmployeeId">@goal.Title</option> }

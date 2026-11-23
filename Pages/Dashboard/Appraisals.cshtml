@@ -10,6 +10,7 @@
     ViewData["CurrentModule"] = Model.Definition.Groups.SelectMany(group => group.Items).Any(item => item.Slug == workspaceSlug) ? workspaceSlug : Model.Section;
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/appraisal-cycle-progress.css" asp-append-version="true" />
 @if (Model.TaskPerformance != null) { <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" /> }
 @if (Model.FeedbackSummaries.Count > 0) { <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" /> }
 <div class="company-page setup-page kpi-appraisal-page @(Model.Section == "my-appraisal" ? "my-appraisal-page" : null) @(Model.Section == "my-scorecard" ? "my-scorecard-page" : null) @(Model.Section is "corporate-kpi" or "site-operational-kpi" ? "corporate-kpi-page" : null) @(Model.Section == "site-operational-kpi" ? "site-kpi-page" : null)">
@@ -25,7 +26,7 @@
 <div id="site-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your saved company permissions control creating, editing and publishing objectives. Progress requires a published definition and an open cycle."]</p></div>
 }else{<span class="access-badge">@(Model.Actor.Access.CanEdit? L["Manage"] : L["View only"])</span>}
     </div></header>
-    @if(Model.Message!=null){<div class="company-alert" role="status"><p>@Model.Message</p></div>}
+    @if(Model.Message!=null){<div class="company-alert" role="status" data-appraisal-message><p>@Model.Message</p></div>}
     <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
     @if(!Model.Ready){<section class="content-card appraisal-panel"><h2>@L["Appraisal setup required"]</h2><p>@L["The approved KPI schema has not been installed. Existing appraisal records have not been changed."]</p></section>}
     else
@@ -62,4 +63,4 @@
         }
     }
 </div>
-@section Scripts {<script src="~/js/appraisals.js" asp-append-version="true" defer></script><script src="~/js/my-scorecard.js" asp-append-version="true" defer></script><script src="~/js/site-kpi.js" asp-append-version="true" defer></script><script src="~/js/appraisal-timeline.js" asp-append-version="true" defer></script>}
+@section Scripts {<script src="~/js/appraisal-cycle-progress.js" asp-append-version="true" defer></script><script src="~/js/appraisals.js" asp-append-version="true" defer></script><script src="~/js/my-scorecard.js" asp-append-version="true" defer></script><script src="~/js/site-kpi.js" asp-append-version="true" defer></script><script src="~/js/appraisal-timeline.js" asp-append-version="true" defer></script>}

@@ -3,6 +3,22 @@
         const root = document.querySelector('[data-task-calendar]:not([data-initialized])');
         if (!root) return;
         root.dataset.initialized = 'true';
+        const filters = root.querySelector('[data-task-calendar-filters]');
+        filters?.addEventListener('change', event => {
+            if (event.target.matches('select')) filters.requestSubmit();
+        });
+        root.querySelectorAll('[data-task-more], .task-score-info').forEach(button => {
+            const panel = document.getElementById(button.getAttribute('popovertarget'));
+            panel?.addEventListener('beforetoggle', event => {
+                if (event.newState !== 'open') return;
+                const rect = button.getBoundingClientRect();
+                const width = Math.min(panel.classList.contains('task-formula-popover') ? 340 : 250, innerWidth - 24);
+                panel.style.width = width + 'px';
+                panel.style.left = Math.max(12, Math.min(rect.left, innerWidth - width - 12)) + 'px';
+                panel.style.top = Math.min(rect.bottom + 5, innerHeight - 100) + 'px';
+                panel.style.maxHeight = Math.max(80, innerHeight - Math.min(rect.bottom + 5, innerHeight - 100) - 12) + 'px';
+            });
+        });
         let dragged;
         const reschedule = root.querySelector('[data-task-reschedule]');
         root.addEventListener('dragstart', event => {
@@ -59,6 +75,14 @@
             cycle.addEventListener('change', filterGoals);
             assignees.addEventListener('change', filterGoals);
             filterGoals();
+        }
+
+        if (create) {
+            const start = create.elements.namedItem('Input.StartDate');
+            const due = create.elements.namedItem('Input.DueDate');
+            const updateDueMinimum = () => { due.min = start.value; };
+            start.addEventListener('input', updateDueMinimum);
+            updateDueMinimum();
         }
 
         const dialog = root.querySelector('[data-task-preview-dialog]');

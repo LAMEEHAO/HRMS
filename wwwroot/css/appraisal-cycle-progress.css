@@ -1,0 +1,201 @@
+.kpi-appraisal-page :is(.cycle-participants, .cycle-feedback-panel) {
+    background: var(--ap-surface);
+    border: 1px solid var(--ap-line);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--dash-ink) 6%, transparent);
+    min-width: 0;
+}
+.cycle-section-heading, .cycle-heading-title, .cycle-row-actions, .cycle-filter-chips,
+.cycle-participant-toolbar, .cycle-round-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.cycle-section-heading { justify-content: space-between; gap: 12px; }
+.cycle-section-heading h2, .cycle-heading-title h3 { margin: 0; }
+.cycle-section-heading p { margin: 6px 0 0; color: var(--ap-muted); }
+.cycle-participant-toolbar { flex: 1 1 100%; min-width: 0; justify-content: flex-start; flex-wrap: wrap; gap: 12px; }
+.kpi-appraisal-page label.cycle-participant-search { position: relative; display: block; flex: none; width: min(280px, 100%); }
+.cycle-participant-search svg { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; pointer-events: none; color: var(--ap-muted); }
+.kpi-appraisal-page .cycle-participant-toolbar .cycle-participant-search input[type="search"] { width: 100%; box-sizing: border-box; height: 40px; min-height: 40px; padding: 0 12px; padding-inline-start: 40px; text-overflow: clip; }
+.cycle-filter-chips { flex: 1 1 280px; min-width: 0; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: thin; }
+.cycle-filter-chips button, .cycle-icon-button, .cycle-text-button { cursor: pointer; }
+.kpi-appraisal-page .cycle-filter-chips button { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 40px; border: 1px solid var(--ap-line); background: var(--ap-surface); color: var(--ap-muted); white-space: nowrap; }
+.kpi-appraisal-page .cycle-filter-chips button[aria-pressed="true"] { color: var(--dash-ink); border-color: color-mix(in srgb, var(--ap-accent) 45%, var(--ap-line)); background: var(--dash-blue-soft); }
+.cycle-filter-chips button[data-empty="true"] { opacity: .6; }
+.kpi-appraisal-page .cycle-filter-chips button:focus-visible { outline-offset: -3px; }
+.cycle-icon-button, .cycle-text-button { color: var(--ap-accent); background: transparent; border: 0; padding: 6px; }
+.cycle-icon-button { line-height: 0; border-radius: 8px; }
+.cycle-text-button { font: inherit; text-decoration: underline; }
+.kpi-appraisal-page :is(.cycle-icon-button, .cycle-text-button, .cycle-filter-chips button):focus:not(:focus-visible) { outline: none; }
+.cycle-icon-button:hover, .cycle-text-button:hover { background: var(--dash-blue-soft); }
+.cycle-actions-menu {
+    position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+    min-width: 220px; max-width: calc(100vw - 16px); padding: 6px;
+    background: var(--ap-surface); color: var(--dash-ink); border: 1px solid var(--ap-line);
+    border-radius: 12px; box-shadow: 0 8px 24px color-mix(in srgb, var(--dash-ink) 14%, transparent);
+}
+.cycle-actions-menu:popover-open { display: grid; animation: cycle-menu-enter 150ms ease-out both; }
+.cycle-actions-menu [role="menuitem"] {
+    display: flex; align-items: center; gap: 8px; min-height: 40px;
+    padding: 0 10px; border: 0; border-radius: 8px; background: transparent;
+    color: inherit; text-align: start; font: inherit; font-size: 14px; cursor: pointer;
+}
+.cycle-actions-menu [role="menuitem"]:is(:hover, :focus-visible) { background: var(--dash-blue-soft); }
+.cycle-actions-menu [role="menuitem"] svg { flex: 0 0 16px; width: 16px; height: 16px; }
+.cycle-actions-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--ap-line); }
+.cycle-actions-menu .cycle-menu-danger { color: var(--dash-danger, #b42318); }
+.cycle-actions-menu .cycle-menu-danger:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 9%, var(--ap-surface)); }
+@keyframes cycle-menu-enter { from { opacity: 0; transform: translateY(-6px); } }
+.cycle-participant-table-wrap { margin-top: 16px; max-height: 38rem; overflow-y: auto; }
+.kpi-appraisal-page table.cycle-participant-table { width: 100%; min-width: 0; table-layout: fixed; }
+.kpi-appraisal-page .cycle-participant-table :is(th,td) { padding: 10px 8px; min-width: 0; white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.kpi-appraisal-page .cycle-participant-table th { white-space: nowrap; position: sticky; top: 0; z-index: 1; background: var(--ap-surface); }
+.cycle-participant-table :is(th,td):first-child { width: 22%; padding-inline-start: 24px; }
+.cycle-participant-table td:first-child { position: relative; }
+.cycle-participant-table tr[data-dialog] { cursor: pointer; }
+.cycle-participant-table tbody tr:hover td { background: var(--dash-blue-soft); }
+.cycle-tone, .cycle-participant-table tr { --cycle-tone: var(--ap-accent); }
+.cycle-participant-table [data-tone="success"], .cycle-tone[data-tone="success"] { --cycle-tone: var(--dash-success, #16834b); }
+.cycle-participant-table [data-tone="danger"], .cycle-tone[data-tone="danger"], .cycle-danger-zone { --cycle-tone: var(--dash-danger, #b42318); }
+.cycle-participant-table [data-tone="warning"], .cycle-tone[data-tone="warning"] { --cycle-tone: var(--dash-warning-text, #8a5006); }
+.cycle-participant-table [data-tone="neutral"], .cycle-tone[data-tone="neutral"] { --cycle-tone: var(--ap-muted); }
+.kpi-appraisal-page .appraisal-badge.cycle-tone { white-space: normal; max-width: 100%; color: var(--cycle-tone); background: color-mix(in srgb, var(--cycle-tone) 9%, var(--ap-surface)); }
+.cycle-tone svg { vertical-align: middle; }
+.cycle-participant-table td:first-child::before {
+    content: ""; position: absolute; inset-inline-start: 12px; inset-block: 16px;
+    width: 4px; border-radius: 999px; background: var(--cycle-tone);
+}
+.cycle-row-actions .dashboard-button { min-height: 36px; padding: 6px 9px; box-shadow: none; }
+.cycle-employee-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.kpi-appraisal-page .cycle-employee-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; font-size: 12px; color: var(--ap-muted); background: var(--dash-bg); }
+.cycle-participant-table tbody tr { height: 64px; }
+.cycle-participant-table .cycle-stage-column { width: 28%; }
+.kpi-appraisal-page .cycle-participant-table .cycle-actions-column {
+    width: 170px; min-width: 170px; box-sizing: border-box; text-align: end;
+}
+.kpi-appraisal-page .cycle-participant-table .cycle-actions-cell { white-space: nowrap; text-align: end; vertical-align: middle; }
+.cycle-actions-cell .cycle-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; }
+.cycle-actions-cell .cycle-row-actions > button { flex-shrink: 0; }
+.cycle-stage-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kpi-appraisal-page .cycle-stage-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; min-height: 28px; font-size: 11px; }
+.cycle-stage-pill svg { flex-shrink: 0; }
+.cycle-stepper { display: flex; flex: 0 1 124px; min-width: 68px; gap: 4px; }
+.cycle-step { position: relative; flex: 1 1 28px; display: grid; align-items: center; min-width: 0; height: 28px; }
+.cycle-step-track { display: block; height: 4px; background: var(--ap-line); border-radius: 999px; }
+.cycle-step.is-reached .cycle-step-track { background: var(--ap-accent); }
+.cycle-step-tooltip { display: none; position: absolute; z-index: 3; bottom: 100%; inset-inline-end: 0; padding: 5px 8px; border: 1px solid var(--ap-line); border-radius: 8px; background: var(--ap-surface); color: var(--dash-ink); white-space: nowrap; font-size: 12px; }
+.cycle-step:is(:hover, :focus-visible) > .cycle-step-tooltip { display: block; }
+.cycle-step:focus-visible { outline: 2px solid var(--ap-accent); border-radius: 4px; }
+.cycle-row-actions .cycle-more-actions {
+    display: grid; place-items: center; width: 36px; height: 36px;
+    padding: 0; border-radius: 10px; color: var(--ap-muted);
+}
+.cycle-more-actions svg { width: 20px; height: 20px; }
+.cycle-row-actions .cycle-more-actions:hover { background: color-mix(in srgb, var(--dash-ink) 6%, transparent); }
+.cycle-meter { flex: 1 1 90px; max-width: 220px; min-width: 0; }
+.cycle-meter progress { display: block; width: 100%; height: 7px; accent-color: var(--ap-accent); }
+.kpi-appraisal-page .cycle-manage-dialog[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    max-width: 620px;
+    animation: cycle-dialog-in 200ms ease-out both;
+}
+.kpi-appraisal-page .cycle-manage-dialog > header { padding-bottom: 16px; }
+.kpi-appraisal-page .cycle-manage-dialog > header h2 { margin-bottom: 4px; }
+.kpi-appraisal-page .cycle-manage-dialog > header p { margin: 0; }
+/* The shared cycle modal resets padding on its direct sections. */
+.kpi-appraisal-page .cycle-manage-dialog > .cycle-manage-section {
+    padding: 20px;
+    border: 1px solid var(--ap-line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--dash-bg) 55%, var(--ap-surface));
+}
+.kpi-appraisal-page .cycle-manage-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.cycle-manage-section h3 svg { color: var(--ap-accent); flex-shrink: 0; }
+.cycle-manage-section p:last-child { margin: 0; }
+.cycle-manage-dialog .appraisal-form { gap: 16px; }
+.cycle-manage-dialog .appraisal-grid { gap: 16px; align-items: end; }
+.cycle-manage-dialog .appraisal-form label { gap: 8px; }
+.kpi-appraisal-page .cycle-manage-section .appraisal-form > button {
+    --cycle-action-color: var(--ap-accent);
+    justify-self: end; max-width: 100%;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.kpi-appraisal-page .cycle-danger-zone .appraisal-form > button { --cycle-action-color: var(--cycle-tone); }
+.kpi-appraisal-page .cycle-manage-section .appraisal-form > button:is(:hover, :focus-visible, :active) {
+    background: color-mix(in srgb, var(--cycle-action-color) 8%, var(--ap-surface));
+    border-color: var(--cycle-action-color);
+    color: var(--cycle-action-color);
+}
+.kpi-appraisal-page .cycle-manage-section .appraisal-form > button:disabled { cursor: not-allowed; }
+.kpi-appraisal-page .cycle-manage-section .appraisal-form > button:enabled:active {
+    background: color-mix(in srgb, var(--cycle-action-color) 14%, var(--ap-surface));
+}
+.kpi-appraisal-page .cycle-manage-dialog > .cycle-danger-zone { border-color: color-mix(in srgb, var(--cycle-tone) 24%, var(--ap-line)); background: color-mix(in srgb, var(--cycle-tone) 4%, var(--ap-surface)); }
+.cycle-danger-zone :is(h3, h3 svg) { color: var(--cycle-tone); }
+.kpi-appraisal-page .cycle-manage-focused > .cycle-manage-section h3 { display: none; }
+.kpi-appraisal-page .cycle-manage-dialog .appraisal-form :is(input:not([type="hidden"]), select) {
+    box-sizing: border-box; width: 100%; height: 40px; min-height: 40px; margin: 0;
+    padding: 0 12px; line-height: 1.4; background-color: var(--ap-surface);
+}
+.kpi-appraisal-page .cycle-danger-zone .cycle-danger-button { border-color: var(--cycle-tone); color: var(--cycle-tone); }
+.cycle-manage-dialog form[aria-busy=true] { opacity: .65; pointer-events: none; }
+.cycle-manage-dialog form[aria-busy=true] button { cursor: wait; }
+.cycle-empty { text-align: center; padding: 22px 10px; color: var(--ap-muted); }
+.cycle-empty h3, .cycle-empty p { margin: 6px 0; }
+.cycle-empty-icon { display: grid; width: 40px; height: 40px; place-items: center; margin: 0 auto 10px; border-radius: 12px; background: var(--dash-blue-soft); color: var(--ap-accent); }
+.cycle-feedback-empty { padding-block: 32px; }
+.cycle-feedback-empty h3 { color: var(--dash-ink); font-weight: 700; }
+.cycle-feedback-empty .cycle-empty-icon { width: 56px; height: 56px; }
+.cycle-feedback-empty .cycle-empty-icon svg { width: 24px; height: 24px; }
+.cycle-feedback-guide { display: flex; justify-content: center; align-items: center; gap: 16px; list-style: none; margin: 16px 0; padding: 0; }
+.kpi-appraisal-page .cycle-feedback-guide li { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--ap-line); background: var(--ap-surface); color: var(--ap-muted); white-space: normal; }
+.kpi-appraisal-page .cycle-feedback-guide li[aria-current="step"] { background: var(--dash-blue-soft); color: var(--ap-accent); border-color: currentColor; }
+.cycle-feedback-guide li + li::before { content: ""; position: absolute; inset-inline-end: 100%; top: 50%; width: 17px; height: 1px; background: var(--ap-line); }
+.cycle-guide-number { display: grid; place-items: center; width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; background: var(--ap-line); }
+[aria-current="step"] > .cycle-guide-number { background: var(--ap-accent); color: var(--ap-surface); }
+.kpi-appraisal-page .cycle-feedback-panel .cycle-flat-primary { background: var(--ap-accent); box-shadow: none; }
+.kpi-appraisal-page .cycle-feedback-list article { background: var(--ap-surface); border: 1px solid var(--ap-line); }
+.cycle-round-content { flex: 1; overflow-wrap: anywhere; }
+.cycle-round-progress { margin-top: 8px; color: var(--ap-muted); }
+.cycle-saved-toast { position: fixed; z-index: 100; inset-inline-end: 20px; bottom: 20px; display: flex; gap: 10px; align-items: center; border: 1px solid var(--ap-line); border-radius: 12px; background: var(--ap-surface); padding: 10px 14px; box-shadow: 0 8px 24px color-mix(in srgb, var(--dash-ink) 14%, transparent); }
+.cycle-saved-toast[hidden], .cycle-participant-table tr[hidden] { display: none; }
+.cycle-row-saved td { position: relative; }
+.cycle-row-saved td::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--dash-blue-soft); animation: cycle-saved 600ms ease-out both; }
+[data-cycle-row], [data-cycle-round] { animation: cycle-enter 200ms ease-out var(--cycle-delay, 0ms) both; }
+.cycle-step.is-reached .cycle-step-track { transform-origin: left center; animation: cycle-grow 550ms ease-out calc(var(--cycle-delay, 0ms) + var(--cycle-step-delay, 0ms)) both; }
+.cycle-meter progress { transform-origin: left center; animation: cycle-grow 550ms ease-out var(--cycle-delay, 0ms) both; }
+.cycle-empty-icon { animation: cycle-float 3s ease-in-out infinite; }
+@keyframes cycle-dialog-in { from { opacity: 0; transform: scale(.98); } }
+@keyframes cycle-enter { from { opacity: 0; transform: translateY(5px); } }
+@keyframes cycle-grow { from { transform: scaleX(0); } }
+@keyframes cycle-saved { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cycle-float { 50% { transform: translateY(-3px); } }
+@media (max-width: 1050px) {
+    .cycle-participant-table-wrap { max-height: none; overflow: visible; }
+    .cycle-participant-table :is(thead,tbody,tr,td) { display: block; }
+    .cycle-participant-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .cycle-participant-table tbody tr { border: 1px solid var(--ap-line); border-radius: 12px; margin-bottom: 10px; padding: 8px; }
+    .kpi-appraisal-page .cycle-participant-table td { width: auto; display: grid; grid-template-columns: minmax(85px, 25%) minmax(0, 1fr); gap: 6px; }
+    .cycle-participant-table td::before { content: attr(data-label); font-weight: 600; }
+    .cycle-participant-table td:first-child::before { position: static; transform: none; width: auto; height: auto; background: none; }
+    .kpi-appraisal-page .cycle-participant-table td.cycle-actions-cell { display: flex; align-items: center; justify-content: flex-end; }
+    .cycle-actions-cell::before { margin-inline-end: auto; }
+    .cycle-stage-line { flex-wrap: wrap; }
+    .cycle-participant-table td > small { grid-column: 2; }
+}
+@media (max-width: 550px) {
+    .kpi-appraisal-page .cycle-manage-dialog > .cycle-manage-section { padding: 16px; }
+    .kpi-appraisal-page .cycle-manage-dialog .appraisal-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpi-appraisal-page .cycle-manage-section .appraisal-form > button { justify-self: stretch; }
+    .cycle-participant-toolbar { justify-content: flex-start; }
+    .cycle-feedback-guide { flex-direction: column; gap: 8px; }
+    .cycle-feedback-guide li + li::before { inset-inline-end: auto; inset-inline-start: 50%; top: auto; bottom: 100%; width: 1px; height: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .kpi-appraisal-page .cycle-manage-section .appraisal-form > button { transition: none; }
+    .kpi-appraisal-page :is([data-cycle-row], [data-cycle-round], .cycle-step.is-reached .cycle-step-track, .cycle-meter progress, .cycle-empty-icon, .cycle-manage-dialog[open], .cycle-actions-menu:popover-open) { animation: none; }
+    .cycle-row-saved td::after { display: none; }
+}

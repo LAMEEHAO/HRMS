@@ -11,19 +11,19 @@
 }
 <nav class="appraisal-cycle-switch" aria-label="@L["Appraisal cycle navigation"]" data-page-transition="off">
     <div class="appraisal-cycle-switch-group" role="group" aria-label="@L["Browse"]">
-        <a href="@Model.Link()" data-cycle-segment="roadmap" aria-current="@(roadmap ? "page" : null)">@L["Cycle roadmap"]</a>
-        <a href="@Model.Link("templates")" data-cycle-segment="templates" aria-current="@(templates ? "page" : null)">@L["Templates"]</a>
+        <a href="@Model.Link()" data-cycle-segment="roadmap" aria-current="@(roadmap ? "page" : null)"><span class="appraisal-cycle-indicator" aria-hidden="true"></span>@L["Cycle roadmap"]</a>
+        <a href="@Model.Link("templates")" data-cycle-segment="templates" aria-current="@(templates ? "page" : null)"><span class="appraisal-cycle-indicator" aria-hidden="true"></span>@L["Templates"]</a>
     </div>
     @if (addCycle || addTemplate)
     {
         <div class="appraisal-cycle-switch-group appraisal-cycle-switch-create" role="group" aria-label="@L["Create"]">
             @if (addCycle)
             {
-                <a href="@Model.Link("cycle")" data-cycle-segment="add-cycle" aria-current="@(newCycle ? "page" : null)">@L["Add cycle"]</a>
+                <a href="@Model.Link("cycle")" data-cycle-segment="add-cycle" aria-current="@(newCycle ? "page" : null)"><span class="appraisal-cycle-indicator" aria-hidden="true"></span>@L["Add cycle"]</a>
             }
             @if (addTemplate)
             {
-                <a href="@Model.Link("template")" data-cycle-segment="create-template" aria-current="@(newTemplate ? "page" : null)">@L["Create template"]</a>
+                <a href="@Model.Link("template")" data-cycle-segment="create-template" aria-current="@(newTemplate ? "page" : null)"><span class="appraisal-cycle-indicator" aria-hidden="true"></span>@L["Create template"]</a>
             }
         </div>
     }
@@ -168,26 +168,76 @@ else
     {
         @await Html.PartialAsync("_AppraisalCycleRoadmap", Model)
     }
-    @if(Model.Mode=="assign"&&Model.Id.HasValue){var c=Model.Cycles.SingleOrDefault(x=>x.Cycle.Id==Model.Id)?.Cycle;
-    @if(c!=null){<section class="content-card appraisal-panel"><h2>@L["Assign employee"] · @c.CycleName</h2><p>@L["Employee and reviewer must have active linked logins. Reviewer permissions and independence are checked before assignment."]</p><form method="post" class="appraisal-form"><input name="Input.CycleId" value="@c.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(c.RowVersion)" type="hidden"/><div class="appraisal-grid"><label><span>@L["Employee"]</span><select name="Input.EmployeeId" required><option value="">@L["Choose employee"]</option>@foreach(var p in Model.People){<option value="@p.Id" disabled="@(!p.Eligible)">@p.Number · @p.Name @(p.Eligible?"":"— "+L[p.Eligibility])</option>}</select></label><label><span>@L["Independent reviewer"]</span><select name="Input.ReviewerId" required><option value="">@L["Choose reviewer"]</option>@foreach(var p in Model.People.Where(p=>p.Eligible&&Model.ReviewerIds.Contains(p.Id))){<option value="@p.Id">@p.Number · @p.Name</option>}</select></label><label><span>@L["HR Finalizer (optional)"]</span><select name="Input.HrFinalizerId"><option value="">@L["Not assigned"]</option>@foreach(var hr in Model.People.Where(p=>Model.HrFinalizerIds.Contains(p.Id))){<option value="@hr.Id">@hr.Number · @hr.Name</option>}</select></label></div><button name="operation" value="assign" class="dashboard-button company-primary-button">@L["Assign appraisal"]</button></form><details class="appraisal-bulk-assignment"><summary>@L["Assign multiple employees"]</summary><p>@L["Select up to 100 employees for the same reviewer. All selections must be valid; otherwise no assignments are saved."]</p><form method="post" class="appraisal-form" data-confirm="@L["Assign all selected employees to this reviewer?"]"><input name="Input.CycleId" value="@c.Id" type="hidden"/><input name="Input.Version" value="@Convert.ToBase64String(c.RowVersion)" type="hidden"/><div class="appraisal-bulk-people" role="group" aria-label="@L["Employees to assign"]">@foreach(var person in Model.People.Where(p=>p.Eligible&&!Model.Participants.Any(a=>a.EmployeeNo==p.Number))){<label class="appraisal-check"><input type="checkbox" name="Input.EmployeeIds" value="@person.Id" checked="@Model.Input.EmployeeIds.Contains(person.Id)"/>@person.Number · @person.Name</label>}</div><label><span>@L["Independent reviewer for selected employees"]</span><select name="Input.ReviewerId" required><option value="">@L["Choose an authorized reviewer"]</option>@foreach(var reviewer in Model.People.Where(p=>Model.ReviewerIds.Contains(p.Id))){<option value="@reviewer.Id">@reviewer.Number · @reviewer.Name</option>}</select></label><label><span>@L["HR Finalizer (optional)"]</span><select name="Input.HrFinalizerId"><option value="">@L["Not assigned"]</option>@foreach(var hr in Model.People.Where(p=>Model.HrFinalizerIds.Contains(p.Id))){<option value="@hr.Id">@hr.Number · @hr.Name</option>}</select></label><button class="dashboard-button company-primary-button" name="operation" value="assign-many">@L["Assign selected employees"]</button></form></details><p class="appraisal-muted">@L["Reviewer choices have active logins and the required review permissions. You cannot assign someone to review themselves."]</p>@await Html.PartialAsync("_AppraisalEligibility",Model)</section>}}
+    @if (Model.Mode == "assign" && Model.Id.HasValue)
+    {
+        var cycle = Model.Cycles.SingleOrDefault(x => x.Cycle.Id == Model.Id)?.Cycle;
+        var employees = Model.People
+            .Where(person => person.Eligible && !Model.Participants.Any(row => row.EmployeeNo == person.Number))
+            .OrderBy(person => person.Number, StringComparer.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.NumericOrdering))
+            .ThenBy(person => person.Name)
+            .ToList();
+        if (cycle != null)
+        {
+            <section class="content-card appraisal-panel">
+                <h2>@L["Assign employee"] · @cycle.CycleName</h2>
+                <p id="appraisal-assignment-help">@L["Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer."]</p>
+                <form method="post" class="appraisal-form" data-confirm="@L["Assign all selected employees to this reviewer?"]">
+                    <input name="Input.CycleId" value="@cycle.Id" type="hidden" />
+                    <input name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" type="hidden" />
+                    <div>
+                        <h3 id="appraisal-assignment-employees">@L["Employees to assign"]</h3>
+                        @if (employees.Count == 0)
+                        {
+                            <p class="appraisal-muted">@L["No employees available"]</p>
+                        }
+                        else
+                        {
+                            <div class="appraisal-bulk-people" role="group" aria-labelledby="appraisal-assignment-employees" aria-describedby="appraisal-assignment-help">
+                                @foreach (var employee in employees)
+                                {
+                                    <label class="appraisal-check">
+                                        <input type="checkbox" name="Input.EmployeeIds" value="@employee.Id" checked="@Model.Input.EmployeeIds.Contains(employee.Id)" />
+                                        @employee.Number · @employee.Name
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="appraisal-grid">
+                        <label>
+                            <span>@L["Independent reviewer"]</span>
+                            <select name="Input.ReviewerId" required>
+                                <option value="">@L["Choose an authorized reviewer"]</option>
+                                @foreach (var reviewer in Model.People.Where(person => Model.ReviewerIds.Contains(person.Id)))
+                                {
+                                    <option value="@reviewer.Id" selected="@(Model.Input.ReviewerId == reviewer.Id)">@reviewer.Number · @reviewer.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            <span>@L["HR Finalizer (optional)"]</span>
+                            <select name="Input.HrFinalizerId">
+                                <option value="">@L["Not assigned"]</option>
+                                @foreach (var finalizer in Model.People.Where(person => Model.HrFinalizerIds.Contains(person.Id)))
+                                {
+                                    <option value="@finalizer.Id" selected="@(Model.Input.HrFinalizerId == finalizer.Id)">@finalizer.Number · @finalizer.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <p class="appraisal-muted">@L["Reviewer choices have active logins and the required review permissions. You cannot assign someone to review themselves."]</p>
+                    <button name="operation" value="assign-many" class="dashboard-button company-primary-button" disabled="@(employees.Count == 0)">@L["Assign appraisal"]</button>
+                </form>
+                @await Html.PartialAsync("_AppraisalEligibility", Model)
+            </section>
+        }
+    }
 }
-@if(Model.Mode=="assign")
+@if (Model.Mode == "assign")
 {
-<section class="content-card appraisal-register"><header class="appraisal-panel"><h2>@L["Participant progress"]</h2><p>@L["Assignment metadata only. Assessment content requires the separate scorecard permissions."]</p></header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Employee"]</th><th>@L["Reviewer"]</th><th>@L["HR Finalizer"]</th><th>@L["Official appraisal"]</th>@if(Model.CanViewCycleFeedback){<th>@L["Feedback"]</th>}<th>@L["Assignment actions"]</th></tr></thead><tbody>
-@foreach(var row in Model.Participants)
-{
-<tr><td><strong>@row.Employee</strong><small>@row.EmployeeNo</small></td><td>@row.Reviewer</td><td><strong>@(row.HrFinalizer?? L["Not assigned"].Value)</strong>@if(row.FinalizedAt.HasValue){<small>@L["Finalized by {0}", row.FinalizedByName?? L["Recorded user"].Value] · @Model.Local(row.FinalizedAt.Value)</small>}</td><td>@AppraisalsModel.Label(row.State)</td>@if(Model.CanViewCycleFeedback){<td>@{var progress=Model.CycleFeedback.Where(f=>f.EmployeeId==row.OwnerEmployeeId&&f.State!="CANCELLED").ToList();}<strong>@L["{0} / {1} submitted", progress.Sum(f=>f.Submitted), progress.Sum(f=>f.Assigned)]</strong><small>@L["{0} / {1} summaries released", progress.Count(f=>f.Released), progress.Count]</small></td>}<td>
-@if(!row.Legacy&&row.State is not("FINALIZED" or "ACKNOWLEDGED" or "CANCELLED"))
-{
-    @if(!Model.People.Any(p=>Model.HrFinalizerIds.Contains(p.Id)&&p.Id!=row.OwnerEmployeeId&&p.Id!=row.ReviewerEmployeeId)){<p class="appraisal-muted">@L["No independent eligible HR finalizer is available. A third authorized staff member is required."]</p>}
-@if(Model.Can("edit","reassign")){<form method="post" class="appraisal-inline-form"><input name="Input.Id" value="@row.Id" type="hidden"/><input name="Input.Version" value="@row.Version" type="hidden"/><label><span>@L["HR Finalizer"]</span><select name="Input.HrFinalizerId" required><option value="">@L["Choose HR Finalizer"]</option>@foreach(var hr in Model.People.Where(p=>Model.HrFinalizerIds.Contains(p.Id)&&p.Id!=row.OwnerEmployeeId&&p.Id!=row.ReviewerEmployeeId)){<option value="@hr.Id">@hr.Number · @hr.Name</option>}</select></label><label><span>@L["Reason"]</span><input name="Input.Reason" required maxlength="1000"/></label><button name="operation" value="assign-finalizer" class="dashboard-button company-cancel-button">@L["Assign HR Finalizer"]</button></form>}
-@if(Model.Can("edit","reassign")){<form method="post" class="appraisal-inline-form" data-confirm="@L["Assign a different reviewer? Submitted manager work may require resubmission."]"><input name="Input.Id" value="@row.Id" type="hidden"/><input name="Input.Version" value="@row.Version" type="hidden"/><label><span class="visually-hidden">@L["New reviewer"]</span><select name="Input.ReviewerId" required><option value="">@L["New reviewer"]</option>@foreach(var p in Model.People.Where(p=>p.Eligible&&Model.ReviewerIds.Contains(p.Id))){<option value="@p.Id">@p.Number · @p.Name</option>}</select></label><label><span class="visually-hidden">@L["Reassignment reason"]</span><input name="Input.Reason" placeholder="@L["Reason"]" required maxlength="1000"/></label><button name="operation" value="reassign" class="dashboard-button company-cancel-button">@L["Reassign"]</button></form>}
-    @if(Model.Can("edit","cancel")){<form method="post" class="appraisal-inline-form" data-confirm="@L["Cancel this participant's appraisal? Its history will remain."]"><input name="Input.Id" value="@row.Id" type="hidden"/><input name="Input.Version" value="@row.Version" type="hidden"/><label><span class="visually-hidden">@L["Cancellation reason"]</span><input name="Input.Reason" placeholder="@L["Cancellation reason"]" required maxlength="1000"/></label><button name="operation" value="cancel" class="dashboard-button company-cancel-button">@L["Cancel appraisal"]</button></form>}
-}
-</td></tr>
-}
-@if(Model.Participants.Count==0){<tr><td colspan="@(Model.CanViewCycleFeedback?6:5)" class="appraisal-empty">@L["No employees assigned yet. Use the form above to assign an employee and reviewer."]</td></tr>}
-</tbody></table></div></section>
+    @await Html.PartialAsync("_AppraisalParticipants", Model)
 }
 
 @if(Model.Id.HasValue && Model.Mode is "cycle" or "assign" && Model.CanViewCycleFeedback) { @await Html.PartialAsync("_AppraisalCycleFeedback",Model) }

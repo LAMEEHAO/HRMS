@@ -13,6 +13,12 @@ public static class AppraisalMapping
         b.Entity<AppraisalTask>().HasMany(x => x.Files).WithOne().HasForeignKey(x => x.AppraisalTaskId);
         b.Entity<AppraisalTask>().HasMany(x => x.Comments).WithOne().HasForeignKey(x => x.AppraisalTaskId);
         b.Entity<AppraisalTaskPolicy>();
+        var attachments = b.Entity<TaskAttachment>();
+        attachments.HasIndex(x => new { x.TaskId, x.Kind, x.Version });
+        attachments.HasIndex(x => new { x.TaskId, x.UploadedBy, x.UploadId, x.Position }).IsUnique();
+        attachments.HasOne<AppraisalTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Restrict);
+        attachments.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UploadedBy).OnDelete(DeleteBehavior.Restrict);
+        attachments.HasOne<TaskAttachmentContent>().WithOne().HasForeignKey<TaskAttachment>(x => x.StorageKey).OnDelete(DeleteBehavior.Restrict);
         Map<FeedbackRound>(b, "feedback_rounds", false);
         Map<FeedbackAssignment>(b, "feedback_assignments", false);
         Map<FeedbackSummary>(b, "feedback_summaries", false);

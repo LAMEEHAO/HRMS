@@ -46,6 +46,7 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
     public DateOnly DefaultTaskDate => Draft is { Year: >= 1900 and <= 9997 } day ? day : Anchor;
     public List<CalendarCard> Cards { get; private set; } = [];
     public List<TaskPerson> People { get; private set; } = [];
+    public HashSet<long> EmployeesWithActiveLogins { get; private set; } = [];
     public List<AppraisalCycle> Cycles { get; private set; } = [];
     public List<(long Id, long CycleId, long? EmployeeId, string Title)> Goals { get; private set; } = [];
     public List<AppraisalTaskFile> Files { get; private set; } = [];
@@ -58,7 +59,7 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
     public HashSet<long> Scope { get; private set; } = [];
     [BindProperty(SupportsGet = true)] public DateOnly? Date { get; set; }
     [BindProperty(SupportsGet = true)] public DateOnly? Draft { get; set; }
-    [BindProperty(SupportsGet = true)] public string View { get; set; } = "Month";
+    [BindProperty(SupportsGet = true)] public string? View { get; set; } = "Month";
     [BindProperty(SupportsGet = true)] public long? Person { get; set; }
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
     [BindProperty(SupportsGet = true)] public long? Cycle { get; set; }
@@ -111,6 +112,7 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
         if (!Ready) return;
         var people = await AppraisalTaskService.PeopleAsync(db, Actor.CompanyId, ct);
         People = people.Where(x => Scope.Contains(x.Id)).ToList();
+        if (Team) EmployeesWithActiveLogins = await tasks.EmployeesWithActiveLoginsAsync(Actor.CompanyId, Scope, ct);
         var employees = Person.HasValue && Team ? Scope.Where(x => x == Person).ToHashSet() : Scope;
         var visible = tasks.Visible(Actor, Scope).AsNoTracking();
         var rows = await visible.Where(x => employees.Contains(x.EmployeeId) && (Cycle == null || x.CycleId == Cycle)
@@ -207,6 +209,11 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
             || Input.Files.Sum(x => x.Length) > 25_000_000)
             throw new AppraisalRuleException(Loc.T("Check attachment sizes. The limit is {0} bytes per file, 25 MB total and 10 files.", max));
         var files = new List<TaskFileInput>();
+        if (Input.Files.Count == 0) return files;
+        var scannerConfigured = !string.IsNullOrWhiteSpace(config["Recruitment:Files:ScannerPath"]);
+        var localOverride = environment.IsDevelopment() && config.GetValue<bool>("KpiAppraisal:Tasks:AllowUnscannedDevelopmentUploads");
+        if (!scannerConfigured && !localOverride)
+            throw new AppraisalRuleException(Loc.T("The attachment scanner is not configured. Contact your HRMS administrator."));
         foreach (var file in Input.Files)
         {
             var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
@@ -220,10 +227,8 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
                     if (!OperatingSystem.IsWindows()) System.IO.File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                     await file.CopyToAsync(stream, ct);
                 }
-                var clean = config.GetValue<string>("Recruitment:Files:ScannerPath") is { Length: > 0 }
-                    ? await scanner.IsCleanAsync(temp, ct)
-                    : environment.IsDevelopment() && config.GetValue<bool>("KpiAppraisal:Tasks:AllowUnscannedDevelopmentUploads");
-                if (!clean) throw new AppraisalRuleException(Loc.T("An attachment failed its scan or the scanner is unavailable."));
+                if (scannerConfigured && !await scanner.IsCleanAsync(temp, ct))
+                    throw new AppraisalRuleException(Loc.T("The attachment did not pass the virus scan."));
                 files.Add(new(string.IsNullOrEmpty(name) ? "attachment" : name, await System.IO.File.ReadAllBytesAsync(temp, ct)));
             }
             catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception

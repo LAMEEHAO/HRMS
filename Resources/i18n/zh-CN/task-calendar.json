@@ -106,5 +106,15 @@
   "Select an open appraisal cycle.": "请选择开放的考核周期。",
   "This action is unavailable in the current status or requires a reason.": "当前状态无法执行此操作，或必须填写原因。",
   "This appraisal cycle is closed.": "此考核周期已关闭。",
-  "This task changed. Reload it before continuing.": "任务已更改。请重新加载后继续。"
+  "This task changed. Reload it before continuing.": "任务已更改。请重新加载后继续。",
+  "Counts {0}% of your appraisal": "占考核评分的 {0}%",
+  "Materials": "资料",
+  "Nothing here": "暂无任务",
+  "Your submission": "你的提交",
+  "Assigned to": "分配给",
+  "The attachment scanner is not configured. Contact your HRMS administrator.": "附件扫描程序尚未配置。请联系 HRMS 管理员。",
+  "The attachment did not pass the virus scan.": "附件未通过病毒扫描。",
+  "Each assignee needs an active linked HRMS login to see this task.": "每位负责人都需要关联有效的 HRMS 登录账户才能查看此任务。",
+  "{0} · Login unavailable": "{0} · 无法登录",
+  "The assignee cannot see this task until their HRMS login is active and linked.": "负责人须关联并启用 HRMS 登录账户后才能查看此任务。"
 }

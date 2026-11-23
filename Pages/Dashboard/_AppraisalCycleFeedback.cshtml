@@ -1,10 +1,73 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 @using HrmsLogin.Pages.Dashboard
-@{ var cycle=Model.Cycles.FirstOrDefault(c=>c.Cycle.Id==Model.Id)?.Cycle; var rounds=Model.CycleFeedback.GroupBy(f=>f.RoundId).ToList(); }
+@{
+    var cycle = Model.Cycles.FirstOrDefault(item => item.Cycle.Id == Model.Id)?.Cycle;
+    var canCreate = Model.CanCreateCycleFeedback && cycle?.WorkflowVersion == 2 && cycle.IsActive && cycle.WorkflowState != "CLOSED";
+    var guide = new[] { "Create round", "Collect responses", "Release summary" };
+    var rounds = Model.CycleFeedback.GroupBy(entry => entry.RoundId).ToList();
+}
 <section class="content-card appraisal-panel cycle-feedback-panel">
-<header class="cycle-feedback-heading"><div><h2>@L["Feedback"]</h2><p>@L["Supporting perspectives for this cycle. Official scores and feedback release stay separate."]</p></div>
-@if(Model.CanCreateCycleFeedback && cycle?.WorkflowVersion==2 && cycle.IsActive && cycle.WorkflowState!="CLOSED") { <a class="dashboard-button company-primary-button" href="@Model.FeedbackLink(create:true)">@L["Create feedback round"]</a> }</header>
-@if(rounds.Any(r=>r.First().State is "DRAFT" or "OPEN")) { <p class="cycle-feedback-warning" role="status">@L["Feedback is unfinished. Closing the cycle does not finish or cancel these rounds. Check them before closing."]</p> }
-@if(rounds.Count==0){<p class="appraisal-muted">@L["No feedback rounds linked yet. Feedback is optional."]</p>}
-<div class="cycle-feedback-list">@foreach(var group in rounds){var r=group.First();<article><div><h3>@r.Name</h3><span class="appraisal-badge">@AppraisalsModel.Label(r.State)</span><p>@L["Due {0}", r.Due.ToString("dd MMM yyyy")] · @L["{0} / {1} responses", group.Sum(f=>f.Submitted), group.Sum(f=>f.Assigned)] · @L["{0} / {1} summaries released", group.Count(f=>f.Released), group.Count()]</p></div><a class="dashboard-button company-cancel-button" href="@Model.FeedbackLink(r.RoundId)">@L["Open round"]</a></article>}</div>
+    <header class="cycle-section-heading">
+        <div><h2>@L["Feedback"]</h2><p>@L["Supporting perspectives for this cycle. Official scores and feedback release stay separate."]</p></div>
+        @if (canCreate)
+        { <a class="dashboard-button company-primary-button cycle-flat-primary" href="@Model.FeedbackLink(create: true)">@L["Create feedback round"]</a> }
+    </header>
+    @if (rounds.Any(group => group.First().State is "DRAFT" or "OPEN"))
+    {
+        <p class="cycle-feedback-warning" role="status">@L["Feedback is unfinished. Closing the cycle does not finish or cancel these rounds. Check them before closing."]</p>
+    }
+    @if (rounds.Count == 0)
+    {
+        <div class="cycle-empty cycle-feedback-empty">
+            <span class="cycle-empty-icon">@await Html.PartialAsync("_CorporateKpiIcon", "messages")</span>
+            <h3>@L["No feedback rounds yet"]</h3>
+            <p>@L["Feedback is optional and does not change official scores"]</p>
+            <ol class="cycle-feedback-guide" role="list">
+                @for (var index = 0; index < guide.Length; index++)
+                {
+                    <li class="appraisal-badge" aria-current="@(index == 0 ? "step" : null)">
+                        <span class="cycle-guide-number" aria-hidden="true">@(index + 1)</span>@L[guide[index]]
+                    </li>
+                }
+            </ol>
+        </div>
+    }
+    else
+    {
+        <div class="cycle-feedback-list">
+            @foreach (var (group, index) in rounds.Select((value, index) => (value, index)))
+            {
+                var round = group.First();
+                var submitted = group.Sum(entry => entry.Submitted);
+                var assigned = group.Sum(entry => entry.Assigned);
+                var status = round.State switch
+                {
+                    "OPEN" when assigned > 0 && submitted == assigned => ("Ready for review", "success", "met"),
+                    "OPEN" => ("Collecting", "brand", "missing"),
+                    "RELEASED" => ("Released", "success", "met"),
+                    "CANCELLED" => ("Cancelled", "neutral", "clear"),
+                    _ => ("Draft", "neutral", "draft")
+                };
+                var overdue = round.State == "OPEN" && submitted < assigned && round.Due < Model.Today;
+                var near = round.State == "OPEN" && submitted < assigned && !overdue && round.Due <= Model.Today.AddDays(7);
+                <article data-cycle-round style="--cycle-delay:@(Math.Min(index * 50, 300))ms">
+                    <div class="cycle-round-content">
+                        <div class="cycle-heading-title">
+                            <h3>@round.Name</h3>
+                            <span class="appraisal-badge cycle-tone" data-tone="@status.Item2">@await Html.PartialAsync("_CorporateKpiIcon", status.Item3) @L[status.Item1]</span>
+                        </div>
+                        <div class="cycle-round-progress">
+                            <div class="cycle-meter"><progress max="@Math.Max(assigned, 1)" value="@submitted" aria-label="@L["{0} of {1} submitted", submitted, assigned]"></progress></div>
+                            <small>@L["{0} of {1} submitted", submitted, assigned]</small>
+                            <small>@L["{0} / {1} summaries released", group.Count(entry => entry.Released), group.Count()]</small>
+                        </div>
+                    </div>
+                    <div class="cycle-row-actions">
+                        <span class="appraisal-badge cycle-tone" data-tone="@(overdue ? "danger" : near ? "warning" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", overdue ? "overdue" : "calendar") @L["Due {0}", round.Due.ToString("dd MMM yyyy")]</span>
+                        <a class="dashboard-button company-cancel-button" href="@Model.FeedbackLink(round.RoundId)">@L["View"]</a>
+                    </div>
+                </article>
+            }
+        </div>
+    }
 </section>
