@@ -77,7 +77,7 @@ public sealed partial class CompanyScopedAuthorizationTests
   await BonusAct(service,"submit");await BonusAct(approver,"approve");
   var setup=await db.PayrollSetup.FirstOrDefaultAsync();if(setup==null){setup=new PayrollSetup();db.Add(setup);}setup.BonusEnabled=true;setup.BonusRequireApproval=true;await db.SaveChangesAsync();
   await BonusAct(approver,"apply");var handed=await db.Set<CompensationReview>().AsNoTracking().SingleAsync(x=>x.Id==bonusReview.Id);
-  var bonus=await db.EmployeeBonuses.AsNoTracking().SingleAsync(x=>x.Id==handed.AppliedBonusId);Assert.Equal(500,bonus.Amount);
+  var bonus=await db.EmployeeBonuses.AsNoTracking().SingleAsync(x=>x.Id==handed.AppliedBonusId);Assert.Equal(500,bonus.Amount);Assert.Equal("PendingApproval",bonus.Status);Assert.Null(bonus.ApprovedBy);
   await Assert.ThrowsAsync<AppraisalRuleException>(()=>BonusAct(approver,"apply"));Assert.Single(await db.EmployeeBonuses.Where(x=>x.Id==handed.AppliedBonusId).ToListAsync());
 
  }

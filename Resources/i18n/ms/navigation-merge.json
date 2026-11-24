@@ -34,16 +34,5 @@
   "Shift Setup": "Tetapan Syif",
   "Employee Leave Balance": "Baki Cuti Pekerja",
   "Keep at least one assignable user group.": "Kekalkan sekurang-kurangnya satu kumpulan pengguna yang boleh ditetapkan.",
-  "Assignable user group settings saved.": "Tetapan kumpulan pengguna boleh ditetapkan telah disimpan.",
-  "Enter a name for each emergency contact.": "Masukkan nama bagi setiap kenalan kecemasan.",
-  "Select a relationship for each emergency contact.": "Pilih hubungan bagi setiap kenalan kecemasan.",
-  "At least one emergency contact is required.": "Sekurang-kurangnya satu kenalan kecemasan diperlukan.",
-  "Multiple open assignments exist. HR must reconcile the history before this action.": "Terdapat beberapa penugasan yang masih terbuka. HR mesti menyelaraskan sejarah sebelum tindakan ini.",
-  "Checked groups in Assignable User Groups appear when assigning employee user groups in this company.": "Kumpulan yang ditanda dalam Kumpulan Pengguna Boleh Ditugaskan akan dipaparkan semasa menugaskan kumpulan pengguna pekerja dalam syarikat ini.",
-  "Uncheck any administrative or restricted group you want to exclude.": "Nyahtanda mana-mana kumpulan pentadbiran atau terhad yang ingin anda kecualikan.",
-  "Newly created user groups in User Group Setup automatically start checked.": "Kumpulan pengguna baharu yang dicipta dalam Tetapan Kumpulan Pengguna ditanda secara automatik.",
-  "Monitor outgoing system, onboarding, and recruitment emails queued in the email outbox.": "Pantau e-mel sistem, kemasukan dan pengambilan yang menunggu dalam peti keluar e-mel.",
-  "Filter or review status and attempts to diagnose delivery errors.": "Tapis atau semak status dan cubaan untuk mengenal pasti ralat penghantaran.",
-  "Use Retry on queued or failed items once SMTP settings are resolved.": "Gunakan Cuba Semula pada item yang menunggu atau gagal setelah tetapan SMTP diselesaikan.",
-  "People": "Kakitangan"
+  "Assignable user group settings saved.": "Tetapan kumpulan pengguna boleh ditetapkan telah disimpan."
 }

@@ -87,7 +87,7 @@
                                         <small>@item.Step.LevelName</small>
                                         @if (Model.BackupFor.TryGetValue(item.Request.Id, out var coveredFor))
                                         {
-                                            <small>@L["Deciding as backup for {0}", coveredFor]</small>
+                                            <small>Deciding as backup for @coveredFor</small>
                                         }
                                     </td>
                                     <td class="nowrap">

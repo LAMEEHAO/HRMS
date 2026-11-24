@@ -64,7 +64,7 @@ public sealed class EmailTemplateRenderer(HrmsDbContext db,ILogger<EmailTemplate
         return null;
     }
 
-    // Built-in Chinese/Malay wording seeded by Database/194_EmailTemplateLanguages.sql. Cached briefly;
+    // Built-in Chinese/Malay wording seeded by Database/190_EmailTemplateLanguages.sql. Cached briefly;
     // when the table is missing (migration not run) there are no translations and English is used.
     private static readonly SemaphoreSlim BuiltInLock=new(1,1);
     private static IReadOnlyDictionary<string,(string Subject,string Body)>? builtInCache;

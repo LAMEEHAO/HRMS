@@ -95,20 +95,18 @@
                                 <th>@L["Employee"]</th>
                                 <th>@L["Payroll Month"]</th>
                                 <th>@L["Bonus Type"]</th>
-                                <th>@L["Assigned on"]</th>
-                                <th>@L["Assigned by"]</th>
+                                <th>Assigned on</th>
+                                <th>Assigned by</th>
                                 <th class="num">@L["Amount"]</th>
                                 <th>@L["Payroll Run"]</th>
-                                <th>@L["Reason"]</th>
-                                <th>@L["Status"]</th>
-                                <th class="num">@L["Actions"]</th>
+                                <th>Reason</th>
                             </tr>
                         </thead>
                         <tbody>
                             @if (!Model.Bonuses.Any())
                             {
                                 <tr>
-                                    <td colspan="10">
+                                    <td colspan="7">
                                         <div class="company-empty"><span>▤</span><strong>@L["No bonus records found"]</strong><small>@L["Click “Create Bonus” to add one."]</small>
                                         </div>
                                     </td>
@@ -122,7 +120,7 @@
                                         <td>
                                             <strong class="company-cell-primary">
                                                 @(Model.Employees.FirstOrDefault(e => e.Id == bonus.EmployeeId)?.Name
-                                                    ?? L["Employee {0}", bonus.EmployeeId].Value)
+                                                    ?? $"Employee {bonus.EmployeeId}")
                                             </strong>
                                             <small>
                                                 @(Model.Employees.FirstOrDefault(e => e.Id == bonus.EmployeeId)?.EmployeeNo ?? "—")
@@ -130,39 +128,11 @@
                                         </td>
                                         <td class="nowrap">@bonus.PayPeriod</td>
                                         <td>@L[bonus.BonusType ?? ""]</td>
-                                        <td class="nowrap">@bonus.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                                        <td>@bonus.CreatedAt</td>
                                         <td>@bonus.CreatedBy</td>
                                         <td class="num">@bonus.Amount.ToString("N2")</td>
                                         <td>@(bonus.PayrollRunID?.ToString() ?? L["Not assigned"].Value)</td>
                                         <td>@bonus.Reason</td>
-                                        <td>
-                                            @if (bonus.PaidAt != null)
-                                            {
-                                                <span class="company-status paid"><i></i>@L["Paid"]</span>
-                                            }
-                                            else if (bonus.PayrollRunID != null)
-                                            {
-                                                <span class="company-status approved"><i></i>@L["In payroll run"]</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="company-status pending"><i></i>@L["Scheduled"]</span>
-                                            }
-                                        </td>
-                                        <td class="num actions">
-                                            @if (bonus.PayrollRunID == null && bonus.PaidAt == null)
-                                            {
-                                                <form method="post" asp-page-handler="RevokeBonus"
-                                                      onsubmit='return confirm(@Json.Serialize(L["Revoke this bonus? It will be removed and not paid."].Value));'>
-                                                    <input type="hidden" name="id" value="@bonus.Id" />
-                                                    <button type="submit" class="ms-mini-button sm danger">@L["Revoke"]</button>
-                                                </form>
-                                            }
-                                            else
-                                            {
-                                                <span class="module-muted">—</span>
-                                            }
-                                        </td>
                                     </tr>
                                 }
                             }
@@ -172,13 +142,13 @@
                     {
                         <div class="salary-history-pagination" id="bonusPagination">
                             <span id="bonusPageInfo">
-                                @L["Showing {0}–{1} of {2}", 1, 10, Model.Bonuses.Count()]
+                                Showing 1–10 of @Model.Bonuses.Count()
                             </span>
                             <div class="salary-history-pagination-actions">
                                 <button type="button" id="bonusPrev" class="salary-history-arrow"
-                                        aria-label="@L["Previous 10 records"]" disabled>‹</button>
+                                        aria-label="Previous 10 records" disabled>‹</button>
                                 <button type="button" id="bonusNext" class="salary-history-arrow"
-                                        aria-label="@L["Next 10 records"]">›</button>
+                                        aria-label="Next 10 records">›</button>
                             </div>
                         </div>
                     }
@@ -206,14 +176,13 @@
                                     <th>@L["Changed by"]</th>
                                     <th>@L["Changed on"]</th>
                                     <th>@L["Reason"]</th>
-                                    <th class="num">@L["Actions"]</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @if (Model.SalaryChanges.Count == 0)
                                 {
                                     <tr>
-                                        <td colspan="8">
+                                        <td colspan="7">
                                             <div class="company-empty">
                                                 <span>▤</span>
                                                 <strong>@L["No salary changes yet"]</strong>
@@ -236,23 +205,6 @@
                                             <td>@c.ChangedBy</td>
                                             <td class="nowrap">@c.ChangedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
                                             <td>@(string.IsNullOrWhiteSpace(c.Reason) ? "—" : c.Reason)</td>
-                                            <td class="num actions">
-                                                @if (c.CanRevoke)
-                                                {
-                                                    <form method="post" asp-page-handler="RevokeSalary"
-                                                          onsubmit='return confirm(@Json.Serialize(L["Revoke the scheduled salary change for {0}? The previous salary stays in effect.", c.EmployeeName].Value));'>
-                                                        <input type="hidden" name="id" value="@c.Id" />
-                                                        <button type="submit" class="ms-mini-button sm danger">@L["Revoke"]</button>
-                                                    </form>
-                                                }
-                                                else
-                                                {
-                                                    <span class="module-muted"
-                                                          title="@(c.Scheduled ? L["Locked: a later change or payroll exists"].Value : "")">
-                                                        @(c.Scheduled ? L["Locked"] : L["Applied"])
-                                                    </span>
-                                                }
-                                            </td>
                                         </tr>
                                     }
                                 }
@@ -263,351 +215,341 @@
                     @if (Model.SalaryChanges.Count > 10)
                     {
                         <div class="salary-history-pagination" id="salaryHistoryPagination">
-                            <span id="salaryHistoryPageInfo">@L["Showing {0}–{1} of {2}", 1, 10,
-                                                                                                                                                                                                                                                                                        Model.SalaryChanges.Count]</span>
+                            <span id="salaryHistoryPageInfo">Showing 1–10 of @Model.SalaryChanges.Count</span>
 
-                                <div class="salary-history-pagination-actions">
-                                    <button type="button" id="salaryHistoryPrev" class="salary-history-arrow"
-                                            aria-label="@L["Previous 10 records"]" disabled>
-                                        ‹
-                                    </button>
+                            <div class="salary-history-pagination-actions">
+                                <button type="button" id="salaryHistoryPrev" class="salary-history-arrow"
+                                        aria-label="Previous 10 records" disabled>
+                                    ‹
+                                </button>
 
-                                    <button type="button" id="salaryHistoryNext" class="salary-history-arrow"
-                                            aria-label="@L["Next 10 records"]">
-                                        ›
-                                    </button>
-                                </div>
+                                <button type="button" id="salaryHistoryNext" class="salary-history-arrow"
+                                        aria-label="Next 10 records">
+                                    ›
+                                </button>
                             </div>
-                        }
-                    </section>
-                }
-            </div>
-            <!-- CREATE BONUS PANEL (opens by itself when the form comes back with errors) -->
-            <aside id="bonusPanel" class="content-card company-editor module-panel" data-module-panel="auto"
-                   aria-label="@L["Create bonus"]" hidden="@ViewData.ModelState.IsValid">
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+        <!-- CREATE BONUS PANEL (opens by itself when the form comes back with errors) -->
+        <aside id="bonusPanel" class="content-card company-editor module-panel" data-module-panel="auto"
+               aria-label="@L["Create bonus"]" hidden="@ViewData.ModelState.IsValid">
+            <header>
+                <div><span>@L["New bonus"]</span>
+                    <h2>@L["Create Bonus"]</h2>
+                </div>
+                <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
+            </header>
+                
+            <!-- ADD BONUS PANEL -->
+            <form method="post" asp-page-handler="Create" class="company-form" id="bonusForm">
+                <div asp-validation-summary="ModelOnly" class="module-form-error"></div>
+                <div class="company-form-grid">
+                    <div class="module-field span-two">
+                        <label asp-for="Input.EmployeeId">@L["Employee"]</label>
+                        <select asp-for="Input.EmployeeId" required>
+                            <option value="">@L["Select employee"]</option>
+                            @foreach (var employee in Model.Employees)
+                            {
+                                <option value="@employee.Id">
+                                    @employee.EmployeeNo — @employee.Name
+                                </option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.EmployeeId" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field">
+                        <label asp-for="Input.PayPeriod">@L["Payment Month"]</label>
+                        <input asp-for="Input.PayPeriod" type="month" required />
+                        <span asp-validation-for="Input.PayPeriod" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field">
+                        <label asp-for="Input.BonusType">@L["Bonus Type"]</label>
+                        <input asp-for="Input.BonusType" maxlength="100" required />
+                        <span asp-validation-for="Input.BonusType" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field span-two">
+                        <label asp-for="Input.Amount">@L["Bonus Amount (RM)"]</label>
+                        <input asp-for="Input.Amount" type="number" min="0.01" step="0.01" required />
+                        <span asp-validation-for="Input.Amount" class="text-danger"></span>
+                    </div>
+
+                    <div class="module-field span-two">
+                        <label asp-for="Input.Reason">@L["Reason / Notes"]</label>
+                        <textarea asp-for="Input.Reason" rows="3" maxlength="500"></textarea>
+                    </div>
+                </div>
+                <footer>
+                    <button type="button" class="dashboard-button company-cancel-button"
+                            data-module-panel-close>@L["Cancel"]</button>
+                    <button type="submit" class="dashboard-button company-primary-button">@L["Save Bonus"]</button>
+                </footer>
+            </form>
+        </aside>
+        <!-- ASSIGN SALARY PANEL -->
+        @if (Model.CanAssignSalary)
+        {
+            <aside id="salaryPanel" class="content-card company-editor module-panel" data-module-panel="auto" hidden>
                 <header>
-                    <div><span>@L["New bonus"]</span>
-                        <h2>@L["Create Bonus"]</h2>
+                    <div><span>@L["Compensation"]</span>
+                        <h2>@L["Assign New Salary"]</h2>
                     </div>
                     <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
                 </header>
-                
-                <!-- ADD BONUS PANEL -->
-                <form method="post" asp-page-handler="Create" class="company-form" id="bonusForm">
-                    <div asp-validation-summary="ModelOnly" class="module-form-error"></div>
+                <form method="post" asp-page-handler="AssignSalary" class="company-form" id="salaryForm">
                     <div class="company-form-grid">
                         <div class="module-field span-two">
-                            <label asp-for="Input.EmployeeId">@L["Employee"]</label>
-                            <select asp-for="Input.EmployeeId" required>
+                            <label asp-for="Salary.EmployeeId">@L["Employee"]</label>
+                            <select asp-for="Salary.EmployeeId" required>
                                 <option value="">@L["Select employee"]</option>
-                                @foreach (var employee in Model.Employees)
+                                @foreach (var e in Model.Employees)
                                 {
-                                    <option value="@employee.Id">
-                                        @employee.EmployeeNo — @employee.Name
+                                    var has = Model.CurrentSalaries.TryGetValue(e.Id, out var info);
+                                    <option value="@e.Id" data-salary="@(has ? info!.Salary.ToString("N2") : "none")"
+                                            data-from="@(has ? info!.From.ToString("dd MMM yyyy") : "")">
+                                        @e.EmployeeNo — @e.Name
                                     </option>
                                 }
                             </select>
-                            <span asp-validation-for="Input.EmployeeId" class="text-danger"></span>
                         </div>
 
+                        <div class="module-field span-two" id="salaryCurrent" style="display:none;">
+                            <div class="module-highlight">
+                                <small>@L["Current salary"]</small>
+                                <strong id="salaryCurrentAmount"></strong>
+                                <small id="salaryCurrentSince"></small>
+                            </div>
+                        </div>
                         <div class="module-field">
-                            <label asp-for="Input.PayPeriod">@L["Payment Month"]</label>
-                            <input asp-for="Input.PayPeriod" type="month" required />
-                            <span asp-validation-for="Input.PayPeriod" class="text-danger"></span>
+                            <label asp-for="Salary.NewSalary">@L["New basic salary (RM)"]</label>
+                            <input asp-for="Salary.NewSalary" type="number" min="0.01" step="0.01" required />
                         </div>
-
                         <div class="module-field">
-                            <label asp-for="Input.BonusType">@L["Bonus Type"]</label>
-                            <input asp-for="Input.BonusType" maxlength="100" required />
-                            <span asp-validation-for="Input.BonusType" class="text-danger"></span>
+                            <label asp-for="Salary.EffectiveDate">@L["Effective date"]</label>
+                            <input asp-for="Salary.EffectiveDate" type="date" required />
                         </div>
-
                         <div class="module-field span-two">
-                            <label asp-for="Input.Amount">@L["Bonus Amount (RM)"]</label>
-                            <input asp-for="Input.Amount" type="number" min="0.01" step="0.01" required />
-                            <span asp-validation-for="Input.Amount" class="text-danger"></span>
-                        </div>
-
-                        <div class="module-field span-two">
-                            <label asp-for="Input.Reason">@L["Reason / Notes"]</label>
-                            <textarea asp-for="Input.Reason" rows="3" maxlength="500"></textarea>
+                            <label asp-for="Salary.Reason">@L["Reason / Notes"]</label>
+                            <textarea asp-for="Salary.Reason" rows="3" maxlength="500"></textarea>
                         </div>
                     </div>
                     <footer>
                         <button type="button" class="dashboard-button company-cancel-button"
                                 data-module-panel-close>@L["Cancel"]</button>
-                        <button type="submit" class="dashboard-button company-primary-button">@L["Save Bonus"]</button>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Assign Salary"]</button>
                     </footer>
                 </form>
             </aside>
-            <!-- ASSIGN SALARY PANEL -->
-            @if (Model.CanAssignSalary)
-            {
-                <aside id="salaryPanel" class="content-card company-editor module-panel" data-module-panel="auto" hidden>
-                    <header>
-                        <div><span>@L["Compensation"]</span>
-                            <h2>@L["Assign New Salary"]</h2>
-                        </div>
-                        <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
-                    </header>
-                    <form method="post" asp-page-handler="AssignSalary" class="company-form" id="salaryForm">
-                        <div class="company-form-grid">
-                            <div class="module-field span-two">
-                                <label asp-for="Salary.EmployeeId">@L["Employee"]</label>
-                                <select asp-for="Salary.EmployeeId" required>
-                                    <option value="">@L["Select employee"]</option>
-                                    @foreach (var e in Model.Employees)
-                                    {
-                                        var has = Model.CurrentSalaries.TryGetValue(e.Id, out var info);
-                                        <option value="@e.Id" data-salary="@(has ? info!.Salary.ToString("N2") : "none")"
-                                                data-from="@(has ? info!.From.ToString("dd MMM yyyy") : "")">
-                                            @e.EmployeeNo — @e.Name
-                                        </option>
-                                    }
-                                </select>
-                            </div>
-
-                            <div class="module-field span-two" id="salaryCurrent" style="display:none;">
-                                <div class="module-highlight">
-                                    <small>@L["Current salary"]</small>
-                                    <strong id="salaryCurrentAmount"></strong>
-                                    <small id="salaryCurrentSince"></small>
-                                </div>
-                            </div>
-                            <div class="module-field">
-                                <label asp-for="Salary.NewSalary">@L["New basic salary (RM)"]</label>
-                                <input asp-for="Salary.NewSalary" type="number" min="0.01" step="0.01" required />
-                            </div>
-                            <div class="module-field">
-                                <label asp-for="Salary.EffectiveDate">@L["Effective date"]</label>
-                                <input asp-for="Salary.EffectiveDate" type="date" required />
-                            </div>
-                            <div class="module-field span-two">
-                                <label asp-for="Salary.Reason">@L["Reason / Notes"]</label>
-                                <textarea asp-for="Salary.Reason" rows="3" maxlength="500"></textarea>
-                            </div>
-                        </div>
-                        <footer>
-                            <button type="button" class="dashboard-button company-cancel-button"
-                                    data-module-panel-close>@L["Cancel"]</button>
-                            <button type="submit" class="dashboard-button company-primary-button">@L["Assign Salary"]</button>
-                        </footer>
-                    </form>
-                </aside>
-            }
-        </div>
+        }
     </div>
+</div>
 
-    @section Scripts {
-        <script>
-            const bonusText = {
-                confirmBonus: @Json.Serialize(L["Assign a bonus of RM {0} to {1} for {2}?\nThere is no approval step. It goes into payroll immediately."].Value),
-                confirmSalary: @Json.Serialize(L["Change basic salary for {0} from RM {1} to RM {2} effective {3}?\nPayroll will use it from that date."].Value),
-                effectiveSince: @Json.Serialize(L["Effective since {0}"].Value),
-                noSalary: @Json.Serialize(L["No salary on record"].Value),
-                noSalaryHint: @Json.Serialize(L["A salary type is copied from an existing record, so a first salary must be added on the employee profile."].Value),
-                showing: @Json.Serialize(L["Showing {0}–{1} of {2}"].Value)
-                                                                        };
-            const bonusFormat = (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => args[i] ?? m);
+@section Scripts {
+    <script>
+        document.getElementById('bonusForm')?.addEventListener('submit', function (e) {
+            var f = e.target;
+            var sel = f.querySelector('[name="Input.EmployeeId"]');
+            var name = sel.selectedOptions[0] ? sel.selectedOptions[0].text.trim() : '';
+            var amount = parseFloat(f.querySelector('[name="Input.Amount"]').value || '0').toFixed(2);
+            var period = f.querySelector('[name="Input.PayPeriod"]').value;
+            if (!confirm('Assign a bonus of RM ' + amount + ' to ' + name + ' for ' + period +
+                '?\nThere is no approval step. It goes into payroll immediately.')) e.preventDefault();
+        });
 
-            document.getElementById('bonusForm')?.addEventListener('submit', function (e) {
-                var f = e.target;
-                var sel = f.querySelector('[name="Input.EmployeeId"]');
-                var name = sel.selectedOptions[0] ? sel.selectedOptions[0].text.trim() : '';
-                var amount = parseFloat(f.querySelector('[name="Input.Amount"]').value || '0').toFixed(2);
-                var period = f.querySelector('[name="Input.PayPeriod"]').value;
-                if (!confirm(bonusFormat(bonusText.confirmBonus, amount, name, period))) e.preventDefault();
-            });
+        document.getElementById('salaryForm')?.addEventListener('submit', function (e) {
+            var f = e.target;
+            var sel = f.querySelector('[name="Salary.EmployeeId"]');
+            var opt = sel.selectedOptions[0];
+            var name = opt ? opt.text.trim() : '';
+            var old = opt ? opt.dataset.salary : '';
+            var amount = parseFloat(f.querySelector('[name="Salary.NewSalary"]').value || '0').toFixed(2);
+            var date = f.querySelector('[name="Salary.EffectiveDate"]').value;
+            if (!confirm('Change basic salary for ' + name + ' from RM ' + old + ' to RM ' + amount +
+                ' effective ' + date + '?\nPayroll will use it from that date.')) e.preventDefault();
+        });
 
-            document.getElementById('salaryForm')?.addEventListener('submit', function (e) {
-                var f = e.target;
-                var sel = f.querySelector('[name="Salary.EmployeeId"]');
+
+        (function () {
+            var sel = document.querySelector('#salaryForm [name="Salary.EmployeeId"]');
+            var box = document.getElementById('salaryCurrent');
+            if (!sel || !box) return;
+
+            function update() {
                 var opt = sel.selectedOptions[0];
-                var name = opt ? opt.text.trim() : '';
-                var old = opt ? opt.dataset.salary : '';
-                var amount = parseFloat(f.querySelector('[name="Salary.NewSalary"]').value || '0').toFixed(2);
-                var date = f.querySelector('[name="Salary.EffectiveDate"]').value;
-                if (!confirm(bonusFormat(bonusText.confirmSalary, name, old, amount, date))) e.preventDefault();
+                if (!opt || !opt.value) { box.style.display = 'none'; return; }
+                var salary = opt.dataset.salary;
+                var amount = document.getElementById('salaryCurrentAmount');
+                var since = document.getElementById('salaryCurrentSince');
+                if (salary && salary !== 'none') {
+                    amount.textContent = 'RM ' + salary;
+                    since.textContent = opt.dataset.from ? 'Effective since ' + opt.dataset.from : '';
+                } else {
+                    amount.textContent = 'No salary on record';
+                    since.textContent = 'A salary type is copied from an existing record, so a first salary must be added on the employee profile.';
+                }
+                box.style.display = '';
+            }
+
+            (function () {
+                const panels = [
+                    document.getElementById('bonusPanel'),
+                    document.getElementById('salaryPanel')
+                ].filter(Boolean);
+
+                const openPanel = (target) => {
+                    panels.forEach(panel => {
+                        const isTarget = panel === target;
+
+                        panel.hidden = !isTarget;
+                        panel.classList.toggle('is-open', isTarget);
+                    });
+                };
+
+                // Opening either panel automatically closes the other.
+                document.querySelectorAll('[data-module-panel-open]').forEach(button => {
+                    button.addEventListener('click', function () {
+                        const selector = this.getAttribute('data-module-panel-open');
+                        const target = document.querySelector(selector);
+
+                        if (target && panels.includes(target)) {
+                            openPanel(target);
+                        }
+                    });
+                });
+
+                // Close buttons and Cancel buttons.
+                panels.forEach(panel => {
+                    panel.querySelectorAll('[data-module-panel-close]').forEach(button => {
+                        button.addEventListener('click', function () {
+                            panel.hidden = true;
+                            panel.classList.remove('is-open');
+                        });
+                    });
+                });
+            })();
+            
+            sel.addEventListener('change', update);
+            update(); // also covers the form coming back with a value selected
+        })();
+
+        (function () {
+            const table = document.getElementById('salaryHistoryTable');
+            if (!table) return;
+
+            const rows = Array.from(
+                table.querySelectorAll('[data-salary-history-row]')
+            );
+
+            const pageInfo = document.getElementById('salaryHistoryPageInfo');
+            const previousButton = document.getElementById('salaryHistoryPrev');
+            const nextButton = document.getElementById('salaryHistoryNext');
+
+            const pageSize = 10;
+            let currentPage = 0;
+
+            const totalPages = Math.ceil(rows.length / pageSize);
+
+            function renderPage() {
+                const start = currentPage * pageSize;
+                const end = Math.min(start + pageSize, rows.length);
+
+                rows.forEach((row, index) => {
+                    row.hidden = index < start || index >= end;
+                });
+
+                if (pageInfo) {
+                    pageInfo.textContent =
+                        `Showing ${start + 1}–${end} of ${rows.length}`;
+                }
+
+                if (previousButton) {
+                    previousButton.disabled = currentPage === 0;
+                }
+
+                if (nextButton) {
+                    nextButton.disabled = currentPage >= totalPages - 1;
+                }
+            }
+
+            previousButton?.addEventListener('click', function () {
+                if (currentPage > 0) {
+                    currentPage--;
+                    renderPage();
+                }
             });
 
-
-            (function () {
-                var sel = document.querySelector('#salaryForm [name="Salary.EmployeeId"]');
-                var box = document.getElementById('salaryCurrent');
-                if (!sel || !box) return;
-
-                function update() {
-                    var opt = sel.selectedOptions[0];
-                    if (!opt || !opt.value) { box.style.display = 'none'; return; }
-                    var salary = opt.dataset.salary;
-                    var amount = document.getElementById('salaryCurrentAmount');
-                    var since = document.getElementById('salaryCurrentSince');
-                    if (salary && salary !== 'none') {
-                        amount.textContent = 'RM ' + salary;
-                        since.textContent = opt.dataset.from ? bonusFormat(bonusText.effectiveSince, opt.dataset.from) : '';
-                    } else {
-                        amount.textContent = bonusText.noSalary;
-                        since.textContent = bonusText.noSalaryHint;
-                    }
-                    box.style.display = '';
-                }
-
-
-                (function () {
-                    const panels = [
-                        document.getElementById('bonusPanel'),
-                        document.getElementById('salaryPanel')
-                    ].filter(Boolean);
-
-                    const openPanel = (target) => {
-                        panels.forEach(panel => {
-                            const isTarget = panel === target;
-
-                            panel.hidden = !isTarget;
-                            panel.classList.toggle('is-open', isTarget);
-                        });
-                    };
-
-                    // Opening either panel automatically closes the other.
-                    document.querySelectorAll('[data-module-panel-open]').forEach(button => {
-                        button.addEventListener('click', function () {
-                            const selector = this.getAttribute('data-module-panel-open');
-                            const target = document.querySelector(selector);
-
-                            if (target && panels.includes(target)) {
-                                openPanel(target);
-                            }
-                        });
-                    });
-
-                    // Close buttons and Cancel buttons.
-                    panels.forEach(panel => {
-                        panel.querySelectorAll('[data-module-panel-close]').forEach(button => {
-                            button.addEventListener('click', function () {
-                                panel.hidden = true;
-                                panel.classList.remove('is-open');
-                            });
-                        });
-                    });
-                })();
-            
-                sel.addEventListener('change', update);
-                update(); // also covers the form coming back with a value selected
-            })();
-
-            (function () {
-                const table = document.getElementById('salaryHistoryTable');
-                if (!table) return;
-
-                const rows = Array.from(
-                    table.querySelectorAll('[data-salary-history-row]')
-                );
-
-                const pageInfo = document.getElementById('salaryHistoryPageInfo');
-                const previousButton = document.getElementById('salaryHistoryPrev');
-                const nextButton = document.getElementById('salaryHistoryNext');
-
-                const pageSize = 10;
-                let currentPage = 0;
-
-                const totalPages = Math.ceil(rows.length / pageSize);
-
-                function renderPage() {
-                    const start = currentPage * pageSize;
-                    const end = Math.min(start + pageSize, rows.length);
-
-                    rows.forEach((row, index) => {
-                        row.hidden = index < start || index >= end;
-                    });
-
-                    if (pageInfo) {
-                        pageInfo.textContent =
-                            bonusFormat(bonusText.showing, start + 1, end, rows.length);
-                    }
-
-                    if (previousButton) {
-                        previousButton.disabled = currentPage === 0;
-                    }
-
-                    if (nextButton) {
-                        nextButton.disabled = currentPage >= totalPages - 1;
-                    }
-                }
-
-                previousButton?.addEventListener('click', function () {
-                    if (currentPage > 0) {
-                        currentPage--;
-                        renderPage();
-                    }
-                });
-
-                nextButton?.addEventListener('click', function () {
-                    if (currentPage < totalPages - 1) {
-                        currentPage++;
-                        renderPage();
-                    }
-                });
-
-                if (rows.length > 0) {
+            nextButton?.addEventListener('click', function () {
+                if (currentPage < totalPages - 1) {
+                    currentPage++;
                     renderPage();
                 }
-            })();
-            (function () {
-                const table = document.getElementById('bonusRecordsTable');
-                if (!table) return;
+            });
 
-                const rows = Array.from(
-                    table.querySelectorAll('[data-bonus-row]')
-                );
+            if (rows.length > 0) {
+                renderPage();
+            }
+        })();
+        (function () {
+            const table = document.getElementById('bonusRecordsTable');
+            if (!table) return;
 
-                const pageInfo = document.getElementById('bonusPageInfo');
-                const previousButton = document.getElementById('bonusPrev');
-                const nextButton = document.getElementById('bonusNext');
+            const rows = Array.from(
+                table.querySelectorAll('[data-bonus-row]')
+            );
 
-                const pageSize = 10;
-                let currentPage = 0;
+            const pageInfo = document.getElementById('bonusPageInfo');
+            const previousButton = document.getElementById('bonusPrev');
+            const nextButton = document.getElementById('bonusNext');
 
-                const totalPages = Math.ceil(rows.length / pageSize);
+            const pageSize = 10;
+            let currentPage = 0;
 
-                function renderPage() {
-                    const start = currentPage * pageSize;
-                    const end = Math.min(start + pageSize, rows.length);
+            const totalPages = Math.ceil(rows.length / pageSize);
 
-                    rows.forEach((row, index) => {
-                        row.hidden = index < start || index >= end;
-                    });
+            function renderPage() {
+                const start = currentPage * pageSize;
+                const end = Math.min(start + pageSize, rows.length);
 
-                    if (pageInfo) {
-                        pageInfo.textContent =
-                            bonusFormat(bonusText.showing, start + 1, end, rows.length);
-                    }
+                rows.forEach((row, index) => {
+                    row.hidden = index < start || index >= end;
+                });
 
-                    if (previousButton) {
-                        previousButton.disabled = currentPage === 0;
-                    }
-
-                    if (nextButton) {
-                        nextButton.disabled = currentPage >= totalPages - 1;
-                    }
+                if (pageInfo) {
+                    pageInfo.textContent =
+                        `Showing ${start + 1}–${end} of ${rows.length}`;
                 }
 
-                previousButton?.addEventListener('click', function () {
-                    if (currentPage > 0) {
-                        currentPage--;
-                        renderPage();
-                    }
-                });
+                if (previousButton) {
+                    previousButton.disabled = currentPage === 0;
+                }
 
-                nextButton?.addEventListener('click', function () {
-                    if (currentPage < totalPages - 1) {
-                        currentPage++;
-                        renderPage();
-                    }
-                });
+                if (nextButton) {
+                    nextButton.disabled = currentPage >= totalPages - 1;
+                }
+            }
 
-                if (rows.length > 0) {
+            previousButton?.addEventListener('click', function () {
+                if (currentPage > 0) {
+                    currentPage--;
                     renderPage();
                 }
-            })();
-        </script>
-    }
+            });
+
+            nextButton?.addEventListener('click', function () {
+                if (currentPage < totalPages - 1) {
+                    currentPage++;
+                    renderPage();
+                }
+            });
+
+            if (rows.length > 0) {
+                renderPage();
+            }
+        })();
+    </script>
+}
