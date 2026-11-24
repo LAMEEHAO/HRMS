@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -344,8 +344,9 @@ public class PayslipModel : PageModel
 
         if (payroll == null)
         {
-            TempData["Error"] =
-                Loc.T("There is currently no approved payroll available for payslip generation.");
+            TempData["Error"] = Loc.T(
+                "There is currently no approved payroll available for payslip generation."
+            );
 
             return RedirectToPage();
         }
@@ -360,7 +361,9 @@ public class PayslipModel : PageModel
 
         if (payrollItem == null)
         {
-            TempData["Error"] = Loc.T("Payroll information for your employee record could not be found.");
+            TempData["Error"] = Loc.T(
+                "Payroll information for your employee record could not be found."
+            );
 
             return RedirectToPage();
         }
@@ -375,7 +378,10 @@ public class PayslipModel : PageModel
 
         if (existingPayslip != null)
         {
-            TempData["Info"] = Loc.T("Your payslip for {0} has already been generated.", payroll.PayPeriod);
+            TempData["Info"] = Loc.T(
+                "Your payslip for {0} has already been generated.",
+                payroll.PayPeriod
+            );
 
             return RedirectToPage();
         }
@@ -428,7 +434,10 @@ public class PayslipModel : PageModel
         // 8. SUCCESS
         // ---------------------------------------------------------
 
-        TempData["Success"] = Loc.T("Payslip for {0} has been generated successfully.", payroll.PayPeriod);
+        TempData["Success"] = Loc.T(
+            "Payslip for {0} has been generated successfully.",
+            payroll.PayPeriod
+        );
 
         return RedirectToPage();
     }
@@ -474,10 +483,6 @@ public class PayslipModel : PageModel
 
         var logo = await LoadLogoAsync(payslip.LogoUrl);
 
-        Console.WriteLine($"Payslip Company: {payslip.CompanyName}");
-        Console.WriteLine($"Payslip Logo URL: {payslip.LogoUrl}");
-        Console.WriteLine($"Payslip Logo Loaded: {logo != null}");
-        Console.WriteLine($"Payslip Logo Size: {logo?.Length ?? 0} bytes");
         // =====================================================
         // CREATE PDF
         // =====================================================
@@ -491,7 +496,16 @@ public class PayslipModel : PageModel
                 page.Margin(40);
 
                 // Fallback fonts render Chinese labels when the host has a CJK font installed.
-                page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", "SimSun"));
+                page.DefaultTextStyle(x =>
+                    x.FontSize(10)
+                        .FontFamily(
+                            "Arial",
+                            "Noto Sans CJK SC",
+                            "Noto Sans SC",
+                            "Microsoft YaHei",
+                            "SimSun"
+                        )
+                );
 
                 // =================================================
                 // HEADER
@@ -509,6 +523,43 @@ public class PayslipModel : PageModel
                             .Column(column =>
                             {
                                 column.Item().Text(companyName).Bold().FontSize(18);
+
+                                if (!string.IsNullOrWhiteSpace(payslip.CompanyRegistrationNumber))
+                                    column
+                                        .Item()
+                                        .Text(
+                                            Loc.T(
+                                                "Company No. {0}",
+                                                payslip.CompanyRegistrationNumber
+                                            )
+                                        )
+                                        .FontSize(9)
+                                        .FontColor("#64748B");
+
+                                if (!string.IsNullOrWhiteSpace(payslip.CompanyAddress))
+                                    column
+                                        .Item()
+                                        .Text(
+                                            payslip
+                                                .CompanyAddress.Replace("\r", "")
+                                                .Replace("\n", ", ")
+                                        )
+                                        .FontSize(9)
+                                        .FontColor("#64748B");
+
+                                if (!string.IsNullOrWhiteSpace(payslip.CompanyContact))
+                                    column
+                                        .Item()
+                                        .Text(payslip.CompanyContact)
+                                        .FontSize(9)
+                                        .FontColor("#64748B");
+
+                                column
+                                    .Item()
+                                    .Text(Loc.T("Payslip — {0} {1}", payslip.Month, payslip.Year))
+                                    .FontSize(12)
+                                    .FontColor("#64748B");
+
                                 column
                                     .Item()
                                     .Text(Loc.T("Payslip — {0} {1}", payslip.Month, payslip.Year))
@@ -582,7 +633,7 @@ public class PayslipModel : PageModel
                                 {
                                     if (payslip.TaxableAllowance > 0m)
                                     {
-                                        table.Cell().Text("Allowances — taxable");
+                                        table.Cell().Text(Loc.T("Allowances — taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -590,7 +641,7 @@ public class PayslipModel : PageModel
                                     }
                                     if (payslip.NonTaxableAllowance > 0m)
                                     {
-                                        table.Cell().Text("Allowances — non-taxable");
+                                        table.Cell().Text(Loc.T("Allowances — non-taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -599,7 +650,7 @@ public class PayslipModel : PageModel
                                 }
                                 else
                                 {
-                                    table.Cell().Text("Fixed Allowance");
+                                    table.Cell().Text(Loc.T("Fixed Allowance"));
                                     table
                                         .Cell()
                                         .AlignRight()
@@ -633,7 +684,12 @@ public class PayslipModel : PageModel
                         // DEDUCTIONS
                         // =================================================
 
-                        column.Item().PaddingTop(25).Text(Loc.T("Deductions")).Bold().FontSize(13);
+                        column
+                            .Item()
+                            .PaddingTop(25)
+                            .Text(Loc.T("Deductions"))
+                            .Bold()
+                            .FontSize(13);
 
                         column
                             .Item()
@@ -667,7 +723,10 @@ public class PayslipModel : PageModel
                                     table
                                         .Cell()
                                         .Text(
-                                            Loc.T("Unpaid Leave ({0} day(s))", payslip.UnpaidLeaveDays.ToString("0.##"))
+                                            Loc.T(
+                                                "Unpaid Leave ({0} day(s))",
+                                                payslip.UnpaidLeaveDays.ToString("0.##")
+                                            )
                                         );
 
                                     table
@@ -680,7 +739,7 @@ public class PayslipModel : PageModel
                                 {
                                     if (payslip.TaxableDeductions > 0m)
                                     {
-                                        table.Cell().Text("Other deductions — taxable");
+                                        table.Cell().Text(Loc.T("Other deductions — taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -688,7 +747,7 @@ public class PayslipModel : PageModel
                                     }
                                     if (payslip.NonTaxableDeductions > 0m)
                                     {
-                                        table.Cell().Text("Other deductions — non-taxable");
+                                        table.Cell().Text(Loc.T("Other deductions — non-taxable"));
                                         table
                                             .Cell()
                                             .AlignRight()
@@ -737,18 +796,22 @@ public class PayslipModel : PageModel
                         column
                             .Item()
                             .PaddingTop(4)
-                            .Text($"Net pay before PCB: RM {payslip.NetPay + payslip.Pcb:N2}")
+                            .Text(
+                                Loc.T("Net pay before PCB: RM {0:N2}", payslip.NetPay + payslip.Pcb)
+                            )
                             .FontSize(8)
                             .FontColor("#64748B");
 
-                        
                         // PCB
                         if (payslip.TaxablePay > 0m)
                             column
                                 .Item()
                                 .PaddingTop(6)
                                 .Text(
-                                    $"Taxable pay used for PCB this month: RM {payslip.TaxablePay:N2}"
+                                    Loc.T(
+                                        "Taxable pay used for PCB this month: RM {0:N2}",
+                                        payslip.TaxablePay
+                                    )
                                 )
                                 .FontSize(8)
                                 .FontColor("#64748B");
@@ -833,7 +896,7 @@ public class PayslipModel : PageModel
                     .Text(text =>
                     {
                         text.Span($"{companyName} · ");
-                        text.Span($"Payslip {payslip.Month} {payslip.Year}");
+                        text.Span(Loc.T("Payslip {0} {1}", payslip.Month, payslip.Year));
                     });
             });
         });
@@ -886,6 +949,20 @@ public class PayslipModel : PageModel
         if (employee == null)
             return null;
 
+        var company = await _context
+            .Companies.AsNoTracking()
+            .Where(c => c.Id == employee.CompanyId)
+            .Select(c => new
+            {
+                c.CompanyName,
+                c.LogoUrl,
+                c.RegistrationNumber,
+                c.Address,
+                c.Phone,
+                c.Email,
+            })
+            .FirstOrDefaultAsync();
+
         // ---------------------------------------------------------
         // 4. FIND PAYROLL ITEM
         // ---------------------------------------------------------
@@ -895,15 +972,12 @@ public class PayslipModel : PageModel
         );
 
         // ---------------------------------------------------------
-        // 5. GET YEAR
-        // ---------------------------------------------------------
-
-        int year = payroll.PayDate?.Year ?? DateTime.Today.Year;
-
-        // =========================================================
-        // 6. GET YEAR-TO-DATE PAYROLL ITEMS
+        // 5. GET YEAR-TO-DATE PAYROLL ITEMS
         // =========================================================
 
+        var yearText =
+            payroll.PayPeriod.Length >= 4 ? payroll.PayPeriod[..4] : DateTime.Today.Year.ToString();
+        int year = int.Parse(yearText);
         var ytdPayrollItems = await _context
             .PayrollItems.Join(
                 _context.PayrollRuns,
@@ -913,8 +987,9 @@ public class PayslipModel : PageModel
             )
             .Where(x =>
                 x.Item.EmployeeId == employeeId
-                && x.Run.PayDate.HasValue
-                && x.Run.PayDate.Value.Year == year
+                && x.Run.CompanyId == employee.CompanyId
+                && x.Run.PayPeriod.StartsWith(yearText + "-")
+                && string.Compare(x.Run.PayPeriod, payroll.PayPeriod) <= 0
                 && (
                     x.Run.Status == "Approved"
                     || x.Run.Status == "Paid"
@@ -941,11 +1016,6 @@ public class PayslipModel : PageModel
 
         var payrollSetup = await PayrollSettings.LoadAsync(_context, employee.CompanyId);
 
-        var company = await _context
-            .Companies.AsNoTracking()
-            .Where(c => c.Id == employee.CompanyId)
-            .Select(c => new { c.CompanyName, c.LogoUrl })
-            .FirstOrDefaultAsync();
         // ---------------------------------------------------------
         // RETURN DETAILS
         // ---------------------------------------------------------
@@ -1027,6 +1097,12 @@ public class PayslipModel : PageModel
 
             CompanyName = company?.CompanyName ?? "",
             LogoUrl = company?.LogoUrl,
+            CompanyRegistrationNumber = company?.RegistrationNumber ?? "",
+            CompanyAddress = company?.Address ?? "",
+            CompanyContact = string.Join(
+                " · ",
+                new[] { company?.Phone, company?.Email }.Where(s => !string.IsNullOrWhiteSpace(s))
+            ),
         };
     }
 
@@ -1125,6 +1201,9 @@ public class PayslipModel : PageModel
         public decimal TaxableDeductions { get; set; }
         public decimal NonTaxableDeductions { get; set; }
         public decimal TaxablePay { get; set; }
+        public string CompanyRegistrationNumber { get; set; } = "";
+        public string CompanyAddress { get; set; } = "";
+        public string CompanyContact { get; set; } = "";
     }
 
     private static decimal GetEmployerEpfRate(PayrollSetup? setup, decimal epfWage)

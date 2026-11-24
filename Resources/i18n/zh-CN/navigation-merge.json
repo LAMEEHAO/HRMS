@@ -34,5 +34,16 @@
   "Shift Setup": "班次设置",
   "Employee Leave Balance": "员工休假余额",
   "Keep at least one assignable user group.": "请保留至少一个可分配的用户组。",
-  "Assignable user group settings saved.": "可分配用户组设置已保存。"
+  "Assignable user group settings saved.": "可分配用户组设置已保存。",
+  "Enter a name for each emergency contact.": "请为每位紧急联系人填写姓名。",
+  "Select a relationship for each emergency contact.": "请为每位紧急联系人选择关系。",
+  "At least one emergency contact is required.": "至少需要一位紧急联系人。",
+  "Multiple open assignments exist. HR must reconcile the history before this action.": "存在多个未结束的任职记录。人力资源部必须先核对历史记录，才能执行此操作。",
+  "Checked groups in Assignable User Groups appear when assigning employee user groups in this company.": "在“可分配用户组”中勾选的用户组，会在为本公司员工分配用户组时显示。",
+  "Uncheck any administrative or restricted group you want to exclude.": "取消勾选您想排除的任何管理或受限用户组。",
+  "Newly created user groups in User Group Setup automatically start checked.": "在用户组设置中新建的用户组默认处于勾选状态。",
+  "Monitor outgoing system, onboarding, and recruitment emails queued in the email outbox.": "监控电子邮件发件箱中排队待发的系统、入职和招聘邮件。",
+  "Filter or review status and attempts to diagnose delivery errors.": "筛选或查看状态和尝试次数，以诊断发送错误。",
+  "Use Retry on queued or failed items once SMTP settings are resolved.": "SMTP 设置问题解决后，对排队中或发送失败的邮件使用“重试”。",
+  "People": "人员"
 }

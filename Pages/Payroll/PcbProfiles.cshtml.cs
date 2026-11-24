@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -242,9 +243,9 @@ public class PcbProfilesModel : PageModel
         if (!await CompanyEmployees(companyId).AnyAsync(e => e.Id == i.EmployeeId))
             return NotFound();
         if (i.ResidencyStatus is not ("Resident" or "NonResident"))
-            return Back("Choose a residency status.", false);
+            return Back(Loc.T("Choose a residency status."), false);
         if (i.TaxCategory is < 1 or > 3)
-            return Back("Choose a tax category.", false);
+            return Back(Loc.T("Choose a tax category."), false);
 
         var counts = new[]
         {
@@ -254,7 +255,7 @@ public class PcbProfilesModel : PageModel
             i.DisabledChildrenHigherEducation,
         };
         if (counts.Any(c => c is < 0 or > 30))
-            return Back("Child counts must be between 0 and 30.", false);
+            return Back(Loc.T("Child counts must be between 0 and 30."), false);
 
         var amounts = new[]
         {
@@ -265,7 +266,7 @@ public class PcbProfilesModel : PageModel
             i.BroughtForwardReliefs,
         };
         if (amounts.Any(a => a is < 0m or > 100_000_000m))
-            return Back("Brought-forward amounts must be between 0 and 100,000,000.", false);
+            return Back(Loc.T("Brought-forward amounts must be between 0 and 100,000,000."), false);
 
         var profile = await _context
             .Set<EmployeePcbProfile>()
@@ -338,6 +339,6 @@ public class PcbProfilesModel : PageModel
             await _context.SaveChangesAsync();
         }
 
-        return Back("PCB profile saved. Refresh the payroll run to apply it.", true);
+        return Back(Loc.T("PCB profile saved. Refresh the payroll run to apply it."), true);
     }
 }
