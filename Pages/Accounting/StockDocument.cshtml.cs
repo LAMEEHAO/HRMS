@@ -91,14 +91,6 @@ public class StockDocumentModel : AccountingPageModel
         if (Source == null)
             return NotFound();
 
-        if (Doc == null && !(IsDo ? DoSourceOk : GrnSourceOk).Contains(Source.Status))
-        {
-            IsSuccess = false;
-            Message = IsDo
-                ? Loc.T("Issue the invoice before creating a delivery order.")
-                : Loc.T("Post the supplier bill before recording goods received.");
-            return RedirectToPage("./Document", new { id = Source.Id });
-        }
         return null;
     }
 

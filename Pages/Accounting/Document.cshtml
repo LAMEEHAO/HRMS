@@ -846,7 +846,8 @@
                     tr.className = 'acc-line';
                     tr.innerHTML =
                         '<td class="acc-line-no"></td>' +
-                        '<td><input type="text" class="module-cell-input line-desc" data-field="Description" maxlength="500" placeholder="' + i18n.itemOrService + '" /></td>' +
+                        '<td><input type="text" class="module-cell-input line-desc" data-field="Description" maxlength="500" placeholder="' + i18n.itemOrService + '" />' +
+                        itemSelectHtml + '</td>' +
                         '<td><input type="number" step="any" min="0" class="module-cell-input line-qty" data-field="Quantity" value="1" /></td>' +
                         '<td><input type="text" class="module-cell-input line-unit" data-field="Unit" maxlength="20" placeholder="' + i18n.pcs + '" /></td>' +
                         '<td><input type="number" step="any" min="0" class="module-cell-input line-price" data-field="UnitPrice" value="0" /></td>' +
@@ -859,7 +860,6 @@
                     reindex();
                     tr.querySelector('.line-desc').focus();
                 }
-
                 body.addEventListener('input', recalc);
 
                 body.addEventListener('click', function (event) {

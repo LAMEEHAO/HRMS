@@ -2,10 +2,10 @@ using System.ComponentModel.DataAnnotations;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Accounting;
 
@@ -42,6 +42,12 @@ public class ItemsModel : AccountingPageModel
     [BindProperty(SupportsGet = true, Name = "item")]
     public long? SelectedId { get; set; }
 
+    [BindProperty(SupportsGet = true, Name = "adjust")]
+    public long? AdjustId { get; set; }
+
+    public AccItem? AdjustItem { get; private set; }
+    public decimal AdjustOnHand { get; private set; }
+
     [BindProperty]
     public ItemInput Input { get; set; } = new();
 
@@ -62,7 +68,6 @@ public class ItemsModel : AccountingPageModel
     public bool PanelOpen { get; private set; }
 
     public AccItem? Selected { get; private set; }
-    public List<AccSerial> Serials { get; private set; } = new();
     public List<AccStockMovement> Movements { get; private set; } = new();
 
     public sealed record SerialRow(string SerialNo, DateTime? Date, string? DocNo, string? Party);
@@ -102,6 +107,13 @@ public class ItemsModel : AccountingPageModel
                 .FirstOrDefaultAsync(i => i.Id == SelectedId.Value && i.CompanyId == CompanyId);
             if (Selected != null)
             {
+                OnHand[Selected.Id] =
+                    await Db
+                        .AccStockMovements.AsNoTracking()
+                        .Where(m => m.CompanyId == CompanyId && m.ItemId == Selected.Id)
+                        .SumAsync(m => (decimal?)m.Quantity)
+                    ?? 0m;
+
                 if (Selected.TracksSerial)
                 {
                     InStock = await (
@@ -178,13 +190,19 @@ public class ItemsModel : AccountingPageModel
             Input = new ItemInput { TracksStock = true };
             PanelOpen = true;
         }
+        else if (AdjustId.HasValue && CanApprove)
+        {
+            await OpenAdjustPanelAsync(AdjustId.Value);
+            if (AdjustItem != null)
+                Adjust = new AdjustInput { ItemId = AdjustItem.Id, Date = DateTime.Today };
+        }
 
         Adjust.Date = DateTime.Today;
 
         DraftStockDocs = await Db.AccStockDocuments.CountAsync(d =>
             d.CompanyId == CompanyId && d.Status == "Draft"
         );
-        
+
         return Page();
     }
 
@@ -224,7 +242,9 @@ public class ItemsModel : AccountingPageModel
             )
                 ModelState.AddModelError(
                     "Input.TracksSerial",
-                    Loc.T("This item already has stock history, so its tracking settings can no longer change.")
+                    Loc.T(
+                        "This item already has stock history, so its tracking settings can no longer change."
+                    )
                 );
         }
 
@@ -259,7 +279,9 @@ public class ItemsModel : AccountingPageModel
         await Db.SaveChangesAsync();
 
         IsSuccess = true;
-        Message = creating ? Loc.T("Item '{0}' added.", item.Code) : Loc.T("Item '{0}' updated.", item.Code);
+        Message = creating
+            ? Loc.T("Item '{0}' added.", item.Code)
+            : Loc.T("Item '{0}' updated.", item.Code);
         return RedirectToPage(
             new
             {
@@ -317,14 +339,36 @@ public class ItemsModel : AccountingPageModel
         if (errors.Count > 0)
         {
             Errors = errors;
-            SelectedId = Adjust.ItemId;
             await LoadAsync();
+            await OpenAdjustPanelAsync(Adjust.ItemId);
+            DraftStockDocs = await Db.AccStockDocuments.CountAsync(d =>
+                d.CompanyId == CompanyId && d.Status == "Draft"
+            );
             return Page();
         }
 
         IsSuccess = true;
         Message = Loc.T("Stock adjustment recorded.");
         return RedirectToPage(new { item = Adjust.ItemId });
+    }
+
+    private async Task OpenAdjustPanelAsync(long itemId)
+    {
+        var item = await Db
+            .AccItems.AsNoTracking()
+            .FirstOrDefaultAsync(i =>
+                i.Id == itemId && i.CompanyId == CompanyId && i.IsActive && i.TracksStock
+            );
+        if (item == null)
+            return;
+
+        AdjustItem = item;
+        AdjustOnHand =
+            await Db
+                .AccStockMovements.AsNoTracking()
+                .Where(m => m.CompanyId == CompanyId && m.ItemId == item.Id)
+                .SumAsync(m => (decimal?)m.Quantity)
+            ?? 0m;
     }
 
     public class ItemInput
