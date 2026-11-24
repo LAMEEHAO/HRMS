@@ -25,285 +25,288 @@
                 @if (doc != null)
                 {
                     <span
-                    class="company-status @(doc.Status == "Posted" ? "approved" : doc.Status == "Cancelled" ? "rejected" : "pending")"><i></i>@L[doc.Status ?? ""]</span>
-                }
-                @L["From {0}", sourceLabel] <a class="module-link" asp-page="./Document"
-                                           asp-route-id="@Model.Source!.Id">@Model.Source?.DocNo</a>
-                · @Model.Source?.Contact?.Name
-            </p>
-        </div>
-        <div class="company-heading-actions">
-            <a class="dashboard-button company-cancel-button" asp-page="./Document" asp-route-id="@Model.Source.Id">@L["Back to {0}", sourceLabel]</a>
+                        class="company-status @(doc.Status == "Posted" ? "approved" : doc.Status == "Cancelled" ? "rejected" : "pending")"><i></i>@L[doc.Status
+                        ?? ""]</span>
+                    }
+                    @L["From {0}", sourceLabel] <a class="module-link" asp-page="./Document"
+                                                   asp-route-id="@Model.Source!.Id">@Model.Source?.DocNo</a>
+                    · @Model.Source?.Contact?.Name
+                </p>
+            </div>
+            <div class="company-heading-actions">
+                <a class="dashboard-button company-cancel-button" asp-page="./Document"
+                   asp-route-id="@Model.Source.Id">@L["Back to {0}", sourceLabel]</a>
                 @if (doc != null)
                 {
                     <a class="dashboard-button company-cancel-button" asp-page-handler="Pdf" asp-route-id="@doc.Id">@L["Download PDF"]</a>
+                }
+            </div>
+        </header>
+
+        @if (!string.IsNullOrEmpty(Model.Message))
+        {
+            <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
+                <span>
+                    @(Model.IsSuccess ? "✓" : "!")
+                </span>
+                <p>@Model.Message Open an issued or confirmed document and use the stock action there</p>
+            </div>
+        }
+
+        @if (Model.Errors.Any())
+        {
+            <div class="company-alert error" role="alert">
+                <span>!</span>
+                <div>
+                    <strong>@L["Nothing was changed. Fix the following and try again"]</strong>
+                    <ul class="module-alert-list">@foreach (var e in Model.Errors) {
+                        <li>@e</li>
+                    }
+                </ul>
+                <details>
+                    <summary>@L["How do I fix a stock problem?"]</summary>
+                    <ul class="module-alert-list">
+                        <li><strong>@L["Not enough on hand:"]</strong> @L["record the goods received note for the purchase first, or lower the quantity and deliver part of the order now."]</li>
+                        <li><strong>@L["Opening stock never entered:"]</strong> @L["someone with the approve right adds it with a stock adjustment on the Items page (with a reason)."]</li>
+                        <li><strong>@L["Serial not in stock records:"]</strong> @L["check the spelling; if it is correct, receive it first."]</li>
+                        <li><strong>@L["Serial already delivered:"]</strong> @L["it is named above with the delivery order. Fix the serial, or cancel that delivery order if it was a mistake."]</li>
+                    </ul>
+                </details>
+            </div>
+        </div>
+    }
+
+    <section class="content-card company-list-card">
+        <header class="company-card-header">
+            <div><span>@docLabel</span>
+                <h2>@(Model.Editable ? L["Items and quantities"] : L["Lines"])</h2>
+            </div>
+            <small>@(Model.Editable ? L["Draft: stock does not move until you confirm"].Value : "")</small>
+        </header>
+
+        @if (Model.Editable)
+        {
+            <form method="post" asp-page-handler="Save" asp-route-id="@doc?.Id" asp-route-kind="@Model.Kind"
+                  asp-route-sourceId="@Model.Source.Id" class="company-form">
+                <input type="hidden" name="Input.RowVersion" value="@Model.Input.RowVersion" />
+                <div class="company-form-grid">
+                    <div class="module-field">
+                        <label for="Input_DocDate">@(Model.IsDo ? L["Delivery date"] : L["Date received"])</label>
+                        <input type="date" id="Input_DocDate" name="Input.DocDate"
+                               value="@Model.Input.DocDate.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    @if (Model.IsDo)
+                    {
+                        <div class="module-field span-two">
+                            <label for="Input_DeliveryAddress">@L["Delivery address"]</label>
+                            <textarea id="Input_DeliveryAddress" name="Input.DeliveryAddress" rows="2"
+                                      maxlength="500">@Model.Input.DeliveryAddress</textarea>
+                        </div>
                     }
                 </div>
-            </header>
 
-            @if (!string.IsNullOrEmpty(Model.Message))
-            {
-                <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
-                    <span>
-                        @(Model.IsSuccess ? "✓" : "!")
-                    </span>
-                    <p>@Model.Message Open an issued or confirmed document and use the stock action there</p>
-                </div>
-            }
-
-            @if (Model.Errors.Any())
-            {
-                <div class="company-alert error" role="alert">
-                    <span>!</span>
-                    <div>
-                        <strong>@L["Nothing was changed. Fix the following and try again"]</strong>
-                        <ul class="module-alert-list">@foreach (var e in Model.Errors) {
-                            <li>@e</li>
-                        }
-                    </ul>
-                    <details>
-                        <summary>@L["How do I fix a stock problem?"]</summary>
-                        <ul class="module-alert-list">
-                            <li><strong>@L["Not enough on hand:"]</strong> @L["record the goods received note for the purchase first, or lower the quantity and deliver part of the order now."]</li>
-                                <li><strong>@L["Opening stock never entered:"]</strong> @L["someone with the approve right adds it with a stock adjustment on the Items page (with a reason)."]</li>
-                                    <li><strong>@L["Serial not in stock records:"]</strong> @L["check the spelling; if it is correct, receive it first."]</li>
-                                        <li><strong>@L["Serial already delivered:"]</strong> @L["it is named above with the delivery order. Fix the serial, or cancel that delivery order if it was a mistake."]</li>
-                                        </ul>
-                                    </details>
-                                </div>
-                            </div>
-                        }
-
-                        <section class="content-card company-list-card">
-                            <header class="company-card-header">
-                                <div><span>@docLabel</span>
-                                    <h2>@(Model.Editable ? L["Items and quantities"] : L["Lines"])</h2>
-                                </div>
-                                <small>@(Model.Editable ? L["Draft: stock does not move until you confirm"].Value : "")</small>
-                            </header>
-
-                            @if (Model.Editable)
+                <div class="company-table-wrap">
+                    <table class="company-table compact">
+                        <thead>
+                            <tr>
+                                <th>@(Model.IsDo ? L["Invoice line"] : L["Bill line"])</th>
+                                <th class="num">@L["Qty"]</th>
+                                <th class="num">@L["Already on other documents"]</th>
+                                <th class="num">@L["Remaining"]</th>
+                                <th>@L["Stock item"]</th>
+                                <th class="num">@(Model.IsDo ? L["Deliver now"] : L["Receive now"])</th>
+                                <th>@L["Serial numbers"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < Model.Rows.Count; i++)
                             {
-                                <form method="post" asp-page-handler="Save" asp-route-id="@doc?.Id" asp-route-kind="@Model.Kind"
-                                      asp-route-sourceId="@Model.Source.Id" class="company-form">
-                                    <input type="hidden" name="Input.RowVersion" value="@Model.Input.RowVersion" />
-                                    <div class="company-form-grid">
-                                        <div class="module-field">
-                                            <label for="Input_DocDate">@(Model.IsDo ? L["Delivery date"] : L["Date received"])</label>
-                                            <input type="date" id="Input_DocDate" name="Input.DocDate"
-                                                   value="@Model.Input.DocDate.ToString("yyyy-MM-dd")" required />
-                                        </div>
-                                        @if (Model.IsDo)
-                                        {
-                                            <div class="module-field span-two">
-                                                <label for="Input_DeliveryAddress">@L["Delivery address"]</label>
-                                                <textarea id="Input_DeliveryAddress" name="Input.DeliveryAddress" rows="2"
-                                                          maxlength="500">@Model.Input.DeliveryAddress</textarea>
-                                            </div>
-                                        }
-                                    </div>
+                                var r = Model.Rows[i];
+                                <tr class="stock-row">
+                                    <td>@r.Description<small>@r.Unit</small>
+                                        <input type="hidden" name="Input.Lines[@i].SourceLineId" value="@r.SourceLineId" />
+                                    </td>
+                                    <td class="num">@r.SourceQty.ToString("0.####")</td>
+                                    <td class="num">@r.OtherQty.ToString("0.####")</td>
+                                    <td class="num">@r.Remaining.ToString("0.####")</td>
+                                    <td>
+                                        <select name="Input.Lines[@i].ItemId" class="module-cell-input item-pick">
+                                            <option value="0">@L["Select item…"]</option>
+                                            @foreach (var it in Model.Items)
+                                            {
+                                                Model.OnHand.TryGetValue(it.Id, out var oh);
+                                                <option value="@it.Id" data-serial="@(it.TracksSerial ? "1" : "0")"
+                                                        selected="@(it.Id == r.ItemId)">
+                                                    @it.Code – @it.Name@(Model.IsDo ? " " + L["(on hand {0})",
+                                                    oh.ToString("0.####")].Value: "")
+                        </option>
+                    }
+                </select>
+            </td>
+            <td class="num">
+                <input type="number" step="any" min="0" max="@r.Remaining.ToString("0.####", inv)"
+                       class="module-cell-input" name="Input.Lines[@i].Quantity"
+                       value="@r.Quantity.ToString("0.####", inv)" />
+            </td>
+            <td>
+                <textarea class="module-cell-input serial-box" rows="2"
+                          name="Input.Lines[@i].SerialText"
+                          placeholder="@L["One serial number per line"]">@r.SerialText</textarea>
+            </td>
+        </tr>
+    }
+</tbody>
+</table>
+</div>
+<p class="module-note">@L["Set a quantity to 0 to leave a line out (for example a service). Items with serial numbers need exactly one serial per unit. Serial numbers and stock are checked when you confirm."]</p>
 
-                                    <div class="company-table-wrap">
-                                        <table class="company-table compact">
-                                            <thead>
-                                                <tr>
-                                                    <th>@(Model.IsDo ? L["Invoice line"] : L["Bill line"])</th>
-                                                    <th class="num">@L["Qty"]</th>
-                                                    <th class="num">@L["Already on other documents"]</th>
-                                                    <th class="num">@L["Remaining"]</th>
-                                                    <th>@L["Stock item"]</th>
-                                                    <th class="num">@(Model.IsDo ? L["Deliver now"] : L["Receive now"])</th>
-                                                    <th>@L["Serial numbers"]</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @for (var i = 0; i < Model.Rows.Count; i++)
-                                                {
-                                                    var r = Model.Rows[i];
-                                                    <tr class="stock-row">
-                                                        <td>@r.Description<small>@r.Unit</small>
-                                                            <input type="hidden" name="Input.Lines[@i].SourceLineId" value="@r.SourceLineId" />
-                                                        </td>
-                                                        <td class="num">@r.SourceQty.ToString("0.####")</td>
-                                                        <td class="num">@r.OtherQty.ToString("0.####")</td>
-                                                        <td class="num">@r.Remaining.ToString("0.####")</td>
-                                                        <td>
-                                                            <select name="Input.Lines[@i].ItemId" class="module-cell-input item-pick">
-                                                                <option value="0">@L["Select item…"]</option>
-                                                                @foreach (var it in Model.Items)
-                                                                {
-                                                                    Model.OnHand.TryGetValue(it.Id, out var oh);
-                                                                    <option value="@it.Id" data-serial="@(it.TracksSerial ? "1" : "0")"
-                                                                            selected="@(it.Id == r.ItemId)">
-                                                                        @it.Code – @it.Name@(Model.IsDo ? " " + L["(on hand {0})", oh.ToString("0.####")].Value : "")
-                                                                    </option>
-                                                                }
-                                                            </select>
-                                                        </td>
-                                                        <td class="num">
-                                                            <input type="number" step="any" min="0" max="@r.Remaining.ToString("0.####", inv)"
-                                                                   class="module-cell-input" name="Input.Lines[@i].Quantity"
-                                                                   value="@r.Quantity.ToString("0.####", inv)" />
-                                                        </td>
-                                                        <td>
-                                                            <textarea class="module-cell-input serial-box" rows="2"
-                                                                      name="Input.Lines[@i].SerialText"
-                                                                      placeholder="@L["One serial number per line"]">@r.SerialText</textarea>
-                                                        </td>
-                                                    </tr>
-                                                }
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                    <p class="module-note">@L["Set a quantity to 0 to leave a line out (for example a service). Items with serial numbers need exactly one serial per unit. Serial numbers and stock are checked when you confirm."]</p>
+<div class="company-form-grid">
+    <div class="module-field span-two"><label for="Input_Notes">@L["Notes"] <span
+        class="optional">@L["Optional"]</span></label>
+        <textarea id="Input_Notes" name="Input.Notes" rows="2"
+                  maxlength="1000">@Model.Input.Notes</textarea>
+    </div>
+</div>
 
-                                        <div class="company-form-grid">
-                                            <div class="module-field span-two"><label for="Input_Notes">@L["Notes"] <span
-                                                class="optional">@L["Optional"]</span></label>
-                                                <textarea id="Input_Notes" name="Input.Notes" rows="2"
-                                                          maxlength="1000">@Model.Input.Notes</textarea>
-                                            </div>
-                                        </div>
-
-                                        <footer>
-                                            <button type="submit" class="dashboard-button company-primary-button">@(doc == null ? L["Save draft"] :
-                                                                                                        L["Save changes"])</button>
-                                            </footer>
-                                        </form>
+<footer>
+    <button type="submit" class="dashboard-button company-primary-button">@(doc == null ? L["Save draft"] :
+                                                                                                                L["Save changes"])</button>
+    </footer>
+</form>
                                     }
         else if (doc != null)
-                                    {
-                                        <div class="module-card-body">
-                                            <dl class="module-kv">
-                                                <div>
-                                                    <dt>@(Model.IsDo ? L["Delivery date"] : L["Date received"])</dt>
-                                                    <dd>@doc.DocDate.ToString("dd MMM yyyy")</dd>
-                                                </div>
-                                                @if (Model.IsDo)
-                                                {
-                                                    <div class="span-two">
-                                                        <dt>@L["Delivery address"]</dt>
-                                                        <dd class="module-prewrap">@doc.DeliveryAddress</dd>
-                                                    </div>
-                                                }
-                                                @if (doc.PostedAt.HasValue)
-                                                {
-                                                    <div>
-                                                        <dt>@(Model.IsDo ? L["Delivered"] : L["Received"])</dt>
-                                                        <dd>@L["{0} by {1}", doc.PostedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm"), doc.PostedBy ?? "—"]</dd>
-                                                    </div>
-                                                }
-                                                @if (doc.Status == "Cancelled")
-                                                {
-                                                    <div class="span-two">
-                                                        <dt>@L["Cancelled"]</dt>
-                                                        <dd>@L["{0} by {1}", doc.CancelledAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") ?? "", doc.CancelledBy ?? "—"]:
-                                                            @doc.CancelReason</dd>
-                                                        </div>
-                                                    }
-                                                    @if (!string.IsNullOrWhiteSpace(doc.Notes))
-                                                    {
-                                                        <div class="span-two">
-                                                            <dt>@L["Notes"]</dt>
-                                                            <dd class="module-prewrap">@doc.Notes</dd>
-                                                        </div>
-                                                    }
-                                                </dl>
-                                            </div>
-                                            <div class="company-table-wrap">
-                                                <table class="company-table compact">
-                                                    <thead>
-                                                        <tr>
-                                                            <th>#</th>
-                                                            <th>@L["Item"]</th>
-                                                            <th class="num">@L["Qty"]</th>
-                                                            <th>@L["Serial numbers"]</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach (var l in doc.Lines.OrderBy(x => x.LineNumber))
-                                                        {
-                                                            Model.ItemMap.TryGetValue(l.ItemId, out var it);
-                                                            <tr>
-                                                                <td>@l.LineNumber</td>
-                                                                <td><strong>@it?.Code</strong><small>@l.Description</small></td>
-                                                                <td class="num">@l.Quantity.ToString("0.####") @l.Unit</td>
-                                                                <td class="module-muted">@string.Join(", ",
-                                                                                                                                                                                                                                    HrmsLogin.Services.AccStockService.ParseSerials(l.SerialText))</td>
-                                                                </tr>
-                                                            }
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            }
-                                        </section>
+{
+    <div class="module-card-body">
+        <dl class="module-kv">
+            <div>
+                <dt>@(Model.IsDo ? L["Delivery date"] : L["Date received"])</dt>
+                <dd>@doc.DocDate.ToString("dd MMM yyyy")</dd>
+            </div>
+            @if (Model.IsDo)
+            {
+                <div class="span-two">
+                    <dt>@L["Delivery address"]</dt>
+                    <dd class="module-prewrap">@doc.DeliveryAddress</dd>
+                </div>
+            }
+            @if (doc.PostedAt.HasValue)
+            {
+                <div>
+                    <dt>@(Model.IsDo ? L["Delivered"] : L["Received"])</dt>
+                    <dd>@L["{0} by {1}", doc.PostedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm"), doc.PostedBy ?? "—"]</dd>
+                </div>
+            }
+            @if (doc.Status == "Cancelled")
+            {
+                <div class="span-two">
+                    <dt>@L["Cancelled"]</dt>
+                    <dd>@L["{0} by {1}", doc.CancelledAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") ?? "", doc.CancelledBy ?? "—"]:
+                        @doc.CancelReason</dd>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(doc.Notes))
+                {
+                    <div class="span-two">
+                        <dt>@L["Notes"]</dt>
+                        <dd class="module-prewrap">@doc.Notes</dd>
+                    </div>
+                }
+            </dl>
+        </div>
+        <div class="company-table-wrap">
+            <table class="company-table compact">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>@L["Item"]</th>
+                        <th class="num">@L["Qty"]</th>
+                        <th>@L["Serial numbers"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in doc.Lines.OrderBy(x => x.LineNumber))
+                    {
+                        Model.ItemMap.TryGetValue(l.ItemId, out var it);
+                        <tr>
+                            <td>@l.LineNumber</td>
+                            <td><strong>@it?.Code</strong><small>@l.Description</small></td>
+                            <td class="num">@l.Quantity.ToString("0.####") @l.Unit</td>
+                            <td class="module-muted">@string.Join(", ",
+                                                                                                                                                                                                                                                                    HrmsLogin.Services.AccStockService.ParseSerials(l.SerialText))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
 
-                                        @if (doc != null)
-                                        {
-                                            <section class="content-card company-list-card">
-                                                <header class="company-card-header">
-                                                    <div><span>@L["Actions"]</span>
-                                                        <h2>@L["Move stock"]</h2>
-                                                    </div>
-                                                </header>
-                                                <div class="module-card-body">
-                                                    @if (doc.Status == "Draft")
-                                                    {
-                                                        <p>@(Model.IsDo ? L["Confirming marks the goods as delivered and takes them out of stock. It is blocked if any item or serial number is not available."] : L["Confirming adds the goods and their serial numbers to stock."])</p>
-                                                        <div class="acc-action-list">
-                                                            <form method="post" asp-page-handler="Confirm" asp-route-id="@doc.Id"
-                                                                  onsubmit='return confirm(@Json.Serialize((Model.IsDo ? L["Deliver now? Stock will be updated."] : L["Receive now? Stock will be updated."]).Value));'>
-                                                                <button type="submit" class="ms-mini-button primary acc-action-button"
-                                                                        disabled="@(!Model.CanEdit)">@(Model.IsDo ? L["Confirm: deliver now"] : L["Confirm: receive now"])</button>
-                                                            </form>
-                                                            @if (Model.CanDelete)
-                                                            {
-                                                                <form method="post" asp-page-handler="Delete" asp-route-id="@doc.Id"
-                                                                      onsubmit='return confirm(@Json.Serialize(L["Delete this draft?"].Value));'>
-                                                                    <button type="submit" class="ms-mini-button danger acc-action-button">@L["Delete draft"]</button>
-                                                                </form>
-                                                            }
-                                                        </div>
-                                                    }
-                                                    else if (doc.Status == "Posted" && Model.IsDo)
-                                                    {
-                                                        @if (Model.CanApprove)
-                                                        {
-                                                            <form method="post" asp-page-handler="Cancel" asp-route-id="@doc.Id" class="acc-payment-form"
-                                                                  onsubmit='return confirm(@Json.Serialize(L["Cancel this delivery order? The stock and serial numbers go back."].Value));'>
-                                                                <div class="module-field"><label for="cancelReason">@L["Reason for cancelling"] <b>*</b></label>
-                                                                    <input type="text" id="cancelReason" name="reason" maxlength="300" required />
-                                                                </div>
-                                                                <div class="module-actions end"><button type="submit" class="ms-mini-button danger">@L["Cancel delivery order"]</button></div>
-                                                                </form>
-                                                            }
+    @if (doc != null)
+    {
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>@L["Actions"]</span>
+                    <h2>@L["Move stock"]</h2>
+                </div>
+            </header>
+            <div class="module-card-body">
+                @if (doc.Status == "Draft")
+                {
+                    <p>@(Model.IsDo ? L["Confirming marks the goods as delivered and takes them out of stock. It is blocked if any item or serial number is not available."] : L["Confirming adds the goods and their serial numbers to stock."])</p>
+                    <div class="acc-action-list">
+                        <form method="post" asp-page-handler="Confirm" asp-route-id="@doc.Id"
+                              onsubmit='return confirm(@Json.Serialize((Model.IsDo ? L["Deliver now? Stock will be updated."] : L["Receive now? Stock will be updated."]).Value));'>
+                            <button type="submit" class="ms-mini-button primary acc-action-button"
+                                    disabled="@(!Model.CanEdit)">@(Model.IsDo ? L["Confirm: deliver now"] : L["Confirm: receive now"])</button>
+                        </form>
+                        @if (Model.CanDelete)
+                        {
+                            <form method="post" asp-page-handler="Delete" asp-route-id="@doc.Id"
+                                  onsubmit='return confirm(@Json.Serialize(L["Delete this draft?"].Value));'>
+                                <button type="submit" class="ms-mini-button danger acc-action-button">@L["Delete draft"]</button>
+                            </form>
+                        }
+                    </div>
+                }
+                else if (doc.Status == "Posted" && Model.IsDo)
+                {
+                    @if (Model.CanApprove)
+                    {
+                        <form method="post" asp-page-handler="Cancel" asp-route-id="@doc.Id" class="acc-payment-form"
+                              onsubmit='return confirm(@Json.Serialize(L["Cancel this delivery order? The stock and serial numbers go back."].Value));'>
+                            <div class="module-field"><label for="cancelReason">@L["Reason for cancelling"] <b>*</b></label>
+                                <input type="text" id="cancelReason" name="reason" maxlength="300" required />
+                            </div>
+                            <div class="module-actions end"><button type="submit" class="ms-mini-button danger">@L["Cancel delivery order"]</button></div>
+                        </form>
+                    }
                     else
-                                                            {
+                    {
 
-                                                                <p class="module-muted">@L["Only someone with the approve right can cancel a posted delivery order."]</p>
-                                                            }
-                                                        }
-                                                        else if (doc.Status == "Posted")
-                                                        {
-                                                            <p class="module-muted">@L["A posted goods received note cannot be cancelled. To correct it, use a stock adjustment on the Items page."]</p>
-                                                            }
-                                                        </div>
-                                                    </section>
-                                                }
-                                            </div>
+                        <p class="module-muted">@L["Only someone with the approve right can cancel a posted delivery order."]</p>
+                    }
+                }
+                else if (doc.Status == "Posted")
+                {
+                    <p class="module-muted">@L["A posted goods received note cannot be cancelled. To correct it, use a stock adjustment on the Items page."]</p>
+                }
+            </div>
+        </section>
+    }
+</div>
 
-                                            @section Scripts {
-                                                <script>
-                                                    document.querySelectorAll('.stock-row').forEach(function (row) {
-                                                        const select = row.querySelector('.item-pick');
-                                                        const box = row.querySelector('.serial-box');
-                                                        if (!select || !box) return;
-                                                        const sync = function () {
-                                                            const opt = select.options[select.selectedIndex];
-                                                            box.style.display = opt && opt.dataset.serial === '1' ? '' : 'none';
-                                                        };
-                                                        select.addEventListener('change', sync);
-                                                        sync();
-                                                    });
-                                                </script>
-                                            }
+@section Scripts {
+    <script>
+        document.querySelectorAll('.stock-row').forEach(function (row) {
+            const select = row.querySelector('.item-pick');
+            const box = row.querySelector('.serial-box');
+            if (!select || !box) return;
+            const sync = function () {
+                const opt = select.options[select.selectedIndex];
+                box.style.display = opt && opt.dataset.serial === '1' ? '' : 'none';
+            };
+            select.addEventListener('change', sync);
+            sync();
+        });
+    </script>
+}
