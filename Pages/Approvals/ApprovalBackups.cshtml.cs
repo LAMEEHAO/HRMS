@@ -2,7 +2,6 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
-using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -98,7 +97,7 @@ public class ApprovalBackupsModel(
         var company = companyContext.RequireCompanyId();
         Users = await CompanyUsersAsync(company);
         var names = Users.ToDictionary(x => x.Id, x => x.Name);
-        string Name(long id) => names.GetValueOrDefault(id, Loc.T("User {0}", id));
+        string Name(long id) => names.GetValueOrDefault(id, $"User {id}");
 
         var q = db.ApprovalBackups.AsNoTracking().Where(b => b.CompanyId == company);
         if (!CanManageAll)
@@ -152,13 +151,13 @@ public class ApprovalBackupsModel(
 
         var approver = CanManageAll ? (approverUserId ?? MyUserId) : MyUserId;
         if (approver == backupUserId)
-            return Back(Loc.T("An approver cannot be their own backup."), false);
+            return Back("An approver cannot be their own backup.", false);
         if (validUntil.HasValue && validUntil < validFrom)
-            return Back(Loc.T("The end date cannot be before the start date."), false);
+            return Back("The end date cannot be before the start date.", false);
 
         var users = (await CompanyUsersAsync(company)).Select(x => x.Id).ToHashSet();
         if (!users.Contains(approver) || !users.Contains(backupUserId))
-            return Back(Loc.T("Both people must be active users in this company."), false);
+            return Back("Both people must be active users in this company.", false);
 
         var to = validUntil ?? DateOnly.MaxValue;
         var overlap = await db.ApprovalBackups.AnyAsync(b =>
@@ -170,7 +169,7 @@ public class ApprovalBackupsModel(
             && (b.ValidUntil == null || b.ValidUntil >= validFrom)
         );
         if (overlap)
-            return Back(Loc.T("This backup is already set for overlapping dates."), false);
+            return Back("This backup is already set for overlapping dates.", false);
 
         var row = new ApprovalBackup
         {
@@ -221,7 +220,7 @@ public class ApprovalBackupsModel(
             }
         );
         await db.SaveChangesAsync();
-        return Back(Loc.T("Backup approver added."), true);
+        return Back("Backup approver added.", true);
     }
 
     public async Task<IActionResult> OnPostEndAsync(int id)
@@ -255,6 +254,6 @@ public class ApprovalBackupsModel(
             }
         );
         await db.SaveChangesAsync();
-        return Back(Loc.T("Backup ended."), true);
+        return Back("Backup ended.", true);
     }
 }

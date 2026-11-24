@@ -854,8 +854,9 @@
                         '<td><input type="number" step="any" min="0" max="100" class="module-cell-input line-disc" data-field="DiscountPercent" value="0" /></td>' +
                         '<td><input type="number" step="any" min="0" max="100" class="module-cell-input line-tax" data-field="TaxPercent" value="0" /></td>' +
                         '<td class="num nowrap line-amount">0.00</td>' +
-                        '<td class="actions"><button type="button" class="ms-mini-button sm danger line-remove" aria-label="' + i18n.removeLine + '">×</button></td>';
-                    body.appendChild(tr);
+                        '<td class="actions"><button type="button" class="ms-mini-button sm danger line-remove" aria-label="Remove line">×</button></td>';
+                    '<td><input type="text" class="module-cell-input line-desc" data-field="Description" maxlength="500" placeholder="Item or service" />' + itemSelectHtml + '</td>' +
+                        body.appendChild(tr);
                     reindex();
                     tr.querySelector('.line-desc').focus();
                 }

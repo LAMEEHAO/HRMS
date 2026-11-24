@@ -20,7 +20,7 @@
         </div>
         <div class="company-heading-actions">
             <a asp-page="/Approvals/ApprovalBackups" class="dashboard-button company-cancel-button">
-                @L["Going away? Choose a backup approver"] →
+                Going away? Choose a backup approver →
             </a>
         </div>
     </header>
@@ -232,7 +232,7 @@
                                                         {
                                                             @if (Model.DecidingAsBackup.TryGetValue(application.Id, out var coveredFor))
                                                             {
-                                                                <div class="approval-flow-note">@L["You are deciding as backup for {0}.", coveredFor]</div>
+                                                                <div class="approval-flow-note">You are deciding as backup for @coveredFor.</div>
                                                             }
                                                             <div class="approval-actions">
                                                                 <form method="post" asp-page-handler="Approve">

@@ -374,7 +374,7 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             .Where(h => h.EmployeeId == affected.Id && h.CompanyId == CompanyId && h.DeletedAt == null && h.EffectiveTo == null)
             .ToListAsync(ct);
         if (open.Count > 1)
-            throw new EmployeeRuleException(Loc.T("Multiple open assignments exist. HR must reconcile the history before this action."));
+            throw new EmployeeRuleException("Multiple open assignments exist. HR must reconcile the history before this action.");
         if (open.Count == 1 && open[0].EffectiveFrom >= effectiveDate)
         {
             open[0].SuperiorId = newSuperiorId;

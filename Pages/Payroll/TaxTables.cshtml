@@ -2,24 +2,24 @@
 @model HrmsLogin.Pages.Payroll.TaxTablesModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = L["PCB Tax Tables"].Value;
+    ViewData["Title"] = "PCB Tax Tables";
     ViewData["CurrentModule"] = "pcb-tax-tables";
     var top = 999_999_999m;
 }
 
 <div class="dashboard-enter company-page setup-page module-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["PCB Tax Tables"].Value))
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "PCB Tax Tables"))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">@L["Payroll"]</span>
-            <h1>@L["PCB Tax Tables"]</h1>
-            <p>@L["The bands and reliefs monthly tax deduction (PCB) is calculated from, one set per year of assessment."]
-                @L["Payroll refuses to calculate PCB for a year nobody has verified."]</p>
+            <span class="page-kicker">Payroll</span>
+            <h1>PCB Tax Tables</h1>
+            <p>The bands and reliefs monthly tax deduction (PCB) is calculated from, one set per year of assessment.
+                Payroll refuses to calculate PCB for a year nobody has verified.</p>
             </div>
             <div class="company-heading-actions">
                 <form method="get" class="module-actions">
-                    <select name="Year" onchange="this.form.submit()" aria-label="@L["Year of assessment"]">
+                    <select name="Year" onchange="this.form.submit()" aria-label="Year of assessment">
                         @foreach (var y in Model.Years)
                         {
                             <option value="@y" selected="@(y == Model.Year)">@y</option>
@@ -40,36 +40,39 @@
         @if (Model.YearRow is { IsVerified: false })
         {
             <div class="company-alert error" role="alert"><span>!</span>
-                <p><strong>@L["{0} has not been verified.", Model.Year]</strong> @L["Payroll will refuse to calculate PCB until every band and relief has been checked against LHDN's published specification and confirmed below."]
-                    @L["Test a few employees against"]
+                <p><strong>@Model.Year has not been verified.</strong> Payroll will refuse to calculate PCB until every band and
+                    relief
+                    has been checked against LHDN's published specification and confirmed below. Test a few employees against
                     <a class="module-link" href="https://calcpcbplus.hasil.gov.my/HITS_CE/MainScreen" target="_blank"
-                       rel="noopener">@L["LHDN's own calculator"]</a>.
+                       rel="noopener">LHDN's own calculator</a>.
                 </p>
             </div>
         }
         else if (Model.YearRow is { IsVerified: true } v)
         {
             <div class="company-alert success" role="status"><span>✓</span>
-                <p>@L["Verified by {0} on {1}.", v.VerifiedBy ?? "", v.VerifiedAt?.ToLocalTime().ToString("d MMM yyyy") ?? ""]</p>
+                <p>Verified by @v.VerifiedBy on @v.VerifiedAt?.ToLocalTime().ToString("d MMM yyyy").</p>
             </div>
         }
 
         @if (Model.RequiresReason)
         {
             <div class="company-support-note" role="status"><span aria-hidden="true">i</span>
-                <p>@L["Payroll has been approved in {0} ({1} run(s)). Payslips already issued keep their own figures, but they can no longer be reproduced from these tables, so every change needs a reason on the record.", Model.Year, Model.PayrollRunsInYear]</p>
+                <p>Payroll has been approved in @Model.Year (@Model.PayrollRunsInYear run(s)). Payslips already issued keep
+                    their own figures,
+                    but they can no longer be reproduced from these tables, so every change needs a reason on the record.</p>
                 </div>
                 <div class="module-field">
-                    <label for="changeReason">@L["Reason for the change"]</label>
+                    <label for="changeReason">Reason for the change</label>
                     <input type="text" id="changeReason" maxlength="300"
-                           placeholder="@L["LHDN revised the schedule / figure typed in wrongly"]" />
+                           placeholder="LHDN revised the schedule / figure typed in wrongly" />
                 </div>
             }
 
             @if (Model.Warnings.Any())
             {
                 <div class="company-alert error" role="alert"><span>!</span>
-                    <div><strong>@L["The bands look inconsistent. Check them against the specification:"]</strong>
+                    <div><strong>The bands look inconsistent. Check them against the specification:</strong>
                         <ul class="module-alert-list">@foreach (var w in Model.Warnings) {
                             <li>@w</li>
                         }
@@ -78,20 +81,20 @@
             </div>
         }
 
-        <section class="company-metric-grid cols-4" aria-label="@L["Summary"]">
+        <section class="company-metric-grid cols-4" aria-label="Summary">
             <article><span class="company-metric-icon total">B</span>
-                <div><strong>@Model.Bands.Count</strong><small>@L["Bands"]</small></div>
+                <div><strong>@Model.Bands.Count</strong><small>Bands</small></div>
             </article>
             <article><span class="company-metric-icon info">A</span>
-                <div><strong>@Model.Reliefs.Count(r => r.Kind == "Compulsory")</strong><small>@L["Automatic reliefs"]</small>
+                <div><strong>@Model.Reliefs.Count(r => r.Kind == "Compulsory")</strong><small>Automatic reliefs</small>
                 </div>
             </article>
             <article><span class="company-metric-icon active">C</span>
-                <div><strong>@Model.Reliefs.Count(r => r.Kind != "Compulsory")</strong><small>@L["Claimable reliefs"]</small>
+                <div><strong>@Model.Reliefs.Count(r => r.Kind != "Compulsory")</strong><small>Claimable reliefs</small>
                 </div>
             </article>
             <article><span class="company-metric-icon warn">P</span>
-                <div><strong>@Model.PayrollRunsInYear</strong><small>@L["Approved payroll runs"]</small></div>
+                <div><strong>@Model.PayrollRunsInYear</strong><small>Approved payroll runs</small></div>
             </article>
         </section>
 
@@ -99,27 +102,29 @@
             <section class="content-card company-list-card">
                 <header class="company-card-header">
                     <div><span>@Model.Year</span>
-                        <h2>@L["Bands"]</h2>
+                        <h2>Bands</h2>
                     </div>
                     @if (Model.CanEdit)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="./TaxTables" asp-route-year="@Model.Year"
-                           asp-route-band="0">＋ @L["Add a band"]</a>
+                           asp-route-band="0">＋ Add a band</a>
                     }
                 </header>
-                <p class="module-note">@L["M, R and B keep the specification's names. B is negative in the first two bands because the RM400 (category 1 and 3) or RM800 (category 2) rebate applies there."]</p>
+                <p class="module-note">M, R and B keep the specification's names. B is negative in the first two bands
+                    because the RM400 (category 1 and 3)
+                    or RM800 (category 2) rebate applies there.</p>
 
                     <div class="company-table-wrap">
                         <table class="company-table">
                             <thead>
                                 <tr>
-                                    <th>@L["Chargeable income"]</th>
-                                    <th class="num">@L["M: band starts"]</th>
-                                    <th class="num">@L["Band ends"]</th>
-                                    <th class="num">@L["R: rate"]</th>
-                                    <th class="num">@L["B: category 1 and 3"]</th>
-                                    <th class="num">@L["B: category 2"]</th>
-                                    <th class="num">@L["Actions"]</th>
+                                    <th>Chargeable income</th>
+                                    <th class="num">M: band starts</th>
+                                    <th class="num">Band ends</th>
+                                    <th class="num">R: rate</th>
+                                    <th class="num">B: category 1 and 3</th>
+                                    <th class="num">B: category 2</th>
+                                    <th class="num">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -127,15 +132,15 @@
                                 {
                                     <tr>
                                         <td colspan="7">
-                                            <div class="company-empty"><span>B</span><strong>@L["No bands for {0}", Model.Year]</strong></div>
+                                            <div class="company-empty"><span>B</span><strong>No bands for @Model.Year</strong></div>
                                         </td>
                                     </tr>
                                 }
                                 @foreach (var b in Model.Bands)
                                 {
                                     <tr>
-                                        <td class="module-muted">@(b.UpperLimit >= top ? L["Above {0:N2}", b.LowerLimit] :
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                L["{0:N2} to {1:N2}", b.LowerLimit + 0.01m, b.UpperLimit])</td>
+                                        <td class="module-muted">@(b.UpperLimit >= top ? $"Above {b.LowerLimit:N2}" :
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                $"{b.LowerLimit + 0.01m:N2} to {b.UpperLimit:N2}")</td>
                                             <td class="num">@b.LowerLimit.ToString("N2")</td>
                                             <td class="num">@(b.UpperLimit >= top ? "—" : b.UpperLimit.ToString("N2"))</td>
                                             <td class="num">@((b.TaxRate * 100m).ToString("0.##"))%</td>
@@ -146,13 +151,13 @@
                                                 {
                                                     <div class="module-actions end">
                                                         <a class="ms-mini-button sm" asp-page="./TaxTables" asp-route-year="@Model.Year"
-                                                           asp-route-band="@b.Id">@L["Edit"]</a>
+                                                           asp-route-band="@b.Id">Edit</a>
                                                         <form method="post" asp-page-handler="DeleteBand" class="needs-reason"
-                                                              data-confirm="@L["Remove this band?"]" onsubmit="return confirm(this.dataset.confirm);">
+                                                              onsubmit="return confirm('Remove this band?');">
                                                             <input type="hidden" name="year" value="@Model.Year" /><input type="hidden"
                                                                                                                           name="id" value="@b.Id" />
                                                             <input type="hidden" name="reason" />
-                                                            <button type="submit" class="ms-mini-button sm danger">@L["Remove"]</button>
+                                                            <button type="submit" class="ms-mini-button sm danger">Remove</button>
                                                         </form>
                                                     </div>
                                                 }
@@ -166,45 +171,46 @@
 
                     @if (Model.PanelOpen)
                     {
-                        <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Band"]">
+                        <aside class="content-card company-editor module-panel" data-module-panel aria-label="Band">
                             <header>
                                 <div><span>@Model.Year</span>
-                                    <h2>@(Model.EditBand.Id > 0 ? L["Edit band"] : L["Add a band"])</h2>
+                                    <h2>@(Model.EditBand.Id > 0 ? "Edit band" : "Add a band")</h2>
                                 </div>
                                 <a class="module-close" asp-page="./TaxTables" asp-route-year="@Model.Year"
-                                   aria-label="@L["Close"]">&times;</a>
+                                   aria-label="Close">&times;</a>
                             </header>
                             <form method="post" asp-page-handler="SaveBand" class="company-form needs-reason">
                                 <input type="hidden" name="year" value="@Model.Year" />
                                 <input type="hidden" name="id" value="@Model.EditBand.Id" />
                                 <input type="hidden" name="reason" />
                                 <div class="company-form-grid">
-                                    <div class="module-field"><label>@L["M: band starts at"]</label>
+                                    <div class="module-field"><label>M: band starts at</label>
                                         <input type="number" step="0.01" name="lower" required
                                                value="@Model.EditBand.LowerLimit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
                                     </div>
-                                    <div class="module-field"><label>@L["Band ends at"] <span class="optional">@L["blank for the top band"]</span></label>
+                                    <div class="module-field"><label>Band ends at <span class="optional">blank for the top
+                                        band</span></label>
                                         <input type="number" step="0.01" name="upper"
                                                value="@(Model.EditBand.UpperLimit >= top || Model.EditBand.Id == 0 ? "" : Model.EditBand.UpperLimit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" />
                                     </div>
-                                    <div class="module-field"><label>@L["R: rate (%)"]</label>
+                                    <div class="module-field"><label>R: rate (%)</label>
                                         <input type="number" step="0.01" name="ratePercent" required
                                                value="@((Model.EditBand.TaxRate * 100m).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))" />
                                     </div>
-                                    <div class="module-field"><label>@L["B: category 1 and 3"]</label>
+                                    <div class="module-field"><label>B: category 1 and 3</label>
                                         <input type="number" step="0.01" name="b13" required
                                                value="@Model.EditBand.BaseTaxCategory1And3.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
                                     </div>
-                                    <div class="module-field span-two"><label>@L["B: category 2 (married, spouse not working)"]</label>
+                                    <div class="module-field span-two"><label>B: category 2 (married, spouse not working)</label>
                                         <input type="number" step="0.01" name="b2" required
                                                value="@Model.EditBand.BaseTaxCategory2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
-                                        <small>@L["Differs from the other categories only where the rebate applies."]</small>
+                                        <small>Differs from the other categories only where the rebate applies.</small>
                                     </div>
                                 </div>
                                 <footer>
                                     <a class="dashboard-button company-cancel-button" asp-page="./TaxTables"
-                                       asp-route-year="@Model.Year">@L["Cancel"]</a>
-                                    <button type="submit" class="dashboard-button company-primary-button">@L["Save band"]</button>
+                                       asp-route-year="@Model.Year">Cancel</a>
+                                    <button type="submit" class="dashboard-button company-primary-button">Save band</button>
                                 </footer>
                             </form>
                         </aside>
@@ -214,19 +220,19 @@
                 <section class="content-card company-list-card">
                     <header class="company-card-header">
                         <div><span>@Model.Year</span>
-                            <h2>@L["Reliefs"]</h2>
+                            <h2>Reliefs</h2>
                         </div>
-                        <small>@L["Automatic reliefs come from the employee's profile. Claimable reliefs need a TP1 claim."]</small>
+                        <small>Automatic reliefs come from the employee's profile. Claimable reliefs need a TP1 claim.</small>
                     </header>
                     <div class="company-table-wrap">
                         <table class="company-table">
                             <thead>
                                 <tr>
-                                    <th>@L["Relief"]</th>
-                                    <th>@L["Type"]</th>
-                                    <th class="num">@L["Annual limit (RM)"]</th>
-                                    <th>@L["On"]</th>
-                                    <th class="num">@L["Action"]</th>
+                                    <th>Relief</th>
+                                    <th>Type</th>
+                                    <th class="num">Annual limit (RM)</th>
+                                    <th>On</th>
+                                    <th class="num">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -234,9 +240,9 @@
                                 {
                                     <tr class="@(r.IsActive ? "" : "is-muted")">
                                         <td><strong class="company-cell-primary">@r.Name</strong>
-                                            <small>@r.Code@(r.IsPerUnit ? " · " + L["per child"] : "")@(r.GroupCode != null ? " · " + L["group {0} (max {1:N0})", r.GroupCode, r.GroupLimit] : "")@(r.ValidToYear != null ? " · " + L["to {0}", r.ValidToYear] : "")@(string.IsNullOrEmpty(r.Notes) ? "" : " · " + r.Notes)</small>
+                                            <small>@r.Code@(r.IsPerUnit ? " · per child" : "")@(r.GroupCode != null ? $" · group                                {r.GroupCode} (max {r.GroupLimit:N0})" : "")@(r.ValidToYear != null ? $" · to                                {r.ValidToYear}" : "")@(string.IsNullOrEmpty(r.Notes) ? "" : " · " + r.Notes)</small>
                                         </td>
-                                        <td>@(r.Kind == "Compulsory" ? L["Automatic"] : L["Claimable"])</td>
+                                        <td>@(r.Kind == "Compulsory" ? "Automatic" : "Claimable")</td>
                                         <td class="num">
                                             @if (Model.CanEdit)
                                             {
@@ -259,7 +265,7 @@
                                             else
                                             {
 
-                                                @(r.IsActive ? L["Yes"] : L["No"])
+                                                @(r.IsActive ? "Yes" : "No")
                                             }
                                         </td>
                                         <td class="num actions">
@@ -269,7 +275,7 @@
                                                     <input type="hidden" name="year" value="@Model.Year" />
                                                     <input type="hidden" name="id" value="@r.Id" />
                                                     <input type="hidden" name="reason" />
-                                                    <button type="submit" class="ms-mini-button sm primary">@L["Save"]</button>
+                                                    <button type="submit" class="ms-mini-button sm primary">Save</button>
                                                 </form>
                                             }
                                         </td>
@@ -278,18 +284,22 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="module-note pad">@L["Child relief is RM2,000 per child. Children in higher education or who are disabled count as 4 children, and disabled children in higher education as 8, exactly as in LHDN's specification. These multipliers are set in the employee's PCB profile."]</p>
+                    <p class="module-note pad">Child relief is RM2,000 per child. Children in higher education or who are disabled
+                        count as 4 children,
+                        and disabled children in higher education as 8, exactly as in LHDN's specification. These multipliers are
+                        set in the employee's PCB profile.</p>
                     </section>
 
                     <section class="content-card company-list-card">
                         <header class="company-card-header">
                             <div><span>@Model.Year</span>
-                                <h2>@L["Verification and years"]</h2>
+                                <h2>Verification and years</h2>
                             </div>
                         </header>
                         <div class="module-card-body">
                             <p class="module-note">
-                                @L["Confirming records who checked the figures and when, and lets payroll use the year. Changing any band or relief withdraws it again."]
+                                Confirming records who checked the figures and when, and lets payroll use the year.
+                                Changing any band or relief withdraws it again.
                             </p>
                             <div class="module-actions">
                                 @if (Model.CanVerify && Model.YearRow != null)
@@ -299,9 +309,8 @@
                                         <input type="hidden" name="verified" value="@(Model.YearRow.IsVerified ? "false" : "true")" />
                                         <button type="submit"
                                                 class="dashboard-button @(Model.YearRow.IsVerified ? "company-cancel-button" : "company-primary-button")"
-                                                data-confirm="@(Model.YearRow.IsVerified ? L["Withdraw verification? Payroll will stop for this year."] : L["Confirm that every band and relief has been checked against LHDN's published specification?"])"
-                                                onclick="return confirm(this.dataset.confirm);">
-                                            @(Model.YearRow.IsVerified ? L["Withdraw verification"] : L["I have checked these against LHDN's specification"])
+                                                onclick="return confirm('@(Model.YearRow.IsVerified ? "Withdraw verification? Payroll will stop for this year." : "Confirm that every band and relief has been checked against LHDN\'s published specification?")');">
+                                            @(Model.YearRow.IsVerified ? "Withdraw verification" : "I have checked these against LHDN's specification")
                                         </button>
                                     </form>
                                 }
@@ -310,12 +319,13 @@
                             @if (Model.CanEdit)
                             {
                                 <details class="acc-import">
-                                    <summary><strong>@L["Start a new year"]</strong></summary>
-                                    <p class="module-note">@L["Copies the bands and reliefs as a starting point. Reliefs that ended before the new year come across switched off."]
-                                        @L["The verification does not come across: the figures are exactly what changed."]
+                                    <summary><strong>Start a new year</strong></summary>
+                                    <p class="module-note">Copies the bands and reliefs as a starting point. Reliefs that ended before the
+                                        new year come across switched off.
+                                        The verification does not come across: the figures are exactly what changed.
                                     </p>
                                     <form method="post" asp-page-handler="CopyYear" class="company-filter-bar module-filter-bar">
-                                        <label>@L["Copy from"]
+                                        <label>Copy from
                                             <select name="from">
                                                 @foreach (var y in Model.Years)
                                                 {
@@ -326,10 +336,10 @@
                                             </select>
                                         </label>
                                         <label>
-                                            @L["New year"] <input type="number" name="to" min="2000" max="2100"
+                                            New year <input type="number" name="to" min="2000" max="2100"
                                                             value="@(Model.Years.Count == 0 ? DateTime.Today.Year : Model.Years.Max() + 1)" />
                                         </label>
-                                        <button type="submit" class="company-filter-button">@L["Create"]</button>
+                                        <button type="submit" class="company-filter-button">Create</button>
                                     </form>
                                 </details>
                             }
