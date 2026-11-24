@@ -143,8 +143,8 @@
                                        asp-route-BranchId="@Model.BranchId" asp-route-DepartmentId="@Model.DepartmentId"
                                        asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.PageNumber"
                                        class="ms-mini-button sm @(active ? "primary" : "")"
-                                       aria-label="@(Model.CanEdit ? L["View or edit EPF settings for {0}", e.Name] : L["View EPF settings for {0}", e.Name])">
-                                        @(Model.CanEdit ? L["View / Edit"] : L["View"])
+                                       aria-label="@(Model.CanEdit ? "View or edit" : "View") EPF settings for @e.Name">
+                                        @(Model.CanEdit ? "View / Edit" : "View")
                                     </a>
                                 </td>
                             </tr>

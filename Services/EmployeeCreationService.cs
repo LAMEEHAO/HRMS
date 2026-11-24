@@ -472,11 +472,11 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             if (row.ContactName == null)
             {
                 if (isAddEmployeePage && (row.RelationshipId.HasValue || row.ContactNumber != null || row.Email != null))
-                    throw new EmployeeRuleException(Loc.T("Enter a name for each emergency contact."));
+                    throw new EmployeeRuleException("Enter a name for each emergency contact.");
                 continue;
             }
             if (isAddEmployeePage && !row.RelationshipId.HasValue)
-                throw new EmployeeRuleException(Loc.T("Select a relationship for each emergency contact."));
+                throw new EmployeeRuleException("Select a relationship for each emergency contact.");
             if (row.ContactNumber == null || !ValidPhone(row.ContactNumber))
                 throw new EmployeeRuleException(Loc.T("Enter a valid phone number for each emergency contact."));
             if (row.Email != null && !EmailRule.IsValid(row.Email)) throw new EmployeeRuleException(Loc.T("Enter a valid email for each emergency contact."));
@@ -484,7 +484,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             emergency.Add(row);
         }
         if (isAddEmployeePage && emergency.Count == 0)
-            throw new EmployeeRuleException(Loc.T("At least one emergency contact is required."));
+            throw new EmployeeRuleException("At least one emergency contact is required.");
         // Exactly one primary: the selected row, or the first entered contact.
         if (emergency.Count > 0 && primary < 0) primary = 0;
 

@@ -2,20 +2,22 @@
 @model HrmsLogin.Pages.Payroll.PcbProfilesModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = L["Employee PCB Profiles"].Value;
+    ViewData["Title"] = "Employee PCB Profiles";
     ViewData["CurrentModule"] = "pcb-profiles";
     var inv = System.Globalization.CultureInfo.InvariantCulture;
 }
 
 <div class="dashboard-enter company-page setup-page module-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["Employee PCB Profiles"].Value))
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "Employee PCB Profiles"))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">@L["Payroll"]</span>
-            <h1>@L["Employee PCB Profiles"]</h1>
-            <p>@L["The facts monthly tax deduction depends on: residency, tax category (K1, K2, K3), children, and balances brought forward."]
-                @L["Employees without a profile are treated as resident, category 1, no children, which can overstate tax for married staff."]</p>
+            <span class="page-kicker">Payroll</span>
+            <h1>Employee PCB Profiles</h1>
+            <p>The facts monthly tax deduction depends on: residency, tax category (K1, K2, K3), children, and balances
+                brought forward.
+                Employees without a profile are treated as resident, category 1, no children, which can overstate tax
+                for married staff.</p>
             </div>
         </header>
 
@@ -31,26 +33,26 @@
             <section class="content-card company-list-card">
                 <header class="company-card-header">
                     <div><span>@Model.Year</span>
-                        <h2>@L["Employees"]</h2>
-                    </div><small>@L["{0} employee(s)", Model.Total]</small>
+                        <h2>Employees</h2>
+                    </div><small>@Model.Total employee(s)</small>
                 </header>
                 <form method="get" class="company-filter-bar module-filter-bar">
                     <input type="hidden" name="PageNumber" value="1" />
                     <input type="number" name="Year" value="@Model.Year" min="2000" max="2100" style="width:90px"
-                           aria-label="@L["Year"]" />
-                    <input type="search" name="Search" value="@Model.Search" placeholder="@L["Employee name or number"]" />
-                    <button type="submit" class="company-filter-button">@L["Search"]</button>
+                           aria-label="Year" />
+                    <input type="search" name="Search" value="@Model.Search" placeholder="Employee name or number" />
+                    <button type="submit" class="company-filter-button">Search</button>
                 </form>
                 <div class="company-table-wrap">
                     <table class="company-table">
                         <thead>
                             <tr>
-                                <th>@L["Employee"]</th>
-                                <th>@L["Residency"]</th>
-                                <th>@L["Category"]</th>
-                                <th class="num">@L["Children"]</th>
-                                <th>@L["Profile"]</th>
-                                <th class="num">@L["Action"]</th>
+                                <th>Employee</th>
+                                <th>Residency</th>
+                                <th>Category</th>
+                                <th class="num">Children</th>
+                                <th>Profile</th>
+                                <th class="num">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -58,14 +60,14 @@
                             {
                                 <tr>
                                     <td><strong class="company-cell-primary">@r.Name</strong><small>@r.No</small></td>
-                                    <td>@(r.Residency == "NonResident" ? L["Non-resident"] : L["Resident"])</td>
+                                    <td>@(r.Residency == "NonResident" ? "Non-resident" : "Resident")</td>
                                     <td>@(r.Residency == "NonResident" ? "—" : "K" + r.Category)</td>
                                     <td class="num">@r.Children</td>
                                     <td>@if (r.HasProfile) {
-                                        <span class="company-status active"><i></i>@L["Set"]</span>
+                                        <span class="company-status active"><i></i>Set</span>
                                     } else
                                     {
-                                        <span class="company-status warn"><i></i>@L["Default"]</span>
+                                        <span class="company-status warn"><i></i>Default</span>
                                     }
                                 </td>
                                 <td class="num actions">
@@ -73,7 +75,7 @@
                                     {
                                         <a class="ms-mini-button sm primary" asp-page="./PcbProfiles"
                                            asp-route-Year="@Model.Year" asp-route-employee="@r.Id"
-                                           asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.PageNumber">@L["Edit"]</a>
+                                           asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.PageNumber">Edit</a>
                                     }
                                 </td>
                             </tr>
@@ -83,7 +85,7 @@
             </div>
             @if (Model.Pages > 1)
             {
-                <footer class="company-pagination"><span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
+                <footer class="company-pagination"><span>Page @Model.PageNumber of @Model.Pages</span>
                     <div>
                         <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./PcbProfiles"
                            asp-route-Year="@Model.Year" asp-route-Search="@Model.Search"
@@ -98,94 +100,97 @@
 
         @if (Model.PanelOpen)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["PCB profile"]">
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="PCB profile">
                 <header>
                     <div><span>@Model.Year</span>
                         <h2>@Model.SelectedName</h2>
                     </div>
                     <a class="module-close" asp-page="./PcbProfiles" asp-route-Year="@Model.Year"
                        asp-route-Search="@Model.Search" asp-route-PageNumber="@Model.PageNumber"
-                       aria-label="@L["Close"]">&times;</a>
+                       aria-label="Close">&times;</a>
                 </header>
                 <form method="post" asp-page-handler="Save" asp-route-Year="@Model.Year" asp-route-Search="@Model.Search"
                       asp-route-PageNumber="@Model.PageNumber" class="company-form">
                     <input type="hidden" name="Input.EmployeeId" value="@Model.Input.EmployeeId" />
                     <div class="company-form-grid">
-                        <div class="module-field"><label>@L["Residency"]</label>
+                        <div class="module-field"><label>Residency</label>
                             <select name="Input.ResidencyStatus">
-                                <option value="Resident" selected="@(Model.Input.ResidencyStatus == "Resident")">@L["Resident"]
+                                <option value="Resident" selected="@(Model.Input.ResidencyStatus == "Resident")">Resident
                                 </option>
                                 <option value="NonResident" selected="@(Model.Input.ResidencyStatus == "NonResident")">
-                                    @L["Non-resident (30%)"]</option>
+                                    Non-resident (30%)</option>
                                 </select>
                             </div>
-                            <div class="module-field"><label>@L["Tax category"]</label>
+                            <div class="module-field"><label>Tax category</label>
                                 <select name="Input.TaxCategory">
-                                    <option value="1" selected="@(Model.Input.TaxCategory == 1)">@L["K1: single"]</option>
-                                    <option value="2" selected="@(Model.Input.TaxCategory == 2)">@L["K2: married, spouse not working"]
+                                    <option value="1" selected="@(Model.Input.TaxCategory == 1)">K1: single</option>
+                                    <option value="2" selected="@(Model.Input.TaxCategory == 2)">K2: married, spouse not working
                                     </option>
-                                    <option value="3" selected="@(Model.Input.TaxCategory == 3)">@L["K3: married, spouse working / divorced / widowed / single with adopted child"]</option>
+                                    <option value="3" selected="@(Model.Input.TaxCategory == 3)">K3: married, spouse working /
+                                        divorced / widowed / single with adopted child</option>
                                     </select>
                                 </div>
 
-                                <div class="module-field"><label>@L["Children under 18, or 18+ in full-time education"]</label>
+                                <div class="module-field"><label>Children under 18, or 18+ in full-time education</label>
                                     <input type="number" min="0" max="30" name="Input.ChildrenStandard"
                                            value="@Model.Input.ChildrenStandard" />
                                 </div>
-                                <div class="module-field"><label>@L["Children 18+ in higher education (counts as 4 each)"]</label>
+                                <div class="module-field"><label>Children 18+ in higher education (counts as 4 each)</label>
                                     <input type="number" min="0" max="30" name="Input.ChildrenHigherEducation"
                                            value="@Model.Input.ChildrenHigherEducation" />
                                 </div>
-                                <div class="module-field"><label>@L["Disabled children (counts as 4 each)"]</label>
+                                <div class="module-field"><label>Disabled children (counts as 4 each)</label>
                                     <input type="number" min="0" max="30" name="Input.DisabledChildren"
                                            value="@Model.Input.DisabledChildren" />
                                 </div>
-                                <div class="module-field"><label>@L["Disabled children in higher education (counts as 8 each)"]</label>
+                                <div class="module-field"><label>Disabled children in higher education (counts as 8 each)</label>
                                     <input type="number" min="0" max="30" name="Input.DisabledChildrenHigherEducation"
                                            value="@Model.Input.DisabledChildrenHigherEducation" />
                                 </div>
 
                                 <label class="module-check"><input type="checkbox" name="Input.IsDisabledIndividual" value="true"
-                                                                       checked="@Model.Input.IsDisabledIndividual" /><span>@L["Employee is a disabled person"]</span></label>
+                                                                       checked="@Model.Input.IsDisabledIndividual" /><span>Employee is a disabled
+                                    person</span></label>
                                     <input type="hidden" name="Input.IsDisabledIndividual" value="false" />
                                     <label class="module-check"><input type="checkbox" name="Input.IsSpouseDisabled" value="true"
-                                                                           checked="@Model.Input.IsSpouseDisabled" /><span>@L["Spouse is disabled (K2 only)"]</span></label>
+                                                                           checked="@Model.Input.IsSpouseDisabled" /><span>Spouse is disabled (K2 only)</span></label>
                                         <input type="hidden" name="Input.IsSpouseDisabled" value="false" />
 
                                         <div class="module-field span-two">
-                                            <h3>@L["Brought forward from earlier this year"]</h3>
-                                            <small>@L["Use when the employee joined mid-year (from their TP3), or when you started using this system part-way through the year. Leave at 0 for a full year in this system."]</small>
+                                            <h3>Brought forward from earlier this year</h3>
+                                            <small>Use when the employee joined mid-year (from their TP3), or when you started using this
+                                                system part-way through the year. Leave at 0 for a full year in this system.</small>
                                             </div>
-                                            <div class="module-field"><label>@L["Gross pay (RM)"]</label><input type="number" step="0.01" min="0"
+                                            <div class="module-field"><label>Gross pay (RM)</label><input type="number" step="0.01" min="0"
                                                                                                               name="Input.BroughtForwardGross"
                                                                                                               value="@Model.Input.BroughtForwardGross.ToString("0.##", inv)" /></div>
-                                                <div class="module-field"><label>@L["EPF (RM)"]</label><input type="number" step="0.01" min="0"
+                                                <div class="module-field"><label>EPF (RM)</label><input type="number" step="0.01" min="0"
                                                                                                             name="Input.BroughtForwardEpf"
                                                                                                             value="@Model.Input.BroughtForwardEpf.ToString("0.##", inv)" /></div>
-                                                    <div class="module-field"><label>@L["PCB already deducted (RM)"]</label><input type="number" step="0.01"
+                                                    <div class="module-field"><label>PCB already deducted (RM)</label><input type="number" step="0.01"
                                                                                                                                  min="0" name="Input.BroughtForwardMtd"
                                                                                                                                  value="@Model.Input.BroughtForwardMtd.ToString("0.##", inv)" /></div>
-                                                        <div class="module-field"><label>@L["Zakat paid (RM)"]</label><input type="number" step="0.01" min="0"
+                                                        <div class="module-field"><label>Zakat paid (RM)</label><input type="number" step="0.01" min="0"
                                                                                                                            name="Input.BroughtForwardZakat"
                                                                                                                            value="@Model.Input.BroughtForwardZakat.ToString("0.##", inv)" /></div>
-                                                            <div class="module-field span-two"><label>@L["Other reliefs already claimed (RM)"]</label><input
+                                                            <div class="module-field span-two"><label>Other reliefs already claimed (RM)</label><input
                                                                 type="number" step="0.01" min="0" name="Input.BroughtForwardReliefs"
                                                                 value="@Model.Input.BroughtForwardReliefs.ToString("0.##", inv)" /></div>
 
-                                                                <div class="module-field"><label>@L["TP1 received"] <span class="optional">@L["Optional"]</span></label><input
+                                                                <div class="module-field"><label>TP1 received <span class="optional">Optional</span></label><input
                                                                     type="date" name="Input.Tp1ReceivedOn"
                                                                     value="@Model.Input.Tp1ReceivedOn?.ToString("yyyy-MM-dd")" /></div>
-                                                                    <div class="module-field"><label>@L["TP3 received"] <span class="optional">@L["Optional"]</span></label><input
+                                                                    <div class="module-field"><label>TP3 received <span class="optional">Optional</span></label><input
                                                                         type="date" name="Input.Tp3ReceivedOn"
                                                                         value="@Model.Input.Tp3ReceivedOn?.ToString("yyyy-MM-dd")" /></div>
-                                                                        <div class="module-field span-two"><label>@L["Remarks"] <span
-                                                                            class="optional">@L["Optional"]</span></label><input type="text" maxlength="500"
+                                                                        <div class="module-field span-two"><label>Remarks <span
+                                                                            class="optional">Optional</span></label><input type="text" maxlength="500"
                                                                                                                            name="Input.Remarks" value="@Model.Input.Remarks" /></div>
                                                                         </div>
                                                                         <footer>
                                                                             <a class="dashboard-button company-cancel-button" asp-page="./PcbProfiles"
-                                                                               asp-route-Year="@Model.Year">@L["Cancel"]</a>
-                                                                            <button type="submit" class="dashboard-button company-primary-button">@L["Save profile"]</button>
+                                                                               asp-route-Year="@Model.Year">Cancel</a>
+                                                                            <button type="submit" class="dashboard-button company-primary-button">Save profile</button>
                                                                         </footer>
                                                                     </form>
                                                                 </aside>

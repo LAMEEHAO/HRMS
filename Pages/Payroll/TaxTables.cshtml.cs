@@ -2,7 +2,6 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
-using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -161,7 +160,7 @@ public class TaxTablesModel : PageModel
         Warnings = new();
         if (Bands.Count == 0)
         {
-            Warnings.Add(Loc.T("This year has no bands."));
+            Warnings.Add("This year has no bands.");
             return;
         }
 
@@ -172,7 +171,7 @@ public class TaxTablesModel : PageModel
 
             if (next.LowerLimit != prev.UpperLimit)
                 Warnings.Add(
-                    Loc.T("The band ending at {0:N2} is followed by one starting at {1:N2}: there is a gap or an overlap.", prev.UpperLimit, next.LowerLimit)
+                    $"The band ending at {prev.UpperLimit:N2} is followed by one starting at {next.LowerLimit:N2}: there is a gap or an overlap."
                 );
 
             void Check(string category, decimal prevB, decimal nextB, decimal rebate)
@@ -182,17 +181,17 @@ public class TaxTablesModel : PageModel
                     expected += rebate;
                 if (Math.Abs(nextB - expected) > 0.01m)
                     Warnings.Add(
-                        Loc.T("Band from {0:N2}, {1}: B is {2:N2} but the band before implies {3:N2}.", next.LowerLimit, category, nextB, expected)
+                        $"Band from {next.LowerLimit:N2}, {category}: B is {nextB:N2} but the band before implies {expected:N2}."
                     );
             }
 
-            Check(Loc.T("categories 1 and 3"), prev.BaseTaxCategory1And3, next.BaseTaxCategory1And3, 400m);
-            Check(Loc.T("category 2"), prev.BaseTaxCategory2, next.BaseTaxCategory2, 800m);
+            Check("categories 1 and 3", prev.BaseTaxCategory1And3, next.BaseTaxCategory1And3, 400m);
+            Check("category 2", prev.BaseTaxCategory2, next.BaseTaxCategory2, 800m);
         }
 
         if (Bands[^1].UpperLimit != TopBand)
             Warnings.Add(
-                Loc.T("The top band has an upper limit. Leave it blank so every income is covered.")
+                "The top band has an upper limit. Leave it blank so every income is covered."
             );
     }
 
@@ -288,24 +287,24 @@ public class TaxTablesModel : PageModel
 
         var top = upper ?? TopBand;
         if (lower < 0m)
-            return Back(Loc.T("The band cannot start below 0."), false, year);
+            return Back("The band cannot start below 0.", false, year);
         if (top <= lower)
-            return Back(Loc.T("The band must end above where it starts."), false, year);
+            return Back("The band must end above where it starts.", false, year);
         if (ratePercent < 0m || ratePercent > 100m)
-            return Back(Loc.T("The rate must be between 0 and 100 per cent."), false, year);
+            return Back("The rate must be between 0 and 100 per cent.", false, year);
         if (Math.Abs(b13) > 1_000_000_000m || Math.Abs(b2) > 1_000_000_000m)
-            return Back(Loc.T("B is out of range."), false, year);
+            return Back("B is out of range.", false, year);
 
         var others = await _context
             .Set<PcbTaxBracket>()
             .Where(b => b.TaxYear == year && b.IsActive && b.Id != id)
             .ToListAsync();
         if (others.Any(o => lower < o.UpperLimit && top > o.LowerLimit))
-            return Back(Loc.T("This band overlaps another band."), false, year);
+            return Back("This band overlaps another band.", false, year);
 
         if (await UsedInPayrollCountAsync(year) > 0 && string.IsNullOrWhiteSpace(reason))
             return Back(
-                Loc.T("Payroll has already been approved in this year. Enter a reason for the change."),
+                "Payroll has already been approved in this year. Enter a reason for the change.",
                 false,
                 year
             );
@@ -325,7 +324,7 @@ public class TaxTablesModel : PageModel
         {
             var owner = await OwnerSetupIdAsync(year);
             if (owner == null)
-                return Back(Loc.T("Payroll Setup has not been configured."), false, year);
+                return Back("Payroll Setup has not been configured.", false, year);
 
             var maxOrder =
                 await _context
@@ -364,7 +363,7 @@ public class TaxTablesModel : PageModel
         await _context.SaveChangesAsync();
 
         return Back(
-            Loc.T("Band saved. The year is no longer verified: check the figures and verify it again."),
+            "Band saved. The year is no longer verified: check the figures and verify it again.",
             true,
             year
         );
@@ -377,7 +376,7 @@ public class TaxTablesModel : PageModel
 
         if (await UsedInPayrollCountAsync(year) > 0 && string.IsNullOrWhiteSpace(reason))
             return Back(
-                Loc.T("Payroll has already been approved in this year. Enter a reason for the change."),
+                "Payroll has already been approved in this year. Enter a reason for the change.",
                 false,
                 year
             );
@@ -386,7 +385,7 @@ public class TaxTablesModel : PageModel
             .Set<PcbTaxBracket>()
             .FirstOrDefaultAsync(b => b.Id == id && b.TaxYear == year);
         if (band == null)
-            return Back(Loc.T("Band not found."), false, year);
+            return Back("Band not found.", false, year);
 
         var before = Describe(band);
         _context.Remove(band);
@@ -401,7 +400,7 @@ public class TaxTablesModel : PageModel
         );
         await _context.SaveChangesAsync();
 
-        return Back(Loc.T("Band removed. The year is no longer verified."), true, year);
+        return Back("Band removed. The year is no longer verified.", true, year);
     }
 
     // ---------------------------------------------------------------- reliefs
@@ -416,11 +415,11 @@ public class TaxTablesModel : PageModel
         if (!await ResolveAccessAsync() || !CanEdit)
             return Forbid();
         if (limit < 0m || limit > 1_000_000m)
-            return Back(Loc.T("The limit must be between 0 and 1,000,000."), false, year);
+            return Back("The limit must be between 0 and 1,000,000.", false, year);
 
         if (await UsedInPayrollCountAsync(year) > 0 && string.IsNullOrWhiteSpace(reason))
             return Back(
-                Loc.T("Payroll has already been approved in this year. Enter a reason for the change."),
+                "Payroll has already been approved in this year. Enter a reason for the change.",
                 false,
                 year
             );
@@ -429,7 +428,7 @@ public class TaxTablesModel : PageModel
             .Set<PcbTaxRelief>()
             .FirstOrDefaultAsync(r => r.Id == id && r.TaxYear == year);
         if (relief == null)
-            return Back(Loc.T("Relief not found."), false, year);
+            return Back("Relief not found.", false, year);
 
         var before = $"{relief.AnnualLimit:N2}, {(relief.IsActive ? "on" : "off")}";
         relief.AnnualLimit = limit;
@@ -446,7 +445,7 @@ public class TaxTablesModel : PageModel
         );
         await _context.SaveChangesAsync();
 
-        return Back(Loc.T("{0} saved. The year is no longer verified.", relief.Name), true, year);
+        return Back($"{relief.Name} saved. The year is no longer verified.", true, year);
     }
 
     // ---------------------------------------------------------------- year lifecycle
@@ -455,14 +454,14 @@ public class TaxTablesModel : PageModel
         if (!await ResolveAccessAsync() || !CanEdit)
             return Forbid();
         if (to < 2000 || to > 2100)
-            return Back(Loc.T("Enter a valid year."), false, from);
+            return Back("Enter a valid year.", false, from);
 
         var exists =
             await _context.Set<PcbTaxYear>().AnyAsync(y => y.TaxYear == to)
             || await _context.Set<PcbTaxBracket>().AnyAsync(b => b.TaxYear == to)
             || await _context.Set<PcbTaxRelief>().AnyAsync(r => r.TaxYear == to);
         if (exists)
-            return Back(Loc.T("{0} already exists.", to), false, from);
+            return Back($"{to} already exists.", false, from);
 
         var owner = await _context
             .Set<PcbTaxBracket>()
@@ -485,7 +484,7 @@ public class TaxTablesModel : PageModel
             .ToListAsync();
 
         if (bands.Count == 0 && reliefs.Count == 0)
-            return Back(Loc.T("{0} has nothing to copy.", from), false, from);
+            return Back($"{from} has nothing to copy.", false, from);
 
         foreach (var b in bands)
             _context.Add(
@@ -530,7 +529,7 @@ public class TaxTablesModel : PageModel
         await _context.SaveChangesAsync();
 
         return Back(
-            Loc.T("{0} created from {1}. Check every figure against LHDN's specification for {0}, then verify it.", to, from),
+            $"{to} created from {from}. Check every figure against LHDN's specification for {to}, then verify it.",
             true,
             to
         );
@@ -543,7 +542,7 @@ public class TaxTablesModel : PageModel
 
         var row = await _context.Set<PcbTaxYear>().FirstOrDefaultAsync(y => y.TaxYear == year);
         if (row == null)
-            return Back(Loc.T("Year not found."), false, year);
+            return Back("Year not found.", false, year);
 
         if (verified)
         {
@@ -555,7 +554,7 @@ public class TaxTablesModel : PageModel
                 .AnyAsync(r => r.TaxYear == year && r.Code == "INDIVIDUAL" && r.IsActive);
             if (bands == 0 || !hasIndividual)
                 return Back(
-                    Loc.T("A year needs its bands and the individual relief before it can be verified."),
+                    "A year needs its bands and the individual relief before it can be verified.",
                     false,
                     year
                 );
@@ -578,8 +577,8 @@ public class TaxTablesModel : PageModel
 
         return Back(
             verified
-                ? Loc.T("{0} verified. Payroll can now calculate PCB for this year.", year)
-                : Loc.T("Verification withdrawn. Payroll will refuse {0}.", year),
+                ? $"{year} verified. Payroll can now calculate PCB for this year."
+                : $"Verification withdrawn. Payroll will refuse {year}.",
             true,
             year
         );
