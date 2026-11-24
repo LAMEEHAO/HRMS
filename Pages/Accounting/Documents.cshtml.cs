@@ -1,10 +1,10 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 using static HrmsLogin.Models.AccDocumentHistory;
 
 namespace HrmsLogin.Pages.Accounting;
@@ -79,6 +79,52 @@ public class DocumentsModel : AccountingPageModel
     public decimal Outstanding { get; private set; }
     public int OverdueCount { get; private set; }
     public int OpenCount { get; private set; }
+
+    protected static string? StockKindFor(string docType) =>
+        docType switch
+        {
+            "SINV" or "SORDER" => "DO",
+            "VBILL" or "PO" => "GRN",
+            _ => null,
+        };
+
+    protected static bool StockStatusOk(string docType, string status) =>
+        docType switch
+        {
+            "SINV" => status is "Issued" or "PartiallyPaid" or "Paid",
+            "SORDER" => status is "Confirmed" or "Invoiced",
+            "VBILL" => status is "Posted" or "PartiallyPaid" or "Paid",
+            "PO" => status is "Issued" or "Received" or "Billed",
+            _ => false,
+        };
+
+    /// <summary>The number of a stock document on the previous or next document of the same goods, if any.</summary>
+    protected async Task<string?> StockBlockerAsync(AccDocument source, string kind)
+    {
+        var related = new List<long>();
+        if (source.SourceDocumentId.HasValue)
+            related.Add(source.SourceDocumentId.Value);
+        related.AddRange(
+            await Db
+                .AccDocuments.AsNoTracking()
+                .Where(d => d.CompanyId == CompanyId && d.SourceDocumentId == source.Id)
+                .Select(d => d.Id)
+                .ToListAsync()
+        );
+        if (related.Count == 0)
+            return null;
+
+        return await Db
+            .AccStockDocuments.AsNoTracking()
+            .Where(s =>
+                s.CompanyId == CompanyId
+                && s.Kind == kind
+                && s.Status != "Cancelled"
+                && related.Contains(s.SourceDocumentId)
+            )
+            .Select(s => s.DocNo)
+            .FirstOrDefaultAsync();
+    }
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -219,7 +265,12 @@ public class DocumentsModel : AccountingPageModel
             && (info.ContactIsSupplier ? c.IsSupplier : c.IsCustomer)
         );
         if (contact == null)
-            return Back(info.ContactIsSupplier ? Loc.T("Choose a supplier from the list.") : Loc.T("Choose a customer from the list."), false);
+            return Back(
+                info.ContactIsSupplier
+                    ? Loc.T("Choose a supplier from the list.")
+                    : Loc.T("Choose a customer from the list."),
+                false
+            );
 
         var (bytes, error) = await AccFileStore.ReadPdfAsync(importFile);
         if (bytes == null)
@@ -298,10 +349,20 @@ public class DocumentsModel : AccountingPageModel
 
         Message =
             !extracted.HasText
-                ? Loc.T("{0} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand.", doc.DocNo)
+                ? Loc.T(
+                    "{0} created with the PDF attached, but no text could be read (it may be a scan). Enter the details by hand.",
+                    doc.DocNo
+                )
             : n == 0
-                ? Loc.T("{0} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand.", doc.DocNo)
-            : Loc.T("{0} created from the PDF: {1} line(s) found. Review every field before using it.", doc.DocNo, n);
+                ? Loc.T(
+                    "{0} created with the PDF attached, but no item rows were recognised. Use “Show what was read” to see the layout, or enter the lines by hand.",
+                    doc.DocNo
+                )
+            : Loc.T(
+                "{0} created from the PDF: {1} line(s) found. Review every field before using it.",
+                doc.DocNo,
+                n
+            );
 
         string? duplicateNote = null;
         if (info.Code == "SQ" && !string.IsNullOrWhiteSpace(extracted.Number))
@@ -320,13 +381,21 @@ public class DocumentsModel : AccountingPageModel
                 .FirstOrDefaultAsync();
             if (dup != null)
                 duplicateNote =
-                    " " + Loc.T("Note: this supplier already has a quotation numbered {0} ({1}).", extracted.Number, dup);
+                    " "
+                    + Loc.T(
+                        "Note: this supplier already has a quotation numbered {0} ({1}).",
+                        extracted.Number,
+                        dup
+                    );
         }
 
         Message +=
             (
                 info.Code == "SQ"
-                    ? " " + Loc.T("Confirm it once it is correct so it can be used for a purchase order.")
+                    ? " "
+                        + Loc.T(
+                            "Confirm it once it is correct so it can be used for a purchase order."
+                        )
                     : ""
             ) + duplicateNote;
 

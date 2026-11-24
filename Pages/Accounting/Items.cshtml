@@ -5,6 +5,7 @@
     ViewData["Title"] = L["Items and stock"].Value;
     ViewData["CurrentModule"] = "acc-items";
     var sel = Model.Selected;
+    var stockOpen = sel != null && !Model.PanelOpen && Model.AdjustItem == null;
 }
 
 <link rel="stylesheet" href="~/css/accounting.css" asp-append-version="true" />
@@ -17,37 +18,40 @@
             <span class="page-kicker">@L["Accounting"] · @L["Stock"]</span>
             <h1>@L["Items and stock"]</h1>
             <p>@L["Items you buy or sell. Stock goes up with goods received and down with delivery orders; nothing else changes it except an audited adjustment."]</p>
-            </div>
-            <div class="company-heading-actions">
-                @if (Model.CanCreate)
-                {
-                    <a class="dashboard-button company-primary-button" asp-page="./Items" asp-route-mode="add">
-                        <span aria-hidden="true">＋</span> @L["Add item"]
-                    </a>
-                }
-            </div>
-        </header>
+        </div>
+        <div class="company-heading-actions">
+            @if (Model.CanCreate)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="./Items" asp-route-mode="add">
+                    <span aria-hidden="true">＋</span> @L["Add item"]
+                </a>
+            }
+        </div>
+    </header>
 
-        @if (!string.IsNullOrEmpty(Model.Message))
-        {
-            <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status"><span>@(Model.IsSuccess ? "✓" :
-                                                                                                                                                                                                                                                                                                                                                                                                                            "!")</span>
-                <p>@Model.Message</p>
-            </div>
-        }
-        @if (Model.Errors.Any())
-        {
-            <div class="company-alert error" role="alert"><span>!</span>
-                <div><strong>@L["The adjustment was not saved"]</strong>
-                    <ul class="module-alert-list">@foreach (var e in Model.Errors) {
-                        <li>@e</li>
-                    }
-                </ul>
-            </div>
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
+            <span>@(Model.IsSuccess ? "✓" : "!")</span>
+            <p>@Model.Message</p>
         </div>
     }
 
-    <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
+    <!-- Banner for drafts that haven’t moved stock yet -->
+    @if (Model.DraftStockDocs > 0)
+    {
+        <div class="company-support-note" role="status">
+            <span aria-hidden="true">i</span>
+            <p>@Model.DraftStockDocs delivery order(s) or goods received note(s) are drafts. Stock only moves when each one
+                is confirmed.
+                <a class="module-link" asp-page="./StockDocuments" asp-route-kind="DO">Delivery orders</a> · <a
+                class="module-link" asp-page="./StockDocuments" asp-route-kind="GRN">Goods received</a>
+            </p>
+        </div>
+    }
+
+    <div
+        class="company-workspace panel-wide @(Model.PanelOpen || Model.AdjustItem != null || stockOpen ? "editor-open" : "")">
         <section class="content-card company-list-card">
             <header class="company-card-header">
                 <div><span>@L["Items"]</span>
@@ -105,7 +109,8 @@
                                     <strong class="company-cell-primary">@i.Code</strong><small>@i.Name</small>
                                 </td>
                                 <td class="module-muted">
-                                    @(!i.TracksStock ? L["Not stocked"] : i.TracksSerial ? L["Serial numbers"] : L["Quantity"])
+                                    @(!i.TracksStock ? L["Not stocked"] : i.TracksSerial ? L["Serial numbers"] :
+                                L["Quantity"])
                                 </td>
                                 <td class="num nowrap @(low ? "module-negative" : "")">
                                     @(i.TracksStock ? oh.ToString("0.####") + " " + i.Unit : "—")
@@ -127,11 +132,18 @@
                                 <td class="num actions">
                                     <div class="module-actions end">
                                         <a class="ms-mini-button sm primary" asp-page="./Items" asp-route-item="@i.Id"
-                                           asp-route-Search="@Model.Search"
+                                           asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
                                            asp-route-PageNumber="@Model.PageNumber">@L["Stock"]</a>
+                                        @if (Model.CanApprove && i.TracksStock && i.IsActive)
+                                        {
+                                            <a class="ms-mini-button sm" asp-page="./Items" asp-route-adjust="@i.Id"
+                                               asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
+                                               asp-route-PageNumber="@Model.PageNumber">@L["Adjust"]</a>
+                                        }
                                         @if (Model.CanEdit)
                                         {
-                                            <a class="ms-mini-button sm" asp-page="./Items" asp-route-edit="@i.Id">@L["Edit"]</a>
+                                            <a class="ms-mini-button sm" asp-page="./Items"
+                                               asp-route-edit="@i.Id">@L["Edit"]</a>
                                             <form method="post" asp-page-handler="Toggle"
                                                   onsubmit='return confirm(@Json.Serialize((i.IsActive ? L["Deactivate this item?"] : L["Reactivate this item?"]).Value));'>
                                                 <input type="hidden" name="id" value="@i.Id" />
@@ -203,7 +215,9 @@
                             <input asp-for="Input.DefaultPrice" type="number" step="0.01" min="0" />
                         </div>
                         <div class="module-field span-two">
-                            <label asp-for="Input.ReorderLevel">@L["Reorder level"] <span class="optional">@L["Optional"]</span></label>
+                            <label asp-for="Input.ReorderLevel">
+                                @L["Reorder level"] <span class="optional">@L["Optional"]</span>
+                            </label>
                             <input asp-for="Input.ReorderLevel" type="number" step="any" min="0" />
                         </div>
                     </div>
@@ -227,105 +241,237 @@
                 </form>
             </aside>
         }
-    </div>
+        @if (Model.AdjustItem != null)
+        {
+            var ai = Model.AdjustItem;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
 
-    @if (sel != null)
-    {
-        Model.OnHand.TryGetValue(sel.Id, out var selOnHand);
-        <section class="content-card company-list-card">
-            <header class="company-card-header">
-                <div><span>@sel.Code</span>
-                    <h2>@sel.Name</h2>
-                </div>
-                <small>@L["On hand:"] <strong>@selOnHand.ToString("0.####") @sel.Unit</strong></small>
-            </header>
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Stock adjustment"]">
+                <header>
+                    <div>
+                        <span>@ai.Code</span>
+                        <h2>@L["Stock adjustment"]</h2>
+                        <p class="module-panel-sub">
+                            @ai.Name · @L["On hand:"] @Model.AdjustOnHand.ToString("0.####")
+                            @ai.Unit
+                        </p>
+                    </div>
+                    <a class="module-close" asp-page="./Items" asp-route-item="@ai.Id" asp-route-Search="@Model.Search"
+                       asp-route-ShowInactive="@Model.ShowInactive" asp-route-PageNumber="@Model.PageNumber"
+                       aria-label="@L["Close"]">&times;</a>
+                </header>
 
-            @if (Model.CanApprove && sel.TracksStock && sel.IsActive)
-            {
-                <form method="post" asp-page-handler="Adjust" class="company-form acc-payment-form">
-                    <h3>@L["Stock adjustment"]</h3>
-                    <p class="module-note">
+                <form method="post" asp-page-handler="Adjust" class="company-form">
+                    @if (Model.Errors.Any())
+                    {
+                        <div class="company-alert error" role="alert"><span>!</span>
+                            <div>
+                                <strong>@L["The adjustment was not saved"]</strong>
+                                <ul class="module-alert-list">
+                                    @foreach (var e in Model.Errors)
+                                    {
+                                        <li>@e</li>
+                                    }
+                                </ul>
+                            </div>
+                        </div>
+                    }
+
+                    <p class="module-note module-note-flush">
                         @L["Use this for opening stock or to correct a count. It is audited and needs a reason. Delivering stock that is not on hand is blocked, so record goods received or adjust first."]
                     </p>
-                    <input type="hidden" name="Adjust.ItemId" value="@sel.Id" />
+
+                    <input type="hidden" name="Adjust.ItemId" value="@ai.Id" />
+
                     <div class="company-form-grid">
-                        <div class="module-field"><label>@L["Direction"]</label>
+                        <div class="module-field">
+                            <label>@L["Direction"]</label>
                             <select name="Adjust.Direction">
-                                <option value="In">@L["Add stock"]</option>
-                                <option value="Out">@L["Remove stock"]</option>
+                                <option value="In" selected="@(Model.Adjust.Direction != "Out")">@L["Add stock"]</option>
+                                <option value="Out" selected="@(Model.Adjust.Direction == "Out")">@L["Remove stock"]
+                                </option>
                             </select>
                         </div>
                         <div class="module-field">
                             <label>@L["Quantity"]</label>
-                            <input type="number" name="Adjust.Quantity" step="any" min="0.0001" required />
+                            <input type="number" name="Adjust.Quantity" step="any" min="0.0001" required
+                                   value="@(Model.Adjust.Quantity > 0 ? Model.Adjust.Quantity.ToString(inv) : "")" />
                         </div>
                         <div class="module-field">
                             <label>@L["Date"]</label>
-                            <input type="date" name="Adjust.Date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                            <input type="date" name="Adjust.Date" required
+                                   value="@Model.Adjust.Date.ToString("yyyy-MM-dd")" />
                         </div>
                         <div class="module-field">
                             <label>@L["Reason"] <b>*</b></label>
-                            <input type="text" name="Adjust.Reason" maxlength="300" required />
+                            <input type="text" name="Adjust.Reason" maxlength="300" required value="@Model.Adjust.Reason" />
                         </div>
-                        @if (sel.TracksSerial)
+                        @if (ai.TracksSerial)
                         {
-                            <div class="module-field span-two"><label>@L["Serial numbers (one per line, same count as the quantity)"]</label>
-                                <textarea name="Adjust.Serials" rows="4"></textarea>
+                            <div class="module-field span-two">
+                                <label>@L["Serial numbers (one per line, same count as the quantity)"]</label>
+                                <textarea name="Adjust.Serials" rows="5">@Model.Adjust.Serials</textarea>
                             </div>
                         }
                     </div>
-                    <div class="module-actions end">
-                        <button type="submit" class="ms-mini-button primary">
-                            @L["Record adjustment"]
-                        </button>
-                    </div>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="./Items" asp-route-item="@ai.Id"
+                           asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
+                           asp-route-PageNumber="@Model.PageNumber">@L["Cancel"]</a>
+                        <button type="submit" class="dashboard-button company-primary-button">@L["Record adjustment"]</button>
+                    </footer>
                 </form>
-            }
+            </aside>
+        }
+        @if (stockOpen)
+        {
+            Model.OnHand.TryGetValue(sel!.Id, out var selOnHand);
 
-            @if (sel.TracksSerial)
-            {
-                <h3 class="pad">@L["In stock by serial number ({0})", Model.Serials.Count + (Model.Serials.Count == 200 ? "+" : "")]</h3>
-                <p class="module-note">@(Model.Serials.Any() ? string.Join(" · ", Model.Serials.Select(s => s.SerialNo)) : L["No serial numbers in stock."].Value)</p>
-            }
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Stock"]">
+                <header>
+                    <div>
+                        <span>@sel.Code</span>
+                        <h2>@sel.Name</h2>
+                        <p class="module-panel-sub">@L["On hand:"] <strong>@selOnHand.ToString("0.####") @sel.Unit</strong>
+                        </p>
+                    </div>
+                    <a class="module-close" asp-page="./Items" asp-route-Search="@Model.Search"
+                       asp-route-ShowInactive="@Model.ShowInactive" asp-route-PageNumber="@Model.PageNumber"
+                       aria-label="@L["Close"]">&times;</a>
+                </header>
 
-            <h3 class="pad">@L["Recent movements"]</h3>
-            <div class="company-table-wrap">
-                <table class="company-table compact">
-                    <thead>
-                        <tr>
-                            <th>@L["Date"]</th>
-                            <th>@L["Type"]</th>
-                            <th class="num">@L["Qty"]</th>
-                            <th>@L["Source"]</th>
-                            <th>@L["Note"]</th>
-                            <th>@L["By"]</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var m in Model.Movements)
-                        {
-                            <tr>
-                                <td class="nowrap">@m.MovementDate.ToString("dd MMM yyyy")</td>
-                                <td>@L[m.MovementType ?? ""]</td>
-                                <td class="num @(m.Quantity < 0 ? "module-negative" : "module-positive")">
-                                    @m.Quantity.ToString("+0.####;-0.####")
-                                </td>
-                                <td>@m.SourceType</td>
-                                <td class="module-muted">@m.Notes</td>
-                                <td class="module-muted">@m.CreatedBy</td>
-                            </tr>
-                        }
-                        @if (!Model.Movements.Any())
-                        {
-                            <tr>
-                                <td colspan="6" class="module-muted">@L["No movements yet."]</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    }
+                <div class="module-panel-body">
+                    @if (sel.TracksSerial)
+                    {
+                        <section class="module-panel-section">
+                            <h3>
+                                @L["In stock by serial number ({0})", Model.InStock.Count + (Model.InStock.Count == 200 ? "+" : "")]
+                            </h3>
+                            <div class="company-table-wrap">
+                                <table class="company-table compact">
+                                    <thead>
+                                        <tr>
+                                            <th>@L["Serial no."]</th>
+                                            <th>@L["Received"]</th>
+                                            <th>@L["Goods received note"]</th>
+                                            <th>@L["From"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var s in Model.InStock)
+                                        {
+                                            <tr>
+                                                <td>@s.SerialNo</td>
+                                                <td class="nowrap">@s.Date?.ToString("dd MMM yyyy")</td>
+                                                <td>@s.DocNo</td>
+                                                <td class="module-muted">@s.Party</td>
+                                            </tr>
+                                        }
+                                        @if (!Model.InStock.Any())
+                                        {
+                                            <tr>
+                                                <td colspan="4" class="module-muted">@L["No serial numbers in stock."]</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <section class="module-panel-section">
+                            <h3>@L["Sold ({0})", Model.Sold.Count + (Model.Sold.Count == 200 ? "+" : "")]</h3>
+                            <div class="company-table-wrap">
+                                <table class="company-table compact">
+                                    <thead>
+                                        <tr>
+                                            <th>@L["Serial no."]</th>
+                                            <th>@L["Sold on"]</th>
+                                            <th>@L["Delivery order"]</th>
+                                            <th>@L["Customer"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var s in Model.Sold)
+                                        {
+                                            <tr>
+                                                <td>@s.SerialNo</td>
+                                                <td class="nowrap">@s.Date?.ToString("dd MMM yyyy")</td>
+                                                <td>@s.DocNo</td>
+                                                <td class="module-muted">@s.Party</td>
+                                            </tr>
+                                        }
+                                        @if (!Model.Sold.Any())
+                                        {
+                                            <tr>
+                                                <td colspan="4" class="module-muted">@L["Nothing sold yet."]</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    }
+
+                    <section class="module-panel-section">
+                        <h3>@L["Recent movements"]</h3>
+                        <div class="company-table-wrap">
+                            <table class="company-table compact">
+                                <thead>
+                                    <tr>
+                                        <th>@L["Date"]</th>
+                                        <th>@L["Type"]</th>
+                                        <th class="num">@L["Qty"]</th>
+                                        <th>@L["Source"]</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var m in Model.Movements)
+                                    {
+                                        <tr>
+                                            <td class="nowrap">
+                                                @m.MovementDate.ToString("dd MMM yyyy")
+                                                <small class="module-muted">@m.CreatedBy</small>
+                                            </td>
+                                            <td>@L[m.MovementType ?? ""]</td>
+                                            <td class="num @(m.Quantity < 0 ? "module-negative" : "module-positive")">
+                                                @m.Quantity.ToString("+0.####;-0.####")
+                                            </td>
+                                            <td>
+                                                @m.SourceType
+                                                @if (!string.IsNullOrWhiteSpace(m.Notes))
+                                                {
+                                                    <small class="module-muted">@m.Notes</small>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                    @if (!Model.Movements.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="4" class="module-muted">@L["No movements yet."]</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="module-panel-footer">
+                    <a class="dashboard-button company-cancel-button" asp-page="./Items" asp-route-Search="@Model.Search"
+                       asp-route-ShowInactive="@Model.ShowInactive"
+                       asp-route-PageNumber="@Model.PageNumber">@L["Close"]</a>
+                    @if (Model.CanApprove && sel.TracksStock && sel.IsActive)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="./Items" asp-route-adjust="@sel.Id"
+                           asp-route-Search="@Model.Search" asp-route-ShowInactive="@Model.ShowInactive"
+                           asp-route-PageNumber="@Model.PageNumber">@L["Adjust stock"]</a>
+                    }
+                </div>
+            </aside>
+        }
+    </div>
 </div>
 
 @section Scripts {

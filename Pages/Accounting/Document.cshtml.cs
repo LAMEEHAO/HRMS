@@ -1,11 +1,9 @@
-using System.Data;
 using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Services.Localization;
 using static HrmsLogin.Models.AccDocumentHistory;
@@ -33,21 +31,7 @@ public class DocumentModel : AccountingPageModel
     private readonly AccFileStore _files;
     private readonly IAccEmailService _mail;
     private readonly ILogger<DocumentModel> _log;
-
-    public DocumentModel(
-        HrmsDbContext db,
-        ICurrentCompanyContext companyContext,
-        AccFileStore files,
-        IAccEmailService mail,
-        ILogger<DocumentModel> log,
-        INavigationPermissionService? navigation = null
-    )
-        : base(db, companyContext, navigation)
-    {
-        _files = files;
-        _mail = mail;
-        _log = log;
-    }
+    private readonly AccStockService _stock;
 
     [BindProperty(SupportsGet = true, Name = "id")]
     public long? Id { get; set; }
@@ -72,12 +56,17 @@ public class DocumentModel : AccountingPageModel
     public AccDocument? Source { get; private set; }
     public List<AccDocument> Derived { get; private set; } = new();
     public List<AccTransition> Transitions { get; private set; } = new();
+    public string? StockBlockedBy { get; private set; }
 
     /// <summary>The "create the next document" step, when this document is ready for it.</summary>
     public AccConversion? Conversion { get; private set; }
 
     public AccDocTypeInfo? ConversionTarget { get; private set; }
     public bool ConversionAllowed { get; private set; }
+
+    public List<ItemOption> ItemOptions { get; private set; } = new();
+
+    public sealed record ItemOption(long Id, string Code, string Name, string? Unit, decimal Price);
 
     public List<AccStockDocument> StockDocs { get; private set; } = new();
     public string? StockKind { get; private set; }
@@ -93,6 +82,69 @@ public class DocumentModel : AccountingPageModel
         Info.Code is AccDocTypes.Rfq or AccDocTypes.SupplierQuote
             ? "./SupplierQuotations"
             : "./Documents";
+
+    protected static string? StockKindFor(string docType) =>
+        docType switch
+        {
+            "SINV" or "SORDER" => "DO",
+            "VBILL" or "PO" => "GRN",
+            _ => null,
+        };
+
+    protected static bool StockStatusOk(string docType, string status) =>
+        docType switch
+        {
+            "SINV" => status is "Issued" or "PartiallyPaid" or "Paid",
+            "SORDER" => status is "Confirmed" or "Invoiced",
+            "VBILL" => status is "Posted" or "PartiallyPaid" or "Paid",
+            "PO" => status is "Issued" or "Received" or "Billed",
+            _ => false,
+        };
+
+    /// <summary>The number of a stock document on the previous or next document of the same goods, if any.</summary>
+    protected async Task<string?> StockBlockerAsync(AccDocument source, string kind)
+    {
+        var related = new List<long>();
+        if (source.SourceDocumentId.HasValue)
+            related.Add(source.SourceDocumentId.Value);
+        related.AddRange(
+            await Db
+                .AccDocuments.AsNoTracking()
+                .Where(d => d.CompanyId == CompanyId && d.SourceDocumentId == source.Id)
+                .Select(d => d.Id)
+                .ToListAsync()
+        );
+        if (related.Count == 0)
+            return null;
+
+        return await Db
+            .AccStockDocuments.AsNoTracking()
+            .Where(s =>
+                s.CompanyId == CompanyId
+                && s.Kind == kind
+                && s.Status != "Cancelled"
+                && related.Contains(s.SourceDocumentId)
+            )
+            .Select(s => s.DocNo)
+            .FirstOrDefaultAsync();
+    }
+
+    public DocumentModel(
+        HrmsDbContext db,
+        ICurrentCompanyContext companyContext,
+        AccFileStore files,
+        IAccEmailService mail,
+        ILogger<DocumentModel> log,
+        AccStockService stock,
+        INavigationPermissionService? navigation = null
+    )
+        : base(db, companyContext, navigation)
+    {
+        _files = files;
+        _mail = mail;
+        _log = log;
+        _stock = stock;
+    }
 
     // =========================================================
     // LOAD
@@ -150,14 +202,25 @@ public class DocumentModel : AccountingPageModel
             .OrderBy(c => c.Name)
             .ToListAsync();
 
+        var purchase = Info.Side == "Purchase";
+        ItemOptions = await Db
+            .AccItems.AsNoTracking()
+            .Where(i => i.CompanyId == company && i.IsActive && i.TracksStock)
+            .OrderBy(i => i.Code)
+            .Select(i => new ItemOption(
+                i.Id,
+                i.Code,
+                i.Name,
+                i.Unit,
+                purchase ? i.DefaultCost : i.DefaultPrice
+            ))
+            .ToListAsync();
+
         Editable = Doc == null ? CanCreate : CanEdit && AccountingWorkflow.IsEditable(Doc);
 
         if (Doc == null)
             return;
-        StockKind =
-            Doc.DocType == "SINV" ? "DO"
-            : Doc.DocType == "VBILL" ? "GRN"
-            : null;
+        StockKind = StockKindFor(Doc.DocType);
         if (StockKind != null)
         {
             StockDocs = await Db
@@ -166,14 +229,15 @@ public class DocumentModel : AccountingPageModel
                 .OrderBy(d => d.Id)
                 .ToListAsync();
 
+            StockBlockedBy = await StockBlockerAsync(Doc, StockKind);
+
             var rights = await GetRightsAsync(
                 StockKind == "DO" ? "acc-delivery-orders" : "acc-goods-received"
             );
-            var statusOk =
-                StockKind == "DO"
-                    ? Doc.Status is "Issued" or "PartiallyPaid" or "Paid"
-                    : Doc.Status is "Posted" or "PartiallyPaid" or "Paid";
-            CanCreateStockDoc = rights is { Create: true } && statusOk;
+            CanCreateStockDoc =
+                rights is { Create: true }
+                && StockStatusOk(Doc.DocType, Doc.Status)
+                && StockBlockedBy == null;
         }
         Transitions = AccountingWorkflow.AvailableTransitions(Doc).ToList();
 
@@ -261,6 +325,90 @@ public class DocumentModel : AccountingPageModel
     }
 
     // =========================================================
+    // AUTOMATED GRN & DO
+    // =========================================================
+
+    private async Task<string> AutoStockAsync(AccDocument doc)
+    {
+        var kind = doc.DocType == "SINV" ? "DO" : "GRN";
+        var noun = kind == "DO" ? "delivery order" : "goods received note";
+        var verb = kind == "DO" ? "deducted" : "added";
+
+        var rights = await GetRightsAsync(
+            kind == "DO" ? "acc-delivery-orders" : "acc-goods-received"
+        );
+        if (rights is not { Create: true })
+            return $" Stock was not updated: you cannot create a {noun}. Someone with access must do it.";
+
+        var blocker = await StockBlockerAsync(doc, kind);
+        if (blocker != null)
+            return $" Stock was already handled on {blocker}, so no new {noun} was created.";
+
+        var ids = doc
+            .Lines.Where(l => l.ItemId != null)
+            .Select(l => l.ItemId!.Value)
+            .Distinct()
+            .ToList();
+        var items = await Db
+            .AccItems.AsNoTracking()
+            .Where(i =>
+                i.CompanyId == CompanyId && ids.Contains(i.Id) && i.IsActive && i.TracksStock
+            )
+            .ToDictionaryAsync(i => i.Id);
+
+        var lines = doc
+            .Lines.Where(l => l.ItemId != null && items.ContainsKey(l.ItemId.Value))
+            .OrderBy(l => l.LineNumber)
+            .ToList();
+
+        if (lines.Count == 0)
+            return $" Stock was not updated because no line is linked to a stock item. Pick the item on each line, or create the {noun} by hand.";
+
+        var sd = new AccStockDocument
+        {
+            CompanyId = CompanyId,
+            Kind = kind,
+            ContactId = doc.ContactId,
+            SourceDocumentId = doc.Id,
+            DocDate = DateTime.Today,
+            DeliveryAddress = kind == "DO" ? doc.Contact?.Address : null,
+            Status = "Draft",
+            Notes = $"Created automatically from {doc.DocNo}",
+            CreatedBy = CurrentUserName,
+        };
+
+        var n = 0;
+        foreach (var l in lines)
+            sd.Lines.Add(
+                new AccStockDocumentLine
+                {
+                    LineNumber = ++n,
+                    ItemId = l.ItemId!.Value,
+                    SourceLineId = l.Id,
+                    Description = l.Description,
+                    Quantity = l.Quantity,
+                    Unit = l.Unit ?? items[l.ItemId.Value].Unit,
+                }
+            );
+
+        sd.DocNo = await NextDocumentNumberAsync(kind, sd.DocDate);
+        Db.AccStockDocuments.Add(sd);
+        await Db.SaveChangesAsync();
+
+        var skipped = doc.Lines.Count - lines.Count;
+        var skipNote =
+            skipped > 0 ? $" {skipped} line(s) have no stock item and were left out." : "";
+
+        if (lines.Any(l => items[l.ItemId!.Value].TracksSerial))
+            return $" Draft {noun} {sd.DocNo} created. Open it, enter the serial numbers and confirm to have stock {verb}.{skipNote}";
+
+        var errors = await _stock.PostAsync(CompanyId, sd.Id, CurrentUserName);
+        return errors.Count == 0
+            ? $" {char.ToUpper(noun[0])}{noun[1..]} {sd.DocNo} confirmed: stock {verb}.{skipNote}"
+            : $" Draft {noun} {sd.DocNo} created but stock was NOT updated: {string.Join(" ", errors)}";
+    }
+
+    // =========================================================
     // SAVE (create or edit)
     // =========================================================
 
@@ -319,6 +467,24 @@ public class DocumentModel : AccountingPageModel
             );
 
         var lines = BuildLines();
+
+        var postedItemIds = lines
+            .Where(l => l.ItemId != null)
+            .Select(l => l.ItemId!.Value)
+            .Distinct()
+            .ToList();
+        if (postedItemIds.Count > 0)
+        {
+            var valid = (
+                await Db
+                    .AccItems.AsNoTracking()
+                    .Where(i => i.CompanyId == CompanyId && postedItemIds.Contains(i.Id))
+                    .Select(i => i.Id)
+                    .ToListAsync()
+            ).ToHashSet();
+            foreach (var l in lines.Where(l => l.ItemId != null && !valid.Contains(l.ItemId.Value)))
+                l.ItemId = null;
+        }
 
         await ValidateSourceLinesAsync(lines, creating ? 0 : Doc!.Id);
 
@@ -535,6 +701,33 @@ public class DocumentModel : AccountingPageModel
         Message =
             Loc.T("{0}: {1} done. Status is now {2}.", Doc.DocNo, Loc.T(transition.Label).ToLower(), Loc.T(AccountingWorkflow.StatusLabel(Doc.Status)));
         return RedirectToPage(new { id = Doc.Id });
+        
+        if (Doc.DocType == AccDocTypes.PurchaseOrder && transition.Action == "receive")
+            Message += " To add the goods to stock, use “Record goods received” in the panel.";
+        if (Doc.DocType == AccDocTypes.SalesOrder && transition.Action == "confirm")
+            Message +=
+                " To deliver goods and take them out of stock, use “Create delivery order” in the panel.";
+
+        var docId = Doc.Id;
+
+        if (
+            (Doc.DocType == "SINV" && transition.Action == "issue")
+            || (Doc.DocType == "VBILL" && transition.Action == "post")
+        )
+        {
+            try
+            {
+                Message += await AutoStockAsync(Doc);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Automatic stock document failed for {DocNo}", Doc.DocNo);
+                Message +=
+                    " The document is saved, but its stock document could not be created automatically. Create it from the stock panel.";
+            }
+        }
+
+        return RedirectToPage(new { id = docId });
     }
 
     // =========================================================
@@ -608,6 +801,7 @@ public class DocumentModel : AccountingPageModel
                     UnitPrice = line.UnitPrice,
                     DiscountPercent = line.DiscountPercent,
                     TaxPercent = line.TaxPercent,
+                    ItemId = line.ItemId,
                 }
             );
         }

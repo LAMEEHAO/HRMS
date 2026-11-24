@@ -168,6 +168,7 @@ public class SendPurchaseOrderModel : AccountingPageModel
                     DiscountPercent = line.DiscountPercent,
                     TaxPercent = line.TaxPercent,
                     SourceLineId = line.Id,
+                    ItemId = line.ItemId
                 }
             );
 

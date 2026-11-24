@@ -53,11 +53,11 @@ public class StockDocumentModel : AccountingPageModel
 
     public bool IsDo => Kind == "DO";
     public string Label => IsDo ? "Delivery order" : "Goods received note";
-    public string SourceLabel => IsDo ? "invoice" : "supplier bill";
+    public string SourceLabel =>
+        Source == null
+            ? "document"
+            : (AccDocTypes.Find(Source.DocType)?.Label.ToLower() ?? "document");
     private string Slug => IsDo ? "acc-delivery-orders" : "acc-goods-received";
-
-    private static readonly string[] DoSourceOk = { "Issued", "PartiallyPaid", "Paid" };
-    private static readonly string[] GrnSourceOk = { "Posted", "PartiallyPaid", "Paid" };
 
     // ------------------------------------------------------------ load
     private async Task<IActionResult?> PrepareAsync()
@@ -81,24 +81,16 @@ public class StockDocumentModel : AccountingPageModel
         if (Doc == null && !CanCreate)
             return Forbid();
 
-        var type = IsDo ? "SINV" : "VBILL";
+        var allowed = IsDo ? new[] { "SINV", "SORDER" } : new[] { "VBILL", "PO" };
         Source = await Db
             .AccDocuments.Include(d => d.Contact)
             .Include(d => d.Lines.OrderBy(l => l.LineNumber))
             .FirstOrDefaultAsync(d =>
-                d.Id == SourceId && d.CompanyId == CompanyId && d.DocType == type
+                d.Id == SourceId && d.CompanyId == CompanyId && allowed.Contains(d.DocType)
             );
         if (Source == null)
             return NotFound();
 
-        if (Doc == null && !(IsDo ? DoSourceOk : GrnSourceOk).Contains(Source.Status))
-        {
-            IsSuccess = false;
-            Message = IsDo
-                ? Loc.T("Issue the invoice before creating a delivery order.")
-                : Loc.T("Post the supplier bill before recording goods received.");
-            return RedirectToPage("./Document", new { id = Source.Id });
-        }
         return null;
     }
 
@@ -488,7 +480,7 @@ public class StockDocumentModel : AccountingPageModel
                                             x.Item().Text($"Date: {doc.DocDate:dd MMM yyyy}");
                                             x.Item()
                                                 .Text(
-                                                    $"{(IsDo ? "Invoice" : "Bill")}: {Source!.DocNo}"
+                                                    $"{AccDocTypes.Find(Source!.DocType)?.Label ?? "Source"}: {Source.DocNo}"
                                                 );
                                             if (!string.IsNullOrWhiteSpace(Source.ReferenceNo))
                                                 x.Item().Text($"Ref: {Source.ReferenceNo}");
