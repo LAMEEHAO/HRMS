@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -140,8 +141,8 @@ public class PcbClaimsModel : PageModel
                 x.e.EmployeeNo,
                 x.c.ClaimType,
                 x.c.ClaimType == "Zakat"
-                    ? "Zakat paid directly to a zakat centre"
-                    : (x.r?.Name ?? "Relief"),
+                    ? Loc.T("Zakat paid directly to a zakat centre")
+                    : (x.r?.Name ?? Loc.T("Relief")),
                 x.c.Amount,
                 x.c.Description,
                 x.c.DocumentReference,
@@ -176,12 +177,12 @@ public class PcbClaimsModel : PageModel
             return Forbid();
         var companyId = _company.RequireCompanyId();
         if (month is < 1 or > 12)
-            return Back("Choose the month the claim applies from.", false);
+            return Back(Loc.T("Choose the month the claim applies from."), false);
 
         var claim = await CompanyClaims(companyId)
             .FirstOrDefaultAsync(c => c.Id == id && c.Status == "Pending");
         if (claim == null)
-            return Back("That claim is not pending.", false);
+            return Back(Loc.T("That claim is not pending."), false);
 
         if (claim.ClaimType == "Relief")
         {
@@ -192,7 +193,7 @@ public class PcbClaimsModel : PageModel
                 .ToListAsync();
             var relief = reliefs.FirstOrDefault(r => r.Id == claim.ReliefId);
             if (relief == null)
-                return Back("The relief no longer exists for that year.", false);
+                return Back(Loc.T("The relief no longer exists for that year."), false);
 
             var mine = await _context
                 .Set<EmployeePcbReliefClaim>()
@@ -209,7 +210,7 @@ public class PcbClaimsModel : PageModel
 
             if (claim.Amount > remaining)
                 return Back(
-                    $"{relief.Name}: only RM {remaining:N2} of the limit is left after claims already approved. Reject this claim and ask the employee to submit a lower amount.",
+                    Loc.T("{0}: only RM {1:N2} of the limit is left after claims already approved. Reject this claim and ask the employee to submit a lower amount.", relief.Name, remaining),
                     false
                 );
         }
@@ -238,7 +239,7 @@ public class PcbClaimsModel : PageModel
         );
         await _context.SaveChangesAsync();
 
-        return Back("Claim approved. Refresh the payroll run so it is reflected in PCB.", true);
+        return Back(Loc.T("Claim approved. Refresh the payroll run so it is reflected in PCB."), true);
     }
 
     public async Task<IActionResult> OnPostRejectAsync(long id, string? reason)
@@ -247,12 +248,12 @@ public class PcbClaimsModel : PageModel
             return Forbid();
         var companyId = _company.RequireCompanyId();
         if (string.IsNullOrWhiteSpace(reason))
-            return Back("Enter a reason for rejecting the claim.", false);
+            return Back(Loc.T("Enter a reason for rejecting the claim."), false);
 
         var claim = await CompanyClaims(companyId)
             .FirstOrDefaultAsync(c => c.Id == id && c.Status == "Pending");
         if (claim == null)
-            return Back("That claim is not pending.", false);
+            return Back(Loc.T("That claim is not pending."), false);
 
         claim.Status = "Rejected";
         claim.RejectionReason = reason.Trim().Length > 300 ? reason.Trim()[..300] : reason.Trim();
@@ -277,6 +278,6 @@ public class PcbClaimsModel : PageModel
         );
         await _context.SaveChangesAsync();
 
-        return Back("Claim rejected.", true);
+        return Back(Loc.T("Claim rejected."), true);
     }
 }

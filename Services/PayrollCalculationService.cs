@@ -403,8 +403,7 @@ public sealed class PayrollCalculationService
             .FirstOrDefaultAsync(y => y.TaxYear == year, ct);
         if (taxYear is not { IsVerified: true })
             throw new InvalidOperationException(
-                $"The {year} PCB tax tables have not been verified. Open Payroll > PCB Tax Tables, "
-                    + "check them against LHDN's schedule and verify the year."
+                Loc.T("The {0} PCB tax tables have not been verified. Open Payroll > PCB Tax Tables, check them against LHDN's schedule and verify the year.", year)
             );
 
         // One set of bands per year (the LHDN table is the same for every company).
@@ -427,7 +426,7 @@ public sealed class PayrollCalculationService
                     .ToListAsync(ct);
 
         if (brackets.Count == 0)
-            throw new InvalidOperationException($"No PCB tax brackets are set up for {year}.");
+            throw new InvalidOperationException(Loc.T("No PCB tax brackets are set up for {0}.", year));
         var profile = await _context
             .Set<EmployeePcbProfile>()
             .AsNoTracking()

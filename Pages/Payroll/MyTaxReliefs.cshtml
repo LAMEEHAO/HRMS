@@ -2,20 +2,19 @@
 @model HrmsLogin.Pages.Payroll.MyTaxReliefsModel
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = "My Tax Reliefs";
+    ViewData["Title"] = L["My Tax Reliefs"].Value;
     ViewData["CurrentModule"] = "my-tax-reliefs";
 }
 
 <div class="dashboard-enter company-page setup-page module-page">
-    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "My Tax Reliefs"))
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Payroll"].Value, L["My Tax Reliefs"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
-            <span class="page-kicker">Payroll</span>
-            <h1>My Tax Reliefs</h1>
-            <p>Declare tax reliefs and zakat for @Model.Year (this is your TP1). Approved claims reduce the monthly tax
-                (PCB) taken from your salary.
-                Keep your receipts: your employer or LHDN may ask for them.</p>
+            <span class="page-kicker">@L["Payroll"]</span>
+            <h1>@L["My Tax Reliefs"]</h1>
+            <p>@L["Declare tax reliefs and zakat for {0} (this is your TP1). Approved claims reduce the monthly tax (PCB) taken from your salary.", Model.Year]
+                @L["Keep your receipts: your employer or LHDN may ask for them."]</p>
             </div>
         </header>
 
@@ -30,36 +29,35 @@
         @if (!Model.HasEmployee)
         {
             <div class="company-alert error" role="alert"><span>!</span>
-                <p>Your account is not linked to an employee record.</p>
+                <p>@L["Your account is not linked to an employee record."]</p>
             </div>
             return;
         }
 
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>Set by HR</span>
-                    <h2>Your tax profile</h2>
+                <div><span>@L["Set by HR"]</span>
+                    <h2>@L["Your tax profile"]</h2>
                 </div>
             </header>
             <div class="module-card-body">
                 @if (Model.Profile == null)
                 {
-                    <p class="module-muted">HR has not set up your tax profile yet, so you are treated as single with no
-                        children. If you are married or have children, ask HR to update it.</p>
+                    <p class="module-muted">@L["HR has not set up your tax profile yet, so you are treated as single with no children. If you are married or have children, ask HR to update it."]</p>
                     }
             else
                     {
                         <dl class="module-kv">
                             <div>
-                                <dt>Residency</dt>
-                                <dd>@(Model.Profile.ResidencyStatus == "NonResident" ? "Non-resident" : "Resident")</dd>
+                                <dt>@L["Residency"]</dt>
+                                <dd>@(Model.Profile.ResidencyStatus == "NonResident" ? L["Non-resident"] : L["Resident"])</dd>
                             </div>
                             <div>
-                                <dt>Category</dt>
-                                <dd>@(Model.Profile.TaxCategory switch { 2 => "2: married, spouse not working", 3 => "3: married with a working spouse / divorced / widowed", _ => "1: single" })</dd>
+                                <dt>@L["Category"]</dt>
+                                <dd>@(Model.Profile.TaxCategory switch { 2 => L["2: married, spouse not working"], 3 => L["3: married with a working spouse / divorced / widowed"], _ => L["1: single"] })</dd>
                             </div>
                             <div>
-                                <dt>Children counted</dt>
+                                <dt>@L["Children counted"]</dt>
                                 <dd>@Model.Profile.QualifyingChildCount</dd>
                             </div>
                         </dl>
@@ -71,18 +69,18 @@
                 <section class="content-card company-list-card">
                     <header class="company-card-header">
                         <div><span>@Model.Year</span>
-                            <h2>Your claims</h2>
+                            <h2>@L["Your claims"]</h2>
                         </div>
                     </header>
                     <div class="company-table-wrap">
                         <table class="company-table">
                             <thead>
                                 <tr>
-                                    <th>Claim</th>
-                                    <th class="num">Amount (RM)</th>
-                                    <th>Status</th>
-                                    <th>Submitted</th>
-                                    <th class="num">Action</th>
+                                    <th>@L["Claim"]</th>
+                                    <th class="num">@L["Amount (RM)"]</th>
+                                    <th>@L["Status"]</th>
+                                    <th>@L["Submitted"]</th>
+                                    <th class="num">@L["Action"]</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -90,8 +88,7 @@
                                 {
                                     <tr>
                                         <td colspan="5">
-                                            <div class="company-empty"><span>▤</span><strong>No claims yet</strong><small>Use the
-                                                form to declare a relief.</small></div>
+                                            <div class="company-empty"><span>▤</span><strong>@L["No claims yet"]</strong><small>@L["Use the form to declare a relief."]</small></div>
                                             </td>
                                         </tr>
                                     }
@@ -99,21 +96,20 @@
                                     {
                                         <tr>
                                             <td><strong class="company-cell-primary">@c.Name</strong>
-                                                <small>@c.Description@(string.IsNullOrEmpty(c.Reference) ? "" : " · ref " +
-                                                                                        c.Reference)@(c.Status == "Rejected" && !string.IsNullOrEmpty(c.Reason) ? " · Rejected: " + c.Reason : "")@(c.Status == "Approved" ? $" · applies from month {c.Month}" : "")</small>
+                                                <small>@c.Description@(string.IsNullOrEmpty(c.Reference) ? "" : " · " + L["ref {0}", c.Reference])@(c.Status == "Rejected" && !string.IsNullOrEmpty(c.Reason) ? " · " + L["Rejected: {0}", c.Reason] : "")@(c.Status == "Approved" ? " · " + L["applies from month {0}", c.Month] : "")</small>
                                                 </td>
                                                 <td class="num">@c.Amount.ToString("N2")</td>
                                                 <td><span
-                                                    class="company-status @(c.Status == "Approved" ? "approved" : c.Status == "Rejected" ? "rejected" : "pending")"><i></i>@c.Status</span>
+                                                    class="company-status @(c.Status == "Approved" ? "approved" : c.Status == "Rejected" ? "rejected" : "pending")"><i></i>@L[c.Status]</span>
                                                 </td>
                                                 <td class="nowrap">@c.SubmittedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
                                                 <td class="num actions">
                                                     @if (c.Status == "Pending")
                                                     {
                                                         <form method="post" asp-page-handler="Cancel"
-                                                              onsubmit="return confirm('Withdraw this claim?');">
+                                                              data-confirm="@L["Withdraw this claim?"]" onsubmit="return confirm(this.dataset.confirm);">
                                                             <input type="hidden" name="id" value="@c.Id" />
-                                                            <button type="submit" class="ms-mini-button sm danger">Withdraw</button>
+                                                            <button type="submit" class="ms-mini-button sm danger">@L["Withdraw"]</button>
                                                         </form>
                                                     }
                                                 </td>
@@ -124,24 +120,24 @@
                             </div>
                         </section>
 
-                        <aside class="content-card company-editor module-panel" style="display:flex" aria-label="New claim">
+                        <aside class="content-card company-editor module-panel" style="display:flex" aria-label="@L["New claim"]">
                             <header>
                                 <div><span>TP1</span>
-                                    <h2>New claim</h2>
+                                    <h2>@L["New claim"]</h2>
                                 </div>
                             </header>
                             <form method="post" asp-page-handler="Submit" class="company-form">
                                 <div class="company-form-grid">
-                                    <div class="module-field span-two"><label for="claimType">What are you claiming?</label>
+                                    <div class="module-field span-two"><label for="claimType">@L["What are you claiming?"]</label>
                                         <select id="claimType" name="claimType" onchange="toggleClaimType()">
-                                            <option value="Relief">A tax relief</option>
-                                            <option value="Zakat">Zakat I paid directly to a zakat centre</option>
+                                            <option value="Relief">@L["A tax relief"]</option>
+                                            <option value="Zakat">@L["Zakat I paid directly to a zakat centre"]</option>
                                         </select>
                                     </div>
 
-                                    <div class="module-field span-two" id="reliefRow"><label for="reliefId">Relief</label>
+                                    <div class="module-field span-two" id="reliefRow"><label for="reliefId">@L["Relief"]</label>
                                         <select id="reliefId" name="reliefId" onchange="showRemaining()">
-                                            <option value="">Select a relief…</option>
+                                            <option value="">@L["Select a relief…"]</option>
                                             @foreach (var r in Model.Reliefs)
                                             {
                                                 <option value="@r.Id" data-remaining="@r.Remaining.ToString("N2")"
@@ -151,20 +147,20 @@
                                         <small id="reliefHint"></small>
                                     </div>
 
-                                    <div class="module-field"><label for="amount">Amount (RM)</label>
+                                    <div class="module-field"><label for="amount">@L["Amount (RM)"]</label>
                                         <input type="number" id="amount" name="amount" step="0.01" min="0.01" required />
                                     </div>
-                                    <div class="module-field"><label for="documentReference">Receipt / reference <span
-                                        class="optional">Optional</span></label>
+                                    <div class="module-field"><label for="documentReference">@L["Receipt / reference"] <span
+                                        class="optional">@L["Optional"]</span></label>
                                         <input type="text" id="documentReference" name="documentReference" maxlength="100" />
                                     </div>
-                                    <div class="module-field span-two"><label for="description">Details <span
-                                        class="optional">Optional</span></label>
+                                    <div class="module-field span-two"><label for="description">@L["Details"] <span
+                                        class="optional">@L["Optional"]</span></label>
                                         <input type="text" id="description" name="description" maxlength="300"
-                                               placeholder="e.g. Annual gym membership" />
+                                               placeholder="@L["e.g. Annual gym membership"]" />
                                     </div>
                                 </div>
-                                <footer><button type="submit" class="dashboard-button company-primary-button">Submit claim</button>
+                                <footer><button type="submit" class="dashboard-button company-primary-button">@L["Submit claim"]</button>
                                 </footer>
                             </form>
                         </aside>
@@ -178,10 +174,11 @@
                             document.getElementById('reliefRow').style.display = zakat ? 'none' : '';
                             document.getElementById('reliefId').required = !zakat;
                         }
+                        const remainingHint = @Json.Serialize(L["Up to RM {0} left of the RM {1} limit this year."].Value);
                         function showRemaining() {
                             const o = document.getElementById('reliefId').selectedOptions[0];
                             document.getElementById('reliefHint').textContent =
-                                o && o.dataset.remaining ? 'Up to RM ' + o.dataset.remaining + ' left of the RM ' + o.dataset.limit + ' limit this year.' : '';
+                                o && o.dataset.remaining ? remainingHint.replace('{0}', o.dataset.remaining).replace('{1}', o.dataset.limit) : '';
                         }
                         toggleClaimType();
                     </script>

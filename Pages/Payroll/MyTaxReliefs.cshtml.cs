@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -129,11 +130,11 @@ public class MyTaxReliefsModel : PageModel
                 c.Id,
                 c.ClaimType,
                 c.ClaimType == "Zakat"
-                    ? "Zakat paid directly to a zakat centre"
+                    ? Loc.T("Zakat paid directly to a zakat centre")
                     : (
                         c.ReliefId.HasValue && allNames.TryGetValue(c.ReliefId.Value, out var n)
                             ? n
-                            : "Relief"
+                            : Loc.T("Relief")
                     ),
                 c.Amount,
                 c.Description,
@@ -169,9 +170,9 @@ public class MyTaxReliefsModel : PageModel
 
         amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
         if (amount <= 0m || amount > 1_000_000m)
-            return Back("Enter an amount above 0.", false);
+            return Back(Loc.T("Enter an amount above 0."), false);
         if (claimType is not ("Relief" or "Zakat"))
-            return Back("Choose what you are claiming.", false);
+            return Back(Loc.T("Choose what you are claiming."), false);
 
         var claim = new EmployeePcbReliefClaim
         {
@@ -190,7 +191,7 @@ public class MyTaxReliefsModel : PageModel
             var reliefs = await ClaimableReliefsAsync();
             var relief = reliefs.FirstOrDefault(r => r.Id == reliefId);
             if (relief == null)
-                return Back("Choose a relief from the list.", false);
+                return Back(Loc.T("Choose a relief from the list."), false);
 
             var mine = await _context
                 .Set<EmployeePcbReliefClaim>()
@@ -201,7 +202,7 @@ public class MyTaxReliefsModel : PageModel
 
             if (amount > remaining)
                 return Back(
-                    $"{relief.Name}: only RM {remaining:N2} of the RM {relief.AnnualLimit:N2} limit is left this year (pending claims count).",
+                    Loc.T("{0}: only RM {1:N2} of the RM {2:N2} limit is left this year (pending claims count).", relief.Name, remaining, relief.AnnualLimit),
                     false
                 );
 
@@ -211,7 +212,7 @@ public class MyTaxReliefsModel : PageModel
         _context.Add(claim);
         await _context.SaveChangesAsync();
         return Back(
-            "Claim submitted. HR will review it, and approved claims reduce your tax deduction from that month's payroll.",
+            Loc.T("Claim submitted. HR will review it, and approved claims reduce your tax deduction from that month's payroll."),
             true
         );
     }
@@ -230,14 +231,14 @@ public class MyTaxReliefsModel : PageModel
         if (claim == null)
         {
             IsSuccess = false;
-            Message = "Only your own pending claims can be withdrawn.";
+            Message = Loc.T("Only your own pending claims can be withdrawn.");
             return RedirectToPage();
         }
 
         _context.Remove(claim);
         await _context.SaveChangesAsync();
         IsSuccess = true;
-        Message = "Claim withdrawn.";
+        Message = Loc.T("Claim withdrawn.");
         return RedirectToPage();
     }
 

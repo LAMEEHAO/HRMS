@@ -33,7 +33,10 @@ public sealed class BonusesModel : PageModel
         DateOnly EffectiveFrom,
         DateTimeOffset ChangedAt,
         string ChangedBy,
-        string? Reason
+        string? Reason,
+        long Id,
+        bool Scheduled,
+        bool CanRevoke
     );
 
     public List<SalaryChangeRow> SalaryChanges { get; private set; } = new();
@@ -209,10 +212,10 @@ public sealed class BonusesModel : PageModel
             string Who(long? id)
             {
                 if (id == null)
-                    return "System";
+                    return Loc.T("System");
                 var u = creators.FirstOrDefault(c => c.Id == id.Value);
                 if (u == null)
-                    return $"User {id}";
+                    return Loc.T("User {0}", id);
                 return
                     u.EmployeeId.HasValue
                     && empNames.TryGetValue(u.EmployeeId.Value, out var n)
@@ -223,6 +226,11 @@ public sealed class BonusesModel : PageModel
 
             var people = Employees.ToDictionary(e => e.Id);
             var rowsOut = new List<SalaryChangeRow>();
+            var runPeriods = await _context
+                .PayrollRuns.AsNoTracking()
+                .Where(r => r.CompanyId == companyId)
+                .Select(r => r.PayPeriod)
+                .ToListAsync();
 
             foreach (var g in all.GroupBy(h => h.EmployeeId))
             {
@@ -240,16 +248,27 @@ public sealed class BonusesModel : PageModel
 
                     people.TryGetValue(current.EmployeeId, out var p);
 
+                    var isLast = i == ordered.Count - 1;
+                    var effPeriod = current.EffectiveFrom.ToString("yyyy-MM");
+                    var scheduled = current.EffectiveFrom > today;
+                    var canRevoke =
+                        scheduled
+                        && isLast
+                        && !runPeriods.Any(p => string.Compare(p, effPeriod) >= 0);
+
                     rowsOut.Add(
                         new SalaryChangeRow(
                             p?.EmployeeNo ?? "",
-                            p?.Name ?? $"Employee {current.EmployeeId}",
+                            p?.Name ?? Loc.T("Employee {0}", current.EmployeeId),
                             previous.BasicSalary,
                             current.BasicSalary,
                             current.EffectiveFrom,
                             current.CreatedAt,
                             Who(current.CreatedBy),
-                            current.Remarks
+                            current.Remarks,
+                            current.Id,
+                            scheduled,
+                            canRevoke
                         )
                     );
                 }
@@ -270,7 +289,7 @@ public sealed class BonusesModel : PageModel
 
         string? Fail(string m)
         {
-            TempData["Error"] = Loc.T(m);
+            TempData["Error"] = m;
             return m;
         }
 
@@ -281,7 +300,7 @@ public sealed class BonusesModel : PageModel
             || effective == default
         )
         {
-            Fail("Choose an employee, a salary above zero and an effective date.");
+            Fail(Loc.T("Choose an employee, a salary above zero and an effective date."));
             return RedirectToPage();
         }
 
@@ -300,7 +319,7 @@ public sealed class BonusesModel : PageModel
 
         if (await IsOwnRecordAsync(employee.Id))
         {
-            Fail("You cannot change your own salary.");
+            Fail(Loc.T("You cannot change your own salary."));
             return RedirectToPage();
         }
 
@@ -315,7 +334,9 @@ public sealed class BonusesModel : PageModel
         )
         {
             Fail(
-                "Payroll for that month or later is already approved or paid. Choose a later effective date."
+                Loc.T(
+                    "Payroll for that month or later is already approved or paid. Choose a later effective date."
+                )
             );
             return RedirectToPage();
         }
@@ -325,7 +346,7 @@ public sealed class BonusesModel : PageModel
 
         if (rows.Any(h => h.EffectiveFrom >= effective))
         {
-            Fail("A salary already starts on or after that date. Choose a later date.");
+            Fail(Loc.T("A salary already starts on or after that date. Choose a later date."));
             return RedirectToPage();
         }
 
@@ -336,7 +357,7 @@ public sealed class BonusesModel : PageModel
             .FirstOrDefault();
         if (current != null && current.BasicSalary == newSalary)
         {
-            Fail("That is already the employee's salary on that date.");
+            Fail(Loc.T("That is already the employee's salary on that date."));
             return RedirectToPage();
         }
 
@@ -344,7 +365,9 @@ public sealed class BonusesModel : PageModel
         if (template == null)
         {
             Fail(
-                "This employee has no salary record to copy the salary type from. Add their first salary on the employee profile."
+                Loc.T(
+                    "This employee has no salary record to copy the salary type from. Add their first salary on the employee profile."
+                )
             );
             return RedirectToPage();
         }
@@ -454,6 +477,8 @@ public sealed class BonusesModel : PageModel
             Reason = string.IsNullOrWhiteSpace(Input.Reason) ? null : Input.Reason.Trim(),
             CreatedBy = CurrentActor,
             CreatedAt = DateTime.UtcNow,
+            ApprovedBy = CurrentActor,
+            ApprovedAt = DateTime.UtcNow,
         };
 
         _context.EmployeeBonuses.Add(bonus);
@@ -493,6 +518,181 @@ public sealed class BonusesModel : PageModel
         return RedirectToPage();
     }
 
+    // REVOKE HANDLERS
+    public async Task<IActionResult> OnPostRevokeBonusAsync(long id)
+    {
+        if (!CanManageBonuses)
+            return Forbid();
+
+        var companyId = _companyContext.RequireCompanyId();
+        var bonus = await _context.EmployeeBonuses.FirstOrDefaultAsync(x =>
+            x.Id == id && x.CompanyId == companyId
+        );
+        if (bonus is null)
+            return NotFound();
+
+        // Once payroll has picked it up (or paid it), it can no longer be revoked.
+        if (bonus.PayrollRunID != null || bonus.PaidAt != null)
+        {
+            TempData["Error"] = Loc.T(
+                "This bonus has already been applied to payroll and cannot be revoked."
+            );
+            return RedirectToPage();
+        }
+
+        _audit.RecordChanges(
+            "EmployeeBonus",
+            AuditAction.Delete,
+            bonus.Id,
+            $"Revoked bonus of RM {bonus.Amount:N2} for payroll period {bonus.PayPeriod} (employee {bonus.EmployeeId}).",
+            bonus.PayPeriod,
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = nameof(EmployeeBonus.Amount),
+                    OldValue = bonus.Amount,
+                    NewValue = null,
+                },
+                new()
+                {
+                    Field = nameof(EmployeeBonus.PayPeriod),
+                    OldValue = bonus.PayPeriod,
+                    NewValue = null,
+                },
+                new()
+                {
+                    Field = nameof(EmployeeBonus.EmployeeId),
+                    OldValue = bonus.EmployeeId,
+                    NewValue = null,
+                },
+            }
+        );
+
+        _context.EmployeeBonuses.Remove(bonus);
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Payroll locked it to a run at the same moment.
+            TempData["Error"] = Loc.T("This bonus just changed. Reload and check its status.");
+            return RedirectToPage();
+        }
+
+        TempData["Success"] = Loc.T("Bonus revoked. It will not be paid.");
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostRevokeSalaryAsync(long id)
+    {
+        if (!CanAssignSalary)
+            return Forbid();
+
+        var companyId = _companyContext.RequireCompanyId();
+        var history = _context.Set<EmployeeSalaryHistory>();
+
+        var row = await history.FirstOrDefaultAsync(h => h.Id == id);
+        if (row == null)
+            return NotFound();
+
+        var employee = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.Id == row.EmployeeId && e.CompanyId == companyId)
+            .Select(e => new { e.Id, e.FullName })
+            .FirstOrDefaultAsync();
+        if (employee == null)
+            return NotFound();
+
+        if (await IsOwnRecordAsync(employee.Id))
+        {
+            TempData["Error"] = Loc.T("You cannot change your own salary.");
+            return RedirectToPage();
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (row.EffectiveFrom <= today)
+        {
+            TempData["Error"] = Loc.T(
+                "This salary change is already in effect and cannot be revoked."
+            );
+            return RedirectToPage();
+        }
+
+        var period = row.EffectiveFrom.ToString("yyyy-MM");
+        if (
+            await _context.PayrollRuns.AnyAsync(r =>
+                r.CompanyId == companyId && string.Compare(r.PayPeriod, period) >= 0
+            )
+        )
+        {
+            TempData["Error"] = Loc.T(
+                "Payroll already exists for that month or later. It cannot be revoked."
+            );
+            return RedirectToPage();
+        }
+
+        var rows = await history.Where(h => h.EmployeeId == employee.Id).ToListAsync();
+        if (rows.Any(h => h.EffectiveFrom > row.EffectiveFrom))
+        {
+            TempData["Error"] = Loc.T("A later salary change exists. Revoke that one first.");
+            return RedirectToPage();
+        }
+
+        var previous = rows.Where(h => h.EffectiveFrom < row.EffectiveFrom)
+            .OrderByDescending(h => h.EffectiveFrom)
+            .FirstOrDefault();
+        if (previous == null)
+        {
+            TempData["Error"] = Loc.T("The employee's first salary record cannot be revoked.");
+            return RedirectToPage();
+        }
+
+        var revokedSalary = row.BasicSalary;
+        var effective = row.EffectiveFrom;
+        previous.EffectiveTo = row.EffectiveTo; // reopen the previous salary
+        history.Remove(row);
+
+        _audit.RecordChanges(
+            "EmployeeSalary",
+            AuditAction.Update,
+            employee.Id,
+            $"Revoked scheduled salary change for {employee.FullName} effective {effective:yyyy-MM-dd}.",
+            "Employee Salary",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Scheduled basic salary",
+                    OldValue = revokedSalary,
+                    NewValue = null,
+                },
+                new()
+                {
+                    Field = "Effective from",
+                    OldValue = effective.ToString("yyyy-MM-dd"),
+                    NewValue = null,
+                },
+            }
+        );
+
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            TempData["Error"] = Loc.T("This salary record just changed. Reload and try again.");
+            return RedirectToPage();
+        }
+
+        TempData["Success"] = Loc.T(
+            "Scheduled salary change revoked. The previous salary stays in effect."
+        );
+        return RedirectToPage();
+    }
+
     public bool CanAssignSalary => _canApprove; // HR-level only; change if you want a different right
 
     [BindProperty]
@@ -504,7 +704,7 @@ public sealed class BonusesModel : PageModel
     {
         public long EmployeeId { get; set; }
         public decimal NewSalary { get; set; }
-        public DateOnly EffectiveDate { get; set; }
+        public DateOnly EffectiveDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
         public string? Reason { get; set; }
     }
 
