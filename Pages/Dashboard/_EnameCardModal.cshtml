@@ -1,0 +1,289 @@
+@model HrmsLogin.Pages.Dashboard.MyProfileModel
+@{
+    var card = Model.EnameCard!;
+    var displayWebsite = string.IsNullOrWhiteSpace(card.CompanyWebsite)
+        ? null
+        : System.Text.RegularExpressions.Regex.Replace(
+            card.CompanyWebsite.Trim(),
+            "^https?://",
+            "",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase).TrimEnd('/');
+    if (string.IsNullOrWhiteSpace(displayWebsite))
+    {
+        displayWebsite = card.CompanyWebsite;
+    }
+    var roleDashboard = Model.Definition.Slug;
+
+}
+<dialog id="enameCardModal" class="ename-dialog" aria-labelledby="enameModalTitle" aria-describedby="enameModalOwner"
+        data-colour-key="ename-card-colour:@Model.Account!.Id:@Model.Employee!.CompanyId"
+        data-brand-colour="@card.ThemeDark" data-brand-accent="@card.ThemeAccent"
+        data-share-page="@Url.Content("~/business-card.html")">
+    <header class="ename-header">
+        <div>
+            <h2 id="enameModalTitle">@L["Digital business card"]</h2>
+            <p id="enameModalOwner">@card.FullName</p>
+        </div>
+        <button type="button" class="ename-icon-button" data-ename-close aria-label="@L["Close digital business card"]" autofocus>
+            @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+        </button>
+    </header>
+    <div class="ename-layout">
+        <section class="ename-preview" aria-label="@L["Business card preview"]" aria-busy="false">
+            <div class="ename-stage">
+                <div class="ename-card-scene" tabindex="0" role="group" aria-label="@L["Card preview. Use the arrow keys to flip."]">
+                    <div class="ename-card-tilt">
+                        <div id="enameCardFlipper" class="ename-card-flipper @card.ThemeClass is-flipped" data-vcard="@card.VCardText">
+            <!-- FRONT FACE: Brand / Corporate Side -->
+            <div class="ename-card-face ename-card-face-front" inert aria-hidden="true">
+                <svg class="ename-card-bg-svg" viewBox="0 0 476 272" preserveAspectRatio="none" aria-hidden="true">
+                    <path fill="var(--ename-light)" d="M328 0H476V272H226C306 197 335 99 328 0Z" />
+                    <path fill="var(--ename-shade)" d="M380 0H476V272H260C342 212 382 117 380 0Z" />
+                    <path fill="#ffffff" d="M0 0H300C308 116 277 211 208 272H0Z" />
+                    <path fill="none" stroke="var(--ename-accent)" stroke-width="1.5" d="M300 0C308 116 277 211 208 272" />
+                </svg>
+                @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
+                {
+                    <img class="ename-brand-watermark" data-ename-watermark alt="" aria-hidden="true" />
+                }
+
+                <div class="ename-front-brand">
+                    <div class="ename-brand-logo-wrap">
+                        @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
+                        {
+                            <img src="@card.CompanyLogoUrl" data-ename-logo data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard, section = Model.Section })" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                            <svg class="ename-brand-logo-svg ename-fallback-logo" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
+                                <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg class="ename-brand-logo-svg" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
+                                <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
+                            </svg>
+                        }
+                    </div>
+                    <span class="ename-accent-bar" aria-hidden="true"></span>
+                    <h4 class="ename-front-comp-name">@card.CompanyName</h4>
+                </div>
+
+                <div class="ename-front-slogan">
+                    <span>Innovation &middot; Integrity</span>
+                </div>
+            </div>
+
+            <!-- BACK FACE: Contact Side (Default Face) -->
+            <div class="ename-card-face ename-card-face-back">
+                <svg class="ename-card-bg-svg" viewBox="0 0 476 272" preserveAspectRatio="none" aria-hidden="true">
+                    <path fill="var(--ename-light)" d="M346 0H476V272H291C349 197 361 108 346 0Z" />
+                    <path fill="var(--ename-shade)" d="M386 0H476V272H324C384 196 401 98 386 0Z" />
+                    <path fill="none" stroke="var(--ename-accent)" stroke-width="1.5" d="M346 0C361 108 349 197 291 272" />
+                </svg>
+                <!-- Left Dark Contact Block -->
+                <div class="ename-back-info">
+                    <h4 id="enameEmpName" class="ename-contact-name">@card.FullName</h4>
+                    <span class="ename-contact-title">@card.JobTitle@if (!string.IsNullOrWhiteSpace(card.Department)) { <text> &middot; @card.Department</text> }</span>
+                    <span class="ename-accent-bar ename-back-accent-bar" aria-hidden="true"></span>
+
+                    <div class="ename-contact-list">
+                        @if (!string.IsNullOrWhiteSpace(card.OfficeAddress))
+                        {
+                            <div class="ename-copy-row">
+                            <div class="ename-contact-row" title="@card.OfficeAddress">
+                                <span class="ename-contact-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                                </span>
+                                <span class="ename-contact-text">@card.OfficeAddress</span>
+                            </div>
+                            <button class="ename-preview-icon ename-copy" type="button" data-ename-copy="@card.OfficeAddress" data-html2canvas-ignore
+                                    aria-label="@L["Copy office address"]" title="@L["Copy office address"]">
+                                @await Html.PartialAsync("_MyProfileIcon", "copy")
+                            </button>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(card.MobilePhone))
+                        {
+                            <div class="ename-copy-row">
+                            <a href="tel:@card.MobilePhone" class="ename-contact-row" title="@L["Call {0}", card.MobilePhone]">
+                                <span class="ename-contact-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                                </span>
+                                <span class="ename-contact-text">@card.MobilePhone</span>
+                            </a>
+                            <button class="ename-preview-icon ename-copy" type="button" data-ename-copy="@card.MobilePhone" data-html2canvas-ignore
+                                    aria-label="@L["Copy phone number"]" title="@L["Copy phone number"]">
+                                @await Html.PartialAsync("_MyProfileIcon", "copy")
+                            </button>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(card.WorkEmail))
+                        {
+                            <div class="ename-copy-row">
+                            <a href="mailto:@card.WorkEmail" class="ename-contact-row" title="@L["Email {0}", card.WorkEmail]">
+                                <span class="ename-contact-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                                </span>
+                                <span class="ename-contact-text">@card.WorkEmail</span>
+                            </a>
+                            <button class="ename-preview-icon ename-copy" type="button" data-ename-copy="@card.WorkEmail" data-html2canvas-ignore
+                                    aria-label="@L["Copy work email"]" title="@L["Copy work email"]">
+                                @await Html.PartialAsync("_MyProfileIcon", "copy")
+                            </button>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(card.CompanyWebsite))
+                        {
+                            <div class="ename-copy-row">
+                            <a href="@card.CompanyWebsite" target="_blank" rel="noopener noreferrer" class="ename-contact-row" title="@L["Visit {0}", card.CompanyWebsite]">
+                                <span class="ename-contact-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                                </span>
+                                <span class="ename-contact-text">@displayWebsite</span>
+                            </a>
+                            <button class="ename-preview-icon ename-copy" type="button" data-ename-copy="@card.CompanyWebsite" data-html2canvas-ignore
+                                    aria-label="@L["Copy company website"]" title="@L["Copy company website"]">
+                                @await Html.PartialAsync("_MyProfileIcon", "copy")
+                            </button>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Right White QR Zone -->
+                @if (!string.IsNullOrWhiteSpace(card.QrCodeDataUrl))
+                {
+                    <div class="ename-back-qr-zone">
+                        <img src="@card.QrCodeDataUrl" alt="@L["Contact QR code"]" class="ename-qr-img" />
+                        <span class="ename-qr-caption">@L["Scan to save contact"]</span>
+                        <button class="ename-preview-icon ename-qr-zoom" type="button" data-ename-qr-open data-html2canvas-ignore
+                                aria-label="@L["Tap to enlarge QR code"]" title="@L["Tap to enlarge QR code"]">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")
+                        </button>
+                    </div>
+                }
+                <div class="ename-back-qr-zone ename-missing-qr" data-html2canvas-ignore hidden="@(!string.IsNullOrWhiteSpace(card.QrCodeDataUrl))">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "info")
+                    <strong>@L["QR code unavailable"]</strong>
+                    <small>@L["Contact HR for help."]</small>
+                </div>
+            </div>
+                        </div>
+                    </div>
+                    <div class="ename-skeleton" aria-hidden="true"></div>
+                </div>
+                <div class="ename-colours">
+                    <div class="ename-colour-row">
+                        <strong id="ename-colour-label">@L["Card colour"]</strong>
+                        <div class="ename-colour-choices" role="radiogroup" aria-labelledby="ename-colour-label">
+                            <div class="ename-theme-presets">
+                                @foreach (var theme in HrmsLogin.Services.SystemThemes.All)
+                                {
+                                    var name = char.ToUpperInvariant(theme[0]) + theme[1..];
+                                    <button type="button" role="radio" class="ename-theme-choice" data-ename-theme="@theme"
+                                            aria-label="@L["{0} theme", L[name].Value]" aria-checked="false" tabindex="-1">
+                                        <span class="theme-swatch-@theme" aria-hidden="true"></span>
+                                        @L[name]
+                                        @await Html.PartialAsync("_EnameControlIcon", "check")
+                                    </button>
+                                }
+                            </div>
+                            <div class="ename-swatches">
+                                @foreach (var hex in HrmsLogin.Services.SystemThemes.Palette)
+                                {
+                                    <button type="button" role="radio" class="ename-swatch" data-ename-colour="@hex"
+                                            style="--swatch:@hex" aria-checked="false" tabindex="-1"
+                                            aria-label="@L["Choose {0}", hex]" data-colour-name="@hex">
+                                        @await Html.PartialAsync("_EnameControlIcon", "check")
+                                    </button>
+                                }
+                                <button type="button" role="radio" class="ename-swatch ename-custom-swatch" data-ename-colour="custom"
+                                        popovertarget="ename-custom-colour" tabindex="-1" aria-checked="false"
+                                        aria-label="@L["Custom colour"]" data-colour-name="@L["Custom colour"]">
+                                    @await Html.PartialAsync("_CorporateKpiIcon", "plus")
+                                    @await Html.PartialAsync("_EnameControlIcon", "check")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ename-colour-options" id="ename-custom-colour" popover>
+                        <label>@L["Choose colour"] <input type="color" data-ename-picker value="@card.ThemeDark" /></label>
+                        <label>@L["Hex colour"] <input type="text" data-ename-hex maxlength="7" placeholder="#0f172a" autocomplete="off" spellcheck="false" /></label>
+                        <button type="button" class="dashboard-button company-cancel-button" data-ename-colour-apply>@L["Apply colour"]</button>
+                    </div>
+                    <button type="button" class="ename-reset-colour" data-ename-colour-reset hidden>@L["Use system theme"]</button>
+                    <p class="ename-colour-warning" data-ename-colour-warning role="status" hidden>@L["Text may be hard to read. The shade was adjusted for contrast."]</p>
+                </div>
+                <div class="ename-faces" role="group" aria-label="@L["Card side"]">
+                    <button type="button" data-ename-face="contact" aria-label="@L["Contact side"]" aria-pressed="true">@L["Contact"]</button>
+                    <button type="button" data-ename-face="brand" aria-label="@L["Brand side"]" aria-pressed="false">@L["Brand"]</button>
+                </div>
+            </div>
+            <p class="ename-asset-help" data-ename-logo-help hidden>
+                @await Html.PartialAsync("_CorporateKpiIcon", "info") @L["The company logo is unavailable. Contact HR for help."]
+            </p>
+        </section>
+        <div class="ename-actions">
+            <section class="ename-action-group">
+                <h3>@L["Save"]</h3>
+                <button type="button" class="dashboard-button ename-save" data-ename-action="save" aria-label="@L["Save contact (.vcf)"]">
+                    @await Html.PartialAsync("_EnameControlIcon", "download") @L["Save contact (.vcf)"]
+                </button>
+            </section>
+            <section class="ename-action-group">
+                <h3>@L["Share"]</h3>
+                <div class="ename-share-buttons">
+                    <button type="button" class="dashboard-button company-cancel-button" data-ename-action="link" aria-label="@L["Copy card link"]">
+                        @await Html.PartialAsync("_MyProfileIcon", "copy") @L["Copy card link"]
+                    </button>
+                    <button type="button" class="dashboard-button company-cancel-button" data-ename-action="email" aria-label="@L["Email card"]">
+                        @await Html.PartialAsync("_MyProfileIcon", "mail") @L["Email card"]
+                    </button>
+                    <button type="button" class="dashboard-button company-cancel-button" data-ename-action="share" aria-label="@L["Share card"]" hidden>
+                        @await Html.PartialAsync("_EnameControlIcon", "share") @L["Share"]
+                    </button>
+                </div>
+            </section>
+            <section class="ename-action-group">
+                <h3>@L["Export"]</h3>
+                <div class="ename-export-actions">
+                    <div class="ename-split">
+                        <button type="button" class="dashboard-button company-cancel-button ename-export-main" data-ename-export="current" aria-label="@L["Download this side"]">
+                            @await Html.PartialAsync("_EnameControlIcon", "download") @L["Download this side"]
+                        </button>
+                        <button type="button" class="dashboard-button company-cancel-button ename-export-toggle" popovertarget="ename-export-options" aria-label="@L["Download options"]">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")
+                        </button>
+                    </div>
+                    <button type="button" class="ename-print" data-ename-action="print" aria-label="@L["Print this side"]">
+                        @await Html.PartialAsync("_EnameControlIcon", "print") @L["Print"]
+                    </button>
+                </div>
+                <div id="ename-export-options" class="ename-export-options" popover>
+                    <button type="button" data-ename-export="front" aria-label="@L["Download front (Brand)"]">@L["Front (Brand)"]</button>
+                    <button type="button" data-ename-export="back" aria-label="@L["Download back (Contact)"]">@L["Back (Contact)"]</button>
+                    <button type="button" data-ename-export="both" aria-label="@L["Download both as one image"]">@L["Both as one image"]</button>
+                    <button type="button" data-ename-export="pdf" aria-label="@L["Download both sides as PDF"]">@L["PDF"]</button>
+                    <fieldset>
+                        <legend>@L["Format"]</legend>
+                        @foreach (var format in new[] { "PNG", "JPG", "PDF" })
+                        {
+                            <label><input type="radio" name="ename-format" value="@format.ToLowerInvariant()" checked="@(format == "PNG")" aria-label="@format" /> @format</label>
+                        }
+                    </fieldset>
+                </div>
+            </section>
+        </div>
+    </div>
+    <div class="ename-toast-region"><p class="ename-toast" role="status" aria-live="polite"></p></div>
+</dialog>
+<dialog class="ename-qr-dialog" aria-labelledby="enameQrTitle">
+    <header class="ename-header">
+        <h2 id="enameQrTitle">@L["Scan to save contact"]</h2>
+        <button type="button" class="ename-icon-button" data-ename-qr-close aria-label="@L["Close enlarged QR code"]" autofocus>
+            @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+        </button>
+    </header>
+    <img alt="@L["Contact QR code"]" />
+</dialog>

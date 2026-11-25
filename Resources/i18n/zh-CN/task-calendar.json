@@ -1,4 +1,11 @@
 {
+  "These settings apply to this appraisal cycle.": "这些设置适用于当前考核周期。",
+  "1. Calculate the task score": "1. 计算任务得分",
+  "Completion, on-time delivery and quality must add up to 100% (for example, 40% + 30% + 30%).": "完成率、准时率和质量的权重之和必须为 100%（例如 40% + 30% + 30%）。",
+  "2. Set how much the task score counts": "2. 设置任务得分的占比",
+  "Task share of final appraisal (%)": "任务得分在最终考核中的占比（%）",
+  "Enter 20 for a final score made up of 20% task performance and 80% appraisal criteria. Enter 0 to show task performance for reference only.": "输入 20 时，最终得分由 20% 的任务表现和 80% 的考核指标得分组成。输入 0 时，任务表现仅供参考。",
+  "Completion, on-time and quality weights must add up to 100%. Enter a separate task share of 0% to 100% for the final appraisal.": "完成率、准时率和质量的权重之和必须为 100%。请单独输入最终考核中任务得分的占比，范围为 0% 至 100%。",
   "Add comment": "添加评论",
   "Add task": "添加任务",
   "Add task on {0}": "在 {0} 添加任务",

@@ -13,7 +13,57 @@
 <link rel="stylesheet" href="~/css/appraisal-cycle-progress.css" asp-append-version="true" />
 @if (Model.TaskPerformance != null) { <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" /> }
 @if (Model.FeedbackSummaries.Count > 0) { <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" /> }
-<div class="company-page setup-page kpi-appraisal-page @(Model.Section == "my-appraisal" ? "my-appraisal-page" : null) @(Model.Section == "my-scorecard" ? "my-scorecard-page" : null) @(Model.Section is "corporate-kpi" or "site-operational-kpi" ? "corporate-kpi-page" : null) @(Model.Section == "site-operational-kpi" ? "site-kpi-page" : null)">
+@{
+    var staffDetail = Model.Section == "staff-scorecard" && Model.Detail != null;
+    var personalDetail = Model.Section is ("my-scorecard" or "my-appraisal") && Model.Detail != null;
+}
+@if (Model.IsStaffRegister || staffDetail) { <link rel="stylesheet" href="~/css/staff-scorecard.css" asp-append-version="true" /> }
+@if (staffDetail) { <link rel="stylesheet" href="~/css/staff-scorecard-detail.css" asp-append-version="true" /> }
+@if (Model.IsMyScorecardRegister || personalDetail || Model.IsMyAppraisalHub) { <link rel="stylesheet" href="~/css/my-scorecard.css" asp-append-version="true" /> }
+@if (personalDetail) { <link rel="stylesheet" href="~/css/my-scorecard-detail.css" asp-append-version="true" /> }
+@if (Model.IsMyAppraisalHub) { <link rel="stylesheet" href="~/css/my-appraisal-hub.css" asp-append-version="true" /> }
+<div class="company-page setup-page kpi-appraisal-page @((Model.IsStaffRegister || staffDetail) ? "staff-scorecard-page" : null) @(Model.Section == "my-appraisal" ? "my-appraisal-page" : null) @(Model.IsMyAppraisalHub ? "my-appraisal-hub my-scorecard-page" : null) @((Model.Section == "my-scorecard" || personalDetail) ? "my-scorecard-page" : null) @(Model.Section is "corporate-kpi" or "site-operational-kpi" ? "corporate-kpi-page" : null) @(Model.Section == "site-operational-kpi" ? "site-kpi-page" : null)">
+    @if (Model.IsStaffRegister)
+    {
+        <header class="staff-heading">
+            <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["KPI & Appraisal"]</span></nav>
+            <div class="staff-heading-row">
+                <div>
+                    <div class="staff-title"><h1>@Model.Title</h1><button type="button" class="staff-help" popovertarget="staff-guidance">@await Html.PartialAsync("_CorporateKpiIcon", "info") @L["Read Guidance"]</button></div>
+                    <p>@L["Review goals and assessments within your assigned access."]</p>
+                </div>
+                <button type="button" class="dashboard-button company-cancel-button" popovertarget="staff-access">@(Model.Actor.Access.CanEdit ? L["Manage"] : L["View only"])</button>
+            </div>
+            <div id="staff-guidance" popover class="my-review-popover"><h2>@L["How to use Staff Scorecard"]</h2><p>@L["Filter reviews by cycle or stage. Preview a row to see its progress, or open the full review for available actions."]</p></div>
+            <div id="staff-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your company permissions determine which appraisals you can see and which actions you can take."]</p></div>
+        </header>
+    }
+    else if (Model.IsMyScorecardRegister)
+    {
+        <header class="score-heading">
+            <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span aria-hidden="true">›</span><span>@L["KPI & Appraisal"]</span><span aria-hidden="true">›</span><strong aria-current="page">@Model.Title</strong></nav>
+            <div class="score-heading-row">
+                <div><h1>@Model.Title</h1><p>@L["Agree your goals, reflect on your progress and review your released results."]</p></div>
+                <div class="score-heading-actions">
+                    <button type="button" class="score-help" popovertarget="my-guidance">@await Html.PartialAsync("_CorporateKpiIcon", "book-open") @L["Read Guidance"]</button>
+                    @if (Model.Can("export"))
+                    {
+                        <a class="dashboard-button company-cancel-button" data-score-export data-smooth-navigation="off" href="@Model.MyScorecardLink(Model.ReviewFilter, Model.State, export: true)">@L["Export register"]</a>
+                    }
+                    <button type="button" class="score-icon-button" popovertarget="score-heading-menu" aria-label="@L["More actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                    <div id="score-heading-menu" popover class="score-menu"><button type="button" popovertarget="my-access">@L[Model.Actor.Access.CanEdit ? "Manage" : "View only"]</button></div>
+                </div>
+            </div>
+            <div id="my-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@(Model.Actor.Access.CanEdit ? L["You can complete your own actions when the review stage allows it."] : L["You can read your permitted appraisal records."])</p><button type="button" popovertarget="my-access" popovertargetaction="hide" class="dashboard-button company-cancel-button">@L["Close"]</button></div>
+            <div id="my-guidance" popover class="my-review-popover"><h2>@L["How to use {0}", Model.Title]</h2><ol><li>@L["Start with your most urgent task."]</li><li>@L["Submit your goals for agreement, then record results when available."]</li><li>@L["Read and acknowledge your official result when it is released."]</li></ol><button type="button" popovertarget="my-guidance" popovertargetaction="hide" class="dashboard-button company-cancel-button">@L["Close"]</button></div>
+        </header>
+    }
+    else if (Model.IsMyAppraisalHub)
+    {
+        @await Html.PartialAsync("_MyAppraisalHeader", Model)
+    }
+    else if (!staffDetail && !personalDetail)
+    {
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["KPI & Appraisal"]</span><span>›</span><strong>@Model.Title</strong></nav>
     <header class="page-heading company-page-heading"><div>@if(Model.Section is not ("my-appraisal" or "my-scorecard" or "site-operational-kpi")){<span class="page-kicker">@L["Performance & development"]</span>}<h1>@Model.Title @if(Model.Section=="site-operational-kpi"){<button type="button" class="site-info" aria-label="@L["About objective assignment"]" title="@L["Objectives are assigned to employee goals explicitly; publishing does not assign them automatically."]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>}</h1><p>@(Model.IsSetup?L["Prepare review cycles, publish templates and assign eligible employees."]:Model.IsObjective?L["Define measurable objectives and track progress within your company."]:Model.IsOwn? L["Agree your goals, reflect on your progress and review your released results."] : L["Review goals and assessments within your assigned access."])</p></div><div class="appraisal-heading-actions">@if(Model.Section is "my-appraisal" or "my-scorecard"){
 <button type="button" class="dashboard-button company-cancel-button" popovertarget="my-access">@(Model.Actor.Access.CanEdit? L["Manage"] : L["View only"])</button>
@@ -26,27 +76,36 @@
 <div id="site-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your saved company permissions control creating, editing and publishing objectives. Progress requires a published definition and an open cycle."]</p></div>
 }else{<span class="access-badge">@(Model.Actor.Access.CanEdit? L["Manage"] : L["View only"])</span>}
     </div></header>
-    @if(Model.Message!=null){<div class="company-alert" role="status" data-appraisal-message><p>@Model.Message</p></div>}
+    }
+    @if(Model.Message!=null){<div class="company-alert" role="status" data-appraisal-message data-toast="@(personalDetail ? "success" : null)"><p>@Model.Message</p></div>}
     <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
     @if(!Model.Ready){<section class="content-card appraisal-panel"><h2>@L["Appraisal setup required"]</h2><p>@L["The approved KPI schema has not been installed. Existing appraisal records have not been changed."]</p></section>}
     else
     {
         @if(!Model.Enabled){<div class="company-alert"><p>@L["The new workflow is disabled. Records are available for review; changes cannot be saved."]</p></div>}
-        @if (!Model.IsSetup && Model.Section is not ("corporate-kpi" or "my-appraisal" or "my-scorecard" or "site-operational-kpi"))
+        @if (!Model.IsSetup && !Model.IsMyAppraisalHub && Model.Section is not ("corporate-kpi" or "my-appraisal" or "my-scorecard" or "site-operational-kpi" or "staff-scorecard"))
         {
         <details class="company-support-note setup-guidance">
             <summary><span class="setup-guidance-trigger">@L["Read Guidance"]</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>@(Model.Section == "corporate-kpi" ? L["Track company targets"] : L["One review, clear responsibilities"])</strong><small>@(Model.Section == "corporate-kpi" ? L["How to use Corporate KPI"] : L["How goals and assessments move through review"])</small></span><span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span></summary>
             <div class="setup-guidance-body"><p>@L["Agree goals → self-assessment → manager review → independent HR finalization → acknowledgement. Published templates and submitted versions retain their history. Administrative access alone does not grant confidential review content."]</p></div>
         </details>
         }
-        @if (Model.WorkspaceTabs.Count > 0) { @await Html.PartialAsync("_AppraisalWorkspaceTabs", Model) }
+        @if (!personalDetail && Model.WorkspaceTabs.Count > 0)
+        {
+            @if (Model.IsMyAppraisalHub) { @await Html.PartialAsync("_MyAppraisalTabs", Model) }
+            else { @await Html.PartialAsync("_AppraisalWorkspaceTabs", Model) }
+        }
         @if(Model.IsSetup){@await Html.PartialAsync("_AppraisalSetup",Model)}
         else if(Model.IsObjective){@await Html.PartialAsync("_AppraisalObjectives",Model)}
+        else if(staffDetail){@await Html.PartialAsync("_StaffScorecardDetail", Model)}
+        else if(personalDetail){@await Html.PartialAsync("_MyScorecardDetail", Model)}
         else if(Model.Detail!=null){
             @if(Model.TaskPerformance != null) { <section class="content-card appraisal-panel"><partial name="_TaskScoreBreakdown" model="Model.TaskPerformance" /></section> }
             @await Html.PartialAsync("_AppraisalReview",Model) @if (Model.FeedbackSummaries.Count > 0) { @await Html.PartialAsync("_FeedbackEmployeeSummary", Model) }}
         else if(Model.Section=="my-scorecard"){@await Html.PartialAsync("_MyScorecardWorkspace",Model)}
         else if(Model.Section=="my-appraisal"){@await Html.PartialAsync("_MyAppraisalWorkspace",Model)}
+        else if(Model.IsSelfAssessmentRegister){@await Html.PartialAsync("_SelfAssessmentWorkspace", Model)}
+        else if(Model.IsStaffRegister){@await Html.PartialAsync("_StaffScorecardWorkspace", Model)}
         else if(Model.IsOwn||Model.IsTeam){@await Html.PartialAsync("_AppraisalWorkspace",Model) @if (Model.FeedbackSummaries.Any(s=>!Model.Rows.Any(r=>r.CycleId==s.CycleId))) { @await Html.PartialAsync("_FeedbackSummaryList",Model.FeedbackSummaries.Where(s=>!Model.Rows.Any(r=>r.CycleId==s.CycleId)).ToList()) }}
         else
         {
@@ -63,4 +122,7 @@
         }
     }
 </div>
-@section Scripts {<script src="~/js/appraisal-cycle-progress.js" asp-append-version="true" defer></script><script src="~/js/appraisals.js" asp-append-version="true" defer></script><script src="~/js/my-scorecard.js" asp-append-version="true" defer></script><script src="~/js/site-kpi.js" asp-append-version="true" defer></script><script src="~/js/appraisal-timeline.js" asp-append-version="true" defer></script>}
+@section Scripts {
+    <script src="~/js/staff-scorecard-detail.js" asp-append-version="true" defer></script><script src="~/js/staff-scorecard.js" asp-append-version="true" defer></script><script src="~/js/appraisal-cycle-progress.js" asp-append-version="true" defer></script><script src="~/js/appraisals.js" asp-append-version="true" defer></script><script src="~/js/my-scorecard.js" asp-append-version="true" defer></script><script src="~/js/site-kpi.js" asp-append-version="true" defer></script><script src="~/js/appraisal-timeline.js" asp-append-version="true" defer></script>
+    @if (personalDetail) { <script src="~/js/my-scorecard-detail.js" asp-append-version="true" defer></script> }
+}

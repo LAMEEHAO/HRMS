@@ -1,0 +1,4 @@
+@model (string Value, string Label)
+<button type="button" class="score-icon-button profile-copy" data-profile-copy="@Model.Value" aria-label="@L["Copy {0}", L[Model.Label].Value]" title="@L["Copy {0}", L[Model.Label].Value]">
+    @await Html.PartialAsync("_MyProfileIcon", "copy")
+</button>

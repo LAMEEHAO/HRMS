@@ -1,0 +1,25 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var d = Model.Detail!;
+    var published = d.ReleasedVersions.FirstOrDefault(v => v.Kind == "FINAL");
+    var result = AppraisalsModel.Payload(published);
+}
+@if(result.HasValue)
+{
+    var p=result.Value;
+    <section id="appraisal-result" class="content-card appraisal-panel"><h2>@L["Released result · revision {0}", published!.Revision]</h2>@if(published.Revision!=d.Revision){<p class="appraisal-overdue">@L["A newer review revision is in progress. This previously released result is retained."]</p>}<p><strong>@L["Official score:"]</strong> @p.GetProperty("total") / 100</p>
+    @if(p.TryGetProperty("taskContribution", out var taskPoints) && taskPoints.ValueKind == System.Text.Json.JsonValueKind.Number
+        && p.GetProperty("taskPerformance").ValueKind == System.Text.Json.JsonValueKind.Object && p.GetProperty("taskPerformance").GetProperty("Contribution").GetInt32() > 0)
+    { <p>@L["Appraisal criteria: {0} points · Task performance: {1} points", p.GetProperty("appraisalSubtotal").GetDecimal().ToString("0.00"), taskPoints.GetDecimal().ToString("0.00")]</p> }
+@if (Model.Section == "my-appraisal")
+{
+    <p><a href="#my-panel-manager" data-my-tab-link>@L["Read manager feedback"]</a></p>
+}
+else
+{
+    <p><strong>@L["Manager feedback:"]</strong> @p.GetProperty("managerFeedback").ToString()</p>
+}
+<p><strong>@L["HR feedback:"]</strong> @p.GetProperty("finalFeedback").ToString()</p><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Criterion"]</th><th>@L["Normalized score"]</th><th>@L["Contribution"]</th><th>@L["Rounding adjustment"]</th></tr></thead><tbody>@foreach(var item in p.GetProperty("contributions").EnumerateArray()){<tr><td>@(d.Criteria.SingleOrDefault(c=>c.Id==item.GetProperty("Id").GetInt64())?.CriterionName?? L["Recorded criterion"].Value)</td><td>@item.GetProperty("Normalized").GetDecimal().ToString("0.00")</td><td>@item.GetProperty("StoredContribution").GetDecimal().ToString("0.00")</td><td>@item.GetProperty("RoundingAdjustment").GetDecimal().ToString("0.00")</td></tr>}</tbody></table></div><p class="appraisal-muted">@L["Acknowledgement records that you have read the result; it does not mean agreement."]</p></section>
+}
+@if(d.Legacy&&d.LegacyScores.Count>0){<section class="content-card appraisal-panel"><h2>@L["Historical criterion scores"]</h2><table class="company-table"><thead><tr><th>@L["Criterion"]</th><th>@L["Recorded score"]</th><th>@L["Weighted contribution"]</th></tr></thead><tbody>@foreach(var s in d.LegacyScores){<tr><td>@d.Criteria.SingleOrDefault(c=>c.Id==s.CriterionId)?.CriterionName</td><td>@s.Score</td><td>@s.WeightedScore</td></tr>}</tbody></table></section>}

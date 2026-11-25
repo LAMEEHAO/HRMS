@@ -1,4 +1,11 @@
 {
+  "These settings apply to this appraisal cycle.": "Tetapan ini terpakai untuk kitaran penilaian ini.",
+  "1. Calculate the task score": "1. Kira skor tugas",
+  "Completion, on-time delivery and quality must add up to 100% (for example, 40% + 30% + 30%).": "Jumlah wajaran penyelesaian, ketepatan masa dan kualiti mestilah 100% (contohnya, 40% + 30% + 30%).",
+  "2. Set how much the task score counts": "2. Tetapkan sumbangan skor tugas",
+  "Task share of final appraisal (%)": "Bahagian skor tugas dalam penilaian akhir (%)",
+  "Enter 20 for a final score made up of 20% task performance and 80% appraisal criteria. Enter 0 to show task performance for reference only.": "Masukkan 20 untuk mengambil kira 20% prestasi tugas dan 80% kriteria penilaian dalam skor akhir. Masukkan 0 untuk memaparkan prestasi tugas sebagai rujukan sahaja.",
+  "Completion, on-time and quality weights must add up to 100%. Enter a separate task share of 0% to 100% for the final appraisal.": "Jumlah wajaran penyelesaian, ketepatan masa dan kualiti mestilah 100%. Masukkan bahagian skor tugas secara berasingan antara 0% hingga 100% untuk penilaian akhir.",
   "Add comment": "Tambah komen",
   "Add task": "Tambah tugas",
   "Add task on {0}": "Tambah tugas pada {0}",

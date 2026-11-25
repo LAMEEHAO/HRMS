@@ -1,0 +1,97 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalListRow Row, string ActionUrl, string Action)
+@using HrmsLogin.Pages.Dashboard
+@using System.Globalization
+@{
+    var row = Model.Row;
+    var scorecard = Model.Page;
+    var done = row.State is "FINALIZED" or "ACKNOWLEDGED";
+    var tracked = !row.Legacy && row.State != "CANCELLED";
+    var due = tracked && !done ? row.Due : null;
+    var days = due.HasValue ? due.Value.DayNumber - scorecard.Today.DayNumber : (int?)null;
+    var tone = days < 0 ? "overdue" : days <= 3 ? "soon" : done ? "complete" : "active";
+    var statusTone = done ? "complete" : row.State == "CANCELLED" ? "overdue" : tracked ? "active" : "neutral";
+    var statusIcon = done ? "met" : row.State == "CANCELLED" ? "x-circle" : row.Legacy ? "archived" : row.State == "GOAL_DRAFT" ? "draft" : "missing";
+    var steps = new[] { "Goals", "Self Assessment", "Manager Review", "HR Finalization", "Acknowledged" };
+    var dueDates = new[] { row.GoalsDue, row.SelfDue, row.ManagerDue, row.FinalizationDue, null };
+    var step = row.State switch
+    {
+        "GOAL_DRAFT" or "GOALS_PENDING" => 0, "SELF_ASSESSMENT" => 1,
+        "MANAGER_REVIEW" => 2, "HR_REVIEW" => 3, "FINALIZED" => 4, "ACKNOWLEDGED" => 5, _ => -1
+    };
+    var initials = string.Concat(row.Reviewer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+    var feedback = scorecard.ScorecardFeedback.GetValueOrDefault(row.Id);
+}
+<article class="score-surface score-record" data-score-record data-tone="@tone" aria-labelledby="scorecard-name-@row.Id">
+    <header class="score-card-head">
+        <div>
+            <h3 id="scorecard-name-@row.Id">@row.Cycle</h3>
+            <div class="score-meta">
+                @if (!string.IsNullOrWhiteSpace(row.EmployeeNo)) { <span class="score-site">@row.EmployeeNo</span> }
+                <span class="score-reviewer"><span class="score-avatar" aria-hidden="true">@initials</span>@L["Reviewer: {0}", row.Reviewer]</span>
+            </div>
+        </div>
+        <div class="score-badges">
+            <span class="score-pill" data-tone="@statusTone">@await Html.PartialAsync("_CorporateKpiIcon", statusIcon) @AppraisalsModel.Label(row.State)</span>
+            @if (due.HasValue)
+            {
+                <span class="score-pill" data-tone="@tone" title="@L["Due {0}", $"{due:dd MMM yyyy}"]">@await Html.PartialAsync("_CorporateKpiIcon", days < 0 ? "overdue" : "calendar") @(days == -1 ? L["Overdue by 1 day"] : days < 0 ? L["Overdue by {0} days", -days] : L["Due {0}", $"{due:dd MMM yyyy}"])</span>
+            }
+            @if (row.ReleasedScore.HasValue)
+            {
+                <span class="score-pill" data-tone="complete">@L["Score {0}", $"{row.ReleasedScore:0.##} / 100"]</span>
+            }
+        </div>
+    </header>
+
+    @if (step >= 0)
+    {
+        <ol class="score-stepper" aria-label="@L["Scorecard progress"]">
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                var current = i == step;
+                var complete = i < step;
+                <li data-state="@(current ? "current" : complete ? "done" : "future")" aria-current="@(current ? "step" : null)">
+                    <span class="score-step-dot" aria-hidden="true">@if (complete) { @await Html.PartialAsync("_CorporateKpiIcon", "met") }</span>
+                    <span>@L[steps[i]] @if (complete) { <span class="visually-hidden">@L["Complete"]</span> }</span>
+                    @if (current && due.HasValue) { <time datetime="@due.Value.ToString("yyyy-MM-dd")">@due.Value.ToString("dd MMM")</time> }
+                </li>
+            }
+        </ol>
+    }
+    <div class="score-card-actions">
+        <a class="dashboard-button company-primary-button" data-smooth-navigation="@(Model.ActionUrl.Contains('#') ? "off" : null)" href="@Model.ActionUrl">@L[Model.Action] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+        <button type="button" class="score-icon-button" popovertarget="scorecard-menu-@row.Id" aria-label="@L["More actions for {0}", row.Cycle]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+        <div class="score-menu" id="scorecard-menu-@row.Id" popover>
+            @if (!row.Legacy && Model.Action != "View goals") { <a data-smooth-navigation="off" href="@(scorecard.Link("view", row.Id) + "#appraisal-goals")">@L["View goals"]</a> }
+            <a href="@scorecard.Link("view", row.Id)">@L["Open full scorecard"]</a>
+        </div>
+    </div>
+
+    <details class="score-details">
+        <summary>@L["Scorecard details"] @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</summary>
+        <div class="score-detail-content">
+            <div class="score-goal-progress">
+                <h4>@L["Goals and weight"]</h4>
+                <p>@(row.GoalCount == 1 ? L["1 goal"] : L["{0} goals", row.GoalCount]) <span>·</span> @L["{0}% allocated", row.GoalWeight.ToString("0.##")]</p>
+                <progress aria-label="@L["Allocated goal weight"]" max="100" value="@Math.Clamp(row.GoalWeight, 0, 100).ToString(CultureInfo.InvariantCulture)"></progress>
+            </div>
+            @if (tracked)
+            {
+                <div>
+                    <h4>@L["Stage deadlines"]</h4>
+                    <dl class="score-dates">
+                        @for (var i = 0; i < 4; i++)
+                        {
+                            <div><dt>@L[steps[i]]</dt><dd>@(dueDates[i]?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                        }
+                    </dl>
+                </div>
+            }
+            <div class="score-manager-feedback">
+                <h4>@L["Latest manager feedback"]</h4>
+                @if (feedback != null) { <blockquote>@feedback</blockquote> }
+                else { <p>@L["No manager feedback has been released."]</p> }
+            </div>
+        </div>
+    </details>
+</article>

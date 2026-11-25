@@ -1,0 +1,248 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Models
+@using HrmsLogin.Services
+@using HrmsLogin.Pages.Dashboard
+@using System.Globalization
+@inject INavigationPermissionService CompensationNavigation
+@{
+    var d = Model.Detail!;
+    var stages = new (string State, DateOnly? Due)[]
+    {
+        ("GOAL_DRAFT", d.GoalsDue), ("GOALS_PENDING", d.GoalsDue), ("SELF_ASSESSMENT", d.SelfDue),
+        ("MANAGER_REVIEW", d.ManagerDue), ("HR_REVIEW", d.FinalizationDue), ("FINALIZED", null), ("ACKNOWLEDGED", null)
+    };
+    var current = Array.FindIndex(stages, x => x.State == d.State);
+    var deadline = current >= 0 ? stages[current].Due : null;
+    var days = deadline?.DayNumber - Model.Today.DayNumber;
+    var tone = d.State switch
+    {
+        "ACKNOWLEDGED" or "FINALIZED" => "green", "CANCELLED" => "red",
+        "MANAGER_REVIEW" or "HR_REVIEW" => "purple", "SELF_ASSESSMENT" => "blue", _ => "neutral"
+    };
+    var icon = tone switch { "green" => "met", "red" => "x-circle", "purple" => "missing", "blue" => "circle", _ => "draft" };
+    var published = d.ReleasedVersions.FirstOrDefault(x => x.Kind == "FINAL");
+    var score = AppraisalsModel.Payload(published)?.GetProperty("total").GetDecimal()
+        ?? (d.Legacy || d.ReleasedAt.HasValue ? d.ReleasedScore : null);
+    var criteria = d.Criteria.Where(x => x.CriterionKind == "RATING").ToArray();
+    var scaleByCriterion = criteria.ToDictionary(x => x.Id);
+    var employeeInitials = Initials(d.Employee);
+    var reviewerInitials = Initials(d.Reviewer);
+    var defaultTab = Model.Mode == "goal" ? "goals" : "assessment";
+    var tabs = new[] { ("assessment", "Assessment"), ("goals", "Goals"), ("result", "Result") };
+    var avatarQuotes = new[] { ("Employee reflection", d.Employee, employeeInitials, d.SelfComments), ("Manager feedback", d.Reviewer, reviewerInitials, d.ManagerComments) };
+    var averages = new[] { ("Self rating avg", "circle", Average(d.SelfInputs)), ("Manager rating avg", "user-check", Average(d.ManagerInputs)) };
+
+    static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(x => StringInfo.GetNextTextElement(x))).ToUpper();
+    string Stamp(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Model.CompanyZone).ToString("dd MMM, HH:mm");
+    static string Numeric(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+    (decimal? Value, decimal? Maximum) Average(IReadOnlyList<AppraisalReviewInput> inputs)
+    {
+        if (d.Legacy) return (null, null);
+        var ratings = inputs.Where(x => x is { NotApplicable: false, Value: decimal, CriterionId: long id }
+            && scaleByCriterion.ContainsKey(id)).Select(x => (Value: x.Value!.Value, Scale: scaleByCriterion[x.CriterionId!.Value])).ToArray();
+        if (ratings.Length == 0) return (null, null);
+        var scale = ratings[0].Scale;
+        if (ratings.All(x => x.Scale.MinScore == scale.MinScore && x.Scale.MaxScore == scale.MaxScore))
+            return (ratings.Average(x => x.Value), scale.MaxScore);
+        return (ratings.Average(x => x.Scale.MaxScore > x.Scale.MinScore
+            ? Math.Clamp(100 * (x.Value - x.Scale.MinScore) / (x.Scale.MaxScore - x.Scale.MinScore), 0, 100) : 0), 100);
+    }
+}
+<div class="staff-detail" data-staff-review data-default-tab="@defaultTab">
+    <header class="staff-detail-top">
+        <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Model.Link()" class="staff-back">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Staff Scorecard"]</a><span aria-hidden="true">›</span><span aria-current="page">@L["Review #{0}", d.Id]</span></nav>
+        <button type="button" class="dashboard-button company-cancel-button" data-staff-manage>@(Model.Actor.Access.CanEdit ? L["Manage"] : L["View only"])</button>
+    </header>
+
+    <section class="staff-detail-card staff-detail-hero" aria-labelledby="staff-employee-name" data-staff-hero>
+        <div class="staff-hero-heading">
+            <div class="staff-hero-identity">
+                <span class="staff-avatar" aria-hidden="true">@employeeInitials</span>
+                <div>
+                    <p class="staff-muted">@d.EmployeeNo · @L["Review #{0}", d.Id]</p>
+                    <div class="staff-hero-title"><h1 id="staff-employee-name">@d.Employee</h1><span class="staff-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon) @AppraisalsModel.Label(d.State)</span></div>
+                    <p class="staff-hero-cycle">@d.Cycle</p>
+                    <p class="staff-reviewer"><span class="staff-avatar" aria-hidden="true">@reviewerInitials</span>@L["Reviewer: {0}", d.Reviewer]</p>
+                </div>
+            </div>
+            <div class="staff-score-gauge">
+                @if (score.HasValue)
+                {
+                    <div class="staff-score-ring" role="img" aria-label="@L["{0} out of 100", score.Value.ToString("0.##")]">
+                        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" /><circle class="staff-score-arc" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="100" stroke-dashoffset="@Numeric(100 - Math.Clamp(score.Value,0,100))" /></svg>
+                        <strong aria-hidden="true">@score.Value.ToString("0.##") <small>/ 100</small></strong>
+                    </div>
+                    <span>@(d.Legacy ? L["Stored historical score"] : L["Latest released score"])</span>
+                }
+                else { <span class="staff-result-lock">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Not released"]</span> }
+            </div>
+            <div class="staff-hero-facts">
+                <dl>
+                    <div><dt>@L["Revision"]</dt><dd>@(d.Legacy ? "—" : d.Revision.ToString())</dd></div>
+                    <div><dt>@L["Self due"]</dt><dd>@(d.SelfDue?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                    <div><dt>@L["Manager due"]</dt><dd>@(d.ManagerDue?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                    <div><dt>@L["HR due"]</dt><dd>@(d.FinalizationDue?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                    <div><dt>@L["Acknowledged"]</dt><dd>
+                        @if (d.AcknowledgedAt is DateTimeOffset at)
+                        {
+                            <time datetime="@at.ToString("O")" title="@Model.Local(at)">@Stamp(at)</time>
+                        }
+                        else { <span>—</span> }
+                    </dd></div>
+                    <div><dt>@L["Reviewer"]</dt><dd>@d.Reviewer</dd></div>
+                </dl>
+            </div>
+        </div>
+        @if (d.Legacy)
+        {
+            <p class="staff-muted">@L["This is a historical appraisal. Stored scores and history are preserved; missing self-assessments, approvals and acknowledgements have not been invented."]</p>
+        }
+        else
+        {
+            <div class="staff-workflow">
+                <div class="staff-workflow-scroll" tabindex="0" aria-label="@L["Review workflow"]">
+                    <ol>
+                        @for (var i = 0; i < stages.Length; i++)
+                        {
+                            var (state, due) = stages[i];
+                            var done = current > i;
+                            <li data-done="@(done ? "true" : "false")" aria-current="@(current == i ? "step" : null)">
+                                <span class="staff-workflow-dot" aria-hidden="true">@(done ? "✓" : (i + 1).ToString())</span>
+                                <strong>@AppraisalsModel.Label(state)</strong>
+                                @if (due.HasValue) { <time datetime="@due.Value.ToString("yyyy-MM-dd")">@due.Value.ToString("dd MMM")</time> }
+                            </li>
+                        }
+                    </ol>
+                </div>
+            </div>
+        }
+    </section>
+
+    <div class="staff-detail-mini" data-staff-mini hidden aria-hidden="true">
+        <strong>@d.Employee</strong>
+        <span>@(score.HasValue ? $"{score.Value:0.##} / 100" : L["Not released"].Value)</span>
+        <span class="staff-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon) @AppraisalsModel.Label(d.State)</span>
+    </div>
+
+    <div class="staff-tiles staff-detail-tiles" aria-label="@L["Review summary"]">
+        <div class="staff-tile"><span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", "target")</span><span><strong data-staff-review-count="@(score.HasValue ? Numeric(score.Value) : null)">@(score?.ToString("0.##") ?? "—")</strong><small>@L["Official score"]</small></span></div>
+        @foreach (var (label, tileIcon, average) in averages)
+        {
+            <div class="staff-tile"><span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", tileIcon)</span><span><strong><span data-staff-review-count="@(average.Value.HasValue ? Numeric(average.Value.Value) : null)">@(average.Value?.ToString("0.##") ?? "—")</span>@if(average.Maximum.HasValue){<small class="staff-score-max"> / @average.Maximum.Value.ToString("0.##")</small>}</strong><small>@L[label]</small></span></div>
+        }
+        <div class="staff-tile" data-tone="@(days < 0 ? "calendar" : tone == "green" ? "met" : null)"><span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", "calendar")</span><span>
+            @if (days.HasValue && days.Value != 0)
+            {
+                var distance = Math.Abs(days.Value);
+                <strong data-staff-review-count="@distance">@distance</strong><small>@(days < 0 ? L["Days overdue"] : L["Days to deadline"])</small>
+            }
+            else
+            {
+                <strong class="staff-stage-value">@(days == 0 ? L["Due today"].Value : AppraisalsModel.Label(d.State))</strong><small>@L["Stage status"]</small>
+            }
+        </span></div>
+    </div>
+
+    <div class="staff-detail-columns">
+        <div class="staff-detail-main">
+            <nav class="staff-review-tabs" data-staff-review-tabs aria-label="@L["Review sections"]">
+                @foreach (var (key, label) in tabs) { <a id="staff-tab-@key" href="#staff-@key" data-staff-review-tab-link>@L[label]</a> }
+                <span class="staff-review-indicator" aria-hidden="true"></span>
+            </nav>
+            <section class="staff-review-panel" id="staff-assessment" data-staff-review-panel aria-labelledby="staff-tab-assessment">
+                @if (!d.Legacy)
+                {
+                    @foreach (var criterion in criteria)
+                    {
+                        @await Html.PartialAsync("_StaffReviewComparison", (criterion.CriterionName, (AppraisalCriterion?)criterion,
+                            d.SelfInputs.SingleOrDefault(x => x.CriterionId == criterion.Id), d.ManagerInputs.SingleOrDefault(x => x.CriterionId == criterion.Id)))
+                    }
+                    @foreach (var goal in d.Goals)
+                    {
+                        @await Html.PartialAsync("_StaffReviewComparison", (goal.Title, (AppraisalCriterion?)null,
+                            d.SelfInputs.SingleOrDefault(x => x.GoalVersionId == goal.Id), d.ManagerInputs.SingleOrDefault(x => x.GoalVersionId == goal.Id)))
+                    }
+                    @if (avatarQuotes.Any(x => !string.IsNullOrWhiteSpace(x.Item4)))
+                    {
+                        <section class="staff-detail-card staff-review-quotes">
+                            <h2>@L["Reflection and feedback"]</h2>
+                            @foreach (var (label, name, initials, comment) in avatarQuotes)
+                            {
+                                if (string.IsNullOrWhiteSpace(comment)) { continue; }
+                                <blockquote><div class="staff-person"><span class="staff-avatar" aria-hidden="true">@initials</span><span><strong>@L[label]</strong><small>@name</small></span></div><p>@comment</p></blockquote>
+                            }
+                        </section>
+                    }
+                }
+                @if (d.Legacy || (criteria.Length == 0 && d.Goals.Count == 0))
+                {
+                    <section class="staff-detail-card staff-goals-empty">@await Html.PartialAsync("_CorporateKpiIcon", "info") <p>@L["No assessment inputs available"]</p></section>
+                }
+            </section>
+            <section class="staff-review-panel" id="staff-goals" data-staff-review-panel aria-labelledby="staff-tab-goals">
+                @await Html.PartialAsync("_AppraisalReviewGoals", Model)
+            </section>
+            <section class="staff-review-panel" id="staff-result" data-staff-review-panel aria-labelledby="staff-tab-result">
+                @await Html.PartialAsync("_StaffReviewResult", Model)
+            </section>
+        </div>
+
+        <aside class="staff-detail-sidebar" aria-label="@L["Review context"]">
+            <section class="staff-detail-card staff-timeline">
+                <h2>@L["Review history"]</h2>
+                @if (d.History.Count == 0) { <p class="staff-muted">@L["No transitions have been recorded."]</p> }
+                else
+                {
+                    <ol id="staff-history-list">
+                        @for (var i = 0; i < d.History.Count; i++)
+                        {
+                            var item = d.History[i];
+                            <li class="@(i >= 4 ? "staff-history-earlier" : null)"><div><strong>@item.State</strong><time title="@Model.Local(item.At)" datetime="@item.At.ToString("O")">@Stamp(item.At)</time></div>
+                            @if (!string.IsNullOrWhiteSpace(item.Reason)) { <p>@item.Reason</p> }</li>
+                        }
+                    </ol>
+                    @if (d.History.Count > 4)
+                    {
+                        <button type="button" class="staff-help staff-history-toggle" data-staff-history aria-controls="staff-history-list" aria-expanded="false" data-show="@L["Show all"]" data-hide="@L["Show less"]" hidden>@L["Show all"]</button>
+                    }
+                }
+            </section>
+            @if (d.ReleasedVersions.Count > 0)
+            {
+                <section class="staff-detail-card staff-snapshots"><h2>@L["Submitted snapshots"]</h2>@await Html.PartialAsync("_AppraisalReviewSnapshots", Model)</section>
+            }
+            @await Html.PartialAsync("_StaffReviewPrivateNote", Model)
+            <section class="staff-detail-card staff-key-dates">
+                <h2>@L["Key dates"]</h2>
+                <dl>
+                    @foreach (var (label, due) in new[] { ("Goals due", d.GoalsDue), ("Self assessment due", d.SelfDue), ("Manager review due", d.ManagerDue), ("HR review due", d.FinalizationDue) })
+                    {
+                        <div><dt>@L[label]</dt><dd>@(due?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                    }
+                    @if (d.ReleasedAt.HasValue) { <div><dt>@L["Released"]</dt><dd title="@Model.Local(d.ReleasedAt.Value)">@Stamp(d.ReleasedAt.Value)</dd></div> }
+                    @if (d.AcknowledgedAt.HasValue) { <div><dt>@L["Acknowledged"]</dt><dd title="@Model.Local(d.AcknowledgedAt.Value)">@Stamp(d.AcknowledgedAt.Value)</dd></div> }
+                </dl>
+            </section>
+        </aside>
+    </div>
+
+    <dialog class="staff-manage-dialog" data-staff-manage-dialog aria-labelledby="staff-manage-title">
+        <header><div><h2 id="staff-manage-title">@(Model.Actor.Access.CanEdit ? L["Manage review"] : L["Your access"])</h2><p>@d.Employee · @d.Cycle</p></div><form method="dialog"><button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Close"]">×</button></form></header>
+        <div class="staff-manage-body">
+            <p>@L["Your company permissions determine which appraisal actions you can take."]</p>
+            @if (!d.Legacy)
+            {
+                @await Html.PartialAsync("_AppraisalTransitions", Model)
+                @if (d.State is "FINALIZED" or "ACKNOWLEDGED")
+                {
+                    var access = await CompensationNavigation.GetModuleAccessAsync(User, "compensation-reviews");
+                    if (access is { CanCreate: true, CanViewSensitive: true })
+                    {
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/CompensationReviews" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-EmployeeId="@d.EmployeeId" asp-route-AppraisalId="@d.Id">@L["Recommend reward"]</a>
+                    }
+                }
+            }
+        </div>
+    </dialog>
+</div>

@@ -156,11 +156,10 @@
 .feedback-page .detail-pagination button:disabled { color: var(--fb-register-disabled); opacity: 1; cursor: default; }
 .detail-empty .feedback-empty-mark { width: 50px; height: 50px; margin-bottom: 10px; }
 .detail-empty .feedback-empty-mark svg { width: 23px; height: 23px; }
-.detail-response-drawer.feedback-dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(520px, 100%); height: 100%; max-height: 100%; border-radius: 20px 0 0 20px; background: var(--detail-surface); overflow: hidden; }
-.detail-response-drawer.feedback-dialog[open] { display: flex; flex-direction: column; animation: detail-response-in 210ms ease-out both; }
-@keyframes detail-response-in { from { opacity: 0; transform: translateX(18px); } }
+.detail-response-drawer.feedback-dialog { inset: 0; margin: auto; background: var(--detail-surface); overflow: hidden; }
+.detail-response-drawer.feedback-dialog[open] { display: flex; flex-direction: column; }
 .detail-response-drawer > header { flex: 0 0 auto; }
-.detail-response-body { overflow: auto; overscroll-behavior: contain; }
+.detail-response-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .detail-response-meta { margin-block: 14px; color: var(--fb-muted); font-size: 13px; }
 .detail-response-meta p { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 4px; }
 .detail-response-meta strong { color: var(--dash-ink); }
@@ -190,7 +189,6 @@
     .detail-activity-cell { flex: 1 1 100px; overflow-wrap: anywhere; }
     .detail-table .detail-group-row { display: block; background: var(--detail-soft); }
     .detail-table .detail-group-row th { display: block; }
-    .detail-response-drawer.feedback-dialog { border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
     .feedback-detail *, .feedback-detail .detail-response-drawer[open] { animation: none !important; transition: none !important; }

@@ -1,0 +1,30 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var d = Model.Detail!;
+    var staff = Model.Section == "staff-scorecard";
+    var cycleOpen = Model.Section != "my-appraisal" || d.CycleState == "OPEN";
+    var canGoals = cycleOpen && !d.Legacy && d.State == "GOAL_DRAFT" && Model.Can("edit")
+        && (Model.IsOwn || Model.IsTeam || Model.Can("edit", "goals.change"));
+}
+@if(Model.Mode=="goal"&&canGoals)
+{
+    @await Html.PartialAsync("_AppraisalGoalEditor", Model)
+}
+@if (staff && d.Goals.Count == 0)
+{
+    <section id="appraisal-goals" class="staff-detail-card staff-goals-empty">
+        @await Html.PartialAsync("_CorporateKpiIcon", "target")
+        <p>@(d.Legacy ? L["No goal definitions were recorded for this historical appraisal."] :
+            d.Sections.Any(section => section.Kind == "KPI") ? L["No goals yet. Add goals with weights totaling 100% in each KPI section."] :
+            L["This template uses rating criteria only"])</p>
+        @if (canGoals && d.Sections.Any(section => section.Kind == "KPI"))
+        {
+            <a href="@Model.Link("goal", d.Id)" class="dashboard-button company-primary-button">@L["Add goal"]</a>
+        }
+    </section>
+}
+else
+{
+<section id="appraisal-goals" class="content-card appraisal-register"><header class="appraisal-toolbar appraisal-panel"><div><h2>@L["Goals & agreement"]</h2><p>@L["Goal definitions lock when submitted. Progress and actual results are entered during assessment."]</p></div>@if(canGoals&&d.Sections.Any(s=>s.Kind=="KPI")){<a href="@Model.Link("goal",d.Id)" class="dashboard-button company-primary-button">@L["Add goal"]</a>}</header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Goal"]</th><th>@L["Target"]</th><th>@L["Weight"]</th><th>@L["Due"]</th><th>@L["Action"]</th></tr></thead><tbody>@foreach(var g in d.Goals){<tr><td><strong>@g.Title</strong><small>@g.Description</small></td><td>@g.Target.ToString("0.######") @g.Unit<small>@AppraisalsModel.Label(g.Direction)</small></td><td>@g.Weight.ToString("0.##")%</td><td>@g.DueDate.ToString("dd MMM yyyy")</td><td>@if(canGoals){<a href="@(Model.Link("goal",d.Id)+"&goal="+g.GoalId)" class="dashboard-button company-cancel-button">@L["Edit draft"]</a><form method="post" class="appraisal-inline-form" data-confirm="@L["Remove this goal from the draft? Its earlier versions will be preserved."]"><input name="Input.Id" value="@d.Id" type="hidden"/><input name="Input.GoalId" value="@g.GoalId" type="hidden"/><input name="Input.Version" value="@d.Version" type="hidden"/><label><span class="visually-hidden">@L["Removal reason"]</span><input name="Input.Reason" placeholder="@L["Reason"]" required maxlength="1000"/></label><button name="operation" value="remove-goal" class="dashboard-button company-cancel-button">@L["Remove draft goal"]</button></form>}else{<span class="appraisal-muted">@L["Locked"]</span>}</td></tr>}@if(d.Goals.Count==0){<tr><td colspan="5" class="appraisal-empty">@(d.Legacy?L["No goal definitions were recorded for this historical appraisal."].Value:d.Sections.Any(s=>s.Kind=="KPI")? L["No goals yet. Add goals with weights totaling 100% in each KPI section."] : L["This template uses rating criteria only. Submit the goal-agreement stage to proceed."])</td></tr>}</tbody></table></div></section>
+}

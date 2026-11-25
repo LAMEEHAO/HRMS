@@ -247,16 +247,24 @@ else
 {
     <section class="content-card appraisal-panel">
         <h2>@L["Task performance scoring"]</h2>
-        <p>@L["The signal weights must total 100%. Set the appraisal contribution to 0% to keep task performance informational."]</p>
+        <p class="appraisal-muted">@L["These settings apply to this appraisal cycle."]</p>
         <form method="post" asp-page-handler="TaskPolicy" class="appraisal-form" data-smooth-navigation="off">
             <input type="hidden" name="taskCycle" value="@taskPolicy.CycleId" />
             <input type="hidden" name="policyVersion" value="@Convert.ToBase64String(taskPolicy.Version)" />
             <fieldset disabled="@(!Model.Can("edit", "cycle.manage") || Model.Cycles.FirstOrDefault()?.Cycle.WorkflowState == "CLOSED")">
-                <div class="appraisal-grid">
-                    <label>@L["Completion weight (%)"]<input name="completion" value="@taskPolicy.Completion" type="number" min="0" max="100" required /></label>
-                    <label>@L["On-time weight (%)"]<input name="onTime" value="@taskPolicy.OnTime" type="number" min="0" max="100" required /></label>
-                    <label>@L["Quality weight (%)"]<input name="quality" value="@taskPolicy.Quality" type="number" min="0" max="100" required /></label>
-                    <label>@L["Appraisal contribution (%)"]<input name="contribution" value="@taskPolicy.Contribution" type="number" min="0" max="100" required /></label>
+                <div class="task-scoring-group" role="group" aria-labelledby="task-score-weights" aria-describedby="task-score-weights-help">
+                    <h3 id="task-score-weights">@L["1. Calculate the task score"]</h3>
+                    <p id="task-score-weights-help" class="appraisal-muted">@L["Completion, on-time delivery and quality must add up to 100% (for example, 40% + 30% + 30%)."]</p>
+                    <div class="task-scoring-weights">
+                        <label>@L["Completion weight (%)"]<input name="completion" value="@taskPolicy.Completion" type="number" min="0" max="100" required /></label>
+                        <label>@L["On-time weight (%)"]<input name="onTime" value="@taskPolicy.OnTime" type="number" min="0" max="100" required /></label>
+                        <label>@L["Quality weight (%)"]<input name="quality" value="@taskPolicy.Quality" type="number" min="0" max="100" required /></label>
+                    </div>
+                </div>
+                <div class="task-scoring-group task-scoring-contribution" role="group" aria-labelledby="task-score-contribution">
+                    <h3 id="task-score-contribution">@L["2. Set how much the task score counts"]</h3>
+                    <label>@L["Task share of final appraisal (%)"]<input name="contribution" value="@taskPolicy.Contribution" type="number" min="0" max="100" aria-describedby="task-score-contribution-help" required /></label>
+                    <p id="task-score-contribution-help" class="appraisal-muted">@L["Enter 20 for a final score made up of 20% task performance and 80% appraisal criteria. Enter 0 to show task performance for reference only."]</p>
                 </div>
                 @if (Model.Can("edit", "cycle.manage") && Model.Cycles.FirstOrDefault()?.Cycle.WorkflowState != "CLOSED")
                 { <button class="dashboard-button company-cancel-button">@L["Save task scoring"]</button> }

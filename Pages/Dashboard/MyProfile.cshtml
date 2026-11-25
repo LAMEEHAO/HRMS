@@ -10,25 +10,31 @@
         ? "my-profile"
         : Model.Tabs.First(tab => tab.Key == Model.Section).Slug;
     var roleDashboard = Model.Definition.Slug;
-    var employee = Model.Employee;
-    var initials = employee is null || string.IsNullOrWhiteSpace(employee.FullName)
-        ? "ME"
-        : string.Concat(employee.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(value => char.ToUpperInvariant(value[0])));
 }
+<link rel="stylesheet" href="~/css/my-scorecard.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/my-profile.css" asp-append-version="true" />
 
-<div class="dashboard-enter my-profile-page setup-page">
-    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
-        <span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["My Profile"]</strong>
-    </nav>
-
-    <header class="page-heading company-page-heading my-profile-heading">
-        <div>
-            <span class="page-kicker">@L["Employee self-service"]</span>
-            <h1>@L["My Profile"]</h1>
-            <p>@L["Your employee record is linked securely to the account you used to sign in."]</p>
+<div class="my-profile-page profile-overview my-scorecard-page" data-profile-overview data-discard-message="@L["Discard your unsaved changes?"]"
+     data-copied-message="@L["Copied to clipboard"]" data-copy-error="@L["Could not copy. Select the text to copy it manually."]"
+     data-completion-message="@L["Profile {0}% complete", "{0}"]">
+    <header class="score-heading profile-heading">
+        <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+            <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
+            <span aria-hidden="true">›</span><span>@L["Employee Management"]</span>
+            <span aria-hidden="true">›</span><strong aria-current="page">@L["My Profile"]</strong>
+        </nav>
+        <div class="score-heading-row">
+            <div>
+                <h1>@L["My Profile"]</h1>
+                <p>@L["Your employee record is linked securely to the account you used to sign in."]</p>
+            </div>
+            <span class="profile-tooltip">
+                <button type="button" class="score-pill profile-scope-chip" data-tone="neutral" aria-describedby="profile-scope">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Self access"]
+                </button>
+                <span class="profile-tooltip-content" id="profile-scope" role="tooltip">@L["This page shows the employee record linked to your account."]</span>
+            </span>
         </div>
-        <span class="my-profile-scope"><i></i> @L["SELF data scope"]</span>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
@@ -53,50 +59,11 @@
     }
     else
     {
-        <section class="content-card my-profile-hero">
-            <div class="my-profile-picture-column">
-            @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee!.PhotoUrl, Model.Account!.DisplayName ?? employee.FullName ?? L["Employee"].Value, "my-profile-avatar", employee.Id))
-            </div>
-            <div class="my-profile-identity">
-                <div class="my-profile-name-row">
-                    <div><span>@employee.EmployeeNo</span><h2>@(Model.Account!.DisplayName ?? employee.FullName)</h2></div>
-                    <div class="my-profile-actions">
-                        <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? L["Active"].Value : L["Inactive"].Value))</span>
-                        @if (Model.EnameCard is not null)
-                        {
-                            <button type="button" class="dashboard-button company-cancel-button ename-card-trigger-btn" onclick="openEnameCardModal()" title="@L["View your digital e-name card"]">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><circle cx="6" cy="15" r="1"></circle><line x1="10" y1="15" x2="18" y2="15"></line></svg>
-                                <span>@L["E-Name Card"]</span>
-                            </button>
-                        }
-                        @if (Model.CanEditPhoto && employee.IsActive)
-                        {
-                            <a class="dashboard-button company-cancel-button profile-settings-pencil" asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@roleDashboard" asp-route-section="@Model.Section" title="@L["Edit profile appearance and password"]"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg><span>@L["Edit profile"]</span></a>
-                        }
-                    </div>
-                </div>
-                <p>@employee.Position.PositionTitle · @employee.Department.DepartmentName</p>
-                @if (Model.Account!.DisplayName is not null) { <p class="profile-official-name">@L["Employee record"]: @employee.FullName</p> }
-                <div class="my-profile-quick-details">
-                    <span><small>@L["Company"]</small><strong>@employee.Company.CompanyName</strong></span>
-                    <span><small>@L["Branch / Site"]</small><strong>@employee.Branch.SiteName</strong></span>
-                    <span><small>@L["Work email"]</small><strong>@Model.Account!.Email</strong></span>
-                    <span><small>@L["Contact number"]</small><strong>@(Model.ContactDetail?.MobileNumber ?? L["Not provided"].Value)</strong></span>
-                    <span><small>@L["Earned Skills"]</small><strong>@(Model.EarnedSkills.Count == 1 ? L["{0} skill", Model.EarnedSkills.Count] : L["{0} skills", Model.EarnedSkills.Count])</strong></span>
-                </div>
-            </div>
-        </section>
-
-        <nav class="my-profile-tabs" aria-label="@L["Profile sections"]" data-smooth-scroll-key="my-profile-tabs">
-            @foreach (var tab in Model.Tabs.Where(tab => tab.Allowed))
-            {
-                <a class="@(tab.Key == Model.Section ? "active" : string.Empty)"
-                   asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@roleDashboard" asp-route-section="@tab.Key"
-                   aria-current="@(tab.Key == Model.Section ? "page" : null)">@L[tab.Label]</a>
-            }
-        </nav>
-
-        <section class="content-card my-profile-section-card">
+        @await Html.PartialAsync("_MyProfileHero", Model)
+        @await Html.PartialAsync("_MyProfileTabs", Model)
+        <div class="profile-panel-skeleton score-surface" aria-hidden="true"><i></i><i></i><i></i></div>
+        <section class="profile-panel @(Model.Section == "emergency" ? "profile-emergency-panel" : "score-surface")"
+                 aria-label="@L[Model.Tabs.First(tab => tab.Key == Model.Section).Label]">
             @if (Model.CanViewSensitiveCurrent && Model.HasProtectedSection)
             {
                 <div class="employee-profile-actions">
@@ -109,55 +76,41 @@
             }
             @if (Model.Section == "employment")
             {
-                <header class="my-profile-section-header">
-                    <div><span>@L["HR-controlled"]</span><h2>@L["Employment Information"]</h2><p>@L["Employment and organisation fields can only be changed by HR."]</p></div>
-                    <span class="my-profile-readonly">🔒 @L["Read only"]</span>
-                </header>
-                <dl class="my-profile-detail-grid">
-                    <div><dt>@L["Employee ID"]</dt><dd>@employee.EmployeeNo</dd></div>
-                    <div><dt>@L["Full name"]</dt><dd>@employee.FullName</dd></div>
-                    <div><dt>@L["Company"]</dt><dd>@employee.Company.CompanyName</dd></div>
-                    <div><dt>@L["Branch / Site"]</dt><dd>@employee.Branch.SiteName</dd></div>
-                    <div><dt>@L["Department"]</dt><dd>@employee.Department.DepartmentName</dd></div>
-                    <div><dt>@L["Position"]</dt><dd>@employee.Position.PositionTitle</dd></div>
-                    <div><dt>@L["Job Grade"]</dt><dd>@employee.JobGrade.GradeName <small>@employee.JobGrade.GradeCode</small></dd></div>
-                    <div><dt>@L["Employment Type"]</dt><dd>@(employee.EmploymentType?.ValueName ?? L["Not provided"].Value)</dd></div>
-                    <div><dt>@L["Employment Status"]</dt><dd>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? L["Active"].Value : L["Inactive"].Value))</dd></div>
-                    <div><dt>@L["Hire / Join Date"]</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining.ToDateTime(TimeOnly.MinValue))</dd></div>
-                    <div><dt>@L["Work Email"]</dt><dd>@Model.Account!.Email</dd></div>
-                    <div><dt>@L["Contact Number"]</dt><dd>@(Model.ContactDetail?.MobileNumber ?? L["Not provided"].Value)</dd></div>
-                    <div class="span-two">
-                        <dt>@L["Earned Skills & Competencies"]</dt>
-                        <dd>
-                            @if (Model.EarnedSkills.Count == 0)
-                            {
-                                <span>@L["No skills earned yet"]</span>
-                            }
-                            else
-                            {
-                                <div class="lms-prop-chips">
-                                    @foreach (var s in Model.EarnedSkills.Take(8))
-                                    {
-                                        <span class="lms-prop-chip">@s.SkillName</span>
-                                    }
-                                    @if (Model.EarnedSkills.Count > 8)
-                                    {
-                                        <a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@roleDashboard" asp-route-section="skills" class="lms-prop-chip more">@L["+{0} more", Model.EarnedSkills.Count - 8]</a>
-                                    }
-                                </div>
-                            }
-                        </dd>
-                    </div>
-                </dl>
+                @await Html.PartialAsync("_MyProfileEmployment", Model)
             }
             else if (Model.Section == "personal")
             {
-                <header class="my-profile-section-header">
-                    <div><span>@L["Self-maintained"]</span><h2>@L["Personal Information"]</h2><p>@L["Update your personal profile while protected identifiers remain encrypted."]</p></div>
-                    @if (Model.CanEditCurrent) { <span class="my-profile-editable">@L["Editable"]</span> }
-                </header>
-                <dl class="my-profile-detail-grid">
+                <div class="profile-section-layout">
+                    <header class="profile-panel-heading">
+                        <h2>@L["Personal information"]</h2><p>@L["Manage your personal details."]</p>
+                    </header>
+                @if (Model.CanEditCurrent)
+                {
+                    <details class="profile-section-editor" id="profile-edit-personal" open="@(!ViewData.ModelState.IsValid)">
+                        <summary class="dashboard-button company-cancel-button" aria-label="@L["Edit personal information"]">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit"]
+                        </summary>
+                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SavePersonal"
+                              asp-route-roleDashboard="@roleDashboard" asp-route-section="personal" class="my-profile-form" data-smooth-submit="profile" data-profile-form data-invalid="@(!ViewData.ModelState.IsValid ? "true" : null)">
+                            <div asp-validation-summary="All" class="company-validation-summary"></div>
+                            <div class="my-profile-form-grid">
+                                <label><span>@L["Date of birth"]</span><input asp-for="Personal.DateOfBirth" type="date" /></label>
+                                <label><span>@L["Passport expiry"]</span><input asp-for="Personal.PassportExpiryDate" type="date" /></label>
+                                <label><span>@L["Gender"]</span><select asp-for="Personal.GenderId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.GenderOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>@L["Nationality"]</span><select asp-for="Personal.NationalityId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.NationalityOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>@L["Marital status"]</span><select asp-for="Personal.MaritalStatusId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.MaritalStatusOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>@L["Race"]</span><select asp-for="Personal.RaceId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.RaceOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label><span>@L["Religion"]</span><select asp-for="Personal.ReligionId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.ReligionOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
+                                <label class="my-profile-check"><input asp-for="Personal.DisabilityStatus" type="checkbox" /><span>@L["Disability / OKU status declared"]</span></label>
+                                <label class="span-two"><span>@L["OKU registration number"]</span><input asp-for="Personal.OkuRegistrationNumber" autocomplete="off" /></label>
+                            </div>
+                            @await Html.PartialAsync("_MyProfileFormActions", "Save")
+                        </form>
+                    </details>
+                }
+                <dl class="profile-field-list profile-editable-values">
                     <div><dt>@L["Date of birth"]</dt><dd>@(Model.PersonalProfile?.DateOfBirth is { } dob ? Model.RuntimeParameters.FormatDate(dob.ToDateTime(TimeOnly.MinValue)) : L["Not provided"].Value)</dd></div>
+                    <div><dt>@L["Passport expiry"]</dt><dd>@(Model.PersonalProfile?.PassportExpiryDate is { } expiry ? Model.RuntimeParameters.FormatDate(expiry.ToDateTime(TimeOnly.MinValue)) : L["Not provided"].Value)</dd></div>
                     <div><dt>@L["Place of birth"]</dt><dd>@(Model.PersonalProfile?.PlaceOfBirth ?? L["Not provided"].Value)</dd></div>
                     <div><dt>@L["Gender"]</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.GenderId)</dd></div>
                     <div><dt>@L["Nationality"]</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.NationalityId)</dd></div>
@@ -171,49 +124,22 @@
                         <div class="span-two"><dt>@L["Academic honors & awards"]</dt><dd>@Model.PersonalProfile.AcademicHonors</dd></div>
                     }
                 </dl>
-                @if (Model.CanEditCurrent)
-                {
-                    <details class="my-profile-editor" open="@(!ViewData.ModelState.IsValid)">
-                        <summary>@L["Edit personal information"] <span>⌄</span></summary>
-                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SavePersonal"
-                              asp-route-roleDashboard="@roleDashboard" asp-route-section="personal" class="my-profile-form" data-smooth-submit="profile">
-                            <div asp-validation-summary="All" class="company-validation-summary"></div>
-                            <div class="my-profile-form-grid">
-                                <label><span>@L["Date of birth"]</span><input asp-for="Personal.DateOfBirth" type="date" /></label>
-                                <label><span>@L["Passport expiry"]</span><input asp-for="Personal.PassportExpiryDate" type="date" /></label>
-                                <label><span>@L["Gender"]</span><select asp-for="Personal.GenderId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.GenderOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label><span>@L["Nationality"]</span><select asp-for="Personal.NationalityId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.NationalityOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label><span>@L["Marital status"]</span><select asp-for="Personal.MaritalStatusId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.MaritalStatusOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label><span>@L["Race"]</span><select asp-for="Personal.RaceId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.RaceOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label><span>@L["Religion"]</span><select asp-for="Personal.ReligionId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.ReligionOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label class="my-profile-check"><input asp-for="Personal.DisabilityStatus" type="checkbox" /><span>@L["Disability / OKU status declared"]</span></label>
-                                <label class="span-two"><span>@L["OKU registration number"]</span><input asp-for="Personal.OkuRegistrationNumber" autocomplete="off" /></label>
-                            </div>
-                            <footer><button class="dashboard-button company-primary-button" type="submit">@L["Save personal information"]</button></footer>
-                        </form>
-                    </details>
-                }
+                </div>
             }
             else if (Model.Section == "contact")
             {
-                <header class="my-profile-section-header">
-                    <div><span>@L["Self-maintained"]</span><h2>@L["Contact Information"]</h2><p>@L["Keep your personal contact details current for HR communication."]</p></div>
-                    @if (Model.CanEditCurrent) { <span class="my-profile-editable">@L["Editable"]</span> }
-                </header>
-                <dl class="my-profile-detail-grid">
-                    <div><dt>@L["Work email"]</dt><dd>@Model.Account!.Email <small>@L["Managed with your login"]</small></dd></div>
-                    <div><dt>@L["Personal email"]</dt><dd>@(Model.ContactDetail?.PersonalEmail ?? L["Not provided"].Value)</dd></div>
-                    <div><dt>@L["Mobile number"]</dt><dd>@(Model.ContactDetail?.MobileNumber ?? L["Not provided"].Value)</dd></div>
-                    <div><dt>@L["Home phone"]</dt><dd>@(Model.ContactDetail?.HomePhone ?? L["Not provided"].Value)</dd></div>
-                    <div class="span-two"><dt>@L["Current address"]</dt><dd>@(Model.ContactDetail?.CurrentAddress ?? L["Not provided"].Value)</dd></div>
-                    <div class="span-two"><dt>@L["Permanent address"]</dt><dd>@(Model.ContactDetail?.PermanentAddress ?? L["Not provided"].Value)</dd></div>
-                </dl>
+                <div class="profile-section-layout">
+                    <header class="profile-panel-heading">
+                        <h2>@L["Contact information"]</h2><p>@L["Keep your contact details current."]</p>
+                    </header>
                 @if (Model.CanEditCurrent)
                 {
-                    <details class="my-profile-editor" open="@(!ViewData.ModelState.IsValid)">
-                        <summary>@L["Edit contact information"] <span>⌄</span></summary>
+                    <details class="profile-section-editor" id="profile-edit-contact" open="@(!ViewData.ModelState.IsValid)">
+                        <summary class="dashboard-button company-cancel-button" aria-label="@L["Edit contact information"]">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit"]
+                        </summary>
                         <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveContact"
-                              asp-route-roleDashboard="@roleDashboard" asp-route-section="contact" class="my-profile-form" data-smooth-submit="profile">
+                              asp-route-roleDashboard="@roleDashboard" asp-route-section="contact" class="my-profile-form" data-smooth-submit="profile" data-profile-form data-invalid="@(!ViewData.ModelState.IsValid ? "true" : null)">
                             <div asp-validation-summary="All" class="company-validation-summary"></div>
                             <div class="my-profile-form-grid">
                                 <label><span>@L["Personal email"]</span><input asp-for="Contact.PersonalEmail" type="email" /></label>
@@ -222,70 +148,23 @@
                                 <label class="span-two"><span>@L["Current address"]</span><textarea asp-for="Contact.CurrentAddress" rows="3"></textarea></label>
                                 <label class="span-two"><span>@L["Permanent address"]</span><textarea asp-for="Contact.PermanentAddress" rows="3"></textarea></label>
                             </div>
-                            <footer><button class="dashboard-button company-primary-button" type="submit">@L["Save contact information"]</button></footer>
+                            @await Html.PartialAsync("_MyProfileFormActions", "Save")
                         </form>
                     </details>
                 }
+                <dl class="profile-field-list profile-editable-values">
+                    <div><dt>@L["Work email"]</dt><dd>@Model.Account!.Email <small>@L["Managed with your login"]</small></dd></div>
+                    <div><dt>@L["Personal email"]</dt><dd>@(Model.ContactDetail?.PersonalEmail ?? L["Not provided"].Value)</dd></div>
+                    <div><dt>@L["Mobile number"]</dt><dd>@(Model.ContactDetail?.MobileNumber ?? L["Not provided"].Value)</dd></div>
+                    <div><dt>@L["Home phone"]</dt><dd>@(Model.ContactDetail?.HomePhone ?? L["Not provided"].Value)</dd></div>
+                    <div class="span-two"><dt>@L["Current address"]</dt><dd>@(Model.ContactDetail?.CurrentAddress ?? L["Not provided"].Value)</dd></div>
+                    <div class="span-two"><dt>@L["Permanent address"]</dt><dd>@(Model.ContactDetail?.PermanentAddress ?? L["Not provided"].Value)</dd></div>
+                </dl>
+                </div>
             }
             else if (Model.Section == "emergency")
             {
-                <header class="my-profile-section-header">
-                    <div><span>@L["Self-maintained"]</span><h2>@L["Emergency Contacts"]</h2><p>@L["People HR may contact if there is an emergency."]</p></div>
-                    <span class="my-profile-count">@Model.EmergencyContacts.Count contact@(Model.EmergencyContacts.Count == 1 ? "" : "s")</span>
-                </header>
-                <div class="my-profile-record-list">
-                    @if (Model.EmergencyContacts.Count == 0)
-                    {
-                        <div class="my-profile-empty"><strong>@L["No emergency contacts yet"]</strong><span>@L["Add someone HR can contact in an emergency."]</span></div>
-                    }
-                    @foreach (var contact in Model.EmergencyContacts)
-                    {
-                        <article class="my-profile-record">
-                            <div><span class="my-profile-record-icon">EC</span><p><strong>@contact.ContactName</strong><small>@Model.ReferenceName(contact.RelationshipId) · @(contact.ContactNumber ?? L["No phone"].Value)</small></p></div>
-                            @if (contact.IsPrimary) { <span class="my-profile-primary">@L["Primary"]</span> }
-                            @if (Model.CanEditCurrent)
-                            {
-                                <details class="my-profile-inline-editor">
-                                    <summary>@L["Edit"]</summary>
-                                    <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveEmergency" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
-                                        <input type="hidden" name="Emergency.Id" value="@contact.Id" />
-                                        <div class="my-profile-form-grid compact">
-                                            <label><span>@L["Name"]</span><input name="Emergency.ContactName" value="@contact.ContactName" required maxlength="200" /></label>
-                                            <label><span>@L["Relationship"]</span><select name="Emergency.RelationshipId"><option value="">@L["Not specified"]</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id" selected="@(option.Id == contact.RelationshipId)">@option.ValueName</option>}</select></label>
-                                            <label><span>@L["Contact number"]</span><input name="Emergency.ContactNumber" value="@contact.ContactNumber" type="tel" /></label>
-                                            <label><span>@L["Email"]</span><input name="Emergency.Email" value="@contact.Email" type="email" /></label>
-                                            <label class="my-profile-check"><input name="Emergency.IsPrimary" value="true" type="checkbox" checked="@contact.IsPrimary" /><span>@L["Primary contact"]</span></label>
-                                        </div>
-                                        <footer><button class="dashboard-button company-primary-button" type="submit">@L["Save"]</button></footer>
-                                    </form>
-                                </details>
-                            }
-                            @if (Model.CanDeleteCurrent)
-                            {
-                                <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="DeleteEmergency" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
-                                    <input type="hidden" name="id" value="@contact.Id" /><button class="my-profile-delete" type="submit" aria-label="@L["Remove {0}", contact.ContactName]">@L["Remove"]</button>
-                                </form>
-                            }
-                        </article>
-                    }
-                </div>
-                @if (Model.CanCreateCurrent)
-                {
-                    <details class="my-profile-editor">
-                        <summary>@L["Add emergency contact"] <span>＋</span></summary>
-                        <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveEmergency" asp-route-roleDashboard="@roleDashboard" class="my-profile-form" data-smooth-submit="profile">
-                            <div asp-validation-summary="All" class="company-validation-summary"></div>
-                            <div class="my-profile-form-grid">
-                                <label><span>@L["Name *"]</span><input name="Emergency.ContactName" required maxlength="200" /></label>
-                                <label><span>@L["Relationship"]</span><select name="Emergency.RelationshipId"><option value="">@L["Not specified"]</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label><span>@L["Contact number"]</span><input name="Emergency.ContactNumber" type="tel" /></label>
-                                <label><span>@L["Email"]</span><input name="Emergency.Email" type="email" /></label>
-                                <label class="my-profile-check"><input name="Emergency.IsPrimary" value="true" type="checkbox" /><span>@L["Primary contact"]</span></label>
-                            </div>
-                            <footer><button class="dashboard-button company-primary-button" type="submit">@L["Add contact"]</button></footer>
-                        </form>
-                    </details>
-                }
+                @await Html.PartialAsync("_MyProfileEmergency", Model)
             }
             else if (Model.Section == "bank")
             {
@@ -331,7 +210,7 @@
             {
                 <header class="my-profile-section-header">
                     <div><span>@L["HR-controlled · sensitive"]</span><h2>@L["Statutory Information"]</h2><p>@L["Registration numbers are encrypted and only their record status is shown."]</p></div>
-                    <span class="my-profile-readonly">🔒 @L["Read only"]</span>
+                    <span class="my-profile-readonly">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Read only"]</span>
                 </header>
                 <dl class="my-profile-detail-grid">
                     <div><dt>@L["EPF number"]</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedEpfNumber)</span></dd></div>
@@ -473,57 +352,36 @@
             }
             else if (Model.Section == "skills")
             {
-                <header class="my-profile-section-header">
-                    <div>
-                        <span>@L["Learning & Growth"]</span>
-                        <h2>@L["Earned Skills & Competencies"]</h2>
-                        <p>@L["Verified skills and competencies earned through completed training courses and assessments."]</p>
-                    </div>
-                    <span class="my-profile-count">@Model.EarnedSkills.Count skill@(Model.EarnedSkills.Count == 1 ? "" : "s")</span>
+                <header class="profile-panel-heading">
+                    <h2>@L["Skills and competencies"]</h2>
+                    <p>@L["Verified skills and competencies earned through completed training courses and assessments."]</p>
                 </header>
-
                 @if (Model.EarnedSkills.Count == 0)
                 {
-                    <div class="my-profile-empty">
-                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
-                        </svg>
-                        <strong>@L["No skills earned yet"]</strong>
-                        <p>@L["Enrol in and complete courses from the Course Catalog to acquire verified skills and competencies."]</p>
-                        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@roleDashboard" class="dashboard-button primary">@L["Browse Course Catalog"]</a>
+                    <div class="profile-empty">
+                        @await Html.PartialAsync("_CorporateKpiIcon", "book-open")
+                        <div><strong>@L["No skills earned yet"]</strong><p>@L["Complete courses to acquire verified skills and competencies."]</p></div>
+                        <a asp-page="/Learning/Catalog" asp-route-roleDashboard="@roleDashboard" class="dashboard-button company-cancel-button">@L["Browse Course Catalog"]</a>
                     </div>
                 }
                 else
                 {
-                    <div class="my-profile-record-list">
+                    <div class="profile-skill-list">
                         @foreach (var skill in Model.EarnedSkills)
                         {
-                            <article class="my-profile-record">
+                            <details class="profile-skill">
+                                <summary class="score-pill" data-tone="active">
+                                    @await Html.PartialAsync("_CorporateKpiIcon", "met") @skill.SkillName
+                                    @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")
+                                </summary>
                                 <div>
-                                    <span class="my-profile-record-icon">
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <circle cx="12" cy="8" r="7"></circle>
-                                            <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline>
-                                        </svg>
-                                    </span>
-                                    <p>
-                                        <strong>@skill.SkillName</strong>
-                                        <small>@L["Verified by"] <em>@skill.CourseTitle</em> · @L["Earned {0}", Model.RuntimeParameters.FormatDate(skill.EarnedAt.DateTime)]</small>
-                                    </p>
-                                </div>
-                                <div class="my-profile-actions">
+                                    <p>@L["Verified by"] <strong>@skill.CourseTitle</strong> · @L["Earned {0}", Model.RuntimeParameters.FormatDate(skill.EarnedAt.DateTime)]</p>
                                     @if (skill.CertificateId.HasValue)
                                     {
-                                        <a asp-page="/Learning/Certificate" asp-route-roleDashboard="@roleDashboard" asp-route-certificateId="@skill.CertificateId" class="dashboard-button company-cancel-button" title="@L["View Certificate"]">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                                <polyline points="14 2 14 8 20 8"></polyline>
-                                            </svg>
-                                            <span>@L["Certificate"]</span>
-                                        </a>
+                                        <a asp-page="/Learning/Certificate" asp-route-roleDashboard="@roleDashboard" asp-route-certificateId="@skill.CertificateId">@L["View Certificate"]</a>
                                     }
                                 </div>
-                            </article>
+                            </details>
                         }
                     </div>
                 }
@@ -534,191 +392,14 @@
 
 @if (Model.EnameCard is not null)
 {
-    var card = Model.EnameCard;
-    var displayWebsite = string.IsNullOrWhiteSpace(card.CompanyWebsite)
-        ? null
-        : System.Text.RegularExpressions.Regex.Replace(
-            card.CompanyWebsite.Trim(),
-            "^https?://",
-            "",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase).TrimEnd('/');
-    if (string.IsNullOrWhiteSpace(displayWebsite))
-    {
-        displayWebsite = card.CompanyWebsite;
-    }
-    <!-- Digital E-Name Card Modal -->
-    <div id="enameCardModal" class="ename-modal lms-hidden" role="dialog" aria-modal="true" aria-labelledby="enameModalTitle">
-        <div class="ename-modal-overlay" onclick="closeEnameCardModal()"></div>
-        <div class="ename-modal-dialog">
-            <div class="ename-modal-header">
-                <div class="ename-modal-title-group">
-                    <span class="ename-modal-badge" aria-hidden="true">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-                            <line x1="2" y1="10" x2="22" y2="10"></line>
-                        </svg>
-                    </span>
-                    <h3 id="enameModalTitle">@L["Digital Business Card"]</h3>
-                </div>
-                <button type="button" class="ename-modal-close" onclick="closeEnameCardModal()" aria-label="@L["Close modal"]">&times;</button>
-            </div>
-
-            <div class="ename-modal-body">
-                <div class="ename-card-scene">
-                    <div id="enameCardFlipper" class="ename-card-flipper @card.ThemeClass is-flipped" data-vcard="@card.VCardText" onclick="toggleCardFlip()" title="@L["Click to flip card"]">
-                        <!-- FRONT FACE: Brand / Corporate Side -->
-                        <div class="ename-card-face ename-card-face-front">
-                            <svg class="ename-card-bg-svg" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
-                                <defs>
-                                    <linearGradient id="frontNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="var(--ename-dark)" />
-                                        <stop offset="100%" stop-color="var(--ename-dark-shade)" />
-                                    </linearGradient>
-                                </defs>
-                                <polygon points="356,0 366,0 298,270 288,270" fill="var(--ename-accent)" />
-                                <polygon points="366,0 480,0 480,270 298,270" fill="url(#frontNavyGrad)" />
-                            </svg>
-
-                            <div class="ename-front-brand">
-                                <div class="ename-brand-logo-wrap">
-                                    @if (!string.IsNullOrWhiteSpace(card.CompanyLogoUrl))
-                                    {
-                                        <img src="@card.CompanyLogoUrl" data-export-logo="@Url.Page("/Dashboard/MyProfile", "CardLogo", new { roleDashboard, section = Model.Section })" alt="@card.CompanyName" class="ename-brand-logo-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
-                                        <svg class="ename-brand-logo-svg ename-fallback-logo" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
-                                            <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
-                                        </svg>
-                                    }
-                                    else
-                                    {
-                                        <svg class="ename-brand-logo-svg" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <rect x="5" y="5" width="34" height="34" rx="9" transform="rotate(45 22 22)" fill="currentColor" fill-opacity="0.12"></rect>
-                                            <path d="M16 25L22 17L28 25" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"></path>
-                                        </svg>
-                                    }
-                                </div>
-                                <span class="ename-accent-bar" aria-hidden="true"></span>
-                                <h4 class="ename-front-comp-name">@card.CompanyName</h4>
-                            </div>
-
-                            <div class="ename-front-slogan">
-                                <span>Innovation &middot; Integrity</span>
-                            </div>
-                        </div>
-
-                        <!-- BACK FACE: Contact Side (Default Face) -->
-                        <div class="ename-card-face ename-card-face-back">
-                            <svg class="ename-card-bg-svg" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
-                                <defs>
-                                    <linearGradient id="backNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="var(--ename-dark)" />
-                                        <stop offset="100%" stop-color="var(--ename-dark-shade)" />
-                                    </linearGradient>
-                                </defs>
-                                <polygon points="0,0 344,0 314,270 0,270" fill="url(#backNavyGrad)" />
-                            </svg>
-
-                            <!-- Left Dark Contact Block -->
-                            <div class="ename-back-info">
-                                <h4 id="enameEmpName" class="ename-contact-name">@card.FullName</h4>
-                                <span class="ename-contact-title">@card.JobTitle@if (!string.IsNullOrWhiteSpace(card.Department)) { <text> &middot; @card.Department</text> }</span>
-                                <span class="ename-accent-bar ename-back-accent-bar" aria-hidden="true"></span>
-
-                                <div class="ename-contact-list">
-                                    @if (!string.IsNullOrWhiteSpace(card.OfficeAddress))
-                                    {
-                                        <div class="ename-contact-row" title="@card.OfficeAddress">
-                                            <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                                            </span>
-                                            <span class="ename-contact-text">@card.OfficeAddress</span>
-                                        </div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(card.MobilePhone))
-                                    {
-                                        <a href="tel:@card.MobilePhone" class="ename-contact-row" title="@L["Call {0}", card.MobilePhone]">
-                                            <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                                            </span>
-                                            <span class="ename-contact-text">@card.MobilePhone</span>
-                                        </a>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(card.WorkEmail))
-                                    {
-                                        <a href="mailto:@card.WorkEmail" class="ename-contact-row" title="@L["Email {0}", card.WorkEmail]">
-                                            <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                                            </span>
-                                            <span class="ename-contact-text">@card.WorkEmail</span>
-                                        </a>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(card.CompanyWebsite))
-                                    {
-                                        <a href="@card.CompanyWebsite" target="_blank" rel="noopener noreferrer" class="ename-contact-row" title="@L["Visit {0}", card.CompanyWebsite]">
-                                            <span class="ename-contact-icon" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                                            </span>
-                                            <span class="ename-contact-text">@displayWebsite</span>
-                                        </a>
-                                    }
-                                </div>
-                            </div>
-
-                            <!-- Right White QR Zone -->
-                            @if (!string.IsNullOrWhiteSpace(card.QrCodeDataUrl))
-                            {
-                                <div class="ename-back-qr-zone">
-                                    <img src="@card.QrCodeDataUrl" alt="@L["Contact QR code"]" class="ename-qr-img" />
-                                    <span class="ename-qr-caption">@L["Scan to save contact"]</span>
-                                </div>
-                            }
-                        </div>
-                    </div>
-                </div>
-
-                <p class="ename-flip-hint">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-                    <span>@L["Click card to 3D flip between Contact & Brand faces"]</span>
-                </p>
-            </div>
-
-            <p class="ename-export-error" role="alert" hidden></p>
-            <div class="ename-modal-footer">
-                <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="toggleCardFlip()">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
-                    <span id="flipBtnText">@L["Flip to Brand Side"]</span>
-                </button>
-
-                <div class="ename-btn-group">
-                    <label class="ename-export-format">
-                        @L["Image format"]
-                        <select class="ename-card-btn ename-card-btn-outline" id="enameExportFormat" data-ename-export>
-                            <option value="png">PNG</option>
-                            <option value="jpeg">JPEG</option>
-                        </select>
-                    </label>
-                    <button type="button" class="ename-card-btn ename-card-btn-primary" id="enameDownloadSide" data-ename-export onclick="downloadEnameCardImage(this)">
-                        @L["Download Back"]
-                    </button>
-                    <button type="button" class="ename-card-btn ename-card-btn-outline" data-ename-export onclick="downloadEnameCardImage(this, true)" title="@L["Downloads one image with the front above the back."]">
-                        @L["Download Both"]
-                    </button>
-                    <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="printEnameCard()" title="@L["Print physical card"]">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                        <span>@L["Print"]</span>
-                    </button>
-                    <button type="button" class="ename-card-btn ename-card-btn-outline" onclick="downloadVCardFile()" title="@L["Download phone contact file"]">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                        <span>@L["Save Contact (.vcf)"]</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
+    <link rel="stylesheet" href="~/css/ename-card.css" asp-append-version="true" />
+    @await Html.PartialAsync("_EnameCardModal", Model)
 }
 
 @section Scripts {
+    <script src="~/js/my-profile.js" asp-append-version="true"></script>
     <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
     <script src="~/vendor/html2canvas/html2canvas-1.4.1.min.js" asp-append-version="true"></script>
+    <script src="~/js/ename-palette.js" asp-append-version="true"></script>
     <script src="~/js/ename-card.js" asp-append-version="true"></script>
 }

@@ -16,6 +16,7 @@ public sealed record EmployeeFeedback(string RoundName, string Kind, string Rati
     public long CycleId { get; init; }
     public string CycleName { get; init; } = "";
     public bool Standalone { get; init; }
+    public DateTimeOffset? ReleasedAt { get; init; }
 }
 public sealed record CycleFeedbackProgress(long RoundId, string Name, string State, DateOnly Due, long EmployeeId, int Assigned, int Submitted, bool Released);
 
@@ -394,6 +395,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
                       orderby summary.ReleasedAt descending, summary.Id descending
                       select new EmployeeFeedback(round.Name, round.Kind, summary.RatingsJson, summary.Strengths, summary.Development) {
                           CycleId = round.CycleId,
+                          ReleasedAt = summary.ReleasedAt,
                           CycleName = db.Set<AppraisalCycle>().Where(c => c.Id == round.CycleId).Select(c => c.CycleName).First(),
                           Standalone = !db.Set<Appraisal>().Any(a => a.EmployeeId == employee && a.AppraisalCycleId == round.CycleId && a.DeletedAt == null && a.WorkflowState != "CANCELLED")
                       }).ToListAsync(ct);
