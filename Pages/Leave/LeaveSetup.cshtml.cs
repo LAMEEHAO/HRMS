@@ -4,12 +4,12 @@ using DocumentFormat.OpenXml.Math;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Leave.LeaveSetup;
 
@@ -390,8 +390,9 @@ public class LeaveSetupModel : PageModel
         if (submittedItems.GroupBy(x => x.BalanceID).Any(g => g.Count() > 1))
         {
             IsSuccess = false;
-            Message =
-                Loc.T("The submitted form contains duplicate balance rows. Please refresh and try again.");
+            Message = Loc.T(
+                "The submitted form contains duplicate balance rows. Please refresh and try again."
+            );
             return BalancesBack(employeeId);
         }
 
@@ -411,16 +412,23 @@ public class LeaveSetupModel : PageModel
                 return BalancesBack(employeeId);
             }
 
-            if (!leaveType.IsActive || balance.LeaveTypeIsActive == false)
-            {
-                IsSuccess = false;
-                Message = Loc.T("{0}: inactive leave types cannot be adjusted.", Loc.T(leaveType.Name));
-                return BalancesBack(employeeId);
-            }
-
             var total = decimal.Round(item.TotalDays, 2);
             var used = balance.UsedDays;
 
+            // Inactive types stay visible but are read-only. Unchanged rows are fine; an actual edit is refused.
+            if (!leaveType.IsActive || balance.LeaveTypeIsActive == false)
+            {
+                if (total != balance.TotalDays)
+                {
+                    IsSuccess = false;
+                    Message = Loc.T(
+                        "{0}: inactive leave types cannot be adjusted.",
+                        Loc.T(leaveType.Name)
+                    );
+                    return BalancesBack(employeeId);
+                }
+                continue;
+            }
             if (total < 0 || total > 365)
             {
                 IsSuccess = false;
@@ -431,8 +439,11 @@ public class LeaveSetupModel : PageModel
             if (leaveType.IsPaid && total < used)
             {
                 IsSuccess = false;
-                Message =
-                    Loc.T("{0}: total cannot be less than the {1} days already used.", Loc.T(leaveType.Name), used.ToString("0.##"));
+                Message = Loc.T(
+                    "{0}: total cannot be less than the {1} days already used.",
+                    Loc.T(leaveType.Name),
+                    used.ToString("0.##")
+                );
                 return BalancesBack(employeeId);
             }
 
@@ -594,7 +605,9 @@ public class LeaveSetupModel : PageModel
                 {
                     ModelState.AddModelError(
                         "Input.ColorCode",
-                        Loc.T("This color is already being used by another standard leave type in this company.")
+                        Loc.T(
+                            "This color is already being used by another standard leave type in this company."
+                        )
                     );
                 }
             }
@@ -659,10 +672,16 @@ public class LeaveSetupModel : PageModel
             ModelState.AddModelError("Input.Category", Loc.T("Select a valid leave category."));
 
         if (!validAccrualMethods.Contains(Input.AccrualMethod))
-            ModelState.AddModelError("Input.AccrualMethod", Loc.T("Select a valid accrual method."));
+            ModelState.AddModelError(
+                "Input.AccrualMethod",
+                Loc.T("Select a valid accrual method.")
+            );
 
         if (!validEntitlementBases.Contains(Input.EntitlementBasis))
-            ModelState.AddModelError("Input.EntitlementBasis", Loc.T("Select a valid entitlement basis."));
+            ModelState.AddModelError(
+                "Input.EntitlementBasis",
+                Loc.T("Select a valid entitlement basis.")
+            );
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
@@ -739,7 +758,7 @@ public class LeaveSetupModel : PageModel
             existing.MaxCarryForwardDays = Input.CarryForwardAllowed
                 ? Input.MaxCarryForwardDays
                 : 0;
-            existing.IsActive = true;
+            existing.IsActive = Input.IsActive;
             existing.IsStandardLeave = Input.IsStandardLeave;
             existing.ColorCode = Input.IsStandardLeave
                 ? Input.ColorCode?.Trim().ToUpperInvariant()
@@ -1117,7 +1136,11 @@ public class LeaveSetupModel : PageModel
         Message =
             created == 0
                 ? Loc.T("All {0} balances already exist. Nothing was created.", year)
-                : Loc.T("{0} leave balances generated: {1} created. Existing balances were not changed.", year, created);
+                : Loc.T(
+                    "{0} leave balances generated: {1} created. Existing balances were not changed.",
+                    year,
+                    created
+                );
         return BalancesBack(null);
     }
 
