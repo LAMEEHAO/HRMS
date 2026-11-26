@@ -23,7 +23,6 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     [BindProperty(SupportsGet = true)] public long? CycleFilter { get; set; }
     [BindProperty(SupportsGet = true)] public bool Create { get; set; }
     public Dictionary<long,long[]> ParticipantCycles { get; private set; } = [];
-    public HashSet<long> ParticipantIds { get; private set; } = [];
     public bool CanViewCycle { get; private set; }
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
     [BindProperty(SupportsGet = true)] public long? Review { get; set; }
@@ -33,6 +32,7 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
     [TempData] public string? Message { get; set; }
     public List<FeedbackRound> Rounds { get; private set; } = [];
     public Dictionary<long, FeedbackRoundCount> Counts { get; private set; } = [];
+    public ILookup<long, FeedbackRoundParticipant> Participants { get; private set; } = Enumerable.Empty<FeedbackRoundParticipant>().ToLookup(p => p.RoundId);
     public List<AppraisalCycle> AllCycles { get; private set; } = [];
     public HashSet<string> EditableKinds { get; private set; } = [];
     public List<FeedbackTask> Tasks { get; private set; } = [];
@@ -60,7 +60,6 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         {
             People = await service.People(Actor.CompanyId, ct); Cycles = await service.Cycles(ct); ParticipantCycles = await service.ParticipantCycles(ct);
             if (CycleFilter.HasValue) {
-                ParticipantIds = await service.CycleParticipants(CycleFilter.Value, ct);
                 if (editor && !Id.HasValue) Input.Cycle = CycleFilter.Value;
             }
             try { await service.Access("appraisal-cycles",ct); CanViewCycle = true; } catch (UnauthorizedAccessException) { }
@@ -70,7 +69,14 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
                 Round = await service.Round(Id.Value, ct); Tasks = await service.Assignments(Id.Value, ct); Summaries = await service.Summaries(Id.Value, ct);
                 if (editor) Input = new() { Version = Convert.ToBase64String(Round.RowVersion), Due = Round.DueDate };
             }
-            else { Rounds = await service.ListRounds(ct); Counts = await service.Counts(ct); AllCycles = await service.Cycles(ct, true); if (CycleFilter.HasValue) Rounds = Rounds.Where(r => r.CycleId == CycleFilter.Value).ToList(); }
+            else
+            {
+                Rounds = await service.ListRounds(ct);
+                Counts = await service.Counts(ct);
+                AllCycles = await service.Cycles(ct, true);
+                if (CycleFilter.HasValue) Rounds = Rounds.Where(r => r.CycleId == CycleFilter.Value).ToList();
+                Participants = (await service.RoundParticipants(CycleFilter, ct)).ToLookup(p => p.RoundId);
+            }
         }
         else if (Review.HasValue)
         {
@@ -104,6 +110,36 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
     }
+    public async Task<IActionResult> OnGetRoundPreviewAsync(long roundId, CancellationToken ct)
+    {
+        if (!IsHr) return NotFound();
+        try
+        {
+            await Initialize(ct);
+            if (!Ready) return NotFound();
+            Round = await service.Round(roundId, ct);
+            Tasks = await service.Assignments(roundId, ct);
+            Summaries = await service.Summaries(roundId, ct);
+            return Partial("_FeedbackRoundsPreview", this);
+        }
+        catch (UnauthorizedAccessException) { await service.Denied(roundId, "Access", ct); return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
+    public async Task<IActionResult> OnGetRoundResponseAsync(long roundId, long assignmentId, CancellationToken ct)
+    {
+        if (!IsHr) return NotFound();
+        try
+        {
+            await Initialize(ct);
+            if (!Ready) return NotFound();
+            var response = await service.SubmittedResponse(roundId, assignmentId, ct);
+            return response == null ? NotFound() : Partial("_FeedbackRoundResponse", (this, response));
+        }
+        catch (UnauthorizedAccessException) { await service.Denied(roundId, "Read response", ct); return Forbid(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+    }
+
     public async Task<IActionResult> OnPostAsync(string operation, CancellationToken ct)
     {
         try
@@ -113,13 +149,19 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
             if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
             if (IsHr)
             {
-                if (operation == "create") Id = await service.Create(Input.Name ?? "", Input.Cycle, Input.Due, Input.Kind ?? "", Input.Questions ?? "", Input.Employees, Input.Reviewers, Input.Perspective ?? "PEER", ct, Input.Standalone);
-                else if (Id.HasValue) await service.Manage(Id.Value, Input.Version ?? "", operation, Input.Reason ?? "", Input.Employee, Input.Reviewer, Input.Perspective ?? "", Input.Due, operation == "basics" ? Input.Name ?? "" : Input.Strengths ?? "", operation == "basics" ? Input.Questions ?? "" : Input.Development ?? "", ct);
+                if (operation == "create") Id = await service.Create(Input.Name ?? "", Input.Cycle, Input.Due, "360", Input.Questions ?? "", Input.Employees, Input.Reviewers, Input.Perspective ?? "PEER", ct);
+                else if (Id.HasValue && operation == "remind")
+                {
+                    var queued = await service.Remind(Id.Value, Input.AssignmentIds, Input.AllPending, ct);
+                    Message = queued == 1 ? Loc.T("One reminder queued.") : Loc.T("{0} reminders queued.", queued);
+                    return Redirect(Link(Id, Tab));
+                }
+                else if (Id.HasValue) await service.Manage(Id.Value, Input.Version ?? "", operation, Input.Reason ?? "", Input.Employee, Input.Reviewer, Input.Perspective ?? "", Input.Due, operation == "basics" ? Input.Name ?? "" : Input.Strengths ?? "", operation == "basics" ? Input.Questions ?? "" : Input.Development ?? "", ct, Input.PreviousReviewer);
                 else return BadRequest();
             }
             else if (Review.HasValue && operation is "save" or "submit") await service.Save(Review.Value, Input.Version ?? "", Input.Answers, operation == "submit", ct);
             else return BadRequest();
-            Message = operation switch { "create" => Loc.T("Draft round created. Check assignments, then open it when ready."), "open" => Loc.T("Round opened. Reviewers can now start their tasks."), "save" => Loc.T("Draft saved. You can return later."), "submit" => Loc.T("Review submitted. Your answers are now locked."), "release" => Loc.T("Summary released. It is now visible in the employee’s My Appraisal."), "assign" => Loc.T("Reviewer added."), "remove" => Loc.T("Draft assignment removed."), "cancel" => Loc.T("Round cancelled. Existing responses are retained."), _ => Loc.T("Changes saved.") };
+            Message = operation switch { "create" => Loc.T("Draft round created. Check assignments, then open it when ready."), "open" => Loc.T("Round opened. Reviewers can now start their tasks."), "save" => Loc.T("Draft saved. You can return later."), "submit" => Loc.T("Review submitted. Your answers are now locked."), "release" => Loc.T("Summary released. It is now visible in the employee’s My Appraisal."), "assign" => Loc.T("Reviewer added."), "reassign" => Loc.T("Reviewer reassigned."), "remove" => Loc.T("Draft assignment removed."), "cancel" => Loc.T("Round cancelled. Existing responses are retained."), _ => Loc.T("Changes saved.") };
             return Redirect(Link(Id, Tab, Review, Kind));
         }
         catch (UnauthorizedAccessException) { await service.Denied(Id ?? Review ?? 0, "Access", ct); return Forbid(); }
@@ -131,15 +173,16 @@ public sealed class FeedbackEdit
 {
     public string? Version { get; set; }
     public string? Name { get; set; }
-    public bool Standalone { get; set; }
     public long Cycle { get; set; }
     public DateOnly Due { get; set; } = DateOnly.FromDateTime(DateTime.Today).AddDays(14);
-    public string? Kind { get; set; } = "360";
     public string? Questions { get; set; } = Loc.T("Communicates clearly and respectfully\nWorks effectively with others\nFollows through on commitments");
     public long[] Employees { get; set; } = [];
     public long[] Reviewers { get; set; } = [];
     public long Employee { get; set; }
     public long Reviewer { get; set; }
+    public long PreviousReviewer { get; set; }
+    public long[] AssignmentIds { get; set; } = [];
+    public bool AllPending { get; set; }
     public string? Perspective { get; set; } = "PEER";
     public string? Reason { get; set; }
     public string? Strengths { get; set; }

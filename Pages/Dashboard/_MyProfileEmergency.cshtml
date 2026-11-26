@@ -1,0 +1,74 @@
+@model HrmsLogin.Pages.Dashboard.MyProfileModel
+@using System.Globalization
+@{
+    var adding = Model.EmergencyDraft is { Id: null };
+}
+<div class="profile-section-layout profile-emergency-heading">
+    <header class="profile-panel-heading">
+        <h2>@L["Emergency contacts"]</h2>
+        <p>@L["People HR may contact in an emergency."]</p>
+    </header>
+    @if (Model.CanCreateCurrent)
+    {
+        <details class="profile-section-editor" id="profile-add-contact" open="@adding">
+            <summary class="dashboard-button company-cancel-button">
+                @await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add contact"]
+            </summary>
+            @await Html.PartialAsync("_MyProfileEmergencyForm", (Model, adding ? Model.EmergencyDraft! : new MyProfileModel.EmergencyForm(), adding))
+        </details>
+    }
+</div>
+@if (Model.EmergencyContacts.Count == 0)
+{
+    <div class="score-surface profile-empty">
+        @await Html.PartialAsync("_MyProfileIcon", "phone")
+        <div><strong>@L["No emergency contacts yet"]</strong><p>@L["Add someone HR can contact in an emergency."]</p></div>
+    </div>
+}
+else
+{
+    <div class="profile-emergency-grid">
+        @foreach (var contact in Model.EmergencyContacts)
+        {
+            var editing = Model.EmergencyDraft?.Id == contact.Id;
+            var input = editing ? Model.EmergencyDraft! : new MyProfileModel.EmergencyForm
+            {
+                Id = contact.Id, ContactName = contact.ContactName, RelationshipId = contact.RelationshipId,
+                ContactNumber = contact.ContactNumber, Email = contact.Email, IsPrimary = contact.IsPrimary
+            };
+            var initials = string.Concat(contact.ContactName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+            <article class="score-surface profile-contact-card">
+                <div class="profile-contact-summary">
+                    <span class="score-avatar" aria-hidden="true">@initials</span>
+                    <div>
+                        <h3>@contact.ContactName</h3>
+                        <p>@Model.ReferenceName(contact.RelationshipId)</p>
+                        @if (!string.IsNullOrWhiteSpace(contact.ContactNumber)) { <a href="tel:@contact.ContactNumber">@contact.ContactNumber</a> }
+                        else { <span>@L["No phone"]</span> }
+                    </div>
+                    @if (contact.IsPrimary) { <span class="score-pill" data-tone="active">@L["Primary"]</span> }
+                </div>
+                @if (Model.CanEditCurrent)
+                {
+                    <details class="profile-contact-editor" open="@editing">
+                        <summary class="score-icon-button" aria-label="@L["Edit {0}", contact.ContactName]" title="@L["Edit contact"]">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "draft")
+                        </summary>
+                        @await Html.PartialAsync("_MyProfileEmergencyForm", (Model, input, editing))
+                    </details>
+                }
+                @if (Model.CanDeleteCurrent)
+                {
+                    <form class="profile-contact-delete" method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="DeleteEmergency"
+                          asp-route-roleDashboard="@Model.Definition.Slug" data-smooth-submit="profile" data-profile-confirm="@L["Remove {0} from your emergency contacts?", contact.ContactName]">
+                        <input type="hidden" name="id" value="@contact.Id" />
+                        <button class="score-icon-button" type="submit" aria-label="@L["Remove {0}", contact.ContactName]" title="@L["Remove contact"]">
+                            @await Html.PartialAsync("_MyProfileIcon", "trash")
+                        </button>
+                    </form>
+                }
+            </article>
+        }
+    </div>
+}

@@ -8,13 +8,15 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsLogin.Services;
 public sealed record FeedbackAnswer(int? Rating, string? Comment);
 public sealed record FeedbackRating(string Perspective, decimal Rating);
-public sealed record FeedbackPerson(long Id, string Name);
+public sealed record FeedbackPerson(long Id, string Name, long? SuperiorId);
+public sealed record FeedbackRoundParticipant(long RoundId, long EmployeeId, string Name);
 public sealed record FeedbackRoundCount(long Id, int Total, int Submitted);
 public sealed record EmployeeFeedback(string RoundName, string Kind, string RatingsJson, string Strengths, string Development)
 {
     public long CycleId { get; init; }
     public string CycleName { get; init; } = "";
     public bool Standalone { get; init; }
+    public DateTimeOffset? ReleasedAt { get; init; }
 }
 public sealed record CycleFeedbackProgress(long RoundId, string Name, string State, DateOnly Due, long EmployeeId, int Assigned, int Submitted, bool Released);
 
@@ -78,12 +80,29 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
     public async Task<List<FeedbackPerson>> People(long company, CancellationToken ct) =>
         await db.Employees.Where(e => e.CompanyId == company && e.IsActive && e.DeletedAt == null &&
             db.Users.Any(u => u.EmployeeId == e.Id && u.IsActive && u.DeletedAt == null && u.LockedAt == null))
-            .OrderBy(e => e.FullName).Select(e => new FeedbackPerson(e.Id, e.FullName ?? e.EmployeeNo ?? Loc.T("Employee"))).ToListAsync(ct);
+            .OrderBy(e => e.FullName).Select(e => new FeedbackPerson(e.Id, e.FullName ?? e.EmployeeNo ?? Loc.T("Employee"), e.SuperiorId)).ToListAsync(ct);
+    private static bool ArePeers(FeedbackPerson reviewee, FeedbackPerson reviewer) =>
+        reviewee.Id != reviewer.Id && reviewee.SuperiorId.HasValue && reviewee.SuperiorId == reviewer.SuperiorId;
+
     private IQueryable<FeedbackRound> Rounds(long company) => db.Set<FeedbackRound>().Where(r => r.CompanyId == company);
+    private IQueryable<FeedbackRound> VisibleRounds(AppraisalActor actor) =>
+        Rounds(actor.CompanyId).Where(r => !db.Set<FeedbackAssignment>().Any(a => a.RoundId == r.Id && a.EmployeeId == actor.EmployeeId));
+
+    public async Task<List<FeedbackRoundParticipant>> RoundParticipants(long? cycleId, CancellationToken ct)
+    {
+        var actor = await Hr("view", ct);
+        return await (from round in VisibleRounds(actor)
+                      where cycleId == null || round.CycleId == cycleId
+                      join assignment in db.Set<FeedbackAssignment>() on round.Id equals assignment.RoundId
+                      join employee in db.Employees on assignment.EmployeeId equals employee.Id
+                      where employee.CompanyId == actor.CompanyId
+                      select new FeedbackRoundParticipant(round.Id, employee.Id, employee.FullName ?? employee.EmployeeNo ?? ""))
+                     .Distinct().ToListAsync(ct);
+    }
     public async Task<List<FeedbackRound>> ListRounds(CancellationToken ct)
     {
         var actor = await Hr("view", ct);
-        return await Rounds(actor.CompanyId).Where(r => !db.Set<FeedbackAssignment>().Any(a => a.RoundId == r.Id && a.EmployeeId == actor.EmployeeId)).AsNoTracking().OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
+        return await VisibleRounds(actor).AsNoTracking().OrderByDescending(r => r.CreatedAt).ToListAsync(ct);
     }
     public async Task<Dictionary<long, FeedbackRoundCount>> Counts(CancellationToken ct)
     {
@@ -96,12 +115,18 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
     public async Task<FeedbackRound> Round(long id, CancellationToken ct)
     {
         var actor = await Hr("view", ct);
-        return await Rounds(actor.CompanyId).Where(r => !db.Set<FeedbackAssignment>().Any(a => a.RoundId == r.Id && a.EmployeeId == actor.EmployeeId)).AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw new KeyNotFoundException();
+        return await VisibleRounds(actor).AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw new KeyNotFoundException();
     }
     public async Task<List<FeedbackTask>> Assignments(long roundId, CancellationToken ct)
     {
         var round = await Round(roundId, ct);
         return await Tasks().Where(x => x.Round.Id == round.Id).AsNoTracking().ToListAsync(ct);
+    }
+    public async Task<FeedbackTask?> SubmittedResponse(long roundId, long assignmentId, CancellationToken ct)
+    {
+        var round = await Round(roundId, ct);
+        return await Tasks().AsNoTracking().SingleOrDefaultAsync(t =>
+            t.Round.Id == round.Id && t.Assignment.Id == assignmentId && t.Assignment.SubmittedAt != null, ct);
     }
     private IQueryable<FeedbackTask> Tasks() =>
         from assignment in db.Set<FeedbackAssignment>()
@@ -170,13 +195,24 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             if (!await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == cycle && c.CompanyId == actor.CompanyId &&
                 c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2 && c.WorkflowState != "CLOSED", ct))
                 throw new AppraisalRuleException(Loc.T("Choose an active appraisal cycle."));
-            var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
+            var eligible = (await People(actor.CompanyId, ct)).ToDictionary(person => person.Id);
             employees = employees.Distinct().ToArray(); reviewers = reviewers.Distinct().ToArray();
             if (employees.Contains(actor.EmployeeId ?? 0)) throw new AppraisalRuleException(Loc.T("Ask a different HR administrator to manage a round about you."));
-            if (employees.Length == 0 || reviewers.Length == 0 || employees.Length * reviewers.Length > 500 ||
-                employees.Concat(reviewers).Any(id => !eligible.Contains(id)))
+            if (employees.Length == 0 || reviewers.Length == 0 || employees.Concat(reviewers).Any(id => !eligible.ContainsKey(id)))
                 throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
-            if (employees.Any(employee => !reviewers.Any(reviewer => reviewer != employee)))
+            if (perspective == "PEER" && reviewers.Any(reviewer =>
+                !employees.Any(employee => ArePeers(eligible[employee], eligible[reviewer]))))
+                throw new AppraisalRuleException(Loc.T("Peer reviewers must share the reviewee’s direct manager."));
+
+            var reviewersByEmployee = employees.ToDictionary(employee => employee, employee => reviewers
+                .Where(reviewer => reviewer != employee &&
+                    (perspective != "PEER" || ArePeers(eligible[employee], eligible[reviewer])))
+                .ToArray());
+            if (reviewersByEmployee.Values.Sum(matches => matches.Length) > 500)
+                throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
+            if (kind == "360" && reviewersByEmployee.Values.Any(matches => matches.Length < 3))
+                throw new AppraisalRuleException(Loc.T("Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count."));
+            if (reviewersByEmployee.Values.Any(matches => matches.Length == 0))
                 throw new AppraisalRuleException(Loc.T("Each reviewee needs a different reviewer."));
             if (!standalone && await db.Employees.AnyAsync(e => employees.Contains(e.Id) &&
                 !db.Set<Appraisal>().Any(a => a.EmployeeId == e.Id && a.AppraisalCycleId == cycle && a.WorkflowState != "CANCELLED" && a.DeletedAt == null), ct))
@@ -184,8 +220,8 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             var round = new FeedbackRound { CompanyId = actor.CompanyId, CycleId = cycle, Name = name.Trim(),
                 DueDate = due, Kind = kind, QuestionsJson = JsonSerializer.Serialize(questionnaire), CreatedBy = actor.UserId };
             db.Add(round); await db.SaveChangesAsync(ct); id = round.Id;
-            foreach (var employee in employees)
-                foreach (var reviewer in reviewers.Where(r => r != employee))
+            foreach (var (employee, matchedReviewers) in reviewersByEmployee)
+                foreach (var reviewer in matchedReviewers)
                     db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });
             Log(actor, id, "Create", new { name, cycle, due, kind, employees, reviewers, perspective });
         }, ct);
@@ -208,8 +244,45 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             Log(actor, task.Round.Id, submit ? "Submit response" : "Save draft", new { assignmentId = id, answered = answers.Count(a => a.Rating.HasValue) });
         }, ct);
     }
+    public async Task<int> Remind(long roundId, long[] assignmentIds, bool allPending, CancellationToken ct)
+    {
+        var queued = 0;
+        await Atomic(async () =>
+        {
+            var actor = await Hr("edit", ct);
+            var round = await Round(roundId, ct);
+            if (round.State != "OPEN") throw new AppraisalRuleException(Loc.T("Only open rounds can send reminders."));
+
+            var pending = await db.Set<FeedbackAssignment>()
+                .Where(a => a.RoundId == roundId && a.SubmittedAt == null).Select(a => a.Id).ToListAsync(ct);
+            var targets = allPending ? pending : assignmentIds.Distinct().ToList();
+            if (targets.Count == 0 || targets.Count > 500 || targets.Except(pending).Any())
+                throw new AppraisalRuleException(Loc.T("Select pending assignments from this round and try again."));
+
+            var now = DateTimeOffset.UtcNow;
+            var cutoff = now.AddHours(-24);
+            var recentlyQueued = await db.NotificationEvents
+                .Where(e => e.EntityType == nameof(FeedbackAssignment) && e.State == "REMINDER" &&
+                    e.CreatedAt > cutoff && targets.Contains(e.EntityId))
+                .Select(e => e.EntityId).ToListAsync(ct);
+            var eligible = targets.Except(recentlyQueued).ToArray();
+            if (eligible.Length == 0)
+                throw new AppraisalRuleException(Loc.T("These assignments already received a reminder request in the last 24 hours."));
+
+            var operationId = Guid.NewGuid();
+            db.NotificationEvents.AddRange(eligible.Select(id => new NotificationEvent
+            {
+                OperationId = operationId, EntityType = nameof(FeedbackAssignment), EntityId = id,
+                State = "REMINDER", CreatedAt = now, NextAttemptAt = now
+            }));
+            queued = eligible.Length;
+            Log(actor, roundId, "Remind reviewers", new { assignmentIds = eligible });
+        }, ct);
+        return queued;
+    }
+
     public async Task Manage(long id, string version, string operation, string reason, long employee,
-        long reviewer, string perspective, DateOnly due, string strengths, string development, CancellationToken ct)
+        long reviewer, string perspective, DateOnly due, string strengths, string development, CancellationToken ct, long previousReviewer = 0)
     {
         await Atomic(async () =>
         {
@@ -223,20 +296,34 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             {
                 var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
                 if (round.State != "DRAFT" || assignments.Count == 0 || assignments.Any(a => !eligible.Contains(a.EmployeeId) || !eligible.Contains(a.ReviewerId))) throw new AppraisalRuleException(Loc.T("Only a draft with assignments can open."));
+                if (round.Kind == "360" && assignments.GroupBy(a => a.EmployeeId).Any(group =>
+                    group.Where(a => a.ReviewerId != group.Key).Select(a => a.ReviewerId).Distinct().Count() < 3))
+                    throw new AppraisalRuleException(Loc.T("Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count."));
                 round.State = "OPEN";
                 foreach (var assignment in assignments)
                     db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(FeedbackAssignment), EntityId = assignment.Id, State = "OPEN", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
             }
-            else if (operation == "assign")
+            else if (operation is "assign" or "reassign")
             {
                 if (round.State != "DRAFT") throw new AppraisalRuleException(Loc.T("Reviewer assignments lock when the round opens."));
-                if (assignments.Count >= 500) throw new AppraisalRuleException(Loc.T("A round can contain up to 500 assignments."));
-                var eligible = (await People(actor.CompanyId, ct)).Select(p => p.Id).ToHashSet();
+                var current = operation == "reassign"
+                    ? assignments.SingleOrDefault(a => a.EmployeeId == employee && a.ReviewerId == previousReviewer && a.SubmittedAt == null)
+                        ?? throw new AppraisalRuleException(Loc.T("Assignment not found."))
+                    : null;
+                if (current == null && assignments.Count >= 500)
+                    throw new AppraisalRuleException(Loc.T("A round can contain up to 500 assignments."));
+                perspective = current?.Perspective ?? perspective;
+                var eligible = (await People(actor.CompanyId, ct)).ToDictionary(person => person.Id);
                 if (employee == actor.EmployeeId) throw new AppraisalRuleException(Loc.T("Ask independent HR to manage feedback about you."));
-                if (!eligible.Contains(employee) || !eligible.Contains(reviewer) || employee == reviewer || !Perspectives.Contains(perspective) ||
+                if (!eligible.ContainsKey(employee) || !eligible.ContainsKey(reviewer) || employee == reviewer || !Perspectives.Contains(perspective) ||
                     round.Kind == "PEER" && perspective != "PEER" || assignments.Any(a => a.EmployeeId == employee && a.ReviewerId == reviewer))
                     throw new AppraisalRuleException(Loc.T("Choose different, eligible people and a valid perspective. Duplicate reviewers are not allowed."));
-                db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });
+                if (perspective == "PEER" && !ArePeers(eligible[employee], eligible[reviewer]))
+                    throw new AppraisalRuleException(Loc.T("Peer reviewers must share the reviewee’s direct manager."));
+                if (current == null)
+                    db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });
+                else
+                    current.ReviewerId = reviewer;
             }
             else if (operation == "basics")
             {
@@ -290,7 +377,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             else throw new AppraisalRuleException(Loc.T("Unknown feedback action."));
             // Update the round for concurrency checks even when its assignments change.
             db.Entry(round).Property(r => r.State).IsModified = true;
-            Log(actor, id, operation, new { reason, employee, reviewer, perspective, due });
+            Log(actor, id, operation, new { reason, employee, reviewer, previousReviewer, perspective, due });
         }, ct);
     }
     public static List<FeedbackRating> Aggregate(IEnumerable<FeedbackAssignment> assignments) =>
@@ -308,6 +395,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
                       orderby summary.ReleasedAt descending, summary.Id descending
                       select new EmployeeFeedback(round.Name, round.Kind, summary.RatingsJson, summary.Strengths, summary.Development) {
                           CycleId = round.CycleId,
+                          ReleasedAt = summary.ReleasedAt,
                           CycleName = db.Set<AppraisalCycle>().Where(c => c.Id == round.CycleId).Select(c => c.CycleName).First(),
                           Standalone = !db.Set<Appraisal>().Any(a => a.EmployeeId == employee && a.AppraisalCycleId == round.CycleId && a.DeletedAt == null && a.WorkflowState != "CANCELLED")
                       }).ToListAsync(ct);

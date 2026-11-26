@@ -2,11 +2,12 @@
 @{
     var company = Model.Kind == "company";
     var dialogId = $"picture-editor-{Model.Kind}-{Model.Id}";
+    var triggerLabel = company ? L["Change logo"] : Model.Compact ? L["Upload photo"] : L["Change picture"];
     var role = ViewContext.RouteData.Values["roleDashboard"]?.ToString();
 }
-<div class="picture-editor" data-picture-editor data-picture-kind="@Model.Kind" data-picture-id="@Model.Id">
-    <button class="dashboard-button company-cancel-button picture-change-button" type="button" data-picture-open aria-haspopup="dialog" aria-controls="@dialogId" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg>@(company ? L["Change logo"] : L["Change picture"])
+<div class="picture-editor @(Model.Compact ? "picture-editor-compact" : null)" data-picture-editor data-picture-kind="@Model.Kind" data-picture-id="@Model.Id">
+    <button class="dashboard-button company-cancel-button picture-change-button" type="button" data-picture-open aria-haspopup="dialog" aria-controls="@dialogId" title="@(Model.Compact ? triggerLabel.Value : null)" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg><span class="@(Model.Compact ? "visually-hidden" : null)">@triggerLabel</span>
     </button>
     <p class="picture-feedback" data-picture-feedback role="status"></p>
     <noscript><small>@L["Enable JavaScript to preview, crop and upload a picture."]</small></noscript>

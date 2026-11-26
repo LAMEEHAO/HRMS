@@ -1,0 +1,33 @@
+@model HrmsLogin.Services.TaskScoreBreakdown
+@{
+    var compact = ViewData["CompactTaskScore"] is true;
+}
+<div class="task-score-summary @(compact ? "task-score-compact" : null)" aria-label="@L["Task performance"]">
+    <dl>
+        <div><dt>@(compact ? L["Completed"] : L["Completed this cycle"])</dt><dd class="@(Model is null ? "is-missing" : null)">@(Model is null ? "—" : $"{Model.Completed} / {Model.Eligible}")</dd></div>
+        <div><dt>@L["On-time rate"]</dt><dd class="@(Model?.OnTime is null ? "is-missing" : null)">@(Model?.OnTime is decimal onTime ? $"{onTime:0.##}%" : "—")</dd></div>
+        <div><dt>@L["Average quality"]</dt><dd class="@(Model?.Quality is null ? "is-missing" : null)">@(Model?.Quality is decimal quality ? $"{quality:0.##} / 5" : "—")</dd></div>
+        <div><dt>@L["Task performance"]</dt><dd class="@(Model?.Score is null ? "is-missing" : null)">@(Model?.Score is decimal score ? $"{score:0.##}%" : "—")</dd></div>
+        @if (!compact) { <div><dt>@L["Appraisal weight"]</dt><dd>@(Model is null ? "—" : $"{Model.Contribution}%")</dd></div> }
+    </dl>
+    @if (Model is not null)
+    {
+        @if (compact)
+        {
+            <div class="task-score-help">
+                <span class="task-score-pill">@L["Counts {0}% of your appraisal", Model.Contribution]</span>
+                <button class="task-score-info" type="button" popovertarget="task-score-formula" aria-label="@L["How task performance is calculated"]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+            </div>
+            <div id="task-score-formula" class="task-formula-popover" popover>
+                <strong>@L["How task performance is calculated"]</strong>
+                <partial name="_TaskScoreFormula" model="Model" />
+            </div>
+        }
+        else
+        {
+            <details><summary>@L["How task performance is calculated"]</summary>
+                <partial name="_TaskScoreFormula" model="Model" />
+            </details>
+        }
+    }
+</div>

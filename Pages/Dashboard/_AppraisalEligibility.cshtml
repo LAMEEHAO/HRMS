@@ -15,8 +15,8 @@
         {
             <div class="eligibility-totals" role="group" aria-label="@L["Filter employee eligibility"]">
                 <button type="button" data-eligibility-filter="all" aria-pressed="true" hidden>@L["All employees"]</button>
-                <button type="button" data-eligibility-filter="inactive" aria-pressed="false"><strong>@inactive</strong> @L["inactive employees"]</button>
-                <button type="button" data-eligibility-filter="login" aria-pressed="false"><strong>@(blocked.Count-inactive)</strong> @L["login unavailable"]</button>
+                <button type="button" data-eligibility-filter="inactive" data-dashboard-press-card aria-pressed="false"><strong>@inactive</strong> @L["inactive employees"]</button>
+                <button type="button" data-eligibility-filter="login" data-dashboard-press-card aria-pressed="false"><strong>@(blocked.Count-inactive)</strong> @L["login unavailable"]</button>
             </div>
             <p class="eligibility-results" role="status" aria-live="polite">@L["Showing all {0} employees needing review", blocked.Count]</p>
             <ul class="eligibility-list">

@@ -1,0 +1,205 @@
+@model HrmsLogin.Pages.Dashboard.FeedbackModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var rounds = Model.Rounds;
+    var counts = rounds.Select(r => Model.Counts.GetValueOrDefault(r.Id)).Where(c => c != null).ToList();
+    var reviews = counts.Sum(c => c!.Total);
+    var completion = reviews == 0 ? 0 : (int)Math.Round(100d * counts.Sum(c => c!.Submitted) / reviews);
+    var cycleNames = Model.AllCycles.ToDictionary(c => c.Id, c => c.CycleName);
+    var states = new[] { ("ALL", "All"), ("DRAFT", "Draft"), ("OPEN", "Open"), ("RELEASED", "Released") };
+    var metrics = new[] {
+        ("ALL", "Total rounds", "messages", rounds.Count),
+        ("OPEN", "Open", "missing", rounds.Count(r => r.State == "OPEN")),
+        ("DRAFT", "Draft", "draft", rounds.Count(r => r.State == "DRAFT")),
+        ("RELEASED", "Released", "met", rounds.Count(r => r.State == "RELEASED"))
+    };
+}
+<section class="rounds-workspace" data-rounds>
+    <div class="rounds-metrics" aria-label="@L["Feedback round statistics"]">
+        @foreach (var (filter, label, icon, value) in metrics)
+        {
+            <button type="button" class="rounds-metric" data-dashboard-press-card data-rounds-filter="@filter" aria-pressed="@(filter == "ALL" ? "true" : "false")">
+                <span class="rounds-metric-icon" data-tone="@filter">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span>
+                    <span class="rounds-metric-label">@L[label]</span>
+                    <strong data-rounds-value="@value" aria-hidden="true">@value</strong>
+                    <span class="sr-only" data-rounds-readable-value>@value</span>
+                </span>
+            </button>
+        }
+        <button type="button" class="rounds-metric" data-dashboard-press-card data-rounds-completion aria-pressed="false">
+            <span class="rounds-ring" aria-hidden="true">
+                <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" /><circle cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="100" stroke-dashoffset="@(100 - completion)" data-rounds-ring /></svg>
+            </span>
+            <span>
+                <span class="rounds-metric-label">@L["Overall completion"]</span>
+                <strong data-rounds-value="@completion" data-rounds-unit="%" aria-hidden="true">@(completion)%</strong>
+                <span class="sr-only" data-rounds-readable-value>@(completion)%</span>
+            </span>
+        </button>
+    </div>
+
+    <section class="feedback-card rounds-panel" aria-labelledby="round-list-title">
+        <header class="feedback-section-head">
+            <div><h2 id="round-list-title">@L["Feedback rounds"]</h2><p>@L["Prepare assignments, collect responses, then release a summary."]</p></div>
+            <span class="feedback-count" aria-live="polite" data-rounds-count data-format="@L["{0} rounds"]" data-singular="@L["1 round"]">@(rounds.Count == 1 ? L["1 round"] : L["{0} rounds", rounds.Count])</span>
+        </header>
+        <div class="rounds-toolbar" data-rounds-controls hidden>
+            <label class="rounds-search">
+                <span aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "search")</span>
+                <input type="search" data-rounds-search placeholder="@L["Search rounds"]" aria-label="@L["Search rounds"]" />
+            </label>
+            <div class="rounds-chips" role="group" aria-label="@L["Round status"]">
+                @foreach (var (filter, label) in states)
+                {
+                    <button type="button" data-rounds-filter="@filter" aria-pressed="@(filter == "ALL" ? "true" : "false")">@L[label]</button>
+                }
+            </div>
+            <div class="rounds-toolbar-options">
+                <select data-rounds-kind aria-label="@L["Feedback type"]">
+                    <option value="">@L["All feedback types"]</option><option value="360">@L["360° feedback"]</option><option value="PEER">@L["Peer feedback"]</option>
+                </select>
+                <select data-rounds-sort aria-label="@L["Sort rounds"]">
+                    <option value="newest">@L["Newest first"]</option><option value="deadline">@L["Deadline first"]</option>
+                </select>
+                <div class="rounds-view" role="group" aria-label="@L["View layout"]">
+                    <button type="button" data-rounds-view="cards" aria-pressed="true">@L["Cards"]</button>
+                    <button type="button" data-rounds-view="table" aria-pressed="false">@L["Table"]</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="rounds-confidential">@await Html.PartialAsync("_CorporateKpiIcon", "info") <span>@L["Individual responses are confidential. Only released summaries are shared with reviewees."]</span></div>
+
+        <div class="rounds-grid" data-rounds-list="cards">
+        @foreach (var r in rounds)
+        {
+            var count = Model.Counts.GetValueOrDefault(r.Id);
+            var total = count?.Total ?? 0;
+            var submitted = count?.Submitted ?? 0;
+            var percent = total == 0 ? 0 : (int)Math.Round(100d * submitted / total);
+            var cycle = cycleNames.GetValueOrDefault(r.CycleId) ?? L["Historical cycle"].Value;
+            var people = Model.Participants[r.Id].OrderBy(p => p.Name).ToList();
+            var days = r.DueDate.DayNumber - Model.Today.DayNumber;
+            var deadlineTone = r.State is "DRAFT" or "OPEN" ? days < 0 ? "overdue" : days < 3 ? "soon" : "" : "";
+            var deadline = r.State is "RELEASED" or "CANCELLED" ? L["Deadline"] : days switch
+            {
+                < 0 => L["Overdue"],
+                0 => L["Due today"],
+                1 => L["Due tomorrow"],
+                _ => L["Due in {0} days", days]
+            };
+            var action = r.State switch { "DRAFT" => "Finish setup", "OPEN" => "View progress", "RELEASED" => "View summary", _ => "View round" };
+            var cycleStage = r.State switch { "DRAFT" => 0, "OPEN" => 1, "RELEASED" => 2, _ => -1 };
+            var statusHelp = r.State switch
+            {
+                "DRAFT" => "Assignments can be edited before reviewers are notified.",
+                "OPEN" => "Reviewers can submit feedback.",
+                "RELEASED" => "The summaries are available to reviewees.",
+                _ => "Pending reviews are closed."
+            };
+            var preview = Url.Page("/Dashboard/Feedback", "RoundPreview", new { roleDashboard = Model.Definition.Slug, section = Model.Section, roundId = r.Id });
+            <article class="rounds-card" data-round-entry data-kind="@r.Kind" data-state="@r.State"
+                     data-due="@r.DueDate.DayNumber" data-created="@r.CreatedAt.ToUnixTimeMilliseconds()"
+                     data-search="@r.Name @cycle" data-preview-url="@preview" data-round-title="@r.Name">
+                <div class="rounds-card-top">
+                    <span class="rounds-type">@await Html.PartialAsync("_CorporateKpiIcon", r.Kind == "PEER" ? "messages" : "target") @(r.Kind == "PEER" ? L["Peer feedback"] : L["360° feedback"])</span>
+                    <span class="feedback-pill" data-state="@r.State.ToLowerInvariant()" title="@L[statusHelp]" aria-description="@L[statusHelp]">@FeedbackModel.Label(r.State)</span>
+                </div>
+                <div class="rounds-card-title">
+                    <h3><a href="@Model.Link(r.Id)" data-round-preview aria-haspopup="dialog">@r.Name</a></h3>
+                    <p>@cycle</p>
+                </div>
+                <ol class="rounds-lifecycle" aria-label="@L["Round lifecycle"]">
+                @for (var i = 0; i < 3; i++)
+                {
+                    <li data-stage="@(i < cycleStage ? "done" : null)" aria-current="@(i == cycleStage ? "step" : null)">
+                        <span aria-hidden="true">@(i < cycleStage ? "✓" : (i + 1).ToString())</span>@L[i == 0 ? "Draft" : i == 1 ? "Open" : "Released"]
+                    </li>
+                }
+                </ol>
+                <div class="rounds-progress">
+                    <span>@L["{0} of {1} responded", submitted, total]</span><strong>@(percent)%</strong>
+                    <div class="rounds-track" role="progressbar" aria-label="@L["Reviews submitted"]" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent">
+                        <span style="--rounds-progress: @((percent / 100d).ToString(System.Globalization.CultureInfo.InvariantCulture))"></span>
+                    </div>
+                </div>
+                <div class="rounds-card-meta">
+                    <div class="rounds-deadline" data-tone="@deadlineTone">
+                        @await Html.PartialAsync("_CorporateKpiIcon", deadlineTone == "overdue" ? "overdue" : "calendar")
+                        <span><strong>@deadline</strong><time datetime="@r.DueDate.ToString("yyyy-MM-dd")">@r.DueDate.ToString("dd MMM yyyy")</time></span>
+                    </div>
+                    <div class="rounds-people">
+                        <span class="rounds-avatars" aria-hidden="true">
+                            @foreach (var person in people.Take(4))
+                            {
+                                <span title="@person.Name">@FeedbackModel.Initials(person.Name)</span>
+                            }
+                            @if (people.Count > 4) { <span>+@(people.Count - 4)</span> }
+                        </span>
+                        <small>@L["{0} reviewees", people.Count]</small>
+                    </div>
+                </div>
+                <footer class="rounds-card-footer">
+                    <a class="button-primary" href="@Model.Link(r.Id, r.State == "RELEASED" ? "summary" : null)">@L[action] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+                    <div class="rounds-menu" data-round-menu hidden>
+                        <button type="button" data-round-menu-toggle aria-label="@L["More actions"]" title="@L["More actions"]" aria-expanded="false" aria-controls="round-menu-@r.Id">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                        <div id="round-menu-@r.Id" hidden>
+                            <a href="@Model.Link(r.Id)" data-round-preview aria-haspopup="dialog">@L["Preview round"]</a>
+                            <a href="@Model.Link(r.Id)">@L["Assignments"]</a>
+                            <a href="@Model.Link(r.Id, "summary")">@L["Summary"]</a>
+                            <a href="@Model.Link(r.Id, "settings")">@L["Settings"]</a>
+                        </div>
+                    </div>
+                </footer>
+            </article>
+        }
+        </div>
+
+        <div class="feedback-table-wrap" data-rounds-list="table" hidden tabindex="0" role="region" aria-label="@L["Feedback rounds table"]">
+            <table class="feedback-table">
+                <thead><tr><th scope="col">@L["Round"]</th><th scope="col">@L["Cycle"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Completion"]</th><th scope="col">@L["Deadline"]</th><th scope="col">@L["Actions"]</th></tr></thead>
+                <tbody>
+                @foreach (var r in rounds)
+                {
+                    var count = Model.Counts.GetValueOrDefault(r.Id);
+                    var cycle = cycleNames.GetValueOrDefault(r.CycleId) ?? L["Historical cycle"].Value;
+                    var action = r.State switch { "DRAFT" => "Finish setup", "OPEN" => "View progress", "RELEASED" => "View summary", _ => "View round" };
+                    var preview = Url.Page("/Dashboard/Feedback", "RoundPreview", new { roleDashboard = Model.Definition.Slug, section = Model.Section, roundId = r.Id });
+                    <tr data-round-entry data-kind="@r.Kind" data-state="@r.State" data-due="@r.DueDate.DayNumber" data-created="@r.CreatedAt.ToUnixTimeMilliseconds()"
+                        data-search="@r.Name @cycle" data-preview-url="@preview" data-round-title="@r.Name">
+                        <td><a class="feedback-round-link" href="@Model.Link(r.Id)" data-round-preview aria-haspopup="dialog">@r.Name</a><small>@L["Created {0}", Model.Local(r.CreatedAt)]</small></td>
+                        <td>@cycle<small>@(r.Kind == "PEER" ? L["Peer feedback"] : L["360° feedback"])</small></td>
+                        <td><span class="feedback-pill" data-state="@r.State.ToLowerInvariant()">@FeedbackModel.Label(r.State)</span></td>
+                        <td>@L["{0} of {1} responded", count?.Submitted ?? 0, count?.Total ?? 0]</td>
+                        <td class="feedback-numeric">@r.DueDate.ToString("dd MMM yyyy")</td>
+                        <td><a class="button-secondary" href="@Model.Link(r.Id, r.State == "RELEASED" ? "summary" : null)">@L[action]</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="feedback-empty rounds-empty" data-rounds-empty hidden="@(rounds.Count > 0)">
+            <span class="feedback-empty-mark">@await Html.PartialAsync("_CorporateKpiIcon", "messages")</span>
+            <div data-rounds-empty-initial>
+                <h3>@L["No feedback rounds yet"]</h3><p>@L["Create a round to gather feedback from different perspectives."]</p>
+                @if (Model.Can("create")) { <button type="button" class="button-primary" data-feedback-open="feedback-create">@L["Create round"]</button> }
+            </div>
+            <div data-rounds-empty-filtered hidden>
+                <h3>@L["No matching rounds"]</h3><p>@L["Try another search or clear your filters."]</p>
+                <button type="button" class="button-secondary" data-rounds-reset>@L["Clear filters"]</button>
+            </div>
+        </div>
+    </section>
+
+    <dialog class="feedback-dialog rounds-preview-modal" data-rounds-preview-dialog aria-labelledby="rounds-preview-title">
+        <header class="feedback-dialog-header">
+            <div><span class="feedback-type">@L["Round preview"]</span><h2 id="rounds-preview-title" data-rounds-preview-title></h2></div>
+            <button type="button" class="feedback-icon-button" data-rounds-close autofocus aria-label="@L["Close preview"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+        </header>
+        <div class="feedback-dialog-body rounds-preview-body" data-rounds-preview-body aria-busy="false"></div>
+        <template data-rounds-loading><div class="rounds-skeleton" role="status" aria-label="@L["Loading round preview"]"><span></span><span></span><span></span></div></template>
+        <template data-rounds-error><div class="rounds-preview-error"><p role="alert">@L["Could not load the round preview."]</p><button type="button" class="button-secondary" data-rounds-retry>@L["Retry"]</button></div></template>
+    </dialog>
+</section>

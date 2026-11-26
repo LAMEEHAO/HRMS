@@ -19,6 +19,7 @@ public sealed partial class NotificationRouter(
     {
         switch (e.EntityType)
         {
+            case nameof(AppraisalTask): await AppraisalTaskAsync(e, ct); break;
             case nameof(Appraisal): await AppraisalAsync(e, ct); break;
             case nameof(FeedbackAssignment): await FeedbackAsync(e, ct); break;
             case nameof(JobRequisition): await RequestAsync(e, e.EntityId, ct); break;

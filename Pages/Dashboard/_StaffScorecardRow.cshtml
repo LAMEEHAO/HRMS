@@ -1,0 +1,69 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalListRow Row)
+@using HrmsLogin.Pages.Dashboard
+@{
+    var (page, row) = Model;
+    var reviewLink = page.Link("view", row.Id);
+    var (tone, icon, step, action) = row.State switch
+    {
+        "GOAL_DRAFT" or "GOALS_PENDING" => ("neutral", "draft", 0, "Continue"),
+        "SELF_ASSESSMENT" => ("blue", "circle", 1, "Continue"),
+        "MANAGER_REVIEW" or "HR_REVIEW" => ("purple", "missing", 2, "Review"),
+        "ACKNOWLEDGED" or "FINALIZED" => ("green", "met", 3, "View"),
+        "CANCELLED" => ("red", "x-circle", -1, "View"),
+        _ => ("neutral", "lock", -1, "View")
+    };
+    var days = row.Due?.DayNumber - page.Today.DayNumber;
+    string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => System.Globalization.StringInfo.GetNextTextElement(x))).ToUpper();
+}
+<tr data-staff-row>
+    <td class="staff-person-cell">
+        <button type="button" class="staff-person" data-staff-open aria-label="@L["Preview review for {0}", row.Employee]">
+            <span class="staff-avatar" aria-hidden="true">@Initials(row.Employee)</span>
+            <span><strong>@row.Employee</strong><small>@row.EmployeeNo</small></span>
+        </button>
+    </td>
+    <td class="staff-cycle-cell">
+        <div data-staff-preview-field><strong>@row.Cycle</strong><span class="staff-reviewer"><span class="staff-avatar" aria-hidden="true">@Initials(row.Reviewer)</span>@row.Reviewer</span></div>
+    </td>
+    <td class="staff-stage-cell">
+        <div data-staff-preview-field>
+            <div class="staff-stage-info"><span class="staff-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon) @AppraisalsModel.Label(row.State)</span>
+                @if (!row.Legacy) { <span class="staff-revision">@L["Revision {0}", row.Revision]</span> }
+            </div>
+            @if (step >= 0)
+            {
+                <ol class="staff-stepper" aria-label="@L["Review stages"]">
+                    @{ var steps = new[] { "Goal", "Self", "Manager", "Acknowledged" }; }
+                    @for (var i = 0; i < steps.Length; i++)
+                    {
+                        <li data-done="@(i < step ? "true" : "false")" aria-current="@(i == step ? "step" : null)"><span aria-hidden="true">@(i < step ? "✓" : (i+1).ToString())</span>@L[steps[i]]</li>
+                    }
+                </ol>
+            }
+        </div>
+    </td>
+    <td class="staff-due-cell">
+        <div data-staff-preview-field>
+            @if (row.Due.HasValue)
+            {
+                <time datetime="@row.Due.Value.ToString("yyyy-MM-dd")">@row.Due.Value.ToString("dd MMM yyyy")</time>
+                @if (days < 0) { <span class="staff-pill" data-tone="red">@L["Overdue"] · @L["{0} days late", -days]</span> }
+                else if (days <= 3) { <span class="staff-pill" data-tone="amber">@(days == 0 ? L["Due today"] : L["Due in {0} days", days])</span> }
+            }
+            else { <span class="staff-muted">—</span> }
+        </div>
+    </td>
+    <td class="staff-result-cell">
+        <div data-staff-preview-field>
+            @if (row.ReleasedScore is decimal score) { <span class="staff-pill" data-tone="green">@score.ToString("0.00")</span> }
+            else { <span class="staff-result-lock">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Not released"]</span> }
+        </div>
+    </td>
+    <td class="staff-actions-cell">
+        <div class="staff-actions">
+            <a class="dashboard-button company-cancel-button" data-staff-review href="@reviewLink">@L[action]</a>
+            <button type="button" class="staff-more" popovertarget="staff-actions-@row.Id" aria-label="@L["More actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+            <div id="staff-actions-@row.Id" popover class="staff-menu"><button type="button" data-staff-open>@L["Preview review"]</button><a href="@reviewLink">@L["Open review"]</a></div>
+        </div>
+    </td>
+</tr>

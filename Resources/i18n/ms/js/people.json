@@ -1,4 +1,10 @@
 {
+  "Peer of {0}": "Rakan sekerja kepada {0}",
+  "Reviews {0}": "Menilai {0}",
+  "Direct manager of {0}": "Penyelia langsung bagi {0}",
+  "Reports directly to {0}": "Melapor terus kepada {0}",
+  "These employees need at least 3 eligible reviewers: {0}.": "Pekerja berikut memerlukan sekurang-kurangnya 3 penilai yang layak: {0}.",
+  "Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count.": "Pilih sekurang-kurangnya 3 penilai yang berbeza untuk setiap pekerja dalam pusingan 360°. Penilaian kendiri tidak dikira.",
   "A reactivation cannot be future-dated. Choose today or an earlier valid date.": "Pengaktifan semula tidak boleh bertarikh masa hadapan. Pilih hari ini atau tarikh sah yang lebih awal.",
   "Acknowledge the damaged return and its recorded resolution? No payroll deduction will be made.": "Akui pemulangan rosak dan penyelesaiannya yang direkodkan? Tiada potongan gaji akan dibuat.",
   "Add rating criterion": "Tambah kriteria penarafan",

@@ -1,6 +1,72 @@
-@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalListRow Row)
-@{var r=Model.Row;var cancelled=r.State=="CANCELLED";var released=r.ReleasedScore.HasValue;var stage=HrmsLogin.Pages.Dashboard.AppraisalsModel.Label(r.State);}
-<article class="my-compact-review @(cancelled?"is-cancelled":released?"is-released":null)">
-<div class="my-compact-row"><div class="my-compact-title"><h3>@r.Cycle</h3><span class="my-reviewer"><span class="my-reviewer-avatar" aria-hidden="true">@(string.Concat(r.Reviewer.Split(' ',StringSplitOptions.RemoveEmptyEntries).Take(2).Select(n=>n[0])))</span>@L["Reviewer"] · @r.Reviewer</span></div><div class="my-compact-status"><span class="appraisal-badge">@stage</span>@if(!cancelled){<span class="appraisal-badge">@(released? L["Result released"] : L["In progress"])</span>}</div><a class="dashboard-button company-cancel-button" href="@Model.Page.Link("view",r.Id)">@L["View appraisal"]</a></div>
-<details class="my-review-details" data-my-disclosure><summary aria-expanded="false">@L["Details"] @await Html.PartialAsync("_AppraisalUiIcon","chevron")</summary><div class="my-row-details"><div><span>@L["Deadline"]</span><strong>@(r.Due?.ToString("dd MMM yyyy")?? L["No pending deadline"].Value)</strong></div><div><span>@L["Latest released result"]</span><strong>@(r.ReleasedScore?.ToString("0.00")?? L["Not released"].Value)</strong></div><div><span>@L["History"]</span><a href="@Model.Page.Link("view",r.Id)">@L["Open full review history"]</a></div></div></details>
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalListRow Row, bool Primary)
+@using HrmsLogin.Pages.Dashboard
+@using System.Globalization
+@{
+    var pageModel = Model.Page;
+    var review = Model.Row;
+    var stage = AppraisalsModel.PersonalReviewStage(review);
+    var released = review.ReleasedScore.HasValue;
+    var canAct = pageModel.CanActOnAppraisal(review);
+    var initials = string.Concat(review.Reviewer.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+    var deadlines = new (string Label, DateOnly? Date)[]
+    {
+        ("Goals", review.GoalsDue), ("Self assessment", review.SelfDue),
+        ("Manager review", review.ManagerDue), ("HR finalization", review.FinalizationDue)
+    };
+    var sameDate = review.GoalsDue.HasValue && deadlines.All(item => item.Date == review.GoalsDue);
+    var managerFeedback = pageModel.ScorecardFeedback.GetValueOrDefault(review.Id);
+    var tone = stage == 4 ? "complete" : review.State == "CANCELLED" ? "overdue" : stage >= 0 ? "active" : "neutral";
+    var icon = stage == 4 ? "met" : review.State == "CANCELLED" ? "x-circle" : review.Legacy ? "archived" : stage == 0 ? "draft" : "missing";
+    var href = pageModel.AppraisalActionUrl(review);
+}
+<article class="score-surface appraisal-hub-card" aria-labelledby="appraisal-review-@review.Id">
+    <header>
+        <h3 id="appraisal-review-@review.Id">@review.Cycle</h3>
+        <p class="score-reviewer"><span class="score-avatar" aria-hidden="true">@initials</span>@L["Reviewer"] · @review.Reviewer</p>
+        <div class="appraisal-hub-badges">
+            <span class="score-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon) @AppraisalsModel.Label(review.State)</span>
+            @if (review.CycleState == "DRAFT") { <span class="score-pill" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Cycle not open"]</span> }
+            @if (!review.Legacy && review.Due is DateOnly due) { @await Html.PartialAsync("_MyAppraisalDeadline", (due, pageModel.Today, false, false)) }
+            @if (released) { <span class="score-pill" data-tone="complete">@L["Score {0}", $"{review.ReleasedScore:0.##} / 100"]</span> }
+        </div>
+    </header>
+    @await Html.PartialAsync("_MyAppraisalStepper", (review, false))
+    <div class="appraisal-hub-card-action">
+        <a class="dashboard-button @(Model.Primary ? "company-primary-button" : "company-cancel-button")" href="@href" data-smooth-navigation="@(href.Contains('#') ? "off" : null)">
+            @(canAct && stage == 0 ? L["Continue goals"] : canAct && stage == 1 ? L["Continue self-assessment"] : stage == 4 || review.Legacy && released ? L["View result"] : L["Track progress"])
+            @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
+        </a>
+    </div>
+    <details class="appraisal-hub-card-details">
+        <summary>@L["Review details"] @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</summary>
+        <div class="appraisal-hub-detail-body">
+            @if (!review.Legacy)
+            {
+                <div>
+                    <h4>@L["Stage deadlines"]</h4>
+                    @if (sameDate) { <p>@L["All stages due {0}", $"{review.GoalsDue:dd MMM yyyy}"]</p> }
+                    else
+                    {
+                        <dl class="appraisal-hub-deadlines">
+                            @foreach (var deadline in deadlines)
+                            {
+                                <div><dt>@L[deadline.Label]</dt><dd>@(deadline.Date?.ToString("dd MMM yyyy") ?? "—")</dd></div>
+                            }
+                        </dl>
+                    }
+                </div>
+            }
+            <div class="appraisal-hub-weight">
+                <h4>@L["Goals and weight"]</h4>
+                <p>@(review.GoalCount == 1 ? L["1 goal"] : L["{0} goals", review.GoalCount]) · @L["{0}% allocated", review.GoalWeight.ToString("0.##")]</p>
+                <progress max="100" value="@Math.Clamp(review.GoalWeight, 0, 100).ToString(CultureInfo.InvariantCulture)" aria-label="@L["Allocated goal weight"]"></progress>
+            </div>
+            <div>
+                <h4>@L["Latest manager feedback"]</h4>
+                @if (managerFeedback != null) { <blockquote>@managerFeedback</blockquote> }
+                else { <p>@L["No manager feedback has been released."]</p> }
+            </div>
+        </div>
+    </details>
 </article>

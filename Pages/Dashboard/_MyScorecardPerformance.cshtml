@@ -1,0 +1,36 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@{
+    var performance = Model.TaskPerformance;
+    var tiles = new (string Label, string Icon, string? Value, string Tone)[]
+    {
+        ("Completed this cycle", "met", performance is { Eligible: > 0 } ? $"{performance.Completed} / {performance.Eligible}" : null, "complete"),
+        ("On-time rate", "missing", performance?.OnTime is decimal rate ? $"{rate:0.##}%" : null, "active"),
+        ("Average quality", "target", performance?.Quality is decimal quality ? $"{quality:0.##} / 5" : null, "soon"),
+        ("Task performance", "list", performance?.Score is decimal score ? $"{score:0.##}%" : null, "active"),
+        ("Appraisal weight", "circle", performance != null ? $"{performance.Contribution}%" : null, "neutral")
+    };
+}
+<section class="my-detail-performance" aria-label="@L["Performance summary"]">
+    @foreach (var tile in tiles)
+    {
+        <div class="score-surface my-detail-stat">
+            <span class="score-icon" data-tone="@tile.Tone">@await Html.PartialAsync("_CorporateKpiIcon", tile.Icon)</span>
+            <div>
+                <span class="my-detail-stat-label">@L[tile.Label]</span>
+                @if (tile.Value == null)
+                {
+                    <strong class="my-detail-muted" aria-hidden="true">—</strong><small>@L["No data yet"]</small>
+                }
+                else { <strong>@tile.Value</strong> }
+            </div>
+            @if (tile.Label == "Task performance" && performance != null)
+            {
+                <button type="button" class="score-icon-button" popovertarget="my-scorecard-formula" aria-label="@L["How task performance is calculated"]" title="@L["How task performance is calculated"]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+                <div id="my-scorecard-formula" class="my-review-popover" popover>
+                    <strong>@L["How task performance is calculated"]</strong>
+                    <partial name="_TaskScoreFormula" model="performance" />
+                </div>
+            }
+        </div>
+    }
+</section>
