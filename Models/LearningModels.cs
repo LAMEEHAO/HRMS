@@ -173,12 +173,122 @@ public sealed class CourseVersion
     [Column("updated_at")]
     public DateTimeOffset? UpdatedAt { get; set; }
 
+    [Column("available_from")]
+    public DateOnly? AvailableFrom { get; set; }
+
+    [Column("available_until")]
+    public DateOnly? AvailableUntil { get; set; }
+
+    [StringLength(200)]
+    [Column("title")]
+    public string? Title { get; set; }
+
+    [StringLength(100)]
+    [Column("category")]
+    public string? Category { get; set; }
+
+    [Column("description")]
+    public string? Description { get; set; }
+
+    [StringLength(1000)]
+    [Column("skills")]
+    public string? Skills { get; set; }
+
+    [Column("duration_minutes")]
+    public int? DurationMinutes { get; set; }
+
+    [Column("is_mandatory")]
+    public bool? IsMandatory { get; set; }
+
+    [StringLength(30)]
+    [Column("training_type")]
+    public string? TrainingType { get; set; }
+
+    [StringLength(500)]
+    [Column("thumbnail_url")]
+    public string? ThumbnailUrl { get; set; }
+
+    [Column("certificate_validity_months")]
+    public int? CertificateValidityMonths { get; set; }
+
+    [Column("planned_audience_json")]
+    public string? PlannedAudienceJson { get; set; }
+
     [Column("deleted_at")]
     public DateTimeOffset? DeletedAt { get; set; }
+
+    [NotMapped]
+    public bool HasMetadataSnapshot => !string.IsNullOrWhiteSpace(Title);
+
+    public void CopyMetadataFrom(Course course)
+    {
+        Title = course.Title;
+        Category = course.Category;
+        Description = course.Description;
+        Skills = course.Skills;
+        DurationMinutes = course.DurationMinutes;
+        IsMandatory = course.IsMandatory;
+        TrainingType = course.TrainingType;
+        ThumbnailUrl = course.ThumbnailUrl;
+        CertificateValidityMonths = course.CertificateValidityMonths;
+    }
+
+    public void CopyMetadataFrom(CourseVersion? source, Course fallbackCourse)
+    {
+        if (source is not null && source.HasMetadataSnapshot)
+        {
+            Title = source.Title;
+            Category = source.Category;
+            Description = source.Description;
+            Skills = source.Skills;
+            DurationMinutes = source.DurationMinutes;
+            IsMandatory = source.IsMandatory;
+            TrainingType = source.TrainingType;
+            ThumbnailUrl = source.ThumbnailUrl;
+            CertificateValidityMonths = source.CertificateValidityMonths;
+            return;
+        }
+
+        CopyMetadataFrom(fallbackCourse);
+    }
+
+    public void ApplyMetadataTo(Course course)
+    {
+        if (!HasMetadataSnapshot) return;
+        course.Title = Title!;
+        course.Category = Category;
+        course.Description = Description;
+        course.Skills = Skills;
+        if (DurationMinutes.HasValue)
+        {
+            course.DurationMinutes = DurationMinutes;
+        }
+        if (IsMandatory.HasValue)
+        {
+            course.IsMandatory = IsMandatory.Value;
+        }
+        if (!string.IsNullOrWhiteSpace(TrainingType))
+        {
+            course.TrainingType = TrainingType;
+        }
+        course.ThumbnailUrl = ThumbnailUrl;
+        course.CertificateValidityMonths = CertificateValidityMonths;
+    }
+
+    public string ResolveTitle(Course? fallback) => HasMetadataSnapshot ? Title! : (fallback?.Title ?? string.Empty);
+    public string? ResolveCategory(Course? fallback) => HasMetadataSnapshot ? Category : fallback?.Category;
+    public string? ResolveDescription(Course? fallback) => HasMetadataSnapshot ? Description : fallback?.Description;
+    public string? ResolveSkills(Course? fallback) => HasMetadataSnapshot ? Skills : fallback?.Skills;
+    public int? ResolveDurationMinutes(Course? fallback) => HasMetadataSnapshot ? (DurationMinutes ?? fallback?.DurationMinutes) : fallback?.DurationMinutes;
+    public bool ResolveIsMandatory(Course? fallback) => HasMetadataSnapshot ? (IsMandatory ?? fallback?.IsMandatory ?? false) : (fallback?.IsMandatory ?? false);
+    public string ResolveTrainingType(Course? fallback) => HasMetadataSnapshot ? (TrainingType ?? fallback?.TrainingType ?? "ONLINE") : (fallback?.TrainingType ?? "ONLINE");
+    public string? ResolveThumbnailUrl(Course? fallback) => HasMetadataSnapshot ? ThumbnailUrl : fallback?.ThumbnailUrl;
+    public int? ResolveCertificateValidityMonths(Course? fallback) => HasMetadataSnapshot ? CertificateValidityMonths : fallback?.CertificateValidityMonths;
 
     public List<CourseModule> Modules { get; set; } = new();
     public CourseQuiz? Quiz { get; set; }
     public List<CourseEnrollment> Enrollments { get; set; } = new();
+    public List<CourseVersionPreAssignment> PreAssignments { get; set; } = new();
 }
 
 [Table("course_audience_companies")]
@@ -272,9 +382,12 @@ public sealed class CourseModule
 
 public enum ContentBlockType
 {
+    Text,
     Markdown,
     Video,
-    Pdf
+    Pdf,
+    Ppt,
+    Image
 }
 
 [Table("course_content_blocks")]
@@ -291,7 +404,7 @@ public sealed class CourseContentBlock
     [Required]
     [StringLength(30)]
     [Column("block_type")]
-    public string BlockType { get; set; } = "Markdown";
+    public string BlockType { get; set; } = "Text";
 
     [Required]
     [Column("content")]
@@ -341,6 +454,15 @@ public sealed class CourseQuiz
 
     [Column("retake_cooldown_minutes")]
     public int? RetakeCooldownMinutes { get; set; }
+
+    [Column("questions_to_draw")]
+    public int? QuestionsToDraw { get; set; }
+
+    [Column("shuffle_questions")]
+    public bool ShuffleQuestions { get; set; } = true;
+
+    [Column("shuffle_options")]
+    public bool ShuffleOptions { get; set; } = true;
 
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -606,6 +728,9 @@ public sealed class QuizAttempt
     [Column("answers_json")]
     public string? AnswersJson { get; set; } = "{}";
 
+    [Column("question_paper_json")]
+    public string? QuestionPaperJson { get; set; }
+
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -649,6 +774,49 @@ public sealed class CourseTargetEmployee
 
     [Column("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("deleted_at")]
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+[Table("course_version_pre_assignments")]
+public sealed class CourseVersionPreAssignment
+{
+    [Key]
+    [Column("id")]
+    public long Id { get; set; }
+
+    [Column("company_id")]
+    public long CompanyId { get; set; }
+    public Company? Company { get; set; }
+
+    [Column("course_id")]
+    public long CourseId { get; set; }
+    public Course? Course { get; set; }
+
+    [Column("course_version_id")]
+    public long CourseVersionId { get; set; }
+    public CourseVersion? Version { get; set; }
+
+    [Column("employee_id")]
+    public long EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    [Column("due_days_override")]
+    public int? DueDaysOverride { get; set; }
+
+    [Column("explicit_due_date")]
+    public DateOnly? ExplicitDueDate { get; set; }
+
+    [Column("assigned_by_user_id")]
+    public long? AssignedByUserId { get; set; }
+    public UserAccount? AssignedByUser { get; set; }
+
+    [Column("created_at")]
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    [Column("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
 
     [Column("deleted_at")]
     public DateTimeOffset? DeletedAt { get; set; }

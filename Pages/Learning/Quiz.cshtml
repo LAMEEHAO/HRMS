@@ -7,9 +7,10 @@
     ViewData["CurrentModule"] = "my-training";
     ViewData["HelpModule"] = "course-quiz";
     var role = Model.Definition.Slug;
+    var activeCount = Model.RenderedQuestions.Count > 0
+        ? Model.RenderedQuestions.Count
+        : (Model.ResultTotalQuestions > 0 ? Model.ResultTotalQuestions : Model.QuizData.Questions.Count(q => q.DeletedAt == null));
 }
-
-<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
@@ -18,16 +19,16 @@
         <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
         <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">@L["My Training"]</a>
         <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
-        <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id">@Model.CourseData.Title</a>
+        <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId">@Model.CourseData.Title</a>
         <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
         <strong class="lms-breadcrumb-current">@L["Assessment"]</strong>
     </nav>
 
     <div class="lms-quiz-container">
         <!-- Top Action Bar -->
-        <div class="player-top-bar">
+        <div class="player-top-bar lms-quiz-sticky-bar">
             <div>
-                <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+                <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId"
                    class="dashboard-button secondary sm">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
                     @L["Back to Course Modules"]
@@ -41,7 +42,13 @@
 
                 @if (Model.RemainingSeconds > 0)
                 {
-                    <span id="quizTimer" class="lms-timer-chip" data-remaining="@Model.RemainingSeconds" role="timer" aria-live="polite">
+                    <span id="quizTimer"
+                          class="lms-timer-chip@(Model.RemainingSeconds <= 60 ? " is-warning" : "")"
+                          data-remaining="@Model.RemainingSeconds"
+                          data-expired-label="@L["0:00 (Time Expired)"]"
+                          data-expired-notice="@L["Time limit reached for this assessment. Submitting your answers now."]"
+                          role="timer"
+                          aria-live="polite">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                         @L["Time Left:"] <strong id="timerDisplay">@(Model.RemainingSeconds / 60):@((Model.RemainingSeconds % 60).ToString("D2"))</strong>
                     </span>
@@ -64,10 +71,12 @@
             </div>
         }
 
+        <div id="quizTimerStatus" class="lms-alert error lms-hidden" role="alert" aria-live="assertive"></div>
+
         <!-- RESULT VIEW (When quiz is graded) -->
         @if (Model.ShowResult)
         {
-            var total = Model.QuizData.Questions.Count;
+            var total = Model.ResultTotalQuestions > 0 ? Model.ResultTotalQuestions : activeCount;
             <section class="lms-quiz-result @(Model.ResultPassed ? "passed" : "failed")" aria-label="@L["Assessment Results"]">
                 <div class="lms-result-icon @(Model.ResultPassed ? "passed" : "failed")" aria-hidden="true">
                     @if (Model.ResultPassed)
@@ -99,9 +108,9 @@
                             @L["View & Print Certificate"] &rarr;
                         </a>
                     }
-                    @if (!Model.ResultPassed && !Model.MaxAttemptsReached && !Model.CooldownActive)
+                    @if (!Model.ResultPassed && !Model.MaxAttemptsReached && !Model.CooldownActive && !Model.IsLockedByAvailability)
                     {
-                        <a asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id"
+                        <a asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId"
                            class="dashboard-button primary">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                             @L["Retake Assessment"]
@@ -160,33 +169,68 @@
             <span class="lms-header-kicker">@L["Knowledge Verification Assessment"]</span>
             <h1 class="lms-course-row-title">@Model.QuizData.Title</h1>
             <p class="lms-empty-desc lms-m-0">
-                @L["Answer all {0} questions below. You need at least {1}% to pass and earn your digital completion certificate.", Model.QuizData.Questions.Count, Model.QuizData.PassingScore]
+                @L["Answer all {0} questions below. You need at least {1}% to pass and earn your digital completion certificate.", activeCount, Model.QuizData.PassingScore]
             </p>
+            @if (Model.QuizData.QuestionsToDraw.HasValue && Model.BankQuestionCount > activeCount)
+            {
+                <div class="lms-course-row-meta lms-mt-sm">
+                    <span class="lms-badge badge-company">@L["{0} questions randomly drawn from a {1}-question bank", activeCount, Model.BankQuestionCount]</span>
+                </div>
+            }
         </header>
 
+        @if (Model.IsLockedByAvailability)
+        {
+            <section class="lms-card lms-locked-panel" role="status">
+                <h3>@(Model.IsUpcomingLock ? L["Course Not Open Yet"] : L["Course Availability Window Closed"])</h3>
+                <p>
+                    @if (Model.IsUpcomingLock && Model.AvailableFrom.HasValue)
+                    {
+                        @L["This course opens on {0}. You can begin your modules and assessment starting on that date.", Model.AvailableFrom.Value.ToString("dd MMM yyyy")]
+                    }
+                    else if (Model.AvailableUntil.HasValue)
+                    {
+                        @L["This course expired on {0}. Contact your HR administrator if you need access.", Model.AvailableUntil.Value.ToString("dd MMM yyyy")]
+                    }
+                    else
+                    {
+                        @L["This assessment is currently locked."]
+                    }
+                </p>
+                <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
+                    @L["Back to My Training"]
+                </a>
+            </section>
+        }
+
         <!-- QUIZ FORM -->
-        @if (!Model.ShowResult && !Model.MaxAttemptsReached && !Model.CooldownActive)
+        @if (!Model.ShowResult && !Model.MaxAttemptsReached && !Model.CooldownActive && !Model.IsLockedByAvailability)
         {
             <form id="quizSubmitForm" method="post" asp-page-handler="Submit" asp-route-courseId="@Model.CourseData.Id">
                 <input type="hidden" name="StartedAtTicks" value="@Model.StartedAtTicks" />
-
-                @for (var qIndex = 0; qIndex < Model.QuizData.Questions.Count; qIndex++)
+                @if (Model.EnrollmentId.HasValue)
                 {
-                    var question = Model.QuizData.Questions[qIndex];
-                    <article class="lms-quiz-card" aria-labelledby="qTitle-@question.Id">
-                        <div class="lms-course-row-meta">
-                            <span class="lms-badge badge-company">@L["Question {0} of {1}", qIndex + 1, Model.QuizData.Questions.Count]</span>
-                        </div>
-                        <h3 id="qTitle-@question.Id" class="lms-quiz-q-text">@question.QuestionText</h3>
+                    <input type="hidden" name="EnrollmentId" value="@Model.EnrollmentId.Value" />
+                }
 
-                        <div class="lms-quiz-options" role="radiogroup" aria-labelledby="qTitle-@question.Id">
-                            @foreach (var option in question.Options.OrderBy(o => o.OptionIndex))
+                @for (var qIndex = 0; qIndex < Model.RenderedQuestions.Count; qIndex++)
+                {
+                    var question = Model.RenderedQuestions[qIndex];
+                    <article class="lms-quiz-card" aria-labelledby="qTitle-@question.QuestionId">
+                        <div class="lms-course-row-meta">
+                            <span class="lms-badge badge-company">@L["Question {0} of {1}", qIndex + 1, Model.RenderedQuestions.Count]</span>
+                        </div>
+                        <h3 id="qTitle-@question.QuestionId" class="lms-quiz-q-text">@question.QuestionText</h3>
+
+                        <div class="lms-quiz-options" role="radiogroup" aria-labelledby="qTitle-@question.QuestionId">
+                            @foreach (var option in question.Options)
                             {
                                 <label class="lms-radio-card">
                                     <input type="radio"
-                                           name="Answers[@question.Id]"
+                                           name="Answers[@question.QuestionId]"
                                            value="@option.OptionIndex"
                                            required />
+                                    <span class="lms-option-letter">@option.DisplayLetter.</span>
                                     <span>@option.OptionText</span>
                                 </label>
                             }
@@ -204,35 +248,4 @@
     </div>
 </div>
 
-<script>
-    (function () {
-        var timerEl = document.getElementById('quizTimer');
-        if (!timerEl) return;
-
-        var remaining = parseInt(timerEl.getAttribute('data-remaining'), 10);
-        if (isNaN(remaining) || remaining <= 0) return;
-
-        var display = document.getElementById('timerDisplay');
-        var form = document.getElementById('quizSubmitForm');
-
-        var interval = setInterval(function () {
-            remaining--;
-            if (remaining <= 60) {
-                timerEl.classList.add('is-warning');
-            }
-            if (remaining <= 0) {
-                clearInterval(interval);
-                display.textContent = @Json.Serialize(L["0:00 (Time Expired)"].Value);
-                if (form) {
-                    alert(@Json.Serialize(L["Time limit reached for this assessment. Submitting your answers now."].Value));
-                    form.submit();
-                }
-                return;
-            }
-
-            var mins = Math.floor(remaining / 60);
-            var secs = remaining % 60;
-            display.textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
-        }, 1000);
-    })();
-</script>
+<script src="~/js/learning-quiz-timer.js" asp-append-version="true"></script>

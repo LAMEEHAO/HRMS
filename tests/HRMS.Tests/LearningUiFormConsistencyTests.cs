@@ -33,7 +33,9 @@ public class LearningUiFormConsistencyTests
     [InlineData("Pages/Learning/Records.cshtml", typeof(RecordsModel))]
     [InlineData("Pages/Learning/Audit.cshtml", typeof(AuditModel))]
     [InlineData("Pages/Learning/Manage.cshtml", typeof(ManageModel))]
+    [InlineData("Pages/Learning/AssignUsers.cshtml", typeof(AssignUsersModel))]
     [InlineData("Pages/Learning/SharedLibrary.cshtml", typeof(SharedLibraryModel))]
+    [InlineData("Pages/Learning/SharedAudience.cshtml", typeof(SharedAudienceModel))]
     [InlineData("Pages/Learning/CourseEdit.cshtml", typeof(CourseEditModel))]
     [InlineData("Pages/Learning/SharedCourseEdit.cshtml", typeof(SharedCourseEditModel))]
     public void AllPages_Forms_MatchPageModelHandlersAndProperties(string relativePath, Type pageModelType)
@@ -194,7 +196,9 @@ public class LearningUiFormConsistencyTests
     [InlineData("Pages/Learning/Records.cshtml")]
     [InlineData("Pages/Learning/Audit.cshtml")]
     [InlineData("Pages/Learning/Manage.cshtml")]
+    [InlineData("Pages/Learning/AssignUsers.cshtml")]
     [InlineData("Pages/Learning/SharedLibrary.cshtml")]
+    [InlineData("Pages/Learning/SharedAudience.cshtml")]
     [InlineData("Pages/Learning/CourseEdit.cshtml")]
     [InlineData("Pages/Learning/SharedCourseEdit.cshtml")]
     public void AllPages_ContainNoInlineStyleAttributes(string relativePath)
@@ -229,7 +233,9 @@ public class LearningUiFormConsistencyTests
     [InlineData("Pages/Learning/Records.cshtml")]
     [InlineData("Pages/Learning/Audit.cshtml")]
     [InlineData("Pages/Learning/Manage.cshtml")]
+    [InlineData("Pages/Learning/AssignUsers.cshtml")]
     [InlineData("Pages/Learning/SharedLibrary.cshtml")]
+    [InlineData("Pages/Learning/SharedAudience.cshtml")]
     [InlineData("Pages/Learning/CourseEdit.cshtml")]
     [InlineData("Pages/Learning/SharedCourseEdit.cshtml")]
     public void AllPages_UseSvgIconsInsteadOfEmojis(string relativePath)
@@ -258,8 +264,10 @@ public class LearningUiFormConsistencyTests
     [InlineData("Pages/Learning/TeamTraining.cshtml", new[] { "lms-team-card", "SendReminder", "lms-subrow" })]
     [InlineData("Pages/Learning/Records.cshtml", new[] { "lms-table", "ExportCsv", "data-label" })]
     [InlineData("Pages/Learning/Audit.cshtml", new[] { "lms-table", "ExportCsv", "lms-toolbar" })]
-    [InlineData("Pages/Learning/Manage.cshtml", new[] { "AssignStaff", "SyncEnrollments", "TogglePublish", "Archive" })]
-    [InlineData("Pages/Learning/SharedLibrary.cshtml", new[] { "SubmitVersion", "PublishVersion", "RetireVersion", "CreateDraft", "MoveLearners", "DeleteCourse" })]
+    [InlineData("Pages/Learning/Manage.cshtml", new[] { "AssignUsers", "TogglePublish", "Archive" })]
+    [InlineData("Pages/Learning/AssignUsers.cshtml", new[] { "lms-assign-grid", "Assign", "Unassign", "UpdateAudienceRules", "CopyFromPreviousVersion" })]
+    [InlineData("Pages/Learning/SharedLibrary.cshtml", new[] { "SubmitVersion", "PublishVersion", "ArchiveCourse", "RestoreCourse", "CreateDraft" })]
+    [InlineData("Pages/Learning/SharedAudience.cshtml", new[] { "SaveAudience", "ResetDraftAudience", "lms-scope-card", "audiencePickerPanel" })]
     [InlineData("Pages/Learning/CourseEdit.cshtml", new[] { "lms-stepper", "modulesContainer", "questionsContainer", "lms-sticky-footer", "CourseId" })]
     [InlineData("Pages/Learning/SharedCourseEdit.cshtml", new[] { "lms-stepper", "modulesContainer", "questionsContainer", "lms-sticky-footer", "CreateDraft" })]
     public void EveryLmsPage_ContainsRequiredKeyElementsAndStructure(string relativePath, string[] keyElements)

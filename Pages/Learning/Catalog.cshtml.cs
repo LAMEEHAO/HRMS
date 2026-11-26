@@ -16,10 +16,13 @@ public sealed class CatalogModel(
     INavigationPermissionService navigation,
     ICurrentCompanyContext companyContext,
     ICourseAccessService courseAccess,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ICompanyTimeService? companyTime = null) : PageModel
 {
+    private readonly ICompanyTimeService _companyTime = companyTime ?? new CompanyTimeService(db, companyContext);
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
+    public bool CanAssignUsers { get; private set; }
     public string? SelectedCategory { get; private set; }
     public string? SearchQuery { get; private set; }
 
@@ -49,7 +52,14 @@ public sealed class CatalogModel(
         string TargetAudienceType = "ALL",
         bool IsShared = false,
         bool CanEnroll = false,
-        string? Skills = null
+        string? Skills = null,
+        long? EnrollmentId = null,
+        int VersionNo = 1,
+        DateOnly? AvailableFrom = null,
+        DateOnly? AvailableUntil = null,
+        bool IsUpcoming = false,
+        bool IsExpiredWindow = false,
+        int? CompletedOlderVersionNo = null
     );
 
     public async Task<IActionResult> OnGetAsync(
@@ -70,6 +80,8 @@ public sealed class CatalogModel(
 
         var manageAccess = await navigation.GetModuleAccessAsync(User, "courses-training", ct);
         CanManage = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
+        var assignAccess = await navigation.GetModuleAccessAsync(User, "learning-assign-users", ct);
+        CanAssignUsers = assignAccess is not null;
         SelectedCategory = category;
         SearchQuery = q;
 
@@ -87,28 +99,85 @@ public sealed class CatalogModel(
                 .FirstOrDefaultAsync(ct);
         }
 
-        var enrollments = new Dictionary<long, CourseEnrollment>();
+        var enrollments = new Dictionary<long, (long Id, long? CourseVersionId, string Status, int ProgressPercentage)>();
+        var completedOlderVersionNos = new Dictionary<long, int>();
         if (employeeId.HasValue)
         {
             var list = await db.CourseEnrollments
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Where(e => e.EmployeeId == employeeId.Value && e.CompanyId == companyId.Value && e.DeletedAt == null && !e.RemovedByHr)
+                .Select(e => new
+                {
+                    e.Id,
+                    e.CourseId,
+                    e.CourseVersionId,
+                    e.Status,
+                    e.ProgressPercentage,
+                    e.EnrolledAt,
+                    VersionId = e.Version != null ? (long?)e.Version.Id : null,
+                    VersionNo = e.Version != null ? (int?)e.Version.VersionNo : null,
+                    VersionStatus = e.Version != null ? e.Version.Status : null,
+                    VersionAvailableFrom = e.Version != null ? e.Version.AvailableFrom : null,
+                    VersionAvailableUntil = e.Version != null ? e.Version.AvailableUntil : null,
+                    CourseVersions = e.Course!.Versions
+                        .Where(v => v.DeletedAt == null)
+                        .Select(v => new CourseVersionDescriptor(v.Id, v.VersionNo, v.Status, v.AvailableFrom, v.AvailableUntil))
+                        .ToList()
+                })
                 .ToListAsync(ct);
-            enrollments = list.ToDictionary(e => e.CourseId, e => e);
+
+            var evaluated = list.Select(e => new
+            {
+                e.Id,
+                e.CourseId,
+                e.CourseVersionId,
+                e.Status,
+                e.ProgressPercentage,
+                e.EnrolledAt,
+                e.VersionNo,
+                IsRetiredOrSuperseded = CourseVersionService.IsRetiredOrSupersededEnrollment(
+                    e.CourseVersionId,
+                    e.VersionId.HasValue
+                        ? new CourseVersionDescriptor(
+                            e.VersionId.Value,
+                            e.VersionNo ?? 1,
+                            e.VersionStatus ?? "Draft",
+                            e.VersionAvailableFrom,
+                            e.VersionAvailableUntil)
+                        : null,
+                    e.CourseVersions)
+            }).ToList();
+
+            enrollments = evaluated
+                .Where(e => !e.IsRetiredOrSuperseded)
+                .GroupBy(e => e.CourseId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var top = g.OrderByDescending(e => e.Status != "Completed")
+                            .ThenByDescending(e => e.VersionNo ?? 1)
+                            .ThenByDescending(e => e.EnrolledAt)
+                            .First();
+                        return (top.Id, top.CourseVersionId, top.Status, top.ProgressPercentage);
+                    });
+
+            completedOlderVersionNos = evaluated
+                .Where(e => string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase) && e.IsRetiredOrSuperseded)
+                .GroupBy(e => e.CourseId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Max(e => e.VersionNo ?? 1));
         }
+
+        var today = await _companyTime.GetTodayForCompanyAsync(companyId.Value, ct);
+        var curEmpId = employeeId ?? 0;
+        var curDeptId = employeeDepartmentId ?? 0;
 
         var query = db.Courses
             .AsNoTracking()
-            .Include(c => c.Versions)
-                .ThenInclude(v => v.Modules)
-            .Include(c => c.Versions)
-                .ThenInclude(v => v.Quiz)
-            .Include(c => c.Quizzes)
-            .Include(c => c.Modules)
-            .Include(c => c.AudienceCompanies)
-            .Include(c => c.AudienceDepartments)
-            .Include(c => c.TargetDepartments)
-            .Include(c => c.TargetEmployees)
+            .AsSplitQuery()
             .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.CompanyId == null || c.CompanyId == companyId.Value));
 
         if (!string.IsNullOrWhiteSpace(category))
@@ -125,16 +194,68 @@ public sealed class CatalogModel(
         var courses = await query
             .OrderByDescending(c => c.IsMandatory)
             .ThenBy(c => c.Title)
+            .Select(c => new
+            {
+                c.Id,
+                c.CompanyId,
+                c.Title,
+                c.Category,
+                c.Description,
+                c.DurationMinutes,
+                c.IsMandatory,
+                c.TrainingType,
+                c.ThumbnailUrl,
+                c.TargetAudienceType,
+                c.EnrolmentMode,
+                c.AudienceScope,
+                c.Skills,
+                Versions = c.Versions
+                    .Where(v => v.DeletedAt == null)
+                    .OrderByDescending(v => v.VersionNo)
+                    .Select(v => new
+                    {
+                        v.Id,
+                        v.VersionNo,
+                        v.Status,
+                        v.AvailableFrom,
+                        v.AvailableUntil,
+                        v.Title,
+                        v.Category,
+                        v.Description,
+                        v.DurationMinutes,
+                        v.IsMandatory,
+                        v.TrainingType,
+                        v.ThumbnailUrl,
+                        v.Skills,
+                        ModulesCount = v.Modules.Count(m => m.DeletedAt == null),
+                        HasQuiz = v.Quiz != null && v.Quiz.DeletedAt == null
+                    })
+                    .ToList(),
+                LegacyModulesCount = c.Modules.Count(m => m.DeletedAt == null),
+                HasLegacyQuiz = c.Quizzes.Any(qz => qz.DeletedAt == null),
+                HasCompanyAudience = c.AudienceCompanies.Any(ac => ac.CompanyId == companyId.Value && ac.DeletedAt == null),
+                HasAllDeptsAudience = c.AudienceCompanies.Any(ac => ac.CompanyId == companyId.Value && ac.AllDepartments && ac.DeletedAt == null),
+                MatchesAudienceDept = curDeptId > 0 && c.AudienceDepartments.Any(ad => ad.CompanyId == companyId.Value && ad.DepartmentId == curDeptId && ad.DeletedAt == null),
+                MatchesTargetDept = c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null),
+                MatchesTargetEmp = c.TargetEmployees.Any(te => te.EmployeeId == curEmpId && te.DeletedAt == null)
+            })
             .ToListAsync(ct);
 
-        var curEmpId = employeeId ?? 0;
-        var curDeptId = employeeDepartmentId ?? 0;
-
-        // Apply eligibility and ASSIGNED_ONLY filtering
+        // Apply eligibility, ASSIGNED_ONLY, and Start/End date availability filtering
         var visibleCourses = courses.Where(c =>
         {
             var isEnrolled = enrollments.ContainsKey(c.Id);
-            if (isEnrolled) return true; // Existing enrolments always retain access
+            if (isEnrolled) return true; // Existing enrolments remain visible with status lock if upcoming/expired
+
+            var pubVer = c.Versions.FirstOrDefault(v => string.Equals(v.Status, "Published", StringComparison.OrdinalIgnoreCase));
+            if (pubVer != null)
+            {
+                var availState = CourseVersionService.ResolveAvailabilityState(pubVer.Status, pubVer.AvailableFrom, pubVer.AvailableUntil, today);
+                if (availState is CourseAvailabilityState.Scheduled or CourseAvailabilityState.Expired)
+                {
+                    return false;
+                }
+            }
 
             var isShared = c.CompanyId == null;
             if (isShared)
@@ -152,23 +273,26 @@ public sealed class CatalogModel(
                     return true;
                 }
 
-                var audCompany = c.AudienceCompanies.FirstOrDefault(ac => ac.CompanyId == companyId.Value && ac.DeletedAt == null);
-                if (audCompany == null) return false;
-                if (audCompany.AllDepartments) return true;
+                if (!c.HasCompanyAudience) return false;
+                if (c.HasAllDeptsAudience) return true;
 
                 if (curDeptId <= 0) return false;
-                return c.AudienceDepartments.Any(ad => ad.CompanyId == companyId.Value && ad.DepartmentId == curDeptId && ad.DeletedAt == null);
+                return c.MatchesAudienceDept;
             }
 
-            // Company course
-            if (CanManage) return true;
-
+            // Company course: Assigned Only stays hidden from Catalogue until assigned!
             var targetAudience = c.TargetAudienceType ?? "ALL";
+            if (string.Equals(targetAudience, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             return targetAudience switch
             {
-                "DEPARTMENT" => c.TargetDepartments.Any(td => td.DepartmentId == curDeptId && td.DeletedAt == null),
-                "INDIVIDUAL" => c.TargetEmployees.Any(te => te.EmployeeId == curEmpId && te.DeletedAt == null),
-                _ => true
+                "ALL" => true,
+                "DEPARTMENT" => c.MatchesTargetDept,
+                "INDIVIDUAL" => c.MatchesTargetEmp,
+                _ => false
             };
         }).ToList();
 
@@ -178,8 +302,20 @@ public sealed class CatalogModel(
             var safeThumb = LearningUrlValidator.SanitizeRenderUrl(c.ThumbnailUrl);
             var isShared = c.CompanyId == null;
 
+            var latestPublished = c.Versions.FirstOrDefault(v => string.Equals(v.Status, "Published", StringComparison.OrdinalIgnoreCase));
+            var displayVersion = (isEnrolled && enrollment.CourseVersionId.HasValue)
+                ? c.Versions.FirstOrDefault(v => v.Id == enrollment.CourseVersionId.Value)
+                : null;
+            displayVersion ??= latestPublished ?? c.Versions.FirstOrDefault(v => v.VersionNo == 1);
+
+            var verAvailState = displayVersion != null
+                ? CourseVersionService.ResolveAvailabilityState(displayVersion.Status, displayVersion.AvailableFrom, displayVersion.AvailableUntil, today)
+                : CourseAvailabilityState.Active;
+            var isUpcoming = (!isEnrolled || enrollment.Status != "Completed") && verAvailState == CourseAvailabilityState.Scheduled;
+            var isExpiredWindow = isEnrolled && enrollment.Status != "Completed" && verAvailState == CourseAvailabilityState.Expired;
+
             bool canEnroll = false;
-            if (!isEnrolled)
+            if (!isEnrolled && !isUpcoming && verAvailState != CourseAvailabilityState.Expired)
             {
                 if (isShared)
                 {
@@ -192,39 +328,41 @@ public sealed class CatalogModel(
                 }
             }
 
-            CourseVersion? displayVersion = null;
-            if (isEnrolled && enrollment?.CourseVersionId != null)
-            {
-                displayVersion = c.Versions.FirstOrDefault(v => v.Id == enrollment.CourseVersionId && v.DeletedAt == null);
-            }
-            displayVersion ??= c.LatestPublishedVersion ?? c.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
-
             var moduleCount = displayVersion != null
-                ? displayVersion.Modules.Count(m => m.DeletedAt == null)
-                : c.Modules.Count(m => m.DeletedAt == null);
+                ? displayVersion.ModulesCount
+                : c.LegacyModulesCount;
 
             var hasQuiz = displayVersion != null
-                ? displayVersion.Quiz != null && displayVersion.Quiz.DeletedAt == null
-                : ((c.Quiz != null && c.Quiz.DeletedAt == null) || c.Quizzes.Any(q => q.DeletedAt == null));
+                ? displayVersion.HasQuiz
+                : (c.Versions.Any(v => v.HasQuiz) || c.HasLegacyQuiz);
 
+            var hasDisplayMeta = displayVersion != null && !string.IsNullOrWhiteSpace(displayVersion.Title);
+            var resolvedThumb = hasDisplayMeta ? LearningUrlValidator.SanitizeRenderUrl(displayVersion!.ThumbnailUrl) : safeThumb;
             return new CourseCardView(
                 c.Id,
-                c.Title,
-                c.Category,
-                c.Description,
-                c.DurationMinutes,
-                c.IsMandatory,
-                c.TrainingType,
-                safeThumb,
+                hasDisplayMeta ? displayVersion!.Title! : c.Title,
+                hasDisplayMeta ? displayVersion!.Category : c.Category,
+                hasDisplayMeta ? displayVersion!.Description : c.Description,
+                hasDisplayMeta ? (displayVersion!.DurationMinutes ?? c.DurationMinutes) : c.DurationMinutes,
+                hasDisplayMeta ? (displayVersion!.IsMandatory ?? c.IsMandatory) : c.IsMandatory,
+                hasDisplayMeta ? (displayVersion!.TrainingType ?? c.TrainingType) : c.TrainingType,
+                resolvedThumb,
                 moduleCount,
                 hasQuiz,
                 isEnrolled,
-                enrollment?.Status,
-                enrollment?.ProgressPercentage ?? 0,
+                isEnrolled ? enrollment.Status : null,
+                isEnrolled ? enrollment.ProgressPercentage : 0,
                 c.TargetAudienceType ?? "ALL",
                 isShared,
                 canEnroll,
-                c.Skills
+                hasDisplayMeta ? displayVersion!.Skills : c.Skills,
+                isEnrolled ? enrollment.Id : null,
+                displayVersion?.VersionNo ?? 1,
+                displayVersion?.AvailableFrom,
+                displayVersion?.AvailableUntil,
+                isUpcoming,
+                isExpiredWindow,
+                completedOlderVersionNos.TryGetValue(c.Id, out var prevVerNo) ? prevVerNo : null
             );
         }).ToList();
 

@@ -33,33 +33,50 @@ public sealed class CourseAutoEnrollReconcileService(
             // 1. Identify all published auto-enroll courses (company auto-enroll or shared REQUIRED)
             var autoCourses = await db.Courses
                 .AsNoTracking()
+                .AsSplitQuery()
+                .Include(c => c.Versions)
                 .Include(c => c.TargetDepartments)
                 .Include(c => c.TargetEmployees)
                 .Include(c => c.AudienceCompanies)
                 .Include(c => c.AudienceDepartments)
-                .Where(c => c.DeletedAt == null && c.Status == "Published" && (c.AutoEnroll || (c.CompanyId == null && c.EnrolmentMode == "REQUIRED")))
+                .Where(c => c.DeletedAt == null && c.Status == "Published"
+                    && (c.AutoEnroll || (c.CompanyId == null && c.EnrolmentMode == "REQUIRED"))
+                    && c.TargetAudienceType != "ASSIGNED_ONLY")
                 .ToListAsync(ct);
 
             if (autoCourses.Count == 0) return 0;
 
             // 2. Process companies in batches
-            var companyIds = await db.Companies
+            var companies = await db.Companies
                 .AsNoTracking()
                 .Where(c => c.DeletedAt == null && c.IsActive)
-                .Select(c => c.Id)
+                .Select(c => new { c.Id, c.Timezone })
                 .ToListAsync(ct);
 
             var totalEnrolled = 0;
 
-            foreach (var companyId in companyIds)
+            foreach (var company in companies)
             {
                 if (ct.IsCancellationRequested) break;
+                var companyId = company.Id;
+                var zone = CompanyTimeService.Resolve(company.Timezone);
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
 
                 var applicableCourses = autoCourses
                     .Where(c => c.CompanyId == companyId || (c.CompanyId == null && (
                         string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase) ||
                         c.AudienceCompanies.Any(ac => ac.CompanyId == companyId && ac.DeletedAt == null)
                     )))
+                    .Where(c =>
+                    {
+                        var pubVer = c.Versions
+                            .Where(v => v.Status == "Published" && v.DeletedAt == null)
+                            .OrderByDescending(v => v.VersionNo)
+                            .FirstOrDefault();
+                        if (pubVer is null) return true;
+                        var state = CourseVersionService.ResolveAvailabilityState(pubVer, today);
+                        return state == CourseAvailabilityState.Active;
+                    })
                     .ToList();
 
                 if (applicableCourses.Count == 0) continue;

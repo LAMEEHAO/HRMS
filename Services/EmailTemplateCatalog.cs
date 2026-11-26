@@ -341,6 +341,15 @@ public static class EmailTemplateCatalog
             "ActionLink",
             "CourseTitle"
         );
+        Add(
+            "TRAINING_RECERTIFICATION_REMINDER",
+            "Learning",
+            "Training recertification reminder",
+            "Certificate Renewal Reminder · {{CourseTitle}}",
+            "Dear {{EmployeeName}},\n\nThis is a reminder from {{SupervisorName}} that your training certificate for the following course has expired and requires recertification on the HRMS Learning Portal:\n\n**Course Details**\n- Title: {{CourseTitle}}\n- Category: {{Category}}\n- Certificate Expired: {{ExpiredDate}}\n\nPlease sign in to the learning portal and select Recertify Now to renew your certification:\n{{ActionLink}}\n\nBest regards,\n{{SupervisorName}}\nHRMS Learning & Development",
+            "ActionLink",
+            "CourseTitle"
+        );
         return list;
     }
 
@@ -363,7 +372,7 @@ public static class EmailTemplateCatalog
                     "Salary" => "RM 4,500.00 (sample)",
                     "OfferNo" => "OFF-2026-001 (sample)",
                     "PositionTitle" => "Software Engineer (sample)",
-                    "StartDate" or "ExpiryDate" or "LinkExpiryDate" or "DueDate" =>
+                    "StartDate" or "ExpiryDate" or "LinkExpiryDate" or "DueDate" or "ExpiredDate" =>
                         "01 Jan 2030 (sample)",
                     "SupervisorName" => "Jane Doe (sample)",
                     "CourseTitle" => "Cybersecurity & PDPA Compliance (sample)",

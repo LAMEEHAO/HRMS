@@ -35,6 +35,17 @@ public sealed class CourseCertificateService(HrmsDbContext db)
             activeCert.UpdatedAt = now;
         }
 
+        var version = enrollment.Version;
+        if (version is null && enrollment.CourseVersionId.HasValue)
+        {
+            version = await db.CourseVersions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.Id == enrollment.CourseVersionId.Value && v.DeletedAt == null, ct);
+        }
+        var validityMonths = version is not null
+            ? version.ResolveCertificateValidityMonths(course)
+            : course.CertificateValidityMonths;
+
         var newCert = new CourseCertificate
         {
             EnrollmentId = enrollment.Id,
@@ -42,7 +53,7 @@ public sealed class CourseCertificateService(HrmsDbContext db)
             CourseId = course.Id,
             CertificateCode = GenerateCertificateCode(),
             IssueDate = now,
-            ExpiryDate = course.CertificateValidityMonths is int months
+            ExpiryDate = validityMonths is int months
                 ? now.AddMonths(months)
                 : null,
             CreatedAt = now

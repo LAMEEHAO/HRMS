@@ -289,6 +289,14 @@ public sealed class ModuleModel(
         }
 
         if (
+            moduleSlug.Equals("learning-assign-users", StringComparison.OrdinalIgnoreCase)
+            || moduleSlug.Equals("assign-users", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return RedirectToPage("/Learning/AssignUsers", new { roleDashboard });
+        }
+
+        if (
             moduleSlug.Equals("team-training", StringComparison.OrdinalIgnoreCase)
             || moduleSlug.Equals("team-training-progress", StringComparison.OrdinalIgnoreCase)
         )

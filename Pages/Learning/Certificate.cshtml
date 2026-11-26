@@ -9,8 +9,6 @@
     var role = Model.Definition.Slug;
 }
 
-<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
-
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
     <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
@@ -33,7 +31,7 @@
         <p class="lms-cert-recipient-pre">@L["This is to officially certify that"]</p>
         <h2 class="lms-cert-recipient-name">@Model.LearnerName</h2>
         <p class="lms-cert-course-pre">@L["has successfully completed all required modules and passed the graded assessment for"]</p>
-        <h3 class="lms-cert-course-name">@Model.CertificateData.Course?.Title</h3>
+        <h3 class="lms-cert-course-name">@Model.CourseTitle</h3>
 
         <div class="lms-cert-meta-grid">
             <div>
