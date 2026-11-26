@@ -1,0 +1,952 @@
+@page "/Learning/SharedAudience"
+@model HrmsLogin.Pages.Learning.SharedAudienceModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Manage Audience"].Value;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "shared-course-library";
+    ViewData["HelpModule"] = "shared-course-library";
+    var role = Model.Definition.Slug;
+
+    var targetCompaniesCount = Model.CompanyStats.Count;
+    var totalEligible = Model.CompanyStats.Sum(c => c.EligibleCount);
+    var totalEnrolled = Model.CompanyStats.Sum(c => c.EnrolledCount);
+    var totalCompleted = Model.CompanyStats.Sum(c => c.CompletedCount);
+    var avgCompletionPct = totalEnrolled > 0 ? (int)Math.Round(totalCompleted * 100.0 / totalEnrolled) : 0;
+    var isLocked = !Model.CanEdit || Model.IsRetired;
+}
+
+<div class="learning-container dashboard-enter">
+    <!-- Breadcrumb -->
+    <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">&rsaquo;</span>
+        <span>@L["Platform Administration"]</span>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">&rsaquo;</span>
+        <a asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">@L["Shared Course Library"]</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">&rsaquo;</span>
+        <strong class="lms-breadcrumb-current">@L["Manage Audience"]</strong>
+    </nav>
+
+    <!-- Page Header -->
+    <header class="lms-page-header">
+        <div class="lms-header-main">
+            <span class="lms-header-kicker">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                @L["Platform Audience & Distribution"]
+            </span>
+            <h1>@L["Manage Shared Course Audience"]</h1>
+            <p>@L["Configure enrolment mode, completion deadlines, and eligible operating companies & departments for shared courses."]</p>
+        </div>
+        <div class="lms-header-actions">
+            @if (Model.SelectedCourse != null && Model.CanEdit)
+            {
+                <a class="dashboard-button secondary"
+                   asp-page="/Learning/SharedCourseEdit"
+                   asp-route-id="@Model.SelectedCourse.Id"
+                   asp-route-versionId="@Model.TargetVersionId"
+                   asp-route-roleDashboard="@role">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                    @L["Edit Course Content"]
+                </a>
+            }
+            @if (Model.CanCreate)
+            {
+                <a class="dashboard-button primary" asp-page="/Learning/SharedCourseEdit" asp-route-roleDashboard="@role">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    @L["Create Shared Course"]
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="lms-alert success" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <div>@Model.Message</div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="lms-alert error" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    <!-- Tabs Navigation -->
+    <nav class="lms-tabs" aria-label="@L["Shared Library Sections"]">
+        <a class="lms-tab-link"
+           asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="courses">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            @L["Shared Courses"]
+        </a>
+        <a class="lms-tab-link active"
+           asp-page="/Learning/SharedAudience" asp-route-roleDashboard="@role" asp-route-courseId="@Model.SelectedCourseId"
+           aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+            @L["Manage Audience"]
+        </a>
+        <a class="lms-tab-link"
+           asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            @L["Aggregate Report"]
+        </a>
+        <a class="lms-tab-link"
+           asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="audit">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            @L["Platform Audit Trail"]
+        </a>
+    </nav>
+
+    @if (Model.CourseOptions.Count == 0 || Model.SelectedCourse is null)
+    {
+        <section class="lms-card">
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                </div>
+                <h3 class="lms-empty-title">@L["No Shared Courses Found"]</h3>
+                <p class="lms-empty-desc">@L["Create a shared course template before configuring operating company audiences and enrolment rules."]</p>
+                @if (Model.CanCreate)
+                {
+                    <a class="dashboard-button primary" asp-page="/Learning/SharedCourseEdit" asp-route-roleDashboard="@role">
+                        @L["Create First Shared Course"] &rarr;
+                    </a>
+                }
+            </div>
+        </section>
+    }
+    else
+    {
+        var sc = Model.SelectedCourse;
+        var displayStatus = Model.IsPreManageMode ? Model.TargetVersionStatus : sc.CourseStatus;
+        var scStatusClass = string.Equals(displayStatus, "PendingApproval", StringComparison.OrdinalIgnoreCase)
+            ? "pending"
+            : displayStatus.ToLowerInvariant();
+        var availClass = Model.IsPreManageMode
+            ? "is-draft"
+            : sc.AvailabilityState switch
+            {
+                HrmsLogin.Services.CourseAvailabilityState.Scheduled => "is-upcoming",
+                HrmsLogin.Services.CourseAvailabilityState.Expired => "is-expired",
+                HrmsLogin.Services.CourseAvailabilityState.Active => "is-active",
+                _ => "is-draft"
+            };
+
+        <!-- Unified Course Context Switcher -->
+        <section class="lms-course-switcher-card" aria-label="@L["Course Selection"]">
+            <div class="lms-ctx-top">
+                <form method="get" class="lms-ctx-selector-group">
+                    <input type="hidden" name="roleDashboard" value="@role" />
+                    <div class="lms-ctx-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    </div>
+                    <div class="lms-ctx-selector-wrap">
+                        <label class="lms-ctx-label" for="sharedAudienceCourseSelect">@L["Select Shared Course"]</label>
+                        <select id="sharedAudienceCourseSelect" name="courseId" class="lms-select lms-ctx-select" onchange="this.form.submit()">
+                            @foreach (var opt in Model.CourseOptions)
+                            {
+                                var optLabel = opt.HasDraftVersion && opt.PublishedVersionNo.HasValue && opt.DraftVersionNo.HasValue
+                                    ? $"{opt.Title} — v{opt.PublishedVersionNo} ({L[opt.CourseStatus].Value}) + Draft v{opt.DraftVersionNo}"
+                                    : $"{opt.Title} — v{opt.PublishedVersionNo ?? opt.CurrentVersionNo} ({L[opt.CourseStatus].Value})";
+                                <option value="@opt.Id" selected="@(opt.Id == Model.SelectedCourseId ? "selected" : null)">
+                                    @optLabel
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </form>
+
+                <div class="lms-ctx-meta-pills">
+                    <span class="lms-badge badge-company">v@(Model.TargetVersionNo)</span>
+                    <span class="lms-status-pill @scStatusClass">
+                        <span class="lms-status-dot" aria-hidden="true"></span>
+                        @L[displayStatus]
+                    </span>
+                    <span class="lms-availability-chip @availClass">
+                        @if (Model.IsPreManageMode)
+                        {
+                            @L["Pre-Manage Audience"]
+                        }
+                        else if (sc.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Scheduled && sc.AvailableFrom.HasValue)
+                        {
+                            @L["Starts {0}", sc.AvailableFrom.Value.ToString("dd MMM yyyy")]
+                        }
+                        else if (sc.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Expired && sc.AvailableUntil.HasValue)
+                        {
+                            @L["Ended {0}", sc.AvailableUntil.Value.ToString("dd MMM yyyy")]
+                        }
+                        else if (sc.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Active)
+                        {
+                            @(sc.AvailableUntil.HasValue ? L["Until {0}", sc.AvailableUntil.Value.ToString("dd MMM yyyy")] : L["No Expiry"])
+                        }
+                        else
+                        {
+                            @L[sc.CourseStatus]
+                        }
+                    </span>
+                    <span class="lms-badge badge-group">@Model.Input.EnrolmentMode</span>
+                </div>
+            </div>
+
+            @if (Model.HasSeparatePublishedVersion && Model.PublishedVersionId.HasValue && Model.DraftVersionId.HasValue)
+            {
+                <div class="lms-assign-version-bar" role="navigation" aria-label="@L["Target Version"]">
+                    <span class="lms-assign-version-label">@L["Target Version:"]</span>
+                    <a class="lms-version-pill @(!Model.IsPreManageMode ? "is-selected" : "") published"
+                       asp-page="/Learning/SharedAudience"
+                       asp-route-courseId="@sc.Id"
+                       asp-route-versionId="@Model.PublishedVersionId.Value"
+                       asp-route-roleDashboard="@role">
+                        <strong>v@(Model.PublishedVersionNo)</strong>
+                        <span>@L["Published"]</span>
+                        <span class="lms-version-count">@L["Live"]</span>
+                    </a>
+                    <a class="lms-version-pill @(Model.IsPreManageMode ? "is-selected" : "") @(string.Equals(Model.DraftVersionStatus, "PendingApproval", StringComparison.OrdinalIgnoreCase) ? "pending" : "draft")"
+                       asp-page="/Learning/SharedAudience"
+                       asp-route-courseId="@sc.Id"
+                       asp-route-versionId="@Model.DraftVersionId.Value"
+                       asp-route-roleDashboard="@role">
+                        <strong>v@(Model.DraftVersionNo)</strong>
+                        <span>@L[Model.DraftVersionStatus ?? "Draft"]</span>
+                        <span class="lms-version-count">@(Model.HasCustomDraftPlan ? L["Planned"] : L["Pre-Manage"])</span>
+                    </a>
+                </div>
+            }
+
+            @if (Model.IsPreManageMode)
+            {
+                <div class="lms-ctx-notice is-warn" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <div>
+                        @if (Model.HasSeparatePublishedVersion && Model.PublishedVersionNo.HasValue)
+                        {
+                            @L["Pre-Manage Audience (Draft v{0}): Changes saved here will NOT affect live v{1} or enrol anyone now. They will automatically take effect when v{0} is published.", Model.TargetVersionNo, Model.PublishedVersionNo.Value]
+                        }
+                        else
+                        {
+                            @L["Pre-Manage Audience (Draft v{0}): Configure target operating companies, departments, and enrolment rules ahead of time. No operating companies or learners can see this course until v{0} is published.", Model.TargetVersionNo]
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (Model.IsRetired)
+            {
+                <div class="lms-ctx-notice is-error" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <div>@L["This shared course is Retired and its audience rules are locked. Create and publish a new version before changing distribution settings."]</div>
+                </div>
+            }
+        </section>
+
+        <!-- Compact Single-Row KPI Strip -->
+        <section class="learning-metrics-grid lms-metrics-4" aria-label="@L["Audience Distribution Overview"]">
+            <article class="metric-card hoverable blue">
+                <div class="metric-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                </div>
+                <div>
+                    <strong>@targetCompaniesCount</strong>
+                    <span>@(Model.IsPreManageMode ? L["Planned Companies"] : L["Target Companies"])</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable cyan">
+                <div class="metric-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <div>
+                    <strong>@totalEligible</strong>
+                    <span>@(Model.IsPreManageMode ? L["Projected Eligible Staff"] : L["Eligible Staff"])</span>
+                </div>
+            </article>
+            @if (Model.IsPreManageMode)
+            {
+                <article class="metric-card hoverable amber">
+                    <div class="metric-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    </div>
+                    <div>
+                        <strong>v@(Model.TargetVersionNo)</strong>
+                        <span>@L["Draft Target Version"]</span>
+                    </div>
+                </article>
+                <article class="metric-card hoverable green">
+                    <div class="metric-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div>
+                        <strong>@(Model.HasCustomDraftPlan ? L["Pre-Set"] : (Model.HasSeparatePublishedVersion ? L["Inherits v{0}", Model.PublishedVersionNo ?? 1] : L["Draft"]))</strong>
+                        <span>@L["Audience Plan Status"]</span>
+                    </div>
+                </article>
+            }
+            else
+            {
+                <article class="metric-card hoverable amber">
+                    <div class="metric-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+                    </div>
+                    <div>
+                        <strong>@totalEnrolled</strong>
+                        <span>@L["Total Enrolled"]</span>
+                    </div>
+                </article>
+                <article class="metric-card hoverable green">
+                    <div class="metric-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                    </div>
+                    <div>
+                        <strong>@avgCompletionPct%</strong>
+                        <span>@L["Completion Rate"]</span>
+                    </div>
+                </article>
+            }
+        </section>
+
+        <!-- Two-Column Distribution Workspace -->
+        <div class="lms-audience-grid">
+            <!-- Left: Configuration Rules Form -->
+            <section class="lms-card lms-ws-card" aria-label="@L["Enrolment Mode & Group Audience"]">
+                <header class="lms-ws-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@(Model.IsPreManageMode ? L["Draft v{0} Pre-Manage Audience", Model.TargetVersionNo] : L["Distribution Governance"])</span>
+                        <h2>@(Model.IsPreManageMode ? L["Planned Audience & Enrolment Rules (Draft v{0})", Model.TargetVersionNo] : L["Distribution & Enrolment Rules"])</h2>
+                        <p class="lms-card-subtitle">@L["Control whether this shared course is assigned by operating company HR in Company Course Management, self-enrolled from the catalogue, or mandatory across eligible staff."]</p>
+                    </div>
+                </header>
+
+                <form method="post" asp-page-handler="SaveAudience">
+                    <input type="hidden" asp-for="Input.CourseId" />
+                    <input type="hidden" asp-for="Input.VersionId" />
+
+                    <!-- Step 1: Enrolment Mode & Deadline -->
+                    <div class="lms-ws-section">
+                        <div class="lms-ws-section-head">
+                            <span class="lms-step-num" aria-hidden="true">1</span>
+                            <div>
+                                <h3 class="lms-ws-section-title">@L["Enrolment Mode"] <span class="required">*</span></h3>
+                                <p class="lms-ws-section-sub">@L["Choose how learners across target companies access this course."]</p>
+                            </div>
+                        </div>
+
+                        <div class="lms-mode-grid">
+                            <label class="lms-scope-card is-tile">
+                                <span class="lms-scope-tile-top">
+                                    <span class="lms-scope-tile-icon" aria-hidden="true">
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                    </span>
+                                    <input type="radio" asp-for="Input.EnrolmentMode" value="ASSIGNED_ONLY" id="modeAssignedOnly" onchange="onSharedAudienceChanged()" disabled="@(isLocked ? "disabled" : null)" />
+                                </span>
+                                <span class="lms-scope-tile-title">
+                                    @L["Assigned Only"]
+                                    <span class="lms-micro-tag">@L["Default"]</span>
+                                </span>
+                                <span class="lms-scope-tile-desc">@L["Dedicated assignment by operating company HR in Assign Users; hidden from employee Course Catalogue until assigned."]</span>
+                            </label>
+
+                            <label class="lms-scope-card is-tile">
+                                <span class="lms-scope-tile-top">
+                                    <span class="lms-scope-tile-icon" aria-hidden="true">
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    </span>
+                                    <input type="radio" asp-for="Input.EnrolmentMode" value="SELF" id="modeSelf" onchange="onSharedAudienceChanged()" disabled="@(isLocked ? "disabled" : null)" />
+                                </span>
+                                <span class="lms-scope-tile-title">@L["Open Catalogue"]</span>
+                                <span class="lms-scope-tile-desc">@L["Visible in the Course Catalogue for eligible staff in the selected companies & departments to self-enrol."]</span>
+                            </label>
+
+                            <label class="lms-scope-card is-tile">
+                                <span class="lms-scope-tile-top">
+                                    <span class="lms-scope-tile-icon" aria-hidden="true">
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                    </span>
+                                    <input type="radio" asp-for="Input.EnrolmentMode" value="REQUIRED" id="modeRequired" onchange="onSharedAudienceChanged()" disabled="@(isLocked ? "disabled" : null)" />
+                                </span>
+                                <span class="lms-scope-tile-title">@L["Mandatory"]</span>
+                                <span class="lms-scope-tile-desc">@L["Automatically enrols all eligible active employees across the target companies & departments when published."]</span>
+                            </label>
+                        </div>
+
+                        <div id="deadlineStripCard" class="lms-deadline-strip @(Model.Input.EnrolmentMode == "REQUIRED" ? "is-required-mode" : "")">
+                            <div class="lms-deadline-strip-info">
+                                <label asp-for="Input.DueDays" class="lms-deadline-strip-title">
+                                    <span>@L["Default Completion Window (Days)"]</span>
+                                    <span id="dueDaysRequiredBadge" class="lms-required-pill @(Model.Input.EnrolmentMode == "REQUIRED" ? "is-required" : "")">
+                                        @(Model.Input.EnrolmentMode == "REQUIRED" ? L["Required"] : L["Optional"])
+                                    </span>
+                                </label>
+                                <small class="lms-help-text lms-d-block">@L["Required when Enrolment Mode is Mandatory (Auto-Enrol). Used as the default deadline window after enrolment."]</small>
+                            </div>
+                            <div class="lms-input-unit-wrap">
+                                <input asp-for="Input.DueDays" type="number" min="1" max="365" class="lms-input lms-input-days" id="inputAudienceDueDays" placeholder="@L["e.g. 14 or 30"]" oninput="updateLiveAudienceSummary()" disabled="@(isLocked ? "disabled" : null)" />
+                                <span class="lms-input-unit">@L["days"]</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Operating Company & Department Audience -->
+                    <div class="lms-ws-section">
+                        <div class="lms-ws-section-head">
+                            <span class="lms-step-num" aria-hidden="true">2</span>
+                            <div>
+                                <h3 class="lms-ws-section-title">@L["Audience Scope"] <span class="required">*</span></h3>
+                                <p class="lms-ws-section-sub">@L["Target all operating entities or pick specific companies and departments."]</p>
+                            </div>
+                        </div>
+
+                        <div class="lms-scope-grid-2">
+                            <label class="lms-scope-card is-tile">
+                                <span class="lms-scope-tile-top">
+                                    <span class="lms-scope-tile-icon" aria-hidden="true">
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                                    </span>
+                                    <input type="radio" asp-for="Input.AudienceScope" value="ALL" onchange="toggleSharedAudienceScope()" disabled="@(isLocked ? "disabled" : null)" />
+                                </span>
+                                <span class="lms-scope-tile-title">@L["All Operating Companies & Departments"]</span>
+                                <span class="lms-scope-tile-desc">@L["Available to every active operating company across the group."]</span>
+                            </label>
+
+                            <label class="lms-scope-card is-tile">
+                                <span class="lms-scope-tile-top">
+                                    <span class="lms-scope-tile-icon" aria-hidden="true">
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                                    </span>
+                                    <input type="radio" asp-for="Input.AudienceScope" value="SELECTED" onchange="toggleSharedAudienceScope()" disabled="@(isLocked ? "disabled" : null)" />
+                                </span>
+                                <span class="lms-scope-tile-title">@L["Selected Operating Companies & Departments"]</span>
+                                <span class="lms-scope-tile-desc">@L["Restrict distribution to specific operating entities and departments below."]</span>
+                            </label>
+                        </div>
+
+                        <!-- Company & Department Accordion Picker -->
+                        <div id="audiencePickerPanel" class="lms-picker-panel is-redesigned @(Model.Input.AudienceScope == "SELECTED" ? "" : "lms-hidden")">
+                            <div class="lms-picker-controls">
+                                <div class="lms-search-box is-compact">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                    <input type="search"
+                                           id="companyFilterInput"
+                                           class="lms-search-input"
+                                           placeholder="@L["Filter companies or departments..."]"
+                                           oninput="filterAudienceCompanies()"
+                                           aria-label="@L["Filter companies"]" />
+                                </div>
+                                <span id="selectedCompaniesCountBadge" class="lms-selected-pill">
+                                    @L["{0} companies selected", Model.Input.SelectedCompanyIds.Count]
+                                </span>
+                                @if (!isLocked)
+                                {
+                                    <div class="lms-btn-group">
+                                        <button type="button" class="lms-text-btn" onclick="selectAllAudienceCompanies(true)">@L["Select All Companies"]</button>
+                                        <button type="button" class="lms-text-btn is-muted" onclick="selectAllAudienceCompanies(false)">@L["Clear Selection"]</button>
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="lms-comp-list">
+                                @foreach (var comp in Model.AvailableCompanies)
+                                {
+                                    var isCompanyChecked = Model.Input.SelectedCompanyIds.Contains(comp.CompanyId);
+                                    var isAllDeptsChecked = Model.Input.AllDepartmentsCompanyIds.Contains(comp.CompanyId);
+                                    var selectedDeptCount = comp.Departments.Count(d => Model.Input.SelectedDepartmentKeys.Contains($"{comp.CompanyId}_{d.DepartmentId}"));
+                                    var expandByDefault = isCompanyChecked && !isAllDeptsChecked && selectedDeptCount > 0;
+                                    var deptSearchText = string.Join(" ", comp.Departments.Select(d => $"{d.DepartmentName} {d.DepartmentCode}")).ToLowerInvariant();
+
+                                    <div class="lms-company-accordion-item is-redesigned @(isCompanyChecked ? "is-selected" : "") @(expandByDefault ? "" : "is-collapsed")"
+                                         data-company-id="@comp.CompanyId"
+                                         data-dept-total="@comp.Departments.Count"
+                                         data-company-name="@comp.CompanyName"
+                                         data-company-code="@comp.CompanyCode"
+                                         data-dept-search="@deptSearchText">
+                                        <div class="lms-comp-header">
+                                            <div class="lms-comp-header-left">
+                                                @if (comp.Departments.Count > 0)
+                                                {
+                                                    <button type="button"
+                                                            class="lms-comp-toggle"
+                                                            onclick="toggleCompanyAccordion(@comp.CompanyId)"
+                                                            aria-expanded="@(expandByDefault ? "true" : "false")"
+                                                            aria-label="@L["Toggle departments for {0}", comp.CompanyName]">
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                                                    </button>
+                                                }
+                                                <label class="lms-check-label">
+                                                    <input type="checkbox" name="Input.SelectedCompanyIds" value="@comp.CompanyId"
+                                                           id="compCheck_@comp.CompanyId"
+                                                           checked="@(isCompanyChecked ? "checked" : null)"
+                                                           onchange="toggleCompanyChecked(@comp.CompanyId, this.checked)"
+                                                           class="company-checkbox"
+                                                           disabled="@(isLocked ? "disabled" : null)" />
+                                                    <span><strong>@comp.CompanyName</strong></span>
+                                                </label>
+                                                <span class="lms-code-tag">@comp.CompanyCode</span>
+                                            </div>
+
+                                            <div class="lms-comp-header-right">
+                                                <span id="compBadge_@comp.CompanyId" class="lms-comp-count-pill @(isCompanyChecked ? "is-active" : "")">
+                                                    @if (!isCompanyChecked)
+                                                    {
+                                                        @L["Not selected"]
+                                                    }
+                                                    else if (isAllDeptsChecked || comp.Departments.Count == 0)
+                                                    {
+                                                        @L["All Depts"]
+                                                    }
+                                                    else
+                                                    {
+                                                        @L["{0} / {1} Depts", selectedDeptCount, comp.Departments.Count]
+                                                    }
+                                                </span>
+                                                <label class="lms-all-depts-pill">
+                                                    <input type="checkbox" name="Input.AllDepartmentsCompanyIds" value="@comp.CompanyId"
+                                                           id="allDepts_@comp.CompanyId"
+                                                           checked="@(isAllDeptsChecked ? "checked" : null)"
+                                                           onchange="toggleAllDeptsForCompany(@comp.CompanyId, this.checked)"
+                                                           class="all-depts-checkbox"
+                                                           disabled="@(isLocked ? "disabled" : null)" />
+                                                    <span>@L["All Departments"]</span>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        @if (comp.Departments.Count > 0)
+                                        {
+                                            <div id="deptList_@comp.CompanyId" class="lms-comp-body">
+                                                <div class="lms-company-dept-list is-chips">
+                                                    @foreach (var dept in comp.Departments)
+                                                    {
+                                                        var deptKey = $"{comp.CompanyId}_{dept.DepartmentId}";
+                                                        var isDeptChecked = Model.Input.SelectedDepartmentKeys.Contains(deptKey);
+
+                                                        <label class="lms-dept-chip">
+                                                            <input type="checkbox" name="Input.SelectedDepartmentKeys" value="@deptKey"
+                                                                   checked="@(isDeptChecked ? "checked" : null)"
+                                                                   onchange="onDeptCheckboxChanged(@comp.CompanyId, this.checked)"
+                                                                   class="dept-key-checkbox"
+                                                                   disabled="@(isLocked ? "disabled" : null)" />
+                                                            <span>@dept.DepartmentName (@dept.DepartmentCode)</span>
+                                                        </label>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lms-card-footer-split">
+                        <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
+                            @L["Back to Shared Courses"]
+                        </a>
+                        @if (!isLocked)
+                        {
+                            <button type="submit" class="dashboard-button primary">
+                                @(Model.IsPreManageMode
+                                    ? L["Save Planned Audience (Draft v{0})", Model.TargetVersionNo]
+                                    : L["Save Audience & Rules"])
+                            </button>
+                        }
+                    </div>
+                </form>
+            </section>
+
+            <!-- Right Rail: Live Summary, Rollout Actions & Company Breakdown -->
+            <aside class="lms-audience-rail" aria-label="@L["Audience Summary & Company Breakdown"]">
+                <!-- Card A: Distribution Summary & Rollout Actions -->
+                <section class="lms-card lms-ws-card is-compact" aria-label="@(Model.IsPreManageMode ? L["Planned Distribution Summary"] : L["Live Distribution Summary"])">
+                    <header class="lms-ws-card-header">
+                        <div>
+                            <span class="lms-header-kicker">@(Model.IsPreManageMode ? L["Draft v{0} Preview", Model.TargetVersionNo] : L["Configuration Summary"])</span>
+                            <h3>@(Model.IsPreManageMode ? L["Planned Distribution Summary"] : L["Live Distribution Summary"])</h3>
+                        </div>
+                    </header>
+
+                    <div class="lms-summary-kv-list">
+                        <div class="lms-summary-kv-row">
+                            <span class="lms-summary-k">@L["Enrolment Mode"]</span>
+                            <span class="lms-summary-v" id="summaryModeVal">
+                                @(Model.Input.EnrolmentMode switch
+                                {
+                                    "SELF" => L["Open Catalogue"],
+                                    "REQUIRED" => L["Mandatory"],
+                                    _ => L["Assigned Only"]
+                                })
+                            </span>
+                        </div>
+                        <div class="lms-summary-kv-row">
+                            <span class="lms-summary-k">@L["Default Window"]</span>
+                            <span class="lms-summary-v" id="summaryDueVal">
+                                @(Model.Input.DueDays.HasValue ? L["{0} days", Model.Input.DueDays.Value] : L["Not set"])
+                            </span>
+                        </div>
+                        <div class="lms-summary-kv-row">
+                            <span class="lms-summary-k">@L["Audience Scope"]</span>
+                            <span class="lms-summary-v" id="summaryScopeVal">
+                                @(Model.Input.AudienceScope == "SELECTED"
+                                    ? L["{0} companies selected", Model.Input.SelectedCompanyIds.Count]
+                                    : L["All Operating Companies"])
+                            </span>
+                        </div>
+                        <div class="lms-summary-kv-row">
+                            <span class="lms-summary-k">@L["Entity Coverage"]</span>
+                            <span class="lms-summary-v" id="summaryCoverageVal">
+                                @(Model.Input.AudienceScope == "SELECTED"
+                                    ? L["{0} companies selected", Model.Input.SelectedCompanyIds.Count]
+                                    : L["Every active company"])
+                            </span>
+                        </div>
+                    </div>
+
+                    @if (Model.IsPreManageMode)
+                    {
+                        @if (Model.HasSeparatePublishedVersion && Model.HasCustomDraftPlan && Model.TargetVersionId.HasValue && Model.CanEdit)
+                        {
+                            <div class="lms-rollout-stack">
+                                <span class="lms-rollout-title">@L["Draft v{0} Audience Plan", Model.TargetVersionNo]</span>
+                                <form method="post" asp-page-handler="ResetDraftAudience" asp-route-courseId="@sc.Id" asp-route-versionId="@Model.TargetVersionId.Value" class="lms-m-0">
+                                    <button type="submit" class="dashboard-button secondary sm lms-rollout-btn"
+                                            onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Reset Draft v{0} planned audience to inherit live v{1} rules?", Model.TargetVersionNo, Model.PublishedVersionNo ?? 1].Value)')">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                                        @L["Reset to Live v{0} Audience", Model.PublishedVersionNo ?? 1]
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                    }
+                    else if (sc.CourseStatus == "Published" && Model.CanEdit)
+                    {
+                        <div class="lms-rollout-stack">
+                            <span class="lms-rollout-title">@L["Rollout Actions for v{0}", sc.PublishedVersionNo ?? sc.CurrentVersionNo]</span>
+                            @if (string.Equals(sc.EnrolmentMode, "REQUIRED", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <form method="post" asp-page-handler="SyncEligible" asp-route-courseId="@sc.Id" class="lms-m-0">
+                                    <button type="submit" class="dashboard-button secondary sm lms-rollout-btn">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                        @L["Sync Eligible Staff Now"]
+                                    </button>
+                                </form>
+                            }
+                            <form method="post" asp-page-handler="MoveLearners" asp-route-courseId="@sc.Id" class="lms-m-0">
+                                <button type="submit" class="dashboard-button secondary sm lms-rollout-btn"
+                                        onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Move all in-progress learners to the latest published version? Their progress on previous versions will be reset."].Value)')">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                                    @L["Move In-Progress Learners to Latest Version"]
+                                </button>
+                            </form>
+                        </div>
+                    }
+                </section>
+
+                <!-- Card B: Operating Company Distribution Breakdown -->
+                <section class="lms-card lms-ws-card is-compact" aria-label="@L["Operating Company Distribution Summary"]">
+                    <header class="lms-ws-card-header">
+                        <div>
+                            <span class="lms-header-kicker">@(Model.IsPreManageMode ? L["Projected Reach"] : L["Company Breakdown"])</span>
+                            <h3>@(Model.IsPreManageMode ? L["Projected Company Eligibility (Draft v{0})", Model.TargetVersionNo] : L["Operating Company Distribution Summary"])</h3>
+                        </div>
+                        @if (!Model.IsPreManageMode)
+                        {
+                            <a class="lms-text-btn" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report" asp-route-courseId="@sc.Id">
+                                @L["Full Report"] &rarr;
+                            </a>
+                        }
+                    </header>
+
+                    @if (Model.CompanyStats.Count > 5)
+                    {
+                        <div class="lms-search-box is-compact lms-mb-sm">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                            <input type="search"
+                                   id="companyStatsFilterInput"
+                                   class="lms-search-input"
+                                   placeholder="@L["Filter companies..."]"
+                                   oninput="filterCompanyBreakdown()"
+                                   aria-label="@L["Filter companies"]" />
+                        </div>
+                    }
+
+                    @if (Model.CompanyStats.Count == 0)
+                    {
+                        <div class="lms-empty-state">
+                            <h3 class="lms-empty-title">@L["No Eligible Operating Companies Configured"]</h3>
+                            <p class="lms-empty-desc">@L["Select at least one active operating company or switch Audience Scope to All Operating Companies."]</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div id="companyStatsList" class="lms-company-stat-list">
+                            @foreach (var r in Model.CompanyStats)
+                            {
+                                <article class="lms-company-stat-item" data-stat-search="@($"{r.CompanyName} {r.CompanyCode}".ToLowerInvariant())">
+                                    <div class="lms-company-stat-top">
+                                        <div class="lms-company-stat-name">
+                                            <strong>@r.CompanyName</strong>
+                                            <span class="lms-code-tag">@r.CompanyCode</span>
+                                        </div>
+                                        @if (Model.IsPreManageMode)
+                                        {
+                                            <span class="lms-badge badge-company">@L["Planned"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lms-company-stat-pct">@(r.CompletionPercentage)%</span>
+                                        }
+                                    </div>
+                                    @if (!Model.IsPreManageMode)
+                                    {
+                                        <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@r.CompletionPercentage" aria-valuemin="0" aria-valuemax="100">
+                                            <div class="lms-progress-fill" style="--lms-progress: @(r.CompletionPercentage)%;"></div>
+                                        </div>
+                                    }
+                                    <div class="lms-company-stat-nums">
+                                        <span>@(Model.IsPreManageMode ? L["Projected Eligible Staff"] : L["Eligible Staff"]): <strong>@r.EligibleCount</strong></span>
+                                        @if (!Model.IsPreManageMode)
+                                        {
+                                            <span>@L["Enrolled"]: <strong>@r.EnrolledCount</strong></span>
+                                            <span>@L["Completed"]: <strong>@r.CompletedCount</strong></span>
+                                            @if (r.OverdueCount > 0)
+                                            {
+                                                <span class="lms-status-pill overdue">@r.OverdueCount @L["Overdue"]</span>
+                                            }
+                                        }
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                        <p id="companyStatsEmpty" class="lms-help-text lms-hidden">@L["No matching companies found."]</p>
+                    }
+                </section>
+            </aside>
+        </div>
+    }
+</div>
+
+<script>
+    var sharedAudienceL10n = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+    {
+        ["Assigned Only"] = L["Assigned Only"].Value,
+        ["Open Catalogue"] = L["Open Catalogue"].Value,
+        ["Mandatory"] = L["Mandatory"].Value,
+        ["All Operating Companies"] = L["All Operating Companies"].Value,
+        ["{0} companies selected"] = L["{0} companies selected"].Value,
+        ["All Depts"] = L["All Depts"].Value,
+        ["{0} / {1} Depts"] = L["{0} / {1} Depts"].Value,
+        ["Not selected"] = L["Not selected"].Value,
+        ["{0} days"] = L["{0} days"].Value,
+        ["Not set"] = L["Not set"].Value,
+        ["Required"] = L["Required"].Value,
+        ["Optional"] = L["Optional"].Value,
+        ["Every active company"] = L["Every active company"].Value
+    }));
+
+    function toggleSharedAudienceScope() {
+        const selected = document.querySelector('input[name="Input.AudienceScope"]:checked')?.value === 'SELECTED';
+        const panel = document.getElementById('audiencePickerPanel');
+        if (panel) panel.classList.toggle('lms-hidden', !selected);
+        updateLiveAudienceSummary();
+    }
+
+    function onSharedAudienceChanged() {
+        const mode = document.querySelector('input[name="Input.EnrolmentMode"]:checked')?.value || 'ASSIGNED_ONLY';
+        const strip = document.getElementById('deadlineStripCard');
+        const badge = document.getElementById('dueDaysRequiredBadge');
+        const isReq = mode === 'REQUIRED';
+        if (strip) strip.classList.toggle('is-required-mode', isReq);
+        if (badge) {
+            badge.classList.toggle('is-required', isReq);
+            badge.textContent = isReq
+                ? (sharedAudienceL10n['Required'] || 'Required')
+                : (sharedAudienceL10n['Optional'] || 'Optional');
+        }
+        updateLiveAudienceSummary();
+    }
+
+    function toggleCompanyAccordion(companyId) {
+        const item = document.querySelector(`.lms-company-accordion-item[data-company-id="${companyId}"]`);
+        if (!item) return;
+        const collapsed = item.classList.toggle('is-collapsed');
+        const btn = item.querySelector('.lms-comp-toggle');
+        if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+    }
+
+    function toggleCompanyChecked(companyId, isChecked) {
+        const allDeptsCb = document.getElementById('allDepts_' + companyId);
+        const deptList = document.getElementById('deptList_' + companyId);
+        const deptCbs = deptList ? Array.from(deptList.querySelectorAll('.dept-key-checkbox')) : [];
+
+        if (isChecked) {
+            const anyDept = deptCbs.some(cb => cb.checked);
+            if (allDeptsCb && !anyDept && !allDeptsCb.checked) {
+                allDeptsCb.checked = true;
+            }
+        } else {
+            if (allDeptsCb) allDeptsCb.checked = false;
+            deptCbs.forEach(cb => { cb.checked = false; });
+        }
+        updateCompanySummaryBadges();
+        updateLiveAudienceSummary();
+    }
+
+    function toggleAllDeptsForCompany(companyId, isAllChecked) {
+        const compCb = document.getElementById('compCheck_' + companyId);
+        const deptList = document.getElementById('deptList_' + companyId);
+        if (isAllChecked) {
+            if (compCb && !compCb.checked) compCb.checked = true;
+            if (deptList) {
+                deptList.querySelectorAll('.dept-key-checkbox').forEach(cb => { cb.checked = false; });
+            }
+        }
+        updateCompanySummaryBadges();
+        updateLiveAudienceSummary();
+    }
+
+    function onDeptCheckboxChanged(companyId, isChecked) {
+        const compCb = document.getElementById('compCheck_' + companyId);
+        const allDeptsCb = document.getElementById('allDepts_' + companyId);
+        if (isChecked) {
+            if (compCb && !compCb.checked) compCb.checked = true;
+            if (allDeptsCb && allDeptsCb.checked) allDeptsCb.checked = false;
+        }
+        updateCompanySummaryBadges();
+        updateLiveAudienceSummary();
+    }
+
+    function selectAllAudienceCompanies(selected) {
+        document.querySelectorAll('.lms-company-accordion-item').forEach(item => {
+            if (selected && item.classList.contains('lms-hidden')) return;
+            const compCb = item.querySelector('.company-checkbox');
+            if (!compCb || compCb.disabled) return;
+            compCb.checked = selected;
+            const allDeptsCb = item.querySelector('.all-depts-checkbox');
+            const deptCbs = item.querySelectorAll('.dept-key-checkbox');
+            if (selected) {
+                if (allDeptsCb) allDeptsCb.checked = true;
+                deptCbs.forEach(cb => { cb.checked = false; });
+            } else {
+                if (allDeptsCb) allDeptsCb.checked = false;
+                deptCbs.forEach(cb => { cb.checked = false; });
+            }
+        });
+        updateCompanySummaryBadges();
+        updateLiveAudienceSummary();
+    }
+
+    function filterAudienceCompanies() {
+        const term = (document.getElementById('companyFilterInput')?.value || '').toLowerCase().trim();
+        document.querySelectorAll('.lms-company-accordion-item').forEach(item => {
+            const name = (item.getAttribute('data-company-name') || '').toLowerCase();
+            const code = (item.getAttribute('data-company-code') || '').toLowerCase();
+            const depts = (item.getAttribute('data-dept-search') || '').toLowerCase();
+            const matchComp = !term || name.includes(term) || code.includes(term);
+            const matchDept = Boolean(term) && depts.includes(term);
+            item.classList.toggle('lms-hidden', !(matchComp || matchDept));
+            if (matchDept) {
+                item.classList.remove('is-collapsed');
+                const btn = item.querySelector('.lms-comp-toggle');
+                if (btn) btn.setAttribute('aria-expanded', 'true');
+            }
+        });
+    }
+
+    function updateCompanySummaryBadges() {
+        let selectedCompanies = 0;
+        document.querySelectorAll('.lms-company-accordion-item').forEach(item => {
+            const compId = item.getAttribute('data-company-id');
+            const totalDepts = Number(item.getAttribute('data-dept-total') || '0');
+            const compCb = item.querySelector('.company-checkbox');
+            const allDeptsCb = item.querySelector('.all-depts-checkbox');
+            const deptChecked = item.querySelectorAll('.dept-key-checkbox:checked').length;
+            const badge = document.getElementById('compBadge_' + compId);
+            const isChecked = Boolean(compCb && compCb.checked);
+
+            if (isChecked) selectedCompanies++;
+            item.classList.toggle('is-selected', isChecked);
+
+            if (badge) {
+                badge.classList.toggle('is-active', isChecked);
+                if (!isChecked) {
+                    badge.textContent = sharedAudienceL10n['Not selected'] || 'Not selected';
+                } else if ((allDeptsCb && allDeptsCb.checked) || totalDepts === 0) {
+                    badge.textContent = sharedAudienceL10n['All Depts'] || 'All Depts';
+                } else {
+                    badge.textContent = (sharedAudienceL10n['{0} / {1} Depts'] || '{0} / {1} Depts')
+                        .replace('{0}', String(deptChecked))
+                        .replace('{1}', String(totalDepts));
+                }
+            }
+        });
+
+        const countPill = document.getElementById('selectedCompaniesCountBadge');
+        if (countPill) {
+            countPill.textContent = (sharedAudienceL10n['{0} companies selected'] || '{0} companies selected')
+                .replace('{0}', String(selectedCompanies));
+            countPill.classList.toggle('has-selection', selectedCompanies > 0);
+        }
+    }
+
+    function updateLiveAudienceSummary() {
+        const mode = document.querySelector('input[name="Input.EnrolmentMode"]:checked')?.value || 'ASSIGNED_ONLY';
+        const scope = document.querySelector('input[name="Input.AudienceScope"]:checked')?.value || 'ALL';
+        const dueVal = (document.getElementById('inputAudienceDueDays')?.value || '').trim();
+        const selectedCount = document.querySelectorAll('.company-checkbox:checked').length;
+
+        const modeEl = document.getElementById('summaryModeVal');
+        if (modeEl) {
+            modeEl.textContent = mode === 'SELF'
+                ? (sharedAudienceL10n['Open Catalogue'] || 'Open Catalogue')
+                : mode === 'REQUIRED'
+                    ? (sharedAudienceL10n['Mandatory'] || 'Mandatory')
+                    : (sharedAudienceL10n['Assigned Only'] || 'Assigned Only');
+        }
+
+        const dueEl = document.getElementById('summaryDueVal');
+        if (dueEl) {
+            dueEl.textContent = dueVal
+                ? (sharedAudienceL10n['{0} days'] || '{0} days').replace('{0}', dueVal)
+                : (sharedAudienceL10n['Not set'] || 'Not set');
+        }
+
+        const scopeEl = document.getElementById('summaryScopeVal');
+        const covEl = document.getElementById('summaryCoverageVal');
+        const companiesLabel = (sharedAudienceL10n['{0} companies selected'] || '{0} companies selected').replace('{0}', String(selectedCount));
+        if (scopeEl) {
+            scopeEl.textContent = scope === 'SELECTED'
+                ? companiesLabel
+                : (sharedAudienceL10n['All Operating Companies'] || 'All Operating Companies');
+        }
+        if (covEl) {
+            covEl.textContent = scope === 'SELECTED'
+                ? companiesLabel
+                : (sharedAudienceL10n['Every active company'] || 'Every active company');
+        }
+    }
+
+    function filterCompanyBreakdown() {
+        const term = (document.getElementById('companyStatsFilterInput')?.value || '').toLowerCase().trim();
+        const items = document.querySelectorAll('#companyStatsList .lms-company-stat-item');
+        let visible = 0;
+        items.forEach(item => {
+            const match = !term || (item.getAttribute('data-stat-search') || '').includes(term);
+            item.classList.toggle('lms-hidden', !match);
+            if (match) visible++;
+        });
+        const emptyEl = document.getElementById('companyStatsEmpty');
+        if (emptyEl) emptyEl.classList.toggle('lms-hidden', visible > 0);
+    }
+
+    function initSharedAudiencePage() {
+        updateCompanySummaryBadges();
+        onSharedAudienceChanged();
+        toggleSharedAudienceScope();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSharedAudiencePage, { once: true });
+    } else {
+        initSharedAudiencePage();
+    }
+</script>

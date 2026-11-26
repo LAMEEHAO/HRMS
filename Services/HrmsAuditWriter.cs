@@ -73,9 +73,10 @@ public sealed class HrmsAuditWriter(
             UserId = ParseLong(
                 user?.FindFirstValue(ClaimTypes.NameIdentifier)),
 
-            CompanyId = ParseLong(
-                user?.FindFirstValue("company_id"))
-                ?? TryGetCompanyIdFromMetadata(metadata),
+            CompanyId = string.Equals(entityType, "SharedCourse", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : (ParseLong(user?.FindFirstValue("company_id"))
+                    ?? TryGetCompanyIdFromMetadata(metadata)),
 
             ActionTypeId = action switch
             {

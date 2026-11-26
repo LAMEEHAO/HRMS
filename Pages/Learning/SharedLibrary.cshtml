@@ -8,8 +8,6 @@
     var role = Model.Definition.Slug;
 }
 
-<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
-
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
     <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
@@ -31,6 +29,13 @@
             <p>@L["Centrally author, version, and publish organization-wide course templates across operating companies."]</p>
         </div>
         <div class="lms-header-actions">
+            @if (Model.CanEdit)
+            {
+                <a class="dashboard-button secondary" asp-page="/Learning/SharedAudience" asp-route-roleDashboard="@role">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                    @L["Manage Audience"]
+                </a>
+            }
             @if (Model.CanCreate)
             {
                 <a class="dashboard-button primary" asp-page="/Learning/SharedCourseEdit" asp-route-roleDashboard="@role">
@@ -64,6 +69,11 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             @L["Shared Courses"]
         </a>
+        <a class="lms-tab-link"
+           asp-page="/Learning/SharedAudience" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+            @L["Manage Audience"]
+        </a>
         <a class="lms-tab-link @(Model.CurrentTab == "report" ? "active" : "")"
            asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report"
            aria-current="@(Model.CurrentTab == "report" ? "page" : "false")">
@@ -81,7 +91,7 @@
     @if (Model.CurrentTab == "courses")
     {
         <!-- KPI Metric Cards -->
-        <section class="learning-metrics-grid" aria-label="@L["Shared Courses KPI"]">
+        <section class="learning-metrics-grid lms-metrics-4" aria-label="@L["Shared Courses KPI"]">
             <article class="metric-card hoverable blue">
                 <div class="metric-icon" aria-hidden="true">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -125,40 +135,80 @@
             <header class="lms-card-header">
                 <div>
                     <span class="lms-header-kicker">@L["Course Catalog"]</span>
-                    <h2>@L["Central Course Inventory"]</h2>
+                    <h2>@(Model.ViewingArchived ? L["Archived Shared Courses"] : L["Central Course Inventory"])</h2>
                 </div>
-                <form method="get" class="lms-filter-pills">
-                    <input type="hidden" name="roleDashboard" value="@role" />
-                    <input type="hidden" name="tab" value="courses" />
-                    <input type="search" name="q" value="@Model.SearchQuery" class="lms-search-input" placeholder="@L["Search title or category..."]" aria-label="@L["Search shared courses"]" />
-                    <select name="status" class="lms-select" onchange="this.form.submit()" aria-label="@L["Status filter"]">
-                        <option value="">@L["All Statuses"]</option>
-                        <option value="Published" selected="@(Model.StatusFilter == "Published")">@L["Published"]</option>
-                        <option value="Draft" selected="@(Model.StatusFilter == "Draft")">@L["Draft"]</option>
-                        <option value="PendingApproval" selected="@(Model.StatusFilter == "PendingApproval")">@L["Pending Approval"]</option>
-                        <option value="Retired" selected="@(Model.StatusFilter == "Retired")">@L["Retired"]</option>
-                    </select>
-                    <button type="submit" class="dashboard-button primary sm">@L["Filter"]</button>
-                    @if (!string.IsNullOrWhiteSpace(Model.SearchQuery) || !string.IsNullOrWhiteSpace(Model.StatusFilter))
+                <div class="lms-btn-group">
+                    @if (Model.ViewingArchived)
                     {
-                        <a asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="courses" class="dashboard-button ghost sm">@L["Reset"]</a>
+                        <a class="dashboard-button secondary sm" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="courses">
+                            @L["Back to Active Courses"]
+                        </a>
                     }
-                </form>
+                    @if (Model.CanCreate)
+                    {
+                        <a class="dashboard-button primary sm" asp-page="/Learning/SharedCourseEdit" asp-route-roleDashboard="@role">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            @L["Create Shared Course"]
+                        </a>
+                    }
+                </div>
             </header>
 
-            @if (Model.Courses.Count == 0)
+            <form method="get" class="lms-filter-bar is-inline lms-mb-md" aria-label="@L["Search & Filter Shared Courses"]">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <input type="hidden" name="tab" value="courses" />
+                <div class="lms-search-box lms-filter-grow">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" name="q" value="@Model.SearchQuery" class="lms-search-input" placeholder="@L["Search title, category, or enrolment mode..."]" aria-label="@L["Search shared courses"]" />
+                </div>
+                <select name="status" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Status filter"]">
+                    <option value="">@L["All Statuses"]</option>
+                    <option value="Published" selected="@(string.Equals(Model.StatusFilter, "Published", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@L["Published"]</option>
+                    <option value="Draft" selected="@(string.Equals(Model.StatusFilter, "Draft", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@L["Draft"]</option>
+                    <option value="PendingApproval" selected="@(string.Equals(Model.StatusFilter, "PendingApproval", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@L["Pending Approval"]</option>
+                    <option value="Scheduled" selected="@(string.Equals(Model.StatusFilter, "Scheduled", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@L["Scheduled"]</option>
+                    <option value="Expired" selected="@(string.Equals(Model.StatusFilter, "Expired", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@L["Expired"]</option>
+                    <option value="Archived" selected="@(Model.ViewingArchived ? "selected" : null)">@(Model.ArchivedCoursesCount > 0 ? L["Archived ({0})", Model.ArchivedCoursesCount] : L["Archived"])</option>
+                </select>
+                <button type="submit" class="dashboard-button secondary sm">@L["Search"]</button>
+                @if (!string.IsNullOrWhiteSpace(Model.SearchQuery) || !string.IsNullOrWhiteSpace(Model.StatusFilter))
+                {
+                    <a asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="courses" class="dashboard-button ghost sm">@L["Reset"]</a>
+                }
+            </form>
+
+            @if (Model.CourseRows.Count == 0)
             {
                 <div class="lms-empty-state">
                     <div class="lms-empty-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                     </div>
-                    <h3 class="lms-empty-title">@L["No Shared Courses Found"]</h3>
-                    <p class="lms-empty-desc">@L["Create a shared course template to make standardized learning available to operating companies."]</p>
-                    @if (Model.CanCreate)
+                    @if (Model.ViewingArchived && Model.ArchivedCoursesCount == 0)
                     {
-                        <a class="dashboard-button primary" asp-page="/Learning/SharedCourseEdit" asp-route-roleDashboard="@role">
-                            @L["Create First Shared Course"] &rarr;
+                        <h3 class="lms-empty-title">@L["No Archived Courses"]</h3>
+                        <p class="lms-empty-desc">@L["Archived shared courses will appear here and can be restored anytime."]</p>
+                        <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="courses">
+                            @L["Back to Active Courses"]
                         </a>
+                    }
+                    else if (Model.TotalCourses > 0 || Model.ViewingArchived)
+                    {
+                        <h3 class="lms-empty-title">@L["No Shared Courses Matching Search"]</h3>
+                        <p class="lms-empty-desc">@L["No shared courses matched your current search or status filter."]</p>
+                        <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="courses">
+                            @L["Reset All Filters"]
+                        </a>
+                    }
+                    else
+                    {
+                        <h3 class="lms-empty-title">@L["No Shared Courses Found"]</h3>
+                        <p class="lms-empty-desc">@L["Create a shared course template to make standardized learning available to operating companies."]</p>
+                        @if (Model.CanCreate)
+                        {
+                            <a class="dashboard-button primary" asp-page="/Learning/SharedCourseEdit" asp-route-roleDashboard="@role">
+                                @L["Create First Shared Course"] &rarr;
+                            </a>
+                        }
                     }
                 </div>
             }
@@ -170,132 +220,345 @@
                             <tr>
                                 <th scope="col">@L["Title"]</th>
                                 <th scope="col">@L["Version & Status"]</th>
-                                <th scope="col">@L["Enrolment Mode"]</th>
-                                <th scope="col">@L["Audience"]</th>
+                                <th scope="col">@L["Availability"]</th>
+                                <th scope="col">@L["Enrolment & Audience"]</th>
+                                <th scope="col">@L["Modules"]</th>
+                                <th scope="col">@L["Quiz"]</th>
                                 <th scope="col">@L["Enrolled"]</th>
-                                <th scope="col">@L["Completed"]</th>
-                                <th scope="col">@L["Created"]</th>
                                 <th scope="col" class="lms-col-actions">@L["Actions"]</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var c in Model.Courses)
+                            @foreach (var row in Model.CourseRows)
                             {
-                                <tr>
+                                var c = row.Course;
+                                var statusClass = string.Equals(row.RowStatus, "PendingApproval", StringComparison.OrdinalIgnoreCase)
+                                    ? "pending"
+                                    : row.RowStatus.ToLowerInvariant();
+                                var isDraftRow = !c.IsArchived && (row.IsDraftRevisionRow
+                                    || string.Equals(row.RowStatus, "Draft", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(row.RowStatus, "PendingApproval", StringComparison.OrdinalIgnoreCase));
+                                var effectiveMode = row.EffectiveEnrolmentMode ?? c.EnrolmentMode;
+                                var effectiveScope = row.EffectiveAudienceScope ?? c.AudienceScope;
+                                var effectiveCompCount = row.EffectiveAudienceCompaniesCount;
+                                var publishConfirmMsg = row.HasPlannedAudience
+                                    ? L["Publish Version {0} of '{1}' across the group? Its planned audience & enrolment rules will take effect.", row.VersionNo, c.Title].Value
+                                    : L["Publish Version {0} of '{1}' across the group?", row.VersionNo, c.Title].Value;
+                                <tr class="@(c.IsArchived ? "is-archived-row" : (row.IsDraftRevisionRow ? "lms-draft-revision-row" : ""))">
                                     <td data-label="@L["Title"]">
                                         <div class="cell-title">@c.Title</div>
                                         <div class="lms-course-row-meta">
                                             <span class="lms-badge badge-group">@L["Shared"]</span>
+                                            @if (row.IsDraftRevisionRow)
+                                            {
+                                                <span class="lms-due-chip">@L["Next Version"]</span>
+                                            }
                                             @if (!string.IsNullOrWhiteSpace(c.Category))
                                             {
                                                 <span class="lms-due-chip">@c.Category</span>
+                                            }
+                                            @if (row.DurationMinutes.HasValue && row.DurationMinutes.Value > 0)
+                                            {
+                                                <span class="lms-due-chip">@L["{0} mins", row.DurationMinutes.Value]</span>
                                             }
                                         </div>
                                     </td>
                                     <td data-label="@L["Version & Status"]">
                                         <div class="lms-course-row-meta">
-                                            <span class="lms-due-chip">v@c.CurrentVersionNo</span>
-                                            <span class="lms-status-pill @c.CurrentVersionStatus.ToLowerInvariant()">
-                                                <span class="lms-status-dot" aria-hidden="true"></span>
-                                                @L[c.CurrentVersionStatus]
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td data-label="@L["Enrolment Mode"]">
-                                        @if (c.EnrolmentMode == "REQUIRED")
-                                        {
-                                            <span class="lms-badge badge-required">@L["Required (Auto)"]</span>
-                                        }
-                                        else if (c.EnrolmentMode == "ASSIGNED_ONLY")
-                                        {
-                                            <span class="lms-due-chip">@L["Assigned Only"]</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="lms-badge badge-optional">@L["Self-Enrol"]</span>
-                                        }
-                                    </td>
-                                    <td data-label="@L["Audience"]">
-                                        @if (string.Equals(c.AudienceScope, "ALL", StringComparison.OrdinalIgnoreCase))
-                                        {
-                                            <span class="lms-badge badge-company">@L["All Companies"]</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="lms-badge badge-company" title="@L["{0} company(ies) selected", c.AudienceCompaniesCount]">
-                                                @L["Selected ({0} Co.)", c.AudienceCompaniesCount]
-                                            </span>
-                                        }
-                                    </td>
-                                    <td data-label="@L["Enrolled"]">@c.TotalEnrolments</td>
-                                    <td data-label="@L["Completed"]">
-                                        <span class="cell-title">@c.CompletedCount</span>
-                                    </td>
-                                    <td data-label="@L["Created"]">@c.CreatedAt.ToString("dd MMM yyyy")</td>
-                                    <td data-label="Actions">
-                                        <div class="lms-action-icon-group">
-                                            @if (Model.CanEdit)
+                                            <span class="lms-badge badge-company">v@(row.VersionNo)</span>
+                                            @if (c.IsArchived)
                                             {
-                                                <a class="lms-action-icon-btn is-edit" asp-page="/Learning/SharedCourseEdit" asp-route-id="@c.Id" asp-route-roleDashboard="@role" title="@L["Edit"]" aria-label="@L["Edit course syllabus"]">
-                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-                                                    <span class="lms-action-tooltip">@L["Edit"]</span>
+                                                <span class="lms-status-pill retired">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L["Archived"]
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="lms-status-pill @statusClass">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L[row.RowStatus]
+                                                </span>
+                                            }
+                                            @if (!row.IsDraftRevisionRow && !c.IsArchived && c.PublishedVersionNo.HasValue && c.HasDraftVersion && c.DraftRevision is null && c.DraftVersionId.HasValue)
+                                            {
+                                                <a class="lms-due-chip"
+                                                   asp-page="/Learning/SharedCourseEdit"
+                                                   asp-route-id="@c.Id"
+                                                   asp-route-versionId="@c.DraftVersionId.Value"
+                                                   asp-route-roleDashboard="@role">
+                                                    @(string.Equals(c.DraftVersionStatus, "PendingApproval", StringComparison.OrdinalIgnoreCase)
+                                                        ? L["+ Pending v{0}", c.DraftVersionNo ?? c.CurrentVersionNo]
+                                                        : L["+ Draft v{0}", c.DraftVersionNo ?? c.CurrentVersionNo])
                                                 </a>
                                             }
-
-                                            @if (c.CurrentVersionStatus == "Draft" && Model.CanEdit)
+                                        </div>
+                                    </td>
+                                    <td data-label="@L["Availability"]">
+                                        @if (c.IsArchived)
+                                        {
+                                            <span class="lms-help-text">@(c.ArchivedAt.HasValue ? L["Archived {0}", c.ArchivedAt.Value.ToString("dd MMM yyyy")] : L["Archived"])</span>
+                                        }
+                                        else if (row.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Scheduled && row.AvailableFrom.HasValue)
+                                        {
+                                            <span class="lms-availability-chip is-upcoming">@L["Starts {0}", row.AvailableFrom.Value.ToString("dd MMM yyyy")]</span>
+                                        }
+                                        else if (row.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Expired && row.AvailableUntil.HasValue)
+                                        {
+                                            <span class="lms-availability-chip is-expired">@L["Ended {0}", row.AvailableUntil.Value.ToString("dd MMM yyyy")]</span>
+                                        }
+                                        else if (row.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Active)
+                                        {
+                                            <span class="lms-availability-chip is-active">
+                                                @(row.AvailableUntil.HasValue ? L["Until {0}", row.AvailableUntil.Value.ToString("dd MMM yyyy")] : L["No Expiry"])
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lms-help-text">@L[row.RowStatus]</span>
+                                        }
+                                    </td>
+                                    <td data-label="@L["Enrolment & Audience"]">
+                                        <div class="lms-course-row-meta">
+                                            @if (effectiveMode == "REQUIRED")
                                             {
-                                                <form method="post" asp-page-handler="SubmitVersion" asp-route-courseId="@c.Id" asp-route-versionId="@c.CurrentVersionNo">
-                                                    <button type="submit" class="lms-action-icon-btn is-submit" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Submit Version {0} of '{1}' for approval?", c.CurrentVersionNo, c.Title].Value)')" title="@L["Submit"]" aria-label="@L["Submit version for approval"]">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                                                        <span class="lms-action-tooltip">@L["Submit"]</span>
-                                                    </button>
-                                                </form>
+                                                <span class="lms-badge badge-required">@L["Required (Auto)"]</span>
+                                            }
+                                            else if (effectiveMode == "ASSIGNED_ONLY")
+                                            {
+                                                <span class="lms-due-chip">@L["Assigned Only"]</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="lms-badge badge-optional">@L["Self-Enrol"]</span>
                                             }
 
-                                            @if (c.CurrentVersionStatus == "PendingApproval" && Model.CanApprove)
+                                            @if (string.Equals(effectiveScope, "ALL", StringComparison.OrdinalIgnoreCase))
                                             {
-                                                <form method="post" asp-page-handler="PublishVersion" asp-route-courseId="@c.Id" asp-route-versionId="@c.CurrentVersionNo">
-                                                    <button type="submit" class="lms-action-icon-btn is-publish" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Publish Version {0} of '{1}' across the group?", c.CurrentVersionNo, c.Title].Value)')" title="@L["Publish"]" aria-label="@L["Publish version"]">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-                                                        <span class="lms-action-tooltip">@L["Publish"]</span>
-                                                    </button>
-                                                </form>
+                                                <span class="lms-badge badge-company">@L["All Companies"]</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="lms-badge badge-company" title="@L["{0} company(ies) selected", effectiveCompCount]">
+                                                    @L["Selected ({0} Co.)", effectiveCompCount]
+                                                </span>
                                             }
 
-                                            @if (c.CurrentVersionStatus == "Published" && Model.CanApprove)
+                                            @if (row.HasPlannedAudience)
                                             {
-                                                <form method="post" asp-page-handler="RetireVersion" asp-route-courseId="@c.Id" asp-route-versionId="@c.CurrentVersionNo">
-                                                    <button type="submit" class="lms-action-icon-btn is-retire" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Retire Version {0} of '{1}'? Existing enrolled learners retain access, but new enrolments are blocked.", c.CurrentVersionNo, c.Title].Value)')" title="@L["Retire"]" aria-label="@L["Retire version"]">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/></svg>
-                                                        <span class="lms-action-tooltip">@L["Retire"]</span>
-                                                    </button>
-                                                </form>
+                                                <span class="lms-due-chip" title="@L["Custom planned audience configured for Draft v{0}", row.VersionNo]">@L["Pre-Set"]</span>
                                             }
-
-                                            @if (c.CourseStatus == "Published" && Model.CanEdit)
+                                        </div>
+                                    </td>
+                                    <td data-label="@L["Modules"]">@row.ModulesCount</td>
+                                    <td data-label="@L["Quiz"]">
+                                        @if (row.HasQuiz)
+                                        {
+                                            if (row.QuizQuestionsToDraw.HasValue && row.QuizBankCount > 0)
                                             {
-                                                <form method="post" asp-page-handler="CreateDraft" asp-route-courseId="@c.Id">
-                                                    <button type="submit" class="lms-action-icon-btn is-new-version" title="@L["New Version"]" aria-label="@L["Create new draft version from current published course"]">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-                                                        <span class="lms-action-tooltip">@L["New Version"]</span>
-                                                    </button>
-                                                </form>
-                                                <form method="post" asp-page-handler="MoveLearners" asp-route-courseId="@c.Id">
-                                                    <button type="submit" class="lms-action-icon-btn is-move" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Move all in-progress learners to the latest published version? Their progress on previous versions will be reset."].Value)')" title="@L["Move Learners"]" aria-label="@L["Move learners to latest published version"]">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="17 8 21 12 17 16"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                                                        <span class="lms-action-tooltip">@L["Move Learners"]</span>
-                                                    </button>
-                                                </form>
+                                                <span class="lms-status-pill completed">@row.QuizQuestionsToDraw / @row.QuizBankCount</span>
                                             }
-
-                                            @if (Model.CanDelete)
+                                            else
                                             {
-                                                <form method="post" asp-page-handler="DeleteCourse" asp-route-courseId="@c.Id">
-                                                    <button type="submit" class="lms-action-icon-btn is-delete" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Delete shared course '{0}'? Courses with enrolments must be retired.", c.Title].Value)')" title="@L["Delete"]" aria-label="@L["Delete course"]">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                                                        <span class="lms-action-tooltip">@L["Delete"]</span>
-                                                    </button>
-                                                </form>
+                                                <span class="lms-status-pill completed">@L["{0} Qs", row.QuizBankCount]</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="lms-status-pill not-started">@L["None"]</span>
+                                        }
+                                    </td>
+                                    <td data-label="@L["Enrolled"]">
+                                        <div class="lms-enrolled-cell is-left">
+                                            @if (isDraftRow)
+                                            {
+                                                <span class="cell-subtitle">&mdash;</span>
+                                            }
+                                            else
+                                            {
+                                                @if (c.IsArchived)
+                                                {
+                                                    <span class="cell-title">@c.TotalEnrolments</span>
+                                                }
+                                                else
+                                                {
+                                                    <a asp-page="/Learning/SharedLibrary"
+                                                       asp-route-roleDashboard="@role"
+                                                       asp-route-tab="report"
+                                                       asp-route-courseId="@c.Id"
+                                                       asp-route-versionFilter="current"
+                                                       class="cell-title"
+                                                       title="@L["View v{0} enrollments", c.PublishedVersionNo ?? c.CurrentVersionNo]">
+                                                        @c.TotalEnrolments
+                                                    </a>
+                                                }
+                                                <div class="cell-subtitle">@L["{0} completed", c.CompletedCount]</div>
+                                                @if (c.PreviousCompletedCount > 0)
+                                                {
+                                                    if (c.IsArchived)
+                                                    {
+                                                        <span class="lms-cell-sub-meta">@L["+{0} completed (prev)", c.PreviousCompletedCount]</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <a asp-page="/Learning/SharedLibrary"
+                                                           asp-route-roleDashboard="@role"
+                                                           asp-route-tab="report"
+                                                           asp-route-courseId="@c.Id"
+                                                           asp-route-versionFilter="previous"
+                                                           class="lms-cell-sub-meta lms-enrolled-prev-link"
+                                                           title="@L["View completed learners from previous version(s)"]">
+                                                            @L["+{0} completed (prev)", c.PreviousCompletedCount]
+                                                        </a>
+                                                    }
+                                                }
+                                            }
+                                        </div>
+                                    </td>
+                                    <td data-label="Actions">
+                                        <div class="lms-action-icon-group">
+                                            @if (c.IsArchived)
+                                            {
+                                                @if (Model.CanEdit || Model.CanDelete)
+                                                {
+                                                    <form method="post" asp-page-handler="RestoreCourse" asp-route-courseId="@c.Id">
+                                                        <button type="submit" class="lms-action-icon-btn is-restore" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Restore shared course '{0}'? It will return to the Shared Course Library with its previous status and learner history.", c.Title].Value)')" title="@L["Restore"]" aria-label="@L["Restore course"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Restore"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+                                            }
+                                            else if (row.IsDraftRevisionRow)
+                                            {
+                                                @if (Model.CanEdit && row.VersionId > 0)
+                                                {
+                                                    <a class="lms-action-icon-btn is-assign"
+                                                       asp-page="/Learning/SharedAudience"
+                                                       asp-route-courseId="@c.Id"
+                                                       asp-route-versionId="@row.VersionId"
+                                                       asp-route-roleDashboard="@role"
+                                                       title="@L["Pre-Manage Audience (Draft v{0})", row.VersionNo]"
+                                                       aria-label="@L["Pre-Manage Audience (Draft v{0})", row.VersionNo]">
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                                                        <span class="lms-action-tooltip">@L["Pre-Manage Audience"]</span>
+                                                    </a>
+                                                }
+                                                @if (Model.CanEdit)
+                                                {
+                                                    <a class="lms-action-icon-btn is-edit" asp-page="/Learning/SharedCourseEdit" asp-route-id="@c.Id" asp-route-versionId="@row.VersionId" asp-route-roleDashboard="@role" title="@L["Edit draft v{0}", row.VersionNo]" aria-label="@L["Edit draft v{0}", row.VersionNo]">
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                                                        <span class="lms-action-tooltip">@L["Edit"]</span>
+                                                    </a>
+                                                }
+                                                @if (row.RowStatus == "Draft" && row.VersionId > 0 && Model.CanEdit)
+                                                {
+                                                    <form method="post" asp-page-handler="SubmitVersion" asp-route-courseId="@c.Id" asp-route-versionId="@row.VersionId">
+                                                        <button type="submit" class="lms-action-icon-btn is-submit" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Submit Version {0} of '{1}' for approval?", row.VersionNo, c.Title].Value)')" title="@L["Submit"]" aria-label="@L["Submit version for approval"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Submit"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+                                                @if (row.RowStatus == "PendingApproval" && row.VersionId > 0 && Model.CanApprove)
+                                                {
+                                                    <form method="post" asp-page-handler="PublishVersion" asp-route-courseId="@c.Id" asp-route-versionId="@row.VersionId">
+                                                        <button type="submit" class="lms-action-icon-btn is-publish" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(publishConfirmMsg)')" title="@L["Publish"]" aria-label="@L["Publish version"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Publish"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+                                                @if ((Model.CanEdit || Model.CanDelete) && row.VersionId > 0)
+                                                {
+                                                    <form method="post" asp-page-handler="DiscardDraft" asp-route-courseId="@c.Id" asp-route-versionId="@row.VersionId">
+                                                        <button type="submit" class="lms-action-icon-btn is-discard" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Discard draft v{0} of '{1}'? The live published version will remain active.", row.VersionNo, c.Title].Value)')" title="@L["Discard Draft"]" aria-label="@L["Discard Draft"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Discard Draft"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <a class="lms-action-icon-btn is-report" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report" asp-route-courseId="@c.Id" title="@L["Aggregate Report"]" aria-label="@L["View Aggregate Report"]">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                                                    <span class="lms-action-tooltip">@L["Report"]</span>
+                                                </a>
+                                                <a class="lms-action-icon-btn is-preview" asp-page="/Learning/Player" asp-route-courseId="@c.Id" target="_blank" title="@L["Preview"]" aria-label="@L["Preview course"]">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                                    <span class="lms-action-tooltip">@L["Preview"]</span>
+                                                </a>
+                                                @if (Model.CanEdit)
+                                                {
+                                                    if (!c.PublishedVersionId.HasValue && isDraftRow && row.VersionId > 0)
+                                                    {
+                                                        <a class="lms-action-icon-btn is-assign"
+                                                           asp-page="/Learning/SharedAudience"
+                                                           asp-route-courseId="@c.Id"
+                                                           asp-route-versionId="@row.VersionId"
+                                                           asp-route-roleDashboard="@role"
+                                                           title="@L["Pre-Manage Audience (Draft v{0})", row.VersionNo]"
+                                                           aria-label="@L["Pre-Manage Audience (Draft v{0})", row.VersionNo]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Pre-Manage Audience"]</span>
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <a class="lms-action-icon-btn is-assign" asp-page="/Learning/SharedAudience" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" title="@L["Manage Audience"]" aria-label="@L["Manage Audience"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Manage Audience"]</span>
+                                                        </a>
+                                                    }
+                                                }
+                                                @if (Model.CanEdit)
+                                                {
+                                                    <a class="lms-action-icon-btn is-edit" asp-page="/Learning/SharedCourseEdit" asp-route-id="@c.Id" asp-route-versionId="@row.VersionId" asp-route-roleDashboard="@role" title="@L["Edit"]" aria-label="@L["Edit course syllabus"]">
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                                                        <span class="lms-action-tooltip">@L["Edit"]</span>
+                                                    </a>
+                                                }
+
+                                                @if (!c.PublishedVersionId.HasValue && row.RowStatus == "Draft" && row.VersionId > 0 && Model.CanEdit)
+                                                {
+                                                    <form method="post" asp-page-handler="SubmitVersion" asp-route-courseId="@c.Id" asp-route-versionId="@row.VersionId">
+                                                        <button type="submit" class="lms-action-icon-btn is-submit" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Submit Version {0} of '{1}' for approval?", row.VersionNo, c.Title].Value)')" title="@L["Submit"]" aria-label="@L["Submit version for approval"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Submit"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+
+                                                @if (!c.PublishedVersionId.HasValue && row.RowStatus == "PendingApproval" && row.VersionId > 0 && Model.CanApprove)
+                                                {
+                                                    <form method="post" asp-page-handler="PublishVersion" asp-route-courseId="@c.Id" asp-route-versionId="@row.VersionId">
+                                                        <button type="submit" class="lms-action-icon-btn is-publish" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(publishConfirmMsg)')" title="@L["Publish"]" aria-label="@L["Publish version"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Publish"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+
+                                                @if ((c.CourseStatus == "Published" || c.CourseStatus == "Retired") && !c.HasDraftVersion && Model.CanEdit)
+                                                {
+                                                    <form method="post" asp-page-handler="CreateDraft" asp-route-courseId="@c.Id">
+                                                        <button type="submit" class="lms-action-icon-btn is-new-version" title="@L["New Version"]" aria-label="@L["Create new draft version from current course"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                                                            <span class="lms-action-tooltip">@L["New Version"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
+
+                                                @if (Model.CanDelete)
+                                                {
+                                                    <form method="post" asp-page-handler="ArchiveCourse" asp-route-courseId="@c.Id">
+                                                        <button type="submit" class="lms-action-icon-btn is-archive" onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Archive course '{0}'? It will be removed from learner catalogs.", c.Title].Value)')" title="@L["Archive"]" aria-label="@L["Archive course"]">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+                                                            <span class="lms-action-tooltip">@L["Archive"]</span>
+                                                        </button>
+                                                    </form>
+                                                }
                                             }
                                         </div>
                                     </td>
@@ -309,20 +572,25 @@
     }
     else if (Model.CurrentTab == "report")
     {
-        <!-- KPI Metric Cards for Aggregate Report -->
-        <section class="learning-metrics-grid" aria-label="@L["Group Analytics Summary"]">
+        var activeReportView = Model.NormalizedReportView;
+        var activeReportStatus = Model.NormalizedReportStatus;
+        var activeReportSort = Model.NormalizedReportSortBy;
+        var activeReportVersion = Model.NormalizedVersionFilter;
+
+        <!-- Balanced 6-Card KPI Summary for Aggregate Report -->
+        <section class="learning-metrics-grid lms-metrics-6" aria-label="@L["Group Analytics Summary"]">
             <article class="metric-card hoverable blue">
                 <div class="metric-icon" aria-hidden="true">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 </div>
                 <div>
-                    <strong>@Model.Report.Sum(r => r.EligibleCount)</strong>
-                    <span>@L["Eligible Staff"]</span>
+                    <strong>@Model.ReportEligibleKpi</strong>
+                    <span>@(Model.IsReportCourseScoped ? L["Eligible Staff"] : L["Active Group Staff"])</span>
                 </div>
             </article>
             <article class="metric-card hoverable cyan">
                 <div class="metric-icon" aria-hidden="true">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                 </div>
                 <div>
                     <strong>@Model.ReportTotalEnrolled</strong>
@@ -331,7 +599,7 @@
             </article>
             <article class="metric-card hoverable amber">
                 <div class="metric-icon" aria-hidden="true">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 </div>
                 <div>
                     <strong>@Model.ReportInProgress</strong>
@@ -340,323 +608,975 @@
             </article>
             <article class="metric-card hoverable green">
                 <div class="metric-icon" aria-hidden="true">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
                 </div>
                 <div>
                     <strong>@Model.ReportCompleted</strong>
                     <span>@L["Completed"]</span>
                 </div>
             </article>
-            <article class="metric-card hoverable @(Model.ReportOverdue > 0 ? "rose" : "blue")">
+            <article class="metric-card hoverable @(Model.ReportNeedsAttention > 0 ? "rose" : "blue")">
                 <div class="metric-icon" aria-hidden="true">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                 </div>
                 <div>
-                    <strong>@Model.ReportOverdue</strong>
-                    <span>@L["Overdue"]</span>
+                    <strong>@Model.ReportNeedsAttention</strong>
+                    <span>@(Model.ReportExpiredCerts > 0 ? L["Overdue / Expired"] : L["Overdue"])</span>
                 </div>
             </article>
-            <article class="metric-card hoverable green">
+            <article class="metric-card hoverable @(Model.ReportTotalEnrolled == 0 ? "blue" : (Model.ReportCompletionRate >= 80 ? "green" : "amber"))">
                 <div class="metric-icon" aria-hidden="true">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
                 </div>
                 <div>
-                    <strong>@Model.ReportCompletionRate%</strong>
+                    <strong>@(Model.ReportTotalEnrolled > 0 ? $"{Model.ReportCompletionRate}%" : "—")</strong>
                     <span>@L["Completion Rate"]</span>
                 </div>
             </article>
         </section>
 
-        <!-- Aggregate Learner Report Table Card -->
-        <section class="lms-card" aria-label="@L["Group-Wide Aggregate Enrolment Report"]">
-            <header class="lms-card-header">
-                <div>
-                    <span class="lms-header-kicker">@L["Platform Learning Analytics"]</span>
-                    <h2>@L["Group-Wide Aggregate Enrolment Report"]</h2>
+        <!-- Segmented Sub-View Switcher & Unified Filter Toolbar -->
+        <section class="lms-toolbar lms-records-toolbar" aria-label="@L["Filter Aggregate Report"]">
+            <div class="lms-records-viewbar">
+                <div class="lms-segmented-switch" role="tablist" aria-label="@L["Aggregate Report Views"]">
+                    <a class="lms-segmented-btn @(activeReportView != "learners" ? "active" : "")"
+                       role="tab"
+                       aria-selected="@(activeReportView != "learners" ? "true" : "false")"
+                       asp-page="/Learning/SharedLibrary"
+                       asp-route-roleDashboard="@role"
+                       asp-route-tab="report"
+                       asp-route-reportView="summary"
+                       asp-route-courseId="@Model.SelectedCourseId"
+                       asp-route-companyId="@Model.SelectedCompanyId"
+                       asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                       asp-route-q="@Model.SearchQuery"
+                       asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                        <span>@L["Company Summary"]</span>
+                        <span class="lms-segmented-count">@Model.TotalSummaryRows</span>
+                    </a>
+                    <a class="lms-segmented-btn @(activeReportView == "learners" ? "active" : "")"
+                       role="tab"
+                       aria-selected="@(activeReportView == "learners" ? "true" : "false")"
+                       asp-page="/Learning/SharedLibrary"
+                       asp-route-roleDashboard="@role"
+                       asp-route-tab="report"
+                       asp-route-reportView="learners"
+                       asp-route-courseId="@Model.SelectedCourseId"
+                       asp-route-companyId="@Model.SelectedCompanyId"
+                       asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                       asp-route-q="@Model.SearchQuery"
+                       asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        <span>@L["Learner Breakdown"]</span>
+                        <span class="lms-segmented-count">@Model.TotalLearnerRecords</span>
+                    </a>
                 </div>
-                <form method="get" class="lms-filter-pills">
-                    <input type="hidden" name="roleDashboard" value="@role" />
-                    <input type="hidden" name="tab" value="report" />
-                    <input type="search" name="q" value="@Model.SearchQuery" class="lms-search-input" placeholder="@L["Search learner or course..."]" aria-label="@L["Search"]" />
-                    <select name="courseId" class="lms-select" onchange="this.form.submit()" aria-label="@L["Course filter"]">
+
+                <div class="lms-records-viewbar-meta">
+                    @if (Model.ReportCertifiedCount > 0)
+                    {
+                        <span class="lms-due-chip">@L["{0} Certified", Model.ReportCertifiedCount]</span>
+                    }
+                    @if (Model.CanExport)
+                    {
+                        <a class="dashboard-button secondary sm"
+                           data-smooth-navigation="off"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-page-handler="ExportReportCsv"
+                           asp-route-reportView="@activeReportView"
+                           asp-route-courseId="@Model.SelectedCourseId"
+                           asp-route-companyId="@Model.SelectedCompanyId"
+                           asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                           asp-route-q="@Model.SearchQuery"
+                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                           asp-route-sortBy="@Model.SortBy">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            @(activeReportView == "learners" ? L["Export Learners CSV"] : L["Export Summary CSV"])
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <form method="get" class="lms-filter-bar is-inline">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <input type="hidden" name="tab" value="report" />
+                <input type="hidden" name="reportView" value="@activeReportView" />
+                @if (!string.IsNullOrEmpty(activeReportStatus))
+                {
+                    <input type="hidden" name="status" value="@activeReportStatus" />
+                }
+
+                <div class="lms-search-box lms-filter-grow">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search"
+                           name="q"
+                           value="@Model.SearchQuery"
+                           class="lms-search-input"
+                           placeholder="@(activeReportView == "learners" ? L["Search learner, ID, company, or course..."] : L["Search shared course or operating company..."])"
+                           aria-label="@L["Search"]" />
+                </div>
+
+                <select name="courseId" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Course filter"]">
+                    <option value="">@L["All Shared Courses"]</option>
+                    @foreach (var c in Model.Courses)
+                    {
+                        <option value="@c.Id" selected="@(Model.SelectedCourseId == c.Id)">@c.Title</option>
+                    }
+                </select>
+
+                <select name="companyId" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Company filter"]">
+                    <option value="">@L["All Companies"]</option>
+                    @foreach (var comp in Model.AvailableCompanies)
+                    {
+                        <option value="@comp.Id" selected="@(Model.SelectedCompanyId == comp.Id)">@comp.CompanyName (@comp.CompanyCode)</option>
+                    }
+                </select>
+
+                <select name="versionFilter" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Filter by version"]">
+                    <option value="all" selected="@(activeReportVersion == "all")">@L["All Versions"]</option>
+                    <option value="current" selected="@(activeReportVersion == "current")">@L["Current Version"]</option>
+                    <option value="previous" selected="@(activeReportVersion == "previous")">@L["Previous Versions"]</option>
+                </select>
+
+                <select name="sortBy" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Sort records"]">
+                    @if (activeReportView == "learners")
+                    {
+                        <option value="recent" selected="@(activeReportSort == "recent")">@L["Most Recent"]</option>
+                        <option value="overdue" selected="@(activeReportSort == "overdue")">@L["Overdue First"]</option>
+                        <option value="name" selected="@(activeReportSort == "name")">@L["Employee (A–Z)"]</option>
+                        <option value="company" selected="@(activeReportSort == "company")">@L["Company (A–Z)"]</option>
+                        <option value="progress_asc" selected="@(activeReportSort == "progress_asc")">@L["Lowest Progress"]</option>
+                        <option value="progress_desc" selected="@(activeReportSort == "progress_desc")">@L["Highest Progress"]</option>
+                    }
+                    else
+                    {
+                        <option value="title" selected="@(activeReportSort == "title")">@L["Course Title (A–Z)"]</option>
+                        <option value="company" selected="@(activeReportSort == "company")">@L["Company (A–Z)"]</option>
+                        <option value="completion_asc" selected="@(activeReportSort == "completion_asc")">@L["Lowest Completion"]</option>
+                        <option value="completion_desc" selected="@(activeReportSort == "completion_desc")">@L["Highest Completion"]</option>
+                        <option value="overdue" selected="@(activeReportSort == "overdue")">@L["Most Overdue"]</option>
+                        <option value="enrolled" selected="@(activeReportSort == "enrolled")">@L["Most Enrolled"]</option>
+                    }
+                </select>
+
+                <button type="submit" class="dashboard-button primary sm">@L["Search"]</button>
+                @if (Model.HasActiveReportFilters)
+                {
+                    <a asp-page="/Learning/SharedLibrary"
+                       asp-route-roleDashboard="@role"
+                       asp-route-tab="report"
+                       asp-route-reportView="@activeReportView"
+                       class="dashboard-button ghost sm">
+                        @L["Reset"]
+                    </a>
+                }
+            </form>
+
+            <!-- Quick Status Filter Pills -->
+            <div class="lms-filter-pills" role="navigation" aria-label="@L["Filter by status"]">
+                <a class="lms-filter-pill @(string.IsNullOrEmpty(activeReportStatus) ? "active" : "")"
+                   asp-page="/Learning/SharedLibrary"
+                   asp-route-roleDashboard="@role"
+                   asp-route-tab="report"
+                   asp-route-reportView="@activeReportView"
+                   asp-route-courseId="@Model.SelectedCourseId"
+                   asp-route-companyId="@Model.SelectedCompanyId"
+                   asp-route-q="@Model.SearchQuery"
+                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                   asp-route-sortBy="@Model.SortBy">
+                    @L["All ({0})", Model.ReportStatusAllCount]
+                </a>
+                <a class="lms-filter-pill @(activeReportStatus == "In Progress" ? "active" : "")"
+                   asp-page="/Learning/SharedLibrary"
+                   asp-route-roleDashboard="@role"
+                   asp-route-tab="report"
+                   asp-route-reportView="@activeReportView"
+                   asp-route-status="In Progress"
+                   asp-route-courseId="@Model.SelectedCourseId"
+                   asp-route-companyId="@Model.SelectedCompanyId"
+                   asp-route-q="@Model.SearchQuery"
+                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                   asp-route-sortBy="@Model.SortBy">
+                    @L["In Progress ({0})", Model.ReportStatusInProgressCount]
+                </a>
+                <a class="lms-filter-pill @(activeReportStatus == "Completed" ? "active" : "")"
+                   asp-page="/Learning/SharedLibrary"
+                   asp-route-roleDashboard="@role"
+                   asp-route-tab="report"
+                   asp-route-reportView="@activeReportView"
+                   asp-route-status="Completed"
+                   asp-route-courseId="@Model.SelectedCourseId"
+                   asp-route-companyId="@Model.SelectedCompanyId"
+                   asp-route-q="@Model.SearchQuery"
+                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                   asp-route-sortBy="@Model.SortBy">
+                    @L["Completed ({0})", Model.ReportStatusCompletedCount]
+                </a>
+                <a class="lms-filter-pill @(activeReportStatus == "Overdue" ? "active" : "")"
+                   asp-page="/Learning/SharedLibrary"
+                   asp-route-roleDashboard="@role"
+                   asp-route-tab="report"
+                   asp-route-reportView="@activeReportView"
+                   asp-route-status="Overdue"
+                   asp-route-courseId="@Model.SelectedCourseId"
+                   asp-route-companyId="@Model.SelectedCompanyId"
+                   asp-route-q="@Model.SearchQuery"
+                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                   asp-route-sortBy="@Model.SortBy">
+                    @L["Overdue ({0})", Model.ReportStatusOverdueCount]
+                </a>
+                @if (Model.ReportStatusExpiredCertCount > 0 || activeReportStatus == "ExpiredCert")
+                {
+                    <a class="lms-filter-pill @(activeReportStatus == "ExpiredCert" ? "active" : "")"
+                       asp-page="/Learning/SharedLibrary"
+                       asp-route-roleDashboard="@role"
+                       asp-route-tab="report"
+                       asp-route-reportView="@activeReportView"
+                       asp-route-status="ExpiredCert"
+                       asp-route-courseId="@Model.SelectedCourseId"
+                       asp-route-companyId="@Model.SelectedCompanyId"
+                       asp-route-q="@Model.SearchQuery"
+                       asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                       asp-route-sortBy="@Model.SortBy">
+                        @L["Expired Cert ({0})", Model.ReportStatusExpiredCertCount]
+                    </a>
+                }
+            </div>
+
+            @if (Model.HasActiveReportFilters)
+            {
+                <div class="lms-active-filter-chips" aria-label="@L["Active filters"]">
+                    <span class="lms-active-filter-label">@L["Active filters:"]</span>
+                    @if (!string.IsNullOrWhiteSpace(Model.SelectedCourseTitle))
+                    {
+                        <a class="lms-filter-chip"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-route-roleDashboard="@role"
+                           asp-route-tab="report"
+                           asp-route-reportView="@activeReportView"
+                           asp-route-companyId="@Model.SelectedCompanyId"
+                           asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                           asp-route-q="@Model.SearchQuery"
+                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                           title="@L["Remove course filter"]">
+                            @L["Course:"] @Model.SelectedCourseTitle <span aria-hidden="true">&times;</span>
+                        </a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.SelectedCompanyName))
+                    {
+                        <a class="lms-filter-chip"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-route-roleDashboard="@role"
+                           asp-route-tab="report"
+                           asp-route-reportView="@activeReportView"
+                           asp-route-courseId="@Model.SelectedCourseId"
+                           asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                           asp-route-q="@Model.SearchQuery"
+                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                           title="@L["Remove company filter"]">
+                            @L["Company:"] @Model.SelectedCompanyName <span aria-hidden="true">&times;</span>
+                        </a>
+                    }
+                    @if (!string.IsNullOrEmpty(activeReportStatus))
+                    {
+                        <a class="lms-filter-chip"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-route-roleDashboard="@role"
+                           asp-route-tab="report"
+                           asp-route-reportView="@activeReportView"
+                           asp-route-courseId="@Model.SelectedCourseId"
+                           asp-route-companyId="@Model.SelectedCompanyId"
+                           asp-route-q="@Model.SearchQuery"
+                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                           title="@L["Remove status filter"]">
+                            @L["Status:"] @(activeReportStatus == "ExpiredCert" ? L["Expired Cert"] : L[activeReportStatus]) <span aria-hidden="true">&times;</span>
+                        </a>
+                    }
+                    @if (activeReportVersion != "all")
+                    {
+                        <a class="lms-filter-chip"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-route-roleDashboard="@role"
+                           asp-route-tab="report"
+                           asp-route-reportView="@activeReportView"
+                           asp-route-courseId="@Model.SelectedCourseId"
+                           asp-route-companyId="@Model.SelectedCompanyId"
+                           asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                           asp-route-q="@Model.SearchQuery"
+                           title="@L["Remove version filter"]">
+                            @L["Version:"] @(activeReportVersion == "current" ? L["Current Version"] : L["Previous Versions"]) <span aria-hidden="true">&times;</span>
+                        </a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.SearchQuery))
+                    {
+                        <a class="lms-filter-chip"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-route-roleDashboard="@role"
+                           asp-route-tab="report"
+                           asp-route-reportView="@activeReportView"
+                           asp-route-courseId="@Model.SelectedCourseId"
+                           asp-route-companyId="@Model.SelectedCompanyId"
+                           asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                           title="@L["Clear search query"]">
+                            &ldquo;@Model.SearchQuery&rdquo; <span aria-hidden="true">&times;</span>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+
+        @if (activeReportView != "learners")
+        {
+            <!-- VIEW 1: Company-by-Course Aggregate Summary Table -->
+            <section class="lms-card" aria-label="@L["Group-Wide Aggregate Enrolment Report"]">
+                <header class="lms-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@L["Platform Learning Analytics"]</span>
+                        <h2>@L["Group-Wide Aggregate Enrolment Report"]</h2>
+                        <p>@L["Compare shared course adoption, completion rates, and compliance gaps across active operating companies."]</p>
+                    </div>
+                    <span class="lms-due-chip">
+                        @(Model.SummaryTotalPages > 1
+                            ? L["Showing {0} of {1} row(s)", Model.PagedReport.Count, Model.TotalSummaryRows]
+                            : L["Showing {0} row(s)", Model.TotalSummaryRows])
+                    </span>
+                </header>
+
+                @if (Model.PagedReport.Count == 0)
+                {
+                    <div class="lms-empty-state">
+                        <div class="lms-empty-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                        </div>
+                        <h3 class="lms-empty-title">@L["No Aggregate Report Data Available"]</h3>
+                        <p class="lms-empty-desc">@L["There are no active enrolments or audience assignments matching the selected filters."]</p>
+                        @if (Model.HasActiveReportFilters)
+                        {
+                            <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report" asp-route-reportView="summary">
+                                @L["Clear Filters"]
+                            </a>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="lms-table-wrap">
+                        <table class="lms-table lms-records-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@L["Course"]</th>
+                                    <th scope="col">@L["Company"]</th>
+                                    <th scope="col" class="lms-col-num">@L["Eligible"]</th>
+                                    <th scope="col" class="lms-col-num">@L["Enrolled"]</th>
+                                    <th scope="col" class="lms-col-num">@L["In Progress"]</th>
+                                    <th scope="col" class="lms-col-num">@L["Completed"]</th>
+                                    <th scope="col" class="lms-col-num">@L["Attention"]</th>
+                                    <th scope="col">@L["Completion"]</th>
+                                    <th scope="col" class="lms-col-actions">@L["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in Model.PagedReport)
+                                {
+                                    var rateTone = r.EnrolledCount == 0
+                                        ? ""
+                                        : (r.CompletionPercentage >= 80 ? "is-high" : (r.CompletionPercentage >= 40 ? "is-mid" : "is-low"));
+                                    <tr>
+                                        <td data-label="@L["Course"]">
+                                            <div class="lms-cell-primary-block">
+                                                <span class="cell-title">@r.CourseTitle</span>
+                                                <div class="lms-cell-badges">
+                                                    <span class="lms-badge">v@(r.ActiveVersionNo)</span>
+                                                    @if (!string.IsNullOrWhiteSpace(r.Category))
+                                                    {
+                                                        <span class="lms-badge badge-company">@r.Category</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Company"]">
+                                            <div class="lms-cell-primary-block">
+                                                <span class="cell-title">@r.CompanyName</span>
+                                                <span class="cell-subtitle">@r.CompanyCode</span>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Eligible"]" class="lms-col-num">@r.EligibleCount</td>
+                                        <td data-label="@L["Enrolled"]" class="lms-col-num"><strong>@r.EnrolledCount</strong></td>
+                                        <td data-label="@L["In Progress"]" class="lms-col-num">@r.InProgressCount</td>
+                                        <td data-label="@L["Completed"]" class="lms-col-num">
+                                            <span class="cell-title">@r.CompletedCount</span>
+                                        </td>
+                                        <td data-label="@L["Attention"]" class="lms-col-num">
+                                            @if (r.OverdueCount > 0 || r.ExpiredCertCount > 0)
+                                            {
+                                                <div class="lms-attention-links">
+                                                    @if (r.OverdueCount > 0)
+                                                    {
+                                                        <a class="lms-status-pill overdue"
+                                                           asp-page="/Learning/SharedLibrary"
+                                                           asp-route-roleDashboard="@role"
+                                                           asp-route-tab="report"
+                                                           asp-route-reportView="learners"
+                                                           asp-route-courseId="@r.CourseId"
+                                                           asp-route-companyId="@r.CompanyId"
+                                                           asp-route-status="Overdue"
+                                                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                                           title="@L["View overdue learners for {0}", r.CourseTitle]">
+                                                            @L["{0} Overdue", r.OverdueCount]
+                                                        </a>
+                                                    }
+                                                    @if (r.ExpiredCertCount > 0)
+                                                    {
+                                                        <a class="lms-status-pill overdue"
+                                                           asp-page="/Learning/SharedLibrary"
+                                                           asp-route-roleDashboard="@role"
+                                                           asp-route-tab="report"
+                                                           asp-route-reportView="learners"
+                                                           asp-route-courseId="@r.CourseId"
+                                                           asp-route-companyId="@r.CompanyId"
+                                                           asp-route-status="ExpiredCert"
+                                                           asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                                           title="@L["View expired certificates for {0}", r.CourseTitle]">
+                                                            @L["{0} Expired", r.ExpiredCertCount]
+                                                        </a>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="cell-subtitle">0</span>
+                                            }
+                                        </td>
+                                        <td data-label="@L["Completion"]">
+                                            <div class="lms-records-progress">
+                                                <div class="lms-progress-bar sm @rateTone" role="progressbar" aria-valuenow="@r.CompletionPercentage" aria-valuemin="0" aria-valuemax="100">
+                                                    <div class="lms-progress-fill" style="--lms-progress: @(r.CompletionPercentage)%;"></div>
+                                                </div>
+                                                <span class="lms-progress-pct">@(r.EnrolledCount > 0 ? $"{r.CompletionPercentage}%" : "—")</span>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Actions"]" class="lms-col-actions">
+                                            <a class="dashboard-button secondary sm"
+                                               asp-page="/Learning/SharedLibrary"
+                                               asp-route-roleDashboard="@role"
+                                               asp-route-tab="report"
+                                               asp-route-reportView="learners"
+                                               asp-route-courseId="@r.CourseId"
+                                               asp-route-companyId="@r.CompanyId"
+                                               asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                                               asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                               title="@L["View individual learners enrolled in {0}", r.CourseTitle]">
+                                                @L["View Learners"] &rarr;
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (Model.SummaryTotalPages > 1)
+                    {
+                        <nav class="lms-pagination-bar" aria-label="@L["Aggregate summary pagination"]">
+                            @if (Model.SummaryPageNumber > 1)
+                            {
+                                <a class="dashboard-button secondary sm"
+                                   asp-page="/Learning/SharedLibrary"
+                                   asp-route-roleDashboard="@role"
+                                   asp-route-tab="report"
+                                   asp-route-reportView="summary"
+                                   asp-route-SummaryPageNumber="@(Model.SummaryPageNumber - 1)"
+                                   asp-route-courseId="@Model.SelectedCourseId"
+                                   asp-route-companyId="@Model.SelectedCompanyId"
+                                   asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                                   asp-route-q="@Model.SearchQuery"
+                                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                   asp-route-sortBy="@Model.SortBy">
+                                    &larr; @L["Previous"]
+                                </a>
+                            }
+
+                            <span class="lms-due-chip">
+                                @L["Page {0} of {1}", Model.SummaryPageNumber, Model.SummaryTotalPages]
+                            </span>
+
+                            @if (Model.SummaryPageNumber < Model.SummaryTotalPages)
+                            {
+                                <a class="dashboard-button secondary sm"
+                                   asp-page="/Learning/SharedLibrary"
+                                   asp-route-roleDashboard="@role"
+                                   asp-route-tab="report"
+                                   asp-route-reportView="summary"
+                                   asp-route-SummaryPageNumber="@(Model.SummaryPageNumber + 1)"
+                                   asp-route-courseId="@Model.SelectedCourseId"
+                                   asp-route-companyId="@Model.SelectedCompanyId"
+                                   asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                                   asp-route-q="@Model.SearchQuery"
+                                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                   asp-route-sortBy="@Model.SortBy">
+                                    @L["Next"] &rarr;
+                                </a>
+                            }
+                        </nav>
+                    }
+                }
+            </section>
+        }
+        else
+        {
+            <!-- VIEW 2: Streamlined 8-Column Individual Learner Breakdown -->
+            <section class="lms-card" aria-label="@L["Group Learner Breakdown"]">
+                <header class="lms-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@L["Learner Level Tracking"]</span>
+                        <h2>@L["Learner Enrolment & Completion Breakdown"]</h2>
+                        <p>@L["Track enrolled learners, completion progress, quiz pass/fail outcomes, and certificates across all operating companies."]</p>
+                    </div>
+                    <span class="lms-due-chip">
+                        @(Model.LearnerTotalPages > 1
+                            ? L["Showing {0} of {1} learner(s)", Model.LearnerReport.Count, Model.TotalLearnerRecords]
+                            : L["Showing {0} learner(s)", Model.TotalLearnerRecords])
+                    </span>
+                </header>
+
+                @if (Model.LearnerReport.Count == 0)
+                {
+                    <div class="lms-empty-state">
+                        <div class="lms-empty-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </div>
+                        <h3 class="lms-empty-title">@L["No Learner Records Found"]</h3>
+                        <p class="lms-empty-desc">@L["No individual employee enrolments match the selected filters."]</p>
+                        @if (Model.HasActiveReportFilters)
+                        {
+                            <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report" asp-route-reportView="learners">
+                                @L["Clear Filters"]
+                            </a>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="lms-table-wrap">
+                        <table class="lms-table lms-records-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@L["Learner"]</th>
+                                    <th scope="col">@L["Course"]</th>
+                                    <th scope="col">@L["Timeline"]</th>
+                                    <th scope="col">@L["Progress"]</th>
+                                    <th scope="col">@L["Status"]</th>
+                                    <th scope="col">@L["Assessment"]</th>
+                                    <th scope="col">@L["Completed"]</th>
+                                    <th scope="col">@L["Certificate"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in Model.LearnerReport)
+                                {
+                                    var isCompletedRaw = string.Equals(l.Status, "Completed", StringComparison.OrdinalIgnoreCase);
+                                    var isUpcoming = !isCompletedRaw && l.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Scheduled;
+                                    var isWindowClosed = !isCompletedRaw && l.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Expired;
+                                    <tr>
+                                        <td data-label="@L["Learner"]">
+                                            <div class="lms-learner-cell">
+                                                <div class="lms-avatar sm" aria-hidden="true">
+                                                    @(l.FullName.Length > 0 ? l.FullName[..1].ToUpper() : "?")
+                                                </div>
+                                                <div class="lms-cell-primary-block">
+                                                    <span class="cell-title">@l.FullName</span>
+                                                    <div class="lms-cell-badges">
+                                                        <span class="cell-subtitle">#@l.EmployeeNo</span>
+                                                        <span class="lms-badge badge-shared">@l.CompanyCode</span>
+                                                        @if (!string.IsNullOrWhiteSpace(l.DepartmentName))
+                                                        {
+                                                            <span class="lms-badge badge-company">@l.DepartmentName</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Course"]">
+                                            <div class="lms-cell-primary-block">
+                                                <span class="cell-title">@l.CourseTitle</span>
+                                                <div class="lms-cell-badges">
+                                                    <span class="lms-badge">v@(l.VersionNo)</span>
+                                                    @if (!string.IsNullOrWhiteSpace(l.Category))
+                                                    {
+                                                        <span class="lms-badge badge-company">@l.Category</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Timeline"]">
+                                            <div class="lms-cell-primary-block">
+                                                <span class="cell-subtitle">@L["Enrolled:"] @(string.IsNullOrEmpty(l.EnrolledDateDisplay) ? l.EnrolledAt.ToString("dd MMM yyyy") : l.EnrolledDateDisplay)</span>
+                                                @if (isUpcoming && l.AvailableFrom.HasValue)
+                                                {
+                                                    <span class="lms-availability-chip is-upcoming">@L["Starts {0}", l.AvailableFrom.Value.ToString("dd MMM yyyy")]</span>
+                                                }
+                                                else if (isWindowClosed && l.AvailableUntil.HasValue)
+                                                {
+                                                    <span class="lms-availability-chip is-expired">@L["Closed {0}", l.AvailableUntil.Value.ToString("dd MMM yyyy")]</span>
+                                                }
+                                                else if (!string.IsNullOrEmpty(l.DueDateDisplay))
+                                                {
+                                                    <span class="lms-due-chip @(l.IsOverdue ? "is-overdue" : "")">
+                                                        @L["Due:"] @l.DueDateDisplay@(l.IsOverdue ? " " + L["(Overdue)"].Value : "")
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="cell-subtitle">@L["No due date"]</span>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Progress"]">
+                                            <div class="lms-records-progress">
+                                                <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@l.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                                    <div class="lms-progress-fill" style="--lms-progress: @(l.ProgressPercentage)%;"></div>
+                                                </div>
+                                                <span class="lms-progress-pct">@(l.ProgressPercentage)%</span>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Status"]">
+                                            @if (l.IsCertificateExpired)
+                                            {
+                                                <span class="lms-status-pill overdue">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L["Expired Cert"]
+                                                </span>
+                                            }
+                                            else if (l.IsCompletedValid)
+                                            {
+                                                <span class="lms-status-pill completed">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L["Completed"]
+                                                </span>
+                                            }
+                                            else if (isUpcoming)
+                                            {
+                                                <span class="lms-status-pill upcoming">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L["Upcoming"]
+                                                </span>
+                                            }
+                                            else if (isWindowClosed)
+                                            {
+                                                <span class="lms-status-pill expired">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L["Window Closed"]
+                                                </span>
+                                            }
+                                            else if (l.IsOverdue)
+                                            {
+                                                <span class="lms-status-pill overdue">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L["Overdue"]
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="lms-status-pill in-progress">
+                                                    <span class="lms-status-dot" aria-hidden="true"></span>
+                                                    @L[l.Status]
+                                                </span>
+                                            }
+                                        </td>
+                                        <td data-label="@L["Assessment"]">
+                                            @if (l.QuizScore.HasValue)
+                                            {
+                                                <span class="lms-badge @(l.QuizPassed == true ? "success" : "danger")">@(l.QuizPassed == true ? L["Passed"] : L["Failed"]) (@l.QuizScore%)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="cell-subtitle">—</span>
+                                            }
+                                        </td>
+                                        <td data-label="@L["Completed"]">
+                                            @(l.CompletionDateDisplay ?? "—")
+                                        </td>
+                                        <td data-label="@L["Certificate"]">
+                                            @if (l.CertificateId.HasValue)
+                                            {
+                                                <div class="lms-cell-primary-block">
+                                                    <a class="dashboard-button secondary sm"
+                                                       asp-page="/Learning/Certificate"
+                                                       asp-route-certificateId="@l.CertificateId"
+                                                       asp-route-roleDashboard="@role"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer"
+                                                       title="@L["View certificate {0}", l.CertificateCode ?? ""]">
+                                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                                        @l.CertificateCode
+                                                    </a>
+                                                    @if (l.IsCertificateExpired && !string.IsNullOrEmpty(l.CertificateExpiryDateDisplay))
+                                                    {
+                                                        <span class="lms-cert-expired-note">@L["Expired {0}", l.CertificateExpiryDateDisplay]</span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="cell-subtitle">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (Model.LearnerTotalPages > 1)
+                    {
+                        <nav class="lms-pagination-bar" aria-label="@L["Learner report pagination"]">
+                            @if (Model.PageNumber > 1)
+                            {
+                                <a class="dashboard-button secondary sm"
+                                   asp-page="/Learning/SharedLibrary"
+                                   asp-route-roleDashboard="@role"
+                                   asp-route-tab="report"
+                                   asp-route-reportView="learners"
+                                   asp-route-PageNumber="@(Model.PageNumber - 1)"
+                                   asp-route-courseId="@Model.SelectedCourseId"
+                                   asp-route-companyId="@Model.SelectedCompanyId"
+                                   asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                                   asp-route-q="@Model.SearchQuery"
+                                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                   asp-route-sortBy="@Model.SortBy">
+                                    &larr; @L["Previous"]
+                                </a>
+                            }
+
+                            <span class="lms-due-chip">
+                                @L["Page {0} of {1}", Model.PageNumber, Model.LearnerTotalPages]
+                            </span>
+
+                            @if (Model.PageNumber < Model.LearnerTotalPages)
+                            {
+                                <a class="dashboard-button secondary sm"
+                                   asp-page="/Learning/SharedLibrary"
+                                   asp-route-roleDashboard="@role"
+                                   asp-route-tab="report"
+                                   asp-route-reportView="learners"
+                                   asp-route-PageNumber="@(Model.PageNumber + 1)"
+                                   asp-route-courseId="@Model.SelectedCourseId"
+                                   asp-route-companyId="@Model.SelectedCompanyId"
+                                   asp-route-status="@(string.IsNullOrEmpty(activeReportStatus) ? null : activeReportStatus)"
+                                   asp-route-q="@Model.SearchQuery"
+                                   asp-route-versionFilter="@(activeReportVersion == "all" ? null : activeReportVersion)"
+                                   asp-route-sortBy="@Model.SortBy">
+                                    @L["Next"] &rarr;
+                                </a>
+                            }
+                        </nav>
+                    }
+                }
+            </section>
+        }
+    }
+    else if (Model.CurrentTab == "audit")
+    {
+        var activeAuditAction = Model.NormalizedAuditAction;
+
+        <!-- Platform Audit Trail Filter Toolbar -->
+        <section class="lms-toolbar lms-records-toolbar" aria-label="@L["Filter Platform Audit Trail"]">
+            <form method="get" class="lms-filter-bar is-inline">
+                <input type="hidden" name="roleDashboard" value="@role" />
+                <input type="hidden" name="tab" value="audit" />
+
+                <div class="lms-search-box lms-filter-grow">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search"
+                           name="q"
+                           value="@Model.SearchQuery"
+                           class="lms-search-input"
+                           placeholder="@L["Search audit summary, actor, version, or course..."]"
+                           aria-label="@L["Search audit entries"]" />
+                </div>
+
+                @if (Model.Courses.Count > 0)
+                {
+                    <select name="courseId" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Course filter"]">
                         <option value="">@L["All Shared Courses"]</option>
                         @foreach (var c in Model.Courses)
                         {
                             <option value="@c.Id" selected="@(Model.SelectedCourseId == c.Id)">@c.Title</option>
                         }
                     </select>
-                    <select name="companyId" class="lms-select" onchange="this.form.submit()" aria-label="@L["Company filter"]">
-                        <option value="">@L["All Companies"]</option>
-                        @foreach (var comp in Model.AvailableCompanies)
-                        {
-                            <option value="@comp.Id" selected="@(Model.SelectedCompanyId == comp.Id)">@comp.CompanyName (@comp.CompanyCode)</option>
-                        }
-                    </select>
-                    <select name="status" class="lms-select" onchange="this.form.submit()" aria-label="@L["Status filter"]">
-                        <option value="">@L["All Statuses"]</option>
-                        <option value="Completed" selected="@(Model.StatusFilter == "Completed")">@L["Completed"]</option>
-                        <option value="In Progress" selected="@(Model.StatusFilter == "In Progress")">@L["In Progress"]</option>
-                        <option value="Overdue" selected="@(Model.StatusFilter == "Overdue")">@L["Overdue"]</option>
-                    </select>
-                    <button type="submit" class="dashboard-button primary sm">@L["Filter"]</button>
-                    <a asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="report" class="dashboard-button ghost sm">@L["Reset"]</a>
-                </form>
-            </header>
+                }
 
-            <div class="lms-alert info" role="status">
-                <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                <div>
-                    <strong>@L["Group Learning Analytics:"]</strong> @L["Review aggregate enrolment statistics and individual learner progress percentages across operating companies."]
-                </div>
-            </div>
+                <select name="auditActionFilter" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Filter by action"]">
+                    <option value="">@L["All Actions"]</option>
+                    <option value="created" selected="@(activeAuditAction == "created")">@L["Created / New Draft"]</option>
+                    <option value="updated" selected="@(activeAuditAction == "updated")">@L["Updated"]</option>
+                    <option value="submitted" selected="@(activeAuditAction == "submitted")">@L["Submitted"]</option>
+                    <option value="published" selected="@(activeAuditAction == "published")">@L["Published"]</option>
+                    <option value="audience" selected="@(activeAuditAction == "audience")">@L["Audience Changes"]</option>
+                    <option value="archived" selected="@(activeAuditAction == "archived")">@L["Archived / Retired / Restored"]</option>
+                    <option value="discarded" selected="@(activeAuditAction == "discarded")">@L["Discarded / Deleted"]</option>
+                </select>
 
-            @if (Model.Report.Count == 0)
-            {
-                <div class="lms-empty-state">
-                    <div class="lms-empty-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                    </div>
-                    <h3 class="lms-empty-title">@L["No Aggregate Report Data Available"]</h3>
-                    <p class="lms-empty-desc">@L["There are no active enrolments or audience assignments matching the selected filters."]</p>
-                </div>
-            }
-            else
-            {
-                <div class="lms-table-wrap">
-                    <table class="lms-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">@L["Course Title"]</th>
-                                <th scope="col">@L["Company"]</th>
-                                <th scope="col">@L["Eligible Staff"]</th>
-                                <th scope="col">@L["Enrolled"]</th>
-                                <th scope="col">@L["In Progress"]</th>
-                                <th scope="col">@L["Completed"]</th>
-                                <th scope="col">@L["Overdue"]</th>
-                                <th scope="col">@L["% Done"]</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var r in Model.Report)
-                            {
-                                <tr>
-                                    <td data-label="@L["Course Title"]">
-                                        <div class="cell-title">@r.CourseTitle</div>
-                                    </td>
-                                    <td data-label="@L["Company"]">
-                                        <div class="cell-title">@r.CompanyName</div>
-                                        <div class="cell-subtitle">(@r.CompanyCode)</div>
-                                    </td>
-                                    <td data-label="@L["Eligible Staff"]">@r.EligibleCount</td>
-                                    <td data-label="@L["Enrolled"]">@r.EnrolledCount</td>
-                                    <td data-label="@L["In Progress"]">@r.InProgressCount</td>
-                                    <td data-label="@L["Completed"]">
-                                        <span class="cell-title">@r.CompletedCount</span>
-                                    </td>
-                                    <td data-label="@L["Overdue"]">
-                                        @if (r.OverdueCount > 0)
-                                        {
-                                            <span class="lms-status-pill overdue">@r.OverdueCount</span>
-                                        }
-                                        else
-                                        {
-                                            <span>0</span>
-                                        }
-                                    </td>
-                                    <td data-label="@L["% Done"]">
-                                        <div class="lms-course-row-main">
-                                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@r.CompletionPercentage" aria-valuemin="0" aria-valuemax="100">
-                                                <div class="lms-progress-fill" style="--lms-progress: @(r.CompletionPercentage)%;"></div>
-                                            </div>
-                                            <div class="lms-progress-meta">
-                                                <span>@(r.CompletionPercentage)%</span>
-                                            </div>
-                                        </div>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
+                <button type="submit" class="dashboard-button primary sm">@L["Search"]</button>
+                @if (Model.HasActiveAuditFilters)
+                {
+                    <a asp-page="/Learning/SharedLibrary"
+                       asp-route-roleDashboard="@role"
+                       asp-route-tab="audit"
+                       class="dashboard-button ghost sm">
+                        @L["Reset"]
+                    </a>
+                }
+            </form>
         </section>
 
-        <!-- Detailed Individual Learner Breakdown Table -->
-        <section class="lms-card" aria-label="@L["Group Learner Breakdown"]">
-            <header class="lms-card-header">
-                <div>
-                    <span class="lms-header-kicker">@L["Learner Level Tracking"]</span>
-                    <h2>@L["Learner Enrolment & Completion Breakdown"]</h2>
-                    <p>@L["See who enrolled, who completed, their module completion percentages, quiz scores, and certificates across all companies."]</p>
-                </div>
-                <span class="lms-due-chip">
-                    @L["Showing {0} learner(s)", Model.LearnerReport.Count]
-                </span>
-            </header>
-
-            @if (Model.LearnerReport.Count == 0)
-            {
-                <div class="lms-empty-state">
-                    <div class="lms-empty-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                    </div>
-                    <h3 class="lms-empty-title">@L["No Learner Records Found"]</h3>
-                    <p class="lms-empty-desc">@L["No individual employee enrolments match the selected filters."]</p>
-                </div>
-            }
-            else
-            {
-                <div class="lms-table-wrap">
-                    <table class="lms-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">@L["Learner"]</th>
-                                <th scope="col">@L["Company"]</th>
-                                <th scope="col">@L["Department"]</th>
-                                <th scope="col">@L["Course Title"]</th>
-                                <th scope="col">@L["Enrolled Date"]</th>
-                                <th scope="col">@L["Due Date"]</th>
-                                <th scope="col">@L["Progress %"]</th>
-                                <th scope="col">@L["Status"]</th>
-                                <th scope="col">@L["Quiz Score"]</th>
-                                <th scope="col">@L["Completed Date"]</th>
-                                <th scope="col">@L["Certificate"]</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var l in Model.LearnerReport)
-                            {
-                                var isOverdue = l.IsOverdue;
-                                <tr>
-                                    <td data-label="@L["Learner"]">
-                                        <div class="cell-title">@l.FullName</div>
-                                        <div class="cell-subtitle">#@l.EmployeeNo</div>
-                                    </td>
-                                    <td data-label="@L["Company"]">
-                                        <div class="cell-title">@l.CompanyName</div>
-                                        <div class="cell-subtitle">(@l.CompanyCode)</div>
-                                    </td>
-                                    <td data-label="@L["Department"]">@(l.DepartmentName ?? "-")</td>
-                                    <td data-label="@L["Course Title"]">
-                                        <div class="cell-title">@l.CourseTitle</div>
-                                    </td>
-                                    <td data-label="@L["Enrolled Date"]">@l.EnrolledAt.ToString("dd MMM yyyy")</td>
-                                    <td data-label="@L["Due Date"]">
-                                        @if (l.DueDate.HasValue)
-                                        {
-                                            <span class="lms-due-chip @(isOverdue ? "is-overdue" : "")">
-                                                @l.DueDate.Value.ToString("dd MMM yyyy") @(isOverdue ? L["(Overdue)"].Value : "")
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="cell-subtitle">-</span>
-                                        }
-                                    </td>
-                                    <td data-label="@L["Progress %"]">
-                                        <div class="lms-course-row-main">
-                                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@l.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
-                                                <div class="lms-progress-fill" style="--lms-progress: @(l.ProgressPercentage)%;"></div>
-                                            </div>
-                                            <div class="lms-progress-meta">
-                                                <span>@(l.ProgressPercentage)%</span>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td data-label="@L["Status"]">
-                                        <span class="lms-status-pill @(isOverdue ? "overdue" : (l.Status == "Completed" ? "completed" : "in-progress"))">
-                                            <span class="lms-status-dot" aria-hidden="true"></span>
-                                            @(isOverdue ? L["Overdue"] : L[l.Status])
-                                        </span>
-                                    </td>
-                                    <td data-label="@L["Quiz Score"]">
-                                        @if (l.QuizScore.HasValue)
-                                        {
-                                            <span class="lms-due-chip">@l.QuizScore%</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="cell-subtitle">-</span>
-                                        }
-                                    </td>
-                                    <td data-label="@L["Completed Date"]">@(l.CompletionDate?.ToString("dd MMM yyyy") ?? "-")</td>
-                                    <td data-label="@L["Certificate"]">
-                                        @if (l.CertificateId.HasValue)
-                                        {
-                                            <a class="dashboard-button secondary sm" asp-page="/Learning/Certificate" asp-route-certificateId="@l.CertificateId" target="_blank" title="@L["View certificate {0}", l.CertificateCode]">
-                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                                                @l.CertificateCode
-                                            </a>
-                                        }
-                                        else
-                                        {
-                                            <span class="cell-subtitle">-</span>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </section>
-    }
-    else if (Model.CurrentTab == "audit")
-    {
         <!-- Platform Audit Trail -->
         <section class="lms-card" aria-label="@L["Platform Shared Course Audit Trail"]">
             <header class="lms-card-header">
                 <div>
                     <span class="lms-header-kicker">@L["Governance & Accountability"]</span>
                     <h2>@L["Platform Shared Course Audit Trail"]</h2>
+                    <p>@L["Track authoring, versioning, publishing, audience rules, and lifecycle changes across all shared courses."]</p>
+                </div>
+                <div class="lms-records-viewbar-meta">
+                    <span class="lms-due-chip">
+                        @(Model.AuditTotalPages > 1
+                            ? L["Showing {0} of {1} entry(ies)", Model.AuditEntries.Count, Model.TotalAuditRecords]
+                            : L["Showing {0} entry(ies)", Model.TotalAuditRecords])
+                    </span>
+                    @if (Model.CanExport && Model.TotalAuditRecords > 0)
+                    {
+                        <a class="dashboard-button secondary sm"
+                           data-smooth-navigation="off"
+                           asp-page="/Learning/SharedLibrary"
+                           asp-page-handler="ExportAuditCsv"
+                           asp-route-courseId="@Model.SelectedCourseId"
+                           asp-route-auditActionFilter="@(string.IsNullOrEmpty(activeAuditAction) ? null : activeAuditAction)"
+                           asp-route-q="@Model.SearchQuery">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            @L["Export Audit CSV"]
+                        </a>
+                    }
                 </div>
             </header>
 
-            @if (Model.AuditLogs.Count == 0)
+            @if (Model.AuditEntries.Count == 0)
             {
                 <div class="lms-empty-state">
                     <div class="lms-empty-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                     </div>
                     <h3 class="lms-empty-title">@L["No Audit Entries Recorded"]</h3>
-                    <p class="lms-empty-desc">@L["Actions performed on shared courses across the group will be audited here."]</p>
+                    <p class="lms-empty-desc">
+                        @(Model.HasActiveAuditFilters
+                            ? L["No shared course audit entries match the current search or filter criteria."]
+                            : L["Actions performed on shared courses across the group will be audited here."])
+                    </p>
+                    @if (Model.HasActiveAuditFilters)
+                    {
+                        <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="audit">
+                            @L["Clear Filters"]
+                        </a>
+                    }
                 </div>
             }
             else
             {
                 <div class="lms-table-wrap">
-                    <table class="lms-table">
+                    <table class="lms-table lms-records-table">
                         <thead>
                             <tr>
-                                <th scope="col">@L["Date & Time (UTC)"]</th>
+                                <th scope="col">@L["Date & Time"]</th>
                                 <th scope="col">@L["Actor"]</th>
-                                <th scope="col">@L["Entity"]</th>
+                                <th scope="col">@L["Action"]</th>
                                 <th scope="col">@L["Summary"]</th>
-                                <th scope="col">@L["Metadata"]</th>
+                                <th scope="col">@L["Details"]</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var log in Model.AuditLogs)
+                            @foreach (var entry in Model.AuditEntries)
                             {
                                 <tr>
                                     <td data-label="@L["Date & Time"]">
-                                        <div class="cell-title">@log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</div>
+                                        <div class="cell-title">@entry.TimestampDisplay</div>
+                                        <div class="cell-subtitle">@Model.AuditTimeZoneDisplay</div>
                                     </td>
-                                    <td data-label="@L["Actor"]">@(log.UserId.HasValue ? L["User #{0}", log.UserId.Value] : L["Platform System"])</td>
-                                    <td data-label="@L["Entity"]">
-                                        <span class="lms-badge badge-company">@log.EntityType</span>
+                                    <td data-label="@L["Actor"]">
+                                        <div class="lms-learner-cell">
+                                            <div class="lms-avatar sm" aria-hidden="true">
+                                                @(entry.ActorName.Length > 0 ? entry.ActorName[..1].ToUpper() : "?")
+                                            </div>
+                                            <span class="cell-title">@entry.ActorName</span>
+                                        </div>
+                                    </td>
+                                    <td data-label="@L["Action"]">
+                                        <span class="lms-status-pill @entry.ActionTone">
+                                            <span class="lms-status-dot" aria-hidden="true"></span>
+                                            @L[entry.ActionLabel]
+                                        </span>
                                     </td>
                                     <td data-label="@L["Summary"]">
-                                        <div class="cell-title">@log.ActionDescription</div>
+                                        <div class="cell-title">@entry.Summary</div>
                                     </td>
-                                    <td data-label="@L["Metadata"]">
-                                        <div class="cell-subtitle">@log.MetadataJson</div>
+                                    <td data-label="@L["Details"]">
+                                        @if (entry.DetailChips.Count > 0)
+                                        {
+                                            <div class="lms-cell-badges">
+                                                @foreach (var chip in entry.DetailChips)
+                                                {
+                                                    <span class="lms-badge badge-company">@chip</span>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="cell-subtitle">—</span>
+                                        }
                                     </td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
+
+                @if (Model.AuditTotalPages > 1)
+                {
+                    <nav class="lms-pagination-bar" aria-label="@L["Platform audit pagination"]">
+                        @if (Model.AuditPageNumber > 1)
+                        {
+                            <a class="dashboard-button secondary sm"
+                               asp-page="/Learning/SharedLibrary"
+                               asp-route-roleDashboard="@role"
+                               asp-route-tab="audit"
+                               asp-route-AuditPageNumber="@(Model.AuditPageNumber - 1)"
+                               asp-route-courseId="@Model.SelectedCourseId"
+                               asp-route-auditActionFilter="@(string.IsNullOrEmpty(activeAuditAction) ? null : activeAuditAction)"
+                               asp-route-q="@Model.SearchQuery">
+                                &larr; @L["Previous"]
+                            </a>
+                        }
+
+                        <span class="lms-due-chip">
+                            @L["Page {0} of {1}", Model.AuditPageNumber, Model.AuditTotalPages]
+                        </span>
+
+                        @if (Model.AuditPageNumber < Model.AuditTotalPages)
+                        {
+                            <a class="dashboard-button secondary sm"
+                               asp-page="/Learning/SharedLibrary"
+                               asp-route-roleDashboard="@role"
+                               asp-route-tab="audit"
+                               asp-route-AuditPageNumber="@(Model.AuditPageNumber + 1)"
+                               asp-route-courseId="@Model.SelectedCourseId"
+                               asp-route-auditActionFilter="@(string.IsNullOrEmpty(activeAuditAction) ? null : activeAuditAction)"
+                               asp-route-q="@Model.SearchQuery">
+                                @L["Next"] &rarr;
+                            </a>
+                        }
+                    </nav>
+                }
             }
         </section>
     }
@@ -664,13 +1584,16 @@
 
 <script>
     // Mobile touch support to show tooltip
-    document.addEventListener('click', function(e) {
-        var btn = e.target.closest('.lms-action-icon-btn, .action-icon-btn');
-        document.querySelectorAll('.lms-action-icon-btn.show-tooltip, .action-icon-btn.show-tooltip').forEach(function(other) {
-            if (other !== btn) other.classList.remove('show-tooltip');
+    if (!window.__hrmsLmsTooltipBound) {
+        window.__hrmsLmsTooltipBound = true;
+        document.addEventListener('click', function(e) {
+            var btn = e.target.closest('.lms-action-icon-btn, .action-icon-btn');
+            document.querySelectorAll('.lms-action-icon-btn.show-tooltip, .action-icon-btn.show-tooltip').forEach(function(other) {
+                if (other !== btn) other.classList.remove('show-tooltip');
+            });
+            if (btn) {
+                btn.classList.toggle('show-tooltip');
+            }
         });
-        if (btn) {
-            btn.classList.toggle('show-tooltip');
-        }
-    });
+    }
 </script>

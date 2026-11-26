@@ -30,6 +30,15 @@ public sealed class PlayerModel(
     public CourseModule? PrevModule { get; private set; }
     public bool CanSelfEnroll { get; private set; }
     public bool AllModulesCompleted { get; private set; }
+    public int VersionNo { get; private set; } = 1;
+    public bool IsLockedByAvailability { get; private set; }
+    public bool IsUpcomingLock { get; private set; }
+    public bool IsExpiredLock { get; private set; }
+    public DateOnly? AvailableFrom { get; private set; }
+    public DateOnly? AvailableUntil { get; private set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? EnrollmentId { get; set; }
 
     [TempData]
     public string? Message { get; set; }
@@ -46,37 +55,57 @@ public sealed class PlayerModel(
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return Forbid();
 
-        var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, ct);
+        var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, EnrollmentId, ct);
         if (access.IsNotFound) return NotFound();
         if (access.IsForbidden || !access.IsAllowed) return Forbid();
 
         var course = access.Course!;
         CourseData = course;
+        AvailableFrom = access.AvailableFrom;
+        AvailableUntil = access.AvailableUntil;
 
         var employeeId = access.EmployeeId;
-        if (employeeId.HasValue && employeeId.Value > 0)
+        if (employeeId.HasValue && employeeId.Value > 0 && access.Enrollment is not null)
         {
             Enrollment = await db.CourseEnrollments
+                .AsSplitQuery()
                 .Include(e => e.Certificates)
                 .Include(e => e.Progress)
-                .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId.Value && e.DeletedAt == null, ct);
+                .Include(e => e.Version)
+                .FirstOrDefaultAsync(e => e.Id == access.Enrollment.Id && e.DeletedAt == null, ct);
+        }
 
-            // A GET request must NEVER create an enrollment.
-            // If not enrolled, determine if self-enrollment is allowed so user can click "Start Course" (explicit POST).
-            if (Enrollment is null)
-            {
-                CanSelfEnroll = await courseAccess.CanSelfEnrollAsync(course, User, ct);
-            }
-            else
-            {
-                var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
-                CompletedModuleIds = Enrollment.Progress
-                    .Where(p => validModuleIds.Contains(p.ModuleId))
-                    .Select(p => p.ModuleId.ToString())
-                    .ToHashSet();
+        if (Enrollment is not null)
+        {
+            EnrollmentId = Enrollment.Id;
+            var validModuleIds = course.Modules.Where(m => m.DeletedAt == null).Select(m => m.Id).ToHashSet();
+            CompletedModuleIds = Enrollment.Progress
+                .Where(p => validModuleIds.Contains(p.ModuleId))
+                .Select(p => p.ModuleId.ToString())
+                .ToHashSet();
 
-                AllModulesCompleted = validModuleIds.Count > 0 && validModuleIds.All(id => CompletedModuleIds.Contains(id.ToString()));
-            }
+            AllModulesCompleted = validModuleIds.Count > 0 && validModuleIds.All(id => CompletedModuleIds.Contains(id.ToString()));
+        }
+        else if (employeeId.HasValue && employeeId.Value > 0)
+        {
+            CanSelfEnroll = await courseAccess.CanSelfEnrollAsync(course, User, ct);
+        }
+
+        VersionNo = Enrollment?.Version?.VersionNo
+            ?? course.Versions.Where(v => v.Status == "Published" && v.DeletedAt == null).OrderByDescending(v => v.VersionNo).Select(v => (int?)v.VersionNo).FirstOrDefault()
+            ?? course.LatestVersion?.VersionNo
+            ?? 1;
+
+        if (access.IsUpcoming || access.IsExpired)
+        {
+            IsLockedByAvailability = true;
+            IsUpcomingLock = access.IsUpcoming;
+            IsExpiredLock = access.IsExpired;
+            ErrorMessage ??= access.IsUpcoming && AvailableFrom.HasValue
+                ? Loc.T("This course opens on {0}. You have been pre-assigned and can start on the opening date.", AvailableFrom.Value.ToString("dd MMM yyyy"))
+                : (access.IsExpired && AvailableUntil.HasValue
+                    ? Loc.T("This course closed on {0} and is no longer available to complete.", AvailableUntil.Value.ToString("dd MMM yyyy"))
+                    : Loc.T("This course is currently locked."));
         }
 
         if (course.Modules.Count == 0)
@@ -120,7 +149,7 @@ public sealed class PlayerModel(
         }
 
         Message = Loc.T("Course started! You can now track your learning progress.");
-        return RedirectToPage(new { roleDashboard, courseId });
+        return RedirectToPage(new { roleDashboard, courseId, enrollmentId = enrollment.Id });
     }
 
     public Task<IActionResult> OnPostCompleteModuleAsync(
@@ -138,9 +167,19 @@ public sealed class PlayerModel(
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return Forbid();
 
-        var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, ct);
+        var access = await courseAccess.ValidateCourseAccessAsync(courseId, User, EnrollmentId, ct);
         if (access.IsNotFound) return NotFound();
         if (access.IsForbidden || !access.IsAllowed) return Forbid();
+
+        if (access.IsUpcoming || access.IsExpired)
+        {
+            ErrorMessage = access.IsUpcoming && access.AvailableFrom.HasValue
+                ? Loc.T("This course opens on {0}.", access.AvailableFrom.Value.ToString("dd MMM yyyy"))
+                : (access.IsExpired && access.AvailableUntil.HasValue
+                    ? Loc.T("This course closed on {0} and is no longer available to complete.", access.AvailableUntil.Value.ToString("dd MMM yyyy"))
+                    : Loc.T("This course is currently locked."));
+            return RedirectToPage(new { roleDashboard, courseId, moduleId, enrollmentId = access.Enrollment?.Id ?? EnrollmentId });
+        }
 
         var course = access.Course!;
         var employeeId = access.EmployeeId;
@@ -153,10 +192,17 @@ public sealed class PlayerModel(
         var module = course.Modules.FirstOrDefault(m => m.Id == moduleId && m.DeletedAt == null);
         if (module is null) return NotFound();
 
-        var enrollment = await db.CourseEnrollments
-            .Include(e => e.Certificates)
-            .Include(e => e.Progress)
-            .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId.Value && e.DeletedAt == null, ct);
+        var enrollment = access.Enrollment is not null
+            ? await db.CourseEnrollments
+                .AsSplitQuery()
+                .Include(e => e.Certificates)
+                .Include(e => e.Progress)
+                .FirstOrDefaultAsync(e => e.Id == access.Enrollment.Id && e.DeletedAt == null, ct)
+            : await db.CourseEnrollments
+                .AsSplitQuery()
+                .Include(e => e.Certificates)
+                .Include(e => e.Progress)
+                .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId.Value && e.DeletedAt == null && !e.RemovedByHr, ct);
 
         if (enrollment is null)
         {
@@ -265,13 +311,13 @@ public sealed class PlayerModel(
         if (currentModIndex >= 0 && currentModIndex < validModules.Count - 1)
         {
             var nextMod = validModules[currentModIndex + 1];
-            return RedirectToPage(new { roleDashboard, courseId, moduleId = nextMod.Id });
+            return RedirectToPage(new { roleDashboard, courseId, moduleId = nextMod.Id, enrollmentId = enrollment.Id });
         }
 
         // All modules completed, go to quiz if present
         if (course.Quiz != null && course.Quiz.DeletedAt == null)
         {
-            return RedirectToPage("/Learning/Quiz", new { roleDashboard, courseId });
+            return RedirectToPage("/Learning/Quiz", new { roleDashboard, courseId, enrollmentId = enrollment.Id });
         }
 
         return RedirectToPage("/Learning/MyTraining", new { roleDashboard });

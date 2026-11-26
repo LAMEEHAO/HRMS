@@ -16,16 +16,34 @@ public sealed class SharedCourseEditModel(
     ISharedCourseLibraryService sharedLibrary,
     INavigationPermissionService navigation,
     HrmsDbContext db,
-    ICourseContentService? courseContent = null) : PageModel
+    ICourseContentService? courseContent = null,
+    ILearningFileStore? fileStore = null) : PageModel
 {
     private readonly ICourseContentService _courseContent = courseContent ?? new CourseContentService(db);
+    private readonly ILearningFileStore _fileStore = fileStore ?? new LearningFileStore(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool IsNew => Input.CourseId == null || Input.CourseId == 0;
     public bool IsReadOnly { get; private set; }
+    public bool CanEdit { get; private set; }
+    public bool CanApprove { get; private set; }
+
+    public List<CourseVersionSummary> Versions { get; private set; } = new();
+    public CourseVersionSummary? CurrentVersion { get; private set; }
+    public bool HasDraftVersion { get; private set; }
+    public long? DraftVersionId { get; private set; }
+    public int? DraftVersionNo { get; private set; }
+    public string? DraftVersionStatus { get; private set; }
+    public bool CurrentVersionHasPlannedAudience { get; private set; }
 
     [BindProperty]
     public SharedCourseFormInput Input { get; set; } = new();
+
+    [BindProperty]
+    public long? CopySourceVersionId { get; set; }
+
+    [BindProperty]
+    public string? CopyChangeNote { get; set; }
 
     public List<CompanyAudienceOption> AvailableCompanies { get; private set; } = new();
 
@@ -53,17 +71,22 @@ public sealed class SharedCourseEditModel(
         [StringLength(1000)]
         public string? Skills { get; set; }
 
-        [Range(1, 1000)]
-        public int DurationMinutes { get; set; } = 30;
+        [Range(0, 100000)]
+        public int DurationMinutes { get; set; } = 10;
 
         [Range(1, 120)]
         public int? CertificateValidityMonths { get; set; }
 
+        public string? ThumbnailUrl { get; set; }
+
         [Range(1, 365)]
         public int? DueDays { get; set; }
 
+        public DateOnly? AvailableFrom { get; set; }
+        public DateOnly? AvailableUntil { get; set; }
+
         [Required]
-        public string EnrolmentMode { get; set; } = "SELF"; // SELF, REQUIRED, ASSIGNED_ONLY
+        public string EnrolmentMode { get; set; } = "ASSIGNED_ONLY"; // ASSIGNED_ONLY, SELF, REQUIRED
 
         [Required]
         public string AudienceScope { get; set; } = "ALL"; // ALL, SELECTED
@@ -85,7 +108,17 @@ public sealed class SharedCourseEditModel(
         public int QuizDurationMinutes { get; set; } = 15;
         public int? QuizMaxAttempts { get; set; }
         public int? QuizRetakeCooldownMinutes { get; set; }
+        public int? QuizQuestionsToDraw { get; set; }
+        public bool QuizShuffleQuestions { get; set; } = true;
+        public bool QuizShuffleOptions { get; set; } = true;
         public List<QuestionInput> QuizQuestions { get; set; } = new();
+    }
+
+    public sealed class BlockInput
+    {
+        public long? Id { get; set; }
+        public string BlockType { get; set; } = "Text";
+        public string Content { get; set; } = string.Empty;
     }
 
     public sealed class ModuleInput
@@ -93,8 +126,9 @@ public sealed class SharedCourseEditModel(
         public long? Id { get; set; }
         public string Title { get; set; } = string.Empty;
         public int DurationMinutes { get; set; } = 10;
-        public string BlockType { get; set; } = "Markdown";
+        public string BlockType { get; set; } = "Text";
         public string Content { get; set; } = string.Empty;
+        public List<BlockInput> Blocks { get; set; } = new();
     }
 
     public sealed class QuestionInput
@@ -134,7 +168,7 @@ public sealed class SharedCourseEditModel(
         var access = await sharedLibrary.GetAccessAsync(User, ct);
         if (access is null) return Forbid();
 
-        await LoadLookupsAsync(ct);
+        await PopulateAccessFlagsAsync(access, ct);
 
         if (id.HasValue && id.Value > 0)
         {
@@ -144,7 +178,20 @@ public sealed class SharedCourseEditModel(
             var version = (versionId.HasValue
                 ? course.Versions.FirstOrDefault(v => v.Id == versionId.Value && v.DeletedAt == null)
                 : null)
-                ?? course.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
+                ?? course.Versions
+                    .Where(v => v.DeletedAt == null && (v.Status == "Draft" || v.Status == "PendingApproval"))
+                    .OrderByDescending(v => v.VersionNo)
+                    .FirstOrDefault()
+                ?? course.Versions
+                    .Where(v => v.DeletedAt == null && v.Status == "Published")
+                    .OrderByDescending(v => v.VersionNo)
+                    .FirstOrDefault()
+                ?? course.Versions
+                    .Where(v => v.DeletedAt == null)
+                    .OrderByDescending(v => v.VersionNo)
+                    .FirstOrDefault();
+
+            await LoadVersionsAsync(course, version?.Id, ct);
 
             IsReadOnly = string.Equals(version?.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(version?.Status, "Retired", StringComparison.OrdinalIgnoreCase);
@@ -155,14 +202,17 @@ public sealed class SharedCourseEditModel(
                 VersionId = version?.Id,
                 VersionNo = version?.VersionNo ?? 1,
                 VersionStatus = version?.Status ?? course.Status,
-                Title = course.Title,
-                Category = course.Category,
-                Description = course.Description,
-                Skills = course.Skills,
-                DurationMinutes = course.DurationMinutes ?? 30,
-                CertificateValidityMonths = course.CertificateValidityMonths,
+                Title = version is not null ? version.ResolveTitle(course) : course.Title,
+                Category = version is not null ? version.ResolveCategory(course) : course.Category,
+                Description = version is not null ? version.ResolveDescription(course) : course.Description,
+                Skills = version is not null ? version.ResolveSkills(course) : course.Skills,
+                DurationMinutes = (version is not null ? version.ResolveDurationMinutes(course) : course.DurationMinutes) ?? 30,
+                CertificateValidityMonths = version is not null ? version.ResolveCertificateValidityMonths(course) : course.CertificateValidityMonths,
+                ThumbnailUrl = version is not null ? version.ResolveThumbnailUrl(course) : course.ThumbnailUrl,
                 DueDays = course.DueDays,
-                EnrolmentMode = course.EnrolmentMode ?? "SELF",
+                AvailableFrom = version?.AvailableFrom,
+                AvailableUntil = version?.AvailableUntil,
+                EnrolmentMode = course.EnrolmentMode ?? "ASSIGNED_ONLY",
                 AudienceScope = course.AudienceScope ?? "ALL",
                 ChangeNote = version?.ChangeNote,
                 SelectedCompanyIds = course.AudienceCompanies
@@ -188,8 +238,20 @@ public sealed class SharedCourseEditModel(
                     Title = m.Title,
                     DurationMinutes = m.DurationMinutes,
                     BlockType = m.BlockType,
-                    Content = m.Content
+                    Content = m.Content,
+                    Blocks = m.Blocks.Select(b => new BlockInput
+                    {
+                        Id = b.Id,
+                        BlockType = b.BlockType,
+                        Content = b.Content
+                    }).ToList()
                 }).ToList();
+
+                var modulesTotal = Input.Modules.Sum(m => Math.Max(0, m.DurationMinutes));
+                if (modulesTotal > 0)
+                {
+                    Input.DurationMinutes = modulesTotal;
+                }
 
                 if (loadedQuiz != null && loadedQuiz.EnableQuiz)
                 {
@@ -199,6 +261,9 @@ public sealed class SharedCourseEditModel(
                     Input.QuizDurationMinutes = loadedQuiz.QuizDurationMinutes;
                     Input.QuizMaxAttempts = loadedQuiz.QuizMaxAttempts;
                     Input.QuizRetakeCooldownMinutes = loadedQuiz.QuizRetakeCooldownMinutes;
+                    Input.QuizQuestionsToDraw = loadedQuiz.QuestionsToDraw;
+                    Input.QuizShuffleQuestions = loadedQuiz.ShuffleQuestions;
+                    Input.QuizShuffleOptions = loadedQuiz.ShuffleOptions;
                     Input.QuizQuestions = loadedQuiz.Questions.Select(q => new QuestionInput
                     {
                         Id = q.Id,
@@ -224,9 +289,16 @@ public sealed class SharedCourseEditModel(
                 {
                     Title = "Module 1: Introduction",
                     DurationMinutes = 10,
-                    BlockType = "Markdown",
-                    Content = string.Empty
+                    BlockType = "Text",
+                    Content = string.Empty,
+                    Blocks = new List<BlockInput>()
                 });
+            }
+
+            var modulesTotal = Input.Modules.Sum(m => Math.Max(0, m.DurationMinutes));
+            if (modulesTotal > 0)
+            {
+                Input.DurationMinutes = modulesTotal;
             }
         }
 
@@ -249,15 +321,18 @@ public sealed class SharedCourseEditModel(
             return Forbid();
         }
 
+        await PopulateAccessFlagsAsync(access, ct);
+
+        Course? existingCourse = null;
         if (Input.CourseId.HasValue && Input.CourseId.Value > 0)
         {
-            var course = await sharedLibrary.GetCourseAsync(Input.CourseId.Value, ct);
-            if (course is not null)
+            existingCourse = await sharedLibrary.GetCourseAsync(Input.CourseId.Value, ct);
+            if (existingCourse is not null)
             {
                 var targetVersion = (Input.VersionId.HasValue
-                    ? course.Versions.FirstOrDefault(v => v.Id == Input.VersionId.Value && v.DeletedAt == null)
+                    ? existingCourse.Versions.FirstOrDefault(v => v.Id == Input.VersionId.Value && v.DeletedAt == null)
                     : null)
-                    ?? course.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
+                    ?? existingCourse.Versions.Where(v => v.DeletedAt == null).OrderByDescending(v => v.VersionNo).FirstOrDefault();
 
                 if (targetVersion != null && (string.Equals(targetVersion.Status, "Published", StringComparison.OrdinalIgnoreCase) ||
                                               string.Equals(targetVersion.Status, "Retired", StringComparison.OrdinalIgnoreCase)))
@@ -268,13 +343,24 @@ public sealed class SharedCourseEditModel(
             }
         }
 
+        if (Input.AvailableFrom.HasValue && Input.AvailableUntil.HasValue && Input.AvailableUntil.Value < Input.AvailableFrom.Value)
+        {
+            ModelState.AddModelError("Input.AvailableUntil", Loc.T("End date cannot be earlier than start date."));
+        }
+
         var moduleInputs = Input.Modules.Select(m => new ModuleContentInput
         {
             Id = m.Id,
             Title = m.Title,
             DurationMinutes = m.DurationMinutes,
             BlockType = m.BlockType,
-            Content = m.Content
+            Content = m.Content,
+            Blocks = m.Blocks.Select(b => new ModuleBlockContentInput
+            {
+                Id = b.Id,
+                BlockType = b.BlockType,
+                Content = b.Content
+            }).ToList()
         }).ToList();
 
         var quizInput = !Input.EnableQuiz ? null : new QuizContentInput
@@ -285,6 +371,9 @@ public sealed class SharedCourseEditModel(
             QuizDurationMinutes = Input.QuizDurationMinutes,
             QuizMaxAttempts = Input.QuizMaxAttempts,
             QuizRetakeCooldownMinutes = Input.QuizRetakeCooldownMinutes,
+            QuestionsToDraw = Input.QuizQuestionsToDraw,
+            ShuffleQuestions = Input.QuizShuffleQuestions,
+            ShuffleOptions = Input.QuizShuffleOptions,
             Questions = Input.QuizQuestions.Select(q => new QuestionContentInput
             {
                 Id = q.Id,
@@ -303,21 +392,32 @@ public sealed class SharedCourseEditModel(
             ModelState.AddModelError(err.Field, err.Message);
         }
 
+        if (!string.IsNullOrWhiteSpace(Input.ThumbnailUrl) && !LearningUrlValidator.IsValidResourceUrl(Input.ThumbnailUrl))
+        {
+            ModelState.AddModelError("Input.ThumbnailUrl", Loc.T("Thumbnail URL must use https (or a safe local upload path)."));
+        }
+
         if (!ModelState.IsValid)
         {
-            await LoadLookupsAsync(ct);
+            await ReloadEditorStateOnErrorAsync(ct);
             return Page();
         }
 
-        var deptSelections = new List<CompanyDepartmentSelection>();
-        foreach (var key in Input.SelectedDepartmentKeys)
-        {
-            var parts = key.Split('_');
-            if (parts.Length == 2 && long.TryParse(parts[0], out var cId) && long.TryParse(parts[1], out var dId))
-            {
-                deptSelections.Add(new CompanyDepartmentSelection(cId, dId));
-            }
-        }
+        var computedDuration = moduleInputs.Sum(m => Math.Max(0, m.DurationMinutes));
+
+        // Preserve existing audience & enrolment rules when editing; new courses default to Assigned Only + All Companies
+        var effectiveEnrolmentMode = existingCourse?.EnrolmentMode ?? "ASSIGNED_ONLY";
+        var effectiveDueDays = existingCourse?.DueDays;
+        var effectiveAudienceScope = existingCourse?.AudienceScope ?? "ALL";
+        var effectiveSelectedCompanies = existingCourse is not null
+            ? existingCourse.AudienceCompanies.Where(ac => ac.DeletedAt == null).Select(ac => ac.CompanyId).ToList()
+            : new List<long>();
+        var effectiveAllDeptsCompanies = existingCourse is not null
+            ? existingCourse.AudienceCompanies.Where(ac => ac.DeletedAt == null && ac.AllDepartments).Select(ac => ac.CompanyId).ToList()
+            : new List<long>();
+        var effectiveSelectedDepts = existingCourse is not null
+            ? existingCourse.AudienceDepartments.Where(ad => ad.DeletedAt == null).Select(ad => new CompanyDepartmentSelection(ad.CompanyId, ad.DepartmentId)).ToList()
+            : new List<CompanyDepartmentSelection>();
 
         var saveInput = new SharedCourseInput(
             CourseId: Input.CourseId,
@@ -326,24 +426,27 @@ public sealed class SharedCourseEditModel(
             Category: Input.Category,
             Description: Input.Description,
             Skills: Input.Skills,
-            DurationMinutes: Input.DurationMinutes,
+            DurationMinutes: computedDuration > 0 ? computedDuration : Input.DurationMinutes,
             CertificateValidityMonths: Input.CertificateValidityMonths,
-            DueDays: Input.DueDays,
-            EnrolmentMode: Input.EnrolmentMode,
-            AudienceScope: Input.AudienceScope,
-            SelectedCompanyIds: Input.SelectedCompanyIds,
-            AllDepartmentsCompanyIds: Input.AllDepartmentsCompanyIds,
-            SelectedDepartments: deptSelections,
+            DueDays: effectiveDueDays,
+            EnrolmentMode: effectiveEnrolmentMode,
+            AudienceScope: effectiveAudienceScope,
+            SelectedCompanyIds: effectiveSelectedCompanies,
+            AllDepartmentsCompanyIds: effectiveAllDeptsCompanies,
+            SelectedDepartments: effectiveSelectedDepts,
             ChangeNote: Input.ChangeNote,
             Modules: moduleInputs,
-            Quiz: quizInput
+            Quiz: quizInput,
+            AvailableFrom: Input.AvailableFrom,
+            AvailableUntil: Input.AvailableUntil,
+            ThumbnailUrl: Input.ThumbnailUrl
         );
 
         var result = await sharedLibrary.SaveCourseAsync(saveInput, User, ct);
         if (!result.Succeeded)
         {
             ErrorMessage = result.Message;
-            await LoadLookupsAsync(ct);
+            await ReloadEditorStateOnErrorAsync(ct);
             return Page();
         }
 
@@ -358,7 +461,8 @@ public sealed class SharedCourseEditModel(
             return Forbid();
         }
 
-        var result = await sharedLibrary.CreateDraftFromPublishedAsync(courseId, User, "New draft created from editor", ct);
+        var note = string.IsNullOrWhiteSpace(CopyChangeNote) ? "New draft created from editor" : CopyChangeNote.Trim();
+        var result = await sharedLibrary.CreateDraftFromVersionAsync(courseId, CopySourceVersionId, User, note, ct);
         if (!result.Succeeded)
         {
             ErrorMessage = result.Message;
@@ -367,6 +471,145 @@ public sealed class SharedCourseEditModel(
 
         Message = result.Message;
         return RedirectToPage(new { id = courseId, versionId = result.VersionId });
+    }
+
+    public async Task<IActionResult> OnPostSubmitVersionAsync(long courseId, long versionId, CancellationToken ct)
+    {
+        if (!await sharedLibrary.IsAuthorizedAsync(User, ct)) return Forbid();
+
+        var result = await sharedLibrary.SubmitVersionAsync(courseId, versionId, User, ct);
+        if (!result.Succeeded) ErrorMessage = result.Message;
+        else Message = result.Message;
+
+        return RedirectToPage(new { id = courseId, versionId });
+    }
+
+    public async Task<IActionResult> OnPostPublishVersionAsync(long courseId, long versionId, CancellationToken ct)
+    {
+        if (!await sharedLibrary.IsAuthorizedAsync(User, ct)) return Forbid();
+
+        var result = await sharedLibrary.PublishVersionAsync(courseId, versionId, User, ct);
+        if (!result.Succeeded) ErrorMessage = result.Message;
+        else Message = result.Message;
+
+        return RedirectToPage(new { id = courseId, versionId });
+    }
+
+    public async Task<IActionResult> OnPostUploadBlockFileAsync(
+        IFormFile? file,
+        string? blockType,
+        CancellationToken ct)
+    {
+        if (!await sharedLibrary.IsAuthorizedAsync(User, ct)) return Forbid();
+
+        var access = await sharedLibrary.GetAccessAsync(User, ct);
+        if (access is null || (!access.CanEdit && !access.CanCreate))
+        {
+            return Forbid();
+        }
+
+        var result = await _fileStore.SaveBlockFileAsync(file, blockType ?? "Pdf", ct);
+        if (!result.Succeeded)
+        {
+            return BadRequest(new { error = result.ErrorMessage });
+        }
+
+        return new JsonResult(new
+        {
+            url = result.Url,
+            fileName = result.DisplayFileName,
+            sizeBytes = result.FileSizeBytes
+        });
+    }
+
+    private Task PopulateAccessFlagsAsync(ModuleAccess access, CancellationToken ct)
+    {
+        CanEdit = access.CanEdit || access.CanCreate;
+        CanApprove = access.CanApprove;
+        return Task.CompletedTask;
+    }
+
+    private async Task ReloadEditorStateOnErrorAsync(CancellationToken ct)
+    {
+        if (Input.CourseId.HasValue && Input.CourseId.Value > 0)
+        {
+            var course = await sharedLibrary.GetCourseAsync(Input.CourseId.Value, ct);
+            if (course is not null)
+            {
+                await LoadVersionsAsync(course, Input.VersionId, ct);
+            }
+        }
+    }
+
+    private async Task LoadVersionsAsync(Course course, long? selectedVersionId, CancellationToken ct)
+    {
+        var enrollmentCounts = await db.CourseEnrollments
+            .AsNoTracking()
+            .Where(e => e.CourseId == course.Id && e.DeletedAt == null && !e.RemovedByHr)
+            .GroupBy(e => new { e.CourseVersionId, IsCompleted = e.Status == "Completed" })
+            .Select(g => new { g.Key.CourseVersionId, g.Key.IsCompleted, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        Versions = course.Versions
+            .Where(v => v.DeletedAt == null)
+            .OrderByDescending(v => v.VersionNo)
+            .Select(v =>
+            {
+                var activeCount = enrollmentCounts
+                    .Where(ec => ec.CourseVersionId == v.Id && !ec.IsCompleted)
+                    .Sum(ec => ec.Count);
+                var completedCount = enrollmentCounts
+                    .Where(ec => ec.CourseVersionId == v.Id && ec.IsCompleted)
+                    .Sum(ec => ec.Count);
+                var quizActive = v.Quiz != null && v.Quiz.DeletedAt == null;
+                var bankCount = quizActive ? v.Quiz!.Questions.Count(q => q.DeletedAt == null) : 0;
+
+                return new CourseVersionSummary(
+                    v.Id,
+                    v.VersionNo,
+                    v.Status,
+                    v.ChangeNote,
+                    v.AvailableFrom,
+                    v.AvailableUntil,
+                    CourseVersionService.ResolveAvailabilityState(v, today),
+                    v.CreatedAt,
+                    v.PublishedAt,
+                    v.RetiredAt,
+                    v.Modules.Count(m => m.DeletedAt == null),
+                    quizActive,
+                    quizActive ? v.Quiz!.QuestionsToDraw : null,
+                    bankCount,
+                    activeCount,
+                    completedCount
+                );
+            })
+            .ToList();
+
+        var draftSummary = Versions.FirstOrDefault(v =>
+            string.Equals(v.Status, "Draft", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(v.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase));
+        HasDraftVersion = draftSummary is not null;
+        DraftVersionId = draftSummary?.Id;
+        DraftVersionNo = draftSummary?.VersionNo;
+        DraftVersionStatus = draftSummary?.Status;
+
+        CurrentVersion = selectedVersionId.HasValue
+            ? Versions.FirstOrDefault(v => v.Id == selectedVersionId.Value) ?? Versions.FirstOrDefault()
+            : Versions.FirstOrDefault();
+
+        if (CurrentVersion is not null
+            && (string.Equals(CurrentVersion.Status, "Draft", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(CurrentVersion.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase)))
+        {
+            var verEntity = course.Versions.FirstOrDefault(v => v.Id == CurrentVersion.Id && v.DeletedAt == null);
+            CurrentVersionHasPlannedAudience = SharedCourseLibraryService.TryParseDraftAudiencePlan(verEntity?.PlannedAudienceJson) is not null;
+        }
+        else
+        {
+            CurrentVersionHasPlannedAudience = false;
+        }
     }
 
     private async Task LoadLookupsAsync(CancellationToken ct)

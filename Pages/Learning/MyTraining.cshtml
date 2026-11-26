@@ -7,10 +7,11 @@
     ViewData["CurrentModule"] = "my-training";
     var role = Model.Definition.Slug;
 
-    var recentInProgress = Model.InProgress.FirstOrDefault();
+    var recentInProgress = Model.InProgress.FirstOrDefault(i => !i.IsUpcoming && !i.IsExpiredWindow);
     var recentHero = recentInProgress != null
         ? new {
             CourseId = recentInProgress.CourseId,
+            EnrollmentId = (long?)recentInProgress.EnrollmentId,
             Title = recentInProgress.Title,
             Category = recentInProgress.Category ?? L["General"].Value,
             Progress = recentInProgress.ProgressPercentage,
@@ -22,6 +23,7 @@
         : (Model.ActionRequired.Count > 0
             ? new {
                 CourseId = Model.ActionRequired[0].CourseId,
+                EnrollmentId = (long?)null,
                 Title = Model.ActionRequired[0].Title,
                 Category = L["Compliance"].Value,
                 Progress = Model.ActionRequired[0].ProgressPercentage,
@@ -36,8 +38,6 @@
         .Where(c => c.IsExpired || (c.DaysUntilExpiry.HasValue && c.DaysUntilExpiry.Value <= 30))
         .ToList();
 }
-
-<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
 
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
@@ -117,6 +117,16 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
                 @L["Course Management"]
             </a>
+        }
+        @if (Model.CanAssignUsers)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/AssignUsers" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                @L["Assign Users"]
+            </a>
+        }
+        @if (Model.CanManage)
+        {
             <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                 @L["Training Records"]
@@ -159,7 +169,7 @@
                 </div>
             </div>
             <div class="lms-hero-actions">
-                <a class="lms-hero-btn" asp-page="/Learning/Player" asp-route-courseId="@recentHero.CourseId">
+                <a class="lms-hero-btn" asp-page="/Learning/Player" asp-route-courseId="@recentHero.CourseId" asp-route-enrollmentId="@recentHero.EnrollmentId">
                     @recentHero.ActionLabel &rarr;
                 </a>
             </div>
@@ -325,14 +335,36 @@
                 @foreach (var item in Model.InProgress)
                 {
                     var isOverdue = item.DueDate.HasValue && item.DueDate.Value < DateTimeOffset.UtcNow;
-                    <article class="lms-course-row">
+                    <article class="lms-course-row @(item.IsExpiredWindow ? "is-expired" : "")">
                         <div class="lms-course-row-main">
                             <div class="lms-course-row-meta">
                                 <span class="lms-badge badge-company">@(item.Category ?? L["General"].Value)</span>
-                                <span class="lms-status-pill in-progress">
-                                    <span class="lms-status-dot" aria-hidden="true"></span>
-                                    @L["In Progress"]
-                                </span>
+                                <span class="lms-badge">v@(item.VersionNo)</span>
+                                @if (item.IsUpcoming && item.AvailableFrom.HasValue)
+                                {
+                                    <span class="lms-status-pill upcoming">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        @L["Upcoming — starts {0}", item.AvailableFrom.Value.ToString("dd MMM yyyy")]
+                                    </span>
+                                }
+                                else if (item.IsExpiredWindow)
+                                {
+                                    <span class="lms-status-pill expired">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        @L["Expired"]
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-status-pill in-progress">
+                                        <span class="lms-status-dot" aria-hidden="true"></span>
+                                        @L["In Progress"]
+                                    </span>
+                                }
+                                @if (item.AvailableUntil.HasValue && !item.IsExpiredWindow)
+                                {
+                                    <span class="lms-due-chip">@L["Closes {0}", item.AvailableUntil.Value.ToString("dd MMM yyyy")]</span>
+                                }
                                 @if (item.DueDate.HasValue)
                                 {
                                     <span class="lms-due-chip @(isOverdue ? "is-overdue" : "")">
@@ -355,9 +387,30 @@
                             </div>
                         </div>
                         <div class="lms-course-row-actions">
-                            <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
-                                @L["Continue Learning"] &rarr;
-                            </a>
+                            @if (item.IsUpcoming && item.AvailableFrom.HasValue)
+                            {
+                                <button type="button" class="dashboard-button secondary" disabled>
+                                    @L["Opens {0}", item.AvailableFrom.Value.ToString("dd MMM yyyy")]
+                                </button>
+                            }
+                            else if (item.IsExpiredWindow && item.AvailableUntil.HasValue)
+                            {
+                                <button type="button" class="dashboard-button secondary" disabled>
+                                    @L["Closed on {0}", item.AvailableUntil.Value.ToString("dd MMM yyyy")]
+                                </button>
+                            }
+                            else if (item.IsExpiredWindow)
+                            {
+                                <button type="button" class="dashboard-button secondary" disabled>
+                                    @L["Course Closed"]
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId" asp-route-enrollmentId="@item.EnrollmentId">
+                                    @L["Continue Learning"] &rarr;
+                                </a>
+                            }
                         </div>
                     </article>
                 }
@@ -389,6 +442,11 @@
                         <div class="lms-course-row-main">
                             <div class="lms-course-row-meta">
                                 <span class="lms-badge badge-company">@(item.Category ?? L["General"].Value)</span>
+                                <span class="lms-badge">v@(item.VersionNo)</span>
+                                @if (item.IsRetiredVersion)
+                                {
+                                    <span class="lms-due-chip">@L["Previous Version"]</span>
+                                }
                                 @if (item.IsExpired)
                                 {
                                     <span class="lms-status-pill overdue">
@@ -453,9 +511,12 @@
                                     @L["View Certificate"]
                                 </a>
                             }
-                            <a class="dashboard-button ghost sm" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId">
-                                @L["Review Content"]
-                            </a>
+                            @if (!item.IsRetiredVersion)
+                            {
+                                <a class="dashboard-button ghost sm" asp-page="/Learning/Player" asp-route-courseId="@item.CourseId" asp-route-enrollmentId="@item.EnrollmentId">
+                                    @L["Review Content"]
+                                </a>
+                            }
                         </div>
                     </article>
                 }
@@ -484,6 +545,11 @@
                         <div class="lms-course-row-main">
                             <div class="lms-course-row-meta">
                                 <span class="lms-badge badge-company">@(item.Category ?? L["General"].Value)</span>
+                                <span class="lms-badge">v@(item.VersionNo)</span>
+                                @if (item.IsRetiredVersion)
+                                {
+                                    <span class="lms-due-chip">@L["Previous Version"]</span>
+                                }
                                 @if (item.IsExpired)
                                 {
                                     <span class="lms-status-pill overdue">

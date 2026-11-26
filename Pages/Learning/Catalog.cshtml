@@ -8,8 +8,6 @@
     var role = Model.Definition.Slug;
 }
 
-<link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
-
 <div class="learning-container dashboard-enter">
     <!-- Breadcrumb -->
     <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
@@ -85,6 +83,13 @@
             <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                 @L["Audit Trail"]
+            </a>
+        }
+        @if (Model.CanAssignUsers)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/AssignUsers" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                @L["Assign Users"]
             </a>
         }
     </nav>
@@ -207,6 +212,10 @@
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                                 @L["{0} mod", course.ModulesCount]
                             </span>
+                            @if (!course.IsEnrolled && course.CompletedOlderVersionNo.HasValue)
+                            {
+                                <span class="lms-badge badge-company">@L["Completed v{0}", course.CompletedOlderVersionNo.Value]</span>
+                            }
                             @if (!string.IsNullOrWhiteSpace(course.Skills))
                             {
                                 var firstSkill = course.Skills.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
@@ -242,9 +251,20 @@
 
                         @if (course.IsEnrolled)
                         {
-                            <a class="dashboard-button primary sm" asp-page="/Learning/Player" asp-route-courseId="@course.Id">
-                                @(course.EnrollmentStatus == "Completed" ? L["Review"] : L["Continue"]) &rarr;
-                            </a>
+                            @if (course.IsUpcoming && course.AvailableFrom.HasValue)
+                            {
+                                <span class="lms-availability-chip is-upcoming">@L["Starts {0}", course.AvailableFrom.Value.ToString("dd MMM yyyy")]</span>
+                            }
+                            else if (course.IsExpiredWindow)
+                            {
+                                <span class="lms-availability-chip is-expired">@L["Expired"]</span>
+                            }
+                            else
+                            {
+                                <a class="dashboard-button primary sm" asp-page="/Learning/Player" asp-route-courseId="@course.Id" asp-route-enrollmentId="@course.EnrollmentId">
+                                    @(course.EnrollmentStatus == "Completed" ? L["Review"] : L["Continue"]) &rarr;
+                                </a>
+                            }
                         }
                         else if (course.CanEnroll)
                         {
@@ -346,9 +366,12 @@
                         </button>
                         @if (course.IsEnrolled)
                         {
-                            <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@course.Id">
-                                @(course.EnrollmentStatus == "Completed" ? L["Review Course"] : L["Continue Learning"]) &rarr;
-                            </a>
+                            @if (!course.IsUpcoming && !course.IsExpiredWindow)
+                            {
+                                <a class="dashboard-button primary" asp-page="/Learning/Player" asp-route-courseId="@course.Id" asp-route-enrollmentId="@course.EnrollmentId">
+                                    @(course.EnrollmentStatus == "Completed" ? L["Review Course"] : L["Continue Learning"]) &rarr;
+                                </a>
+                            }
                         }
                         else if (course.CanEnroll)
                         {

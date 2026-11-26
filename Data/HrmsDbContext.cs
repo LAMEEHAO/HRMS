@@ -141,6 +141,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
     public DbSet<CourseTargetDepartment> CourseTargetDepartments => Set<CourseTargetDepartment>();
     public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
+    public DbSet<CourseVersionPreAssignment> CourseVersionPreAssignments => Set<CourseVersionPreAssignment>();
     public DbSet<CourseEnrollmentProgress> CourseEnrollmentProgress =>
         Set<CourseEnrollmentProgress>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
@@ -465,6 +466,7 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<CourseCertificate>(builder, "course_certificates");
         MapLifecycleEntity<CourseTargetDepartment>(builder, "course_target_departments");
         MapLifecycleEntity<CourseTargetEmployee>(builder, "course_target_employees");
+        MapLifecycleEntity<CourseVersionPreAssignment>(builder, "course_version_pre_assignments");
         MapLifecycleEntity<CourseEnrollmentProgress>(builder, "course_enrollment_progress");
         MapLifecycleEntity<QuizAttempt>(builder, "quiz_attempts");
         MapLifecycleEntity<EmployeeSkill>(builder, "employee_skills");
@@ -702,6 +704,16 @@ public sealed partial class HrmsDbContext(
                 .WithMany()
                 .HasForeignKey(e => e.AssignedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasIndex(e => new { e.EmployeeId, e.CourseId, e.CourseVersionId })
+                .IsUnique()
+                .HasDatabaseName("UQ_course_enrollments_employee_course_version")
+                .HasFilter("[course_version_id] IS NOT NULL AND [deleted_at] IS NULL");
+            entity
+                .HasIndex(e => new { e.EmployeeId, e.CourseId })
+                .IsUnique()
+                .HasDatabaseName("UQ_course_enrollments_employee_course_legacy")
+                .HasFilter("[course_version_id] IS NULL AND [deleted_at] IS NULL");
         });
 
         builder.Entity<CourseCertificate>(entity =>
@@ -725,6 +737,44 @@ public sealed partial class HrmsDbContext(
                 .WithMany()
                 .HasForeignKey(p => p.ModuleId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CourseVersionPreAssignment>(entity =>
+        {
+            entity
+                .HasOne(p => p.Company)
+                .WithMany()
+                .HasForeignKey(p => p.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne(p => p.Course)
+                .WithMany()
+                .HasForeignKey(p => p.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne(p => p.Version)
+                .WithMany(v => v.PreAssignments)
+                .HasForeignKey(p => p.CourseVersionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne(p => p.Employee)
+                .WithMany()
+                .HasForeignKey(p => p.EmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasOne(p => p.AssignedByUser)
+                .WithMany()
+                .HasForeignKey(p => p.AssignedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity
+                .HasIndex(p => new { p.CourseVersionId, p.EmployeeId })
+                .IsUnique()
+                .HasDatabaseName("UQ_course_version_pre_assignments_version_emp")
+                .HasFilter("[deleted_at] IS NULL");
+            entity
+                .HasIndex(p => new { p.CourseId, p.CourseVersionId, p.CompanyId })
+                .HasDatabaseName("IX_course_version_pre_assignments_course_version_company")
+                .HasFilter("[deleted_at] IS NULL");
         });
 
         builder.Entity<EmployeeBonus>(entity =>

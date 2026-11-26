@@ -1,0 +1,268 @@
+@using HrmsLogin.Services
+@model CourseModuleBlocksPartialModel
+@{
+    var mi = Model.ModuleIndex;
+}
+
+<div class="lms-blocks-section">
+    <div class="lms-blocks-section-label">
+        <span>@L["Content Blocks"]</span>
+        <span class="lms-help-text">@L["Combine text, video, PDF, slides, and images inside this module."]</span>
+    </div>
+
+    <div class="lms-block-list" data-block-list>
+        @for (var bi = 0; bi < Model.Blocks.Count; bi++)
+        {
+            var block = Model.Blocks[bi];
+            var rawType = string.IsNullOrWhiteSpace(block.BlockType) ? "Text" : block.BlockType;
+            var uiKind = rawType.Trim().ToLowerInvariant() switch
+            {
+                "video" => "video",
+                "pdf" => "pdf",
+                "ppt" => "ppt",
+                "image" => "image",
+                _ => "text"
+            };
+            var pillLabel = uiKind switch
+            {
+                "video" => L["Video Block"].Value,
+                "pdf" => L["PDF Block"].Value,
+                "ppt" => L["Slide Block"].Value,
+                "image" => L["Image Block"].Value,
+                _ => L["Text Block"].Value
+            };
+            var hasValue = !string.IsNullOrWhiteSpace(block.Content);
+            var safeUrl = LearningUrlValidator.SanitizeRenderUrl(block.Content);
+            var displayName = LearningFileStore.GetDisplayFileName(block.Content);
+            if (string.IsNullOrWhiteSpace(displayName) && hasValue)
+            {
+                displayName = block.Content;
+            }
+
+            <div class="lms-block-item" data-block data-block-type="@uiKind" data-index="@bi">
+                <div class="lms-block-head">
+                    <span class="lms-block-type-pill is-@uiKind">
+                        @if (uiKind == "video")
+                        {
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                        }
+                        else if (uiKind == "pdf")
+                        {
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        }
+                        else if (uiKind == "ppt")
+                        {
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        }
+                        else if (uiKind == "image")
+                        {
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        }
+                        else
+                        {
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
+                        }
+                        <span>@pillLabel</span>
+                    </span>
+
+                    @if (!Model.IsReadOnly)
+                    {
+                        <div class="lms-block-head-actions">
+                            <button type="button" class="lms-icon-btn block-move-up-btn" onclick="moveBlockUp(this)" title="@L["Move block up"]" aria-label="@L["Move block up"]">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+                            </button>
+                            <button type="button" class="lms-icon-btn block-move-down-btn" onclick="moveBlockDown(this)" title="@L["Move block down"]" aria-label="@L["Move block down"]">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                            </button>
+                            <button type="button" class="lms-icon-btn danger block-remove-btn" onclick="removeBlock(this)" title="@L["Remove block"]" aria-label="@L["Remove block"]">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                <input type="hidden" name="Input.Modules[@mi].Blocks[@bi].Id" value="@block.Id" class="block-id-input" />
+                <input type="hidden" name="Input.Modules[@mi].Blocks[@bi].BlockType" value="@rawType" class="block-type-input" />
+
+                @if (uiKind == "text")
+                {
+                    <div class="lms-rte-wrap@(Model.IsReadOnly ? " is-readonly" : "")" data-lms-rte>
+                        @if (!Model.IsReadOnly)
+                        {
+                            <div class="lms-rte-toolbar" role="toolbar" aria-label="@L["Text formatting"]">
+                                <button type="button" class="lms-rte-btn" data-lms-rte-history="undo" title="@L["Undo (Ctrl+Z)"]" aria-label="@L["Undo"]" disabled>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                                </button>
+                                <button type="button" class="lms-rte-btn" data-lms-rte-history="redo" title="@L["Redo (Ctrl+Y)"]" aria-label="@L["Redo"]" disabled>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+                                </button>
+                                <span class="lms-rte-divider" aria-hidden="true"></span>
+                                <button type="button" class="lms-rte-btn" data-lms-rte-format="bold" title="@L["Bold selected text"]" aria-label="@L["Bold selected text"]" aria-pressed="false"><strong>B</strong></button>
+                                <button type="button" class="lms-rte-btn" data-lms-rte-format="italic" title="@L["Italic selected text"]" aria-label="@L["Italic selected text"]" aria-pressed="false"><em>I</em></button>
+                                <button type="button" class="lms-rte-btn" data-lms-rte-format="underline" title="@L["Underline selected text"]" aria-label="@L["Underline selected text"]" aria-pressed="false"><u>U</u></button>
+                                <button type="button" class="lms-rte-btn" data-lms-rte-format="strike" title="@L["Strikethrough selected text"]" aria-label="@L["Strikethrough selected text"]" aria-pressed="false"><s>S</s></button>
+                                <select class="lms-rte-size" data-lms-rte-size title="@L["Text size"]" aria-label="@L["Text size"]">
+                                    <option value="">@L["Text size"]</option>
+                                    <option value="12">@L["Small (12 px)"]</option>
+                                    <option value="14">@L["Normal (14 px)"]</option>
+                                    <option value="18">@L["Large (18 px)"]</option>
+                                    <option value="22">@L["Extra large (22 px)"]</option>
+                                    <option value="28">@L["Heading (28 px)"]</option>
+                                </select>
+                                <button type="button" class="lms-rte-btn lms-rte-btn-list" data-lms-rte-format="bullet" title="@L["Add bullet list"]" aria-label="@L["Add bullet list"]" aria-pressed="false">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                                    <span>@L["List"]</span>
+                                </button>
+                            </div>
+                        }
+                        <textarea name="Input.Modules[@mi].Blocks[@bi].Content"
+                                  rows="4"
+                                  class="lms-textarea block-content-input lms-rte-source"
+                                  placeholder="@L["Write lesson text here..."]"
+                                  oninput="onBlockContentChanged(this)"
+                                  disabled="@(Model.IsReadOnly ? "disabled" : null)">@block.Content</textarea>
+                        <div class="lms-rte-editor@(Model.IsReadOnly ? " is-readonly" : "")"
+                             data-lms-rte-editor
+                             data-placeholder="@L["Write lesson text here..."]"
+                             contenteditable="@(Model.IsReadOnly ? "false" : "true")"
+                             role="textbox"
+                             aria-multiline="true"
+                             aria-label="@L["Text Block"]"
+                             hidden></div>
+                    </div>
+                }
+                else if (uiKind == "video")
+                {
+                    <input type="url"
+                           name="Input.Modules[@mi].Blocks[@bi].Content"
+                           value="@block.Content"
+                           class="lms-input block-content-input"
+                           placeholder="@L["https://www.youtube.com/watch?v=... or Vimeo / MP4 URL"]"
+                           oninput="onBlockContentChanged(this)"
+                           disabled="@(Model.IsReadOnly ? "disabled" : null)" />
+                    <small class="lms-help-text lms-d-block">@L["Supports YouTube, Vimeo, or direct https .mp4 / .webm / .mov URLs."]</small>
+                }
+                else
+                {
+                    var acceptAttr = uiKind switch
+                    {
+                        "pdf" => ".pdf,application/pdf",
+                        "ppt" => ".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        "image" => ".png,.jpg,.jpeg,.webp,.gif,image/*",
+                        _ => "*/*"
+                    };
+                    var uploadKindTitle = uiKind switch
+                    {
+                        "pdf" => L["PDF Document"].Value,
+                        "ppt" => L["Slide Deck"].Value,
+                        _ => L["Image File"].Value
+                    };
+                    var openLabel = uiKind switch
+                    {
+                        "pdf" => L["Open PDF"].Value,
+                        "ppt" => L["Open Slides"].Value,
+                        _ => L["View Image"].Value
+                    };
+                    var dropTitle = uiKind switch
+                    {
+                        "pdf" => L["Click or drag & drop PDF file"].Value,
+                        "ppt" => L["Click or drag & drop slide file"].Value,
+                        _ => L["Click or drag & drop image file"].Value
+                    };
+                    var dropHint = uiKind switch
+                    {
+                        "pdf" => L["PDF only · Max 20 MB"].Value,
+                        "ppt" => L["PDF, PPT, or PPTX · Max 25 MB"].Value,
+                        _ => L["PNG, JPG, WEBP, or GIF · Max 10 MB"].Value
+                    };
+
+                    <input type="hidden" name="Input.Modules[@mi].Blocks[@bi].Content" value="@block.Content" class="block-content-input" />
+                    <input type="file"
+                           accept="@acceptAttr"
+                           class="lms-sr-only block-file-input"
+                           onchange="handleBlockFileInput(this)"
+                           disabled="@(Model.IsReadOnly ? "disabled" : null)" />
+
+                    <div class="lms-file-card @(hasValue ? "" : "lms-hidden")">
+                        <div class="lms-file-card-info">
+                            @if (uiKind == "image")
+                            {
+                                <img class="lms-block-img-thumb @(string.IsNullOrEmpty(safeUrl) ? "lms-hidden" : "")" src="@(safeUrl ?? string.Empty)" alt="@displayName" />
+                            }
+                            else
+                            {
+                                <span class="lms-file-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                </span>
+                            }
+                            <div>
+                                <div class="lms-file-card-name">@displayName</div>
+                                <div class="lms-file-card-meta">@uploadKindTitle</div>
+                            </div>
+                        </div>
+                        <div class="lms-file-card-actions">
+                            <a href="@(safeUrl ?? "#")"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="dashboard-button secondary sm block-file-link @(string.IsNullOrEmpty(safeUrl) ? "lms-hidden" : "")">@openLabel</a>
+                            @if (!Model.IsReadOnly)
+                            {
+                                <button type="button" class="dashboard-button secondary sm" onclick="triggerBlockFilePicker(this)">@L["Replace"]</button>
+                                <button type="button" class="lms-icon-btn danger" onclick="clearBlockFile(this)" title="@L["Remove file"]" aria-label="@L["Remove file"]">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="lms-file-dropzone @(hasValue || Model.IsReadOnly ? "lms-hidden" : "")"
+                         role="button"
+                         tabindex="0"
+                         onclick="triggerBlockFilePicker(this)"
+                         onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); triggerBlockFilePicker(this); }"
+                         ondragover="handleDropzoneDragOver(event, this)"
+                         ondragleave="handleDropzoneDragLeave(event, this)"
+                         ondrop="handleDropzoneDrop(event, this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <strong>@dropTitle</strong>
+                        <span>@dropHint</span>
+                    </div>
+
+                    <div class="lms-file-status lms-hidden" role="status"></div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="lms-block-empty @(Model.Blocks.Count > 0 ? "lms-hidden" : "")" data-block-empty>
+        <strong>@L["No content blocks added yet"]</strong>
+        <span>@L["Add one or more blocks below to combine text, videos, PDFs, slides, and images in this module."]</span>
+    </div>
+
+    @if (!Model.IsReadOnly)
+    {
+        <div class="lms-add-block-row">
+            <span class="lms-add-block-label">@L["Add block:"]</span>
+            <button type="button" class="lms-block-chip-btn" onclick="addBlock(this, 'Text')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
+                <span>+ @L["Text"]</span>
+            </button>
+            <button type="button" class="lms-block-chip-btn" onclick="addBlock(this, 'Video')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>+ @L["Video"]</span>
+            </button>
+            <button type="button" class="lms-block-chip-btn" onclick="addBlock(this, 'Pdf')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>+ @L["PDF"]</span>
+            </button>
+            <button type="button" class="lms-block-chip-btn" onclick="addBlock(this, 'Ppt')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>+ @L["Slide"]</span>
+            </button>
+            <button type="button" class="lms-block-chip-btn" onclick="addBlock(this, 'Image')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>+ @L["Image"]</span>
+            </button>
+        </div>
+    }
+</div>

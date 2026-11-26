@@ -369,6 +369,8 @@ builder.Services.AddScoped<CourseCertificateService>();
 builder.Services.AddScoped<ISkillEarningService, SkillEarningService>();
 builder.Services.AddScoped<ICourseAccessService, CourseAccessService>();
 builder.Services.AddScoped<ICourseContentService, CourseContentService>();
+builder.Services.AddScoped<ILearningFileStore, LearningFileStore>();
+builder.Services.AddScoped<ICourseVersionService, CourseVersionService>();
 builder.Services.AddScoped<ISharedCourseLibraryService, SharedCourseLibraryService>();
 builder.Services.AddScoped<ICourseAutoEnrollReconcileService, CourseAutoEnrollReconcileService>();
 builder.Services.AddHostedService<CourseAutoEnrollReconciliationWorker>();

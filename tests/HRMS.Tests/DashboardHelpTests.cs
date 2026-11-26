@@ -30,6 +30,7 @@ public sealed class DashboardHelpTests
     [InlineData("course-certificate", "certificate code")]
     [InlineData("team-training", "direct reports")]
     [InlineData("courses-training", "auto-enrollment")]
+    [InlineData("learning-assign-users", "unassign incomplete")]
     [InlineData("course-editor", "minimum passing percentage")]
     [InlineData("training-records", "training register")]
     [InlineData("learning-audit-trail", "immutable")]
@@ -68,6 +69,7 @@ public sealed class DashboardHelpTests
             new DashboardNavItem("My Training", "my-training"),
             new DashboardNavItem("Team Training", "team-training"),
             new DashboardNavItem("Course Management", "courses-training"),
+            new DashboardNavItem("Assign Users", "learning-assign-users"),
             new DashboardNavItem("Training Records", "training-records"),
             new DashboardNavItem("Audit Trail", "learning-audit-trail"),
             new DashboardNavItem("Shared Course Library", "shared-course-library")

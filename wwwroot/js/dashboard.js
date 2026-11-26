@@ -336,9 +336,21 @@
         window.requestAnimationFrame(() => notice.classList.add("visible"));
     };
 
-    const isDashboardUrl = (url) =>
-        url.origin === window.location.origin
-        && url.pathname.toLocaleLowerCase().startsWith("/dashboard");
+    const isDashboardUrl = (url) => {
+        if (url.origin !== window.location.origin) return false;
+        const path = url.pathname.toLocaleLowerCase();
+        if (path.startsWith("/dashboard")) return true;
+        if (!path.startsWith("/learning")) return false;
+        if (path.startsWith("/learning/quiz")
+            || path.startsWith("/learning/certificate")
+            || path.startsWith("/learning/courseedit")
+            || path.startsWith("/learning/sharedcourseedit")) {
+            return false;
+        }
+        const handler = url.searchParams?.get("handler");
+        if (handler && handler.toLocaleLowerCase().startsWith("export")) return false;
+        return true;
+    };
 
     const captureScrollState = () => {
         const elements = {};
@@ -554,6 +566,11 @@
                 window.location.assign(responseUrl.href);
                 return;
             }
+            const contentType = response.headers?.get?.("content-type") || "";
+            if (contentType && !contentType.toLocaleLowerCase().includes("text/html")) {
+                window.location.assign(responseUrl.href);
+                return;
+            }
 
             const responseHtml = await response.text();
             if (sequence !== navigationSequence || controller.signal.aborted) return;
@@ -700,6 +717,11 @@
 
             const responseUrl = new URL(response.url, window.location.origin);
             if (!isDashboardUrl(responseUrl)) {
+                window.location.assign(responseUrl.href);
+                return;
+            }
+            const contentType = response.headers?.get?.("content-type") || "";
+            if (contentType && !contentType.toLocaleLowerCase().includes("text/html")) {
                 window.location.assign(responseUrl.href);
                 return;
             }

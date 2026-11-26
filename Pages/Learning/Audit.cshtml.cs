@@ -22,6 +22,7 @@ public sealed class AuditModel(
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool CanManage { get; private set; }
+    public bool CanAssignUsers { get; private set; }
     public bool CanExport { get; private set; }
     public bool CanViewSensitive { get; private set; }
 
@@ -93,6 +94,8 @@ public sealed class AuditModel(
         if (!canView) return Forbid();
 
         CanManage = (coursesAccess is not null && (coursesAccess.CanCreate || coursesAccess.CanEdit)) || isSystem;
+        var assignAccess = await navigation.GetModuleAccessAsync(User, "learning-assign-users", ct);
+        CanAssignUsers = assignAccess is not null || isSystem;
         CanExport = (auditAccess?.CanExport == true) || (coursesAccess?.CanExport == true) || isSystem;
         CanViewSensitive = (auditAccess?.CanViewSensitive == true) || (coursesAccess?.CanViewSensitive == true) || isSystem;
 
@@ -106,10 +109,15 @@ public sealed class AuditModel(
             .Where(a => LmsEntityTypes.Contains(a.EntityType)
                 && (companyId == null || a.CompanyId == companyId.Value));
 
-        TotalLogsCount = await baseQuery.CountAsync(ct);
-        CourseOpsCount = await baseQuery.CountAsync(a => a.EntityType == "Course" || a.EntityType == "CourseModule", ct);
-        EnrollmentsCount = await baseQuery.CountAsync(a => a.EntityType == "CourseEnrollment", ct);
-        AssessmentAndCertCount = await baseQuery.CountAsync(a => a.EntityType == "CourseCertificate" || a.EntityType == "CourseQuiz", ct);
+        var entityCounts = await baseQuery
+            .GroupBy(a => a.EntityType)
+            .Select(g => new { EntityType = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        TotalLogsCount = entityCounts.Sum(x => x.Count);
+        CourseOpsCount = entityCounts.Where(x => x.EntityType == "Course" || x.EntityType == "CourseModule").Sum(x => x.Count);
+        EnrollmentsCount = entityCounts.Where(x => x.EntityType == "CourseEnrollment").Sum(x => x.Count);
+        AssessmentAndCertCount = entityCounts.Where(x => x.EntityType == "CourseCertificate" || x.EntityType == "CourseQuiz").Sum(x => x.Count);
 
         // Filtered query
         var query = BuildFilteredQuery(companyId, zone);

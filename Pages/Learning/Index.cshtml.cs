@@ -13,6 +13,7 @@ public sealed class IndexModel : PageModel
         {
             "my-learning" or "my-training" => RedirectToPage("/Learning/MyTraining", new { roleDashboard }),
             "manage" or "courses" or "admin" => RedirectToPage("/Learning/Manage", new { roleDashboard }),
+            "assign" or "assign-users" or "learning-assign-users" => RedirectToPage("/Learning/AssignUsers", new { roleDashboard }),
             "records" or "training-records" => RedirectToPage("/Learning/Records", new { roleDashboard }),
             _ => RedirectToPage("/Learning/Catalog", new { roleDashboard })
         };

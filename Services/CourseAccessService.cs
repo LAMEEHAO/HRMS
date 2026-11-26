@@ -11,7 +11,9 @@ namespace HrmsLogin.Services;
 public interface ICourseAccessService
 {
     Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, long? enrollmentId, CancellationToken ct = default);
     Task<CourseAccessResult> ValidateCourseAccessAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<CourseAccessResult> ValidateCourseAccessAsync(Course course, ClaimsPrincipal user, long? enrollmentId, CancellationToken ct = default);
     Task<bool> CanSelfEnrollAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default);
     Task<CourseEnrollment?> EnrollAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default);
     Task<int> AutoEnrollEmployeeAsync(long employeeId, CancellationToken ct = default);
@@ -20,6 +22,14 @@ public interface ICourseAccessService
     Task<int> AutoEnrollCourseAsync(long courseId, CancellationToken ct = default);
     Task<int> AutoEnrollCourseAsync(long courseId, HrmsDbContext? targetDb, CancellationToken ct = default);
     Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default);
+    Task<AssignResult> AssignEmployeesAsync(
+        long courseId,
+        List<long> employeeIds,
+        ClaimsPrincipal actor,
+        long? targetVersionId,
+        int? dueDaysOverride = null,
+        DateTimeOffset? explicitDueDate = null,
+        CancellationToken ct = default);
     Task<bool> IsEligibleLearnerAsync(Course course, long companyId, long departmentId, long employeeId, CancellationToken ct = default);
     Task<bool> IsCourseAvailableToCompanyAsync(Course course, long companyId, CancellationToken ct = default);
     Task<bool> IsAuthorizedPlatformManagerAsync(ClaimsPrincipal user, CancellationToken ct = default);
@@ -34,7 +44,11 @@ public sealed record CourseAccessResult(
     long? EmployeeId = null,
     long? CompanyId = null,
     bool HasManagementAccess = false,
-    CourseEnrollment? Enrollment = null
+    CourseEnrollment? Enrollment = null,
+    bool IsUpcoming = false,
+    bool IsExpired = false,
+    DateOnly? AvailableFrom = null,
+    DateOnly? AvailableUntil = null
 );
 
 public sealed record AssignResult(
@@ -51,12 +65,31 @@ public sealed class CourseAccessService(
     IHrmsAuditWriter audit,
     IServiceScopeFactory? scopeFactory = null,
     ILogger<CourseAccessService>? logger = null,
-    Func<HrmsDbContext>? dbContextFactory = null) : ICourseAccessService
+    Func<HrmsDbContext>? dbContextFactory = null,
+    ICompanyTimeService? companyTime = null) : ICourseAccessService
 {
-    public async Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
+    private async Task<(DateOnly Today, TimeZoneInfo Zone)> GetCompanyTodayAndZoneAsync(HrmsDbContext ctx, long companyId, CancellationToken ct)
+    {
+        var tzId = await ctx.Companies
+            .AsNoTracking()
+            .Where(c => c.Id == companyId && c.DeletedAt == null)
+            .Select(c => c.Timezone)
+            .SingleOrDefaultAsync(ct);
+        var zone = CompanyTimeService.Resolve(tzId);
+        var today = companyTime is not null
+            ? await companyTime.GetTodayForCompanyAsync(companyId, ct)
+            : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        return (today, zone);
+    }
+
+    public Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
+        => ValidateCourseAccessAsync(courseId, user, null, ct);
+
+    public async Task<CourseAccessResult> ValidateCourseAccessAsync(long courseId, ClaimsPrincipal user, long? enrollmentId, CancellationToken ct = default)
     {
         var course = await db.Courses
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(c => c.Versions)
             .Include(c => c.AudienceCompanies)
             .Include(c => c.AudienceDepartments)
@@ -69,19 +102,43 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course not found."));
         }
 
-        return await ValidateCourseAccessAsync(course, user, ct);
+        return await ValidateCourseAccessAsync(course, user, enrollmentId, ct);
     }
 
-    public async Task<CourseAccessResult> ValidateCourseAccessAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default)
+    public Task<CourseAccessResult> ValidateCourseAccessAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default)
+        => ValidateCourseAccessAsync(course, user, null, ct);
+
+    public async Task<CourseAccessResult> ValidateCourseAccessAsync(Course course, ClaimsPrincipal user, long? enrollmentId, CancellationToken ct = default)
     {
         if (course.DeletedAt != null)
         {
             return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course not found."));
         }
 
+        var employeeIdStr = user.FindFirstValue("employee_id");
+        long.TryParse(employeeIdStr, out var employeeId);
+
         var activeCompanyId = companyContext.CompanyId ?? user.GetCompanyId();
         if (!activeCompanyId.HasValue)
         {
+            if (course.CompanyId == null && await IsAuthorizedPlatformManagerAsync(user, ct))
+            {
+                var targetVersion = course.LatestPublishedVersion ?? course.LatestVersion ?? course.Versions.OrderBy(v => v.VersionNo).FirstOrDefault();
+                await LoadVersionContentAsync(course, targetVersion?.Id, ct);
+
+                return new CourseAccessResult(
+                    true,
+                    IsNotFound: false,
+                    IsForbidden: false,
+                    Course: course,
+                    EmployeeId: employeeId > 0 ? employeeId : null,
+                    CompanyId: null,
+                    HasManagementAccess: true,
+                    AvailableFrom: targetVersion?.AvailableFrom,
+                    AvailableUntil: targetVersion?.AvailableUntil
+                );
+            }
+
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("Active company required."));
         }
 
@@ -91,29 +148,62 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Course not found in active company."));
         }
 
-        var employeeIdStr = user.FindFirstValue("employee_id");
-        long.TryParse(employeeIdStr, out var employeeId);
+        var (today, _) = await GetCompanyTodayAndZoneAsync(db, activeCompanyId.Value, ct);
 
         // 1. Existing enrolment check FIRST:
-        // A user's own enrolment is checked first and pins the version they started, even when
-        // the user has management (courses-training create/edit) rights.
+        // A user's own active/current enrolment is checked first and pins the version they started,
+        // even when the user has management (courses-training create/edit) rights.
+        // Retired/superseded enrolments (e.g., v1 after v2 is published or v1 is retired) can no longer be opened.
+        var hadSupersededEnrollment = false;
         if (employeeId > 0)
         {
-            var existingEnrollment = await db.CourseEnrollments
+            var empEnrollments = await db.CourseEnrollments
                 .Include(e => e.Certificates)
                 .Include(e => e.Version)
-                .FirstOrDefaultAsync(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
+                .Where(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr)
+                .ToListAsync(ct);
+
+            var activeCurrentEnrollments = empEnrollments
+                .Where(e => !CourseVersionService.IsRetiredOrSupersededEnrollment(e, course))
+                .ToList();
+            hadSupersededEnrollment = empEnrollments.Count > 0 && activeCurrentEnrollments.Count == 0;
+
+            CourseEnrollment? existingEnrollment = null;
+            if (activeCurrentEnrollments.Count > 0)
+            {
+                if (enrollmentId.HasValue && enrollmentId.Value > 0)
+                {
+                    existingEnrollment = activeCurrentEnrollments.FirstOrDefault(e => e.Id == enrollmentId.Value);
+                }
+
+                existingEnrollment ??= activeCurrentEnrollments
+                    .OrderByDescending(e => e.Status != "Completed")
+                    .ThenByDescending(e => e.Version?.VersionNo ?? 0)
+                    .ThenByDescending(e => e.EnrolledAt)
+                    .First();
+            }
 
             if (existingEnrollment is not null)
             {
                 long? targetVersionId = existingEnrollment.CourseVersionId;
+                CourseVersion? versionEntity = existingEnrollment.Version;
                 if (!targetVersionId.HasValue)
                 {
                     var v1 = course.Versions.FirstOrDefault(v => v.VersionNo == 1 && v.DeletedAt == null);
                     targetVersionId = v1?.Id;
+                    versionEntity ??= v1;
+                }
+                else
+                {
+                    versionEntity ??= course.Versions.FirstOrDefault(v => v.Id == targetVersionId.Value && v.DeletedAt == null);
                 }
 
                 await LoadVersionContentAsync(course, targetVersionId, ct);
+
+                var isCompleted = string.Equals(existingEnrollment.Status, "Completed", StringComparison.OrdinalIgnoreCase);
+                var availState = CourseVersionService.ResolveAvailabilityState(versionEntity, today);
+                var isUpcoming = !isCompleted && availState == CourseAvailabilityState.Scheduled;
+                var isExpired = !isCompleted && availState == CourseAvailabilityState.Expired;
 
                 return new CourseAccessResult(
                     true,
@@ -123,7 +213,11 @@ public sealed class CourseAccessService(
                     EmployeeId: employeeId,
                     CompanyId: activeCompanyId.Value,
                     HasManagementAccess: false,
-                    Enrollment: existingEnrollment
+                    Enrollment: existingEnrollment,
+                    IsUpcoming: isUpcoming,
+                    IsExpired: isExpired,
+                    AvailableFrom: versionEntity?.AvailableFrom,
+                    AvailableUntil: versionEntity?.AvailableUntil
                 );
             }
         }
@@ -131,10 +225,11 @@ public sealed class CourseAccessService(
         // 2. The management branch applies only when the user has no enrolment
         var manageAccess = await navigation.GetModuleAccessAsync(user, "courses-training", ct);
         var hasManagementAccess = manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit);
+        var isPlatformManager = course.CompanyId == null && await IsAuthorizedPlatformManagerAsync(user, ct);
 
-        if (hasManagementAccess)
+        if (isPlatformManager || hasManagementAccess)
         {
-            if (course.CompanyId == null && !await IsCourseAvailableToCompanyAsync(course, activeCompanyId.Value, ct))
+            if (!isPlatformManager && course.CompanyId == null && !await IsCourseAvailableToCompanyAsync(course, activeCompanyId.Value, ct))
             {
                 return new CourseAccessResult(false, IsNotFound: true, IsForbidden: false, Loc.T("Shared course not available to your company."));
             }
@@ -149,7 +244,9 @@ public sealed class CourseAccessService(
                 Course: course,
                 EmployeeId: employeeId > 0 ? employeeId : null,
                 CompanyId: activeCompanyId.Value,
-                HasManagementAccess: true
+                HasManagementAccess: true,
+                AvailableFrom: targetVersion?.AvailableFrom,
+                AvailableUntil: targetVersion?.AvailableUntil
             );
         }
 
@@ -167,14 +264,13 @@ public sealed class CourseAccessService(
             return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("Active employee record in current company not found."));
         }
 
-        // 3. For learners without an existing enrolment: Must be Published
-        // "a Draft or PendingApproval version is never visible to learners."
+        // 3. For learners without an existing enrolment: Must be Published and within Start/End dates
         var publishedVersion = course.Versions
             .Where(v => v.Status == "Published" && v.DeletedAt == null)
             .OrderByDescending(v => v.VersionNo)
             .FirstOrDefault();
 
-        if (course.Versions.Any())
+        if (course.Versions.Any(v => v.DeletedAt == null))
         {
             if (publishedVersion is null || !string.Equals(course.Status, "Published", StringComparison.OrdinalIgnoreCase))
             {
@@ -190,11 +286,50 @@ public sealed class CourseAccessService(
             }
         }
 
-        // 3. Must be eligible according to audience rules
+        var pubAvailState = publishedVersion is not null
+            ? CourseVersionService.ResolveAvailabilityState(publishedVersion, today)
+            : CourseAvailabilityState.Active;
+        if (pubAvailState == CourseAvailabilityState.Scheduled)
+        {
+            return new CourseAccessResult(
+                false,
+                IsNotFound: false,
+                IsForbidden: true,
+                Loc.T("This course opens on {0}.", publishedVersion!.AvailableFrom!.Value.ToString("dd MMM yyyy")),
+                IsUpcoming: true,
+                AvailableFrom: publishedVersion.AvailableFrom,
+                AvailableUntil: publishedVersion.AvailableUntil
+            );
+        }
+        if (pubAvailState == CourseAvailabilityState.Expired)
+        {
+            return new CourseAccessResult(
+                false,
+                IsNotFound: false,
+                IsForbidden: true,
+                Loc.T("This course closed on {0}.", publishedVersion!.AvailableUntil!.Value.ToString("dd MMM yyyy")),
+                IsExpired: true,
+                AvailableFrom: publishedVersion.AvailableFrom,
+                AvailableUntil: publishedVersion.AvailableUntil
+            );
+        }
+
+        // Must be eligible according to audience rules
         var isEligible = await IsEligibleLearnerAsync(course, activeCompanyId.Value, employee.DepartmentId, employee.Id, ct);
         if (!isEligible)
         {
-            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, Loc.T("This course is restricted to specific departments or staff members."));
+            var blockedMessage = hadSupersededEnrollment && publishedVersion is not null
+                ? Loc.T("This course version has been replaced by Version {0}. Contact HR if you need to be assigned to the new version.", publishedVersion.VersionNo)
+                : Loc.T("This course is restricted to specific departments or staff members.");
+            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, blockedMessage);
+        }
+
+        if (hadSupersededEnrollment && course.CompanyId == null && string.Equals(course.EnrolmentMode, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase))
+        {
+            var blockedMessage = publishedVersion is not null
+                ? Loc.T("This course version has been replaced by Version {0}. Contact HR if you need to be assigned to the new version.", publishedVersion.VersionNo)
+                : Loc.T("This course is restricted to specific departments or staff members.");
+            return new CourseAccessResult(false, IsNotFound: false, IsForbidden: true, blockedMessage);
         }
 
         await LoadVersionContentAsync(course, publishedVersion?.Id, ct);
@@ -206,7 +341,9 @@ public sealed class CourseAccessService(
             Course: course,
             EmployeeId: employeeId,
             CompanyId: activeCompanyId.Value,
-            HasManagementAccess: false
+            HasManagementAccess: false,
+            AvailableFrom: publishedVersion?.AvailableFrom,
+            AvailableUntil: publishedVersion?.AvailableUntil
         );
     }
 
@@ -221,13 +358,18 @@ public sealed class CourseAccessService(
             }
         }
 
+        var resolvedVersion = targetVersionId.HasValue
+            ? course.Versions.FirstOrDefault(v => v.Id == targetVersionId.Value && v.DeletedAt == null)
+            : null;
+        var includeUnversionedLegacy = !targetVersionId.HasValue || (resolvedVersion?.VersionNo == 1);
+
         List<CourseModule> versionModules;
         if (targetVersionId.HasValue)
         {
             versionModules = await db.CourseModules
                 .AsNoTracking()
-                .Include(m => m.Blocks.OrderBy(b => b.SortOrder))
-                .Where(m => m.CourseVersionId == targetVersionId.Value && m.DeletedAt == null)
+                .Include(m => m.Blocks.Where(b => b.DeletedAt == null).OrderBy(b => b.SortOrder))
+                .Where(m => (m.CourseVersionId == targetVersionId.Value || (includeUnversionedLegacy && m.CourseId == course.Id && m.CourseVersionId == null)) && m.DeletedAt == null)
                 .OrderBy(m => m.SortOrder)
                 .ToListAsync(ct);
         }
@@ -235,7 +377,7 @@ public sealed class CourseAccessService(
         {
             versionModules = await db.CourseModules
                 .AsNoTracking()
-                .Include(m => m.Blocks.OrderBy(b => b.SortOrder))
+                .Include(m => m.Blocks.Where(b => b.DeletedAt == null).OrderBy(b => b.SortOrder))
                 .Where(m => m.CourseId == course.Id && m.CourseVersionId == null && m.DeletedAt == null)
                 .OrderBy(m => m.SortOrder)
                 .ToListAsync(ct);
@@ -246,16 +388,16 @@ public sealed class CourseAccessService(
         {
             versionQuiz = await db.CourseQuizzes
                 .AsNoTracking()
-                .Include(q => q.Questions.OrderBy(x => x.SortOrder))
-                    .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
+                .Include(q => q.Questions.Where(x => x.DeletedAt == null).OrderBy(x => x.SortOrder))
+                    .ThenInclude(q => q.Options.Where(o => o.DeletedAt == null).OrderBy(o => o.OptionIndex))
                 .FirstOrDefaultAsync(q => q.CourseVersionId == targetVersionId.Value && q.DeletedAt == null, ct);
         }
-        if (versionQuiz is null)
+        if (versionQuiz is null && includeUnversionedLegacy)
         {
             versionQuiz = await db.CourseQuizzes
                 .AsNoTracking()
-                .Include(q => q.Questions.OrderBy(x => x.SortOrder))
-                    .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
+                .Include(q => q.Questions.Where(x => x.DeletedAt == null).OrderBy(x => x.SortOrder))
+                    .ThenInclude(q => q.Options.Where(o => o.DeletedAt == null).OrderBy(o => o.OptionIndex))
                 .FirstOrDefaultAsync(q => q.CourseId == course.Id && q.CourseVersionId == null && q.DeletedAt == null, ct);
         }
 
@@ -269,6 +411,10 @@ public sealed class CourseAccessService(
             {
                 v.Modules = versionModules;
                 v.Quiz = versionQuiz;
+                if (v.HasMetadataSnapshot && db.Entry(course).State == EntityState.Detached)
+                {
+                    v.ApplyMetadataTo(course);
+                }
             }
         }
     }
@@ -318,6 +464,7 @@ public sealed class CourseAccessService(
         if (course.CompanyId.Value != companyId) return false;
 
         var targetAudience = course.TargetAudienceType ?? "ALL";
+        if (string.Equals(targetAudience, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase)) return false;
         if (string.Equals(targetAudience, "ALL", StringComparison.OrdinalIgnoreCase)) return true;
 
         if (string.Equals(targetAudience, "DEPARTMENT", StringComparison.OrdinalIgnoreCase))
@@ -332,7 +479,7 @@ public sealed class CourseAccessService(
                 te.CourseId == course.Id && te.EmployeeId == employeeId && te.DeletedAt == null, ct);
         }
 
-        return true;
+        return false;
     }
 
     public async Task<bool> CanSelfEnrollAsync(Course course, ClaimsPrincipal user, CancellationToken ct = default)
@@ -346,14 +493,35 @@ public sealed class CourseAccessService(
             return false;
         }
 
+        var publishedVersion = course.Versions
+            .Where(v => v.Status == "Published" && v.DeletedAt == null)
+            .OrderByDescending(v => v.VersionNo)
+            .FirstOrDefault();
+
+        if (publishedVersion is not null)
+        {
+            var (today, _) = await GetCompanyTodayAndZoneAsync(db, activeCompanyId.Value, ct);
+            var availState = CourseVersionService.ResolveAvailabilityState(publishedVersion, today);
+            if (availState is CourseAvailabilityState.Scheduled or CourseAvailabilityState.Expired)
+            {
+                return false;
+            }
+        }
+
         var employee = await db.Employees
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == employeeId && e.CompanyId == activeCompanyId.Value && e.DeletedAt == null && e.IsActive, ct);
         if (employee is null) return false;
 
-        // Check if already enrolled
+        // Check if already actively enrolled in the target published version (v1 enrolments do not block self-enrolling in v2)
+        var targetVersionId = publishedVersion?.Id;
+        var isV1Target = (publishedVersion?.VersionNo ?? 1) == 1;
         var alreadyEnrolled = await db.CourseEnrollments
-            .AnyAsync(e => e.CourseId == course.Id && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
+            .AnyAsync(e => e.CourseId == course.Id
+                && e.EmployeeId == employeeId
+                && e.DeletedAt == null
+                && !e.RemovedByHr
+                && (e.CourseVersionId == targetVersionId || (isV1Target && e.CourseVersionId == null)), ct);
         if (alreadyEnrolled) return false;
 
         var isEligible = await IsEligibleLearnerAsync(course, activeCompanyId.Value, employee.DepartmentId, employee.Id, ct);
@@ -366,7 +534,7 @@ public sealed class CourseAccessService(
             return string.Equals(mode, "SELF", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Company course: Only audience ALL may self-enrol (DEPARTMENT and INDIVIDUAL are assigned by HR)
+        // Company course: Only audience ALL may self-enrol (ASSIGNED_ONLY, DEPARTMENT and INDIVIDUAL are assigned by HR)
         var targetType = course.TargetAudienceType ?? "ALL";
         return string.Equals(targetType, "ALL", StringComparison.OrdinalIgnoreCase);
     }
@@ -374,6 +542,7 @@ public sealed class CourseAccessService(
     public async Task<CourseEnrollment?> EnrollAsync(long courseId, ClaimsPrincipal user, CancellationToken ct = default)
     {
         var course = await db.Courses
+            .AsSplitQuery()
             .Include(c => c.Versions)
             .Include(c => c.AudienceCompanies)
             .Include(c => c.AudienceDepartments)
@@ -390,14 +559,23 @@ public sealed class CourseAccessService(
             return null;
         }
 
-        var existing = await db.CourseEnrollments
+        var publishedVersion = course.LatestPublishedVersion
+            ?? await db.CourseVersions.Where(v => v.CourseId == course.Id && v.Status == "Published" && v.DeletedAt == null)
+                .OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
+        var targetVersionId = publishedVersion?.Id;
+        var isV1Target = (publishedVersion?.VersionNo ?? 1) == 1;
+
+        var existingOnVersion = await db.CourseEnrollments
             .Include(e => e.Certificates)
             .Include(e => e.Version)
-            .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null && !e.RemovedByHr, ct);
+            .FirstOrDefaultAsync(e => e.CourseId == courseId
+                && e.EmployeeId == employeeId
+                && e.DeletedAt == null
+                && (e.CourseVersionId == targetVersionId || (isV1Target && e.CourseVersionId == null)), ct);
 
-        if (existing is not null)
+        if (existingOnVersion is not null && !existingOnVersion.RemovedByHr)
         {
-            return existing;
+            return existingOnVersion;
         }
 
         var canEnroll = await CanSelfEnrollAsync(course, user, ct);
@@ -406,47 +584,68 @@ public sealed class CourseAccessService(
         var userIdStr = user.FindFirstValue(ClaimTypes.NameIdentifier);
         long.TryParse(userIdStr, out var userId);
 
+        var (_, zone) = await GetCompanyTodayAndZoneAsync(db, activeCompanyId.Value, ct);
         var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
             ? (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(course.DueDays.Value)
             : null;
+        dueDate = CourseVersionService.ClampDueDate(dueDate, publishedVersion?.AvailableUntil, zone);
 
-        var publishedVersion = course.LatestPublishedVersion
-            ?? await db.CourseVersions.Where(v => v.CourseId == course.Id && v.Status == "Published" && v.DeletedAt == null)
-                .OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
-
-        var enrollment = new CourseEnrollment
+        var now = DateTimeOffset.UtcNow;
+        CourseEnrollment enrollment;
+        if (existingOnVersion is not null)
         {
-            CompanyId = activeCompanyId.Value,
-            CourseId = courseId,
-            CourseVersionId = publishedVersion?.Id,
-            EmployeeId = employeeId,
-            UserId = userId > 0 ? userId : null,
-            Status = "In Progress",
-            EnrolSource = "SELF",
-            ProgressPercentage = 0,
-            CompletedItemsCsv = string.Empty,
-            EnrolledAt = DateTimeOffset.UtcNow,
-            DueDate = dueDate,
-            CreatedAt = DateTimeOffset.UtcNow
-        };
-
-        try
-        {
-            db.CourseEnrollments.Add(enrollment);
+            existingOnVersion.RemovedByHr = false;
+            existingOnVersion.RemovalReason = null;
+            existingOnVersion.CourseVersionId = targetVersionId;
+            existingOnVersion.Status = "In Progress";
+            existingOnVersion.EnrolSource = "SELF";
+            existingOnVersion.ProgressPercentage = 0;
+            existingOnVersion.CompletedItemsCsv = string.Empty;
+            existingOnVersion.EnrolledAt = now;
+            existingOnVersion.DueDate = dueDate;
+            existingOnVersion.UpdatedAt = now;
+            enrollment = existingOnVersion;
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        else
         {
-            db.Entry(enrollment).State = EntityState.Detached;
-            var concurrentExisting = await db.CourseEnrollments
-                .Include(e => e.Certificates)
-                .Include(e => e.Version)
-                .FirstOrDefaultAsync(e => e.CourseId == courseId && e.EmployeeId == employeeId && e.DeletedAt == null, ct);
-            if (concurrentExisting is not null)
+            enrollment = new CourseEnrollment
             {
-                return concurrentExisting;
+                CompanyId = activeCompanyId.Value,
+                CourseId = courseId,
+                CourseVersionId = targetVersionId,
+                EmployeeId = employeeId,
+                UserId = userId > 0 ? userId : null,
+                Status = "In Progress",
+                EnrolSource = "SELF",
+                ProgressPercentage = 0,
+                CompletedItemsCsv = string.Empty,
+                EnrolledAt = now,
+                DueDate = dueDate,
+                CreatedAt = now
+            };
+
+            try
+            {
+                db.CourseEnrollments.Add(enrollment);
+                await db.SaveChangesAsync(ct);
             }
-            throw;
+            catch (DbUpdateException)
+            {
+                db.Entry(enrollment).State = EntityState.Detached;
+                var concurrentExisting = await db.CourseEnrollments
+                    .Include(e => e.Certificates)
+                    .Include(e => e.Version)
+                    .FirstOrDefaultAsync(e => e.CourseId == courseId
+                        && e.EmployeeId == employeeId
+                        && e.CourseVersionId == targetVersionId
+                        && e.DeletedAt == null, ct);
+                if (concurrentExisting is not null)
+                {
+                    return concurrentExisting;
+                }
+                throw;
+            }
         }
 
         audit.Record(
@@ -535,6 +734,7 @@ public sealed class CourseAccessService(
             // 1. Company courses with AutoEnroll = true
             var companyCourses = await context.Courses
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(c => c.Versions)
                 .Include(c => c.TargetDepartments)
                 .Include(c => c.TargetEmployees)
@@ -549,6 +749,7 @@ public sealed class CourseAccessService(
             // 2. Shared courses with EnrolmentMode = REQUIRED
             var sharedCourses = await context.Courses
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(c => c.Versions)
                 .Include(c => c.AudienceCompanies)
                 .Include(c => c.AudienceDepartments)
@@ -566,29 +767,58 @@ public sealed class CourseAccessService(
             var candidateCourses = companyCourses.Concat(sharedCourses).ToList();
             if (candidateCourses.Count == 0) return 0;
 
-            var existingCourseIds = await context.CourseEnrollments
+            var candidateCourseIds = candidateCourses.Select(c => c.Id).ToList();
+            var existingEnrollmentRows = await context.CourseEnrollments
                 .AsNoTracking()
-                .Where(e => e.EmployeeId == employeeId && (e.DeletedAt == null || e.RemovedByHr))
-                .Select(e => e.CourseId)
-                .ToHashSetAsync(ct);
+                .Where(e => e.EmployeeId == employeeId && candidateCourseIds.Contains(e.CourseId) && (e.DeletedAt == null || e.RemovedByHr))
+                .Select(e => new { e.CourseId, e.CourseVersionId, e.Status, e.RemovedByHr, e.DeletedAt })
+                .ToListAsync(ct);
+
+            var existingByCourse = existingEnrollmentRows
+                .GroupBy(e => e.CourseId)
+                .ToDictionary(g => g.Key, g => g.ToList());
 
             var userAccount = await context.Users
                 .AsNoTracking()
                 .FirstOrDefaultAsync(u => u.EmployeeId == employeeId && u.DeletedAt == null, ct);
 
+            var (today, companyZone) = await GetCompanyTodayAndZoneAsync(context, companyId, ct);
             var enrolledCount = 0;
             var now = DateTimeOffset.UtcNow;
 
-            foreach (var course in candidateCourses.Where(c => !existingCourseIds.Contains(c.Id)))
+            foreach (var course in candidateCourses)
             {
-                var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
-                    ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
-                    : null;
-
                 var publishedVersion = course.Versions
                     .Where(v => v.Status == "Published" && v.DeletedAt == null)
                     .OrderByDescending(v => v.VersionNo)
                     .FirstOrDefault();
+
+                var targetVersionId = publishedVersion?.Id;
+                var isV1Target = (publishedVersion?.VersionNo ?? 1) == 1;
+                if (existingByCourse.TryGetValue(course.Id, out var rowsForCourse))
+                {
+                    var alreadyOnCurrentOrCompletedPrevious = rowsForCourse.Any(e =>
+                        (e.CourseVersionId == targetVersionId || (isV1Target && e.CourseVersionId == null)) ||
+                        (e.DeletedAt == null && !e.RemovedByHr && string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase)));
+                    if (alreadyOnCurrentOrCompletedPrevious)
+                    {
+                        continue;
+                    }
+                }
+
+                if (publishedVersion is not null)
+                {
+                    var availState = CourseVersionService.ResolveAvailabilityState(publishedVersion, today);
+                    if (availState is CourseAvailabilityState.Scheduled or CourseAvailabilityState.Expired)
+                    {
+                        continue;
+                    }
+                }
+
+                var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+                    ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
+                    : null;
+                dueDate = CourseVersionService.ClampDueDate(dueDate, publishedVersion?.AvailableUntil, companyZone);
 
                 var isShared = course.CompanyId == null;
                 var enrolSource = isShared ? "AUTO_REQUIRED" : (course.IsMandatory ? "AUTO_REQUIRED" : "COMPANY_AUDIENCE");
@@ -656,7 +886,9 @@ public sealed class CourseAccessService(
                             EventId = notifEvent.Id,
                             UserId = userAccount.Id,
                             CompanyId = companyId,
-                            DeduplicationKey = $"learning-auto-enroll-{course.Id}-{userAccount.Id}",
+                            DeduplicationKey = publishedVersion is not null
+                                ? $"learning-auto-enroll-{course.Id}-v{publishedVersion.Id}-{userAccount.Id}"
+                                : $"learning-auto-enroll-{course.Id}-{userAccount.Id}",
                             Category = "LEARNING",
                             Kind = "ASSIGNMENT",
                             Title = "New Training Course Assigned",
@@ -723,6 +955,7 @@ public sealed class CourseAccessService(
         {
             var course = await context.Courses
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(c => c.Versions)
                 .Include(c => c.AudienceCompanies)
                 .Include(c => c.AudienceDepartments)
@@ -774,6 +1007,10 @@ public sealed class CourseAccessService(
                 empQuery = empQuery.Where(e => e.CompanyId == companyId);
 
                 var targetAudience = course.TargetAudienceType ?? "ALL";
+                if (string.Equals(targetAudience, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase))
+                {
+                    return 0;
+                }
                 if (string.Equals(targetAudience, "DEPARTMENT", StringComparison.OrdinalIgnoreCase))
                 {
                     var deptIds = course.TargetDepartments.Where(d => d.DeletedAt == null).Select(d => d.DepartmentId).ToList();
@@ -789,13 +1026,29 @@ public sealed class CourseAccessService(
             var candidateEmployees = await empQuery.ToListAsync(ct);
             if (candidateEmployees.Count == 0) return 0;
 
-            var existingEmpIds = await context.CourseEnrollments
+            var publishedVersion = course.Versions
+                .Where(v => v.Status == "Published" && v.DeletedAt == null)
+                .OrderByDescending(v => v.VersionNo)
+                .FirstOrDefault();
+            var targetVersionId = publishedVersion?.Id;
+            var isV1Target = (publishedVersion?.VersionNo ?? 1) == 1;
+
+            // Skip employees who already have an enrollment on the target published version (active or RemovedByHr)
+            // OR who already completed an earlier version. Incomplete older-version learners automatically roll into v2.
+            var existingEnrollments = await context.CourseEnrollments
                 .AsNoTracking()
                 .Where(e => e.CourseId == course.Id && (e.DeletedAt == null || e.RemovedByHr))
-                .Select(e => e.EmployeeId)
-                .ToHashSetAsync(ct);
+                .Select(e => new { e.EmployeeId, e.CourseVersionId, e.Status, e.RemovedByHr, e.DeletedAt })
+                .ToListAsync(ct);
 
-            var toEnroll = candidateEmployees.Where(e => !existingEmpIds.Contains(e.Id)).ToList();
+            var skipEmpIds = existingEnrollments
+                .Where(e =>
+                    (e.CourseVersionId == targetVersionId || (isV1Target && e.CourseVersionId == null)) ||
+                    (e.DeletedAt == null && !e.RemovedByHr && string.Equals(e.Status, "Completed", StringComparison.OrdinalIgnoreCase)))
+                .Select(e => e.EmployeeId)
+                .ToHashSet();
+
+            var toEnroll = candidateEmployees.Where(e => !skipEmpIds.Contains(e.Id)).ToList();
             if (toEnroll.Count == 0) return 0;
 
             var candidateEmpIds = toEnroll.Select(e => e.Id).ToList();
@@ -804,21 +1057,33 @@ public sealed class CourseAccessService(
                 .Where(u => u.EmployeeId.HasValue && candidateEmpIds.Contains(u.EmployeeId.Value) && u.DeletedAt == null)
                 .ToDictionaryAsync(u => u.EmployeeId!.Value, u => u.Id, ct);
 
-            var publishedVersion = course.Versions
-                .Where(v => v.Status == "Published" && v.DeletedAt == null)
-                .OrderByDescending(v => v.VersionNo)
-                .FirstOrDefault();
-
             var now = DateTimeOffset.UtcNow;
-            var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
+            var baseDueDate = course.DueDays.HasValue && course.DueDays.Value > 0
                 ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
                 : null;
 
             var enrolSource = isShared ? "AUTO_REQUIRED" : (course.IsMandatory ? "AUTO_REQUIRED" : "COMPANY_AUDIENCE");
             var enrolledCount = 0;
+            var companyTodayAndZoneCache = new Dictionary<long, (DateOnly Today, TimeZoneInfo Zone)>();
 
             foreach (var emp in toEnroll)
             {
+                if (!companyTodayAndZoneCache.TryGetValue(emp.CompanyId, out var tzInfo))
+                {
+                    tzInfo = await GetCompanyTodayAndZoneAsync(context, emp.CompanyId, ct);
+                    companyTodayAndZoneCache[emp.CompanyId] = tzInfo;
+                }
+
+                if (publishedVersion is not null)
+                {
+                    var availState = CourseVersionService.ResolveAvailabilityState(publishedVersion, tzInfo.Today);
+                    if (availState is CourseAvailabilityState.Scheduled or CourseAvailabilityState.Expired)
+                    {
+                        continue;
+                    }
+                }
+
+                var dueDate = CourseVersionService.ClampDueDate(baseDueDate, publishedVersion?.AvailableUntil, tzInfo.Zone);
                 userMap.TryGetValue(emp.Id, out var userId);
 
                 var enr = new CourseEnrollment
@@ -884,7 +1149,9 @@ public sealed class CourseAccessService(
                             EventId = notifEvent.Id,
                             UserId = userId,
                             CompanyId = emp.CompanyId,
-                            DeduplicationKey = $"learning-auto-enroll-{course.Id}-{userId}",
+                            DeduplicationKey = publishedVersion is not null
+                                ? $"learning-auto-enroll-{course.Id}-v{publishedVersion.Id}-{userId}"
+                                : $"learning-auto-enroll-{course.Id}-{userId}",
                             Category = "LEARNING",
                             Kind = "ASSIGNMENT",
                             Title = "New Training Course Assigned",
@@ -941,7 +1208,17 @@ public sealed class CourseAccessService(
         }
     }
 
-    public async Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default)
+    public Task<AssignResult> AssignEmployeesAsync(long courseId, List<long> employeeIds, ClaimsPrincipal actor, CancellationToken ct = default)
+        => AssignEmployeesAsync(courseId, employeeIds, actor, null, null, null, ct);
+
+    public async Task<AssignResult> AssignEmployeesAsync(
+        long courseId,
+        List<long> employeeIds,
+        ClaimsPrincipal actor,
+        long? targetVersionId,
+        int? dueDaysOverride = null,
+        DateTimeOffset? explicitDueDate = null,
+        CancellationToken ct = default)
     {
         var activeCompanyId = companyContext.CompanyId ?? actor.GetCompanyId();
         if (!activeCompanyId.HasValue)
@@ -950,12 +1227,16 @@ public sealed class CourseAccessService(
         }
 
         var manageAccess = await navigation.GetModuleAccessAsync(actor, "courses-training", ct);
-        if (manageAccess is null || (!manageAccess.CanCreate && !manageAccess.CanEdit))
+        var assignUsersAccess = await navigation.GetModuleAccessAsync(actor, "learning-assign-users", ct);
+        var canAssign = (assignUsersAccess is not null && assignUsersAccess.CanCreate)
+            || (manageAccess is not null && (manageAccess.CanCreate || manageAccess.CanEdit));
+        if (!canAssign)
         {
             return new AssignResult(false, 0, Loc.T("You do not have permission to assign courses."), ["Unauthorized."]);
         }
 
         var course = await db.Courses
+            .AsSplitQuery()
             .Include(c => c.Versions)
             .Include(c => c.AudienceCompanies)
             .FirstOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null && c.Status == "Published", ct);
@@ -1000,15 +1281,48 @@ public sealed class CourseAccessService(
             return new AssignResult(false, 0, Loc.T("All assigned employees must belong to the active company."), ["One or more employees do not belong to the active company."]);
         }
 
-        var existingEmpIds = await db.CourseEnrollments
-            .Where(e => e.CourseId == course.Id && (e.DeletedAt == null || e.RemovedByHr))
-            .Select(e => e.EmployeeId)
-            .ToHashSetAsync(ct);
+        var publishedVersion = targetVersionId.HasValue
+            ? course.Versions.FirstOrDefault(v => v.Id == targetVersionId.Value && v.Status == "Published" && v.DeletedAt == null)
+            : course.LatestPublishedVersion
+              ?? await db.CourseVersions.Where(v => v.CourseId == course.Id && v.Status == "Published" && v.DeletedAt == null)
+                  .OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
 
-        var toAssign = targetEmployees.Where(e => !existingEmpIds.Contains(e.Id)).ToList();
+        if (targetVersionId.HasValue && publishedVersion is null)
+        {
+            return new AssignResult(false, 0, Loc.T("Selected course version is not published."), ["Target version is not published."]);
+        }
+
+        var (today, companyZone) = await GetCompanyTodayAndZoneAsync(db, activeCompanyId.Value, ct);
+        if (publishedVersion?.AvailableUntil.HasValue == true && today > publishedVersion.AvailableUntil.Value)
+        {
+            return new AssignResult(
+                false,
+                0,
+                Loc.T("Cannot assign employees because this course version expired on {0}.", publishedVersion.AvailableUntil.Value.ToString("dd MMM yyyy")),
+                ["Version availability window has expired."]
+            );
+        }
+
+        var targetVersionKey = publishedVersion?.Id;
+
+        // Scope existing check to (CourseId, TargetVersionId) so learners who completed v1 CAN be assigned v2!
+        // Also fetch RemovedByHr rows on this version so explicit HR assignment can reactivate them cleanly.
+        var existingForVersion = await db.CourseEnrollments
+            .Where(e => e.CourseId == course.Id && e.CourseVersionId == targetVersionKey && e.DeletedAt == null)
+            .ToListAsync(ct);
+        var existingActiveEmpIds = existingForVersion
+            .Where(e => !e.RemovedByHr)
+            .Select(e => e.EmployeeId)
+            .ToHashSet();
+        var removedForVersionMap = existingForVersion
+            .Where(e => e.RemovedByHr)
+            .GroupBy(e => e.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var toAssign = targetEmployees.Where(e => !existingActiveEmpIds.Contains(e.Id)).ToList();
         if (toAssign.Count == 0)
         {
-            return new AssignResult(true, 0, Loc.T("Selected employees are already enrolled or were previously removed."), []);
+            return new AssignResult(true, 0, Loc.T("Selected employees are already assigned to this version."), []);
         }
 
         var toAssignIds = toAssign.Select(e => e.Id).ToList();
@@ -1019,14 +1333,33 @@ public sealed class CourseAccessService(
         var actorUserIdStr = actor.FindFirstValue(ClaimTypes.NameIdentifier);
         long.TryParse(actorUserIdStr, out var actorUserId);
 
-        var publishedVersion = course.LatestPublishedVersion
-            ?? await db.CourseVersions.Where(v => v.CourseId == course.Id && v.Status == "Published" && v.DeletedAt == null)
-                .OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
-
         var now = DateTimeOffset.UtcNow;
-        var dueDate = course.DueDays.HasValue && course.DueDays.Value > 0
-            ? (DateTimeOffset?)now.AddDays(course.DueDays.Value)
-            : null;
+        DateTimeOffset? dueDate;
+        if (explicitDueDate.HasValue)
+        {
+            dueDate = explicitDueDate.Value;
+        }
+        else
+        {
+            var effectiveDueDays = dueDaysOverride ?? course.DueDays;
+            if (effectiveDueDays.HasValue && effectiveDueDays.Value > 0)
+            {
+                var anchorDate = now;
+                if (publishedVersion?.AvailableFrom.HasValue == true && publishedVersion.AvailableFrom.Value > today)
+                {
+                    var localStart = DateTime.SpecifyKind(publishedVersion.AvailableFrom.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
+                    var utcStart = TimeZoneInfo.ConvertTimeToUtc(localStart, companyZone);
+                    anchorDate = new DateTimeOffset(utcStart, TimeSpan.Zero);
+                }
+                dueDate = anchorDate.AddDays(effectiveDueDays.Value);
+            }
+            else
+            {
+                dueDate = null;
+            }
+        }
+
+        dueDate = CourseVersionService.ClampDueDate(dueDate, publishedVersion?.AvailableUntil, companyZone);
 
         var assignedCount = 0;
 
@@ -1034,24 +1367,43 @@ public sealed class CourseAccessService(
         {
             userMap.TryGetValue(emp.Id, out var userId);
 
-            var enr = new CourseEnrollment
+            CourseEnrollment enr;
+            if (removedForVersionMap.TryGetValue(emp.Id, out var previouslyRemoved))
             {
-                CompanyId = activeCompanyId.Value,
-                CourseId = course.Id,
-                CourseVersionId = publishedVersion?.Id,
-                EmployeeId = emp.Id,
-                UserId = userId > 0 ? userId : null,
-                Status = "In Progress",
-                EnrolSource = "ASSIGNED",
-                AssignedByUserId = actorUserId > 0 ? actorUserId : null,
-                ProgressPercentage = 0,
-                CompletedItemsCsv = string.Empty,
-                EnrolledAt = now,
-                DueDate = dueDate,
-                CreatedAt = now
-            };
-
-            db.CourseEnrollments.Add(enr);
+                previouslyRemoved.RemovedByHr = false;
+                previouslyRemoved.RemovalReason = null;
+                previouslyRemoved.Status = "In Progress";
+                previouslyRemoved.EnrolSource = "ASSIGNED";
+                previouslyRemoved.AssignedByUserId = actorUserId > 0 ? actorUserId : null;
+                previouslyRemoved.ProgressPercentage = 0;
+                previouslyRemoved.CompletedItemsCsv = string.Empty;
+                previouslyRemoved.QuizScore = null;
+                previouslyRemoved.CompletionDate = null;
+                previouslyRemoved.EnrolledAt = now;
+                previouslyRemoved.DueDate = dueDate;
+                previouslyRemoved.UpdatedAt = now;
+                enr = previouslyRemoved;
+            }
+            else
+            {
+                enr = new CourseEnrollment
+                {
+                    CompanyId = activeCompanyId.Value,
+                    CourseId = course.Id,
+                    CourseVersionId = targetVersionKey,
+                    EmployeeId = emp.Id,
+                    UserId = userId > 0 ? userId : null,
+                    Status = "In Progress",
+                    EnrolSource = "ASSIGNED",
+                    AssignedByUserId = actorUserId > 0 ? actorUserId : null,
+                    ProgressPercentage = 0,
+                    CompletedItemsCsv = string.Empty,
+                    EnrolledAt = now,
+                    DueDate = dueDate,
+                    CreatedAt = now
+                };
+                db.CourseEnrollments.Add(enr);
+            }
 
             audit.Record(
                 "CourseEnrollment",
@@ -1098,7 +1450,7 @@ public sealed class CourseAccessService(
                         EventId = notifEvent.Id,
                         UserId = userId,
                         CompanyId = activeCompanyId.Value,
-                        DeduplicationKey = $"learning-assigned-{course.Id}-{userId}",
+                        DeduplicationKey = $"learning-assigned-{course.Id}-{publishedVersion?.Id ?? 0}-{userId}",
                         Category = "LEARNING",
                         Kind = "ASSIGNMENT",
                         Title = "New Training Course Assigned",
@@ -1141,6 +1493,11 @@ public sealed class CourseAccessService(
     {
         if (!long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return false;
 
+        var access = await navigation.GetModuleAccessAsync(user, "shared-course-library", ct);
+        if (access is null) return false;
+
+        if (db.Model.FindEntityType(typeof(PlatformUserRole)) is null) return false;
+
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var isPlatformMember = await db.PlatformUserRoles.AsNoTracking().AnyAsync(r =>
             r.UserId == userId &&
@@ -1148,10 +1505,7 @@ public sealed class CourseAccessService(
             r.Role.IsActive && r.Role.DeletedAt == null &&
             r.ValidFrom <= today && (r.ValidUntil == null || r.ValidUntil >= today), ct);
 
-        if (!isPlatformMember) return false;
-
-        var access = await navigation.GetModuleAccessAsync(user, "shared-course-library", ct);
-        return access is not null;
+        return isPlatformMember;
     }
 
     private static bool IsDuplicateKeyException(DbUpdateException ex)

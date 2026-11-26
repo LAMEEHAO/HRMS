@@ -1,0 +1,1270 @@
+@page "/Learning/AssignUsers"
+@model HrmsLogin.Pages.Learning.AssignUsersModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Assign Users"].Value;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "learning-assign-users";
+    ViewData["HelpModule"] = "learning-assign-users";
+    var role = Model.Definition.Slug;
+
+    Func<string?, string> getInitials = name =>
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+        var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpperInvariant();
+        return $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}";
+    };
+
+    var hasLatestPublished = Model.SelectedCourse?.LatestPublishedVersionId.HasValue == true;
+    var rosterForKpis = hasLatestPublished ? Model.Roster.Where(r => r.IsCurrentVersion).ToList() : Model.Roster;
+    var assignableCount = Model.IsPreAssignMode
+        ? Model.Employees.Count(e => e.PickerStatus != "PreAssignedCurrent")
+        : Model.Employees.Count(e => e.PickerStatus != "EnrolledCurrent");
+    var enrolledCount = rosterForKpis.Count;
+    var inProgressCount = rosterForKpis.Count(r => !string.Equals(r.EffectiveStatus, "Completed", StringComparison.OrdinalIgnoreCase) && !r.IsSupersededIncomplete);
+    var completedCount = rosterForKpis.Count(r => string.Equals(r.EffectiveStatus, "Completed", StringComparison.OrdinalIgnoreCase));
+    var overdueCount = rosterForKpis.Count(r => string.Equals(r.EffectiveStatus, "Overdue", StringComparison.OrdinalIgnoreCase));
+    var upcomingCount = rosterForKpis.Count(r => string.Equals(r.EffectiveStatus, "Upcoming", StringComparison.OrdinalIgnoreCase));
+    var hasServerFilter = Model.DepartmentId.HasValue || !string.IsNullOrWhiteSpace(Model.Search);
+}
+
+<div class="learning-container dashboard-enter">
+    <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">&rsaquo;</span>
+        <a asp-page="/Learning/Manage" asp-route-roleDashboard="@role">@L["Course Management"]</a>
+        <span class="lms-breadcrumb-separator" aria-hidden="true">&rsaquo;</span>
+        <strong class="lms-breadcrumb-current">@L["Assign Users"]</strong>
+    </nav>
+
+    <header class="lms-page-header">
+        <div class="lms-header-main">
+            <span class="lms-header-kicker">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                @L["Learner Assignment Workspace"]
+            </span>
+            <h1>@L["Assign Users to Courses"]</h1>
+            <p>@L["Assign learners to specific courses, manage catalogue visibility, unassign incomplete enrollments, and migrate in-progress learners to newer versions."]</p>
+        </div>
+        @if (Model.CanManage && Model.SelectedCourse != null && !Model.SelectedCourse.IsShared)
+        {
+            <div class="lms-header-actions">
+                <a class="dashboard-button secondary" asp-page="/Learning/CourseEdit" asp-route-id="@Model.SelectedCourse.Id" asp-route-versionId="@Model.TargetVersionId" asp-route-roleDashboard="@role">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                    @L["Edit Course & Versions"]
+                </a>
+            </div>
+        }
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="lms-alert success" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <div>@Model.Message</div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="lms-alert error" role="alert">
+            <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div>@Model.ErrorMessage</div>
+        </div>
+    }
+
+    <!-- LMS Secondary Navigation -->
+    <nav class="lms-tabs" aria-label="@L["Learning Portal Sections"]">
+        <a class="lms-tab-link" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            @L["Course Catalogue"]
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            @L["My Training"]
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            @L["Team Training"]
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+                @L["Course Management"]
+            </a>
+        }
+        <a class="lms-tab-link active" asp-page="/Learning/AssignUsers" asp-route-roleDashboard="@role" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            @L["Assign Users"]
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            @L["Training Records"]
+        </a>
+        <a class="lms-tab-link" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            @L["Audit Trail"]
+        </a>
+    </nav>
+
+    @if (Model.SelectedCourse is null)
+    {
+        <section class="lms-card">
+            <div class="lms-empty-state">
+                <div class="lms-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </div>
+                <h3 class="lms-empty-title">@L["No Courses Available"]</h3>
+                <p class="lms-empty-desc">@L["Create or publish a course first before assigning learners."]</p>
+            </div>
+        </section>
+    }
+    else
+    {
+        var c = Model.SelectedCourse;
+
+        <!-- Unified Course Context Switcher -->
+        <section class="lms-course-switcher-card" aria-label="@L["Course Selection"]">
+            <div class="lms-ctx-top">
+                <form method="get" class="lms-ctx-selector-group">
+                    <input type="hidden" name="roleDashboard" value="@role" />
+                    <div class="lms-ctx-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    </div>
+                    <div class="lms-ctx-selector-wrap">
+                        <label class="lms-ctx-label" for="assignCourseSelect">@L["Active Course"]</label>
+                        <select id="assignCourseSelect" name="courseId" class="lms-select lms-ctx-select" onchange="this.form.submit()">
+                            @foreach (var opt in Model.CourseOptions)
+                            {
+                                var draftTag = opt.HasDraftRevision && opt.DraftVersionNo.HasValue
+                                    ? " + " + L["Draft v{0}", opt.DraftVersionNo.Value].Value
+                                    : "";
+                                <option value="@opt.Id" selected="@(opt.Id == Model.CourseId ? "selected" : null)">
+                                    @opt.Title — v@(opt.LatestVersionNo) (@L[opt.Status]@draftTag@(opt.IsShared ? " · " + L["Shared"].Value : ""))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </form>
+
+                <div class="lms-ctx-meta-pills">
+                    <span class="lms-badge badge-company">v@(Model.TargetVersionNo)</span>
+                    @if (Model.IsPreAssignMode)
+                    {
+                        <span class="lms-status-pill @(string.Equals(Model.TargetVersionStatus, "PendingApproval", StringComparison.OrdinalIgnoreCase) ? "pending" : Model.TargetVersionStatus.ToLowerInvariant())">
+                            <span class="lms-status-dot" aria-hidden="true"></span>
+                            @L[Model.TargetVersionStatus]
+                        </span>
+                        <span class="lms-status-pill preassigned">
+                            <span class="lms-status-dot" aria-hidden="true"></span>
+                            @L["Pre-Assign Mode"]
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="lms-status-pill @c.Status.ToLowerInvariant()">
+                            <span class="lms-status-dot" aria-hidden="true"></span>
+                            @L[c.Status]
+                        </span>
+                    }
+                    @if (c.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Scheduled && c.AvailableFrom.HasValue)
+                    {
+                        <span class="lms-availability-chip is-upcoming">@L["Upcoming — starts {0}", c.AvailableFrom.Value.ToString("dd MMM yyyy")]</span>
+                    }
+                    else if (c.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Expired && c.AvailableUntil.HasValue)
+                    {
+                        <span class="lms-availability-chip is-expired">@L["Expired — ended {0}", c.AvailableUntil.Value.ToString("dd MMM yyyy")]</span>
+                    }
+                    else if (c.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Active)
+                    {
+                        <span class="lms-availability-chip is-active">
+                            @(c.AvailableUntil.HasValue ? L["Active until {0}", c.AvailableUntil.Value.ToString("dd MMM yyyy")] : L["Active (No Expiry)"])
+                        </span>
+                    }
+                    <span class="lms-badge @(c.IsShared ? "badge-group" : "")">
+                        @(c.TargetAudienceType switch
+                        {
+                            "ALL" => L["Catalogue: All Employees"],
+                            "DEPARTMENT" => L["Catalogue: Selected Departments"],
+                            "SELF" => L["Open Catalogue (Self-Enrol)"],
+                            "REQUIRED" => L["Mandatory (Auto-Enrol)"],
+                            _ => L["Assigned Only"]
+                        })
+                    </span>
+                </div>
+            </div>
+
+            @if (c.LatestPublishedVersionId.HasValue && c.DraftVersionId.HasValue && !c.IsShared)
+            {
+                <div class="lms-version-mode-bar" role="navigation" aria-label="@L["Course Version Assignment Mode"]">
+                    <span class="lms-version-mode-label">@L["Target Version:"]</span>
+                    <div class="lms-version-mode-pills">
+                        <a class="lms-version-mode-pill @(!Model.IsPreAssignMode ? "active" : "")"
+                           asp-page="/Learning/AssignUsers"
+                           asp-route-courseId="@c.Id"
+                           asp-route-versionId="@c.LatestPublishedVersionId.Value"
+                           asp-route-departmentId="@Model.DepartmentId"
+                           asp-route-search="@Model.Search"
+                           asp-route-roleDashboard="@role">
+                            <span class="lms-status-dot" aria-hidden="true"></span>
+                            <span>@L["Published v{0}", c.LatestPublishedVersionNo ?? 1]</span>
+                            <span class="lms-mode-chip">@L["Live"]</span>
+                        </a>
+                        <a class="lms-version-mode-pill is-draft @(Model.IsPreAssignMode ? "active" : "")"
+                           asp-page="/Learning/AssignUsers"
+                           asp-route-courseId="@c.Id"
+                           asp-route-versionId="@c.DraftVersionId.Value"
+                           asp-route-departmentId="@Model.DepartmentId"
+                           asp-route-search="@Model.Search"
+                           asp-route-roleDashboard="@role">
+                            <span class="lms-status-dot" aria-hidden="true"></span>
+                            <span>@L["Draft v{0}", c.DraftVersionNo ?? ((c.LatestPublishedVersionNo ?? 1) + 1)]</span>
+                            <span class="lms-mode-chip">
+                                @(Model.DraftPreAssignedCount > 0
+                                    ? L["Pre-Assign ({0})", Model.DraftPreAssignedCount].Value
+                                    : L["Pre-Assign"].Value)
+                            </span>
+                        </a>
+                    </div>
+                </div>
+            }
+
+            @if (Model.IsPreAssignMode)
+            {
+                <div class="lms-ctx-notice is-info" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <div>
+                        <strong>@L["Pre-Assign Mode (Draft v{0}):", Model.TargetVersionNo]</strong>
+                        <span>@L["Selected staff are staged and will be automatically enrolled and notified when Draft v{0} is published. Learners cannot see this draft yet.", Model.TargetVersionNo]</span>
+                        @if (Model.CanManage && Model.TargetVersionId.HasValue)
+                        {
+                            <a class="lms-text-btn lms-ml-sm"
+                               asp-page="/Learning/CourseEdit"
+                               asp-route-id="@c.Id"
+                               asp-route-versionId="@Model.TargetVersionId.Value"
+                               asp-route-roleDashboard="@role">
+                                @L["Edit / Publish Draft v{0}", Model.TargetVersionNo] &rarr;
+                            </a>
+                        }
+                    </div>
+                </div>
+                @if (Model.IsTargetDraftEndDateInPast && c.AvailableUntil.HasValue)
+                {
+                    <div class="lms-ctx-notice is-warning" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        <div>
+                            <strong>@L["Draft End Date Passed:"]</strong>
+                            <span>@L["Draft v{0}'s availability end date ({1}) is in the past. Extend the End Date in Course Editor before publishing so pre-assigned learners can be enrolled cleanly.", Model.TargetVersionNo, c.AvailableUntil.Value.ToString("dd MMM yyyy")]</span>
+                        </div>
+                    </div>
+                }
+            }
+            else if (c.Status != "Published")
+            {
+                <div class="lms-ctx-notice is-warning" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    <div>
+                        <strong>@L["This course is currently in {0} status.", L[c.Status]]</strong>
+                        <span>@L["Publish the course in Course Editor before assigning learners."]</span>
+                    </div>
+                </div>
+            }
+            else if (c.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Expired)
+            {
+                <div class="lms-ctx-notice is-warning" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <div>
+                        <strong>@L["This version's availability end date has passed."]</strong>
+                        <span>@L["Extend the End Date in Course Editor before assigning additional employees."]</span>
+                    </div>
+                </div>
+            }
+            else if (c.AvailabilityState == HrmsLogin.Services.CourseAvailabilityState.Scheduled && c.AvailableFrom.HasValue)
+            {
+                <div class="lms-ctx-notice is-info" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <div>
+                        <strong>@L["Early Pre-Assignment Enabled:"]</strong>
+                        <span>@L["Assigned employees will see this course in My Training as \"Upcoming — starts {0}\" and will remain locked out until that date.", c.AvailableFrom.Value.ToString("dd MMM yyyy")]</span>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <!-- Single-Row Summary Metrics -->
+        <section class="learning-metrics-grid lms-metrics-4" aria-label="@L["Course Assignment Overview"]">
+            <article class="metric-card hoverable blue">
+                <div class="metric-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                </div>
+                <div>
+                    <strong>@assignableCount</strong>
+                    <span>@L["Assignable Staff"]</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable cyan">
+                <div class="metric-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <div>
+                    <strong>@(Model.IsPreAssignMode ? Model.DraftPreAssignedCount : enrolledCount)</strong>
+                    <span>@(Model.IsPreAssignMode ? L["Pre-Assigned (v{0})", Model.TargetVersionNo] : L["Enrolled Learners"])</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable amber">
+                <div class="metric-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <div>
+                    <strong>@(Model.IsPreAssignMode ? Model.LivePublishedEnrolledCount : inProgressCount)</strong>
+                    <span>@(Model.IsPreAssignMode ? (c.LatestPublishedVersionNo.HasValue ? L["Live on v{0}", c.LatestPublishedVersionNo.Value] : L["Live Enrollments"]) : L["In Progress"])</span>
+                </div>
+            </article>
+            <article class="metric-card hoverable green">
+                <div class="metric-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <div>
+                    <strong>@(Model.IsPreAssignMode ? Model.PreviousCompletedLearnersCount : completedCount)</strong>
+                    <span>@(Model.IsPreAssignMode ? L["Completed Previous"] : L["Completed"])</span>
+                </div>
+            </article>
+        </section>
+
+        var copySourceVerId = Model.CopySourceVersionId ?? 0;
+        var copySourceVerNo = Model.CopySourceVersionNo ?? 1;
+        var rolloverTargetVerNo = Model.IsPreAssignMode
+            ? Model.TargetVersionNo
+            : (c.LatestPublishedVersionNo ?? Model.TargetVersionNo);
+        var rolloverLocked = Model.IsPreAssignMode ? !Model.CanPreAssignToTargetDraft : !Model.CanAssignToLatestPublished;
+        var rolloverControlsDisabled = rolloverLocked || Model.CopyableAllCount <= 0;
+        var rolloverInitialStatus = rolloverLocked
+            ? L["Version rollover is unavailable while this version cannot accept new assignments."].Value
+            : Model.CopyableAllCount > 0
+                ? string.Empty
+                : Model.CopySourceTotalCount > 0
+                    ? (Model.IsPreAssignMode
+                        ? L["All {0} learner(s) from v{1} are already pre-assigned to Draft v{2}.", Model.CopySourceTotalCount, copySourceVerNo, rolloverTargetVerNo].Value
+                        : L["All {0} learner(s) from v{1} are already enrolled in v{2}.", Model.CopySourceTotalCount, copySourceVerNo, rolloverTargetVerNo].Value)
+                    : L["No learners were enrolled in previous versions to copy."].Value;
+
+        Func<string, Microsoft.AspNetCore.Html.IHtmlContent> renderCopyRolloverFields = @<text>
+            @if (Model.CopySourceOptions.Count > 1)
+            {
+                <div class="lms-form-group">
+                    <label class="lms-label" for="copySourceVersionSelect">@L["Copy From Version"]</label>
+                    <select id="copySourceVersionSelect" name="sourceVersionId" class="lms-select" onchange="syncCopySourceCounts()">
+                        @foreach (var opt in Model.CopySourceOptions)
+                        {
+                            var optOptionLabel = opt.AllCount == 0
+                                ? L["v{0} ({1} total — all copied)", opt.VersionNo, opt.TotalCount].Value
+                                : opt.AllCount < opt.TotalCount
+                                    ? L["v{0} ({1} of {2} remaining)", opt.VersionNo, opt.AllCount, opt.TotalCount].Value
+                                    : L["v{0} ({1} learners)", opt.VersionNo, opt.AllCount].Value;
+                            var optEmptyMsg = opt.TotalCount > 0
+                                ? (Model.IsPreAssignMode
+                                    ? L["All {0} learner(s) from v{1} are already pre-assigned to Draft v{2}.", opt.TotalCount, opt.VersionNo, rolloverTargetVerNo].Value
+                                    : L["All {0} learner(s) from v{1} are already enrolled in v{2}.", opt.TotalCount, opt.VersionNo, rolloverTargetVerNo].Value)
+                                : L["No learners were enrolled in previous versions to copy."].Value;
+                            var optHeading = Model.IsPreAssignMode
+                                ? L["Pre-Assign from v{0} to Draft v{1}", opt.VersionNo, rolloverTargetVerNo].Value
+                                : L["Copy Assignments from v{0} to v{1}", opt.VersionNo, rolloverTargetVerNo].Value;
+                            <option value="@opt.VersionId"
+                                    selected="@(opt.VersionId == copySourceVerId ? "selected" : null)"
+                                    data-version-no="@opt.VersionNo"
+                                    data-heading="@optHeading"
+                                    data-all-label="@L["All v{0} learners ({1})", opt.VersionNo, opt.AllCount]"
+                                    data-incomplete-label="@L["Incomplete v{0} learners only ({1})", opt.VersionNo, opt.IncompleteCount]"
+                                    data-completed-label="@L["Completed v{0} learners only ({1})", opt.VersionNo, opt.CompletedCount]"
+                                    data-all-count="@opt.AllCount"
+                                    data-total-count="@opt.TotalCount"
+                                    data-incomplete-count="@opt.IncompleteCount"
+                                    data-completed-count="@opt.CompletedCount"
+                                    data-empty-status="@optEmptyMsg">
+                                @optOptionLabel
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <input type="hidden" name="sourceVersionId" value="@copySourceVerId" />
+            }
+            <div class="lms-form-group lms-copy-mode-group">
+                <label class="lms-label" for="copyModeSelect">@L["Learners to Copy"]</label>
+                <select id="copyModeSelect" name="copyMode" class="lms-select" disabled="@(rolloverControlsDisabled ? "disabled" : null)">
+                    <option value="all">@L["All v{0} learners ({1})", copySourceVerNo, Model.CopyableAllCount]</option>
+                    <option value="incomplete" disabled="@(Model.CopyableIncompleteCount == 0 ? "disabled" : null)">@L["Incomplete v{0} learners only ({1})", copySourceVerNo, Model.CopyableIncompleteCount]</option>
+                    <option value="completed" disabled="@(Model.CopyableCompletedCount == 0 ? "disabled" : null)">@L["Completed v{0} learners only ({1})", copySourceVerNo, Model.CopyableCompletedCount]</option>
+                </select>
+            </div>
+            <div class="lms-form-group">
+                <label class="lms-label" for="copyDueDaysOverride">@L["Due Window Override (Days)"]</label>
+                <input id="copyDueDaysOverride" type="number" name="dueDaysOverride" min="1" max="365" class="lms-input" placeholder="@(c.DueDays.HasValue ? c.DueDays.Value.ToString() : L["Optional"].Value)" disabled="@(rolloverControlsDisabled ? "disabled" : null)" />
+            </div>
+            <div class="lms-form-group">
+                <label class="lms-label" for="copyExplicitDueDate">@L["Or Specific Due Date"]</label>
+                <input id="copyExplicitDueDate" type="date" name="explicitDueDate" class="lms-input" disabled="@(rolloverControlsDisabled ? "disabled" : null)" />
+            </div>
+            <div class="lms-copy-version-submit">
+                <button id="copyRolloverSubmitBtn" type="submit" class="dashboard-button primary" disabled="@(rolloverControlsDisabled ? "disabled" : null)">@item</button>
+            </div>
+        </text>;
+
+        @if (Model.IsPreAssignMode && Model.CanPreAssignToTargetDraft && Model.CanAssign && Model.HasPreviousVersions && Model.CopySourceVersionId.HasValue && Model.CopySourceVersionNo.HasValue && Model.TargetVersionId.HasValue)
+        {
+            <section class="lms-card lms-copy-version-card" aria-label="@L["Pre-Assign from v{0} to Draft v{1}", Model.CopySourceVersionNo.Value, Model.TargetVersionNo]">
+                <header class="lms-ws-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@L["Version Rollover"]</span>
+                        <h2 id="copyRolloverHeading">@L["Pre-Assign from v{0} to Draft v{1}", Model.CopySourceVersionNo.Value, Model.TargetVersionNo]</h2>
+                        <p class="lms-card-subtitle">@L["Queue learners from an earlier version into Draft v{0}. They will be enrolled automatically when v{0} is published.", Model.TargetVersionNo]</p>
+                    </div>
+                </header>
+
+                <div id="copyRolloverStatusNote" class="lms-ctx-notice is-info lms-mb-sm @(string.IsNullOrEmpty(rolloverInitialStatus) ? "lms-hidden" : "")" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <span id="copyRolloverStatusText">@rolloverInitialStatus</span>
+                </div>
+
+                <form method="post" asp-page-handler="CopyPreAssignFromVersion" asp-route-courseId="@c.Id" asp-route-versionId="@Model.TargetVersionId.Value" asp-route-roleDashboard="@role" class="lms-copy-version-form">
+                    @renderCopyRolloverFields(L["Pre-Assign to Draft v{0}", Model.TargetVersionNo].Value)
+                </form>
+            </section>
+        }
+        else if (!Model.IsPreAssignMode && Model.CanAssign && Model.HasPreviousVersions && Model.CopySourceVersionId.HasValue && c.LatestPublishedVersionNo.HasValue && Model.CopySourceVersionNo.HasValue)
+        {
+            <section class="lms-card lms-copy-version-card" aria-label="@L["Copy Assignments from v{0} to v{1}", Model.CopySourceVersionNo.Value, c.LatestPublishedVersionNo.Value]">
+                <header class="lms-ws-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@L["Version Rollover"]</span>
+                        <h2 id="copyRolloverHeading">@L["Copy Assignments from v{0} to v{1}", Model.CopySourceVersionNo.Value, c.LatestPublishedVersionNo.Value]</h2>
+                        <p class="lms-card-subtitle">@L["Copy assignments from the previous version into v{0}, or select staff individually below. Existing v{1} certificates and earned skills remain preserved.", c.LatestPublishedVersionNo.Value, Model.CopySourceVersionNo.Value]</p>
+                    </div>
+                </header>
+
+                <div id="copyRolloverStatusNote" class="lms-ctx-notice is-info lms-mb-sm @(string.IsNullOrEmpty(rolloverInitialStatus) ? "lms-hidden" : "")" role="status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <span id="copyRolloverStatusText">@rolloverInitialStatus</span>
+                </div>
+
+                <form method="post" asp-page-handler="CopyFromPreviousVersion" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" class="lms-copy-version-form">
+                    @renderCopyRolloverFields(L["Copy to v{0}", c.LatestPublishedVersionNo.Value].Value)
+                </form>
+            </section>
+        }
+
+        <!-- Primary Two-Column Assignment & Visibility Workspace -->
+        <div class="lms-assign-grid">
+            <!-- Left: Employee Assignment Picker -->
+            <section class="lms-card lms-ws-card" aria-label="@L["Assign Employees"]">
+                <header class="lms-ws-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@(Model.IsPreAssignMode ? L["Draft Pre-Assignment"] : L["Direct Assignment"])</span>
+                        <h2>@(Model.IsPreAssignMode ? L["Pre-Assign Employees to Draft v{0}", Model.TargetVersionNo] : L["Assign Employees to v{0}", c.LatestPublishedVersionNo ?? c.DisplayVersionNo])</h2>
+                        <p class="lms-card-subtitle">@(Model.IsPreAssignMode ? L["Select staff to queue for Draft v{0}. They remain hidden until this draft is published.", Model.TargetVersionNo] : L["Select staff to enroll. Employees who already completed an older version can be newly assigned to the latest published version."])</p>
+                    </div>
+                    <span class="lms-selected-pill" id="assignSelectedCount">@L["0 selected"]</span>
+                </header>
+
+                @if (hasServerFilter)
+                {
+                    <div class="lms-active-filter-banner">
+                        <span>@L["Filtered view active"]</span>
+                        <a class="lms-text-btn" asp-page="/Learning/AssignUsers" asp-route-courseId="@c.Id" asp-route-versionId="@(Model.IsPreAssignMode ? Model.TargetVersionId : null)" asp-route-roleDashboard="@role">
+                            @L["Show all company staff"]
+                        </a>
+                    </div>
+                }
+
+                @if (Model.Employees.Count == 0)
+                {
+                    <div class="lms-empty-state">
+                        <h3 class="lms-empty-title">@L["No Matching Employees"]</h3>
+                        <p class="lms-empty-desc">@L["Adjust your department or search filters above."]</p>
+                    </div>
+                }
+                else
+                {
+                    var canSubmitSelection = Model.IsPreAssignMode
+                        ? (Model.CanPreAssignToTargetDraft && Model.CanAssign)
+                        : (Model.CanAssignToLatestPublished && Model.CanAssign);
+                    var targetDisplayVersion = Model.IsPreAssignMode ? Model.TargetVersionNo : (c.LatestPublishedVersionNo ?? 1);
+
+                    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> renderPickerFormBody = @<text>
+                        <!-- Live Picker Search, Department & Status Filter -->
+                        <div class="lms-picker-controls">
+                            <div class="lms-search-box is-compact">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                <input id="assignPickerSearch"
+                                       type="search"
+                                       value="@Model.Search"
+                                       class="lms-search-input"
+                                       placeholder="@L["Name or staff ID..."]"
+                                       oninput="filterAssignPicker()"
+                                       aria-label="@L["Search Employee"]" />
+                            </div>
+                            <select id="assignPickerDept" class="lms-select lms-picker-dept-select" onchange="filterAssignPicker()" aria-label="@L["Department"]">
+                                <option value="">@L["All Departments"]</option>
+                                @foreach (var dept in Model.Departments)
+                                {
+                                    <option value="@dept.Id" selected="@(dept.Id == Model.DepartmentId ? "selected" : null)">@dept.Name (@dept.Code)</option>
+                                }
+                            </select>
+                            <div class="lms-filter-pills" role="group" aria-label="@L["Filter assignable status"]">
+                                <button type="button" class="lms-filter-pill active" data-emp-filter="all" onclick="setAssignStatusFilter('all', this)">@L["All"]</button>
+                                <button type="button" class="lms-filter-pill" data-emp-filter="assignable" onclick="setAssignStatusFilter('assignable', this)">@L["Assignable"]</button>
+                                @if (Model.IsPreAssignMode)
+                                {
+                                    <button type="button" class="lms-filter-pill" data-emp-filter="preassigned" onclick="setAssignStatusFilter('preassigned', this)">@L["Pre-Assigned"]</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="lms-filter-pill" data-emp-filter="enrolled" onclick="setAssignStatusFilter('enrolled', this)">@L["Enrolled"]</button>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Subbar & Flush Picker Rows -->
+                        <div class="lms-picker-subbar">
+                            <span id="assignVisibleCount">@L["Showing {0} of {1} staff", Model.Employees.Count, Model.Employees.Count]</span>
+                            <div class="lms-btn-group">
+                                <button type="button" class="lms-text-btn" onclick="selectAssignableStaff(true)">@L["Select Visible"]</button>
+                                <button type="button" class="lms-text-btn is-muted" onclick="selectAssignableStaff(false)">@L["Clear"]</button>
+                            </div>
+                        </div>
+
+                        <div class="lms-assign-list is-flush" id="assignEmpList">
+                            @foreach (var emp in Model.Employees)
+                            {
+                                var isAlreadyCurrent = emp.PickerStatus == "EnrolledCurrent" || emp.PickerStatus == "PreAssignedCurrent";
+                                var isDisabled = !canSubmitSelection || isAlreadyCurrent;
+                                var filterStatus = isAlreadyCurrent
+                                    ? (Model.IsPreAssignMode ? "preassigned" : "enrolled")
+                                    : "assignable";
+                                <label class="lms-assign-row @(isDisabled ? "is-disabled" : "")"
+                                       data-dept-id="@emp.DepartmentId"
+                                       data-status="@filterStatus"
+                                       data-search="@($"{emp.FullName} {emp.EmployeeNo} {emp.DepartmentName}".ToLowerInvariant())">
+                                    <div class="lms-assign-row-left">
+                                        <input type="checkbox"
+                                               name="selectedEmployeeIds"
+                                               value="@emp.EmployeeId"
+                                               class="assign-emp-checkbox"
+                                               disabled="@(isDisabled ? "disabled" : null)"
+                                               onchange="updateAssignSelectionCount()" />
+                                        <span class="lms-emp-avatar" aria-hidden="true">@getInitials(emp.FullName)</span>
+                                        <div class="lms-emp-info">
+                                            <div class="lms-emp-name">@emp.FullName</div>
+                                            <div class="lms-emp-meta">#@emp.EmployeeNo &middot; @emp.DepartmentName</div>
+                                        </div>
+                                    </div>
+                                    <div class="lms-assign-row-right">
+                                        @if (emp.PickerStatus == "PreAssignedCurrent")
+                                        {
+                                            <span class="lms-assign-status-chip is-preassigned">@L["Pre-Assigned (v{0})", Model.TargetVersionNo]</span>
+                                        }
+                                        else if (emp.PickerStatus == "EnrolledCurrent")
+                                        {
+                                            <span class="lms-assign-status-chip is-enrolled">@L["Enrolled (v{0})", c.LatestPublishedVersionNo ?? 1]</span>
+                                        }
+                                        else if (emp.PickerStatus == "CompletedOlder")
+                                        {
+                                            <span class="lms-assign-status-chip is-upgrade">
+                                                @(Model.IsPreAssignMode
+                                                    ? L["Completed v{0} — Pre-Assign v{1}", emp.CompletedOlderVersionNo ?? 1, targetDisplayVersion]
+                                                    : L["Completed v{0} — Assign v{1}", emp.CompletedOlderVersionNo ?? 1, targetDisplayVersion])
+                                            </span>
+                                        }
+                                        else if (emp.PickerStatus == "InProgressOlder")
+                                        {
+                                            <span class="lms-assign-status-chip is-warning">
+                                                @(Model.IsPreAssignMode
+                                                    ? L["Incomplete v{0} — Pre-Assign v{1}", emp.ActiveOlderVersionNo ?? 1, targetDisplayVersion]
+                                                    : L["Incomplete v{0} — Assign v{1}", emp.ActiveOlderVersionNo ?? 1, targetDisplayVersion])
+                                            </span>
+                                        }
+                                        else if (emp.PickerStatus == "PreviouslyRemoved")
+                                        {
+                                            <span class="lms-assign-status-chip is-muted">@L["Previously Removed — Re-assign"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lms-assign-status-chip is-available">@L["Available"]</span>
+                                        }
+                                    </div>
+                                </label>
+                            }
+                        </div>
+
+                        <div id="assignPickerEmpty" class="lms-empty-state lms-hidden">
+                            <p class="lms-empty-desc">@L["No staff match the current filter criteria."]</p>
+                        </div>
+
+                        <div class="lms-assign-footer">
+                            <div class="lms-deadline-row">
+                                <div class="lms-form-group">
+                                    <label class="lms-label" for="dueDaysOverride">@L["Due Window Override (Days)"]</label>
+                                    <input id="dueDaysOverride" type="number" name="dueDaysOverride" min="1" max="365" class="lms-input" placeholder="@(c.DueDays.HasValue ? c.DueDays.Value.ToString() : L["Optional"].Value)" />
+                                </div>
+                                <div class="lms-form-group">
+                                    <label class="lms-label" for="explicitDueDate">@L["Or Specific Due Date"]</label>
+                                    <input id="explicitDueDate" type="date" name="explicitDueDate" class="lms-input" />
+                                </div>
+                            </div>
+
+                            <div class="lms-card-footer-split">
+                                <span class="lms-help-text" id="assignFooterHint">
+                                    @if (Model.IsPreAssignMode && canSubmitSelection)
+                                    {
+                                        @L["Due windows start from publish date. Leave deadlines empty to use the course default."]
+                                    }
+                                    else if (canSubmitSelection)
+                                    {
+                                        @L["Leave deadlines empty to use the course default completion window."]
+                                    }
+                                    else if (c.IsShared && !string.Equals(c.TargetAudienceType, "ASSIGNED_ONLY", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        @L["Direct staff assignment applies only to Assigned Only shared courses."]
+                                    }
+                                    else
+                                    {
+                                        @L["Direct assignment is currently locked for this course version."]
+                                    }
+                                </span>
+                                <button type="submit" id="assignSubmitBtn" class="dashboard-button primary" disabled="@(!canSubmitSelection ? "disabled" : null)">
+                                    @(Model.IsPreAssignMode ? L["Pre-Assign Selected Staff"] : L["Assign Selected Staff"])
+                                </button>
+                            </div>
+                        </div>
+                    </text>;
+
+                    if (Model.IsPreAssignMode && Model.TargetVersionId.HasValue)
+                    {
+                        <form method="post" asp-page-handler="PreAssign" asp-route-courseId="@c.Id" asp-route-versionId="@Model.TargetVersionId.Value" asp-route-roleDashboard="@role">
+                            @renderPickerFormBody(null)
+                        </form>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Assign" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role">
+                            @renderPickerFormBody(null)
+                        </form>
+                    }
+                }
+            </section>
+
+            <!-- Right: Catalogue Visibility & Auto-Enrol Rules -->
+            <section class="lms-card lms-ws-card" aria-label="@L["Catalogue Visibility & Auto-Enrol Rules"]">
+                <header class="lms-ws-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@L["Self-Enrolment & Automation"]</span>
+                        <h2>@L["Catalogue Visibility & Auto-Enrol Rules"]</h2>
+                        <p class="lms-card-subtitle">@L["Control whether this course appears in the self-enrolment Catalogue or stays Assigned Only."]</p>
+                    </div>
+                </header>
+
+                @if (c.IsShared)
+                {
+                    <div class="lms-alert info" role="status">
+                        <svg class="lms-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                        <div>@L["Shared group courses are governed by Platform Library audience settings ({0}).", c.TargetAudienceType]</div>
+                    </div>
+                }
+                else
+                {
+                    <form id="assignRulesForm" method="post" asp-page-handler="UpdateAudienceRules" asp-route-courseId="@c.Id" asp-route-versionId="@Model.VersionId" asp-route-roleDashboard="@role">
+                        <div class="lms-scope-stack">
+                            <label class="lms-scope-card is-compact">
+                                <span class="lms-scope-tile-icon sm" aria-hidden="true">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                </span>
+                                <span class="lms-scope-compact-body">
+                                    <strong>@L["Assigned Only (Default)"]</strong>
+                                    <span class="lms-help-text">@L["Hidden from employee Course Catalogue until explicitly assigned."]</span>
+                                </span>
+                                <input type="radio" name="targetAudienceType" value="ASSIGNED_ONLY" checked="@(c.TargetAudienceType == "ASSIGNED_ONLY" ? "checked" : null)" onchange="toggleAssignAudienceDepts()" />
+                            </label>
+
+                            <label class="lms-scope-card is-compact">
+                                <span class="lms-scope-tile-icon sm" aria-hidden="true">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                </span>
+                                <span class="lms-scope-compact-body">
+                                    <strong>@L["All Employees (Open Catalogue)"]</strong>
+                                    <span class="lms-help-text">@L["Visible in Course Catalogue for company staff to self-enrol."]</span>
+                                </span>
+                                <input type="radio" name="targetAudienceType" value="ALL" checked="@(c.TargetAudienceType == "ALL" ? "checked" : null)" onchange="toggleAssignAudienceDepts()" />
+                            </label>
+
+                            <label class="lms-scope-card is-compact">
+                                <span class="lms-scope-tile-icon sm" aria-hidden="true">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                                </span>
+                                <span class="lms-scope-compact-body">
+                                    <strong>@L["By Department"]</strong>
+                                    <span class="lms-help-text">@L["Restricted to specific company departments."]</span>
+                                </span>
+                                <input type="radio" name="targetAudienceType" value="DEPARTMENT" checked="@(c.TargetAudienceType == "DEPARTMENT" ? "checked" : null)" onchange="toggleAssignAudienceDepts()" />
+                            </label>
+                        </div>
+
+                        <div id="assignDeptsPanel" class="lms-picker-panel is-redesigned @(c.TargetAudienceType == "DEPARTMENT" ? "" : "lms-hidden")">
+                            <div class="lms-dept-picker-header">
+                                <strong>@L["Target Departments"]</strong>
+                                <div class="lms-btn-group">
+                                    <button type="button" class="lms-text-btn" onclick="selectAllAssignDepts(true)">@L["Select All"]</button>
+                                    <button type="button" class="lms-text-btn is-muted" onclick="selectAllAssignDepts(false)">@L["Clear"]</button>
+                                </div>
+                            </div>
+                            <div class="lms-dept-chip-grid">
+                                @foreach (var dept in Model.Departments)
+                                {
+                                    var isDeptChecked = c.SelectedDepartmentIds.Contains(dept.Id);
+                                    <label class="lms-dept-chip">
+                                        <input type="checkbox" name="selectedDepartmentIds" value="@dept.Id" class="assign-dept-checkbox" checked="@(isDeptChecked ? "checked" : null)" />
+                                        <span>@dept.Name (@dept.Code)</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+
+                        <div id="assignAutoEnrollPanel" class="lms-toggle-card @(c.TargetAudienceType == "ASSIGNED_ONLY" ? "lms-hidden" : "")">
+                            <label class="lms-toggle-row" for="assignAutoEnrollSwitch">
+                                <span class="lms-toggle-copy">
+                                    <strong>@L["Auto-Enrol Eligible Employees"]</strong>
+                                    <small class="lms-help-text lms-d-block">@L["Automatically enrolls new hires and eligible staff when active."]</small>
+                                </span>
+                                <span class="lms-toggle-switch">
+                                    <input id="assignAutoEnrollSwitch" type="checkbox" name="autoEnroll" value="true" checked="@(c.AutoEnroll ? "checked" : null)" />
+                                    <span class="lms-toggle-slider" aria-hidden="true"></span>
+                                </span>
+                            </label>
+                            <div class="lms-form-group">
+                                <label class="lms-label" for="ruleDueDays">@L["Default Completion Window (Days)"]</label>
+                                <input id="ruleDueDays" type="number" name="dueDays" value="@c.DueDays" min="1" max="365" class="lms-input" placeholder="@L["e.g. 14 or 30"]" />
+                            </div>
+                        </div>
+                    </form>
+
+                    <div class="lms-rules-actions-row">
+                        @if (c.AutoEnroll && c.Status == "Published" && c.TargetAudienceType != "ASSIGNED_ONLY" && Model.CanAssign)
+                        {
+                            <form method="post" asp-page-handler="SyncEligible" asp-route-courseId="@c.Id" asp-route-roleDashboard="@role" class="lms-m-0">
+                                <button type="submit" class="dashboard-button secondary">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                                    @L["Sync Eligible Staff Now"]
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span></span>
+                        }
+                        <button type="submit" form="assignRulesForm" class="dashboard-button primary" disabled="@(!Model.CanEdit ? "disabled" : null)">
+                            @L["Save Visibility Rules"]
+                        </button>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <!-- Bottom: Pre-Assigned Queue (Draft Mode) or Enrolled Learners Roster (Live Mode) -->
+        @if (Model.IsPreAssignMode && Model.TargetVersionId.HasValue)
+        {
+            <section class="lms-card lms-mt-lg" aria-label="@L["Pre-Assigned Learners Queue"]">
+                <header class="lms-ws-card-header">
+                    <div>
+                        <span class="lms-header-kicker">@L["Draft Queue"]</span>
+                        <h2>@L["Pre-Assigned Learners (Draft v{0})", Model.TargetVersionNo] <span class="lms-badge">@Model.PreAssignedRoster.Count</span></h2>
+                    </div>
+                    @if (Model.PreAssignedRoster.Count > 0 && (Model.CanDelete || Model.CanAssign))
+                    {
+                        <form method="post" asp-page-handler="ClearPreAssignments" asp-route-courseId="@c.Id" asp-route-versionId="@Model.TargetVersionId.Value" asp-route-roleDashboard="@role" class="lms-m-0">
+                            <button type="submit" class="dashboard-button secondary sm"
+                                    onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Clear all {0} pre-assigned learner(s) from Draft v{1}?", Model.PreAssignedRoster.Count, Model.TargetVersionNo].Value)')">
+                                @L["Clear All"]
+                            </button>
+                        </form>
+                    }
+                </header>
+
+                @if (Model.PreAssignedRoster.Count == 0)
+                {
+                    <div class="lms-empty-state">
+                        <h3 class="lms-empty-title">@L["No Learners Pre-Assigned Yet"]</h3>
+                        <p class="lms-empty-desc">@L["Select employees above to pre-assign them to this draft. They will be enrolled automatically on publish."]</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="lms-roster-bar">
+                        <div class="lms-search-box is-compact">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                            <input id="preAssignSearchInput"
+                                   type="search"
+                                   class="lms-search-input"
+                                   placeholder="@L["Search pre-assigned staff by name, staff ID, or department..."]"
+                                   oninput="filterPreAssignTable()"
+                                   aria-label="@L["Search pre-assigned staff by name, staff ID, or department..."]" />
+                        </div>
+                    </div>
+
+                    <div class="lms-table-wrap">
+                        <table class="lms-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@L["Employee"]</th>
+                                    <th scope="col">@L["Department"]</th>
+                                    <th scope="col">@L["Target Version"]</th>
+                                    <th scope="col">@L["Status"]</th>
+                                    <th scope="col">@L["Planned Due Rule"]</th>
+                                    <th scope="col">@L["Pre-Assigned On"]</th>
+                                    <th scope="col" class="lms-col-actions">@L["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody id="preAssignTableBody">
+                                @foreach (var pa in Model.PreAssignedRoster)
+                                {
+                                    <tr class="lms-preassign-row"
+                                        data-preassign-search="@($"{pa.FullName} {pa.EmployeeNo} {pa.DepartmentName}".ToLowerInvariant())">
+                                        <td data-label="@L["Employee"]">
+                                            <div class="lms-emp-cell">
+                                                <span class="lms-emp-avatar sm" aria-hidden="true">@getInitials(pa.FullName)</span>
+                                                <div>
+                                                    <div class="cell-title">@pa.FullName</div>
+                                                    <div class="cell-sub">#@pa.EmployeeNo</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td data-label="@L["Department"]">@pa.DepartmentName</td>
+                                        <td data-label="@L["Target Version"]"><span class="lms-badge badge-company">v@(pa.VersionNo)</span></td>
+                                        <td data-label="@L["Status"]">
+                                            <span class="lms-status-pill preassigned">
+                                                <span class="lms-status-dot" aria-hidden="true"></span>
+                                                @L["Queued (Draft)"]
+                                            </span>
+                                        </td>
+                                        <td data-label="@L["Planned Due Rule"]">
+                                            @if (pa.ExplicitDueDate.HasValue)
+                                            {
+                                                <span>@pa.ExplicitDueDate.Value.ToString("dd MMM yyyy")</span>
+                                            }
+                                            else if (pa.DueDaysOverride.HasValue)
+                                            {
+                                                <span>@L["{0} days from publish", pa.DueDaysOverride.Value]</span>
+                                            }
+                                            else if (c.DueDays.HasValue)
+                                            {
+                                                <span>@L["Course default ({0}d)", c.DueDays.Value]</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@L["No due date"]</span>
+                                            }
+                                        </td>
+                                        <td data-label="@L["Pre-Assigned On"]">@pa.CreatedAt.ToString("dd MMM yyyy")</td>
+                                        <td data-label="@L["Actions"]">
+                                            @if (Model.CanDelete || Model.CanAssign)
+                                            {
+                                                <form method="post" asp-page-handler="RemovePreAssignment" asp-route-courseId="@c.Id" asp-route-versionId="@Model.TargetVersionId.Value" asp-route-preAssignmentId="@pa.Id" asp-route-roleDashboard="@role" class="lms-m-0">
+                                                    <button type="submit" class="dashboard-button secondary sm"
+                                                            onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Remove {0} from Draft v{1} pre-assignment queue?", pa.FullName, pa.VersionNo].Value)')">
+                                                        @L["Remove"]
+                                                    </button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <span>—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                                <tr id="preAssignEmptyRow" class="lms-hidden">
+                                    <td colspan="7">
+                                        <div class="lms-empty-state">
+                                            <p class="lms-empty-desc">@L["No pre-assigned learners match the current search."]</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+        else
+        {
+        <!-- Bottom: Assigned & Enrolled Learners Roster -->
+        <section class="lms-card lms-mt-lg" aria-label="@L["Assigned Learners Roster"]">
+            <header class="lms-ws-card-header">
+                <div>
+                    <span class="lms-header-kicker">@L["Course Roster"]</span>
+                    <h2>@L["Assigned & Enrolled Learners"] <span class="lms-badge">@(hasLatestPublished ? enrolledCount : Model.Roster.Count)</span></h2>
+                </div>
+            </header>
+
+            @if (Model.Roster.Count == 0)
+            {
+                <div class="lms-empty-state">
+                    <h3 class="lms-empty-title">@L["No Learners Assigned Yet"]</h3>
+                    <p class="lms-empty-desc">@L["Select employees above to assign them to this course."]</p>
+                </div>
+            }
+            else
+            {
+                <div class="lms-roster-bar">
+                    <div class="lms-search-box is-compact">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input id="rosterSearchInput"
+                               type="search"
+                               class="lms-search-input"
+                               placeholder="@L["Search learners by name, staff ID, or department..."]"
+                               oninput="filterRosterTable()"
+                               aria-label="@L["Search learners by name, staff ID, or department..."]" />
+                    </div>
+                    <div class="lms-roster-filters-wrap">
+                        @if (Model.HasOlderRosterEntries && c.LatestPublishedVersionNo.HasValue)
+                        {
+                            <div class="lms-filter-pills" role="group" aria-label="@L["Filter roster by version"]">
+                                <button type="button" class="lms-filter-pill active" data-roster-version-pill="current" onclick="setRosterVersionFilter('current', this)">@L["v{0} (Current)", c.LatestPublishedVersionNo.Value] (@enrolledCount)</button>
+                                <button type="button" class="lms-filter-pill" data-roster-version-pill="older" onclick="setRosterVersionFilter('older', this)">@L["Previous Versions"] (@(Model.Roster.Count - enrolledCount))</button>
+                                <button type="button" class="lms-filter-pill" data-roster-version-pill="all" onclick="setRosterVersionFilter('all', this)">@L["All Versions"] (@Model.Roster.Count)</button>
+                            </div>
+                        }
+                        <div class="lms-filter-pills" role="group" aria-label="@L["Filter roster by status"]">
+                            <button type="button" class="lms-filter-pill active" onclick="setRosterStatusFilter('all', this)">@L["All"]</button>
+                            <button type="button" class="lms-filter-pill" onclick="setRosterStatusFilter('inprogress', this)">@L["In Progress"]</button>
+                            <button type="button" class="lms-filter-pill" onclick="setRosterStatusFilter('completed', this)">@L["Completed"]</button>
+                            @if (overdueCount > 0)
+                            {
+                                <button type="button" class="lms-filter-pill" onclick="setRosterStatusFilter('overdue', this)">@L["Overdue"]</button>
+                            }
+                            @if (upcomingCount > 0)
+                            {
+                                <button type="button" class="lms-filter-pill" onclick="setRosterStatusFilter('upcoming', this)">@L["Upcoming"]</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">@L["Employee"]</th>
+                                <th scope="col">@L["Department"]</th>
+                                <th scope="col">@L["Version"]</th>
+                                <th scope="col">@L["Status"]</th>
+                                <th scope="col">@L["Progress"]</th>
+                                <th scope="col">@L["Quiz"]</th>
+                                <th scope="col">@L["Due Date"]</th>
+                                <th scope="col" class="lms-col-actions">@L["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rosterTableBody">
+                            @foreach (var r in Model.Roster)
+                            {
+                                var pillClass = r.EffectiveStatus switch
+                                {
+                                    "Completed" => "completed",
+                                    "Overdue" => "overdue",
+                                    "Expired" => "expired",
+                                    "Upcoming" => "upcoming",
+                                    "Superseded" => "retired",
+                                    _ => "in-progress"
+                                };
+                                var filterStatusKey = r.EffectiveStatus.ToLowerInvariant().Replace(" ", "");
+                                <tr class="lms-roster-row"
+                                    data-roster-version="@(r.IsCurrentVersion ? "current" : "older")"
+                                    data-roster-status="@filterStatusKey"
+                                    data-roster-search="@($"{r.FullName} {r.EmployeeNo} {r.DepartmentName}".ToLowerInvariant())">
+                                    <td data-label="@L["Employee"]">
+                                        <div class="lms-emp-cell">
+                                            <span class="lms-emp-avatar sm" aria-hidden="true">@getInitials(r.FullName)</span>
+                                            <div>
+                                                <div class="cell-title">@r.FullName</div>
+                                                <div class="cell-sub">#@r.EmployeeNo</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-label="@L["Department"]">@r.DepartmentName</td>
+                                    <td data-label="@L["Version"]"><span class="lms-badge">v@(r.VersionNo)</span></td>
+                                    <td data-label="@L["Status"]">
+                                        <span class="lms-status-pill @pillClass">
+                                            <span class="lms-status-dot" aria-hidden="true"></span>
+                                            @L[r.EffectiveStatus]
+                                        </span>
+                                    </td>
+                                    <td data-label="@L["Progress"]">
+                                        <div class="lms-progress-inline">
+                                            <div class="lms-progress-bar sm" role="progressbar" aria-valuenow="@r.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                                                <div class="lms-progress-fill" style="--lms-progress: @(r.ProgressPercentage)%;"></div>
+                                            </div>
+                                            <span>@r.ProgressPercentage%</span>
+                                        </div>
+                                    </td>
+                                    <td data-label="@L["Quiz"]">@(r.QuizScore.HasValue ? r.QuizScore + "%" : "—")</td>
+                                    <td data-label="@L["Due Date"]">@(r.DueDate.HasValue ? r.DueDate.Value.ToString("dd MMM yyyy") : "—")</td>
+                                    <td data-label="@L["Actions"]">
+                                        @if (r.CanUnassign && Model.CanDelete)
+                                        {
+                                            <form method="post" asp-page-handler="Unassign" asp-route-courseId="@c.Id" asp-route-enrollmentId="@r.EnrollmentId" asp-route-roleDashboard="@role" class="lms-m-0">
+                                                <button type="submit" class="dashboard-button secondary sm"
+                                                        onclick="return confirm('@System.Web.HttpUtility.JavaScriptStringEncode(L["Unassign {0} from v{1}?", r.FullName, r.VersionNo].Value)')">
+                                                    @L["Unassign"]
+                                                </button>
+                                            </form>
+                                        }
+                                        else if (r.CertificateId.HasValue)
+                                        {
+                                            <a class="dashboard-button secondary sm" asp-page="/Learning/Certificate" asp-route-roleDashboard="@role" asp-route-certificateId="@r.CertificateId.Value">
+                                                @L["Certificate"]
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            <tr id="rosterEmptyRow" class="lms-hidden">
+                                <td colspan="8">
+                                    <div class="lms-empty-state">
+                                        <p class="lms-empty-desc">@L["No learners match the current roster filter."]</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+        }
+    }
+</div>
+
+<script>
+    var assignIsPreAssignMode = @(Model.IsPreAssignMode ? "true" : "false");
+    var assignRolloverLocked = @((Model.IsPreAssignMode ? !Model.CanPreAssignToTargetDraft : !Model.CanAssignToLatestPublished) ? "true" : "false");
+    var assignL10n = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+    {
+        ["{0} selected"] = L["{0} selected"].Value,
+        ["Showing {0} of {1} staff"] = L["Showing {0} of {1} staff"].Value,
+        ["Assign Selected Staff"] = L["Assign Selected Staff"].Value,
+        ["Assign Selected Staff ({0})"] = L["Assign Selected Staff ({0})"].Value,
+        ["Pre-Assign Selected Staff"] = L["Pre-Assign Selected Staff"].Value,
+        ["Pre-Assign Selected Staff ({0})"] = L["Pre-Assign Selected Staff ({0})"].Value
+    }));
+
+    var assignStatusFilter = 'all';
+    var rosterStatusFilter = 'all';
+    var rosterVersionFilter = '@(Model.HasOlderRosterEntries ? "current" : "all")';
+
+    function updateAssignSelectionCount() {
+        const checked = document.querySelectorAll('.assign-emp-checkbox:checked').length;
+        const badge = document.getElementById('assignSelectedCount');
+        const submitBtn = document.getElementById('assignSubmitBtn');
+        if (badge) {
+            badge.textContent = (assignL10n['{0} selected'] || '{0} selected').replace('{0}', String(checked));
+            badge.classList.toggle('has-selection', checked > 0);
+        }
+        if (submitBtn) {
+            if (assignIsPreAssignMode) {
+                submitBtn.textContent = checked > 0
+                    ? (assignL10n['Pre-Assign Selected Staff ({0})'] || 'Pre-Assign Selected Staff ({0})').replace('{0}', String(checked))
+                    : (assignL10n['Pre-Assign Selected Staff'] || 'Pre-Assign Selected Staff');
+            } else {
+                submitBtn.textContent = checked > 0
+                    ? (assignL10n['Assign Selected Staff ({0})'] || 'Assign Selected Staff ({0})').replace('{0}', String(checked))
+                    : (assignL10n['Assign Selected Staff'] || 'Assign Selected Staff');
+            }
+        }
+    }
+
+    function setAssignStatusFilter(mode, btn) {
+        assignStatusFilter = mode;
+        document.querySelectorAll('[data-emp-filter]').forEach(el => el.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        filterAssignPicker();
+    }
+
+    function filterAssignPicker() {
+        const term = (document.getElementById('assignPickerSearch')?.value || '').toLowerCase().trim();
+        const deptId = document.getElementById('assignPickerDept')?.value || '';
+        const rows = document.querySelectorAll('#assignEmpList .lms-assign-row');
+        let visible = 0;
+
+        rows.forEach(row => {
+            const matchTerm = !term || (row.getAttribute('data-search') || '').includes(term);
+            const matchDept = !deptId || row.getAttribute('data-dept-id') === deptId;
+            const status = row.getAttribute('data-status') || '';
+            const matchStatus = assignStatusFilter === 'all' || status === assignStatusFilter;
+            const show = matchTerm && matchDept && matchStatus;
+            row.classList.toggle('lms-hidden', !show);
+            if (show) visible++;
+        });
+
+        const countEl = document.getElementById('assignVisibleCount');
+        if (countEl) {
+            countEl.textContent = (assignL10n['Showing {0} of {1} staff'] || 'Showing {0} of {1} staff')
+                .replace('{0}', String(visible))
+                .replace('{1}', String(rows.length));
+        }
+        const emptyEl = document.getElementById('assignPickerEmpty');
+        if (emptyEl) emptyEl.classList.toggle('lms-hidden', visible > 0);
+    }
+
+    function selectAssignableStaff(checked) {
+        document.querySelectorAll('#assignEmpList .lms-assign-row').forEach(row => {
+            if (checked && row.classList.contains('lms-hidden')) return;
+            const cb = row.querySelector('.assign-emp-checkbox:not(:disabled)');
+            if (cb) cb.checked = checked;
+        });
+        updateAssignSelectionCount();
+    }
+
+    function toggleAssignAudienceDepts() {
+        const selected = document.querySelector('input[name="targetAudienceType"]:checked')?.value || 'ASSIGNED_ONLY';
+        const deptsPanel = document.getElementById('assignDeptsPanel');
+        const autoPanel = document.getElementById('assignAutoEnrollPanel');
+        if (deptsPanel) deptsPanel.classList.toggle('lms-hidden', selected !== 'DEPARTMENT');
+        if (autoPanel) autoPanel.classList.toggle('lms-hidden', selected === 'ASSIGNED_ONLY');
+    }
+
+    function selectAllAssignDepts(checked) {
+        document.querySelectorAll('.assign-dept-checkbox').forEach(cb => {
+            cb.checked = checked;
+        });
+    }
+
+    function setRosterVersionFilter(mode, btn) {
+        rosterVersionFilter = mode;
+        const group = btn?.closest('.lms-filter-pills');
+        if (group) {
+            group.querySelectorAll('.lms-filter-pill').forEach(el => el.classList.remove('active'));
+        }
+        if (btn) btn.classList.add('active');
+        filterRosterTable();
+    }
+
+    function setRosterStatusFilter(mode, btn) {
+        rosterStatusFilter = mode;
+        const group = btn?.closest('.lms-filter-pills');
+        if (group) {
+            group.querySelectorAll('.lms-filter-pill').forEach(el => el.classList.remove('active'));
+        }
+        if (btn) btn.classList.add('active');
+        filterRosterTable();
+    }
+
+    function filterRosterTable() {
+        const term = (document.getElementById('rosterSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('#rosterTableBody .lms-roster-row');
+        let visible = 0;
+
+        rows.forEach(row => {
+            const matchTerm = !term || (row.getAttribute('data-roster-search') || '').includes(term);
+            const ver = row.getAttribute('data-roster-version') || 'current';
+            const matchVersion = rosterVersionFilter === 'all' || ver === rosterVersionFilter;
+            const status = row.getAttribute('data-roster-status') || '';
+            let matchStatus = true;
+            if (rosterStatusFilter === 'completed') matchStatus = status === 'completed';
+            else if (rosterStatusFilter === 'overdue') matchStatus = status === 'overdue';
+            else if (rosterStatusFilter === 'upcoming') matchStatus = status === 'upcoming';
+            else if (rosterStatusFilter === 'inprogress') matchStatus = status !== 'completed' && status !== 'superseded';
+
+            const show = matchTerm && matchVersion && matchStatus;
+            row.classList.toggle('lms-hidden', !show);
+            if (show) visible++;
+        });
+
+        const emptyRow = document.getElementById('rosterEmptyRow');
+        if (emptyRow) emptyRow.classList.toggle('lms-hidden', visible > 0);
+    }
+
+    function filterPreAssignTable() {
+        const term = (document.getElementById('preAssignSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('#preAssignTableBody .lms-preassign-row');
+        let visible = 0;
+
+        rows.forEach(row => {
+            const show = !term || (row.getAttribute('data-preassign-search') || '').includes(term);
+            row.classList.toggle('lms-hidden', !show);
+            if (show) visible++;
+        });
+
+        const emptyRow = document.getElementById('preAssignEmptyRow');
+        if (emptyRow) emptyRow.classList.toggle('lms-hidden', visible > 0);
+    }
+
+    function syncCopySourceCounts() {
+        const sourceSelect = document.getElementById('copySourceVersionSelect');
+        const modeSelect = document.getElementById('copyModeSelect');
+        if (!sourceSelect || !modeSelect) return;
+        const selected = sourceSelect.options[sourceSelect.selectedIndex];
+        if (!selected) return;
+
+        const allOpt = modeSelect.querySelector('option[value="all"]');
+        const incOpt = modeSelect.querySelector('option[value="incomplete"]');
+        const compOpt = modeSelect.querySelector('option[value="completed"]');
+        const allCount = parseInt(selected.dataset.allCount || '0', 10);
+
+        if (allOpt && selected.dataset.allLabel) allOpt.textContent = selected.dataset.allLabel;
+        if (incOpt) {
+            if (selected.dataset.incompleteLabel) incOpt.textContent = selected.dataset.incompleteLabel;
+            incOpt.disabled = parseInt(selected.dataset.incompleteCount || '0', 10) <= 0;
+        }
+        if (compOpt) {
+            if (selected.dataset.completedLabel) compOpt.textContent = selected.dataset.completedLabel;
+            compOpt.disabled = parseInt(selected.dataset.completedCount || '0', 10) <= 0;
+        }
+
+        if (modeSelect.options[modeSelect.selectedIndex]?.disabled) {
+            modeSelect.value = 'all';
+        }
+
+        const headingEl = document.getElementById('copyRolloverHeading');
+        if (headingEl && selected.dataset.heading) {
+            headingEl.textContent = selected.dataset.heading;
+        }
+
+        const isDisabled = assignRolloverLocked || allCount <= 0;
+        modeSelect.disabled = isDisabled;
+        const dueDaysInput = document.getElementById('copyDueDaysOverride');
+        const explicitDateInput = document.getElementById('copyExplicitDueDate');
+        const submitBtn = document.getElementById('copyRolloverSubmitBtn');
+        if (dueDaysInput) dueDaysInput.disabled = isDisabled;
+        if (explicitDateInput) explicitDateInput.disabled = isDisabled;
+        if (submitBtn) submitBtn.disabled = isDisabled;
+
+        const statusNote = document.getElementById('copyRolloverStatusNote');
+        const statusText = document.getElementById('copyRolloverStatusText');
+        if (statusNote && statusText && !assignRolloverLocked) {
+            if (allCount <= 0 && selected.dataset.emptyStatus) {
+                statusText.textContent = selected.dataset.emptyStatus;
+                statusNote.classList.remove('lms-hidden');
+            } else {
+                statusNote.classList.add('lms-hidden');
+            }
+        }
+    }
+
+    function initAssignUsersPage() {
+        updateAssignSelectionCount();
+        filterAssignPicker();
+        toggleAssignAudienceDepts();
+        filterRosterTable();
+        syncCopySourceCounts();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAssignUsersPage, { once: true });
+    } else {
+        initAssignUsersPage();
+    }
+</script>

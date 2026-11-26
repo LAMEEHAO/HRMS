@@ -5,6 +5,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
+public sealed class ModuleBlockContentInput
+{
+    public ModuleBlockContentInput() { }
+    public ModuleBlockContentInput(long? id, string blockType = "Text", string content = "")
+    {
+        Id = id;
+        BlockType = blockType;
+        Content = content;
+    }
+
+    public long? Id { get; set; }
+    public string BlockType { get; set; } = "Text";
+    public string Content { get; set; } = string.Empty;
+}
+
+public sealed record CourseModuleBlocksPartialModel(
+    int ModuleIndex,
+    List<ModuleBlockContentInput> Blocks,
+    bool IsReadOnly);
+
 public sealed class ModuleContentInput
 {
     public ModuleContentInput() { }
@@ -22,6 +42,22 @@ public sealed class ModuleContentInput
     public int DurationMinutes { get; set; } = 10;
     public string BlockType { get; set; } = "Markdown";
     public string Content { get; set; } = string.Empty;
+    public List<ModuleBlockContentInput> Blocks { get; set; } = new();
+
+    public List<ModuleBlockContentInput> GetEffectiveBlocks()
+    {
+        if (Blocks is { Count: > 0 })
+        {
+            return Blocks;
+        }
+
+        if (!string.IsNullOrWhiteSpace(Content) || string.Equals(BlockType, "Video", StringComparison.OrdinalIgnoreCase))
+        {
+            return [new ModuleBlockContentInput(null, string.IsNullOrWhiteSpace(BlockType) ? "Text" : BlockType, Content)];
+        }
+
+        return [];
+    }
 }
 
 public sealed class QuestionContentInput
@@ -55,6 +91,9 @@ public sealed class QuizContentInput
     public int QuizDurationMinutes { get; set; } = 15;
     public int? QuizMaxAttempts { get; set; }
     public int? QuizRetakeCooldownMinutes { get; set; }
+    public int? QuestionsToDraw { get; set; }
+    public bool ShuffleQuestions { get; set; } = true;
+    public bool ShuffleOptions { get; set; } = true;
     public List<QuestionContentInput> Questions { get; set; } = new();
 }
 
@@ -85,24 +124,37 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
             for (var i = 0; i < modules.Count; i++)
             {
                 var m = modules[i];
-                if (string.Equals(m.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
+                var effectiveBlocks = m.GetEffectiveBlocks();
+                var hasExplicitBlocks = m.Blocks is { Count: > 0 };
+
+                for (var bi = 0; bi < effectiveBlocks.Count; bi++)
                 {
-                    if (!LearningUrlValidator.IsValidVideoUrl(m.Content, out _))
+                    var b = effectiveBlocks[bi];
+                    var fieldKey = hasExplicitBlocks
+                        ? $"Input.Modules[{i}].Blocks[{bi}].Content"
+                        : $"Input.Modules[{i}].Content";
+
+                    if (string.Equals(b.BlockType, "Video", StringComparison.OrdinalIgnoreCase))
                     {
-                        errors.Add(new CourseContentValidationError(
-                            $"Input.Modules[{i}].Content",
-                            Loc.T("Module #{0} video link must be an https YouTube, Vimeo, or direct video URL.", i + 1)
-                        ));
+                        if (!LearningUrlValidator.IsValidVideoUrl(b.Content, out _))
+                        {
+                            errors.Add(new CourseContentValidationError(
+                                fieldKey,
+                                Loc.T("Module #{0} video link must be an https YouTube, Vimeo, or direct video URL.", i + 1)
+                            ));
+                        }
                     }
-                }
-                else if (string.Equals(m.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (!LearningUrlValidator.IsValidResourceUrl(m.Content))
+                    else if (string.Equals(b.BlockType, "Pdf", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(b.BlockType, "Ppt", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(b.BlockType, "Image", StringComparison.OrdinalIgnoreCase))
                     {
-                        errors.Add(new CourseContentValidationError(
-                            $"Input.Modules[{i}].Content",
-                            Loc.T("Module #{0} document link must use https (or a safe local upload path).", i + 1)
-                        ));
+                        if (!LearningUrlValidator.IsValidResourceUrl(b.Content))
+                        {
+                            errors.Add(new CourseContentValidationError(
+                                fieldKey,
+                                Loc.T("Module #{0} document link must use https (or a safe local upload path).", i + 1)
+                            ));
+                        }
                     }
                 }
             }
@@ -113,6 +165,25 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
             if (quiz.QuizPassingScore < 1 || quiz.QuizPassingScore > 100)
             {
                 errors.Add(new CourseContentValidationError("Input.QuizPassingScore", Loc.T("Passing score must be between 1% and 100%.")));
+            }
+
+            var nonBlankQuestionsCount = quiz.Questions.Count(q => !string.IsNullOrWhiteSpace(q.QuestionText));
+            if (quiz.QuestionsToDraw.HasValue)
+            {
+                if (quiz.QuestionsToDraw.Value < 1)
+                {
+                    errors.Add(new CourseContentValidationError(
+                        "Input.QuizQuestionsToDraw",
+                        Loc.T("Questions to show per attempt must be at least 1.")
+                    ));
+                }
+                else if (nonBlankQuestionsCount > 0 && quiz.QuestionsToDraw.Value > nonBlankQuestionsCount)
+                {
+                    errors.Add(new CourseContentValidationError(
+                        "Input.QuizQuestionsToDraw",
+                        Loc.T("Questions to show ({0}) cannot exceed the total questions in the bank ({1}).", quiz.QuestionsToDraw.Value, nonBlankQuestionsCount)
+                    ));
+                }
             }
 
             for (var q = 0; q < quiz.Questions.Count; q++)
@@ -161,6 +232,18 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
             return errors;
         }
 
+        if (quiz.QuestionsToDraw.HasValue)
+        {
+            if (quiz.QuestionsToDraw.Value < 1)
+            {
+                errors.Add(Loc.T("Questions to show per attempt must be at least 1."));
+            }
+            else if (quiz.QuestionsToDraw.Value > nonDeletedQuestions.Count)
+            {
+                errors.Add(Loc.T("Questions to show ({0}) cannot exceed the total questions in the bank ({1}).", quiz.QuestionsToDraw.Value, nonDeletedQuestions.Count));
+            }
+        }
+
         for (var i = 0; i < nonDeletedQuestions.Count; i++)
         {
             var q = nonDeletedQuestions[i];
@@ -189,27 +272,50 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
 
     public async Task<(List<ModuleContentInput> Modules, QuizContentInput Quiz)> LoadVersionContentAsync(long courseId, long versionId, CancellationToken ct = default)
     {
+        var versionNo = await db.CourseVersions
+            .AsNoTracking()
+            .Where(v => v.Id == versionId && v.CourseId == courseId && v.DeletedAt == null)
+            .Select(v => (int?)v.VersionNo)
+            .FirstOrDefaultAsync(ct);
+        var includeUnversionedLegacy = versionNo == 1;
+
         var modulesQuery = await db.CourseModules
             .AsNoTracking()
             .Include(m => m.Blocks.OrderBy(b => b.SortOrder))
-            .Where(m => (m.CourseVersionId == versionId || (m.CourseId == courseId && m.CourseVersionId == null)) && m.DeletedAt == null)
+            .Where(m => (m.CourseVersionId == versionId || (includeUnversionedLegacy && m.CourseId == courseId && m.CourseVersionId == null)) && m.DeletedAt == null)
             .OrderBy(m => m.SortOrder)
             .ToListAsync(ct);
 
-        var modules = modulesQuery.Select(m => new ModuleContentInput
+        var modules = modulesQuery.Select(m =>
         {
-            Id = m.Id,
-            Title = m.Title,
-            DurationMinutes = m.DurationMinutes,
-            BlockType = m.Blocks.FirstOrDefault(b => b.DeletedAt == null)?.BlockType ?? "Markdown",
-            Content = m.Blocks.FirstOrDefault(b => b.DeletedAt == null)?.Content ?? string.Empty
+            var activeBlocks = m.Blocks
+                .Where(b => b.DeletedAt == null)
+                .OrderBy(b => b.SortOrder)
+                .Select(b => new ModuleBlockContentInput
+                {
+                    Id = b.Id,
+                    BlockType = NormalizeBlockType(b.BlockType),
+                    Content = b.Content
+                })
+                .ToList();
+
+            var firstBlock = activeBlocks.FirstOrDefault();
+            return new ModuleContentInput
+            {
+                Id = m.Id,
+                Title = m.Title,
+                DurationMinutes = m.DurationMinutes,
+                BlockType = firstBlock?.BlockType ?? "Text",
+                Content = firstBlock?.Content ?? string.Empty,
+                Blocks = activeBlocks
+            };
         }).ToList();
 
         var quizEntity = await db.CourseQuizzes
             .AsNoTracking()
             .Include(q => q.Questions.OrderBy(x => x.SortOrder))
                 .ThenInclude(q => q.Options.OrderBy(o => o.OptionIndex))
-            .FirstOrDefaultAsync(q => (q.CourseVersionId == versionId || (q.CourseId == courseId && q.CourseVersionId == null)) && q.DeletedAt == null, ct);
+            .FirstOrDefaultAsync(q => (q.CourseVersionId == versionId || (includeUnversionedLegacy && q.CourseId == courseId && q.CourseVersionId == null)) && q.DeletedAt == null, ct);
 
         var quiz = new QuizContentInput();
         if (quizEntity != null)
@@ -220,6 +326,9 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
             quiz.QuizDurationMinutes = quizEntity.DurationMinutes;
             quiz.QuizMaxAttempts = quizEntity.MaxAttempts;
             quiz.QuizRetakeCooldownMinutes = quizEntity.RetakeCooldownMinutes;
+            quiz.QuestionsToDraw = quizEntity.QuestionsToDraw;
+            quiz.ShuffleQuestions = quizEntity.ShuffleQuestions;
+            quiz.ShuffleOptions = quizEntity.ShuffleOptions;
             quiz.Questions = quizEntity.Questions
                 .Where(q => q.DeletedAt == null)
                 .Select(q =>
@@ -277,10 +386,12 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
         var now = DateTimeOffset.UtcNow;
         modules ??= [];
 
+        var includeUnversionedLegacy = version.VersionNo == 1;
+
         // 1. In-place module updates
         var existingModules = await db.CourseModules
             .Include(m => m.Blocks)
-            .Where(m => (m.CourseVersionId == versionId || (m.CourseId == courseId && m.CourseVersionId == null)) && m.DeletedAt == null)
+            .Where(m => (m.CourseVersionId == versionId || (includeUnversionedLegacy && m.CourseId == courseId && m.CourseVersionId == null)) && m.DeletedAt == null)
             .ToListAsync(ct);
 
         var inputModuleIds = modules
@@ -331,34 +442,62 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
 
             await db.SaveChangesAsync(ct);
 
-            // Update content block in place
-            var block = mod.Blocks.FirstOrDefault(b => b.DeletedAt == null);
-            if (!string.IsNullOrWhiteSpace(mInput.Content))
+            // Sync multi-block module content in place (also supports legacy single-block inputs)
+            var activeInputs = mInput.GetEffectiveBlocks()
+                .Where(b => !string.IsNullOrWhiteSpace(b.Content))
+                .ToList();
+
+            var usedLegacySingleInput = mInput.Blocks is { Count: 0 } && activeInputs.Count == 1 && !activeInputs[0].Id.HasValue;
+            if (usedLegacySingleInput)
             {
-                if (block is null)
+                var firstExisting = mod.Blocks.FirstOrDefault(b => b.DeletedAt == null);
+                if (firstExisting is not null)
                 {
-                    block = new CourseContentBlock
-                    {
-                        ModuleId = mod.Id,
-                        BlockType = mInput.BlockType,
-                        Content = mInput.Content.Trim(),
-                        SortOrder = 1,
-                        CreatedAt = now
-                    };
-                    db.CourseContentBlocks.Add(block);
-                    mod.Blocks.Add(block);
+                    activeInputs[0].Id = firstExisting.Id;
+                }
+            }
+
+            var inputBlockIds = activeInputs
+                .Where(b => b.Id.HasValue && b.Id.Value > 0)
+                .Select(b => b.Id!.Value)
+                .ToHashSet();
+
+            foreach (var existingBlock in mod.Blocks.Where(b => b.DeletedAt == null))
+            {
+                if (!inputBlockIds.Contains(existingBlock.Id))
+                {
+                    existingBlock.DeletedAt = now;
+                }
+            }
+
+            var blockOrder = 1;
+            foreach (var bInput in activeInputs)
+            {
+                var normalizedType = NormalizeBlockType(bInput.BlockType);
+                var trimmedContent = bInput.Content.Trim();
+
+                if (bInput.Id.HasValue && bInput.Id.Value > 0
+                    && mod.Blocks.FirstOrDefault(b => b.Id == bInput.Id.Value) is { } matchedBlock)
+                {
+                    matchedBlock.BlockType = normalizedType;
+                    matchedBlock.Content = trimmedContent;
+                    matchedBlock.SortOrder = blockOrder++;
+                    matchedBlock.UpdatedAt = now;
+                    matchedBlock.DeletedAt = null;
                 }
                 else
                 {
-                    block.BlockType = mInput.BlockType;
-                    block.Content = mInput.Content.Trim();
-                    block.UpdatedAt = now;
-                    block.DeletedAt = null;
+                    var newBlock = new CourseContentBlock
+                    {
+                        ModuleId = mod.Id,
+                        BlockType = normalizedType,
+                        Content = trimmedContent,
+                        SortOrder = blockOrder++,
+                        CreatedAt = now
+                    };
+                    db.CourseContentBlocks.Add(newBlock);
+                    mod.Blocks.Add(newBlock);
                 }
-            }
-            else if (block is not null)
-            {
-                block.DeletedAt = now;
             }
         }
 
@@ -366,7 +505,7 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
         var existingQuiz = await db.CourseQuizzes
             .Include(q => q.Questions)
                 .ThenInclude(q => q.Options)
-            .FirstOrDefaultAsync(q => (q.CourseVersionId == versionId || (q.CourseId == courseId && q.CourseVersionId == null)) && q.DeletedAt == null, ct);
+            .FirstOrDefaultAsync(q => (q.CourseVersionId == versionId || (includeUnversionedLegacy && q.CourseId == courseId && q.CourseVersionId == null)) && q.DeletedAt == null, ct);
 
         if (quiz != null && quiz.EnableQuiz && quiz.Questions.Any(q => !string.IsNullOrWhiteSpace(q.QuestionText)))
         {
@@ -379,6 +518,9 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
                 currentQuiz.DurationMinutes = quiz.QuizDurationMinutes;
                 currentQuiz.MaxAttempts = quiz.QuizMaxAttempts;
                 currentQuiz.RetakeCooldownMinutes = quiz.QuizRetakeCooldownMinutes;
+                currentQuiz.QuestionsToDraw = quiz.QuestionsToDraw;
+                currentQuiz.ShuffleQuestions = quiz.ShuffleQuestions;
+                currentQuiz.ShuffleOptions = quiz.ShuffleOptions;
                 currentQuiz.UpdatedAt = now;
                 currentQuiz.DeletedAt = null;
                 currentQuiz.CourseVersionId = versionId;
@@ -394,6 +536,9 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
                     DurationMinutes = quiz.QuizDurationMinutes,
                     MaxAttempts = quiz.QuizMaxAttempts,
                     RetakeCooldownMinutes = quiz.QuizRetakeCooldownMinutes,
+                    QuestionsToDraw = quiz.QuestionsToDraw,
+                    ShuffleQuestions = quiz.ShuffleQuestions,
+                    ShuffleOptions = quiz.ShuffleOptions,
                     CreatedAt = now
                 };
                 db.CourseQuizzes.Add(currentQuiz);
@@ -488,4 +633,14 @@ public sealed class CourseContentService(HrmsDbContext db) : ICourseContentServi
         await db.SaveChangesAsync(ct);
         return CourseContentSaveResult.Ok();
     }
+
+    public static string NormalizeBlockType(string? blockType) => (blockType ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "markdown" => "Markdown",
+        "video" => "Video",
+        "pdf" => "Pdf",
+        "ppt" => "Ppt",
+        "image" => "Image",
+        _ => "Text"
+    };
 }
