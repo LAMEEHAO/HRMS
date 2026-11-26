@@ -1,0 +1,17 @@
+@model HrmsLogin.Pages.Dashboard.FeedbackModel
+<dialog class="feedback-dialog feedback-confirm" data-detail-reminder-dialog aria-labelledby="detail-reminder-title">
+    <form method="post" asp-route-Id="@Model.Round!.Id" asp-route-Tab="@Model.Tab" asp-route-operation="remind">
+        <input type="hidden" name="Input.AllPending" value="false" />
+        <div data-detail-reminder-ids></div>
+        <header class="feedback-dialog-header"><h2 id="detail-reminder-title">@L["Send reminders?"]</h2></header>
+        <div class="feedback-dialog-body">
+            <p data-detail-reminder-description data-all="@L["Request a reminder for all pending assignments in this round."]"
+               data-selected="@L["Request a reminder for {0} selected assignments."]"></p>
+            <p>@L["Reminders are limited to once every 24 hours per assignment."]</p>
+        </div>
+        <footer class="feedback-dialog-footer">
+            <button class="button-secondary" type="button" data-feedback-close>@L["Cancel"]</button>
+            <button class="button-primary" type="submit">@L["Send reminders"]</button>
+        </footer>
+    </form>
+</dialog>

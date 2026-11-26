@@ -1,0 +1,52 @@
+@model (string Name, HrmsLogin.Models.AppraisalCriterion? Criterion, HrmsLogin.Models.AppraisalReviewInput? Self, HrmsLogin.Models.AppraisalReviewInput? Manager)
+@{
+    var criterion = Model.Criterion;
+    var delta = criterion != null && Model.Self is { NotApplicable: false, Value: decimal self }
+        && Model.Manager is { NotApplicable: false, Value: decimal manager } ? manager - self : (decimal?)null;
+    var guidanceId = $"staff-rating-{criterion?.Id}";
+}
+<article class="staff-detail-card staff-criterion">
+    <header>
+        <h3>@Model.Name</h3>
+        <div>
+            @if (delta.HasValue)
+            {
+                <span class="staff-pill" data-tone="@(delta == 0 ? "green" : "amber")">@(delta == 0 ? L["Aligned"] : L["{0} gap", delta.Value.ToString("+0.##;-0.##")])</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(criterion?.RatingGuidance))
+            {
+                <button type="button" class="staff-help" popovertarget="@guidanceId" aria-label="@L["Rating guidance for {0}", Model.Name]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+                <div id="@guidanceId" popover class="my-review-popover">
+                    <strong>@L["Rating ({0}–{1})", criterion.MinScore, criterion.MaxScore]</strong>
+                    <p class="appraisal-preserve">@criterion.RatingGuidance</p>
+                </div>
+            }
+        </div>
+    </header>
+    <div class="staff-comparison">
+        @foreach (var (label, input) in new[] { ("Employee", Model.Self), ("Manager", Model.Manager) })
+        {
+            <div>
+                <h4>@L[label]</h4>
+                @if (input?.NotApplicable == true)
+                {
+                    <strong>@L["N/A"]</strong>
+                    @if (!string.IsNullOrWhiteSpace(input.NotApplicableReason)) { <p>@input.NotApplicableReason</p> }
+                }
+                else if (input?.Value is decimal value)
+                {
+                    <strong>@value.ToString("0.######")@if (criterion != null) { <small> / @criterion.MaxScore.ToString("0.##")</small> }</strong>
+                    @if (criterion is { MaxScore: > 0 })
+                    {
+                        <progress value="@value.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="@criterion.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@L["{0} rating", L[label].Value]"></progress>
+                    }
+                }
+                else
+                {
+                    <span class="staff-muted">@L["Not entered"]</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(input?.Comments)) { <p class="appraisal-preserve">@input.Comments</p> }
+            </div>
+        }
+    </div>
+</article>

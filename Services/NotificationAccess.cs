@@ -86,6 +86,13 @@ public sealed class NotificationAccess(
                 );
             case nameof(FeedbackAssignment):
                 return await FeedbackNotificationPolicy.VisibleAsync(db, r, permission, employeeId, ct);
+            case nameof(AppraisalTask):
+                if (employeeId is not long staff) return false;
+                var task = await db.Set<AppraisalTask>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == r.EntityId && x.CompanyId == r.CompanyId, ct);
+                if (task?.AssignerId == null || task.Status == "CANCELLED") return false;
+                if (r.ModuleSlug == AppraisalTaskService.PersonalSlug) return task.EmployeeId == staff;
+                if (r.ModuleSlug != AppraisalTaskService.TeamSlug || permission?.CanApprove != true) return false;
+                return AppraisalTaskService.Reports(await AppraisalTaskService.PeopleAsync(db, r.CompanyId, ct), staff).Contains(task.EmployeeId);
             case nameof(Appraisal):
                 return await AppraisalNotificationPolicy.VisibleAsync(db,r,permission,employeeId,ct);
             case nameof(JobRequisition):
@@ -310,6 +317,13 @@ public sealed class NotificationAccess(
             var employee = await db.Users.Where(u => u.Id == r.UserId).Select(u => u.EmployeeId).SingleOrDefaultAsync(ct);
             return await FeedbackNotificationPolicy.OpenAsync(db, r, grant, employee, ct);
         }
+        if (r.EntityType == nameof(AppraisalTask))
+        {
+            if (!await CanViewAsync(r, ct)) return false;
+            var status = await db.Set<AppraisalTask>().Where(x => x.Id == r.EntityId && x.CompanyId == r.CompanyId)
+                .Select(x => x.Status).SingleOrDefaultAsync(ct);
+            return r.State == "submit" ? status == "SUBMITTED" : status != null && AppraisalTaskService.IsOpen(status);
+        }
         if (r.EntityType == nameof(Appraisal))
         {
             var principal = await PrincipalAsync(r.UserId,r.CompanyId,ct);
@@ -403,6 +417,7 @@ public sealed class NotificationAccess(
         return r.EntityType switch
         {
             nameof(FeedbackAssignment) => root + "/feedback/" + Uri.EscapeDataString(r.ModuleSlug) + "?Review=" + r.EntityId,
+            nameof(AppraisalTask) => root + "/tasks/" + Uri.EscapeDataString(r.ModuleSlug) + "?Id=" + r.EntityId,
             nameof(Appraisal) => root + "/appraisal/" + Uri.EscapeDataString(r.ModuleSlug) + "?Mode=view&Id=" + r.EntityId,
             nameof(JobRequisition) => root + "/recruitment-workflow/requisitions?mode=view&id=" + r.EntityId,
             nameof(JobApplication) => root + "/recruitment/candidates-applicants?mode=view&id=" + r.EntityId,

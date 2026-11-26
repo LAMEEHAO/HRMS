@@ -1,4 +1,22 @@
 {
+  "1 participant": "1 名参与者",
+  "Search participants": "搜索参与者",
+  "Needs HR Finalizer": "需要 HR 终审人",
+  "No participants yet": "暂无参与者",
+  "No matching participants": "没有匹配的参与者",
+  "{0} of {1} submitted": "已提交 {0} / {1}",
+  "No feedback": "暂无反馈",
+  "Danger zone": "危险操作",
+  "No feedback rounds yet": "暂无反馈轮次",
+  "Feedback is optional and does not change official scores": "反馈为可选项，不影响正式评分",
+  "Collect responses": "收集回复",
+  "Collecting": "收集中",
+  "Ready for review": "待审核",
+  "When you select Peer, each reviewer is assigned only to employees who share their direct manager.": "选择同事时，每位评估人只会分配给直属主管相同的员工。",
+  "Choose any eligible employee. A formal appraisal is optional. Another HR administrator must set up feedback about you.": "请选择任意符合条件的员工。正式绩效考核为可选项。关于您的反馈必须由另一位人力资源管理员设置。",
+  "No eligible peers match the selected reviewees.": "没有符合所选被评估人条件的同事。",
+  "Peer reviewers must share the reviewee’s direct manager.": "同事评估人必须与被评估人拥有相同的直属主管。",
+  "Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count.": "请为 360° 轮次中的每位员工选择至少 3 名不同的评估人。自我评估不计入人数。",
   "% allocated": "% 已分配",
   "(no heading)": "（无标题）",
   "+ Add contact": "+ 添加联系人",
@@ -2221,5 +2239,6 @@
   "‹ Previous": "‹ 上一页",
   "← Back to list": "← 返回列表",
   "↓ Download bulk template": "↓ 下载批量模板",
-  "↓ Download candidate form": "↓ 下载候选人表格"
+  "↓ Download candidate form": "↓ 下载候选人表格",
+  "Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer.": "选择一名或多名员工（最多 100 名），然后选择其评估人和可选的 HR 终审人。"
 }

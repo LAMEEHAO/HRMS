@@ -1,0 +1,16 @@
+@model HrmsLogin.Models.TaskFileDropzoneView
+@{
+    var hintId = "task-file-hint-" + Guid.NewGuid().ToString("N");
+}
+<div class="task-file-picker" data-task-file-picker data-max-file-bytes="@Model.Limits.MaxFileBytes"
+     data-max-files="@Model.Limits.MaxFiles" data-max-batch-bytes="@Model.Limits.MaxBatchBytes">
+    <input type="file" name="@Model.InputName" data-task-file-input multiple hidden />
+    <button type="button" class="task-file-dropzone" data-task-file-browse aria-describedby="@hintId">
+        @await Html.PartialAsync("_TaskFileIcon", "upload")
+        <strong>@L["Drag files here or browse"]</strong>
+        <span id="@hintId">@L["Any file type, up to {0} MB each, up to {1} files", (Model.Limits.MaxFileBytes / 1_000_000m).ToString("0.######"), Model.Limits.MaxFiles]</span>
+    </button>
+    <p class="task-file-error" data-task-file-error role="alert" hidden></p>
+    <ul class="task-file-list" data-task-file-queue aria-label="@L["Files selected for upload"]"></ul>
+    <noscript><p>@L["Enable JavaScript to use this attachment picker."]</p></noscript>
+</div>

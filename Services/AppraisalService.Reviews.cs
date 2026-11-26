@@ -62,10 +62,10 @@ public sealed partial class AppraisalService
         }
         return (AppraisalScoring.Calculate(grouped), official, inputs);
     }
-    private async Task<List<AppraisalContribution>> PersistOfficial(Appraisal a, List<AppraisalMeasure> official, AppraisalActor actor, CancellationToken ct)
+    private async Task<List<AppraisalContribution>> PersistOfficial(Appraisal a, List<AppraisalMeasure> official, decimal appraisalWeight, decimal appraisalSubtotal, AppraisalActor actor, CancellationToken ct)
     {
-        var contributions = official.Select(x => { var normalized = AppraisalScoring.Normalize(x); var exact = normalized * x.Weight / 100; return new AppraisalContribution(x.Id, normalized, exact, AppraisalScoring.Round(exact), 0); }).ToList();
-        var residual = a.TotalScore!.Value - contributions.Sum(x => x.StoredContribution);
+        var contributions = official.Select(x => { var normalized = AppraisalScoring.Normalize(x); var exact = normalized * x.Weight * appraisalWeight / 100; return new AppraisalContribution(x.Id, normalized, exact, AppraisalScoring.Round(exact), 0); }).ToList();
+        var residual = appraisalSubtotal - contributions.Sum(x => x.StoredContribution);
         if (residual != 0)
         {
             var highest = contributions.OrderByDescending(x => x.ExactContribution).ThenBy(x => x.Id).First(x => x.StoredContribution + residual is >= 0 and <= 100);
@@ -158,11 +158,23 @@ public sealed partial class AppraisalService
                 await ValidateFinalizer(a.AssignedHrEmployeeId,a.EmployeeId,a.SupervisorId,actor.CompanyId,ct);
                 if (a.WorkflowState != "HR_REVIEW" || !a.ManagerSubmittedBy.HasValue) throw new AppraisalRuleException(Loc.T("Only a submitted manager review can be finalized."));
                 var scored = await Calculate(a, "MANAGER", ct); a.TotalScore = scored.Score.Total;
-                var contributions = await PersistOfficial(a, scored.Official, actor, ct);
+                TaskScoreBreakdown? taskPerformance = null;
+                if (await AppraisalTaskService.ReadyAsync(db, ct))
+                    taskPerformance = await AppraisalTaskService.ScoreAsync(db, actor.CompanyId, a.AppraisalCycleId,
+                        a.EmployeeId, DateTimeOffset.UtcNow, await time.GetTimeZoneAsync(ct), ct);
+                var taskWeight = taskPerformance?.Score != null ? taskPerformance.Contribution : 0;
+                var appraisalWeight = (100 - taskWeight) / 100m;
+                var appraisalSubtotal = AppraisalScoring.Round(scored.Score.Total * appraisalWeight);
+                a.TotalScore = taskPerformance?.Blend(scored.Score.Total) ?? scored.Score.Total;
+                var contributions = await PersistOfficial(a, scored.Official, appraisalWeight, appraisalSubtotal, actor, ct);
                 a.FinalFeedback = i.Comments; a.FinalizedBy = actor.UserId; a.ReleasedAt = DateTimeOffset.UtcNow; a.HrReviewedAt = a.ReleasedAt;
                 await Snapshot(a, "FINAL", i, actor, new
                 {
                     total = a.TotalScore,
+                    originalAppraisalScore = scored.Score.Total,
+                    appraisalSubtotal,
+                    taskContribution = a.TotalScore - appraisalSubtotal,
+                    taskPerformance,
                     contributions,
                     sections = scored.Score.Contributions,
                     inputs = SafeInputs(scored.Inputs),

@@ -1,0 +1,175 @@
+.rounds-workspace {
+    --rounds-surface: var(--fb-register-surface);
+    --rounds-base: var(--fb-register-header);
+    --rounds-shadow: var(--fb-register-shadow);
+    --rounds-success: var(--fb-register-green-text);
+    --rounds-warning: var(--fb-register-amber-text);
+    --rounds-danger: var(--fb-register-red-text);
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+    container-type: inline-size;
+}
+.rounds-workspace [hidden] { display: none !important; }
+.rounds-panel, .rounds-workspace .rounds-empty { background: var(--rounds-surface); }
+.rounds-panel.feedback-card { padding: clamp(14px, 2.1cqi, 24px); }
+.rounds-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.rounds-metric {
+    display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: start;
+    min-width: 0; padding: 14px 12px; min-height: 84px; border: 1px solid var(--fb-line);
+    background: var(--rounds-surface); color: var(--dash-ink); border-radius: 16px; box-shadow: var(--rounds-shadow);
+    font: inherit; cursor: pointer;
+    transition: border-color 200ms ease-out, background-color 200ms ease-out, box-shadow 200ms ease-out, transform 200ms ease-out;
+}
+.rounds-metric[aria-pressed=true]:focus {
+    border-color: var(--fb-register-accent);
+    box-shadow: inset 0 0 0 1px var(--fb-register-accent), var(--fb-register-shadow), var(--fb-register-glow);
+}
+@media (hover: hover) {
+    .rounds-metric:hover {
+        border-color: var(--fb-accent);
+        transform: translateY(-2px);
+        box-shadow: 0 7px 16px color-mix(in srgb, var(--dash-ink) 12%, transparent);
+    }
+    .rounds-metric[aria-pressed=true]:focus:hover {
+        box-shadow: inset 0 0 0 1px var(--fb-register-accent), var(--fb-register-glow), 0 7px 16px color-mix(in srgb, var(--dash-ink) 12%, transparent);
+    }
+}
+.rounds-metric:active { transform: scale(.97); transition-duration: 90ms; }
+.rounds-metric-label { display: block; color: var(--fb-muted); font-size: 12px; font-weight: 600; line-height: 1.25; }
+.rounds-metric strong { display: block; margin-top: 5px; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+.rounds-metric-icon, .rounds-ring { flex: 0 0 38px; width: 38px; height: 38px; display: grid; place-items: center; color: var(--fb-accent); }
+.rounds-metric-icon { border-radius: 12px; background: var(--fb-soft); }
+.rounds-metric-icon[data-tone=DRAFT] { background: var(--rounds-base); color: var(--fb-muted); }
+.rounds-metric-icon[data-tone=RELEASED] { color: var(--rounds-success); background: var(--fb-register-green-fill); }
+.rounds-metric-icon svg { width: 18px; height: 18px; }
+.rounds-ring svg { width: 38px; height: 38px; fill: none; stroke-width: 4; transform: rotate(-90deg); }
+.rounds-ring circle:first-child { stroke: var(--fb-line); }
+.rounds-ring circle:last-child { stroke: currentColor; }
+.rounds-toolbar, .rounds-toolbar-options, .rounds-chips, .rounds-view { display: flex; align-items: center; gap: 8px; }
+.rounds-toolbar { flex-wrap: wrap; gap: 12px; margin-block: 0 14px; }
+.rounds-toolbar-options, .rounds-chips { flex-wrap: wrap; min-width: 0; }
+.rounds-toolbar-options { margin-inline-start: auto; }
+.rounds-search { position: relative; flex: 1 1 170px; max-width: 310px; min-width: min(170px, 100%); }
+.rounds-search > span { display: grid; place-items: center; position: absolute; z-index: 1; inset-block: 0; inset-inline-start: 12px; color: var(--fb-muted); pointer-events: none; }
+.rounds-search svg { width: 16px; height: 16px; }
+.feedback-page .rounds-toolbar .rounds-search input[data-rounds-search] { padding-inline: 38px 12px; width: 100%; font-weight: 400; }
+.feedback-page .rounds-toolbar .rounds-search input::placeholder { color: var(--fb-muted); opacity: 1; }
+.feedback-page .rounds-toolbar :is(input, select) { background: var(--rounds-surface); border-color: var(--fb-line); min-height: 38px; font-size: 13px; padding-block: 7px; }
+.feedback-page .rounds-toolbar .rounds-toolbar-options select { width: auto; max-width: 100%; padding-inline-end: 24px; }
+.rounds-chips button, .rounds-view button {
+    min-height: 36px; border: 1px solid var(--fb-line); color: var(--fb-muted); background: var(--rounds-surface);
+    border-radius: 9px; padding: 5px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.rounds-chips button { border-radius: 99px; }
+.rounds-view { border: 1px solid var(--fb-line); border-radius: 11px; padding: 3px; gap: 2px; background: var(--rounds-base); }
+.rounds-view button { border-color: transparent; background: transparent; min-height: 30px; padding-block: 3px; }
+.rounds-toolbar button:hover, .rounds-toolbar button[aria-pressed=true] { background: var(--fb-soft); color: var(--fb-accent); border-color: color-mix(in srgb, var(--fb-accent) 30%, var(--fb-line)); }
+.rounds-confidential {
+    display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; margin-bottom: 16px;
+    background: var(--fb-soft); color: var(--dash-ink); border-radius: 10px; font-size: 13px; line-height: 1.45;
+}
+.rounds-confidential svg { color: var(--fb-accent); flex: 0 0 auto; margin-top: 2px; }
+.rounds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 14px; }
+.rounds-card {
+    position: relative; display: grid; grid-template-rows: auto 1fr auto auto auto auto; gap: 14px; min-width: 0;
+    padding: 16px; border: 1px solid var(--fb-line); border-radius: 16px; background: var(--rounds-surface);
+    box-shadow: var(--rounds-shadow); transition: transform 180ms ease-out, box-shadow 180ms ease-out, border-color 180ms ease-out;
+}
+.rounds-workspace[data-attached] .rounds-card { cursor: pointer; }
+.rounds-card:focus-within { border-color: color-mix(in srgb, var(--fb-accent) 36%, var(--fb-line)); }
+@media (hover: hover) {
+    .rounds-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--fb-accent) 36%, var(--fb-line)); box-shadow: 0 9px 24px rgb(25 38 68 / .11); }
+}
+.rounds-card:has(.rounds-menu.is-open) { z-index: 2; }
+.rounds-card-top, .rounds-card-meta, .rounds-card-footer, .rounds-preview-overview { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rounds-type { display: inline-flex; align-items: center; gap: 5px; color: var(--fb-accent); font-weight: 600; font-size: 12px; }
+.rounds-type svg { flex: 0 0 auto; }
+.rounds-card-title h3 { margin: 0; font-size: 17px; line-height: 1.35; }
+.rounds-card-title a { text-decoration: none; color: var(--dash-ink); overflow-wrap: anywhere; }
+.rounds-card-title a:hover { text-decoration: underline; text-underline-offset: 3px; color: var(--fb-accent); }
+.rounds-card-title p { margin: 4px 0 0; color: var(--fb-muted); font-size: 13px; overflow-wrap: anywhere; }
+.rounds-lifecycle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rounds-lifecycle li { display: inline-flex; align-items: center; gap: 4px; color: var(--fb-muted); font-size: 11px; }
+.rounds-lifecycle li + li::before { content: ''; width: clamp(5px, 1cqi, 14px); height: 1px; background: var(--fb-line); margin-inline-end: 1px; }
+.rounds-lifecycle li span { display: grid; place-items: center; width: 18px; height: 18px; font-size: 10px; border-radius: 50%; background: var(--rounds-base); }
+.rounds-lifecycle li[aria-current=step] { font-weight: 700; color: var(--fb-accent); }
+.rounds-lifecycle li[aria-current=step] span { color: white; background: var(--fb-accent); }
+.rounds-lifecycle li[data-stage=done] span { color: var(--rounds-success); background: color-mix(in srgb, currentColor 12%, var(--rounds-surface)); }
+.rounds-progress { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 12px; color: var(--fb-muted); }
+.rounds-progress > strong { color: var(--dash-ink); font-variant-numeric: tabular-nums; }
+.rounds-track { grid-column: 1 / -1; height: 6px; border-radius: 99px; overflow: hidden; background: var(--fb-line); }
+.rounds-track > span { display: block; width: 100%; height: 100%; transform: scaleX(var(--rounds-progress)); transform-origin: left; border-radius: inherit; background: var(--fb-accent); animation: rounds-progress 350ms ease-out both; }
+[dir=rtl] .rounds-track > span { transform-origin: right; }
+@keyframes rounds-progress { from { transform: scaleX(0); } }
+.rounds-card-meta { min-height: 48px; flex-wrap: wrap; }
+.rounds-deadline { display: flex; align-items: center; gap: 7px; color: var(--fb-muted); font-size: 12px; }
+.rounds-deadline strong { display: block; color: var(--dash-ink); font-size: 13px; }
+.rounds-deadline[data-tone=soon], .rounds-deadline[data-tone=soon] strong { color: var(--rounds-warning); }
+.rounds-deadline[data-tone=overdue], .rounds-deadline[data-tone=overdue] strong { color: var(--rounds-danger); }
+.rounds-people { display: grid; justify-items: end; gap: 2px; color: var(--fb-muted); }
+.rounds-people small { font-size: 11px; }
+.rounds-avatars { display: flex; padding-inline-start: 7px; }
+.rounds-avatars:empty { display: none; }
+.rounds-avatars > span {
+    min-width: 27px; height: 27px; margin-inline-start: -7px; padding-inline: 3px; border: 2px solid var(--rounds-surface);
+    border-radius: 99px; display: grid; place-items: center; background: var(--fb-soft); color: var(--fb-accent); font-size: 9px; font-weight: 700;
+}
+.rounds-avatars > span:nth-child(even) { background: color-mix(in srgb, var(--fb-line) 72%, var(--rounds-surface)); color: var(--dash-ink); }
+.rounds-card-footer { padding-top: 12px; border-top: 1px solid var(--fb-line); }
+.feedback-page .rounds-card-footer .button-primary { gap: 8px; padding: 8px 12px; min-height: 36px; font-size: 13px; }
+.rounds-menu { position: relative; }
+.rounds-menu button {
+    display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--fb-line);
+    background: var(--rounds-surface); color: var(--fb-muted); cursor: pointer; list-style: none;
+}
+.rounds-menu button:hover, .rounds-menu.is-open button, .rounds-preview-modal .feedback-icon-button:hover { color: var(--fb-accent); background: var(--fb-soft); }
+.rounds-menu button:focus-visible { outline: 2px solid var(--fb-accent); outline-offset: 3px; }
+.rounds-menu button svg { width: 18px; height: 18px; }
+.rounds-menu > div { position: absolute; z-index: 2; inset-inline-end: 0; bottom: calc(100% + 5px); min-width: 165px; background: var(--rounds-surface); border: 1px solid var(--fb-line); border-radius: 11px; padding: 5px; box-shadow: var(--rounds-shadow); }
+.rounds-menu a { display: block; color: var(--dash-ink); text-decoration: none; font-size: 13px; border-radius: 7px; padding: 8px; }
+.rounds-menu a:hover, .rounds-menu a:focus-visible { background: var(--fb-soft); }
+.rounds-empty .feedback-empty-mark { width: 54px; height: 54px; border-radius: 15px; margin-bottom: 14px; }
+.rounds-empty .feedback-empty-mark svg { width: 23px; height: 23px; }
+.rounds-empty .button-primary, .rounds-empty .button-secondary { margin-top: 8px; }
+.rounds-workspace .feedback-table th { background: var(--fb-register-header); color: var(--dash-ink); font-weight: 700; }
+.rounds-workspace .feedback-table td { vertical-align: middle; border-color: var(--fb-register-divider); }
+.rounds-workspace .feedback-table tbody tr:hover { background: var(--fb-register-hover); }
+.rounds-preview-modal.feedback-dialog {
+    inset: 0;
+    margin: auto;
+    background: var(--rounds-surface);
+    border-color: var(--fb-line);
+    overflow: hidden;
+}
+.rounds-preview-modal[open] { display: flex; flex-direction: column; }
+.rounds-preview-modal .feedback-dialog-header { flex-shrink: 0; }
+.rounds-preview-modal h2 { overflow-wrap: anywhere; }
+.rounds-preview-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rounds-preview { display: grid; gap: 20px; }
+.rounds-preview-overview { padding: 10px; border-radius: 10px; background: var(--rounds-base); font-size: 13px; flex-wrap: wrap; }
+.rounds-preview-group { margin-top: 10px; border: 1px solid var(--fb-line); border-radius: 10px; padding: 10px 12px; }
+.rounds-preview-group h4 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.rounds-preview-group small { display: block; margin-top: 2px; color: var(--fb-muted); font-size: 12px; font-weight: 400; }
+.rounds-preview ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.rounds-preview li { display: flex; align-items: center; gap: 10px; justify-content: space-between; border-top: 1px solid var(--fb-line); padding-block: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.rounds-timeline time { color: var(--fb-muted); text-align: end; }
+.rounds-preview > a { justify-self: start; gap: 8px; }
+.rounds-skeleton { display: grid; gap: 14px; }
+.rounds-skeleton span { height: 56px; background: var(--fb-line); border-radius: 10px; animation: rounds-skeleton 1s ease-in-out infinite alternate; }
+.rounds-skeleton span:last-child { width: 70%; }
+@keyframes rounds-skeleton { to { opacity: .5; } }
+@container (max-width: 850px) {
+    .rounds-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .rounds-toolbar-options { margin-inline-start: 0; }
+}
+@container (max-width: 480px) {
+    .rounds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rounds-metric { gap: 7px; padding: 10px; min-height: 70px; }
+    .rounds-metric:last-child { grid-column: 1 / -1; }
+    .rounds-search { max-width: none; flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .rounds-workspace *, .rounds-workspace *::before, .rounds-workspace *::after { animation: none !important; transition: none !important; }
+    .rounds-card:hover, .rounds-metric:hover, .rounds-metric:active { transform: none; }
+}

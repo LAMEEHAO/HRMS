@@ -183,9 +183,10 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
     private async Task SetState(Appraisal a, string next, AppraisalActor actor, string reason, CancellationToken ct)
     {
         var old = a.WorkflowState; var oldStatus = a.StatusId; a.WorkflowState = next; a.StatusId = await Status(next, ct); Stamp(a, actor);
-        db.Add(new AppraisalStatusHistory { AppraisalId = a.Id, OldStatusId = oldStatus, NewStatusId = a.StatusId, ChangedBy = actor.UserId, Remarks = Required(reason, Loc.T("a transition reason")), ChangedAt = DateTimeOffset.UtcNow });
+        var changedAt = DateTimeOffset.UtcNow;
+        db.Add(new AppraisalStatusHistory { AppraisalId = a.Id, OldStatusId = oldStatus, NewStatusId = a.StatusId, ChangedBy = actor.UserId, Remarks = Required(reason, Loc.T("a transition reason")), ChangedAt = changedAt });
         Audit("Appraisal", a.Id, next, actor, new { state = old, revision = a.ReviewRevision }, new { state = next, revision = a.ReviewRevision, reason });
-        db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{next}", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
+        db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = a.Id, State = $"{a.ReviewRevision}:{next}", CreatedAt = changedAt, NextAttemptAt = DateTimeOffset.UtcNow });
     }
     private async Task Snapshot(Appraisal a, string kind, AppraisalEdit input, AppraisalActor actor, object payload, CancellationToken ct)
     {

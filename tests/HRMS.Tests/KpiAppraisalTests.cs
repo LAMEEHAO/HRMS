@@ -76,6 +76,17 @@ public sealed partial class CompanyScopedAuthorizationTests
         await employee.ExecuteAsync("my-scorecard","save-goal",draft);
         var scorecard = Assert.Single((await employee.ListAsync("my-scorecard",null,null,null,1)).Rows);
         Assert.Equal(1,scorecard.GoalCount);Assert.Equal(100m,scorecard.GoalWeight);
+        var goalOverview = await employee.MyScorecardOverviewAsync(Today, default);
+        Assert.Equal(ids.Appraisal, goalOverview.Next?.Id);
+        var nextDeadline = Assert.Single(goalOverview.UpcomingDeadlines);
+        Assert.Equal(ids.Appraisal, nextDeadline.Id);
+        Assert.Equal(Today.AddDays(2), nextDeadline.Due);
+        Assert.Equal(0, goalOverview.GoalsAgreed);
+        Assert.Equal(100m, goalOverview.WeightAllocated);
+        var goalFilter = await employee.ReviewRegisterAsync("my-scorecard", null, null, "GOALS", 1,
+            new(Today, "action", "deadline", false, 25), true, default);
+        Assert.Equal(ids.Appraisal, Assert.Single(goalFilter.Rows).Id);
+        Assert.True(Assert.Single(goalFilter.Facets).Actionable);
         Assert.Empty((await employee.ListAsync("self-assessment",null,null,null,1)).Rows);
         var reviewerQueue = KpiService(db,s.ManagerUser,s.Company,out _);
         Assert.Empty((await reviewerQueue.ListAsync("review-subordinates",null,null,null,1)).Rows);
@@ -92,6 +103,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         await manager.ExecuteAsync("team-appraisals","submit-manager",mi);
         var hr=KpiService(db,s.HrUser,s.Company,out _);var privateNote=await KpiEdit(db,ids.Appraisal);privateNote.Comments="PRIVATE HR narrative must not leak";await hr.ExecuteAsync("staff-scorecard","private-note",privateNote);
         var before=await employee.DetailAsync("my-appraisal",ids.Appraisal);Assert.Null(before.PrivateNote);Assert.Null(before.ManagerComments);Assert.Empty(before.ManagerInputs);Assert.Null(before.ReleasedScore);
+        Assert.Empty(await employee.MyScorecardFeedbackAsync([ids.Appraisal], default));
         var selfApproval=await KpiEdit(db,ids.Appraisal);await Assert.ThrowsAsync<AppraisalRuleException>(()=>manager.ExecuteAsync("staff-scorecard","finalize",selfApproval));
         var assignment=await KpiEdit(db,ids.Appraisal);assignment.HrFinalizerId=s.Hr;await hr.ExecuteAsync("appraisal-cycles","assign-finalizer",assignment);
         var final=await KpiEdit(db,ids.Appraisal);final.Comments="Released development feedback";await hr.ExecuteAsync("staff-scorecard","finalize",final);
@@ -99,6 +111,11 @@ public sealed partial class CompanyScopedAuthorizationTests
         // Retrying the same committed operation creates no extra snapshot/history.
         var history=await db.Set<AppraisalStatusHistory>().CountAsync(x=>x.AppraisalId==ids.Appraisal);await hr.ExecuteAsync("staff-scorecard","finalize",final);Assert.Equal(history,await db.Set<AppraisalStatusHistory>().CountAsync(x=>x.AppraisalId==ids.Appraisal));
         var after=await employee.DetailAsync("my-appraisal",ids.Appraisal);Assert.Equal(80,after.ReleasedScore);Assert.Null(after.PrivateNote);Assert.DoesNotContain("PRIVATE HR",System.Text.Json.JsonSerializer.Serialize(after));Assert.Contains("Manager feedback",after.ReleasedVersions.First(x=>x.Kind=="FINAL").PayloadJson);
+        Assert.Equal(mi.Comments, (await employee.MyScorecardFeedbackAsync([ids.Appraisal], default))[ids.Appraisal]);
+        Assert.Empty(await manager.MyScorecardFeedbackAsync([ids.Appraisal], default));
+        var releasedOverview = await employee.MyScorecardOverviewAsync(Today, default);
+        Assert.Equal("FINALIZED", releasedOverview.Next?.State);
+        Assert.Empty(releasedOverview.UpcomingDeadlines);
         Assert.Equal(80m,await db.Set<AppraisalScore>().Where(x=>x.AppraisalId==ids.Appraisal).SumAsync(x=>x.WeightedScore));
         var ack=await KpiEdit(db,ids.Appraisal);ack.Comments="Read; disagreement does not alter scores";await employee.ExecuteAsync("my-appraisal","acknowledge",ack);
         var done=await db.Set<Appraisal>().AsNoTracking().SingleAsync(x=>x.Id==ids.Appraisal);Assert.Equal("ACKNOWLEDGED",done.WorkflowState);Assert.NotNull(done.AcknowledgedAt);

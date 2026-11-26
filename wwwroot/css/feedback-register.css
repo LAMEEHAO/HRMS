@@ -1,0 +1,108 @@
+/* Theme accents and shared light surfaces for 360° Appraisal. */
+:root {
+    --fb-register-canvas: color-mix(in srgb, var(--dash-canvas) 94%, var(--dash-blue));
+    --fb-register-surface: #fff;
+    --fb-register-border: #e2e5ee;
+    --fb-register-shadow: 0 1px 3px rgb(16 24 40 / .08);
+    --fb-register-ink: #182230;
+    --fb-register-muted: #626b7a;
+    --fb-register-disabled: #6b7280;
+    --fb-register-header: #f4f6fa;
+    --fb-register-divider: #eef0f5;
+    --fb-register-hover: color-mix(in srgb, var(--dash-blue) 4%, var(--fb-register-surface));
+    --fb-register-accent: var(--dash-blue-dark);
+    --fb-register-glow: 0 0 0 3px color-mix(in srgb, var(--dash-blue) 15%, transparent);
+    --fb-register-note: color-mix(in srgb, var(--dash-blue) 8%, var(--fb-register-surface));
+    --fb-register-progress-panel: var(--fb-register-hover);
+    --fb-register-accent-fill: color-mix(in srgb, var(--dash-blue) 16%, var(--fb-register-surface));
+    --fb-register-accent-text: color-mix(in srgb, var(--fb-register-accent) 78%, var(--fb-register-ink));
+    --fb-register-accent-border: color-mix(in srgb, var(--dash-blue) 34%, var(--fb-register-surface));
+    --fb-register-green-fill: #dcf4e8;
+    --fb-register-green-text: #145638;
+    --fb-register-green-border: #a6d4bb;
+    --fb-register-gray-fill: #f0f2f6;
+    --fb-register-gray-text: #374151;
+    --fb-register-gray-border: #c9cfd9;
+    --fb-register-red-fill: #fde9e8;
+    --fb-register-red-text: #8a211c;
+    --fb-register-red-border: #eeb8b4;
+    --fb-register-amber-fill: #fff0d4;
+    --fb-register-amber-text: #744209;
+    --fb-register-amber-border: #e8cb90;
+}
+
+/* Custom colors can be very light, so use a darker shade for white button labels. */
+html[data-theme="custom"] {
+    --fb-register-accent: color-mix(in srgb, var(--dash-blue) 32%, var(--fb-register-ink));
+}
+
+.dashboard-main:has(.feedback-register) { background: var(--fb-register-canvas); }
+
+.feedback-page.feedback-register {
+    --dash-blue: var(--fb-register-accent);
+    --dash-blue-soft: var(--fb-register-accent-fill);
+    --dash-ink: var(--fb-register-ink);
+    accent-color: var(--fb-register-accent);
+    --fb-line: var(--fb-register-border);
+    --fb-muted: var(--fb-register-muted);
+    color: var(--fb-register-ink);
+}
+.feedback-register :is(.feedback-card, .feedback-dialog, .rounds-preview-group, .detail-answers li),
+.feedback-register > .feedback-empty,
+.feedback-register .feedback-perspectives > div {
+    background: var(--fb-register-surface);
+    border: 1px solid var(--fb-register-border);
+    box-shadow: var(--fb-register-shadow);
+}
+.feedback-register .feedback-dialog {
+    --fb-line: var(--fb-register-border);
+    --fb-muted: var(--fb-register-muted);
+    /* Keep stacked overlays clearly separated from the dimmed dashboard. */
+    box-shadow: var(--fb-register-shadow), 0 24px 70px rgb(15 23 42 / .22);
+}
+.feedback-register :is(.feedback-dialog-header, .feedback-dialog-footer) {
+    background: var(--fb-register-surface);
+    border-color: var(--fb-register-border);
+}
+.feedback-register :is(.detail-confidential, .rounds-confidential, .feedback-notice) {
+    background: var(--fb-register-note);
+    border: 1px solid var(--fb-register-accent-border);
+    border-inline-start: 3px solid var(--fb-register-accent);
+    box-shadow: var(--fb-register-shadow);
+}
+.feedback-register :is(.feedback-pill, .detail-perspective) {
+    --fb-label-fill: var(--fb-register-gray-fill);
+    --fb-label-text: var(--fb-register-gray-text);
+    --fb-label-border: var(--fb-register-gray-border);
+    background: var(--fb-label-fill);
+    color: var(--fb-label-text);
+    border: 1px solid var(--fb-label-border);
+}
+.feedback-register .feedback-pill:is([data-state=open], [data-state=in-progress]),
+.feedback-register .detail-perspective[data-type=PEER] {
+    --fb-label-fill: var(--fb-register-accent-fill);
+    --fb-label-text: var(--fb-register-accent-text);
+    --fb-label-border: var(--fb-register-accent-border);
+}
+.feedback-register .feedback-pill:is([data-state=submitted], [data-state=released]),
+.feedback-register .detail-perspective[data-type=MANAGER] {
+    --fb-label-fill: var(--fb-register-green-fill);
+    --fb-label-text: var(--fb-register-green-text);
+    --fb-label-border: var(--fb-register-green-border);
+}
+.feedback-register .feedback-pill:is([data-state=overdue], [data-state=cancelled]) {
+    --fb-label-fill: var(--fb-register-red-fill);
+    --fb-label-text: var(--fb-register-red-text);
+    --fb-label-border: var(--fb-register-red-border);
+}
+.feedback-register .feedback-pill[data-state=due-soon],
+.feedback-register .detail-perspective[data-type=DIRECT_REPORT] {
+    --fb-label-fill: var(--fb-register-amber-fill);
+    --fb-label-text: var(--fb-register-amber-text);
+    --fb-label-border: var(--fb-register-amber-border);
+}
+.feedback-register :is(button, select, input):disabled,
+.feedback-register :is(button, a)[aria-disabled=true] {
+    color: var(--fb-register-disabled);
+    opacity: 1;
+}

@@ -49,7 +49,7 @@ public abstract class AuditTrailPageModel(AuditTrailReadService reader, INavigat
                 if (Definition is null) return Forbid();
                 FilterError = ex.Message;
                 // Do not present unrelated unfiltered results as the requested search.
-                Result = Result with { Rows = [], Total = 0, PageNumber = 1, Filtered = true };
+                Result = Result with { Rows = [], Total = 0, PageNumber = 1, Filtered = true, ActionCounts = new Dictionary<string, int>(), Activity = [] };
                 Response.StatusCode = 400;
                 return Page();
             }
@@ -57,17 +57,28 @@ public abstract class AuditTrailPageModel(AuditTrailReadService reader, INavigat
         }
     }
 
-    public string Link(int page = 1, bool clear = false, string? scope = null)
+    public string Link(int page = 1, bool clear = false, string? scope = null, string? remove = null,
+        string? action = null, DateOnly? day = null, bool? ascending = null, string? view = null)
     {
         var values = new Dictionary<string, string?> { ["Filter.Scope"] = scope ?? Filter.Scope };
         if (!clear)
         {
             values["Filter.From"] = Filter.From?.ToString("yyyy-MM-dd");
             values["Filter.To"] = Filter.To?.ToString("yyyy-MM-dd");
+            values["Filter.ActivityDay"] = (day ?? Filter.ActivityDay)?.ToString("yyyy-MM-dd");
             values["Filter.Area"] = Filter.Area; values["Filter.Action"] = Filter.Action;
             values["Filter.Actor"] = Filter.Actor?.ToString(); values["Filter.Search"] = Filter.Search;
             values["Filter.PageNumber"] = page.ToString();
+            if (remove is not null)
+            {
+                if (remove == "Dates") { values.Remove("Filter.From"); values.Remove("Filter.To"); }
+                else values.Remove("Filter." + remove);
+            }
+            if (action is not null) values["Filter.Action"] = action;
         }
+        values["Filter.PageSize"] = Filter.PageSize is 10 or 50 or 100 ? Filter.PageSize.ToString() : null;
+        values["Filter.View"] = (view ?? Filter.View) == "table" ? "table" : null;
+        values["Filter.Ascending"] = (ascending ?? Filter.Ascending) ? "true" : null;
         return QueryHelpers.AddQueryString(Request.PathBase + Request.Path, values);
     }
 }
