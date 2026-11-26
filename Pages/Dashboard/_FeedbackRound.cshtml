@@ -3,120 +3,42 @@
 @using HrmsLogin.Pages.Dashboard
 @{
     var round = Model.Round!;
-    var version = Convert.ToBase64String(round.RowVersion);
+    var submitted = Model.Tasks.Count(t => t.Assignment.SubmittedAt != null);
+    var inProgress = Model.Tasks.Count(t => t.Assignment.SubmittedAt == null && t.Assignment.SavedAt != null);
+    var notStarted = Model.Tasks.Count(t => t.Assignment.SubmittedAt == null && t.Assignment.SavedAt == null);
+    var overdue = Model.Tasks.Count(t => t.Assignment.SubmittedAt == null && round.State == "OPEN" && round.DueDate < Model.Today);
     var tab = Model.Tab is "summary" or "settings" ? Model.Tab : "assignments";
-    var statuses = new[] {
-        ("Submitted", "submitted", "met"), ("In progress", "in-progress", "missing"),
-        ("Not started", "not-started", "circle"), ("Overdue", "overdue", "overdue")
-    };
-    var counts = Model.Tasks.ToLookup(t => FeedbackModel.State(t, Model.Today));
-    var submitted = counts["Submitted"].Count();
-    var total = Model.Tasks.Count;
-    var percent = total > 0 ? (int)Math.Round(submitted * 100d / total) : 0;
-    var days = round.DueDate.DayNumber - Model.Today.DayNumber;
-    var deadline = round.State is "RELEASED" or "CANCELLED" ? L["Review deadline"] : days switch
-    {
-        < 0 => L["Overdue"], 0 => L["Due today"], 1 => L["Due tomorrow"], _ => L["Due in {0} days", days]
-    };
-    var deadlineTone = round.State is "DRAFT" or "OPEN" ? days < 0 ? "overdue" : days < 3 ? "soon" : null : null;
-    var stages = new[] { ("DRAFT", "Draft"), ("OPEN", "Open"), ("RELEASED", "Released") };
-    var currentStage = Array.FindIndex(stages, step => step.Item1 == round.State);
-    var canRemind = round.State == "OPEN" && Model.Can("edit") && submitted < total;
-    bool CanRelease(IGrouping<long, FeedbackTask> group) => round.State == "OPEN" && Model.Can("approve") && Model.Actor.EmployeeId.HasValue &&
-        !Model.Tasks.Any(t => t.Assignment.ReviewerId == Model.Actor.EmployeeId) &&
-        !Model.Summaries.Any(s => s.EmployeeId == group.Key) &&
-        group.All(t => t.Assignment.SubmittedAt != null) && group.GroupBy(t => t.Assignment.Perspective).Any(p => p.Count() >= 3);
-    var canReleaseRound = total > 0 && submitted == total && Model.Tasks.GroupBy(t => t.Assignment.EmployeeId).Any(CanRelease);
+    var version = Convert.ToBase64String(round.RowVersion);
 }
-<div class="feedback-detail" data-feedback-detail>
-<nav class="detail-breadcrumb" aria-label="@L["Breadcrumb"]">
-    <div>
-        <a class="feedback-back" href="@Model.Link()" aria-label="@L["Back to feedback rounds"]">
-            @await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Feedback rounds"]
-        </a>
-        <span aria-hidden="true">/</span><span aria-current="page">@round.Name</span>
-    </div>
-    @if (Model.CanViewCycle)
-    {
-        <a class="button-secondary" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
-           asp-route-section="appraisal-cycles" asp-route-Mode="cycle" asp-route-Id="@round.CycleId">
-            @await Html.PartialAsync("_CorporateKpiIcon", "calendar") @L["View appraisal cycle"]
-        </a>
-    }
-</nav>
-<section class="feedback-card detail-hero">
-    <div class="detail-hero-top">
-        <div class="detail-hero-main">
-            <div class="detail-hero-badges">
-                <span class="detail-type">@await Html.PartialAsync("_CorporateKpiIcon", round.Kind == "PEER" ? "messages" : "target") @(round.Kind == "PEER" ? L["Peer feedback"] : L["360° feedback"])</span>
-                <span class="feedback-pill" data-state="@round.State.ToLowerInvariant()">@FeedbackModel.Label(round.State)</span>
-            </div>
-            <h1>@round.Name</h1>
-            <div class="detail-deadline" data-tone="@deadlineTone">
-                @await Html.PartialAsync("_CorporateKpiIcon", "calendar") <strong>@deadline</strong>
-                <time datetime="@round.DueDate.ToString("yyyy-MM-dd")">@round.DueDate.ToString("dd MMM yyyy")</time>
-            </div>
-            <ol class="detail-lifecycle" aria-label="@L["Round lifecycle"]">
-            @for (var i = 0; i < stages.Length; i++)
-            {
-                <li data-done="@(i < currentStage ? "true" : null)" aria-current="@(i == currentStage ? "step" : null)">
-                    <span aria-hidden="true">@(i < currentStage ? "✓" : (i + 1).ToString())</span>@L[stages[i].Item2]
-                </li>
-            }
-            </ol>
-        </div>
-        <div class="detail-hero-side">
-            <div class="detail-ring" aria-hidden="true" data-digits="@percent.ToString().Length">
-                <svg viewBox="0 0 88 88"><circle cx="44" cy="44" r="36"/><circle cx="44" cy="44" r="36" pathLength="100" stroke-dasharray="100" stroke-dashoffset="@(100 - percent)"/></svg>
-                <strong>@(percent)%</strong>
-            </div>
-            <div class="detail-progress">
-                <span>@L["{0} of {1} submitted", submitted, total]</span>
-                @if (round.State == "DRAFT" && Model.Can("approve"))
-                {
-                    <button type="button" class="button-primary" data-feedback-open="feedback-open-round">@L["Open round"]</button>
-                    <dialog class="feedback-dialog feedback-confirm" id="feedback-open-round" aria-labelledby="feedback-open-title"><form method="post" asp-route-Id="@round.Id" asp-route-operation="open"><input type="hidden" name="Input.Version" value="@version" /><div class="feedback-dialog-body"><h2 id="feedback-open-title">@L["Ready for reviewers?"]</h2><p>@L["Opening locks the questions and reviewer assignments. Assigned employees will receive a notification."]</p></div><footer class="feedback-dialog-footer"><button class="button-secondary" type="button" data-feedback-close>@L["Check again"]</button><button class="button-primary" type="submit">@L["Open round"]</button></footer></form></dialog>
-                }
-                else if (canRemind)
-                {
-                    <button type="button" class="button-primary" data-detail-remind="all">@L["Send reminders"]</button>
-                }
-                else if (round.State is "OPEN" or "RELEASED" && tab != "summary")
-                {
-                    <a class="button-primary" href="@Model.Link(round.Id, "summary")">@(canReleaseRound ? L["Release summary"] : L["View summary"])</a>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="detail-stats" role="group" aria-label="@L["Filter assignments by status"]">
-    @foreach (var (label, key, icon) in statuses)
-    {
-        var count = counts[label].Count();
-        <button type="button" class="detail-stat" data-detail-stat="@key" data-dashboard-press-card data-zero="@(count == 0 ? "true" : null)" aria-pressed="false"
-                data-assignments-url="@Model.Link(round.Id)" data-count="@count">
-            <span class="detail-stat-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-            <span><strong aria-hidden="true" data-detail-number>@count</strong><span class="sr-only">@count</span><span>@L[label]</span></span>
-        </button>
-    }
-    </div>
+<a class="feedback-back" href="@Model.Link()">@L["Back to feedback rounds"]</a>
+<section class="feedback-round-hero feedback-card"><div><span class="feedback-type">@(round.Kind == "PEER" ? L["Peer feedback"].Value : L["360° feedback"].Value)</span><h2>@round.Name</h2><p>@L["Due {0}", round.DueDate.ToString("dd MMM yyyy")] <span class="feedback-pill" data-state="@round.State.ToLowerInvariant()">@FeedbackModel.Label(round.State)</span></p></div><div class="feedback-round-completion"><strong>@submitted / @Model.Tasks.Count</strong><span>@L["reviews submitted"]</span><progress value="@submitted" max="@Math.Max(1, Model.Tasks.Count)">@submitted</progress></div>
+@if (round.State == "DRAFT" && Model.Can("approve")) { <button type="button" class="button-primary" data-feedback-open="feedback-open-round">@L["Open round"]</button><dialog class="feedback-dialog feedback-confirm" id="feedback-open-round" aria-labelledby="feedback-open-title"><form method="post" asp-route-Id="@round.Id" asp-route-operation="open"><input type="hidden" name="Input.Version" value="@version" /><div class="feedback-dialog-body"><h2 id="feedback-open-title">@L["Ready for reviewers?"]</h2><p>@L["Opening locks the questions and reviewer assignments. Assigned employees will receive a notification."]</p></div><footer class="feedback-dialog-footer"><button class="button-secondary" type="button" data-feedback-close>@L["Check again"]</button><button class="button-primary" type="submit">@L["Open round"]</button></footer></form></dialog> }
 </section>
-<nav class="detail-tabs" aria-label="@L["Round details"]" style="--detail-tab:@(tab == "summary" ? 1 : tab == "settings" ? 2 : 0)">
-    <span class="detail-tab-indicator" aria-hidden="true"></span>
-    <a aria-current="@(tab == "assignments" ? "page" : null)" href="@Model.Link(round.Id)">@L["Assignments"] <span class="detail-tab-count">@total</span></a>
-    <a aria-current="@(tab == "summary" ? "page" : null)" href="@Model.Link(round.Id, "summary")">@L["Summary"]</a>
-    <a aria-current="@(tab == "settings" ? "page" : null)" href="@Model.Link(round.Id, "settings")">@L["Settings"]</a>
-</nav>
-<div class="detail-confidential">
-    @await Html.PartialAsync("_CorporateKpiIcon", "lock") <span>@L["Only authorized HR can read individual responses. They are never released to employees."]</span>
-</div>
-@if (canRemind) { @await Html.PartialAsync("_FeedbackRoundReminder", Model) }
-<div class="detail-tab-panel">
+<div class="feedback-stats">@foreach (var stat in new[] { ("Submitted", submitted), ("In progress", inProgress), ("Not started", notStarted), ("Overdue", overdue) }) { <div class="feedback-stat"><span class="feedback-stat-icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", stat.Item1 == "Submitted" ? "met" : stat.Item1 == "Overdue" ? "overdue" : "missing")</span><div><strong>@stat.Item2</strong><span>@L[stat.Item1]</span></div></div> }</div>
+@if (Model.CanViewCycle) { <a class="feedback-back" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="appraisal-cycles" asp-route-Mode="cycle" asp-route-Id="@round.CycleId">@L["View appraisal cycle"]</a> }
+<nav class="feedback-tabs" aria-label="@L["Round details"]"><a class="@(tab == "assignments" ? "is-active" : null)" href="@Model.Link(round.Id)">@L["Assignments"]</a><a class="@(tab == "summary" ? "is-active" : null)" href="@Model.Link(round.Id, "summary")">@L["Summary"]</a><a class="@(tab == "settings" ? "is-active" : null)" href="@Model.Link(round.Id, "settings")">@L["Settings"]</a></nav>
 @if (tab == "assignments")
 {
-    @await Html.PartialAsync("_FeedbackRoundAssignments", Model)
+<section class="feedback-card"><div class="feedback-section-head"><div><h2>@L["Review assignments"]</h2><p>@L["Only authorized HR can read individual responses. They are never released to employees."]</p></div>@if (round.State == "DRAFT" && Model.Can("edit")) { <button type="button" class="button-primary" data-feedback-open="feedback-add-reviewer">@L["Add reviewer"]</button> }</div>
+<div class="feedback-table-wrap"><table class="feedback-table"><thead><tr><th>@L["Reviewee"]</th><th>@L["Reviewer"]</th><th>@L["Perspective"]</th><th>@L["Status"]</th><th>@L["Response"]</th></tr></thead><tbody>
+@foreach (var task in Model.Tasks)
+{
+    <tr><td>@task.Employee</td><td>@task.Reviewer</td><td>@FeedbackModel.Label(task.Assignment.Perspective)</td><td><span class="feedback-pill" data-state="@FeedbackModel.State(task, Model.Today).Replace(" ", "-").ToLowerInvariant()">@FeedbackModel.State(task, Model.Today)</span></td><td>
+    @if (task.Assignment.SubmittedAt != null)
+    {
+        var questions = FeedbackService.Read<string[]>(round.QuestionsJson);
+        var answers = FeedbackService.Read<List<FeedbackAnswer>>(task.Assignment.AnswersJson);
+        <details class="feedback-response"><summary>@L["Read response"]</summary><div>@for (var i = 0; i < questions.Length; i++) { <article><strong>@questions[i]</strong><span>@answers.ElementAtOrDefault(i)?.Rating / 5</span><p>@answers.ElementAtOrDefault(i)?.Comment</p></article> }</div></details>
+    }
+    else if (round.State == "DRAFT" && Model.Can("edit"))
+    { <form method="post" asp-route-Id="@round.Id" asp-route-operation="remove"><input type="hidden" name="Input.Version" value="@version" /><input type="hidden" name="Input.Employee" value="@task.Assignment.EmployeeId" /><input type="hidden" name="Input.Reviewer" value="@task.Assignment.ReviewerId" /><button class="feedback-text-button" type="submit">@L["Remove"]</button></form> }
+    else { <span class="feedback-muted">@L["Not submitted"]</span> }
+    </td></tr>
+}
+</tbody></table></div><p class="feedback-table-hint">@L["Swipe horizontally to see all columns."]</p></section>
 @if (round.State == "DRAFT" && Model.Can("edit"))
 {
-<dialog class="feedback-dialog" id="feedback-add-reviewer" aria-labelledby="feedback-add-title"><form method="post" asp-route-Id="@round.Id" asp-route-operation="assign"><input type="hidden" name="Input.Version" value="@version" /><header class="feedback-dialog-header"><h2 id="feedback-add-title">@L["Add a reviewer"]</h2><button type="button" class="feedback-icon-button" data-feedback-close aria-label="@L["Close add reviewer"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header><div class="feedback-dialog-body feedback-fields"><div class="field feedback-wide"><label asp-for="Input.Employee">@L["Reviewee"]</label><select asp-for="Input.Employee">@foreach (var p in Model.People.Where(p => p.Id != Model.Actor.EmployeeId)) { <option value="@p.Id" data-feedback-superior="@p.SuperiorId">@p.Name</option> }</select></div><div class="field feedback-wide"><label asp-for="Input.Reviewer">@L["Reviewer"]</label><select asp-for="Input.Reviewer" required><option value="">@L["Choose reviewer"]</option>@foreach (var p in Model.People) { <option value="@p.Id" data-feedback-superior="@p.SuperiorId">@p.Name</option> }</select></div><p class="feedback-muted feedback-wide" data-feedback-no-peers hidden>@L["No eligible peers match the selected reviewees."]</p><div class="field feedback-wide"><label asp-for="Input.Perspective">@L["Perspective"]</label><select asp-for="Input.Perspective">@foreach (var p in FeedbackService.Perspectives.Where(p => round.Kind != "PEER" || p == "PEER")) { <option value="@p">@FeedbackModel.Label(p)</option> }</select></div></div><footer class="feedback-dialog-footer"><button type="button" class="button-secondary" data-feedback-close>@L["Cancel"]</button><button type="submit" class="button-primary">@L["Add reviewer"]</button></footer></form></dialog>
+<dialog class="feedback-dialog" id="feedback-add-reviewer" aria-labelledby="feedback-add-title"><form method="post" asp-route-Id="@round.Id" asp-route-operation="assign"><input type="hidden" name="Input.Version" value="@version" /><header class="feedback-dialog-header"><h2 id="feedback-add-title">@L["Add a reviewer"]</h2><button type="button" class="feedback-icon-button" data-feedback-close aria-label="@L["Close add reviewer"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header><div class="feedback-dialog-body feedback-fields"><div class="field feedback-wide"><label asp-for="Input.Employee">@L["Reviewee"]</label><select asp-for="Input.Employee">@foreach (var p in Model.People.Where(p => p.Id != Model.Actor.EmployeeId)) { <option value="@p.Id">@p.Name</option> }</select></div><div class="field feedback-wide"><label asp-for="Input.Reviewer">@L["Reviewer"]</label><select asp-for="Input.Reviewer">@foreach (var p in Model.People) { <option value="@p.Id">@p.Name</option> }</select></div><div class="field feedback-wide"><label asp-for="Input.Perspective">@L["Perspective"]</label><select asp-for="Input.Perspective">@foreach (var p in FeedbackService.Perspectives.Where(p => round.Kind != "PEER" || p == "PEER")) { <option value="@p">@FeedbackModel.Label(p)</option> }</select></div></div><footer class="feedback-dialog-footer"><button type="button" class="button-secondary" data-feedback-close>@L["Cancel"]</button><button type="submit" class="button-primary">@L["Add reviewer"]</button></footer></form></dialog>
 }
 }
 else if (tab == "summary")
@@ -126,7 +48,7 @@ else if (tab == "summary")
     {
         var summary = Model.Summaries.FirstOrDefault(s => s.EmployeeId == group.Key);
         var ratings = FeedbackService.Aggregate(group.Select(t => t.Assignment));
-        var canRelease = CanRelease(group);
+        var canRelease = round.State == "OPEN" && summary == null && Model.Can("approve") && group.All(t => t.Assignment.SubmittedAt != null) && ratings.Count > 0 && !Model.Tasks.Any(t => t.Assignment.ReviewerId == Model.Actor.EmployeeId);
         <section class="feedback-card feedback-summary-card"><div class="feedback-section-head"><h2>@group.First().Employee</h2><span class="feedback-pill" data-state="@(summary != null ? "submitted" : "draft")">@(summary != null ? L["Released"].Value : L["HR preview"].Value)</span></div><div class="feedback-perspectives">
         @foreach (var perspective in group.Select(t => t.Assignment.Perspective).Distinct())
         {
@@ -158,6 +80,3 @@ else
     }
     </section>
 }
-
-</div>
-</div>

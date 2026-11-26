@@ -13,11 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Dashboard;
 
-public sealed record MyProfileTab(string Key, string Label, string Slug, bool Allowed)
-{
-    public bool CanEdit { get; init; }
-    public bool CanCreate { get; init; }
-}
+public sealed record MyProfileTab(string Key, string Label, string Slug, bool Allowed);
 
 [Authorize]
 public sealed class MyProfileModel(
@@ -98,9 +94,6 @@ public sealed class MyProfileModel(
     public bool HasEmployee => Employee is not null;
     public bool CanEditCurrent { get; private set; }
     public bool CanEditPhoto { get; private set; }
-    public (int Years, int Months) Tenure { get; private set; }
-    public EmergencyForm? EmergencyDraft { get; private set; }
-
     public async Task<IActionResult> OnPostChangeDisplayNameAsync(string roleDashboard, string? section, CancellationToken cancellationToken)
     {
         var result = await PrepareAsync(roleDashboard, section, cancellationToken);
@@ -219,7 +212,7 @@ public sealed class MyProfileModel(
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = personalChanges });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Profile updated");
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Personal information saved.");
         return RedirectToProfile(roleDashboard, "personal");
     }
 
@@ -276,7 +269,7 @@ public sealed class MyProfileModel(
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = contactChanges });
         await db.SaveChangesAsync(cancellationToken);
 
-        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Profile updated");
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Contact information saved.");
         return RedirectToProfile(roleDashboard, "contact");
     }
 
@@ -292,11 +285,7 @@ public sealed class MyProfileModel(
         await ValidateReferenceAsync(emergency.RelationshipId, "RELATIONSHIP", nameof(emergency.RelationshipId), cancellationToken);
         if (string.IsNullOrWhiteSpace(emergency.ContactNumber) && string.IsNullOrWhiteSpace(emergency.Email))
             ModelState.AddModelError(nameof(emergency.ContactNumber), HrmsLogin.Services.Localization.Loc.T("Enter a contact number or email address."));
-        if (!ModelState.IsValid)
-        {
-            EmergencyDraft = emergency;
-            return Page();
-        }
+        if (!ModelState.IsValid) return Page();
 
         EmployeeEmergencyContact contact;
         var action = AuditAction.Update;
@@ -734,12 +723,7 @@ public sealed class MyProfileModel(
                         || item.Slug.Equals(definition.Slug, StringComparison.OrdinalIgnoreCase)));
             }
 
-            var access = sectionAccess ?? umbrella;
-            tabs.Add(new MyProfileTab(definition.Key, definition.Label, definition.Slug, allowed)
-            {
-                CanEdit = SupportsEdit(definition.Key) && (!navigation.IsDatabaseDriven || access?.CanEdit == true),
-                CanCreate = SupportsCreate(definition.Key) && (!navigation.IsDatabaseDriven || access?.CanCreate == true)
-            });
+            tabs.Add(new MyProfileTab(definition.Key, definition.Label, definition.Slug, allowed));
             if (definition.Key == Section) selectedAccess = sectionAccess;
         }
 
@@ -749,9 +733,10 @@ public sealed class MyProfileModel(
         var actionAccess = selectedAccess ?? umbrella;
         CanEditPhoto = await ProfileImageService.MayEditOwnAsync(navigation, User, cancellationToken);
         CanViewSensitiveCurrent = actionAccess?.CanViewSensitive == true;
-        var currentTab = tabs.Single(tab => tab.Key == Section);
-        CanEditCurrent = currentTab.CanEdit;
-        CanCreateCurrent = currentTab.CanCreate;
+        var sectionSupportsEdit = Section is "personal" or "contact" or "emergency" or "bank" or "dependants" or "documents";
+        CanEditCurrent = sectionSupportsEdit && (navigation.IsDatabaseDriven ? actionAccess?.CanEdit == true : true);
+        CanCreateCurrent = Section is "emergency" or "dependants" or "documents"
+            && (navigation.IsDatabaseDriven ? actionAccess?.CanCreate == true : true);
         CanDeleteCurrent = Section is "emergency" or "dependants" or "documents"
             && (navigation.IsDatabaseDriven ? actionAccess?.CanDelete == true : true);
 
@@ -779,14 +764,6 @@ public sealed class MyProfileModel(
                 && value.CompanyId == companyId && value.DeletedAt == null, cancellationToken);
         if (Employee is null) return null;
 
-        if (Section == "employment")
-        {
-            var today = await companyTime.GetTodayAsync(cancellationToken);
-            var start = Employee.DateOfJoining;
-            var months = Math.Max(0, (today.Year - start.Year) * 12 + today.Month - start.Month);
-            if (months > 0 && start.AddMonths(months) > today) months--;
-            Tenure = (months / 12, months % 12);
-        }
         await LoadProfileDataAsync(Employee.Id, companyId, cancellationToken);
         if (loadInputs) PopulateInputs();
         return null;
@@ -1038,9 +1015,6 @@ public sealed class MyProfileModel(
         User.FindFirstValue(ClaimTypes.NameIdentifier)!,
         NumberStyles.Integer,
         CultureInfo.InvariantCulture);
-
-    private static bool SupportsEdit(string section) => section is "personal" or "contact" or "emergency" or "bank" or "dependants" or "documents";
-    private static bool SupportsCreate(string section) => section is "emergency" or "dependants" or "documents";
 
     private static string NormalizeSection(string? value) =>
         SectionDefinitions.Any(section => section.Key.Equals(value, StringComparison.OrdinalIgnoreCase))

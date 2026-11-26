@@ -11,37 +11,30 @@
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" />
-@if (Model.IsHr) { <link rel="stylesheet" href="~/css/feedback-register.css" asp-append-version="true" /> }
-<div class="company-page setup-page kpi-appraisal-page feedback-page @(Model.IsHr ? "feedback-register" : null)">
-    @if (Model.Round == null)
-    {
+<div class="company-page setup-page kpi-appraisal-page feedback-page">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span aria-hidden="true">/</span><span>@L["Feedback"]</span><strong>@Model.Title</strong></nav>
     <header class="feedback-heading"><div><span class="page-kicker">@L["Feedback & development"]</span><h1>@Model.Title</h1><p>@(Model.IsHr ? L["Gather different perspectives. Share a considered, confidential summary."] : L["Share helpful feedback with colleagues. Save a draft and finish when ready."])</p></div>
         @if (Model.IsHr && Model.Id == null && Model.Ready && Model.Can("create")) { <button type="button" class="button-primary" data-feedback-open="feedback-create" data-feedback-auto="@(Model.Create ? "true" : null)">@L["Create round"]</button> }
     </header>
-    }
-    @if (Model.Round == null && Model.IsHr && Model.CycleFilter.HasValue) { <div class="feedback-notice"><strong>@Model.AllCycles.FirstOrDefault(c => c.Id == Model.CycleFilter)?.CycleName</strong><span>@L["Feedback rounds for this cycle."]</span><a href="@Url.Page("/Dashboard/Feedback", new { roleDashboard=Model.Definition.Slug, section=Model.Section })">@L["All rounds"]</a></div> }
-    @if (Model.Message is { } message)
-    {
-        var draftSaved = message == L["Draft round created. Check assignments, then open it when ready."].Value;
-        <div class="feedback-notice" role="status" data-toast="@(Model.Round != null && !draftSaved ? "success" : null)">
-            @if (draftSaved) { <span class="feedback-created-check">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span> }
-            @message
-        </div>
-    }
+    @if (Model.IsHr && Model.CycleFilter.HasValue) { <div class="feedback-notice"><strong>@Model.AllCycles.FirstOrDefault(c => c.Id == Model.CycleFilter)?.CycleName</strong><span>@L["Feedback rounds for this cycle."]</span><a href="@Url.Page("/Dashboard/Feedback", new { roleDashboard=Model.Definition.Slug, section=Model.Section })">@L["All rounds"]</a></div> }
+    @if (Model.Message != null) { <div class="feedback-notice" role="status">@Model.Message</div> }
     <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
     @if (!Model.Ready)
     { <section class="feedback-empty"><h2>@L["Feedback setup required"]</h2><p>@L["The feedback database migration must be installed before rounds can be created. Existing appraisals are unchanged."]</p></section> }
     else if (Model.Current != null) { @await Html.PartialAsync("_FeedbackReview", Model) }
-    else if (Model.Round != null)
-    {
-        <link rel="stylesheet" href="~/css/feedback-round-detail.css" asp-append-version="true" />
-        @await Html.PartialAsync("_FeedbackRound", Model)
-    }
+    else if (Model.Round != null) { @await Html.PartialAsync("_FeedbackRound", Model) }
     else if (Model.IsHr)
     {
-        <link rel="stylesheet" href="~/css/feedback-rounds.css" asp-append-version="true" />
-        @await Html.PartialAsync("_FeedbackRounds", Model)
+        <section class="feedback-card">
+            <div class="feedback-section-head"><div><h2>@L["Feedback rounds"]</h2><p>@L["Prepare assignments, collect responses, then release a summary."]</p></div><span class="feedback-count">@L["{0} rounds", Model.Rounds.Count]</span></div>
+            @if (Model.Rounds.Count == 0) { <div class="feedback-empty"><span class="feedback-empty-mark" aria-hidden="true">360°</span><h3>@L["Start a conversation about growth"]</h3><p>@L["Create a peer or 360° round to gather useful perspectives."]</p></div> }
+            else
+            {
+                <div class="feedback-table-wrap"><table class="feedback-table"><thead><tr><th>@L["Round"]</th><th>@L["Cycle"]</th><th>@L["Status"]</th><th>@L["Completion"]</th><th>@L["Deadline"]</th><th aria-label="@L["Open round"]"></th></tr></thead><tbody>
+                @foreach (var r in Model.Rounds) { <tr><td><a class="feedback-round-link" href="@Model.Link(r.Id)">@r.Name</a><small>@L["Created {0}", Model.Local(r.CreatedAt)]</small></td><td>@(Model.AllCycles.FirstOrDefault(c => c.Id == r.CycleId)?.CycleName ?? L["Historical cycle"].Value)<small>@(r.Kind == "PEER" ? L["Peer feedback"] : L["360° feedback"])</small></td><td><span class="feedback-pill" data-state="@r.State.ToLowerInvariant()">@FeedbackModel.Label(r.State)</span></td><td>@{ var count = Model.Counts.GetValueOrDefault(r.Id); }<div class="feedback-list-completion"><strong>@(count?.Submitted ?? 0) / @(count?.Total ?? 0)</strong><progress value="@(count?.Submitted ?? 0)" max="@Math.Max(1, count?.Total ?? 0)" aria-label="@L["Reviews submitted"]"></progress></div></td><td class="feedback-numeric">@r.DueDate.ToString("dd MMM yyyy")</td><td><a class="button-secondary" href="@Model.Link(r.Id)">@L["Open round"]</a></td></tr> }
+                </tbody></table></div><p class="feedback-table-hint">@L["Swipe horizontally to see all columns."]</p>
+            }
+        </section>
         @if (Model.Can("create")) { @await Html.PartialAsync("_FeedbackCreate", Model) }
     }
     else
@@ -62,4 +55,4 @@
         @if (filtered.Count == 0) { <section class="feedback-empty"><h2>@(submitted ? L["No submitted reviews yet"] : L["You're up to date"])</h2><p>@(submitted ? L["Completed feedback will stay here for your reference."] : L["New review assignments will appear here. Check the review-type filter if needed."])</p></section> }
     }
 </div>
-@section Scripts { <script src="~/js/feedback.js" asp-append-version="true" defer></script> <script src="~/js/feedback-rounds.js" asp-append-version="true" defer></script> <script src="~/js/feedback-round-detail.js" asp-append-version="true" defer></script> }
+@section Scripts { <script src="~/js/feedback.js" asp-append-version="true" defer></script> }

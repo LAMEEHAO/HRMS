@@ -1,5 +1,0 @@
-@model HrmsLogin.Models.Employee
-<span class="score-pill" data-tone="@(Model.IsActive ? "complete" : "neutral")">
-    @await Html.PartialAsync("_CorporateKpiIcon", Model.IsActive ? "met" : "circle")
-    @(Model.EmploymentStatus?.ValueName ?? (Model.IsActive ? L["Active"].Value : L["Inactive"].Value))
-</span>

@@ -15,7 +15,6 @@
     <title>@ViewData["Title"] - @systemName</title>
     <meta name="description" content="@L["Secure {0} account access", systemName]" />
     <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/select-controls.css" asp-append-version="true" />
 </head>
 <body>
     <partial name="_LanguageSwitcher" view-data='@(new ViewDataDictionary(ViewData) { ["LanguageSwitcherClass"] = "language-switcher--auth" })' />

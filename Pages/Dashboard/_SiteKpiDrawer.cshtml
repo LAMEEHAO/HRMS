@@ -3,7 +3,6 @@
 @{
     var row=Model.Row;var vm=Model.Page;var d=row.PublishedDefinition??row.Version;
     var status=CorporateKpiDisplay.Status(row,vm.Today);var id=$"site-kpi-{row.Goal.Id}";
-    if (status.Code == "behind") status.Label = L["Below target"].Value;
     var cycle=vm.Cycles.FirstOrDefault(c=>c.Cycle.Id==row.Goal.CycleId)?.Cycle;
     var parent=d.ParentVersionId;var parentTitle=parent.HasValue?vm.SiteParentTitles.GetValueOrDefault(parent.Value):null;
 }

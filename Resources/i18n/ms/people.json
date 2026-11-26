@@ -1,22 +1,4 @@
 {
-  "1 participant": "1 peserta",
-  "Search participants": "Cari peserta",
-  "Needs HR Finalizer": "Perlu pemuktamad HR",
-  "No participants yet": "Belum ada peserta",
-  "No matching participants": "Tiada peserta yang sepadan",
-  "{0} of {1} submitted": "{0} daripada {1} dihantar",
-  "No feedback": "Tiada maklum balas",
-  "Danger zone": "Tindakan berisiko",
-  "No feedback rounds yet": "Belum ada pusingan maklum balas",
-  "Feedback is optional and does not change official scores": "Maklum balas adalah pilihan dan tidak mengubah markah rasmi",
-  "Collect responses": "Kumpul respons",
-  "Collecting": "Sedang mengumpul respons",
-  "Ready for review": "Sedia untuk disemak",
-  "When you select Peer, each reviewer is assigned only to employees who share their direct manager.": "Apabila anda memilih Rakan sekerja, penilai hanya ditugaskan kepada pekerja yang berkongsi penyelia langsung mereka.",
-  "Choose any eligible employee. A formal appraisal is optional. Another HR administrator must set up feedback about you.": "Pilih mana-mana pekerja yang layak. Penilaian prestasi rasmi adalah pilihan. Pentadbir HR lain mesti menyediakan maklum balas tentang anda.",
-  "No eligible peers match the selected reviewees.": "Tiada rakan sekerja yang layak untuk semua pekerja yang dipilih.",
-  "Peer reviewers must share the reviewee’s direct manager.": "Penilai rakan sekerja mesti berkongsi penyelia langsung dengan pekerja yang dinilai.",
-  "Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count.": "Pilih sekurang-kurangnya 3 penilai yang berbeza untuk setiap pekerja dalam pusingan 360°. Penilaian kendiri tidak dikira.",
   "% allocated": "% diperuntukkan",
   "(no heading)": "(tiada tajuk)",
   "+ Add contact": "+ Tambah kenalan",
@@ -2239,6 +2221,5 @@
   "‹ Previous": "‹ Sebelumnya",
   "← Back to list": "← Kembali ke senarai",
   "↓ Download bulk template": "↓ Muat turun templat pukal",
-  "↓ Download candidate form": "↓ Muat turun borang calon",
-  "Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer.": "Pilih seorang atau lebih pekerja (sehingga 100), kemudian pilih penilai dan pemuktamad HR pilihan mereka."
+  "↓ Download candidate form": "↓ Muat turun borang calon"
 }

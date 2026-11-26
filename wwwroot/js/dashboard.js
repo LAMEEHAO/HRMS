@@ -2,18 +2,6 @@
     const shell = document.querySelector("[data-dashboard-shell]");
     if (!shell) return;
 
-    // Give mouse and keyboard users the same temporary highlight on interactive cards.
-    const pressCardSelector = "button[data-dashboard-press-card]";
-    shell.addEventListener("pointerdown", event => {
-        const card = document.activeElement;
-        if (card?.matches(pressCardSelector) && !card.contains(event.target)) card.blur();
-    }, true);
-    shell.addEventListener("click", event => {
-        if (!event.detail) return;
-        const card = event.target.closest(pressCardSelector);
-        if (card && !card.disabled && document.activeElement !== card) card.focus({ preventScroll: true });
-    }, true);
-
     const collapseButton = shell.querySelector("[data-sidebar-collapse]");
     const openButton = shell.querySelector("[data-sidebar-open]");
     const closeButtons = shell.querySelectorAll("[data-sidebar-close], [data-sidebar-backdrop]");
@@ -497,33 +485,6 @@
         if (!hadTabIndex) preferred.addEventListener("blur", () => preferred.removeAttribute("tabindex"), { once: true });
     };
 
-    const currentCycleIndicator = () => pageContent.querySelector(
-        '.appraisal-cycle-switch [aria-current="page"] .appraisal-cycle-indicator');
-    const cycleIndicatorAnimations = new WeakMap();
-
-    const cycleBounds = (element) => {
-        const rect = element.getBoundingClientRect();
-        const nav = element.closest('.appraisal-cycle-switch').getBoundingClientRect();
-        return { x: rect.left - nav.left, y: rect.top - nav.top, width: rect.width, height: rect.height };
-    };
-
-    function slideCycleIndicator(indicator, from, destination) {
-        cycleIndicatorAnimations.get(indicator)?.cancel();
-        if (reduceMotion.matches || !from || typeof indicator.animate !== "function") return;
-        const home = cycleBounds(indicator);
-        const to = destination ? cycleBounds(destination) : home;
-        if (!home.width || !home.height || !from.width || !from.height) return;
-        const transform = (rect) => `translate(${rect.x - home.x}px, ${rect.y - home.y}px) scale(${rect.width / home.width}, ${rect.height / home.height})`;
-        const first = transform(from);
-        const last = transform(to);
-        if (first === last && !destination) return;
-
-        const animation = indicator.animate(
-            [{ transform: first }, { transform: last }],
-            { duration: 210, easing: 'ease-out', fill: destination ? 'forwards' : 'none' });
-        cycleIndicatorAnimations.set(indicator, animation);
-    }
-
     async function navigateDashboard(rawUrl, options = {}) {
         if (!pageContent || !window.fetch) {
             window.location.assign(rawUrl);
@@ -559,11 +520,6 @@
         pageContent.setAttribute("aria-busy", "true");
 
         let contentUpdated = false;
-        const segment = options.cycleSegment;
-        const indicator = segment?.isConnected ? currentCycleIndicator() : null;
-        if (indicator && !reduceMotion.matches)
-            slideCycleIndicator(indicator, cycleBounds(indicator), segment);
-
         try {
             const response = await window.fetch(requestedUrl.href, {
                 method: "GET",
@@ -618,12 +574,22 @@
                         window.location.href);
                 }
 
-                const currentIndicator = !reduceMotion.matches && currentCycleIndicator();
-                const previousBounds = currentIndicator ? cycleBounds(currentIndicator) : null;
+                if (!reduceMotion.matches) {
+                    const previousSegments = new Map([...pageContent.querySelectorAll("[data-cycle-segment]")]
+                        .map(segment => [segment.dataset.cycleSegment, segment]));
+                    for (const segment of nextContent.querySelectorAll("[data-cycle-segment]")) {
+                        const previous = previousSegments.get(segment.dataset.cycleSegment);
+                        if (!previous) continue;
+
+                        // Carry the rendered colors across the swap, including any fade still in progress.
+                        const colors = getComputedStyle(previous);
+                        segment.style.setProperty("--segment-from-background", colors.backgroundColor);
+                        segment.style.setProperty("--segment-from-color", colors.color);
+                    }
+                }
+
                 pageContent.replaceChildren(...[...nextContent.childNodes]
                     .map((node) => document.importNode(node, true)));
-                const nextIndicator = previousBounds && currentCycleIndicator();
-                if (nextIndicator) slideCycleIndicator(nextIndicator, previousBounds);
                 window.hrmsToast?.process(pageContent);
                 document.title = nextDocument.title || document.title;
 
@@ -684,9 +650,6 @@
                 () => navigateDashboard(requestedUrl.href, options));
         } finally {
             if (sequence === navigationSequence) {
-                const currentIndicator = !contentUpdated && currentCycleIndicator();
-                if (currentIndicator && cycleIndicatorAnimations.has(currentIndicator))
-                    slideCycleIndicator(currentIndicator, cycleBounds(currentIndicator));
                 navigationController = null;
                 pendingNavigationUrl = null;
                 dashboardMain?.classList.remove("is-navigating");
@@ -868,8 +831,7 @@
         setMobileOpen(false);
         if (url.href === window.location.href) return;
         navigateDashboard(url.href, {
-            useViewTransition: !link.closest('.sidebar-navigation, [data-page-transition="off"]'),
-            cycleSegment: link.hasAttribute("data-cycle-segment") ? link : null
+            useViewTransition: !link.closest('.sidebar-navigation, [data-page-transition="off"]')
         });
     });
 

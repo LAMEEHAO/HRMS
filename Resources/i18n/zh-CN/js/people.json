@@ -1,10 +1,4 @@
 {
-  "Peer of {0}": "{0} 的同事",
-  "Reviews {0}": "评估对象：{0}",
-  "Direct manager of {0}": "{0} 的直属主管",
-  "Reports directly to {0}": "直属上级：{0}",
-  "These employees need at least 3 eligible reviewers: {0}.": "以下员工需要至少 3 名符合条件的评估人：{0}。",
-  "Select at least 3 different reviewers for each employee in a 360° round. Self-reviews do not count.": "请为 360° 轮次中的每位员工选择至少 3 名不同的评估人。自我评估不计入人数。",
   "A reactivation cannot be future-dated. Choose today or an earlier valid date.": "重新启用日期不能是未来日期。请选择今天或更早的有效日期。",
   "Acknowledge the damaged return and its recorded resolution? No payroll deduction will be made.": "确认损坏归还及其已记录的处理结果？不会进行任何薪资扣除。",
   "Add rating criterion": "添加评分标准",
