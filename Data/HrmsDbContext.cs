@@ -13,7 +13,8 @@ public sealed partial class HrmsDbContext(
         null,
     Microsoft.Extensions.Options.IOptions<HrmsLogin.Options.CompanyAuthorizationOptions>? companyAuthorization =
         null,
-    Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null
+    Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null,
+    HrmsLogin.Services.PayslipAmountEncryption? payslipEncryption = null
 ) : DbContext(options)
 {
     public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
@@ -150,6 +151,7 @@ public sealed partial class HrmsDbContext(
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        payslipEncryption?.Configure(builder);
         builder.ConfigureAppraisals();
         builder
             .Entity<PayrollSetup>()

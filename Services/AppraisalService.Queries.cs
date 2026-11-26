@@ -114,8 +114,8 @@ public sealed partial class AppraisalService
             var appraisalHub = slug == "my-appraisal";
             var personal = slug is "my-scorecard" or "my-appraisal";
             var editing = personal && Enabled && actor.Access.CanEdit;
-            var submitGoals = editing && (appraisalHub || actor.Access.AllowedActions.Contains("appraisal.goals.submit"));
-            var submitSelf = editing && (appraisalHub || actor.Access.AllowedActions.Contains("appraisal.self.submit"));
+            var submitGoals = editing && actor.Access.AllowedActions.Contains("appraisal.goals.submit");
+            var submitSelf = editing && actor.Access.AllowedActions.Contains("appraisal.self.submit");
             var acknowledge = editing && actor.Access.AllowedActions.Contains("appraisal.acknowledge");
             if (includeFacets)
             {

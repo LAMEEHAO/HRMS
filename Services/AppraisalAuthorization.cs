@@ -14,6 +14,21 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
     public static bool IsOwn(string slug) => slug is "my-scorecard" or "my-appraisal" or "self-assessment";
     public static bool IsTeam(string slug) => slug is "team-scorecards" or "team-appraisals" or "review-subordinates";
     public static bool IsReview(string slug) => IsOwn(slug) || IsTeam(slug) || slug == "staff-scorecard";
+    public static string? ReviewWorkspace(string slug) => slug switch
+    {
+        "my-scorecard" or "self-assessment" => "my-appraisal",
+        "team-scorecards" or "review-subordinates" => "team-appraisals",
+        _ => null
+    };
+
+    public static bool CoversReviewAccess(ModuleAccess workspace, ModuleAccess source) =>
+        !workspace.IsSystemAccount && workspace.DataScope == source.DataScope &&
+        (!source.CanViewSensitive || workspace.CanViewSensitive) &&
+        (!source.CanEdit || workspace.CanEdit) &&
+        (!source.CanApprove || workspace.CanApprove) &&
+        (!source.CanExport || workspace.CanExport) &&
+        source.AllowedActions.All(workspace.AllowedActions.Contains);
+
     public async Task<AppraisalActor> DemandAsync(string slug, CancellationToken ct = default)
     {
         var user = http.HttpContext?.User ?? new ClaimsPrincipal();

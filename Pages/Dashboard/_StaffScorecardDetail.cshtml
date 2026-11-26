@@ -13,6 +13,10 @@
     };
     var current = Array.FindIndex(stages, x => x.State == d.State);
     var deadline = current >= 0 ? stages[current].Due : null;
+    var canFinalize = !d.Legacy && d.State == "HR_REVIEW" && d.CycleState == "OPEN" &&
+        Model.Actor.EmployeeId is long finalizer && finalizer != d.EmployeeId && finalizer != d.ReviewerId &&
+        (!d.AssignedHrId.HasValue || d.AssignedHrId == finalizer) && Model.Can("approve", "finalize");
+    var manageLabel = Model.Actor.Access.CanEdit || Model.Actor.Access.CanApprove ? L["Manage review"] : L["Your access"];
     var days = deadline?.DayNumber - Model.Today.DayNumber;
     var tone = d.State switch
     {
@@ -51,8 +55,8 @@
 }
 <div class="staff-detail" data-staff-review data-default-tab="@defaultTab">
     <header class="staff-detail-top">
-        <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Model.Link()" class="staff-back">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Staff Scorecard"]</a><span aria-hidden="true">›</span><span aria-current="page">@L["Review #{0}", d.Id]</span></nav>
-        <button type="button" class="dashboard-button company-cancel-button" data-staff-manage>@(Model.Actor.Access.CanEdit ? L["Manage"] : L["View only"])</button>
+        <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Model.Link()" class="staff-back">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @Model.Title</a><span aria-hidden="true">›</span><span aria-current="page">@L["Review #{0}", d.Id]</span></nav>
+        <button type="button" class="dashboard-button @(canFinalize ? "company-primary-button" : "company-cancel-button")" data-staff-manage>@(canFinalize ? L["Finalize and release result"] : manageLabel)</button>
     </header>
 
     <section class="staff-detail-card staff-detail-hero" aria-labelledby="staff-employee-name" data-staff-hero>
@@ -228,7 +232,7 @@
     </div>
 
     <dialog class="staff-manage-dialog" data-staff-manage-dialog aria-labelledby="staff-manage-title">
-        <header><div><h2 id="staff-manage-title">@(Model.Actor.Access.CanEdit ? L["Manage review"] : L["Your access"])</h2><p>@d.Employee · @d.Cycle</p></div><form method="dialog"><button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Close"]">×</button></form></header>
+        <header><div><h2 id="staff-manage-title">@manageLabel</h2><p>@d.Employee · @d.Cycle</p></div><form method="dialog"><button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Close"]">×</button></form></header>
         <div class="staff-manage-body">
             <p>@L["Your company permissions determine which appraisal actions you can take."]</p>
             @if (!d.Legacy)

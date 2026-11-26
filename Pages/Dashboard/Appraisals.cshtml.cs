@@ -21,6 +21,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     {
         "self-assessment" => Loc.T("My Appraisal"),
         "review-subordinates" => Loc.T("Team Appraisals"),
+        "staff-scorecard" => Loc.T("Staff Appraisals"),
         _ => Loc.T(Actor.Access.ModuleName)
     };
     public IReadOnlyList<(string Slug, string Label)> WorkspaceTabs { get; private set; } = [];
@@ -132,7 +133,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     };
     public bool CanActOnAppraisal(AppraisalListRow row) => !row.Legacy && (row.State switch
     {
-        "GOAL_DRAFT" or "SELF_ASSESSMENT" => row.CycleState == "OPEN" && Can("edit"),
+        "GOAL_DRAFT" => row.CycleState == "OPEN" && Can("edit", "goals.submit"),
+        "SELF_ASSESSMENT" => row.CycleState == "OPEN" && Can("edit", "self.submit"),
         "FINALIZED" => (row.CycleState is "OPEN" or "CLOSED") && Can("edit", "acknowledge"),
         _ => false
     });
@@ -140,7 +142,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     {
         "GOAL_DRAFT" when CanActOnAppraisal(row) => "#appraisal-goals",
         "SELF_ASSESSMENT" when CanActOnAppraisal(row) => "#appraisal-self",
-        "FINALIZED" or "ACKNOWLEDGED" => "#appraisal-result",
+        "FINALIZED" or "ACKNOWLEDGED" => "#my-panel-result",
         _ => ""
     });
     private async Task Initialize(CancellationToken ct)
@@ -284,7 +286,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             if (Id.HasValue)
             {
                 Detail = await service.DetailAsync(Section, Id.Value, ct);
-                if (Section == "my-scorecard" && Detail != null && await AppraisalTaskService.ReadyAsync(db, ct))
+                if (IsOwn && await AppraisalTaskService.ReadyAsync(db, ct))
                 {
                     var review = Detail;
                     if (!review.Legacy && review.ReleasedAt.HasValue)
@@ -374,7 +376,33 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     }
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
-        try { await Initialize(ct); if (!ModelState.IsValid || Search?.Length > 150) return BadRequest(Loc.T("Check the filter values and keep search text under 150 characters.")); if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Mode, Id, CycleFilter = CycleFilter ?? (Request.Query.ContainsKey(nameof(CycleFilter)) ? 0L : (long?)null), Search, State, Archived, Attention, TemplateStatus, PageNumber, ReviewFilter, ReviewSort, ReviewDescending, ReviewPageSize, ReviewView }); await Load(true, ct); return Page(); }
+        try
+        {
+            await Initialize(ct);
+            if (!ModelState.IsValid || Search?.Length > 150)
+                return BadRequest(Loc.T("Check the filter values and keep search text under 150 characters."));
+
+            var destination = Section;
+            if ((Id.HasValue || Section is "my-scorecard" or "team-scorecards") &&
+                AppraisalAuthorization.ReviewWorkspace(Section) is { } workspace)
+            {
+                try
+                {
+                    var main = await service.AccessAsync(workspace, ct);
+                    if (AppraisalAuthorization.CoversReviewAccess(main.Access, Actor.Access))
+                        destination = workspace;
+                }
+                catch (UnauthorizedAccessException) { /* Keep the granted entry point. */ }
+            }
+
+            if (roleDashboard != Definition.Slug || destination != Section)
+            {
+                var path = Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = destination });
+                return LocalRedirect(path + Request.QueryString);
+            }
+            await Load(true, ct);
+            return Page();
+        }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (KeyNotFoundException) { return NotFound(); }
     }

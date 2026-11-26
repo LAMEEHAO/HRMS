@@ -172,9 +172,9 @@
                             }
                         </dl>
                         <p>@L["Appraisal milestone"]</p>
-                        @if (!Model.Team)
+                        @if (Model.MilestoneReviewSection is { } reviewSection)
                         {
-                            <p><a class="dashboard-button company-primary-button" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@milestone.Section" asp-route-mode="view" asp-route-id="@milestone.AppraisalId">@L["Open review"]</a></p>
+                            <p><a class="dashboard-button company-primary-button" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@reviewSection" asp-route-mode="view" asp-route-id="@milestone.AppraisalId">@L["Open review"]</a></p>
                         }
                     }
                     else

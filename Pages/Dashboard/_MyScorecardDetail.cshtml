@@ -205,7 +205,7 @@
         }
     </section>
 
-    @if (!appraisal) { @await Html.PartialAsync("_MyScorecardPerformance", Model) }
+    @if (Model.TaskPerformance != null) { @await Html.PartialAsync("_MyScorecardPerformance", Model) }
 
     <div class="my-detail-skeleton" aria-hidden="true"><div class="score-surface"></div><div class="score-surface"></div></div>
     <div class="my-detail-columns">

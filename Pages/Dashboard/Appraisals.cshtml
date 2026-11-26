@@ -34,7 +34,7 @@
                 </div>
                 <button type="button" class="dashboard-button company-cancel-button" popovertarget="staff-access">@(Model.Actor.Access.CanEdit ? L["Manage"] : L["View only"])</button>
             </div>
-            <div id="staff-guidance" popover class="my-review-popover"><h2>@L["How to use Staff Scorecard"]</h2><p>@L["Filter reviews by cycle or stage. Preview a row to see its progress, or open the full review for available actions."]</p></div>
+            <div id="staff-guidance" popover class="my-review-popover"><h2>@L["How to use {0}", Model.Title]</h2><p>@L["Filter reviews by cycle or stage. Preview a row to see its progress, or open the full review for available actions."]</p></div>
             <div id="staff-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your company permissions determine which appraisals you can see and which actions you can take."]</p></div>
         </header>
     }
@@ -90,7 +90,7 @@
             <div class="setup-guidance-body"><p>@L["Agree goals → self-assessment → manager review → independent HR finalization → acknowledgement. Published templates and submitted versions retain their history. Administrative access alone does not grant confidential review content."]</p></div>
         </details>
         }
-        @if (!personalDetail && Model.WorkspaceTabs.Count > 0)
+        @if (Model.Detail == null && Model.WorkspaceTabs.Count > 0)
         {
             @if (Model.IsMyAppraisalHub) { @await Html.PartialAsync("_MyAppraisalTabs", Model) }
             else { @await Html.PartialAsync("_AppraisalWorkspaceTabs", Model) }

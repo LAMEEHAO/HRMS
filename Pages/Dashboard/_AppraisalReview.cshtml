@@ -6,7 +6,7 @@
     var d=Model.Detail!;
     var own=Model.IsOwn;
     var personal = Model.Section == "my-appraisal";
-    var cycleOpen = !personal || d.CycleState == "OPEN";
+    var cycleOpen = d.CycleState == "OPEN";
     var deadline = d.State switch
     {
         "GOAL_DRAFT" or "GOALS_PENDING" => d.GoalsDue,
@@ -16,6 +16,21 @@
         _ => null
     };
     var inputsEditable=cycleOpen&&!d.Legacy&&Model.Can("edit")&&((own&&d.State=="SELF_ASSESSMENT")||(Model.IsTeam&&d.State=="MANAGER_REVIEW"));
+    var canAgreeGoals = cycleOpen && !d.Legacy && Model.IsTeam && d.State == "GOALS_PENDING" &&
+        Model.Actor.EmployeeId != d.EmployeeId && Model.Can("approve", "goals.agree");
+    var next = d.CycleState == "DRAFT" ? L["Waiting for HR to open the cycle"] : d.State switch
+    {
+        "GOAL_DRAFT" => L["Waiting for {0} to submit goals", d.Employee],
+        "GOALS_PENDING" when canAgreeGoals => L["Review the submitted goals and record your decision"],
+        "GOALS_PENDING" => L["{0} reviews the submitted goals", d.Reviewer],
+        "SELF_ASSESSMENT" => L["Waiting for {0} to submit their self-assessment", d.Employee],
+        "MANAGER_REVIEW" when inputsEditable => L["Complete the manager assessment"],
+        "MANAGER_REVIEW" => L["{0} completes the manager assessment", d.Reviewer],
+        "HR_REVIEW" => L["Waiting for HR finalization"],
+        "FINALIZED" => L["Waiting for {0} to acknowledge the result", d.Employee],
+        "ACKNOWLEDGED" => L["Review complete"],
+        _ => L["Review is read-only"]
+    };
 }
 <div class="appraisal-toolbar"><a href="@Model.Link()" class="dashboard-button company-cancel-button">← @(personal ? L["Back to My Appraisal"] : L["Back to list"])</a>@if (!personal) { <span class="appraisal-badge">@AppraisalsModel.Label(d.State)</span> }</div>
 @if (personal)
@@ -29,6 +44,22 @@
 @if(d.Legacy){<div class="company-alert"><p>@L["This is a historical appraisal. Stored scores and history are preserved; missing self-assessments, approvals and acknowledgements have not been invented."]</p></div>}
 else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"]">@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED"}){<li aria-current="@(d.State==stage?"step":null)" class="@(d.State==stage?"is-current":"")">@AppraisalsModel.Label(stage)</li>}</ol><p class="appraisal-muted">@L["Revision {0}", d.Revision] · @L["Self due {0}", d.SelfDue?.ToString("dd MMM yyyy")] · @L["Manager due {0}", d.ManagerDue?.ToString("dd MMM yyyy")] · @L["HR due {0}", d.FinalizationDue?.ToString("dd MMM yyyy")]</p>}
 </section>
+}
+@if (Model.IsTeam && !d.Legacy)
+{
+    <section class="content-card appraisal-panel appraisal-toolbar" aria-label="@L["Next step"]">
+        <div><h2>@L["Next step"]</h2><p>@next</p>
+            @if (deadline.HasValue) { <p class="appraisal-muted">@L["Due {0}", deadline.Value.ToString("dd MMM yyyy")]</p> }
+        </div>
+        @if (canAgreeGoals)
+        {
+            <a class="dashboard-button company-primary-button" href="#appraisal-goals">@L["Review goals"]</a>
+        }
+        else if (inputsEditable)
+        {
+            <a class="dashboard-button company-primary-button" href="#appraisal-self">@L["Complete manager review"]</a>
+        }
+    </section>
 }
 @if(!d.Legacy&&(d.State=="FINALIZED"||d.State=="ACKNOWLEDGED")){
  var compensationAccess=await CompensationNavigation.GetModuleAccessAsync(User,"compensation-reviews");

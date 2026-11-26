@@ -54,6 +54,7 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
     public Dictionary<long, string> CommentAuthors { get; private set; } = [];
     public AppraisalTask? Selected { get; private set; }
     public AppraisalMilestone? SelectedMilestone { get; private set; }
+    public string? MilestoneReviewSection { get; private set; }
     public string? LinkedGoal { get; private set; }
     public TaskScoreBreakdown? Score { get; private set; }
     public HashSet<long> Scope { get; private set; } = [];
@@ -149,7 +150,18 @@ public sealed class TaskCalendarModel(HrmsDbContext db, AppraisalAuthorization a
             Score = await AppraisalTaskService.ScoreAsync(db, Actor.CompanyId, selectedCycle, Actor.EmployeeId!.Value,
                 now, await time.GetTimeZoneAsync(ct), ct);
         }
-        if (Review.HasValue) SelectedMilestone = milestones.FirstOrDefault(x => x.AppraisalId == Review && x.Section == Milestone);
+        if (Review.HasValue)
+        {
+            SelectedMilestone = milestones.FirstOrDefault(x => x.AppraisalId == Review && x.Section == Milestone);
+            if (!Team && SelectedMilestone is { } selected)
+            {
+                var source = await navigation.GetModuleAccessAsync(User, selected.Section, ct);
+                var workspace = AppraisalAuthorization.ReviewWorkspace(selected.Section);
+                var main = workspace == null ? null : await navigation.GetModuleAccessAsync(User, workspace, ct);
+                MilestoneReviewSection = main != null && (source == null || AppraisalAuthorization.CoversReviewAccess(main, source))
+                    ? workspace : source != null ? selected.Section : null;
+            }
+        }
         if (Id is not long id) return;
         Selected = await visible.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new UnauthorizedAccessException();
         Files = await db.Set<AppraisalTaskFile>().AsNoTracking().Where(x => x.AppraisalTaskId == id).OrderBy(x => x.Id)
