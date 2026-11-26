@@ -1027,8 +1027,9 @@ public sealed class MyProfileModel(
             "seq_employee_documents" => "SELECT NEXT VALUE FOR dbo.seq_employee_documents AS [Value]",
             _ => throw new InvalidOperationException("Unsupported employee sequence.")
         };
-        return await db.Database.SqlQueryRaw<long>(sql)
-            .SingleAsync(cancellationToken);
+        // Materialise without composing: EF wraps a composed raw query in a derived table,
+        // and SQL Server does not allow NEXT VALUE FOR there (error 11719).
+        return (await db.Database.SqlQueryRaw<long>(sql).ToListAsync(cancellationToken)).Single();
     }
 
     private IActionResult RedirectToProfile(string roleDashboard, string section) =>
