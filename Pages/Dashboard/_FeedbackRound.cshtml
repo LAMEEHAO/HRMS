@@ -16,7 +16,7 @@
     var days = round.DueDate.DayNumber - Model.Today.DayNumber;
     var deadline = round.State is "RELEASED" or "CANCELLED" ? L["Review deadline"] : days switch
     {
-        < 0 => L["Overdue"], 0 => L["Due today"], 1 => L["Due tomorrow"], _ => L["Due in {0} days", days]
+        var n when n < 0 => L["Overdue"], 0 => L["Due today"], 1 => L["Due tomorrow"], _ => L["Due in {0} days", days]
     };
     var deadlineTone = round.State is "DRAFT" or "OPEN" ? days < 0 ? "overdue" : days < 3 ? "soon" : null : null;
     var stages = new[] { ("DRAFT", "Draft"), ("OPEN", "Open"), ("RELEASED", "Released") };
