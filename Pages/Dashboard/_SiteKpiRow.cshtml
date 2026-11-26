@@ -3,7 +3,6 @@
 @{
     var row=Model.Row; var vm=Model.Page; var d=row.PublishedDefinition??row.Version;
     var status=CorporateKpiDisplay.Status(row,vm.Today); var score=CorporateKpiDisplay.Attainment(row);
-    if (status.Code == "behind") status.Label = L["Below target"].Value;
     var key=row.Goal.BranchId?.ToString()??"none"; var drawer=$"site-kpi-{row.Goal.Id}";
     var days=d.DueDate.DayNumber-vm.Today.DayNumber; var dueClass=status.Code=="overdue"?"site-due-overdue":days is >=0 and <=7?"site-due-soon":"";
     var parent=d.ParentVersionId; var parentTitle=parent.HasValue?vm.SiteParentTitles.GetValueOrDefault(parent.Value):null;
@@ -13,7 +12,7 @@
 @if(Model.Table){
 <tr data-site-record data-site-key="@key" data-status="@status.Code" data-search="@search"><td><a href="@vm.Link("objective",row.Goal.Id)" data-kpi-drawer="@drawer">@row.Version.Title</a><small>@row.Owner · v@(d.VersionNo)</small><small class="site-mobile-meta">@row.Branch · @d.DueDate.ToString("dd MMM yyyy")</small></td><td class="site-optional">@row.Branch</td><td>@await Html.PartialAsync("_CorporateKpiProgress",row)</td><td class="site-optional @dueClass">@d.DueDate.ToString("dd MMM yyyy")</td><td>@await Html.PartialAsync("_CorporateKpiStatus",status)</td><td><a class="site-open" aria-label="@L["Open {0}", row.Version.Title]" href="@vm.Link("objective",row.Goal.Id)" data-kpi-drawer="@drawer">@await Html.PartialAsync("_CorporateKpiIcon","arrow-up-right")</a></td></tr>
 }else{
-<article class="site-objective" data-site-record data-site-key="@key" data-status="@status.Code" data-search="@search" data-kpi-status="@status.Code" data-site-attainment="@(status.Code == "archived" ? "" : CorporateKpiDisplay.Input(score))">
+<article class="site-objective" data-site-record data-site-key="@key" data-status="@status.Code" data-search="@search" data-kpi-status="@status.Code">
     <div class="site-objective-name"><h3><a href="@vm.Link("objective",row.Goal.Id)" data-kpi-drawer="@drawer">@row.Version.Title</a></h3><div class="site-owner"><span class="site-avatar" aria-hidden="true">@(row.Owner.Length>0?row.Owner[..1]:"?")</span><span>@row.Owner</span><span class="@dueClass">· @L["Due {0}", d.DueDate.ToString("dd MMM yyyy")]</span></div>
     @if(parentTitle!=null){<a class="site-parent-chip" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=vm.Definition.Slug,section="corporate-kpi",Mode="objective",Id=parentId})" title="@L["Open linked corporate KPI"]">@L["Contributes to: {0}", parentTitle] @await Html.PartialAsync("_CorporateKpiIcon","arrow-up-right")</a>}
     else{<small class="site-no-parent">@L["No corporate KPI linked"]</small>}</div>

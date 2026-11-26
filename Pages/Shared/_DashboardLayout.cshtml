@@ -119,7 +119,6 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/epf.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/module-pages.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/select-controls.css" asp-append-version="true" />
 </head>
 
 <body class="dashboard-body">
@@ -279,7 +278,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     if (User.Identity?.IsAuthenticated == true)
                     {
                         <a class="company-context-chip interactive" asp-page="/ChooseCompany"
-                           asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="@(ViewData["CurrentModule"] as string == "staff-scorecard" ? null : L["Switch active company"].Value)"
+                           asp-route-returnUrl="@returnUrl" data-smooth-navigation="off" title="@L["Switch active company"]"
                            aria-label="@L["Choose company workspace"]">
                             <span aria-hidden="true" class="@(companyPictureUrl != null ? "has-image" : "")"
                                   data-picture-owner="company-@activePictureCompany">@if(companyPictureUrl != null){

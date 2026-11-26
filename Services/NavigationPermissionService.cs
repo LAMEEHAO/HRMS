@@ -601,24 +601,6 @@ public sealed class NavigationPermissionService(
                 else items[taskIndex] = items[taskIndex] with { Title = title };
             }
 
-            foreach (var (scorecard, workspace, title) in new[]
-            {
-                ("my-scorecard", "my-appraisal", "My Appraisal"),
-                ("team-scorecards", "team-appraisals", "Team Appraisals")
-            })
-            {
-                var index = items.FindIndex(item => item.Slug == scorecard);
-                if (index < 0) continue;
-                if (access.TryGetValue(workspace, out var main) &&
-                    AppraisalAuthorization.CoversReviewAccess(main, access[scorecard]))
-                    items.RemoveAt(index);
-                else if (!access.ContainsKey(workspace) &&
-                    !items.Any(item => AppraisalAuthorization.ReviewWorkspace(item.Slug) == workspace && item.Slug != scorecard))
-                    items[index] = items[index] with { Title = title };
-            }
-            var staffIndex = items.FindIndex(item => item.Slug == "staff-scorecard");
-            if (staffIndex >= 0) items[staffIndex] = items[staffIndex] with { Title = "Staff Appraisals" };
-
             // Feedback stays a single workspace; source grants remain independent.
             for (var index = 0; index < items.Count; index++)
             {

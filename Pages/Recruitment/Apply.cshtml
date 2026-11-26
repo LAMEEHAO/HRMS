@@ -6,7 +6,7 @@
 }
 <!doctype html>
 <html lang="@AppCultures.HtmlLang">
-<head><partial name="_I18nHead" /><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>@L["Apply"] · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/><link rel="stylesheet" href="~/css/select-controls.css" asp-append-version="true" /></head>
+<head><partial name="_I18nHead" /><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="referrer" content="no-referrer"/><title>@L["Apply"] · HQHRMS</title><link rel="stylesheet" href="~/css/recruitment-public.css" asp-append-version="true"/></head>
 <body><partial name="_LanguageSwitcher" /><main class="candidate-shell">
 <header><p class="eyebrow">HQHRMS · @L["RECRUITMENT"]</p><h1>@(Model.Vacancy?.Title??L["Job application"].Value)</h1>@if(Model.Vacancy is{} header){<p>@header.Company · @(header.Site??header.Department)</p>}</header>
 @await Html.PartialAsync("_RecruitmentPublicValidation", ViewData.ModelState)

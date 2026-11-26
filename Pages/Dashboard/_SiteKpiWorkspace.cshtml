@@ -2,94 +2,36 @@
 @using HrmsLogin.Pages.Dashboard
 @{
     var rows = Model.Objectives;
-    var groups = rows.GroupBy(row => row.Goal.BranchId).OrderBy(group => group.First().Branch).ToList();
-    var counts = rows.ToLookup(row => CorporateKpiDisplay.Status(row, Model.Today).Code);
-    var rankings = groups.Select(group =>
-    {
-        var recorded = group.Where(row => row.Goal.ArchivedAt == null).Select(CorporateKpiDisplay.Attainment).OfType<decimal>().ToArray();
-        return (Group: group, Measured: recorded.Length, Score: recorded.Length > 0 ? (decimal?)recorded.Average() : null);
-    }).OrderByDescending(site => site.Score).ToList();
-    var measured = rankings.Select(site => site.Score).OfType<decimal>().ToList();
-    var average = measured.Count > 0 ? (decimal?)measured.Average() : null;
-    var showRanks = rankings.Count >= 3 && measured.Count >= 2 && measured[0] != measured[^1];
-    var tiles = new[] {
-        ("all", "Total objectives", rows.Count, "all"),
-        ("met", "Target met", counts["met"].Count(), "met"),
-        ("behind", "Below target", counts["behind"].Count(), "behind"),
-        ("unrecorded", "Overdue / no actual", counts["overdue"].Count() + counts["missing"].Count(), "missing")
-    };
-    string N(decimal value) => CorporateKpiDisplay.Input(value);
-    string Display(decimal? score) => score is decimal value ? CorporateKpiDisplay.Number(value) : "—";
-    string ScoreState(decimal? score) => score is >= 100 ? "met" : score.HasValue ? "behind" : "missing";
+    var groups = rows.GroupBy(r => r.Goal.BranchId).OrderBy(g => g.First().Branch).ToList();
+    var counts = rows.ToLookup(r => CorporateKpiDisplay.Status(r, Model.Today).Code);
+    var measured = groups.Select(g => g.Where(r => r.Goal.ArchivedAt == null).Select(CorporateKpiDisplay.Attainment).Where(a => a.HasValue).Select(a => a!.Value).ToList()).Where(a => a.Count > 0).Select(a => a.Average()).ToList();
+    var average = measured.Count > 0 ? measured.Average() : (decimal?)null;
+    string N(decimal n) => CorporateKpiDisplay.Input(n);
 }
 <div class="site-workspace" data-site-workspace>
-    <div class="site-tiles" role="group" aria-label="@L["Filter objectives by status"]">
-        @foreach (var (key, label, count, icon) in tiles)
+    <div class="site-tiles" aria-label="@L["Objectives on this page"]">
+        @foreach(var tile in new[]{("all", L["Total objectives"].Value, rows.Count, "all"), ("met", L["Target met"].Value, counts["met"].Count(), "met"), ("behind", L["Below target"].Value, counts["behind"].Count(), "behind"), ("unrecorded", L["Overdue / no actual"].Value, counts["overdue"].Count()+counts["missing"].Count(), "missing")})
         {
-            <button type="button" class="site-tile" data-site-status="@key" data-empty="@(count == 0 ? "true" : null)" aria-pressed="@(key == "all" ? "true" : "false")">
-                <span class="site-tile-icon" data-kpi-status="@icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-site-count="@key">@count</strong><small>@L[label]</small></span>
-            </button>
+            <div class="site-tile"><span class="site-tile-icon" data-kpi-status="@tile.Item4">@await Html.PartialAsync("_CorporateKpiIcon", tile.Item4)</span><span><strong>@tile.Item3</strong><small>@tile.Item2</small></span></div>
         }
     </div>
-    <div class="site-overview">
-        <section class="site-hero content-card" aria-labelledby="site-performance-heading">
-            <header class="site-section-heading site-performance-heading">
-                <h2 id="site-performance-heading">@L["Site performance"] <button type="button" class="site-info" popovertarget="site-performance-guide" aria-label="@L["How site performance is calculated"]" title="@L["How site performance is calculated"]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button></h2>
-            </header>
-            <div class="site-score">
-                <div class="site-gauge-group">
-                    <div class="site-gauge" role="img" aria-label="@(average.HasValue ? L["Average site attainment {0} percent", Display(average)] : L["No recorded site attainment"])"
-                         data-site-score="@(average is decimal siteScore ? N(siteScore) : "")" data-kpi-status="@ScoreState(average)">
-                        <svg viewBox="0 0 150 150" aria-hidden="true">
-                            <circle cx="75" cy="75" r="64" class="site-gauge-track" />
-                            <circle cx="75" cy="75" r="64" pathLength="100" class="site-gauge-arc" data-site-gauge stroke-dasharray="100" stroke-dashoffset="@N(100 - (average ?? 0))" />
-                        </svg>
-                        <div><strong><span data-site-score-number>@Display(average)</span><span class="site-score-unit" hidden="@(!average.HasValue)">%</span></strong><small>@L["Attainment"]</small></div>
-                    </div>
-                    <small class="site-gauge-caption">@L["Target 100%"]</small>
-                </div>
-                <div class="site-score-summary">
-                    <p>@L["Average of site averages"]</p>
-                    <span class="site-sample" data-site-sample>@(groups.Count == 1 ? L["{0} of {1} site measured", measured.Count, groups.Count] : L["{0} of {1} sites measured", measured.Count, groups.Count])</span>
-                    <small class="site-target-caption" data-site-shortfall title="@L["Target 100%"]">@(average is >= 100 ? L["Target met"] : average is decimal below ? L["{0}% to target", Display(100 - below)] : L["No recorded site attainment"])</small>
-                    <div id="site-performance-guide" popover class="my-review-popover"><p>@L["Published, recorded results on this page. Missing actuals are excluded."]</p></div>
-                </div>
+    <section class="site-hero content-card" aria-label="@L["Site attainment on this page"]">
+            <div class="site-gauge" role="img" aria-label="@L["Average site attainment"]" data-site-score="@(average.HasValue ? N(average.Value) : "")">
+                <svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="64" class="site-gauge-track"/><circle cx="70" cy="70" r="64" class="site-gauge-arc" data-site-gauge /></svg>
+                <div><strong><span data-site-score-number>@(average.HasValue ? CorporateKpiDisplay.Number(average.Value) : "—")</span><span class="site-score-unit" hidden="@(!average.HasValue)">%</span></strong><small>@L["Attainment"]</small></div>
             </div>
-        </section>
-        <section class="site-leaderboard content-card" aria-labelledby="site-compare-heading">
-            <header class="site-section-heading">
-                <h2 id="site-compare-heading">@L["Compare sites"]</h2>
-                <div class="site-compare-actions" hidden="@(rankings.Count == 0)">
-                    <p class="site-compare-hint">@L["Click a site to focus"]</p>
-                </div>
-            </header>
-            @foreach (var (group, recorded, score) in rankings)
+        <div class="site-score-summary"><h2>@L["Site performance"] <button type="button" class="site-info" aria-label="@L["How site performance is calculated"]" title="@L["Published, recorded results on this page. Missing actuals are excluded."]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button></h2><p>@L["Average of site averages"]</p><span class="site-sample">@(groups.Count == 1 ? L["{0} of {1} site measured", measured.Count, groups.Count] : L["{0} of {1} sites measured", measured.Count, groups.Count])</span></div>
+        <div class="site-leaderboard"><h3>@L["Compare sites"] <small>@L["Click a site to focus"]</small></h3>
+            @foreach(var g in groups.OrderByDescending(g => g.Select(CorporateKpiDisplay.Attainment).Average()))
             {
-                var code = ScoreState(score);
-                var siteName = group.First().Branch ?? L["No site assigned"].Value;
-                var actualAttainment = score.HasValue ? Display(score) + "%" : L["No actual yet"].Value;
-                var progressHint = $"{L["Target 100%"]} · {L["Attainment"]} {actualAttainment}";
-                <button type="button" class="site-rank" data-site-select="@(group.Key?.ToString() ?? "none")" aria-pressed="false" aria-controls="site-objectives">
-                    <span class="site-rank-name">
-                        <strong title="@siteName">@siteName</strong>
-                        <small>@(group.Count() == 1 ? L["{0} objective", group.Count()] : L["{0} objectives", group.Count()]) · @L["{0} measured", recorded]
-                            @if (showRanks && score == measured[0]) { <span class="site-rank-tag" data-rank="best">@L["Best attainment"]</span> }
-                            @if (showRanks && score == measured[^1]) { <span class="site-rank-tag" data-rank="worst">@L["Lowest attainment"]</span> }
-                        </small>
-                    </span>
-                    <span class="site-rank-progress"><span class="site-track" data-kpi-status="@code" title="@progressHint">
-                        <span data-site-fill style="width:@(N(score ?? 0))%"></span><i class="site-rank-target" aria-hidden="true"></i>
-                    </span></span>
-                    <strong class="site-rank-value">@Display(score)@(score.HasValue ? "%" : "")</strong>
-                    <span class="appraisal-badge corporate-kpi-status" data-kpi-status="@code">@await Html.PartialAsync("_CorporateKpiIcon", code) @(code == "met" ? L["Target met"] : code == "behind" ? L["Below target"] : L["No actual yet"])</span>
-                </button>
+                var scores = g.Where(r=>r.Goal.ArchivedAt==null).Select(CorporateKpiDisplay.Attainment).Where(a=>a.HasValue).Select(a=>a!.Value).ToList();
+                decimal? score = scores.Count > 0 ? scores.Average() : null;
+                var code = score is >=100 ? "met" : score.HasValue ? "behind" : "missing";
+                <button type="button" class="site-rank" data-site-select="@(g.Key?.ToString() ?? "none")" aria-pressed="false"><span>@(g.First().Branch ?? L["No site assigned"].Value)<small>@(g.Count()==1?L["{0} objective", g.Count()]:L["{0} objectives", g.Count()]) · @L["{0} measured", scores.Count]</small></span><span class="site-rank-progress"><span class="site-track" data-kpi-status="@code"><span data-site-fill="@(score.HasValue?N(score.Value):"0")"></span></span></span><strong class="site-rank-value">@(score.HasValue?CorporateKpiDisplay.Number(score.Value)+"%":"—")</strong><span class="appraisal-badge corporate-kpi-status" data-kpi-status="@code">@await Html.PartialAsync("_CorporateKpiIcon",code) @(score is >=100?L["Target met"].Value:score.HasValue? L["Below target"] : L["No actual yet"])</span></button>
             }
-            @if (rankings.Count == 0) { <p class="site-compare-empty">@L["No site results available yet."]</p> }
-            @if (rankings.Count == 1) { <p class="site-compare-empty site-compare-hint-bottom">@L["Add more sites to compare"]</p> }
-        </section>
-    </div>
-    <section id="site-objectives" aria-label="@L["Site objectives"]" class="site-objectives">
+            @if(groups.Count==0){<p class="site-empty">@L["No site results available yet."]</p>}
+        </div>
+    </section>
     <div class="site-filter-bar" data-site-sticky>
         <form method="get" class="site-filters" data-site-filters>
             <div class="site-search"><label for="site-search" class="visually-hidden">@L["Search objectives on this page"]</label>@await Html.PartialAsync("_CorporateKpiIcon","search")<input id="site-search" name="Search" value="@Model.Search" placeholder="@L["Title or owner"]" maxlength="150" /></div>
@@ -99,26 +41,21 @@
             <noscript><button class="dashboard-button company-cancel-button">@L["Apply filters"]</button></noscript>
         </form>
         <div class="site-filter-status-row">
-            <div class="site-chip-scroll" role="group" aria-label="@L["Status filters"]">
-                <button type="button" data-site-status="all" aria-pressed="true">@await Html.PartialAsync("_CorporateKpiIcon", "all") @L["All"] <span data-site-count="all">@rows.Count</span></button>
-                <button type="button" data-site-status="unrecorded" aria-pressed="false" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "missing") @L["Overdue / no actual"] <span data-site-count="unrecorded">@(counts["overdue"].Count() + counts["missing"].Count())</span></button>
-                @foreach (var status in CorporateKpiDisplay.Legend.Where(status => status.Code != "archived"))
-                {
-                    var count = counts[status.Code].Count();
-                    <button type="button" data-site-status="@status.Code" data-kpi-status="@status.Code" data-empty="@(count == 0 ? "true" : null)" aria-pressed="false">
-                        @await Html.PartialAsync("_CorporateKpiIcon", status.Code) @status.Label <span data-site-count="@status.Code">@count</span>
-                    </button>
-                }
-            </div>
-            <button type="button" class="site-info" popovertarget="site-status-guide" aria-label="@L["Status guide"]" title="@L["Status guide"]">@await Html.PartialAsync("_CorporateKpiIcon","info")</button>
+        <div class="site-chip-scroll" role="group" aria-label="@L["Status filters"]">
+            <button type="button" data-site-status="all" aria-pressed="true">@await Html.PartialAsync("_CorporateKpiIcon","all") @L["All"] <span data-site-count="all">@rows.Count</span></button>
+            @foreach(var status in CorporateKpiDisplay.Legend.Where(s=>s.Code!="archived")){
+                <button type="button" data-site-status="@status.Code" data-kpi-status="@status.Code" data-empty="@(counts[status.Code].Count()==0?"true":"false")" aria-pressed="false">@await Html.PartialAsync("_CorporateKpiIcon",status.Code) @status.Label <span data-site-count="@status.Code">@counts[status.Code].Count()</span></button>
+            }
         </div>
-        <div id="site-status-guide" popover class="my-review-popover"><h2>@L["Status guide"]</h2>@foreach(var status in CorporateKpiDisplay.Legend.Where(s=>s.Code!="archived")){<p>@await Html.PartialAsync("_CorporateKpiStatus",(status.Code,status.Label,status.Icon))<small>@(status.Code == "draft" ? L["Neutral · not published"].Value : status.Meaning)</small></p>}</div>
-        <p class="site-filter-note"><span data-site-results role="status">@(rows.Count == 1 ? L["{0} of {1} objective on this page", rows.Count, rows.Count] : L["{0} of {1} objectives on this page", rows.Count, rows.Count])</span><button type="button" data-site-clear hidden>@L["Clear filters"]</button></p>
+        <button type="button" class="site-info" popovertarget="site-status-guide" aria-label="@L["Status guide"]">@await Html.PartialAsync("_CorporateKpiIcon","info")</button>
+        </div>
+        <div id="site-status-guide" popover class="my-review-popover"><h2>@L["Status guide"]</h2>@foreach(var status in CorporateKpiDisplay.Legend.Where(s=>s.Code!="archived")){<p>@await Html.PartialAsync("_CorporateKpiStatus",(status.Code,status.Label,status.Icon))<small>@status.Meaning</small></p>}</div>
+        <p class="site-filter-note"><span data-site-results role="status">@(rows.Count == 1 ? L["{0} objective on this page", rows.Count] : L["{0} objectives on this page", rows.Count])</span><button type="button" data-site-clear hidden>@L["Clear filters"]</button></p>
     </div>
     <div data-site-list="cards" class="site-groups">
         @foreach(var group in groups){
-            var scores = group.Where(row => row.Goal.ArchivedAt == null).Select(CorporateKpiDisplay.Attainment).Where(a=>a.HasValue).Select(a=>a!.Value).ToList();
-            <details class="site-group" open data-site-group="@(group.Key?.ToString()??"none")"><summary aria-expanded="true"><span>@await Html.PartialAsync("_CorporateKpiIcon","chevron-down") @(group.First().Branch?? L["No site assigned"].Value)</span><span><span data-site-group-count>@(group.Count() == 1 ? L["{0} objective", group.Count()] : L["{0} objectives", group.Count()])</span> <small>@(scores.Count>0?L["{0}% attained", CorporateKpiDisplay.Number(scores.Average())].Value:L["No actuals yet"].Value)</small></span></summary><div class="site-group-body">
+            var scores = group.Select(CorporateKpiDisplay.Attainment).Where(a=>a.HasValue).Select(a=>a!.Value).ToList();
+            <details class="site-group" open data-site-group="@(group.Key?.ToString()??"none")"><summary aria-expanded="true"><span>@await Html.PartialAsync("_CorporateKpiIcon","chevron-down") @(group.First().Branch?? L["No site assigned"].Value)</span><span><span data-site-group-count>@group.Count()</span> @L["objectives"] <small>@(scores.Count>0?L["{0}% attained", CorporateKpiDisplay.Number(scores.Average())].Value:L["No actuals yet"].Value)</small></span></summary><div class="site-group-body">
                 @foreach(var row in group){@await Html.PartialAsync("_SiteKpiRow",(Model,row,false))}
             </div></details>
         }
@@ -126,8 +63,7 @@
     <div data-site-list="table" class="site-table-wrap" hidden><table class="site-table"><thead><tr><th>@L["Objective"]</th><th class="site-optional">@L["Site"]</th><th>@L["Progress"]</th><th class="site-optional">@L["Due"]</th><th>@L["Status"]</th><th><span class="visually-hidden">@L["Actions"]</span></th></tr></thead><tbody>
         @foreach(var row in rows){@await Html.PartialAsync("_SiteKpiRow",(Model,row,true))}
     </tbody></table></div>
-    <div class="site-empty" data-site-empty hidden>@await Html.PartialAsync("_CorporateKpiIcon","search")<h3>@L["No matching objectives"]</h3><p>@L["Choose another site or clear the filters."]</p><button type="button" class="dashboard-button company-cancel-button" data-site-clear hidden>@L["Clear filters"]</button></div>
-    </section>
+    <div class="site-empty" data-site-empty hidden>@await Html.PartialAsync("_CorporateKpiIcon","search")<h3>@L["No matching objectives"]</h3><p>@L["Choose another site or clear the filters."]</p><button type="button" class="dashboard-button company-cancel-button" data-site-clear>@L["Clear filters"]</button>@if(Model.Can("create")){<a class="dashboard-button company-cancel-button" href="@Model.Link("objective")">@L["Add objective"]</a>}</div>
     @foreach(var row in rows){@await Html.PartialAsync("_SiteKpiDrawer",(Model,row))}
     <div class="site-loading" hidden aria-live="polite"><span></span><span></span><span></span><p>@L["Loading review cycle…"]</p></div>
     <div class="site-load-error" hidden role="alert"><p>@L["The page is taking longer than expected."]</p><button type="button" class="dashboard-button company-cancel-button" data-site-retry>@L["Try again"]</button></div>

@@ -1,108 +1,29 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
-@using HrmsLogin.Pages.Dashboard
-@{
-    var filter = Model.ReviewFilter ?? "";
-    var stage = Model.State ?? "";
-    var list = Model.ReviewView == "list";
-    var facets = Model.StaffFacets;
-    var filtered = filter.Length > 0 || stage.Length > 0 || Model.CycleFilter.HasValue || !string.IsNullOrWhiteSpace(Model.Search);
-    var clear = Model.MyScorecardLink(null, null, clear: true);
-    var priority = Model.Rows.FirstOrDefault(row => row.Id == Model.UrgentAppraisalId)
-        ?? Model.Rows.FirstOrDefault(row => !row.Legacy && row.State is not ("CANCELLED" or "ACKNOWLEDGED"));
-    var tiles = new[]
-    {
-        ("", "Total reviews", "list", Model.MyReviewTabCount, "progress"),
-        ("progress", "In progress", "missing", facets.Where(x => x.Stage is not ("CANCELLED" or "FINALIZED" or "ACKNOWLEDGED" or "HISTORICAL")).Sum(x => x.Count), "progress"),
-        ("action", "Awaiting my action", "draft", facets.Where(x => x.Actionable).Sum(x => x.Count), "action"),
-        ("completed", "Released", "met", facets.Where(x => x.Stage is "FINALIZED" or "ACKNOWLEDGED").Sum(x => x.Count), "completed")
-    };
-    var stages = new (string Key, string Label, int Count)[]
-    {
-        ("", "All", Model.MyReviewTabCount),
-        ("GOALS", "Goals", facets.Where(x => x.Stage is "GOAL_DRAFT" or "GOALS_PENDING").Sum(x => x.Count)),
-        ("SELF_ASSESSMENT", "Self assessment", StageCount("SELF_ASSESSMENT")),
-        ("MANAGER_REVIEW", "Manager review", StageCount("MANAGER_REVIEW")),
-        ("HR_REVIEW", "HR finalization", StageCount("HR_REVIEW")),
-        ("RELEASED", "Released", StageCount("FINALIZED") + StageCount("ACKNOWLEDGED"))
-    };
-    if (stage.Length > 0 && !stages.Any(item => item.Key == stage))
-        stages = [.. stages, (stage, AppraisalsModel.Label(stage), StageCount(stage))];
-    int StageCount(string key) => facets.Where(x => x.Stage == key).Sum(x => x.Count);
-}
-<div class="score-workspace appraisal-hub-workspace" data-score-workspace>
-    @await Html.PartialAsync("_MyAppraisalHero", Model)
-    <nav class="score-tiles" aria-label="@L["Filter your appraisals by status"]">
-        @foreach (var (key, label, icon, count, tone) in tiles)
-        {
-            var selected = key == filter;
-            <a class="score-surface score-tile" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="tile-@key" role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
-                <span class="score-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-score-count="@count">@count</strong><small>@L[label]</small></span>
-            </a>
-        }
-    </nav>
-    <form method="get" class="score-surface score-filters appraisal-hub-filters" data-score-filters aria-label="@L["Filter your appraisals"]">
-        <input type="hidden" name="State" value="@stage" />
-        <input type="hidden" name="ReviewFilter" value="@filter" />
-        <input type="hidden" name="ReviewView" value="@(list ? "list" : "")" />
-        <label class="score-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input type="search" name="Search" value="@Model.Search" aria-label="@L["Search appraisals"]" placeholder="@L["Search appraisals"]" maxlength="150" /></label>
-        <select name="CycleFilter" aria-label="@L["Cycle"]">
-            <option value="">@L["All cycles"]</option>
-            @foreach (var cycle in Model.Cycles)
-            {
-                <option value="@cycle.Cycle.Id" selected="@(Model.CycleFilter == cycle.Cycle.Id)">@cycle.Cycle.CycleName</option>
-            }
-        </select>
-        <nav class="score-stages appraisal-hub-stages" aria-label="@L["Stage"]">
-            @foreach (var (key, label, count) in stages)
-            {
-                <a href="@Model.MyScorecardLink(filter, key)" data-score-link data-score-control="stage-@key" role="button"
-                   aria-pressed="@((key == stage).ToString().ToLowerInvariant())" data-empty="@((count == 0).ToString().ToLowerInvariant())">@L[label] <span>@count</span></a>
-            }
-        </nav>
-        <a class="score-clear" href="@clear" data-score-link data-score-control="clear" aria-disabled="@((!filtered).ToString().ToLowerInvariant())">@L["Clear filters"]</a>
-        <nav class="score-view" aria-label="@L["Appraisal view"]">
-            <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber, view: "cards")" data-score-link data-score-control="cards" role="button" aria-pressed="@((!list).ToString().ToLowerInvariant())">@L["Cards"]</a>
-            <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber, view: "list")" data-score-link data-score-control="list" role="button" aria-pressed="@list.ToString().ToLowerInvariant()">@L["List"]</a>
-        </nav>
-        <noscript><button type="submit">@L["Apply"]</button></noscript>
+@using HrmsLogin.Services
+<div class="my-review-workspace">
+@await Html.PartialAsync("_MyAppraisalHero",Model)
+@if(Model.Cycles.Count>1){<section class="content-card my-review-filters" aria-label="@L["Filter your appraisals"]">
+    <form method="get" class="appraisal-filters" data-my-review-filters>
+        <label for="workspace-search"><span>@L["Search"]</span><span class="my-search-control">@await Html.PartialAsync("_AppraisalUiIcon","search")<input id="workspace-search" name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Cycle name"]" /></span></label>
+        <label for="workspace-cycle"><span>@L["Cycle"]</span><select id="workspace-cycle" name="CycleFilter"><option value="">@L["All cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label>
+        <label for="workspace-state"><span>@L["Stage"]</span><select id="workspace-state" name="State"><option value="">@L["All stages"]</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
+        <div class="appraisal-actions"><noscript><button class="dashboard-button company-cancel-button">@L["Apply"]</button></noscript><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">@L["Clear"]</a></div>
     </form>
 
-    <p class="company-alert" data-score-error role="alert" hidden>@L["Could not load appraisals."] <button type="button" data-score-retry>@L["Retry"]</button></p>
-    <section class="score-results appraisal-hub-section" data-score-results aria-labelledby="official-appraisal-title">
-        <header class="appraisal-hub-section-head">
-            <div><h2 id="official-appraisal-title">@L["Official appraisals"]</h2><p>@L["Your goals, manager review and HR-finalized results."]</p></div>
-            <span class="score-pill" data-tone="active" aria-live="polite">@(Model.Total == 1 ? L["1 review"] : L["{0} reviews", Model.Total])</span>
-        </header>
-        <div class="score-skeleton" aria-hidden="true"><div class="score-surface"><i></i><i></i><i></i></div><div class="score-surface"><i></i><i></i><i></i></div></div>
-        @if (Model.Rows.Count == 0)
-        {
-            <div class="score-surface score-empty">
-                <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "list")</span>
-                <h3>@(filtered ? L["No matching official appraisals"] : L["No appraisals assigned yet"])</h3>
-                @if (filtered) { <a class="dashboard-button company-cancel-button" href="@clear" data-score-link>@L["Clear filters"]</a> }
-                else { <p>@L["Your reviews will appear here when you are assigned to an appraisal cycle."]</p> }
-            </div>
-        }
-        else
-        {
-            <div class="score-records appraisal-hub-records" data-view="@(list ? "list" : "cards")">
-                @foreach (var row in Model.Rows)
-                {
-                    @await Html.PartialAsync("_MyAppraisalRow", (Model, row, priority?.Id == row.Id))
-                }
-            </div>
-        }
-        @if (Model.Pages > 1)
-        {
-            <nav class="appraisal-pagination" aria-label="@L["Official appraisal pages"]">
-                <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
-                <div>
-                    @if (Model.PageNumber > 1) { <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber - 1)" data-score-link>@L["Previous"]</a> }
-                    @if (Model.PageNumber < Model.Pages) { <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber + 1)" data-score-link>@L["Next"]</a> }
-                </div>
-            </nav>
-        }
-    </section>
-    @await Html.PartialAsync("_MyAppraisalFeedback", Model)
+</section>}
+<section class="my-review-section" aria-labelledby="official-appraisal-title">
+<header class="my-review-section-title"><div><h2 id="official-appraisal-title">@L["Official appraisals"]</h2><p>@L["Your goals, manager review and HR-finalized results."]</p></div><span class="appraisal-badge">@(Model.Total==1?L["{0} review", Model.Total]:L["{0} reviews", Model.Total])</span></header>
+<div class="my-review-records">
+@foreach(var row in Model.Rows.Where(r=>r.State!="CANCELLED")){@await Html.PartialAsync("_MyAppraisalRow",(Model,row))}
+@if(Model.Rows.Any(r=>r.State=="CANCELLED")){
+<details class="my-cancelled-group" data-my-disclosure><summary aria-expanded="false">Cancelled (@Model.Rows.Count(r=>r.State=="CANCELLED")) @await Html.PartialAsync("_AppraisalUiIcon","chevron")</summary><div>@foreach(var row in Model.Rows.Where(r=>r.State=="CANCELLED")){@await Html.PartialAsync("_MyAppraisalRow",(Model,row))}</div></details>
+}
+@if(Model.Rows.Count==0){<div class="content-card my-review-empty"><h3>@L["No matching official appraisals"]</h3><p>@L["Try another filter. Your released feedback is available below."]</p></div>}
+</div>
+@if(Model.Pages>1){<nav class="appraisal-pagination" aria-label="@L["Official appraisal pages"]"><span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span><div>@if(Model.PageNumber>1){<a href="@Model.Link(page:Model.PageNumber-1)">@L["Previous"]</a>}@if(Model.PageNumber<Model.Pages){<a href="@Model.Link(page:Model.PageNumber+1)">@L["Next"]</a>}</div></nav>}
+</section>
+<section class="my-review-section" aria-labelledby="released-feedback-title">
+<header class="my-review-section-title"><div><h2 id="released-feedback-title">@L["Released feedback"]</h2><p>@L["Peer and 360° summaries support your development. They do not change your official score."]</p></div><span class="appraisal-badge">@(Model.FeedbackSummaries.Count==1?L["{0} summary", Model.FeedbackSummaries.Count]:L["{0} summaries", Model.FeedbackSummaries.Count])</span></header>
+@if(Model.FeedbackSummaries.Count>0){@await Html.PartialAsync("_FeedbackSummaryList",Model.FeedbackSummaries)}else{<div class="content-card my-review-empty"><h3>@L["No released feedback yet"]</h3><p>@L["HR-released summaries for the selected cycle will appear here."]</p></div>}
+</section>
 </div>

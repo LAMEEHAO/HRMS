@@ -25,7 +25,6 @@ public sealed record AuditTrailRow(
     string DetailNote
 )
 {
-    public string ActorLabel { get; init; } = Actor;
     public string Source => "audit_logs";
     public string Key => "audit:" + Id;
 }
@@ -510,7 +509,7 @@ public static class AuditTrailDisplay
             group,
             changes,
             note
-        ) { ActorLabel = log.UserId.HasValue && !string.IsNullOrWhiteSpace(actorName) ? Clean(actorName) : actor };
+        );
     }
 
     private static string Value(JsonElement? value) =>

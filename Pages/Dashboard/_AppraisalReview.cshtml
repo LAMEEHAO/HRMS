@@ -1,12 +1,13 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 @using HrmsLogin.Services
 @using HrmsLogin.Pages.Dashboard
+@using System.Text.Json
 @inject INavigationPermissionService CompensationNavigation
 @{
     var d=Model.Detail!;
     var own=Model.IsOwn;
     var personal = Model.Section == "my-appraisal";
-    var cycleOpen = d.CycleState == "OPEN";
+    var cycleOpen = !personal || d.CycleState == "OPEN";
     var deadline = d.State switch
     {
         "GOAL_DRAFT" or "GOALS_PENDING" => d.GoalsDue,
@@ -16,21 +17,9 @@
         _ => null
     };
     var inputsEditable=cycleOpen&&!d.Legacy&&Model.Can("edit")&&((own&&d.State=="SELF_ASSESSMENT")||(Model.IsTeam&&d.State=="MANAGER_REVIEW"));
-    var canAgreeGoals = cycleOpen && !d.Legacy && Model.IsTeam && d.State == "GOALS_PENDING" &&
-        Model.Actor.EmployeeId != d.EmployeeId && Model.Can("approve", "goals.agree");
-    var next = d.CycleState == "DRAFT" ? L["Waiting for HR to open the cycle"] : d.State switch
-    {
-        "GOAL_DRAFT" => L["Waiting for {0} to submit goals", d.Employee],
-        "GOALS_PENDING" when canAgreeGoals => L["Review the submitted goals and record your decision"],
-        "GOALS_PENDING" => L["{0} reviews the submitted goals", d.Reviewer],
-        "SELF_ASSESSMENT" => L["Waiting for {0} to submit their self-assessment", d.Employee],
-        "MANAGER_REVIEW" when inputsEditable => L["Complete the manager assessment"],
-        "MANAGER_REVIEW" => L["{0} completes the manager assessment", d.Reviewer],
-        "HR_REVIEW" => L["Waiting for HR finalization"],
-        "FINALIZED" => L["Waiting for {0} to acknowledge the result", d.Employee],
-        "ACKNOWLEDGED" => L["Review complete"],
-        _ => L["Review is read-only"]
-    };
+    var canGoals=cycleOpen&&!d.Legacy&&d.State=="GOAL_DRAFT"&&Model.Can("edit")&&(own||Model.IsTeam||Model.Can("edit","goals.change"));
+    var published=d.ReleasedVersions.FirstOrDefault(v=>v.Kind=="FINAL");
+    var result=AppraisalsModel.Payload(published);
 }
 <div class="appraisal-toolbar"><a href="@Model.Link()" class="dashboard-button company-cancel-button">← @(personal ? L["Back to My Appraisal"] : L["Back to list"])</a>@if (!personal) { <span class="appraisal-badge">@AppraisalsModel.Label(d.State)</span> }</div>
 @if (personal)
@@ -45,32 +34,24 @@
 else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"]">@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED"}){<li aria-current="@(d.State==stage?"step":null)" class="@(d.State==stage?"is-current":"")">@AppraisalsModel.Label(stage)</li>}</ol><p class="appraisal-muted">@L["Revision {0}", d.Revision] · @L["Self due {0}", d.SelfDue?.ToString("dd MMM yyyy")] · @L["Manager due {0}", d.ManagerDue?.ToString("dd MMM yyyy")] · @L["HR due {0}", d.FinalizationDue?.ToString("dd MMM yyyy")]</p>}
 </section>
 }
-@if (Model.IsTeam && !d.Legacy)
-{
-    <section class="content-card appraisal-panel appraisal-toolbar" aria-label="@L["Next step"]">
-        <div><h2>@L["Next step"]</h2><p>@next</p>
-            @if (deadline.HasValue) { <p class="appraisal-muted">@L["Due {0}", deadline.Value.ToString("dd MMM yyyy")]</p> }
-        </div>
-        @if (canAgreeGoals)
-        {
-            <a class="dashboard-button company-primary-button" href="#appraisal-goals">@L["Review goals"]</a>
-        }
-        else if (inputsEditable)
-        {
-            <a class="dashboard-button company-primary-button" href="#appraisal-self">@L["Complete manager review"]</a>
-        }
-    </section>
-}
 @if(!d.Legacy&&(d.State=="FINALIZED"||d.State=="ACKNOWLEDGED")){
  var compensationAccess=await CompensationNavigation.GetModuleAccessAsync(User,"compensation-reviews");
  if(compensationAccess is {CanCreate:true,CanViewSensitive:true}){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/CompensationReviews" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-EmployeeId="@d.EmployeeId" asp-route-AppraisalId="@d.Id">@L["Recommend reward"]</a>}
 }
-@await Html.PartialAsync("_AppraisalReviewGoals", Model)
+@if(Model.Mode=="goal"&&canGoals)
+{
+<section class="content-card appraisal-panel"><h2>@(Model.Input.GoalId==0? L["Propose a goal"] : L["Edit goal draft"])</h2><form method="post" class="appraisal-form"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Version" type="hidden"/><input asp-for="Input.GoalId" type="hidden"/><div class="appraisal-grid"><label><span>@L["KPI section"]</span><select asp-for="Input.SectionId" required><option value="">@L["Choose section"]</option>@foreach(var s in d.Sections.Where(s=>s.Kind=="KPI")){<option value="@s.Id">@s.Name</option>}</select></label><label><span>@L["Published parent objective (optional)"]</span><select asp-for="Input.ParentVersionId"><option value="">@L["No parent"]</option>@foreach(var o in Model.Objectives){<option value="@o.Version.Id">@o.Version.Title · v@o.Version.VersionNo</option>}</select></label><label class="appraisal-span"><span>@L["Goal title"]</span><input asp-for="Input.Name" required maxlength="200"/></label><label><span>@L["Measurement"]</span><select asp-for="Input.Direction"><option value="HIGHER">@L["Higher is better"]</option><option value="LOWER">@L["Lower is better"]</option><option value="MILESTONE">@L["Milestone (0 / 1)"]</option></select></label><label><span>@L["Target"]</span><input asp-for="Input.Target" asp-format="{0:0.######}" type="number" min="0.000001" max="1000000000" step="0.000001" required/></label><label><span>@L["Unit"]</span><input asp-for="Input.Unit" maxlength="50"/></label><label><span>@L["Weight within section (%)"]</span><input asp-for="Input.Weight" asp-format="{0:0.##}" type="number" step="0.01" min="0.01" max="100" required/></label><label><span>@L["Due date"]</span><input asp-for="Input.DueDate" type="date" required/></label><label class="appraisal-check"><input asp-for="Input.IsRequired"/>@L["Required goal"]</label><label class="appraisal-span"><span>@L["Description / evidence expected"]</span><textarea asp-for="Input.Description" maxlength="2000" rows="3"></textarea></label></div><footer class="appraisal-actions"><button class="dashboard-button company-primary-button" name="operation" value="save-goal">@L["Save goal draft"]</button><a class="dashboard-button company-cancel-button" href="@Model.Link("view",d.Id)">@L["Back to review"]</a></footer></form></section>
+}
+<section id="appraisal-goals" class="content-card appraisal-register"><header class="appraisal-toolbar appraisal-panel"><div><h2>@L["Goals & agreement"]</h2><p>@L["Goal definitions lock when submitted. Progress and actual results are entered during assessment."]</p></div>@if(canGoals&&d.Sections.Any(s=>s.Kind=="KPI")){<a href="@Model.Link("goal",d.Id)" class="dashboard-button company-primary-button">@L["Add goal"]</a>}</header><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Goal"]</th><th>@L["Target"]</th><th>@L["Weight"]</th><th>@L["Due"]</th><th>@L["Action"]</th></tr></thead><tbody>@foreach(var g in d.Goals){<tr><td><strong>@g.Title</strong><small>@g.Description</small></td><td>@g.Target.ToString("0.######") @g.Unit<small>@AppraisalsModel.Label(g.Direction)</small></td><td>@g.Weight.ToString("0.##")%</td><td>@g.DueDate.ToString("dd MMM yyyy")</td><td>@if(canGoals){<a href="@(Model.Link("goal",d.Id)+"&goal="+g.GoalId)" class="dashboard-button company-cancel-button">@L["Edit draft"]</a><form method="post" class="appraisal-inline-form" data-confirm="@L["Remove this goal from the draft? Its earlier versions will be preserved."]"><input name="Input.Id" value="@d.Id" type="hidden"/><input name="Input.GoalId" value="@g.GoalId" type="hidden"/><input name="Input.Version" value="@d.Version" type="hidden"/><label><span class="visually-hidden">@L["Removal reason"]</span><input name="Input.Reason" placeholder="@L["Reason"]" required maxlength="1000"/></label><button name="operation" value="remove-goal" class="dashboard-button company-cancel-button">@L["Remove draft goal"]</button></form>}else{<span class="appraisal-muted">@L["Locked"]</span>}</td></tr>}@if(d.Goals.Count==0){<tr><td colspan="5" class="appraisal-empty">@(d.Legacy?L["No goal definitions were recorded for this historical appraisal."].Value:d.Sections.Any(s=>s.Kind=="KPI")? L["No goals yet. Add goals with weights totaling 100% in each KPI section."] : L["This template uses rating criteria only. Submit the goal-agreement stage to proceed."])</td></tr>}</tbody></table></div></section>
 @if(!d.Legacy)
 {
     @if(inputsEditable)
     {
-        @await Html.PartialAsync("_AppraisalAssessmentEditor", Model)
+        <section id="appraisal-self" class="content-card appraisal-panel"><h2>@(own? L["Your self-assessment"] : L["Independent manager assessment"])</h2><p>@L["Use the published rating guidance. Numeric goal achievements are capped at 100%; milestones use 0 (not completed) or 1 (completed). Evidence can be described in the comments."]</p><form method="post" class="appraisal-form" data-assessment-form><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Version" type="hidden"/><input asp-for="Input.OperationId" type="hidden"/>
+        @for(var n=0;n<Model.Input.Inputs.Count;n++)
+        {var input=Model.Input.Inputs[n];var c=d.Criteria.SingleOrDefault(x=>x.Id==input.CriterionId);var g=d.Goals.SingleOrDefault(x=>x.Id==input.GoalVersionId);var required=c?.IsRequired??g?.IsRequired??true;
+        <section class="appraisal-assessment-item"><h3>@(c?.CriterionName??g?.Title)</h3><p>@(c?.RatingGuidance??L["Target {0}", $"{g?.Target:0.######} {g?.Unit}"] + " · " + AppraisalsModel.Label(g?.Direction??""))</p><input asp-for="Input.Inputs[n].CriterionId" type="hidden"/><input asp-for="Input.Inputs[n].GoalVersionId" type="hidden"/><div class="appraisal-grid"><label><span>@(c!=null?L["Rating ({0}–{1})", c.MinScore, c.MaxScore]:L["Actual result"])</span><input asp-for="Input.Inputs[n].Value" type="number" min="@(c?.MinScore??0)" max="@(c?.MaxScore??(g?.Direction=="MILESTONE"?1:1000000000))" step="0.000001"/></label>@if(!required){<label class="appraisal-check"><input asp-for="Input.Inputs[n].NotApplicable"/>@L["Not applicable (clear the value)"]</label><label><span>@L["N/A reason"]</span><input asp-for="Input.Inputs[n].NotApplicableReason" maxlength="1000"/></label>}<label class="appraisal-span"><span>@L["Supporting comments / evidence notes"]</span><textarea asp-for="Input.Inputs[n].Comments" maxlength="8000" rows="2"></textarea></label></div></section>}
+        <label><span>@(own? L["Overall reflection"] : L["Employee-visible manager feedback (released after HR finalization)"])</span><textarea asp-for="Input.Comments" maxlength="8000" rows="3"></textarea></label><footer class="appraisal-actions"><button class="dashboard-button company-cancel-button" name="operation" value="save-inputs">@L["Save draft"]</button>@if(own&&Model.Can("edit","self.submit")||Model.IsTeam&&Model.Can("approve","manager.submit")){<button class="dashboard-button company-primary-button" name="operation" value="@(own?"submit-self":"submit-manager")" data-confirm-submit="Submit this assessment? This revision will be locked until explicitly returned.">@(own? L["Submit self-assessment"] : L["Submit manager review"])</button>}</footer></form></section>
     }
     else if (!personal){<div class="company-alert"><p>@(d.State=="GOAL_DRAFT"?L["Prepare and submit the goal set before self-assessment."]:d.State=="GOALS_PENDING"?L["Waiting for the assigned reviewer to agree the goals."]:d.State=="SELF_ASSESSMENT"?L["The employee is completing self-assessment."]:d.State=="MANAGER_REVIEW"?L["The assigned reviewer is completing the manager assessment."]:d.State=="HR_REVIEW"?L["Waiting for independent HR finalization."]:d.State=="FINALIZED"?L["Results are released. The employee can acknowledge reading them."]:d.State=="ACKNOWLEDGED"? L["The employee has acknowledged reading the result."] : L["This review is read-only."])</p></div>}
     @if(!own)
@@ -82,13 +63,36 @@ else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"
         @await Html.PartialAsync("_AppraisalTransitions",Model)
     }
 }
-@if(!d.Legacy) { @await Html.PartialAsync("_AppraisalReleasedResult", Model) }
+@if(result.HasValue)
+{
+    var p=result.Value;
+    <section id="appraisal-result" class="content-card appraisal-panel"><h2>@L["Released result · revision {0}", published!.Revision]</h2>@if(published.Revision!=d.Revision){<p class="appraisal-overdue">@L["A newer review revision is in progress. This previously released result is retained."]</p>}<p><strong>@L["Official score:"]</strong> @p.GetProperty("total") / 100</p><p><strong>@L["Manager feedback:"]</strong> @p.GetProperty("managerFeedback").ToString()</p><p><strong>@L["HR feedback:"]</strong> @p.GetProperty("finalFeedback").ToString()</p><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Criterion"]</th><th>@L["Normalized score"]</th><th>@L["Contribution"]</th><th>@L["Rounding adjustment"]</th></tr></thead><tbody>@foreach(var item in p.GetProperty("contributions").EnumerateArray()){<tr><td>@(d.Criteria.SingleOrDefault(c=>c.Id==item.GetProperty("Id").GetInt64())?.CriterionName?? L["Recorded criterion"].Value)</td><td>@item.GetProperty("Normalized").GetDecimal().ToString("0.00")</td><td>@item.GetProperty("StoredContribution").GetDecimal().ToString("0.00")</td><td>@item.GetProperty("RoundingAdjustment").GetDecimal().ToString("0.00")</td></tr>}</tbody></table></div><p class="appraisal-muted">@L["Acknowledgement records that you have read the result; it does not mean agreement."]</p></section>
+}
 @if (personal && !d.Legacy && d.State == "FINALIZED")
 {
     @await Html.PartialAsync("_AppraisalTransitions",Model)
 }
 
-@if(d.Legacy) { @await Html.PartialAsync("_AppraisalReleasedResult", Model) }
-<section class="content-card appraisal-panel"><h2>@L["Review history"]</h2><ol class="appraisal-history">@foreach(var h in d.History){<li><strong>@h.State</strong><time>@Model.Local(h.At)</time><p>@h.Reason</p></li>}</ol>@if(d.History.Count==0){<p>@L["No transitions have been recorded."]</p>}<p class="appraisal-muted">@L["Showing up to 100 recent transitions. Submitted snapshots and previous finalized revisions are retained."]</p>
-@await Html.PartialAsync("_AppraisalReviewSnapshots", Model)
+@if(d.Legacy&&d.LegacyScores.Count>0){<section class="content-card appraisal-panel"><h2>@L["Historical criterion scores"]</h2><table class="company-table"><thead><tr><th>@L["Criterion"]</th><th>@L["Recorded score"]</th><th>@L["Weighted contribution"]</th></tr></thead><tbody>@foreach(var s in d.LegacyScores){<tr><td>@d.Criteria.SingleOrDefault(c=>c.Id==s.CriterionId)?.CriterionName</td><td>@s.Score</td><td>@s.WeightedScore</td></tr>}</tbody></table></section>}
+<section class="content-card appraisal-panel"><h2>@L["Review history"]</h2><ol class="appraisal-history">@foreach(var h in d.History){<li><strong>@h.State</strong><time>@Model.Local(h.At)</time><p>@h.Reason</p></li>}</ol>@if(d.History.Count==0){<p>@L["No transitions have been recorded."]</p>}<p class="appraisal-muted">@L["Showing up to 100 recent transitions. Submitted snapshots and previous finalized revisions are retained."]</p>@foreach(var snapshot in d.ReleasedVersions)
+{
+    var payload=AppraisalsModel.Payload(snapshot)!.Value;
+    <details><summary>@AppraisalsModel.Label(snapshot.Kind) · revision @snapshot.Revision · @Model.Local(snapshot.CreatedAt)</summary>
+        <p>@L["Recorded by user #{0}.", snapshot.CreatedBy]</p>
+        @if(snapshot.Kind=="ACKNOWLEDGEMENT"){<p>@payload.GetProperty("meaning").ToString()</p><p>@payload.GetProperty("comment").ToString()</p>}
+        else if(snapshot.Kind=="FINAL"){<p>@L["Official result: {0} / 100", payload.GetProperty("total").ToString()]</p><p>@payload.GetProperty("managerFeedback").ToString()</p><p>@payload.GetProperty("finalFeedback").ToString()</p>}
+        else
+        {
+            <p>@payload.GetProperty("comments").ToString()</p>
+            <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Assessment item"]</th><th>@L["Recorded value"]</th><th>@L["Supporting comments"]</th></tr></thead><tbody>
+            @foreach(var item in payload.GetProperty("inputs").EnumerateArray())
+            {
+                var criterion=item.GetProperty("CriterionId");var goal=item.GetProperty("GoalVersionId");
+                var name=criterion.ValueKind==JsonValueKind.Number?d.Criteria.SingleOrDefault(c=>c.Id==criterion.GetInt64())?.CriterionName:goal.ValueKind==JsonValueKind.Number?d.Goals.SingleOrDefault(g=>g.Id==goal.GetInt64())?.Title:null;
+                <tr><td>@(name?? L["Historical assessment item"].Value)</td><td>@(item.GetProperty("NotApplicable").GetBoolean()?L["N/A"].Value:item.GetProperty("Value").ToString())<small>@item.GetProperty("NotApplicableReason").ToString()</small></td><td>@item.GetProperty("Comments").ToString()</td></tr>
+            }
+            </tbody></table></div>
+        }
+    </details>
+}
 </section>

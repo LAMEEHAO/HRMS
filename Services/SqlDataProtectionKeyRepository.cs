@@ -1,8 +1,6 @@
 using System.Xml.Linq;
 using Microsoft.AspNetCore.DataProtection.Repositories;
-using Microsoft.AspNetCore.DataProtection.XmlEncryption;
 using Microsoft.Data.SqlClient;
-using System.Data;
 
 namespace HrmsLogin.Services;
 
@@ -13,10 +11,8 @@ namespace HrmsLogin.Services;
 /// </summary>
 public sealed class SqlDataProtectionKeyRepository(
     string connectionString,
-    string? legacyKeyDirectory,
-    IXmlEncryptor? keyEncryptor = null) : IXmlRepository
+    string legacyKeyDirectory) : IXmlRepository
 {
-    private static readonly XNamespace ProtectionNamespace = "http://schemas.asp.net/2015/03/dataProtection";
     private static readonly object Gate = new();
     private bool _initialized;
 
@@ -45,7 +41,7 @@ public sealed class SqlDataProtectionKeyRepository(
             using var connection = new SqlConnection(connectionString);
             connection.Open();
             EnsureInitialized(connection);
-            InsertIfMissing(connection, friendlyName, ProtectForStorage(element));
+            InsertIfMissing(connection, friendlyName, element.ToString(SaveOptions.DisableFormatting));
         }
     }
 
@@ -71,79 +67,14 @@ public sealed class SqlDataProtectionKeyRepository(
             _initialized = true;
         }
 
-        if (legacyKeyDirectory == null || !Directory.Exists(legacyKeyDirectory)) return;
+        if (!Directory.Exists(legacyKeyDirectory)) return;
         foreach (var path in Directory.EnumerateFiles(legacyKeyDirectory, "key-*.xml", SearchOption.TopDirectoryOnly))
         {
             var xml = File.ReadAllText(path);
             var element = XElement.Parse(xml);
             var friendlyName = element.Attribute("id")?.Value ?? Path.GetFileNameWithoutExtension(path);
-            InsertIfMissing(connection, friendlyName, ProtectForStorage(element));
+            InsertIfMissing(connection, friendlyName, xml);
         }
-    }
-
-    public int ProtectExistingKeys()
-    {
-        if (keyEncryptor == null)
-            throw new InvalidOperationException("Configure Data Protection key encryption first.");
-
-        lock (Gate)
-        {
-            using var connection = new SqlConnection(connectionString);
-            connection.Open();
-            EnsureInitialized(connection);
-            using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
-            var updates = new List<(long Id, string Xml)>();
-            using (var select = connection.CreateCommand())
-            {
-                select.Transaction = transaction;
-                select.CommandText = "SELECT id, key_xml FROM dbo.data_protection_keys WITH (UPDLOCK);";
-                using var reader = select.ExecuteReader();
-                while (reader.Read())
-                {
-                    var key = XElement.Parse(reader.GetString(1));
-                    if (ProtectUnwrappedSecrets(key, keyEncryptor))
-                        updates.Add((reader.GetInt64(0), key.ToString(SaveOptions.DisableFormatting)));
-                }
-            }
-
-            foreach (var (id, xml) in updates)
-            {
-                using var update = connection.CreateCommand();
-                update.Transaction = transaction;
-                update.CommandText = "UPDATE dbo.data_protection_keys SET key_xml = @xml WHERE id = @id;";
-                update.Parameters.Add("@xml", SqlDbType.NVarChar, -1).Value = xml;
-                update.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
-                update.ExecuteNonQuery();
-            }
-            transaction.Commit();
-            return updates.Count;
-        }
-    }
-
-    internal static bool ProtectUnwrappedSecrets(XElement key, IXmlEncryptor encryptor)
-    {
-        var secrets = key.Descendants()
-            .Where(element => (bool?)element.Attribute(ProtectionNamespace + "requiresEncryption") == true &&
-                !element.Ancestors(ProtectionNamespace + "encryptedSecret").Any())
-            .ToArray();
-        foreach (var secret in secrets)
-        {
-            var encrypted = encryptor.Encrypt(new XElement(secret));
-            secret.ReplaceWith(new XElement(ProtectionNamespace + "encryptedSecret",
-                new XAttribute("decryptorType", encrypted.DecryptorType.AssemblyQualifiedName!),
-                encrypted.EncryptedElement));
-        }
-        return secrets.Length > 0;
-    }
-
-    private string ProtectForStorage(XElement element)
-    {
-        if (keyEncryptor != null)
-        {
-            element = new XElement(element);
-            ProtectUnwrappedSecrets(element, keyEncryptor);
-        }
-        return element.ToString(SaveOptions.DisableFormatting);
     }
 
     private static void InsertIfMissing(SqlConnection connection, string friendlyName, string xml)

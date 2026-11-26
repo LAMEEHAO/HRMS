@@ -86,26 +86,7 @@ public sealed partial class ModuleAuditTrailTests
                 Assert.True(response.Headers.CacheControl!.NoStore);
                 Assert.Contains("Audit Trail", html); Assert.Contains("Coverage notice", html); Assert.Contains("Summaries only", html); Assert.Contains("Asia/Kuala_Lumpur", html);
                 Assert.Contains("View event", html); Assert.DoesNotContain("NEVER_SHOW", html); Assert.DoesNotContain("12345", html); Assert.DoesNotContain("Global System Setup only", html);
-                Assert.Contains("name=\"Filter.From\"", html); Assert.Contains("aria-label=\"Audit events\"", html);
-                Assert.Contains("audit-timeline", html);
-                if (module.Slug == "payroll-audit")
-                {
-                    var dayLink = Regex.Match(html, """href="([^"]+)" role="button" data-audit-link data-audit-day="([\d-]+)" title=""");
-                    Assert.True(dayLink.Success);
-                    var day = dayLink.Groups[2].Value;
-                    var emptyDay = await client.GetStringAsync(WebUtility.HtmlDecode(dayLink.Groups[1].Value));
-                    Assert.Contains("No events match these filters", emptyDay);
-                    Assert.Matches($"data-audit-day=\"{day}\"[^>]*aria-pressed=\"true\"", emptyDay);
-                    const string barHeight = "--audit-bar-height:[\\d.]+%";
-                    var originalHeights = Regex.Matches(html, barHeight).Select(match => match.Value).ToArray();
-                    Assert.Equal(14, originalHeights.Length);
-                    Assert.Contains(originalHeights, height => height == "--audit-bar-height:100%");
-                    Assert.Equal(originalHeights, Regex.Matches(emptyDay, barHeight).Select(match => match.Value).ToArray());
-                }
-                var table = await client.GetStringAsync(path + "?Filter.View=table&Filter.PageSize=10&Filter.Ascending=true");
-                Assert.Contains("scope=\"col\"", table);
-                Assert.Contains("aria-sort=\"ascending\"", table);
-                Assert.Equal(10, Regex.Matches(table, "data-audit-key=").Count);
+                Assert.Contains("name=\"Filter.From\"", html); Assert.Contains("scope=\"col\"", html); Assert.Contains("aria-label=\"Audit events\"", html);
                 // Follow the actual sidebar entry, including its redirect/query, not only a clean direct URL.
                 var menu = await client.GetAsync("/Dashboard/" + dashboard + "/module/" + module.Slug);
                 Assert.Equal(HttpStatusCode.Redirect, menu.StatusCode);

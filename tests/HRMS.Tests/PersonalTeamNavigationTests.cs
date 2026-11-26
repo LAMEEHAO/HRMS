@@ -27,11 +27,9 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Null(space.ParentModuleId);Assert.Null(team.ParentModuleId);
         var definition=await Navigation(db,http).GetDefinitionAsync(http.HttpContext.User);
         Assert.NotNull(definition);
-        Assert.Contains(definition!.Groups,g=>g.ModuleCode=="MY_SPACE"&&g.IsWorkspace&&g.Items.Any(i=>i.Slug=="my-appraisal"));
-        Assert.Contains(definition.Groups,g=>g.ModuleCode=="MY_TEAM"&&g.Items.Any(i=>i.Slug=="team-appraisals"));
-        Assert.DoesNotContain(definition.Groups.SelectMany(g=>g.Items),i=>i.Slug is "my-scorecard" or "team-scorecards");
-        Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"my-scorecard"));
-        Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"team-scorecards"));
+        Assert.Contains(definition!.Groups,g=>g.ModuleCode=="MY_SPACE"&&g.IsWorkspace&&g.Items.Any(i=>i.Slug=="my-scorecard"));
+        Assert.Contains(definition.Groups,g=>g.ModuleCode=="MY_TEAM"&&g.Items.Any(i=>i.Slug=="team-scorecards"));
+        Assert.DoesNotContain(definition.Groups.Where(g=>!g.IsWorkspace).SelectMany(g=>g.Items),i=>i.Slug is "my-scorecard" or "team-scorecards");
         Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"self-assessment"));
         Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"review-subordinates"));
         var newGroups=await db.Modules.Where(x=>x.ModuleCode=="MY_SPACE"||x.ModuleCode=="MY_TEAM"||x.ModuleCode.StartsWith("SPACE_")||x.ModuleCode.StartsWith("TEAM_")&&x.ModuleType=="GROUP").Select(x=>x.Id).ToListAsync();

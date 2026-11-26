@@ -130,9 +130,6 @@ public sealed class ModuleModel(
                 new { roleDashboard, section = moduleSlug }
             );
 
-        if (AppraisalTaskService.IsCalendar(moduleSlug))
-            return RedirectToPage("/Dashboard/TaskCalendar", new { roleDashboard, section = moduleSlug });
-
         if (AppraisalAuthorization.Slugs.Contains(moduleSlug))
             return RedirectToPage(
                 "/Dashboard/Appraisals",

@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Linq.Expressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using Microsoft.Data.SqlClient;
@@ -11,29 +10,18 @@ public sealed class AuditTrailFilter
 {
     public DateOnly? From { get; set; }
     public DateOnly? To { get; set; }
-    public DateOnly? ActivityDay { get; set; }
     public string? Area { get; set; }
     public string? Action { get; set; }
     public long? Actor { get; set; }
     public string? Search { get; set; }
     public string Scope { get; set; } = "company";
     public int PageNumber { get; set; } = 1;
-    public int PageSize { get; set; } = AuditTrailResult.DefaultPageSize;
-    public bool Ascending { get; set; }
-    public string? View { get; set; }
 }
-
-public sealed record AuditTrailAction(string Key, long? Code, string Icon, string Verb);
-public sealed record AuditTrailDay(DateOnly Date, int Count);
 
 public sealed record AuditTrailResult(AuditTrailModule Module, IReadOnlyList<AuditTrailRow> Rows,
     int Total, int PageNumber, bool Sensitive, bool CanViewGlobal, string Company, string TimeZone, bool Filtered)
 {
-    public const int DefaultPageSize = 25;
-    public int PageSize { get; init; } = DefaultPageSize;
-    public DateOnly Today { get; init; }
-    public IReadOnlyDictionary<string, int> ActionCounts { get; init; } = new Dictionary<string, int>();
-    public IReadOnlyList<AuditTrailDay> Activity { get; init; } = [];
+    public const int PageSize = 25;
     public int Pages => Math.Max(1, (int)Math.Ceiling(Total / (double)PageSize));
 }
 
@@ -41,14 +29,6 @@ public sealed record AuditTrailResult(AuditTrailModule Module, IReadOnlyList<Aud
 public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissionService navigation,
     ICompanyContextService companies, ICompanyTimeService time)
 {
-    public static IReadOnlyList<AuditTrailAction> Actions { get; } =
-    [
-        new("Created", 158L, "plus", "created"),
-        new("Updated", 159L, "draft", "updated"),
-        new("Deleted", 160L, "trash", "deleted"),
-        new("Other", null, "circle", "")
-    ];
-
     public async Task<AuditTrailResult> ReadAsync(ClaimsPrincipal user, string slug, AuditTrailFilter filter, CancellationToken ct = default)
     {
         var module = AuditTrailCatalog.Find(slug) ?? throw new ArgumentException(HrmsLogin.Services.Localization.Loc.T("Unknown audit module."));
@@ -87,49 +67,23 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
         if (filter.From.HasValue) { var start = Boundary(filter.From.Value, zone); query = query.Where(a => a.CreatedAt >= start); }
         if (filter.To.HasValue) { var end = Boundary(filter.To.Value.AddDays(1), zone); query = query.Where(a => a.CreatedAt < end); }
         if (!string.IsNullOrEmpty(filter.Area)) query = query.Where(a => a.EntityType == filter.Area);
+        if (!string.IsNullOrEmpty(filter.Action))
+        {
+            var id = filter.Action switch { "Created" => 158L, "Updated" => 159L, _ => 160L };
+            query = query.Where(a => a.ActionTypeId == id);
+        }
         if (filter.Actor.HasValue) query = query.Where(a => a.UserId == filter.Actor);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();
-            if (long.TryParse(search, out var id)) query = query.Where(a => a.Id == id || a.EntityId == id || a.UserId == id);
-            else
-            {
-                var actorMatches = from account in db.Users.AsNoTracking()
-                                   join employee in db.Employees.AsNoTracking() on account.EmployeeId equals employee.Id
-                                   where employee.CompanyId == company && employee.DeletedAt == null
-                                       && employee.FullName != null && employee.FullName.Contains(search)
-                                   select account.Id;
-                query = query.Where(a => a.EntityType.Contains(search) || (a.UserId.HasValue && actorMatches.Contains(a.UserId.Value)));
-            }
+            if (long.TryParse(search, out var id)) query = query.Where(a => a.Id == id || a.EntityId == id);
+            else query = query.Where(a => a.EntityType.Contains(search));
         }
-
-        // Keep the action facets and activity chart stable when a chart day narrows the event list.
-        var actionGroups = await query.GroupBy(a => a.ActionTypeId)
-            .Select(g => new { Code = g.Key, Count = g.Count() }).ToListAsync(ct);
-        var counts = Actions.ToDictionary(a => a.Key, a => a.Code.HasValue
-            ? actionGroups.Where(g => g.Code == a.Code).Sum(g => g.Count)
-            : actionGroups.Where(g => g.Code is not (158 or 159 or 160)).Sum(g => g.Count));
-        var selected = Actions.FirstOrDefault(a => a.Key == filter.Action);
-        if (selected?.Code is long code) query = query.Where(a => a.ActionTypeId == code);
-        else if (selected is not null) query = query.Where(a => a.ActionTypeId == null || (a.ActionTypeId != 158 && a.ActionTypeId != 159 && a.ActionTypeId != 160));
-        var total = selected is null ? counts.Values.Sum() : counts[selected.Key];
-
-        var now = await time.GetTodayAsync(ct);
-        var days = await ActivityAsync(query, now, zone, ct);
-        if (filter.ActivityDay is DateOnly activityDay)
-        {
-            var start = Boundary(activityDay, zone);
-            var end = Boundary(activityDay.AddDays(1), zone);
-            query = query.Where(a => a.CreatedAt >= start && a.CreatedAt < end);
-            total = await query.CountAsync(ct);
-        }
-        var pageSize = filter.PageSize;
-        var last = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var total = await query.CountAsync(ct);
+        var last = Math.Max(1, (int)Math.Ceiling(total / (double)AuditTrailResult.PageSize));
         var page = Math.Clamp(filter.PageNumber, 1, last);
-        var ordered = filter.Ascending
-            ? query.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
-            : query.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id);
-        var logs = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var logs = await query.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+            .Skip((page - 1) * AuditTrailResult.PageSize).Take(AuditTrailResult.PageSize).ToListAsync(ct);
         // Labels are current lookups, not historical identity snapshots. No global actor directory is exposed.
         var ids = logs.Where(a => a.UserId.HasValue).Select(a => a.UserId!.Value).Distinct().ToArray();
         var names = await (from account in db.Users.AsNoTracking()
@@ -138,31 +92,7 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
                            select new { account.Id, employee.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
         var rows = logs.Select(a => AuditTrailDisplay.Render(a, zone, names.GetValueOrDefault(a.UserId ?? 0), access.CanViewSensitive)).ToList();
         return new(module, rows, total, page, access.CanViewSensitive, globalAllowed, allowedCompany.Name, zone.Id,
-            filter.From.HasValue || filter.To.HasValue || filter.ActivityDay.HasValue || filter.Actor.HasValue || !string.IsNullOrEmpty(filter.Area) || !string.IsNullOrEmpty(filter.Action) || !string.IsNullOrWhiteSpace(filter.Search))
-        {
-            PageSize = pageSize, Today = now, ActionCounts = counts, Activity = days
-        };
-    }
-
-    private static async Task<IReadOnlyList<AuditTrailDay>> ActivityAsync(IQueryable<AuditLog> query, DateOnly today, TimeZoneInfo zone, CancellationToken ct)
-    {
-        const int length = 14;
-        var first = today.AddDays(1 - length);
-        var start = Boundary(first, zone);
-        var end = Boundary(today.AddDays(1), zone);
-        // Bucket by the company's UTC boundaries in SQL, including days with offset changes.
-        var log = Expression.Parameter(typeof(AuditLog), "log");
-        var timestamp = Expression.Property(log, nameof(AuditLog.CreatedAt));
-        Expression bucket = Expression.Constant(length - 1);
-        for (var i = length - 2; i >= 0; i--)
-        {
-            var boundary = Expression.Constant(Boundary(first.AddDays(i + 1), zone));
-            bucket = Expression.Condition(Expression.LessThan(timestamp, boundary), Expression.Constant(i), bucket);
-        }
-        var key = Expression.Lambda<Func<AuditLog, int>>(bucket, log);
-        var totals = await query.Where(a => a.CreatedAt >= start && a.CreatedAt < end)
-            .GroupBy(key).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        return Enumerable.Range(0, length).Select(i => new AuditTrailDay(first.AddDays(i), totals.GetValueOrDefault(i))).ToArray();
+            filter.From.HasValue || filter.To.HasValue || filter.Actor.HasValue || !string.IsNullOrEmpty(filter.Area) || !string.IsNullOrEmpty(filter.Action) || !string.IsNullOrWhiteSpace(filter.Search));
     }
 
     private IQueryable<AuditLog> Scoped(AuditTrailModule module, long company, bool global)
@@ -214,12 +144,9 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
     public static void Validate(AuditTrailModule module, AuditTrailFilter filter)
     {
         if (filter.From is { Year: < 1900 or > 9998 } || filter.To is { Year: < 1900 or > 9998 }
-            || filter.ActivityDay is { Year: < 1900 or > 9998 }
             || filter.From > filter.To || filter.Actor is <= 0 || filter.Search?.Length > 100
             || (!string.IsNullOrEmpty(filter.Area) && !module.EntityTypes.Contains(filter.Area))
-            || (!string.IsNullOrEmpty(filter.Action) && !Actions.Any(a => a.Key == filter.Action))
-            || filter.PageSize is not (10 or 25 or 50 or 100)
-            || filter.View is not (null or "" or "timeline" or "table"))
+            || (!string.IsNullOrEmpty(filter.Action) && filter.Action is not ("Created" or "Updated" or "Deleted")))
             throw new ArgumentException(HrmsLogin.Services.Localization.Loc.T("Use a valid date range, area, recorded action, positive user ID and search of up to 100 characters."));
     }
 

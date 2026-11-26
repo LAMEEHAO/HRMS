@@ -1,76 +1,12 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
-@using HrmsLogin.Pages.Dashboard
-<section class="score-surface appraisal-hub-hero" data-appraisal-hero data-cycle="@Model.CycleFilter" aria-labelledby="my-next-title">
-    @if (Model.CurrentAppraisal is { } review)
-    {
-        var step = AppraisalsModel.PersonalReviewStage(review) + 1;
-        var canAct = Model.CanActOnAppraisal(review);
-        var waitingForHr = review.CycleState == "DRAFT" || review.State == "HR_REVIEW";
-        var status = review.State switch
-        {
-            _ when review.CycleState == "DRAFT" => "Waiting for HR to open the cycle",
-            "GOALS_PENDING" => "Waiting for goal agreement",
-            "MANAGER_REVIEW" => "Manager review in progress",
-            "HR_REVIEW" => "Waiting for HR finalization",
-            "FINALIZED" => "Result released",
-            _ => AppraisalsModel.Label(review.State)
-        };
-        var hint = review.State switch
-        {
-            _ when review.CycleState == "DRAFT" => "You can prepare your goals once HR opens the cycle.",
-            "GOAL_DRAFT" => "Prepare your goals and submit them for agreement.",
-            "GOALS_PENDING" => "Your reviewer agrees the goals before self-assessment opens.",
-            "SELF_ASSESSMENT" => "Record your achievements and submit your self-assessment for review.",
-            "MANAGER_REVIEW" => "Your manager completes the review, then HR finalizes the result.",
-            "HR_REVIEW" => "HR reviews the appraisal and releases the result.",
-            "FINALIZED" => "Read the released result and acknowledge it when available.",
-            _ => "Open your appraisal to see the recorded details."
-        };
-        var action = review.State switch
-        {
-            "GOAL_DRAFT" => "Continue goals",
-            "SELF_ASSESSMENT" => "Continue self-assessment",
-            "FINALIZED" => "Review and acknowledge",
-            _ => "Track progress"
-        };
-        var href = Model.AppraisalActionUrl(review);
-        <div class="appraisal-hub-hero-copy">
-            <span class="appraisal-hub-eyebrow">@L["Current review"]</span>
-            <h2 id="my-next-title">@review.Cycle</h2>
-            <div class="appraisal-hub-badges">
-                @if (review.Due is DateOnly deadline) { @await Html.PartialAsync("_MyAppraisalDeadline", (deadline, Model.Today, true, false)) }
-                <span class="score-pill" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "info") @L[status]</span>
-            </div>
-            @await Html.PartialAsync("_MyAppraisalStepper", (review, true))
-        </div>
-        <div class="appraisal-hub-next">
-            <div class="appraisal-hub-next-top">
-                <div class="score-ring appraisal-hub-ring" role="img" aria-label="@L["Step {0} of 5", step]">
-                    <svg viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="37" /><circle class="score-ring-fill" cx="44" cy="44" r="37" pathLength="100" stroke-dasharray="@(step * 20) 100" /></svg>
-                    <strong aria-hidden="true">@step<small> / 5</small></strong>
-                </div>
-                <div>
-                    <p class="appraisal-hub-eyebrow">@L["Step {0} of 5", step]</p>
-                    @if (waitingForHr)
-                    {
-                        <button type="button" class="dashboard-button company-cancel-button appraisal-hub-wait" disabled>@await Html.PartialAsync("_CorporateKpiIcon", "missing") @L["Waiting on HR"]</button>
-                    }
-                    else
-                    {
-                        <a class="dashboard-button @(canAct ? "company-primary-button" : "company-cancel-button")" href="@href" data-smooth-navigation="@(href.Contains('#') ? "off" : null)">
-                            @L[canAct ? action : review.State == "FINALIZED" ? "View result" : "Track progress"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
-                        </a>
-                    }
-                </div>
-            </div>
-            <div class="appraisal-hub-next-hint"><strong>@L["What happens next"]</strong><p>@L[hint]</p></div>
-        </div>
-    }
-    else
-    {
-        <div class="appraisal-hub-empty">
-            <span class="score-icon" data-tone="complete">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span>
-            <div><h2 id="my-next-title">@L["No active review in this view"]</h2><p>@L["Check another cycle or read your released results below."]</p></div>
-        </div>
-    }
+@{var current=Model.Rows.FirstOrDefault(r=>!r.Legacy&&r.State is not("CANCELLED" or "ACKNOWLEDGED")&&r.CycleState!="CLOSED");
+var stages=new[]{L["Goals"].Value,L["Self assessment"].Value,L["Manager review"].Value,L["HR finalization"].Value,L["Released"].Value};
+var index=current?.State switch{"GOAL_DRAFT" or "GOALS_PENDING"=>0,"SELF_ASSESSMENT"=>1,"MANAGER_REVIEW"=>2,"HR_REVIEW"=>3,"FINALIZED" or "ACKNOWLEDGED"=>4,_=>-1};}
+<section class="content-card my-review-hero" aria-labelledby="my-next-title">
+@if(current==null){<div class="my-review-hero-empty">@await Html.PartialAsync("_AppraisalUiIcon","check")<div><h2 id="my-next-title">@L["No active review in this view"]</h2><p>@L["Check another cycle or read your released results below."]</p></div></div>}
+else{
+<header><div><span>@L["Current review"]</span><h2 id="my-next-title">@current.Cycle</h2></div>@if(current.Due.HasValue){var days=current.Due.Value.DayNumber-Model.Today.DayNumber;<span class="my-deadline @(days<0?"is-overdue":days<=7?"is-soon":null)">@await Html.PartialAsync("_AppraisalUiIcon","clock")@L["Due {0}", current.Due.Value.ToString("dd MMM yyyy")]</span>}</header>
+<ol class="my-hero-steps" aria-label="@L["Current appraisal stage"]">@for(var i=0;i<stages.Length;i++){<li aria-current="@(i==index?"step":null)" class="@(i<index?"is-complete":null)" tabindex="0" title="@(i<index?L["Previous stage"].Value:i==index? L["Current stage"] : L["Upcoming stage"])"><span>@(i+1)</span>@stages[i]</li>}</ol>
+<footer><p>@(current.CycleState!="OPEN"?L["Waiting for HR to open the cycle."].Value:current.State=="SELF_ASSESSMENT"?L["Record your achievements and self-assessment."].Value:current.State=="GOAL_DRAFT"?L["Prepare your goals for agreement."].Value:current.State=="FINALIZED"? L["Read your released result and acknowledge it when available."] : L["Your review is with the assigned reviewer or HR."])</p><a class="dashboard-button company-primary-button" href="@Model.Link("view",current.Id)">@L["Next step"] @await Html.PartialAsync("_AppraisalUiIcon","chevron")</a></footer>
+}
 </section>

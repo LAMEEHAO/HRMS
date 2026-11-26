@@ -105,7 +105,7 @@ public static class AuditTrailCatalog
         ),
         new(
             "appraisal-audit-trail", "APPRAISAL_AUDIT_TRAIL", "APPRAISAL", "KPI & Appraisal",
-            ["Appraisal", "AppraisalCycle", "AppraisalTemplate", "AppraisalGoal", "AppraisalAccessDenied", "AppraisalTask", "FeedbackRound", "FeedbackAccessDenied"],
+            ["Appraisal", "AppraisalCycle", "AppraisalTemplate", "AppraisalGoal", "AppraisalAccessDenied", "FeedbackRound", "FeedbackAccessDenied"],
             "Records new KPI workflow operations. Existing appraisal status history is preserved; missing historical events are not reconstructed."
         ),
         new(

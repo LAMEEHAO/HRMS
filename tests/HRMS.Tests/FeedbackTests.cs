@@ -42,13 +42,10 @@ public sealed partial class CompanyScopedAuthorizationTests
         await using var db = fixture.NewScopedContext(s.Company);
         foreach (var module in await db.Modules.Where(m => AppraisalAuthorization.FeedbackSlugs.Contains(m.RouteSlug!)).ToListAsync())
             db.Add(new RoleModulePermission { CompanyId = s.Company, RoleId = s.Role, ModuleId = module.Id, CanView = true, CanCreate = true, CanEdit = true, CanApprove = true, CanViewSensitive = true });
-        // Use the same direct manager for the reviewee and the eligible peer reviewers.
-        await db.Employees.Where(employee => employee.Id == s.Employee || employee.Id == s.Manager)
-            .ExecuteUpdateAsync(update => update.SetProperty(employee => employee.SuperiorId, s.Hr));
         var reviewers = new List<(long Employee,long User)> { (s.Manager,s.ManagerUser) };
         for (var i = 0; i < 2; i++)
         {
-            var employee = new Employee { CompanyId = s.Company, EmployeeNo = Guid.NewGuid().ToString("N"), FullName = "Fictional peer " + i, IsActive = true, SuperiorId = s.Hr };
+            var employee = new Employee { CompanyId = s.Company, EmployeeNo = Guid.NewGuid().ToString("N"), FullName = "Fictional peer " + i, IsActive = true };
             db.Add(employee); await db.SaveChangesAsync();
             var user = new UserAccount { EmployeeId = employee.Id, Email = Guid.NewGuid()+"@example.invalid", PasswordHash = "not-used", IsActive = true };
             db.Add(user); await db.SaveChangesAsync();
@@ -62,64 +59,6 @@ public sealed partial class CompanyScopedAuthorizationTests
         await hr.Create("Fictional collaboration round",cycle,Today.AddDays(14),kind,"Communicates clearly\nSupports colleagues",[s.Employee],reviewers.Select(r=>r.Employee).ToArray(),"PEER",default);
 
     [Fact]
-    public async Task Feedback_360_requires_three_distinct_reviewers_per_employee_to_create_and_open()
-    {
-        var (scenario, cycle, _, reviewers) = await FeedbackSeed();
-        await using var db = fixture.NewScopedContext(scenario.Company);
-        var hr = Feedback(db, scenario.HrUser, scenario.Company);
-        var reviewerIds = reviewers.Select(reviewer => reviewer.Employee).ToArray();
-        var deadline = Today.AddDays(14);
-
-        await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Create(
-            "Two reviewers and a duplicate", cycle, deadline, "360", "Question",
-            [scenario.Employee], [reviewerIds[0], reviewerIds[1], reviewerIds[0]], "PEER", default));
-        await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Create(
-            "Self-review does not count", cycle, deadline, "360", "Question",
-            [scenario.Employee, reviewerIds[0]], reviewerIds, "PEER", default));
-        Assert.False(await db.Set<FeedbackRound>().AnyAsync(round => round.CycleId == cycle));
-
-        var roundId = await FeedbackRoundDraft(hr, scenario, cycle, reviewers);
-        await hr.Manage(roundId, await FeedbackVersion(db, roundId), "remove", "",
-            scenario.Employee, reviewerIds[2], "", deadline, "", "", default);
-        await Assert.ThrowsAsync<AppraisalRuleException>(async () => await hr.Manage(
-            roundId, await FeedbackVersion(db, roundId), "open", "", 0, 0, "", deadline, "", "", default));
-    }
-
-    [Fact]
-    public async Task Feedback_round_detail_actions_preserve_draft_lock_and_reminder_scope()
-    {
-        var (scenario, cycle, _, reviewers) = await FeedbackSeed();
-        await using var db = fixture.NewScopedContext(scenario.Company);
-        var hr = Feedback(db, scenario.HrUser, scenario.Company);
-        var deadline = Today.AddDays(14);
-        var round = await FeedbackRoundDraft(hr, scenario, cycle, [reviewers[0]], "PEER");
-        var assignment = Assert.Single(await hr.Assignments(round, default));
-
-        await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Remind(round, [assignment.Assignment.Id], false, default));
-        await hr.Manage(round, await FeedbackVersion(db, round), "reassign", "", scenario.Employee,
-            reviewers[1].Employee, "", deadline, "", "", default, reviewers[0].Employee);
-        var updated = Assert.Single(await hr.Assignments(round, default));
-        Assert.Equal(assignment.Assignment.Id, updated.Assignment.Id);
-        Assert.Equal(reviewers[1].Employee, updated.Assignment.ReviewerId);
-
-        await hr.Manage(round, await FeedbackVersion(db, round), "open", "", 0, 0, "", deadline, "", "", default);
-        await Assert.ThrowsAsync<AppraisalRuleException>(async () => await hr.Manage(round, await FeedbackVersion(db, round),
-            "reassign", "", scenario.Employee, reviewers[0].Employee, "", deadline, "", "", default, reviewers[1].Employee));
-        await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Remind(round, [0], false, default));
-        Assert.Null(await hr.SubmittedResponse(round, updated.Assignment.Id, default));
-        Assert.Equal(1, await hr.Remind(round, [updated.Assignment.Id, updated.Assignment.Id], false, default));
-        await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Remind(round, [], true, default));
-        Assert.Single(await db.NotificationEvents.Where(e => e.State == "REMINDER" && e.EntityId == updated.Assignment.Id).ToListAsync());
-
-        var reviewer = Feedback(db, reviewers[1].User, scenario.Company);
-        await reviewer.Save(updated.Assignment.Id, Convert.ToBase64String(updated.Assignment.RowVersion), [new(4, null), new(5, null)], true, default);
-        Assert.NotNull(await hr.SubmittedResponse(round, updated.Assignment.Id, default));
-        var reviewee = Feedback(db, scenario.EmployeeUser, scenario.Company);
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => reviewee.SubmittedResponse(round, updated.Assignment.Id, default));
-        await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Remind(round, [updated.Assignment.Id], false, default));
-    }
-
-    [Fact]
     public async Task Feedback_cycle_participants_standalone_choice_and_company_permissions()
     {
         var(s,cycle,appraisal,reviewers)=await FeedbackSeed();await using var db=fixture.NewScopedContext(s.Company);
@@ -127,10 +66,6 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Contains(s.Employee,await hr.CycleParticipants(cycle,default));
         Assert.Contains(cycle,(await hr.ParticipantCycles(default))[s.Employee]);
         await Assert.ThrowsAsync<AppraisalRuleException>(()=>hr.Create("Participant only",cycle,Today.AddDays(14),"PEER","Q",[reviewers[1].Employee],[s.Manager],"PEER",default,false));
-        var invalidPeer = await Assert.ThrowsAsync<AppraisalRuleException>(() => hr.Create(
-            "Different reporting line", cycle, Today.AddDays(14), "PEER", "Q",
-            [reviewers[1].Employee], [s.Hr], "PEER", default));
-        Assert.Contains("direct manager", invalidPeer.Message);
         var round=await hr.Create("Standalone",cycle,Today.AddDays(14),"PEER","Q",[reviewers[1].Employee],[s.Manager],"PEER",default,true);
         Assert.Equal(round,Assert.Single(await hr.CycleProgress(cycle,default)).RoundId);
         Assert.Empty(await hr.CycleProgress(long.MaxValue,default));

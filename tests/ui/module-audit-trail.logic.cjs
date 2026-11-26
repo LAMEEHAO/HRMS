@@ -7,32 +7,25 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const view = read('Pages/Shared/_ModuleAuditTrail.cshtml');
 const css = read('wwwroot/css/module-audit-trail.css');
 
-const details = read('Pages/Shared/_AuditTrailEventDetails.cshtml');
-const script = read('wwwroot/js/module-audit-trail.js');
-
-test('the shared audit view uses the existing GET filters and renders only permitted change details', () => {
+test('one shared read-only audit view keeps labelled filters and semantic event details', () => {
   for (const name of ['From', 'To', 'Area', 'Action', 'Actor', 'Search']) assert.ok(view.includes(`asp-for="Filter.${name}"`));
   assert.match(view, /<form method="get"/);
-  assert.match(view, /<dialog class="audit-drawer"/);
+  assert.match(view, /<details class="audit-details"><summary aria-label=/);
   assert.match(view, /<time datetime=/);
   assert.match(view, /scope="col"/);
-  assert.match(details, /scope="row"/);
-  assert.match(details, /row\.Changes/);
-  assert.doesNotMatch(view + details, /Html\.Raw|MetadataJson|ActionDescription|method="post"|Delete event/);
+  assert.match(view, /scope="row"/);
+  assert.doesNotMatch(view, /Html\.Raw|MetadataJson|ActionDescription|method="post"|Export CSV|Delete event/);
 });
 
-test('coverage, company scope, permission messaging and pagination remain explicit', () => {
-  for (const text of ['Coverage notice', 'No events match these filters', 'No recorded events yet', 'Summaries only', 'Names are current labels']) assert.ok(view.includes(text));
-  for (const text of ['Recorded action code', 'Request group', 'Sensitive change details require View sensitive permission']) assert.ok(details.includes(text));
+test('coverage, current-label limitations, no-match states and summary access remain explicit', () => {
+  for (const text of ['Coverage notice', 'No matching events', 'No recorded events yet', 'Summaries only', 'Names are current labels', 'Outcome:', 'Recorded action code', 'Request group']) assert.ok(view.includes(text));
   assert.match(view, /Model\.Link\(result.PageNumber [+-] 1\)/);
   assert.match(view, /result.CanViewGlobal/);
 });
 
-test('the audit view uses theme tokens, native modal focus and reduced motion', () => {
-  for (const text of ['--dash-blue', '--dash-surface', '--dash-ink', ':focus-visible', 'prefers-reduced-motion', 'overflow-x:auto']) assert.ok(css.includes(text));
+test('audit layout uses the system theme, native keyboard details and responsive filters', () => {
+  for (const text of ['--dash-blue', '--dash-surface', '--dash-ink', ':focus-visible', '@media(max-width:600px)', 'overflow-x:auto', 'min-height:44px']) assert.ok(css.includes(text));
   assert.match(view, /aria-label="@L\["Audit events"\]" tabindex="0"/);
-  assert.match(script, /dialog\.showModal\(\)/);
-  assert.match(script, /AbortController/);
   assert.doesNotMatch(view, /onclick=|javascript:/i);
 });
 

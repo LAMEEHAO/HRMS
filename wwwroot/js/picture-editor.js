@@ -78,7 +78,6 @@
                     }
                     find('feedback').textContent = root.dataset.pictureKind === 'company' ? t('Company logo updated.') : t('Profile picture updated.');
                     setBusy(false); dialog.close();
-                    root.dispatchEvent(new CustomEvent('hrms:picture-saved', { bubbles: true }));
                 } catch (error) { status.textContent = error.message || t('Could not confirm the upload. Refresh the page to check the saved picture.'); }
                 finally { setBusy(false); }
             });

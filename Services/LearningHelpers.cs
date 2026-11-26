@@ -96,19 +96,12 @@ public static class LearningMarkdownRenderer
         .UseAutoLinks()
         .Build();
 
-    public static string RenderToHtml(string? markdown, bool allowImages = true)
+    public static string RenderToHtml(string? markdown)
     {
         if (string.IsNullOrWhiteSpace(markdown)) return string.Empty;
         var document = Markdown.Parse(markdown, SafePipeline);
         foreach (var link in document.Descendants<LinkInline>())
         {
-            if (!allowImages && link.IsImage)
-            {
-                link.IsImage = false;
-                link.GetDynamicUrl = null;
-                link.Url = "#";
-                continue;
-            }
             var url = (link.GetDynamicUrl?.Invoke() ?? link.Url)?.Trim();
             if (string.IsNullOrEmpty(url)) continue;
             var separator = url.IndexOfAny([':', '/', '?', '#']);

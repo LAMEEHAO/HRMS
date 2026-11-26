@@ -1,217 +1,54 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 @using HrmsLogin.Pages.Dashboard
-@using HrmsLogin.Services
 @{
-    var overview = Model.ScorecardOverview!;
-    var focus = overview.Next;
-    var completion = overview.Trackable == 0 ? 0 : (int)Math.Round(100m * overview.Completed / overview.Trackable);
-    var filter = Model.ReviewFilter ?? "";
-    var stage = Model.State ?? "";
-    var list = Model.ReviewView == "list";
-    var filtered = filter.Length > 0 || stage.Length > 0 || Model.CycleFilter.HasValue || !string.IsNullOrWhiteSpace(Model.Search);
-    var clear = Model.MyScorecardLink(null, null, clear: true);
-    var facets = Model.StaffFacets;
-    var tiles = new[]
-    {
-        ("progress", "Active", "list", facets.Where(x => x.Stage is not ("FINALIZED" or "ACKNOWLEDGED" or "CANCELLED" or "HISTORICAL")).Sum(x => x.Count)),
-        ("action", "Needs action", "draft", facets.Where(x => x.Actionable).Sum(x => x.Count)),
-        ("overdue", "Overdue", "overdue", facets.Where(x => x.Overdue).Sum(x => x.Count)),
-        ("completed", "Completed", "met", facets.Where(x => x.Stage is "FINALIZED" or "ACKNOWLEDGED").Sum(x => x.Count))
-    };
-    var stages = new (string Key, string Label)[]
-    {
-        ("", "All"), ("GOALS", "Goals"), ("SELF_ASSESSMENT", "Self Assessment"),
-        ("MANAGER_REVIEW", "Manager Review"), ("FINALIZED", "Finalized"), ("ACKNOWLEDGED", "Acknowledged")
-    };
-    if (!stages.Any(item => item.Key == stage) && stage.Length > 0)
-        stages = [.. stages, (stage, AppraisalsModel.Label(stage))];
-
-    var urgency = focus?.Due is DateOnly deadline ? deadline.DayNumber - Model.Today.DayNumber : (int?)null;
-    var tone = focus == null ? "complete" : urgency < 0 ? "overdue" : urgency <= 3 ? "soon" : "active";
-    bool CanAct(AppraisalListRow row) => !row.Legacy && (row.State switch
-    {
-        "GOAL_DRAFT" => Model.Can("edit", "goals.submit"),
-        "SELF_ASSESSMENT" => Model.Can("edit", "self.submit"),
-        "FINALIZED" => Model.Can("edit", "acknowledge"),
-        _ => false
-    });
-    string Action(AppraisalListRow row) => row.State switch
-    {
-        "GOAL_DRAFT" when CanAct(row) => "Continue goal setting",
-        "GOAL_DRAFT" or "GOALS_PENDING" => "View goals",
-        "SELF_ASSESSMENT" when CanAct(row) => "Continue self-assessment",
-        "FINALIZED" when CanAct(row) => "Acknowledge result",
-        "FINALIZED" or "ACKNOWLEDGED" => "View result",
-        "HISTORICAL" when row.ReleasedScore.HasValue => "View result",
-        _ => "View scorecard"
-    };
-    string Open(AppraisalListRow row) => Model.Link("view", row.Id) + (row.State switch
-    {
-        "GOAL_DRAFT" or "GOALS_PENDING" => "#appraisal-goals",
-        "SELF_ASSESSMENT" when CanAct(row) => "#appraisal-self",
-        "FINALIZED" when CanAct(row) => "#appraisal-action-acknowledge",
-        "FINALIZED" or "ACKNOWLEDGED" => "#appraisal-result",
-        _ => ""
-    });
+    bool Complete(string state) => state is "FINALIZED" or "ACKNOWLEDGED";
+    bool Actionable(string state) => state is "GOAL_DRAFT" or "SELF_ASSESSMENT";
+    var rows=Model.Rows.OrderBy(r=>Complete(r.State)||r.State=="CANCELLED"?3:r.Due<Model.Today?0:r.Due.HasValue&&r.Due.Value<=Model.Today.AddDays(7)?1:2).ThenBy(r=>r.Due).ToList();
+    var focus=rows.FirstOrDefault(r=>Actionable(r.State)&&!r.Legacy);
+    var filtered=Model.CycleFilter.HasValue||!string.IsNullOrWhiteSpace(Model.Search)||!string.IsNullOrWhiteSpace(Model.State);
+    string StageLabel(string state) => AppraisalsModel.Label(state);
+    var weightedRows = rows.Where(r => r.State != "CANCELLED").ToList();
+    var allocatedWeight = weightedRows.Count == 0 ? 0m : weightedRows.Average(r => r.GoalWeight);
+    var stages=new[]{L["Goals"].Value,L["Self-assessment"].Value,L["Manager review"].Value,L["HR finalization"].Value};
 }
-
-<div class="score-workspace" data-score-workspace>
-    <section class="score-surface score-focus" aria-labelledby="score-focus-title">
-        <div class="score-focus-inner">
-            <div class="score-focus-copy">
-                @if (focus != null)
-                {
-                    @if (focus.Due.HasValue)
-                    {
-                        <span class="score-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", urgency < 0 ? "overdue" : "calendar") @(urgency == -1 ? L["1 day overdue"] : urgency < 0 ? L["{0} days overdue", -urgency] : L["Due {0}", $"{focus.Due:dd MMM yyyy}"])</span>
-                    }
-                    <h2 id="score-focus-title">@(L[focus.State switch { "GOAL_DRAFT" => "Finalise your goals", "FINALIZED" => "Acknowledge result", _ => "Complete self-assessment" }].Value.Replace('-', '‑'))</h2>
-                    <p>@focus.Cycle</p>
-                    <a class="dashboard-button company-primary-button" data-smooth-navigation="off" href="@Open(focus)">@L[Action(focus)] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
-                }
-                else
-                {
-                    <span class="score-icon" data-tone="complete">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span>
-                    <h2 id="score-focus-title">@L["You're all caught up"]</h2>
-                    <p>@L["No scorecards need your input right now."]</p>
-                }
-            </div>
-            <div class="score-focus-progress">
-                <div class="score-focus-metrics">
-                    <div class="score-ring-group" title="@L["Completed scorecards out of non-cancelled workflow scorecards"]">
-                        <div class="score-ring" role="img" aria-label="@L["{0}% overall completion", completion]">
-                            <svg viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="37" /><circle class="score-ring-fill" cx="44" cy="44" r="37" pathLength="100" stroke-dasharray="@completion 100" /></svg>
-                            <strong aria-hidden="true">@completion<small>%</small></strong>
-                        </div>
-                        <small>@L["Overall completion"]</small>
-                    </div>
-                    <dl class="score-focus-facts">
-                        <div><dt>@L["Goals agreed"]</dt><dd>@overview.GoalsAgreed</dd></div>
-                        <div><dt title="@L["Average allocated weight across non-cancelled scorecards"]">@L["Weight allocated"]</dt><dd>@overview.WeightAllocated.ToString("0.##")<small>%</small></dd></div>
-                    </dl>
-                </div>
-                <div class="score-upcoming">
-                    <h3>@L["Up next"]</h3>
-                    @if (overview.UpcomingDeadlines.Count == 0)
-                    {
-                        <p class="score-upcoming-empty">
-                            @if (focus == null && overview.Trackable == overview.Completed)
-                            {
-                                @await Html.PartialAsync("_CorporateKpiIcon", "met") @L["You're all caught up"]
-                            }
-                            else
-                            {
-                                @await Html.PartialAsync("_CorporateKpiIcon", "calendar") @L["No upcoming deadlines"]
-                            }
-                        </p>
-                    }
-                    else
-                    {
-                        <ul>
-                            @foreach (var row in overview.UpcomingDeadlines)
-                            {
-                                var due = row.Due!.Value;
-                                var days = due.DayNumber - Model.Today.DayNumber;
-                                var deadlineTone = days < 0 ? "overdue" : days <= 3 ? "soon" : "neutral";
-                                var stageLabel = AppraisalsModel.Label(row.State);
-                                <li>
-                                    <a href="@Model.Link("view", row.Id)" data-tone="@deadlineTone">
-                                        <span class="score-upcoming-dot" aria-hidden="true"></span>
-                                        <strong title="@row.Cycle">@row.Cycle</strong>
-                                        <span class="score-upcoming-stage" title="@stageLabel">@stageLabel</span>
-                                        <time datetime="@due.ToString("yyyy-MM-dd")" title="@due.ToString("dd MMM yyyy")">
-                                            @if (days < 0)
-                                            {
-                                                <span aria-hidden="true">@L["Overdue {0}d", -days]</span>
-                                                <span class="visually-hidden">@(days == -1 ? L["Overdue by 1 day"] : L["Overdue by {0} days", -days])</span>
-                                            }
-                                            else
-                                            {
-                                                @due.ToString("dd MMM")
-                                            }
-                                        </time>
-                                    </a>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <nav class="score-tiles" aria-label="@L["Filter scorecards by priority"]">
-        @foreach (var (key, label, icon, count) in tiles)
-        {
-            var selected = key == filter;
-            <a class="score-surface score-tile" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="@key" role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
-                <span class="score-icon" data-tone="@key">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-score-count="@count">@count</strong><small>@L[label]</small></span>
-            </a>
-        }
-    </nav>
-
-    <form method="get" class="score-surface score-filters" data-score-filters aria-label="@L["Filter scorecards"]">
-        <input type="hidden" name="State" value="@stage" />
-        <input type="hidden" name="ReviewFilter" value="@filter" />
-        <input type="hidden" name="ReviewView" value="@(list ? "list" : "")" />
-        <label class="score-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input type="search" name="Search" value="@Model.Search" aria-label="@L["Search scorecards"]" placeholder="@L["Search scorecards"]" maxlength="150" /></label>
-        <select name="CycleFilter" aria-label="@L["Cycle"]">
-            <option value="">@L["All cycles"]</option>
-            @foreach (var cycle in Model.Cycles)
-            {
-                <option value="@cycle.Cycle.Id" selected="@(Model.CycleFilter == cycle.Cycle.Id)">@cycle.Cycle.CycleName</option>
-            }
-        </select>
-        <nav class="score-stages" aria-label="@L["Stage"]">
-            @foreach (var (key, label) in stages)
-            {
-                <a href="@Model.MyScorecardLink(filter, key)" data-score-link data-score-control="stage-@key" role="button" aria-pressed="@((key == stage).ToString().ToLowerInvariant())">@L[label]</a>
-            }
-        </nav>
-        <a class="score-clear" data-score-link data-score-control="clear" href="@clear" aria-disabled="@((!filtered).ToString().ToLowerInvariant())">@L["Clear filters"]</a>
-        <nav class="score-view" aria-label="@L["Scorecard view"]">
-            <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber, view: "cards")" data-score-link data-score-control="cards" role="button" aria-pressed="@((!list).ToString().ToLowerInvariant())">@L["Cards"]</a>
-            <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber, view: "list")" data-score-link data-score-control="list" role="button" aria-pressed="@list.ToString().ToLowerInvariant()">@L["List"]</a>
-        </nav>
-        <noscript><button type="submit">@L["Apply"]</button></noscript>
-    </form>
-
-    <p data-score-error class="company-alert" role="alert" hidden>@L["Could not load scorecards."] <button type="button" data-score-retry>@L["Retry"]</button></p>
-    <section class="score-results" aria-labelledby="score-results-title" data-score-results>
-        <header class="score-section-heading">
-            <h2 id="score-results-title">@L["Your scorecards"] <span>(@Model.Total)</span></h2>
-            <button type="button" class="score-icon-button score-count-info" aria-label="@L["About scorecard stages"]" popovertarget="score-stage-guide">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
-            <div id="score-stage-guide" popover class="my-review-popover"><h2>@L["Scorecard stages"]</h2><p>@L["Agree your goals, complete your self-assessment, and wait for manager review and HR finalization. You can acknowledge your result after it is released."]</p><button type="button" popovertarget="score-stage-guide" popovertargetaction="hide" class="dashboard-button company-cancel-button">@L["Close"]</button></div>
-        </header>
-        <div class="score-skeleton" aria-hidden="true"><div class="score-surface"><i></i><i></i><i></i></div><div class="score-surface"><i></i><i></i><i></i></div></div>
-        @if (Model.Rows.Count == 0)
-        {
-            <div class="score-surface score-empty">
-                <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "list")</span>
-                <h3>@(filtered ? L["No scorecards match these filters"] : L["No scorecards yet"])</h3>
-                @if (filtered) { <a class="dashboard-button company-cancel-button" href="@clear" data-score-link>@L["Clear filters"]</a> }
-                else { <p>@L["Your manager will assign one when a cycle opens."]</p> }
-            </div>
-        }
-        else
-        {
-            <div class="score-records" data-view="@(list ? "list" : "cards")">
-                @foreach (var row in Model.Rows)
-                {
-                    @await Html.PartialAsync("_MyScorecardCard", (Model, row, Open(row), Action(row)))
-                }
-            </div>
-        }
-        @if (Model.Pages > 1)
-        {
-            <nav class="appraisal-pagination" aria-label="@L["Scorecard pages"]">
-                <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
-                <div>
-                    @if (Model.PageNumber > 1) { <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber - 1)" data-score-link>@L["Previous"]</a> }
-                    @if (Model.PageNumber < Model.Pages) { <a href="@Model.MyScorecardLink(filter, stage, Model.PageNumber + 1)" data-score-link>@L["Next"]</a> }
-                </div>
-            </nav>
-        }
-    </section>
+<div class="score-workspace" data-score-workspace data-initial-filter="@(string.IsNullOrWhiteSpace(Model.State)?"active":"all")">
+<section class="content-card score-focus" aria-labelledby="score-focus-title">
+@if(focus!=null){
+    var days=focus.Due.HasValue?focus.Due.Value.DayNumber-Model.Today.DayNumber:0;
+    <div class="score-focus-copy"><span class="score-deadline @(focus.Due<Model.Today?"is-overdue":days<=7?"is-soon":"")">@await Html.PartialAsync("_CorporateKpiIcon",focus.Due<Model.Today?"overdue":"calendar") @(focus.Due.HasValue?(days<0?(days==-1?L["{0} day overdue", -days]:L["{0} days overdue", -days]).Value:L["Due {0}", $"{focus.Due:dd MMM yyyy}"].Value):L["No deadline set"].Value)</span>
+    <h2 id="score-focus-title"><a href="@Model.Link("view",focus.Id)">@(focus.State=="GOAL_DRAFT"? L["Finalise your goals for"] : L["Complete self-assessment for"]) @focus.Cycle</a></h2>
+    <a class="dashboard-button company-primary-button" href="@Model.Link("view",focus.Id)">@(focus.State=="GOAL_DRAFT"? L["Continue goal setting"] : L["Continue self-assessment"]) @await Html.PartialAsync("_CorporateKpiIcon","arrow-right")</a></div>
+}else{<div class="score-focus-copy"><span class="score-empty-icon">@await Html.PartialAsync("_CorporateKpiIcon","met")</span><h2 id="score-focus-title">@L["You're all caught up"]</h2><p>@L["No scorecards on this page need your input right now."]</p></div>}
+<dl class="score-focus-facts"><div><dt>@L["Scorecards"]</dt><dd>@Model.Total</dd></div><div><dt>@L["Goals agreed"]</dt><dd>@rows.Where(r=>r.State is not ("GOAL_DRAFT" or "GOALS_PENDING" or "CANCELLED")).Sum(r=>r.GoalCount)</dd></div><div><dt title="@L["Average goal weight allocated across scorecards on this page"]">@L["Weight allocated"]</dt><dd>@allocatedWeight.ToString("0.##")<small>%</small></dd></div></dl>
+</section>
+<div class="score-tiles" aria-label="@L["Filter scorecards on this page"]" title="@L["Counts and quick filters cover the scorecards on this page."]">
+@foreach(var tile in new[]{("active",L["Active scorecards"].Value,rows.Count(r=>!Complete(r.State)&&r.State!="CANCELLED"),"list"),("action",L["Needs action"].Value,rows.Count(r=>Actionable(r.State)),"draft"),("overdue",L["Overdue"].Value,rows.Count(r=>!Complete(r.State)&&r.State!="CANCELLED"&&r.Due<Model.Today),"overdue"),("complete",L["Completed"].Value,rows.Count(r=>Complete(r.State)),"met")}){
+<button type="button" class="content-card" data-score-filter="@tile.Item1" aria-pressed="@(tile.Item1=="active"?"true":"false")"><span class="score-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon",tile.Item4)</span><span><strong>@tile.Item3</strong><small>@tile.Item2</small></span></button>}
+</div>
+<form method="get" class="content-card score-filters" data-score-filters>
+<label><span>@L["Search"]</span><span class="score-search">@await Html.PartialAsync("_CorporateKpiIcon","search")<input name="Search" value="@Model.Search" placeholder="@L["Cycle name"]" maxlength="150" /></span></label>
+<label><span>@L["Cycle"]</span><select name="CycleFilter"><option value="">@L["All cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label>
+<label><span>@L["Stage"]</span><select name="State"><option value="">@L["All stages"]</option>@foreach(var state in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@state" selected="@(Model.State==state)">@StageLabel(state)</option>}</select></label>
+<a href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})" data-score-clear hidden="@(!filtered)">@L["Clear"]</a><noscript><button type="submit">@L["Apply"]</button></noscript>
+</form>
+<div class="score-section-heading"><h2>@L["Your scorecards"] (<span data-score-visible-count>@rows.Count</span>)</h2><button type="button" class="score-count-info" aria-label="@L["About scorecard counts"]" title="@L["Counts and quick filters cover the scorecards loaded on this page. Weight allocated is their average goal weight."]" popovertarget="score-count-guide">@await Html.PartialAsync("_CorporateKpiIcon","info")</button></div>
+<div id="score-count-guide" popover class="my-review-popover"><h2>@L["About these totals"]</h2><p>@L["Tiles and quick filters cover scorecards on this page. Weight allocated is their average goal weight."]</p><button type="button" popovertarget="score-count-guide" popovertargetaction="hide" class="dashboard-button company-cancel-button">@L["Close"]</button></div>
+<div class="score-records" aria-live="polite">
+@for(var index=0;index<rows.Count;index++){
+var row=rows[index];var done=Complete(row.State);var overdue=!done&&row.State!="CANCELLED"&&row.Due<Model.Today;var soon=!done&&row.Due.HasValue&&row.Due.Value<=Model.Today.AddDays(7);var step=row.State switch{"GOAL_DRAFT" or "GOALS_PENDING"=>0,"SELF_ASSESSMENT"=>1,"MANAGER_REVIEW"=>2,_=>3};var cycle=Model.Cycles.FirstOrDefault(c=>c.Cycle.Id==row.CycleId)?.Cycle;
+var dueDates=new DateOnly?[]{cycle?.GoalsDue,cycle?.SelfDue,cycle?.ManagerDue,cycle?.FinalizationDue};
+<article class="content-card score-record @(overdue?"is-overdue":done?"is-complete":soon?"is-soon":"")" data-score-record data-active="@((!done&&row.State!="CANCELLED").ToString().ToLowerInvariant())" data-action="@Actionable(row.State).ToString().ToLowerInvariant()" data-overdue="@overdue.ToString().ToLowerInvariant()" data-complete="@done.ToString().ToLowerInvariant()" style="--score-delay:@(Math.Min(index*50,300))ms">
+<header><div><h3><a class="score-card-link" href="@Model.Link("view",row.Id)">@row.Cycle</a></h3><div class="score-meta"><span class="score-site">@row.EmployeeNo</span><span class="score-avatar" aria-hidden="true">@(row.Reviewer.Length>0?row.Reviewer[..1]:"?")</span><span>@L["Reviewer: {0}", row.Reviewer]</span></div></div><div class="score-badges"><span class="appraisal-badge">@StageLabel(row.State)</span>@if(overdue){<span class="score-deadline is-overdue">@await Html.PartialAsync("_CorporateKpiIcon","overdue") @L["Overdue"]</span>}</div></header>
+<ol class="score-stepper" aria-label="@(row.State=="CANCELLED"?L["Cancelled review"].Value:done?L["All review stages complete"].Value:L["Step {0} of 4: {1}, current", step+1, stages[step]].Value)" style="--step-fill:@(done?100:step*100/3)%">
+@for(var n=0;n<4;n++){var past=done||n<step;var current=!done&&n==step&&row.State!="CANCELLED";<li class="@(past?"done":current?"current":"")" tabindex="0" title="@stages[n]: @(dueDates[n]?.ToString("dd MMM yyyy")?? L["No deadline set"].Value) · @(past?L["Complete"].Value:current? L["Current"] : L["Upcoming"])"><span class="score-step-dot">@if(past){@await Html.PartialAsync("_CorporateKpiIcon","met")}else{@(n+1)}</span><span>@stages[n]</span></li>}
+</ol>
+@if(row.GoalCount == 0 && row.State is "GOAL_DRAFT" or "GOALS_PENDING"){
+<div class="score-no-goals"><span>@L["No goals yet"]</span>@if(row.State=="GOAL_DRAFT" && !row.Legacy && row.CycleState=="OPEN" && Model.Can("edit")){<a class="dashboard-button company-cancel-button score-add-goal" href="@(Model.Link("view",row.Id)+"#appraisal-goals")">@L["Add first goal"]</a>}else{<span class="score-muted">@L["Awaiting goal agreement."]</span>}</div>
+}else{
+<div class="score-weight"><div><span>@(row.GoalCount==1?L["{0} goal", row.GoalCount]:L["{0} goals", row.GoalCount]) · <strong data-score-weight="@row.GoalWeight.ToString(System.Globalization.CultureInfo.InvariantCulture)">@row.GoalWeight.ToString("0.##")</strong>@L["% allocated"]</span></div><div class="score-weight-track"><span style="width:@(Math.Clamp(row.GoalWeight,0,100).ToString(System.Globalization.CultureInfo.InvariantCulture))%"></span></div></div>
+}
+<footer><span class="score-deadline @(overdue?"is-overdue":soon?"is-soon":"")">@await Html.PartialAsync("_CorporateKpiIcon",overdue?"overdue":"calendar") @(row.Due.HasValue?L["Due {0}", $"{row.Due:dd MMM yyyy}"].Value:L["No pending deadline"].Value) @if(overdue){var days=Model.Today.DayNumber-row.Due!.Value.DayNumber;<text> · @(days==1?L["{0} day overdue", days]:L["{0} days overdue", days])</text>}</span><span class="dashboard-button company-primary-button" aria-hidden="true">@(done||row.Legacy?L["View"].Value:Actionable(row.State)? L["Continue"] : L["Open scorecard"]) @await Html.PartialAsync("_CorporateKpiIcon","arrow-right")</span></footer>
+</article>}
+</div><div class="score-empty" data-score-empty hidden><span class="score-empty-icon">@await Html.PartialAsync("_CorporateKpiIcon","list")</span><h2>@L["No scorecards in this view"]</h2><button type="button" data-score-reset>@L["Clear filters"]</button></div>
+@if(Model.Pages>1){<nav class="appraisal-pagination" aria-label="@L["Scorecard pages"]"><span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>@if(Model.PageNumber>1){<a href="@Model.Link(page:Model.PageNumber-1)">@L["Previous"]</a>}@if(Model.PageNumber<Model.Pages){<a href="@Model.Link(page:Model.PageNumber+1)">@L["Next"]</a>}</nav>}
 </div>
