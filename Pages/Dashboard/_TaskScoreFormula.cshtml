@@ -1,0 +1,4 @@
+@model HrmsLogin.Services.TaskScoreBreakdown
+            <p>@L["Task score = completion × {0}% + on-time submission rate × {1}% + quality percentage × {2}%. Ratings are converted to percentages; unavailable signals are omitted and the available weights are rescaled.", Model.CompletionWeight, Model.OnTimeWeight, Model.QualityWeight]</p>
+            <p>@L["Tasks count once their original deadline arrives or work is submitted. Personal and cancelled tasks are excluded. Timeliness uses the first submission and original deadline."]</p>
+            <p>@L["Final rating = existing appraisal score × (100% − task weight) + task score × task weight. Without a task score, the appraisal uses its existing score."]</p>

@@ -1,0 +1,30 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+<header class="score-heading">
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a>
+        <span aria-hidden="true">›</span><span>@L["KPI & Appraisal"]</span>
+        <span aria-hidden="true">›</span><strong aria-current="page">@Model.Title</strong>
+    </nav>
+    <div class="score-heading-row">
+        <div><h1>@Model.Title</h1><p>@L["Agree your goals, reflect on your progress and review your released results."]</p></div>
+        <div class="score-heading-actions">
+            <button type="button" class="score-help" popovertarget="my-appraisal-guidance">@await Html.PartialAsync("_CorporateKpiIcon", "book-open") @L["Read Guidance"]</button>
+            @if (Model.Can("export"))
+            {
+                <a class="dashboard-button company-cancel-button" data-score-export data-smooth-navigation="off" href="@Model.MyScorecardLink(Model.ReviewFilter, Model.State, export: true)">@L["Export register"]</a>
+            }
+            <button type="button" class="score-icon-button" popovertarget="my-appraisal-menu" aria-label="@L["More actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+            <div id="my-appraisal-menu" class="score-menu" popover><button type="button" popovertarget="my-appraisal-access">@L[Model.Actor.Access.CanEdit ? "Manage" : "View only"]</button></div>
+        </div>
+    </div>
+    <div id="my-appraisal-access" class="my-review-popover" popover>
+        <h2>@L["Your access"]</h2>
+        <p>@(Model.Actor.Access.CanEdit ? L["You can complete your own actions when the review stage allows it."] : L["You can read your permitted appraisal records."])</p>
+        <button type="button" popovertarget="my-appraisal-access" popovertargetaction="hide" class="dashboard-button company-cancel-button">@L["Close"]</button>
+    </div>
+    <div id="my-appraisal-guidance" class="my-review-popover" popover>
+        <h2>@L["How to use My Appraisal"]</h2>
+        <ol><li>@L["Follow the next step for your active review."]</li><li>@L["Complete self assessment when it becomes available."]</li><li>@L["Read your official result and acknowledge it when requested."]</li><li>@L["Read HR-released peer and 360° feedback separately."]</li></ol>
+        <button type="button" popovertarget="my-appraisal-guidance" popovertargetaction="hide" class="dashboard-button company-cancel-button">@L["Close"]</button>
+    </div>
+</header>

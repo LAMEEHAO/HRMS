@@ -1,0 +1,33 @@
+@model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, IEnumerable<HrmsLogin.Services.AppraisalHistoryRow> Entries, int Start)
+@{
+    var appraisal = Model.Page.Section == "my-appraisal";
+    var groupRevisions = appraisal && Model.Page.Detail!.History.Select(entry => entry.Revision).OfType<int>().Distinct().Skip(1).Any();
+    int? lastRevision = null;
+}
+<ol class="my-detail-timeline @(appraisal ? "has-event-icons" : null)" start="@Model.Start">
+    @foreach (var entry in Model.Entries)
+    {
+        if (groupRevisions && entry.Revision != lastRevision)
+        {
+            <li class="my-history-revision" role="presentation">
+                @(entry.Revision is int revision ? L["Revision {0}", revision] : L["Revision unavailable"])
+            </li>
+            lastRevision = entry.Revision;
+        }
+        var (kind, icon, label) = entry.StateCode switch
+        {
+            "GOALS_PENDING" or "MANAGER_REVIEW" => ("submission", "arrow-up-right", "Submission"),
+            "SELF_ASSESSMENT" or "HR_REVIEW" => ("review", "user-check", "Review"),
+            "FINALIZED" or "ACKNOWLEDGED" => ("final", "met", "Finalization"),
+            _ => ("other", "circle", "Workflow change")
+        };
+        <li>
+            @if (appraisal)
+            {
+                <span class="my-history-icon" data-kind="@kind">@await Html.PartialAsync("_CorporateKpiIcon", icon)<span class="visually-hidden">@L[label]</span></span>
+            }
+            <div><strong>@entry.State</strong><time datetime="@entry.At.ToString("O")" title="@Model.Page.Local(entry.At)">@TimeZoneInfo.ConvertTime(entry.At, Model.Page.CompanyZone).ToString("dd MMM, HH:mm")</time></div>
+            @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p title="@entry.Reason">@entry.Reason</p> }
+        </li>
+    }
+</ol>

@@ -99,14 +99,7 @@ builder.Services.AddHostedService<CompanyAuthorizationReadiness>();
 var dataProtection = builder
     .Services.AddDataProtection()
     .SetApplicationName("HQHRMS")
-    .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
-    .AddKeyManagementOptions(options =>
-    {
-        options.XmlRepository = new SqlDataProtectionKeyRepository(
-            connectionString,
-            Path.Combine(builder.Environment.ContentRootPath, ".data-protection")
-        );
-    });
+    .SetDefaultKeyLifetime(TimeSpan.FromDays(90));
 
 var dpCertThumbprint = builder.Configuration["DataProtection:CertificateThumbprint"];
 var dpCertPath = builder.Configuration["DataProtection:CertificatePath"];
@@ -122,7 +115,10 @@ if (!string.IsNullOrWhiteSpace(dpCertThumbprint))
     var certs = store.Certificates.Find(System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint, dpCertThumbprint, false);
     if (certs.Count > 0)
     {
+        if (!certs[0].HasPrivateKey)
+            throw new InvalidOperationException("The Data Protection certificate must include an accessible private key.");
         dataProtection.ProtectKeysWithCertificate(certs[0]);
+        dataProtection.UnprotectKeysWithAnyCertificate(certs[0]);
     }
     else
     {
@@ -137,7 +133,10 @@ else if (!string.IsNullOrWhiteSpace(dpCertPath))
     }
     var certPass = builder.Configuration["DataProtection:CertificatePassword"];
     var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(dpCertPath, certPass);
+    if (!cert.HasPrivateKey)
+        throw new InvalidOperationException("The Data Protection certificate must include an accessible private key.");
     dataProtection.ProtectKeysWithCertificate(cert);
+    dataProtection.UnprotectKeysWithAnyCertificate(cert);
 }
 else if (OperatingSystem.IsWindows())
 {
@@ -146,6 +145,35 @@ else if (OperatingSystem.IsWindows())
 else if (!builder.Environment.IsDevelopment())
 {
     throw new InvalidOperationException("Data protection keys are stored in SQL without an at-rest key protector. Configure DataProtection:CertificateThumbprint or DataProtection:CertificatePath for non-Development deployments.");
+}
+
+dataProtection.AddKeyManagementOptions(options =>
+{
+    options.XmlRepository = new SqlDataProtectionKeyRepository(
+        connectionString,
+        builder.Environment.IsEnvironment("EncryptionTest")
+            ? null
+            : Path.Combine(builder.Environment.ContentRootPath, ".data-protection"),
+        options.XmlEncryptor);
+});
+
+var stagePayslips = args.Contains("--stage-payslip-encryption", StringComparer.OrdinalIgnoreCase);
+var protectPayslips = builder.Configuration.GetValue<bool>("PayrollEncryption:ProtectPayslips");
+if (stagePayslips || protectPayslips)
+{
+    var testConnection = builder.Configuration.GetConnectionString("PayrollEncryptionTest")
+        ?? throw new InvalidOperationException("Configure the payslip encryption test database.");
+    var test = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(testConnection);
+    var current = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
+    if (!builder.Environment.IsEnvironment("EncryptionTest") ||
+        !test.InitialCatalog.StartsWith("HRMS_EncryptionTest_", StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(test.InitialCatalog, current.InitialCatalog, StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(test.DataSource, current.DataSource, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Use the EncryptionTest environment and point both connections at the same HRMS_EncryptionTest_ database.");
+    if (string.IsNullOrWhiteSpace(dpCertThumbprint) && string.IsNullOrWhiteSpace(dpCertPath))
+        throw new InvalidOperationException("Configure the test Data Protection certificate before staging payslip encryption.");
+    if (protectPayslips)
+        builder.Services.AddSingleton<PayslipAmountEncryption>();
 }
 
 builder
@@ -199,6 +227,7 @@ builder.Services.AddScoped<NotificationRouter>();
 builder.Services.AddScoped<NotificationInbox>();
 builder.Services.AddScoped<NotificationProcessor>();
 builder.Services.AddHostedService<NotificationWorker>();
+builder.Services.AddHostedService<AppraisalTaskReminderWorker>();
 builder.Services.AddHostedService<NotificationEmailWorker>();
 builder.Services.AddRateLimiter(options =>
 {
@@ -356,6 +385,9 @@ if (builder.Configuration.GetValue("Recruitment:BackgroundProcessingEnabled", tr
 }
 builder.Services.AddScoped<AppraisalAuthorization>();
 builder.Services.AddScoped<AppraisalService>();
+builder.Services.AddScoped<AppraisalTaskService>();
+builder.Services.AddScoped<TaskAttachmentService>();
+builder.Services.AddScoped<TaskAttachmentLinks>();
 builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<CompensationReviewService>();
 builder.Services.AddScoped<AssetService>();
@@ -428,6 +460,41 @@ builder.Services.AddScoped<ApprovalFlowService>();
 builder.Services.AddScoped<ApprovalNotifier>();
 
 var app = builder.Build();
+
+if (stagePayslips)
+{
+    await using var host = app;
+    var keys = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<KeyManagementOptions>>().Value;
+    var repository = (SqlDataProtectionKeyRepository)keys.XmlRepository!;
+    repository.ProtectExistingKeys();
+    var encryption = new PayslipAmountEncryption(app.Services.GetRequiredService<IDataProtectionProvider>());
+    await PayslipEncryptionStaging.RunAsync(connectionString, encryption);
+    return;
+}
+
+if (args.Contains("--rehearse-payroll-encryption", StringComparer.OrdinalIgnoreCase))
+{
+    var testConnection = builder.Configuration.GetConnectionString("PayrollEncryptionTest")
+        ?? throw new InvalidOperationException("Configure ConnectionStrings:PayrollEncryptionTest for a disposable test database.");
+    var testDatabase = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(testConnection);
+    var appDatabase = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
+    if (string.IsNullOrWhiteSpace(testDatabase.InitialCatalog) ||
+        string.Equals(testDatabase.InitialCatalog, appDatabase.InitialCatalog, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Select a separate test database for the payroll rehearsal.");
+    await PayrollEncryptionRehearsal.RunAsync(testConnection, new EphemeralDataProtectionProvider());
+    await app.DisposeAsync();
+    return;
+}
+
+if (args.Contains("--protect-data-protection-keys", StringComparer.OrdinalIgnoreCase))
+{
+    var options = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<KeyManagementOptions>>().Value;
+    var repository = (SqlDataProtectionKeyRepository)options.XmlRepository!;
+    var count = repository.ProtectExistingKeys();
+    Console.WriteLine($"Protected {count} existing Data Protection key records.");
+    await app.DisposeAsync();
+    return;
+}
 
 // First in the pipeline, so HTTPS redirection, rate limiting and logging all see the real
 // client IP and scheme instead of the reverse proxy's.

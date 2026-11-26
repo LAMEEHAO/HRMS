@@ -53,15 +53,14 @@
 .company-browse-filters .dashboard-input:focus {
     border-color:var(--dash-blue,#4358ed); box-shadow:0 0 0 3px rgba(var(--dash-accent-rgb,67,88,237),.12);
 }
-.company-browse-input-wrap,.company-browse-select-wrap { position:relative; display:block; min-width:0; }
-.company-browse-input-wrap>svg,.company-browse-select-wrap>svg {
+.company-browse-input-wrap { position:relative; display:block; min-width:0; }
+.company-browse-input-wrap>svg {
     position:absolute; top:50%; transform:translateY(-50%); width:18px; height:18px;
     color:var(--dash-muted,#68717e); pointer-events:none;
 }
 .company-browse-input-wrap>svg { left:14px; }
 .company-browse-input-wrap .dashboard-input { padding-left:42px; }
-.company-browse-select-wrap>svg { right:14px; }
-.company-browse-select-wrap .dashboard-input { padding-right:42px; cursor:pointer; }
+.company-browse-filters select { cursor:pointer; }
 .company-browse-filters>div { display:flex; gap:8px; }
 .company-browse-summary { display:flex; justify-content:space-between; gap:12px; margin:20px 0; color:var(--dash-muted,#677287); font-size:.83rem; }
 .company-browse-summary strong { color:var(--dash-ink,#18222d); }

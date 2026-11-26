@@ -49,7 +49,8 @@ test('company controls have complete theme-aware styling instead of native butto
   assert.doesNotMatch(css,/var\(--dash-accent,/); // undefined in the theme catalogue
   const cards=read('Pages/Shared/_CompanyBrowse.cshtml');
   assert.match(cards,/company-browse-input-wrap/);
-  assert.match(cards,/company-browse-select-wrap/);
+  assert.match(cards,/<select class="dashboard-input" name="Status">/);
+  assert.match(read('Pages/Shared/_DashboardLayout.cshtml'),/href="~\/css\/select-controls\.css"/);
   const mine=read('Pages/Dashboard/MyCompanies.cshtml');
   assert.match(mine,/<span>@L\["Add company"\]<\/span>/);
 });

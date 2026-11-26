@@ -1,0 +1,10 @@
+@model HrmsLogin.Services.EmployeeFeedback
+@using HrmsLogin.Services
+@{ var summary = Model; }
+@if(summary.Standalone){<p class="my-feedback-context">@L["Standalone feedback · No current official appraisal in this cycle."]</p>}
+<p class="my-feedback-info">@L["Supporting information. Does not change your official score."]</p><div class="feedback-perspectives my-feedback-ratings">@foreach(var rating in FeedbackService.Read<List<FeedbackRating>>(summary.RatingsJson)){<div><span class="my-feedback-rating-label">@L["{0} rating", HrmsLogin.Pages.Dashboard.FeedbackModel.Label(rating.Perspective)]</span><strong class="feedback-rating-score">@rating.Rating.ToString("0.00") <small>/ 5</small></strong><meter min="0" max="5" value="@rating.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@L["{0} rating {1} out of 5", HrmsLogin.Pages.Dashboard.FeedbackModel.Label(rating.Perspective), rating.Rating.ToString("0.00")]"></meter></div>}</div>
+<div class="feedback-fields my-feedback-themes">@foreach(var theme in new[]{(Title:L["Strengths"].Value,Text:summary.Strengths,Icon:"check"),(Title:L["Development areas"].Value,Text:summary.Development,Icon:"up")}){
+<section><h3>@theme.Title</h3>@if(string.IsNullOrWhiteSpace(theme.Text)){<p>@L["No comments provided."]</p>}else{
+<ul>@foreach(var line in theme.Text.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){<li><span class="@(theme.Icon=="check"?"my-theme-good":"my-theme-growth")">@await Html.PartialAsync("_AppraisalUiIcon",theme.Icon)</span>@if(line.Length>220){<div><span>@line.Substring(0,220)…</span><details data-my-disclosure><summary>@L["Read more"]</summary><p>@line</p></details></div>}else{<span>@line</span>}</li>}</ul>}
+</section>}
+</div><footer class="my-feedback-footer">@L["Only HR-released groups are shown. Groups with fewer than 3 responses are not displayed. Reviewer identities and individual responses remain confidential."]</footer>

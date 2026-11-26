@@ -1,0 +1,71 @@
+@model HrmsLogin.Services.AppraisalListRow
+@using HrmsLogin.Pages.Dashboard
+@{
+    var page = (AppraisalsModel)ViewData["Appraisals"]!;
+    var failed = Context.Request.Method == "POST" && page.Input.Id == Model.Id && !ViewData.ModelState.IsValid;
+    var failedOperation = failed && Context.Request.HasFormContentType ? Context.Request.Form["operation"].ToString() : "";
+    var failedSection = failedOperation switch { "assign-finalizer" => "finalizer", "reassign" => "reviewer", "cancel" => "cancel", _ => null };
+    var finalizers = page.People.Where(person => page.HrFinalizerIds.Contains(person.Id)
+        && person.Id != Model.OwnerEmployeeId && person.Id != Model.ReviewerEmployeeId).ToList();
+}
+<dialog id="cycle-manage-@Model.Id" class="appraisal-cycle-modal cycle-manage-dialog" aria-labelledby="cycle-manage-title-@Model.Id" data-cycle-manage data-cycle-failed-section="@failedSection" data-cycle-reopen="@(failed ? "true" : null)">
+    <header class="cycle-section-heading">
+        <div><h2 id="cycle-manage-title-@Model.Id" data-cycle-manage-title data-cycle-default-title="@L["Manage"]">@L["Manage"]</h2><p>@Model.Employee · @Model.EmployeeNo</p></div>
+        <button type="button" class="cycle-icon-button" data-cycle-close autofocus aria-label="@L["Close"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+    </header>
+    @if (failed)
+    {
+        <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+    }
+    @if (page.Can("edit", "reassign"))
+    {
+        <section class="cycle-manage-section" data-cycle-section="finalizer" data-cycle-section-title="@L["Assign HR Finalizer"]">
+            <h3>@await Html.PartialAsync("_CorporateKpiIcon", "user-check") @L["Assign HR Finalizer"]</h3>
+            @if (finalizers.Count == 0)
+            {
+                <p class="appraisal-muted">@L["No independent eligible HR finalizer is available. A third authorized staff member is required."]</p>
+            }
+            else
+            {
+                <form method="post" class="appraisal-form" data-cycle-action data-smooth-navigation="off">
+                    <input name="Input.Id" value="@Model.Id" type="hidden" /><input name="Input.Version" value="@Model.Version" type="hidden" />
+                    <div class="appraisal-grid">
+                        <label><span>@L["HR Finalizer"]</span><select name="Input.HrFinalizerId" data-cycle-field="finalizer" required>
+                            <option value="">@L["Choose HR Finalizer"]</option>
+                            @foreach (var finalizer in finalizers)
+                            { <option value="@finalizer.Id" selected="@(failed && page.Input.HrFinalizerId == finalizer.Id)">@finalizer.Number · @finalizer.Name</option> }
+                        </select></label>
+                        <label><span>@L["Reason"]</span><input name="Input.Reason" value="@(failedOperation == "assign-finalizer" ? page.Input.Reason : null)" required maxlength="1000" /></label>
+                    </div>
+                    <button name="operation" value="assign-finalizer" class="dashboard-button company-cancel-button">@L["Assign HR Finalizer"]</button>
+                </form>
+            }
+        </section>
+        <section class="cycle-manage-section" data-cycle-section="reviewer" data-cycle-section-title="@L["Reassign reviewer"]">
+            <h3>@await Html.PartialAsync("_CorporateKpiIcon", "repeat") @L["Reassign reviewer"]</h3>
+            <form method="post" class="appraisal-form" data-cycle-action data-smooth-navigation="off" data-confirm="@L["Assign a different reviewer? Submitted manager work may require resubmission."]">
+                <input name="Input.Id" value="@Model.Id" type="hidden" /><input name="Input.Version" value="@Model.Version" type="hidden" />
+                <div class="appraisal-grid">
+                    <label><span>@L["New reviewer"]</span><select name="Input.ReviewerId" data-cycle-field="reviewer" required>
+                        <option value="">@L["New reviewer"]</option>
+                        @foreach (var reviewer in page.People.Where(person => person.Eligible && page.ReviewerIds.Contains(person.Id)))
+                        { <option value="@reviewer.Id" selected="@(failed && page.Input.ReviewerId == reviewer.Id)">@reviewer.Number · @reviewer.Name</option> }
+                    </select></label>
+                    <label><span>@L["Reassignment reason"]</span><input name="Input.Reason" value="@(failedOperation == "reassign" ? page.Input.Reason : null)" required maxlength="1000" /></label>
+                </div>
+                <button name="operation" value="reassign" class="dashboard-button company-cancel-button">@L["Reassign"]</button>
+            </form>
+        </section>
+    }
+    @if (page.Can("edit", "cancel"))
+    {
+        <section class="cycle-manage-section cycle-danger-zone" data-cycle-section="cancel" data-cycle-section-title="@L["Cancel appraisal"]">
+            <h3>@await Html.PartialAsync("_CorporateKpiIcon", "x-circle") @L["Danger zone"]</h3>
+            <form method="post" class="appraisal-form" data-cycle-action data-smooth-navigation="off" data-confirm="@L["Cancel this participant's appraisal? Its history will remain."]">
+                <input name="Input.Id" value="@Model.Id" type="hidden" /><input name="Input.Version" value="@Model.Version" type="hidden" />
+                <label><span>@L["Cancellation reason"]</span><input name="Input.Reason" data-cycle-field="cancel" value="@(failedOperation == "cancel" ? page.Input.Reason : null)" required maxlength="1000" /></label>
+                <button name="operation" value="cancel" class="dashboard-button company-cancel-button cycle-danger-button">@L["Cancel appraisal"]</button>
+            </form>
+        </section>
+    }
+</dialog>

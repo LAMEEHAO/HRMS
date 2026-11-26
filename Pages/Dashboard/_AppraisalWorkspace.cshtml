@@ -34,7 +34,7 @@
         <label for="workspace-state"><span>@L["Stage"]</span><select id="workspace-state" name="State"><option value="">@L["All stages"]</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
         <div class="appraisal-actions"><button class="dashboard-button company-primary-button">@L["Search"]</button><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">@L["Clear"]</a></div>
     </form>
-    @if(Model.Can("export")){<div class="appraisal-toolbar"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Appraisals" asp-page-handler="Export" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" asp-route-CycleFilter="@Model.CycleFilter" asp-route-Search="@Model.Search" asp-route-State="@Model.State">@L["Export register"]</a></div>}
+    @if(!Model.IsMyAppraisalHub && Model.Can("export")){<div class="appraisal-toolbar"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Appraisals" asp-page-handler="Export" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" asp-route-CycleFilter="@Model.CycleFilter" asp-route-Search="@Model.Search" asp-route-State="@Model.State">@L["Export register"]</a></div>}
     <div class="performance-records">
     @foreach(var row in Model.Rows){
         if (personal)

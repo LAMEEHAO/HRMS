@@ -1,0 +1,27 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@{
+    var review = Model.Detail!;
+    var canRead = !review.Legacy && Model.Actor.EmployeeId != review.EmployeeId && Model.Actor.Access.AllowedActions.Contains("appraisal.private_notes");
+    var canEdit = canRead && !review.Legacy && review.State is not ("FINALIZED" or "ACKNOWLEDGED" or "CANCELLED")
+        && Model.Can("edit", "private_notes");
+}
+<section class="staff-detail-card staff-private-note">
+    <header><h2>@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Private HR notes"]</h2><span class="staff-pill">@L["Restricted"]</span></header>
+    @if (!canRead)
+    {
+        <p class="staff-muted">@L["Private notes require HR permission."]</p>
+    }
+    else if (canEdit)
+    {
+        <form method="post" class="appraisal-form">
+            <input name="Input.Id" value="@review.Id" type="hidden" />
+            <input name="Input.Version" value="@review.Version" type="hidden" />
+            <label><span>@L["HR note"]</span><textarea name="Input.Comments" rows="3" maxlength="8000">@review.PrivateNote</textarea></label>
+            <button name="operation" value="private-note" class="dashboard-button company-cancel-button">@L["Save private note"]</button>
+        </form>
+    }
+    else
+    {
+        <p class="appraisal-preserve">@(string.IsNullOrWhiteSpace(review.PrivateNote) ? L["No notes recorded"].Value : review.PrivateNote)</p>
+    }
+</section>
