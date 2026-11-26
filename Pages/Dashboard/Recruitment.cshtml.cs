@@ -22,7 +22,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
     public ModuleAccess? ToolsAccess { get; private set; }
-    public string? EmailConfigurationIssue => settings?.EmailConfigurationIssue();
+    public string? EmailConfigurationIssue => settings?.EmailConfigurationIssue(User?.GetCompanyId());
     public bool EmailConfigured => EmailConfigurationIssue == null;
     public static readonly Dictionary<string,string> Sections = new() { ["job-vacancies"]="Job vacancies", ["candidates-applicants"]="Candidates / Applicants", ["employee-fill-up-forms"]="Employee Fill-Up Forms", ["interviews"]="Interviews", ["job-offers"]="Job offers", ["form-fields"]="Form Fields Setup" };
     public Dictionary<string,string> AllowedSections { get; } = [];

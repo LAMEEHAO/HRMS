@@ -51,13 +51,13 @@ public sealed class PasswordLinkService(
             if (token is null) return;
 
             var link=BuildLink(root,user.Email,token);
+            var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
             if(templates==null)await sender.SendPasswordResetAsync(user.Email,link,ct);
             else
             {
-                var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
                 var culture=HrmsLogin.Services.Localization.AppCultures.Normalize(preferredCulture)??await EmailLanguage.ForUserAsync(db,user.Id,ct); // active request language wins when provided, else the account holder's saved language
                 var rendered=await templates.RenderAsync("PASSWORD_RESET",new Dictionary<string,string>{{"ActionLink",link}},ct,home,culture);
-                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images),ct);
+                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images,CompanyId:home),ct);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -90,13 +90,13 @@ public sealed class PasswordLinkService(
                 + "Set your password using this private link (valid for 48 hours):" + "\n"
                 + BuildLink(root, user.Email, token) + "\n\n"
                 + "If you were not expecting this message, you can ignore it.";
-            if(templates==null)await sender.SendAsync(new EmailMessage(user.Email, "Set up your HRMS password", text), ct);
+            var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
+            if(templates==null)await sender.SendAsync(new EmailMessage(user.Email, "Set up your HRMS password", text, CompanyId: home), ct);
             else
             {
-                var home=await db.Employees.Where(e=>e.Id==user.EmployeeId&&e.DeletedAt==null).Select(e=>(long?)e.CompanyId).SingleOrDefaultAsync(ct);
                 var culture=await EmailLanguage.ForUserAsync(db,userId,ct);
                 var rendered=await templates.RenderAsync("PASSWORD_SETUP",new Dictionary<string,string>{{"LoginEmail",user.Email},{"ActionLink",BuildLink(root,user.Email,token)}},ct,home,culture);
-                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images),ct);
+                await sender.SendAsync(new(user.Email,rendered.Subject,rendered.Text,rendered.Html,InlineImages:rendered.Images,CompanyId:home),ct);
             }
             return SetupLinkResult.Sent;
         }

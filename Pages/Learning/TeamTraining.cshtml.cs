@@ -855,7 +855,8 @@ public sealed class TeamTrainingModel(
                     subject,
                     textBody,
                     htmlBody,
-                    InlineImages: inlineImages
+                    InlineImages: inlineImages,
+                    CompanyId: companyId.Value
                 );
                 await emailSender.SendAsync(emailMessage, ct);
                 emailSent = true;

@@ -104,7 +104,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     private static readonly string[] SafeKeys = Definitions.Select(value => Key(value.Code)).ToArray();
 
     public IReadOnlyList<string> Categories { get; } =
-        ["General", "HR", "Employee", "Leave", "Payroll", "KPI/Appraisal", "LMS", "Security"];
+        ["General", "Email", "HR", "Employee", "Leave", "Payroll", "KPI/Appraisal", "LMS", "Security"];
 
     public IReadOnlySet<string> HrCategories { get; } = new HashSet<string>(
         ["HR", "Employee", "Leave", "Payroll", "KPI/Appraisal", "LMS"],

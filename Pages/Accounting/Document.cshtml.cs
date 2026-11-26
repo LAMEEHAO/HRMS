@@ -1102,7 +1102,8 @@ public class DocumentModel : AccountingPageModel
                 cleanSubject,
                 Clean(body, 4000) ?? Loc.T("Please find attached {0} {1}.", Loc.T(Info.Label).ToLower(), Doc.DocNo),
                 pdf,
-                SafeName(Doc.DocNo) + ".pdf"
+                SafeName(Doc.DocNo) + ".pdf",
+                CompanyId
             );
         }
         catch (Exception ex)

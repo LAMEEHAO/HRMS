@@ -356,7 +356,7 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 var inlineImages = mailPayload.InlineImageIds is { Count: > 0 } && templates != null
                     ? (await templates.LoadInlineImagesAsync(mailPayload.InlineImageIds, company, ct)).Values.ToList()
                     : null;
-                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody, mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl), InlineImages: inlineImages), ct);
+                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody, mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl), InlineImages: inlineImages, CompanyId: company), ct);
                 outboxRow.Status = "SENT";
                 outboxRow.SentAt = now;
                 outboxRow.LastError = null;
@@ -700,7 +700,8 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                 await scope.ServiceProvider.GetRequiredService<IHrmsEmailSender>().SendAsync(new(mail.To, mail.Subject, mail.Body,
                     Html:mail.Html,
                     Attachments: mail.Calendar == null ? [] : [new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar))],
-                    InlineImages: inlineImages), ct);
+                    InlineImages: inlineImages,
+                    CompanyId: row.CompanyId), ct);
                 row.Status = "SENT"; row.SentAt = DateTimeOffset.UtcNow; row.LastError = null;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

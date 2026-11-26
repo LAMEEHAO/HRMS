@@ -429,7 +429,8 @@ public sealed class NotificationProcessor(
                                     ? "You have an HRMS update requiring attention. Sign in to review your notifications: {0}"
                                     : "You have an HRMS update. Sign in to review your notifications: {0}",
                                 origin.ToString().TrimEnd('/') + "/Dashboard/notifications"
-                            )
+                            ),
+                            CompanyId: recipient.CompanyId
                         );
                     if(templates!=null && delivery.EmailTemplateKey is {} templateKey)
                     {

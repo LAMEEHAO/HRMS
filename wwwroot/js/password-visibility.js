@@ -14,4 +14,15 @@
             input.focus({ preventScroll: true });
         });
     });
+
+    document.querySelectorAll("[data-email-smtp-toggle]").forEach((checkbox) => {
+        const form = checkbox.closest("form");
+        const fields = form?.querySelector("[data-email-smtp-fields]");
+        if (!fields) return;
+        const sync = () => {
+            fields.hidden = !checkbox.checked;
+        };
+        checkbox.addEventListener("change", sync);
+        sync();
+    });
 })();

@@ -342,10 +342,8 @@ builder.Services.AddScoped<CompanyBrowseService>();
 builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>();
 builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
-if (string.IsNullOrWhiteSpace(builder.Configuration["Recruitment:Smtp:Host"]))
-    builder.Services.AddScoped<IHrmsEmailSender, NotConfiguredEmailSender>();
-else
-    builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
+builder.Services.AddScoped<ICompanyEmailSettingsService, CompanyEmailSettingsService>();
+builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
 builder.Services.AddScoped<PasswordLinkService>();
 builder.Services.AddScoped<EmailTemplateRenderer>();
 builder.Services.AddScoped<EmailTemplateAdminService>();

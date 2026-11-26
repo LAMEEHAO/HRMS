@@ -7,7 +7,7 @@
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.CurrentModuleSlug;
     var roleDashboard = Model.Definition.Slug;
-    var editorOpen = Model.SelectedMode is "edit" or "details";
+    var editorOpen = Model.SelectedMode is "edit" or "details" or "edit-default-password" or "edit-email";
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
@@ -54,7 +54,7 @@
         <section class="content-card company-list-card">
             <header class="company-card-header">
                 <div><span>@L["Configuration directory"]</span><h2>@L["System parameters"]</h2></div>
-                @{ var visibleResultCount = Model.Parameters.Count + (Model.DefaultPasswordVisible ? 1 : 0); }
+                @{ var visibleResultCount = Model.Parameters.Count + (Model.DefaultPasswordVisible ? 1 : 0) + (Model.EmailSettingsVisible ? 1 : 0); }
                 <small>@(visibleResultCount == 1 ? L["{0} result", visibleResultCount] : L["{0} results", visibleResultCount])</small>
             </header>
 
@@ -83,6 +83,69 @@
             </form>
 
             <div class="parameter-list">
+                @if (Model.EmailSettingsVisible && Model.EmailSettings is { } emailSettings)
+                {
+                    var scopeBadgeClass = emailSettings.HasCompanyOverride
+                        ? "override"
+                        : emailSettings.IsInheritedFromGlobal
+                            ? "inherited"
+                            : !Model.IsGlobalDefaults && emailSettings.IsUsingServerFallback
+                                ? "fallback"
+                                : "global";
+                    <article class="parameter-row parameter-sensitive-row parameter-email-row">
+                        <div class="parameter-card-heading">
+                            <div class="parameter-main">
+                                <span class="parameter-category">@L["Email"]</span>
+                                <span class="parameter-scope-badge @scopeBadgeClass">@L[emailSettings.ScopeLabel]</span>
+                                <div><strong>@L["Outgoing Sender Email"]</strong><code>OUTGOING_EMAIL_SENDER</code></div>
+                                <p>@(Model.IsGlobalDefaults ? L["Platform-wide default sender email and SMTP server used by companies without an explicit override."] : L["Sender email address and optional SMTP mailbox used for outgoing emails sent by this company."])</p>
+                                @if (emailSettings.RequiresPasswordReset)
+                                {
+                                    <p><strong>@L["Re-enter the SMTP password once."]</strong> @L["The saved SMTP password could not be decrypted with the active Data Protection key."]</p>
+                                }
+                            </div>
+                            <span class="company-status @(emailSettings.IsConfigured ? "active" : "inactive")"><i></i>@(emailSettings.IsConfigured ? L["Configured"] : emailSettings.RequiresPasswordReset ? L["Needs reset"] : L["Not configured"])</span>
+                        </div>
+                        <div class="parameter-facts">
+                            <div class="parameter-value">
+                                <small>@L["Sender email"]</small>
+                                <strong>@(!string.IsNullOrWhiteSpace(emailSettings.FromEmail) ? (!string.IsNullOrWhiteSpace(emailSettings.FromName) ? $"{emailSettings.FromName} <{emailSettings.FromEmail}>" : emailSettings.FromEmail) : L["Not configured"].Value)</strong>
+                                <span>
+                                    @if (!string.IsNullOrWhiteSpace(emailSettings.SmtpHost))
+                                    {
+                                        @L["SMTP: {0}:{1}", emailSettings.SmtpHost, emailSettings.SmtpPort]
+                                        @if (emailSettings.HasSmtpPassword)
+                                        {
+                                            @(" · ")@L["Password saved (encrypted)"]
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @L["No SMTP server configured"]
+                                    }
+                                </span>
+                            </div>
+                            <div class="parameter-audit">
+                                <small>@L["Last updated"]</small>
+                                <strong>@(emailSettings.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(emailSettings.UpdatedAt.Value) : L["Not yet"].Value)</strong>
+                                <span>@emailSettings.UpdatedByName</span>
+                            </div>
+                        </div>
+                        @if (Model.CanManageEmailSettings)
+                        {
+                            <footer class="parameter-actions">
+                                <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" asp-route-mode="edit-email">@(emailSettings.HasCompanyOverride || (Model.IsGlobalDefaults && emailSettings.IsConfigured) ? L["Edit sender"] : L["Configure sender"])</a>
+                                @if (!Model.IsGlobalDefaults && emailSettings.HasCompanyOverride)
+                                {
+                                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="ResetEmailSettings" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope">
+                                        <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(emailSettings.RowVersion)" />
+                                        <button type="submit" class="ms-mini-button">@L["Reset to Global"]</button>
+                                    </form>
+                                }
+                            </footer>
+                        }
+                    </article>
+                }
                 @if (Model.DefaultPasswordVisible && Model.DefaultPasswordStatus is { } passwordStatus)
                 {
                     <article class="parameter-row parameter-sensitive-row">
@@ -186,6 +249,111 @@
                     <div class="company-support-note"><span>i</span><p>@L["All new employee accounts use this password once and are required to replace it at first sign-in."]</p></div>
                     <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">@L["Cancel"]</a><button class="dashboard-button company-primary-button" type="submit">@L["Save password"]</button></footer>
                 </form>
+            </aside>
+        }
+        else if (Model.SelectedMode == "edit-email" && Model.EmailSettings is { } editEmailSettings)
+        {
+            <aside class="content-card company-editor parameter-editor" aria-label="@L["Edit outgoing sender email"]">
+                <header>
+                    <div><span>OUTGOING_EMAIL_SENDER</span><h2>@L["Outgoing Sender Email"]</h2></div>
+                    <a asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" aria-label="@L["Close email settings editor"]">×</a>
+                </header>
+                <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="SaveEmailSettings" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" class="company-form">
+                    <div asp-validation-summary="All" class="company-validation-summary"></div>
+                    <input asp-for="EmailInput.RowVersion" type="hidden" />
+                    <div class="parameter-readonly-grid">
+                        <div><small>@L["Category"]</small><strong>@L["Email"]</strong></div>
+                        <div><small>@L["Scope"]</small><strong>@Model.ParameterScopeLabel</strong></div>
+                    </div>
+                    <div class="parameter-value-field">
+                        <label asp-for="EmailInput.FromEmail">@L["Sender email address"] <b>*</b></label>
+                        <input asp-for="EmailInput.FromEmail" type="email" maxlength="254" required autocomplete="off" placeholder="hr@company.com" />
+                        <span asp-validation-for="EmailInput.FromEmail" class="field-validation-message"></span>
+                        <small>@(Model.IsGlobalDefaults ? L["Default From address used by companies that do not set their own sender email."] : L["Emails for {0} will be sent from this address.", Model.ParameterScopeLabel])</small>
+                    </div>
+                    <div class="parameter-value-field">
+                        <label asp-for="EmailInput.FromName">@L["Sender display name"]</label>
+                        <input asp-for="EmailInput.FromName" type="text" maxlength="120" autocomplete="off" placeholder="@Model.ParameterScopeLabel" />
+                        <span asp-validation-for="EmailInput.FromName" class="field-validation-message"></span>
+                    </div>
+                    <div class="parameter-value-field">
+                        <label asp-for="EmailInput.ReplyTo">@L["Reply-To email (optional)"]</label>
+                        <input asp-for="EmailInput.ReplyTo" type="email" maxlength="254" autocomplete="off" placeholder="support@company.com" />
+                        <span asp-validation-for="EmailInput.ReplyTo" class="field-validation-message"></span>
+                    </div>
+
+                    @if (!Model.IsGlobalDefaults)
+                    {
+                        <label class="parameter-checkbox-field">
+                            <input asp-for="EmailInput.UseCustomSmtp" type="checkbox" data-email-smtp-toggle />
+                            <span>
+                                <strong>@L["Use custom SMTP account for this company"]</strong>
+                                <small>@L["Turn this on if this company uses its own mail server or mailbox login. Leave unchecked to inherit the Global SMTP server."]</small>
+                            </span>
+                        </label>
+                    }
+
+                    <div class="parameter-smtp-section" data-email-smtp-fields hidden="@(!Model.IsGlobalDefaults && !Model.EmailInput.UseCustomSmtp ? "hidden" : null)">
+                        <div class="parameter-smtp-heading">
+                            <strong>@L["SMTP server & mailbox credentials"]</strong>
+                            <small>@L["Passwords are encrypted using the shared SQL Data Protection key ring and are never shown after saving."]</small>
+                        </div>
+                        <div class="parameter-value-field">
+                            <label asp-for="EmailInput.SmtpHost">@L["SMTP host"]</label>
+                            <input asp-for="EmailInput.SmtpHost" type="text" maxlength="253" autocomplete="off" placeholder="mail.company.com" />
+                            <span asp-validation-for="EmailInput.SmtpHost" class="field-validation-message"></span>
+                        </div>
+                        <div class="parameter-readonly-grid">
+                            <div class="parameter-value-field">
+                                <label asp-for="EmailInput.SmtpPort">@L["SMTP port"]</label>
+                                <input asp-for="EmailInput.SmtpPort" type="number" min="1" max="65535" inputmode="numeric" />
+                                <span asp-validation-for="EmailInput.SmtpPort" class="field-validation-message"></span>
+                            </div>
+                            <label class="parameter-checkbox-field parameter-ssl-toggle">
+                                <input asp-for="EmailInput.EnableSsl" type="checkbox" />
+                                <span><strong>@L["Use SSL / STARTTLS"]</strong><small>@L["Port 587 uses STARTTLS; port 465 uses SSL."]</small></span>
+                            </label>
+                        </div>
+                        <div class="parameter-value-field">
+                            <label asp-for="EmailInput.SmtpUsername">@L["SMTP username"]</label>
+                            <input asp-for="EmailInput.SmtpUsername" type="text" maxlength="254" autocomplete="off" placeholder="hr@company.com" />
+                            <span asp-validation-for="EmailInput.SmtpUsername" class="field-validation-message"></span>
+                        </div>
+                        <div class="parameter-value-field">
+                            <label asp-for="EmailInput.SmtpPassword">@L["SMTP password"]</label>
+                            <div class="parameter-password-field" data-parameter-password-field>
+                                <input asp-for="EmailInput.SmtpPassword" type="password" value="" autocomplete="new-password" maxlength="500"
+                                       placeholder="@(editEmailSettings.HasSmtpPassword ? L["Leave blank to keep saved password"].Value : L["Enter mailbox password"].Value)" />
+                                <button type="button" class="parameter-password-toggle" data-parameter-password-toggle aria-label="@L["Show password"]" aria-pressed="false">
+                                    <svg class="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A10.7 10.7 0 0 1 12 4.9c6 0 9.5 7.1 9.5 7.1a15.8 15.8 0 0 1-2.1 3.2M6.2 6.2C3.8 8 2.5 12 2.5 12S6 19.1 12 19.1c1.5 0 2.9-.4 4.1-1"/></svg>
+                                    <svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2.5 12S6 4.9 12 4.9 21.5 12 21.5 12 18 19.1 12 19.1 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </button>
+                            </div>
+                            <span asp-validation-for="EmailInput.SmtpPassword" class="field-validation-message"></span>
+                            @if (editEmailSettings.HasSmtpPassword)
+                            {
+                                <small>@L["A password is already encrypted and saved. Leave blank to keep it unchanged."]</small>
+                            }
+                        </div>
+                    </div>
+
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope">@L["Cancel"]</a>
+                        <button class="dashboard-button company-primary-button" type="submit">@L["Save email settings"]</button>
+                    </footer>
+                </form>
+
+                <div class="parameter-email-test-box">
+                    <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="SendTestEmail" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="@Model.ParameterScope" class="company-form">
+                        <div class="parameter-value-field">
+                            <label for="testEmailRecipient">@L["Send test email (uses saved settings)"]</label>
+                            <div class="parameter-email-test-row">
+                                <input id="testEmailRecipient" name="TestEmailRecipient" type="email" maxlength="254" required placeholder="you@company.com" value="@Model.TestEmailRecipient" />
+                                <button type="submit" class="dashboard-button company-cancel-button">@L["Send test"]</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
             </aside>
         }
         else if (Model.SelectedParameter is not null)

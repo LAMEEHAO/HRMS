@@ -15422,3 +15422,86 @@ body.modal-open {
   .employee-directory-page .employee-metric-grid .employee-summary-card { transition: none; }
   .employee-directory-page .employee-metric-grid .employee-summary-card:hover { transform: none; }
 }
+
+/* Company & Global Outgoing Sender Email Settings ------------------------- */
+.parameter-scope-badge.fallback {
+  color: #475569;
+  background: #f1f5f9;
+}
+.parameter-actions form {
+  margin: 0;
+  display: inline-flex;
+}
+.parameter-checkbox-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e3e7ef;
+  border-radius: 12px;
+  background: #f8faff;
+  cursor: pointer;
+}
+.parameter-checkbox-field input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--dash-blue, #4358ed);
+}
+.parameter-checkbox-field span {
+  display: grid;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--dash-ink);
+}
+.parameter-checkbox-field small {
+  font-size: 11px;
+  color: var(--dash-muted);
+  line-height: 1.45;
+}
+.parameter-smtp-section {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #e3e7ef;
+  border-radius: 14px;
+  background: #fafbfe;
+}
+.parameter-smtp-section[hidden] {
+  display: none;
+}
+.parameter-smtp-heading {
+  display: grid;
+  gap: 3px;
+}
+.parameter-smtp-heading strong {
+  font-size: 13px;
+  color: var(--dash-ink);
+}
+.parameter-smtp-heading small {
+  font-size: 11px;
+  color: var(--dash-muted);
+  line-height: 1.45;
+}
+.parameter-ssl-toggle {
+  align-self: end;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+.parameter-email-test-box {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #e3e7ef;
+}
+.parameter-email-test-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+@media (max-width: 620px) {
+  .parameter-email-test-row {
+    grid-template-columns: 1fr;
+  }
+}

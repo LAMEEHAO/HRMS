@@ -1,33 +1,74 @@
-using System.Net;
-using System.Net.Mail;
+using MailKit.Security;
+using MimeKit;
 
 namespace HrmsLogin.Services;
 
 public interface IAccEmailService
 {
     Task SendAsync(string to, string subject, string body, byte[] pdf, string fileName);
+    Task SendAsync(string to, string subject, string body, byte[] pdf, string fileName, long? companyId) =>
+        SendAsync(to, subject, body, pdf, fileName);
 }
 
-public sealed class SmtpAccEmailService(IConfiguration config) : IAccEmailService
+public sealed class SmtpAccEmailService(
+    IConfiguration config,
+    ICompanyEmailSettingsService? companyEmailSettings = null,
+    IHostEnvironment? environment = null) : IAccEmailService
 {
-    public async Task SendAsync(string to, string subject, string body, byte[] pdf, string fileName)
+    public Task SendAsync(string to, string subject, string body, byte[] pdf, string fileName) =>
+        SendAsync(to, subject, body, pdf, fileName, companyId: null);
+
+    public async Task SendAsync(string to, string subject, string body, byte[] pdf, string fileName, long? companyId)
+    {
+        var effective = companyEmailSettings != null
+            ? await companyEmailSettings.ResolveEffectiveAsync(companyId, preferAccountingFallback: true)
+            : ResolveFromConfigurationOnly();
+
+        if (effective is null)
+            throw new InvalidOperationException("Outgoing email sender and SMTP host are not configured.");
+
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(effective.FromName, effective.FromEmail));
+        message.To.Add(MailboxAddress.Parse(to));
+        message.Subject = subject;
+        if (!string.IsNullOrWhiteSpace(effective.ReplyTo))
+            message.ReplyTo.Add(MailboxAddress.Parse(effective.ReplyTo));
+
+        var builder = new BodyBuilder { TextBody = body };
+        builder.Attachments.Add(fileName, pdf, ContentType.Parse("application/pdf"));
+        message.Body = builder.ToMessageBody();
+
+        using var client = new MailKit.Net.Smtp.SmtpClient { Timeout = 30000 };
+        if (environment?.IsDevelopment() == true && config.GetValue(SmtpHrmsEmailSender.AcceptAnyCertificateKey, false))
+            client.ServerCertificateValidationCallback = (_, _, _, _) => true;
+
+        var secureOptions = !effective.EnableSsl
+            ? SecureSocketOptions.None
+            : effective.Port == 465
+                ? SecureSocketOptions.SslOnConnect
+                : SecureSocketOptions.StartTls;
+
+        await client.ConnectAsync(effective.Host, effective.Port, secureOptions);
+        if (!string.IsNullOrWhiteSpace(effective.Username))
+            await client.AuthenticateAsync(effective.Username, effective.Password ?? string.Empty);
+        await client.SendAsync(message);
+        await client.DisconnectAsync(true);
+    }
+
+    private ResolvedEmailSenderConfig? ResolveFromConfigurationOnly()
     {
         var host = config["Smtp:Host"];
         var from = config["Smtp:From"];
-        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from))
-            throw new InvalidOperationException("Smtp:Host and Smtp:From are not configured.");
-
-        using var client = new SmtpClient(host, config.GetValue("Smtp:Port", 587))
-        {
-            EnableSsl = config.GetValue("Smtp:EnableSsl", true),
-        };
-        var user = config["Smtp:User"];
-        if (!string.IsNullOrEmpty(user))
-            client.Credentials = new NetworkCredential(user, config["Smtp:Password"]);
-
-        using var message = new MailMessage(from, to, subject, body);
-        using var stream = new MemoryStream(pdf);
-        message.Attachments.Add(new Attachment(stream, fileName, "application/pdf"));
-        await client.SendMailAsync(message);
+        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from)) return null;
+        return new ResolvedEmailSenderConfig(
+            Host: host.Trim(),
+            Port: config.GetValue("Smtp:Port", 587),
+            EnableSsl: config.GetValue("Smtp:EnableSsl", true),
+            Username: config["Smtp:User"],
+            Password: config["Smtp:Password"],
+            FromEmail: from.Trim(),
+            FromName: "HQHRMS",
+            ReplyTo: null,
+            Source: "ServerConfig");
     }
 }

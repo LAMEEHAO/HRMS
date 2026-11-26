@@ -22,7 +22,9 @@ public sealed class SystemParameterSetupModel(
     INavigationPermissionService navigation,
     ISystemParameterService parameters,
     IManageableOnboardingPasswordProvider onboardingPassword,
-    IHrmsAuditWriter audit) : PageModel
+    IHrmsAuditWriter audit,
+    ICompanyEmailSettingsService? companyEmailSettings = null,
+    IHrmsEmailSender? emailSender = null) : PageModel
 {
     private string _roleCode = string.Empty;
     private bool _canManagePasswordAction;
@@ -48,6 +50,9 @@ public sealed class SystemParameterSetupModel(
         && (db.CompanyAuthorizationEnabled ? _canManagePasswordAction : _roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN");
     public OnboardingPasswordStatus? DefaultPasswordStatus { get; private set; }
     public bool DefaultPasswordVisible { get; private set; }
+    public CompanyEmailSettingsView? EmailSettings { get; private set; }
+    public bool EmailSettingsVisible { get; private set; }
+    public bool CanManageEmailSettings => companyEmailSettings is not null && CanEdit && !IsHrManager;
     public string ParameterScopeLabel => IsGlobalDefaults
         ? Loc.T("Global defaults")
         : User.FindFirstValue(CompanyClaims.CompanyName) ?? Loc.T("Company workspace");
@@ -62,6 +67,8 @@ public sealed class SystemParameterSetupModel(
     [BindProperty(SupportsGet = true)] public string ParameterScope { get; set; } = "company";
     [BindProperty] public ParameterInput Input { get; set; } = new();
     [BindProperty, ValidateNever] public DefaultPasswordParameterInput DefaultPasswordInput { get; set; } = new();
+    [BindProperty, ValidateNever] public EmailSenderSettingsInput EmailInput { get; set; } = new();
+    [BindProperty, ValidateNever] public string? TestEmailRecipient { get; set; }
 
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
@@ -79,6 +86,11 @@ public sealed class SystemParameterSetupModel(
         if (SelectedMode == "edit-default-password")
         {
             if (!CanManageDefaultPassword) return Forbid();
+        }
+        else if (SelectedMode == "edit-email")
+        {
+            if (!CanManageEmailSettings || EmailSettings is null) return Forbid();
+            EmailInput = EmailSenderSettingsInput.From(EmailSettings, IsGlobalDefaults);
         }
         else if (SelectedMode is "edit" or "details")
         {
@@ -139,6 +151,155 @@ public sealed class SystemParameterSetupModel(
         }
         SuccessMessage = Loc.T("Default new-user password was updated for every HRMS instance using this database. New employee accounts will use it at first sign-in.");
         return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = "global" });
+    }
+
+    public async Task<IActionResult> OnPostSaveEmailSettingsAsync(
+        string roleDashboard, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        ResolveParameterScope();
+        if (!CanManageEmailSettings || companyEmailSettings is null) return Forbid();
+        if (!IsGlobalDefaults && ParameterCompanyId is null) return Forbid();
+
+        ModelState.Clear();
+        byte[]? rowVersionBytes = null;
+        if (!string.IsNullOrWhiteSpace(EmailInput.RowVersion))
+        {
+            try { rowVersionBytes = Convert.FromBase64String(EmailInput.RowVersion); }
+            catch (FormatException)
+            {
+                ModelState.AddModelError(string.Empty, Loc.T("The email settings version is invalid. Refresh and try again."));
+            }
+        }
+
+        var writeInput = new CompanyEmailSettingsWriteInput(
+            FromEmail: EmailInput.FromEmail,
+            FromName: EmailInput.FromName,
+            ReplyTo: EmailInput.ReplyTo,
+            UseCustomSmtp: IsGlobalDefaults ? !string.IsNullOrWhiteSpace(EmailInput.SmtpHost) : EmailInput.UseCustomSmtp,
+            SmtpHost: EmailInput.SmtpHost,
+            SmtpPort: EmailInput.SmtpPort,
+            EnableSsl: EmailInput.EnableSsl,
+            SmtpUsername: EmailInput.SmtpUsername,
+            SmtpPassword: EmailInput.SmtpPassword,
+            RowVersion: rowVersionBytes);
+
+        if (ModelState.IsValid)
+        {
+            var validationErrors = await companyEmailSettings.ValidateForScopeAsync(ParameterCompanyId, writeInput, cancellationToken);
+            foreach (var err in validationErrors)
+                ModelState.AddModelError($"EmailInput.{err.Field}", err.Message);
+        }
+
+        if (!ModelState.IsValid)
+        {
+            EmailInput.SmtpPassword = string.Empty;
+            SelectedMode = "edit-email";
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        try
+        {
+            await companyEmailSettings.SaveAsync(ParameterCompanyId, writeInput, CurrentUserId(), cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ModelState.AddModelError(string.Empty, Loc.T("Email settings were changed by another user. Refresh and try again."));
+            EmailInput.SmtpPassword = string.Empty;
+            SelectedMode = "edit-email";
+            db.ChangeTracker.Clear();
+            await LoadAsync(cancellationToken);
+            if (EmailSettings is not null)
+                EmailInput.RowVersion = Convert.ToBase64String(EmailSettings.RowVersion);
+            return Page();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            EmailInput.SmtpPassword = string.Empty;
+            SelectedMode = "edit-email";
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        SuccessMessage = IsGlobalDefaults
+            ? Loc.T("Global outgoing sender email settings were updated.")
+            : Loc.T("Company outgoing sender email settings were updated for {0}.", ParameterScopeLabel);
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
+    }
+
+    public async Task<IActionResult> OnPostResetEmailSettingsAsync(
+        string roleDashboard, string? rowVersion, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        ResolveParameterScope();
+        if (!CanManageEmailSettings || companyEmailSettings is null || IsGlobalDefaults || ParameterCompanyId is null)
+            return Forbid();
+
+        byte[]? rowVersionBytes = null;
+        if (!string.IsNullOrWhiteSpace(rowVersion))
+        {
+            try { rowVersionBytes = Convert.FromBase64String(rowVersion); }
+            catch (FormatException)
+            {
+                ErrorMessage = Loc.T("The email settings version is invalid. Refresh and try again.");
+                return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
+            }
+        }
+
+        try
+        {
+            await companyEmailSettings.ResetToGlobalAsync(ParameterCompanyId.Value, rowVersionBytes, CurrentUserId(), cancellationToken);
+            SuccessMessage = Loc.T("Outgoing sender email now inherits the Global default.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ErrorMessage = Loc.T("Email settings were changed by another user. Refresh and try again.");
+        }
+
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope });
+    }
+
+    public async Task<IActionResult> OnPostSendTestEmailAsync(
+        string roleDashboard, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        ResolveParameterScope();
+        if (!CanManageEmailSettings || companyEmailSettings is null || emailSender is null) return Forbid();
+        if (!IsGlobalDefaults && ParameterCompanyId is null) return Forbid();
+
+        var recipient = TestEmailRecipient?.Trim() ?? string.Empty;
+        if (!CompanyEmailSettingsService.IsValidEmail(recipient))
+        {
+            ErrorMessage = Loc.T("Enter a valid recipient email address to send a test email.");
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope, mode = "edit-email" });
+        }
+
+        var effective = await companyEmailSettings.ResolveEffectiveAsync(ParameterCompanyId, preferAccountingFallback: false, cancellationToken);
+        if (effective is null)
+        {
+            ErrorMessage = Loc.T("Save a valid sender email and SMTP host before sending a test email.");
+            return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope, mode = "edit-email" });
+        }
+
+        try
+        {
+            var subject = Loc.T("[TEST] Outgoing email check · {0}", ParameterScopeLabel);
+            var body = Loc.T("This is a test email from HQ HRMS verifying outgoing mail delivery for {0}.\nSender: {1} <{2}>\nSMTP server: {3}:{4}",
+                ParameterScopeLabel, effective.FromName, effective.FromEmail, effective.Host, effective.Port);
+            await emailSender.SendAsync(new EmailMessage(recipient, subject, body, CompanyId: ParameterCompanyId), cancellationToken);
+            SuccessMessage = Loc.T("Test email sent to {0} from {1}.", recipient, effective.FromEmail);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ErrorMessage = Loc.T("Test email failed ({0}). Check the SMTP host, port, mailbox credentials, and sender address.", ex.GetType().Name);
+        }
+
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = ParameterScope, mode = "edit-email" });
     }
 
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, CancellationToken cancellationToken)
@@ -368,6 +529,29 @@ public sealed class SystemParameterSetupModel(
                 || Status == "inactive" && !DefaultPasswordStatus.IsConfigured;
             DefaultPasswordVisible = matchesSearch && matchesCategory && matchesStatus;
         }
+
+        EmailSettings = companyEmailSettings is not null && !IsHrManager
+            ? await companyEmailSettings.GetViewAsync(ParameterCompanyId, cancellationToken)
+            : null;
+        if (EmailSettings is not null)
+        {
+            TotalCount++;
+            if (EmailSettings.IsConfigured) ActiveCount++;
+            if (CanManageEmailSettings) EditableCount++;
+            var searchTerm = Search?.Trim();
+            var matchesSearch = string.IsNullOrWhiteSpace(searchTerm)
+                || CompanyEmailSettingsService.ParameterCode.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || CompanyEmailSettingsService.DisplayName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || (EmailSettings.FromEmail?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (EmailSettings.SmtpHost?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false)
+                || "sender email smtp".Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+            var matchesCategory = string.IsNullOrWhiteSpace(Category)
+                || Category.Equals(CompanyEmailSettingsService.CategoryName, StringComparison.OrdinalIgnoreCase);
+            var matchesStatus = string.IsNullOrWhiteSpace(Status)
+                || (Status == "active" && EmailSettings.IsConfigured)
+                || (Status == "inactive" && !EmailSettings.IsConfigured);
+            EmailSettingsVisible = matchesSearch && matchesCategory && matchesStatus;
+        }
     }
 
     private async Task LoadFailedEditorAsync(long id, CancellationToken cancellationToken)
@@ -426,5 +610,33 @@ public sealed class SystemParameterSetupModel(
         [Required(ErrorMessage = "Confirm the new temporary password."), StringLength(200)]
         [Compare(nameof(Password), ErrorMessage = "The passwords do not match.")]
         public string ConfirmPassword { get; set; } = string.Empty;
+    }
+
+    public sealed class EmailSenderSettingsInput
+    {
+        public string? FromEmail { get; set; }
+        public string? FromName { get; set; }
+        public string? ReplyTo { get; set; }
+        public bool UseCustomSmtp { get; set; }
+        public string? SmtpHost { get; set; }
+        public int? SmtpPort { get; set; } = 587;
+        public bool EnableSsl { get; set; } = true;
+        public string? SmtpUsername { get; set; }
+        public string? SmtpPassword { get; set; }
+        public string RowVersion { get; set; } = string.Empty;
+
+        public static EmailSenderSettingsInput From(CompanyEmailSettingsView view, bool isGlobal) => new()
+        {
+            FromEmail = view.FromEmail,
+            FromName = view.FromName,
+            ReplyTo = view.ReplyTo,
+            UseCustomSmtp = isGlobal ? !string.IsNullOrWhiteSpace(view.SmtpHost) : view.UseCustomSmtp,
+            SmtpHost = isGlobal || view.UseCustomSmtp ? view.SmtpHost : string.Empty,
+            SmtpPort = view.SmtpPort > 0 ? view.SmtpPort : 587,
+            EnableSsl = view.EnableSsl,
+            SmtpUsername = isGlobal || view.UseCustomSmtp ? view.SmtpUsername : string.Empty,
+            SmtpPassword = string.Empty,
+            RowVersion = Convert.ToBase64String(view.RowVersion)
+        };
     }
 }

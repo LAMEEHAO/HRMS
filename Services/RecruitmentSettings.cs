@@ -5,7 +5,10 @@ using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
-public sealed class RecruitmentSettings(HrmsDbContext db, IConfiguration config)
+public sealed class RecruitmentSettings(
+    HrmsDbContext db,
+    IConfiguration config,
+    ICompanyEmailSettingsService? companyEmailSettings = null)
 {
     public bool RequireFillUpBeforeInterview => config.GetValue("Recruitment:RequireFillUpBeforeInterview", true);
     public bool AllowReapplication => config.GetValue("Recruitment:AllowReapplication", true);
@@ -29,9 +32,11 @@ public sealed class RecruitmentSettings(HrmsDbContext db, IConfiguration config)
         return root!.TrimEnd('/') + path;
     }
 
-    public string? EmailConfigurationIssue()
+    public string? EmailConfigurationIssue(long? companyId = null)
     {
-        if (string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"]))
+        var configuredInServer = !string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"]);
+        var configuredInDb = companyEmailSettings?.HasConfiguredEmail(companyId) ?? false;
+        if (!configuredInServer && !configuredInDb)
             return "SMTP email delivery is not configured. Messages cannot leave the HRMS outbox.";
         try { _ = PublicUrl(string.Empty); }
         catch (EmployeeRuleException exception) { return exception.Message; }
