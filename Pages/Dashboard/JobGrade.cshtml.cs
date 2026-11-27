@@ -44,9 +44,15 @@ public sealed class JobGradeModel(
     public int InactiveJobGrades { get; private set; }
     public int FilteredCount { get; private set; }
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
+    public bool IsArchivedView => string.Equals(View?.Trim(), "archived", StringComparison.OrdinalIgnoreCase);
+    public string? RouteView => IsArchivedView ? "archived" : null;
+    public bool CanReorder => CanEdit && !IsArchivedView && string.IsNullOrWhiteSpace(Search) && JobGrades.Count > 1;
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? View { get; set; }
 
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
@@ -79,7 +85,7 @@ public sealed class JobGradeModel(
             if (!CanCreate) return Forbid();
             var nextLevel = await db.JobGrades.AsNoTracking()
                 .Where(value => value.DeletedAt == null && value.CompanyAssignments.Any(assignment =>
-                    assignment.CompanyId == _companyId && assignment.DeletedAt == null))
+                    assignment.CompanyId == _companyId && assignment.DeletedAt == null && assignment.IsActive))
                 .Select(value => (int?)value.GradeLevel)
                 .MaxAsync(cancellationToken) ?? 0;
             Input = new JobGradeInput
@@ -172,7 +178,7 @@ public sealed class JobGradeModel(
         catch (EmployeeRuleException ex)
         {
             db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard, view = RouteView });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -193,8 +199,10 @@ public sealed class JobGradeModel(
 
         SuccessMessage = isNew
             ? Loc.T("{0} · {1} was added successfully.", jobGrade.GradeCode, jobGrade.GradeName)
-            : Loc.T("{0} · {1} was updated successfully.", jobGrade.GradeCode, jobGrade.GradeName);
-        return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
+            : Input.IsActive
+                ? Loc.T("{0} · {1} was updated successfully.", jobGrade.GradeCode, jobGrade.GradeName)
+                : Loc.T("{0} · {1} was updated and archived.", jobGrade.GradeCode, jobGrade.GradeName);
+        return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard, view = RouteView });
     }
 
     public async Task<IActionResult> OnPostToggleStatusAsync(
@@ -214,7 +222,7 @@ public sealed class JobGradeModel(
         if (!HrMasterConcurrency.Apply(db.Entry(jobGrade), rowVersion))
         {
             ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
-            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard, view = RouteView, Search });
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -231,19 +239,148 @@ public sealed class JobGradeModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = companyAssignment.IsActive ? Loc.T("{0} is now active for the active company.", jobGrade.GradeCode) : Loc.T("{0} is now inactive for the active company.", jobGrade.GradeCode);
+            SuccessMessage = companyAssignment.IsActive
+                ? Loc.T("{0} was restored to Active for the active company.", jobGrade.GradeCode)
+                : Loc.T("{0} was archived and hidden from the main list.", jobGrade.GradeCode);
         }
         catch (EmployeeRuleException ex)
         {
             db.ChangeTracker.Clear(); ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
+            return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard, view = RouteView, Search });
         }
         catch (DbUpdateConcurrencyException)
         {
             ErrorMessage = Loc.T("The Job Grade was changed by another user. Refresh and try again.");
         }
 
-        return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard });
+        return RedirectToPage("/Dashboard/JobGrade", new { roleDashboard, view = RouteView, Search });
+    }
+
+    public async Task<IActionResult> OnPostReorderAsync(
+        string roleDashboard,
+        [FromBody] ReorderJobGradesRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var accessResult = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (accessResult is not null) return accessResult;
+        if (!CanEdit) return Forbid();
+
+        await jobGradeSchema.EnsureReadyAsync(cancellationToken);
+
+        var items = request?.Items;
+        if (items is null || items.Count < 2)
+        {
+            return BadRequest(new { ok = false, message = Loc.T("Invalid Job Grade order submitted. Refresh and try again.") });
+        }
+
+        var submittedIds = new List<long>(items.Count);
+        var seenIds = new HashSet<long>();
+        var submittedVersions = new Dictionary<long, string?>(items.Count);
+        foreach (var item in items)
+        {
+            if (item is null || item.Id <= 0 || !seenIds.Add(item.Id))
+            {
+                return BadRequest(new { ok = false, message = Loc.T("Invalid Job Grade order submitted. Refresh and try again.") });
+            }
+
+            submittedIds.Add(item.Id);
+            submittedVersions[item.Id] = item.RowVersion;
+        }
+
+        var activeGrades = await db.JobGrades
+            .Include(value => value.CompanyAssignments)
+            .Where(value => value.DeletedAt == null && value.CompanyAssignments.Any(assignment =>
+                assignment.CompanyId == _companyId!.Value
+                && assignment.DeletedAt == null
+                && assignment.IsActive))
+            .OrderBy(value => value.GradeLevel)
+            .ThenBy(value => value.GradeCode)
+            .ToListAsync(cancellationToken);
+
+        var gradeById = activeGrades.ToDictionary(value => value.Id);
+        if (submittedIds.Any(id => !gradeById.ContainsKey(id)))
+        {
+            return new ConflictObjectResult(new { ok = false, message = Loc.T("One or more Job Grades are no longer active. Refresh and try again.") });
+        }
+
+        foreach (var id in submittedIds)
+        {
+            var grade = gradeById[id];
+            var submittedVersion = submittedVersions[id];
+            if (!HrMasterConcurrency.Apply(db.Entry(grade), submittedVersion))
+            {
+                return BadRequest(new { ok = false, message = Loc.T("Refresh this list before reordering. A valid version is required.") });
+            }
+
+            if (!string.Equals(Convert.ToBase64String(grade.RowVersion), submittedVersion, StringComparison.Ordinal))
+            {
+                return new ConflictObjectResult(new { ok = false, message = Loc.T("Job Grades were changed by another user. Refresh and try again.") });
+            }
+        }
+
+        var reordered = new List<JobGrade>(activeGrades.Count);
+        var cursor = 0;
+        foreach (var existing in activeGrades)
+        {
+            reordered.Add(seenIds.Contains(existing.Id) ? gradeById[submittedIds[cursor++]] : existing);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var userId = GetAuthenticatedUserId();
+        var changedCount = 0;
+        for (var index = 0; index < reordered.Count; index++)
+        {
+            var grade = reordered[index];
+            var targetLevel = Math.Min(index + 1, 999);
+            if (grade.GradeLevel != targetLevel)
+            {
+                grade.GradeLevel = targetLevel;
+                grade.UpdatedAt = now;
+                grade.UpdatedBy = userId;
+                changedCount++;
+            }
+        }
+
+        if (changedCount > 0)
+        {
+            try
+            {
+                await setupWriter.SaveAsync(cancellationToken);
+            }
+            catch (EmployeeRuleException ex)
+            {
+                db.ChangeTracker.Clear();
+                return BadRequest(new { ok = false, message = ex.Message });
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return new ConflictObjectResult(new { ok = false, message = Loc.T("Job Grades were changed by another user. Refresh and try again.") });
+            }
+        }
+
+        var updatedGrades = submittedIds
+            .Select(id =>
+            {
+                var grade = gradeById[id];
+                return new
+                {
+                    id = grade.Id,
+                    gradeLevel = grade.GradeLevel,
+                    rowVersion = Convert.ToBase64String(grade.RowVersion)
+                };
+            })
+            .ToArray();
+
+        return new JsonResult(new
+        {
+            ok = true,
+            changed = changedCount,
+            message = changedCount > 0
+                ? Loc.T("Grade levels updated.")
+                : Loc.T("Grade levels are already in this order."),
+            grades = updatedGrades
+        });
     }
 
     public (decimal? Minimum, decimal? Maximum) GetSalaryRange(JobGrade jobGrade)
@@ -301,7 +438,13 @@ public sealed class JobGradeModel(
             && assignment.DeletedAt == null && assignment.IsActive), cancellationToken);
         InactiveJobGrades = TotalJobGrades - ActiveJobGrades;
 
-        var query = allJobGrades;
+        var query = allJobGrades.Where(value => IsArchivedView
+            ? value.CompanyAssignments.Any(assignment =>
+                (!_companyId.HasValue || assignment.CompanyId == _companyId.Value)
+                && assignment.DeletedAt == null && !assignment.IsActive)
+            : value.CompanyAssignments.Any(assignment =>
+                (!_companyId.HasValue || assignment.CompanyId == _companyId.Value)
+                && assignment.DeletedAt == null && assignment.IsActive));
         var normalizedSearch = Search?.Trim();
         if (!string.IsNullOrWhiteSpace(normalizedSearch))
         {
@@ -453,6 +596,17 @@ public sealed class JobGradeModel(
     private static bool IsDuplicateGradeCode(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("UQ_job_grades_code", StringComparison.OrdinalIgnoreCase) == true
         || exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true;
+
+    public sealed class ReorderJobGradesRequest
+    {
+        public List<ReorderJobGradeItem> Items { get; set; } = [];
+    }
+
+    public sealed class ReorderJobGradeItem
+    {
+        public long Id { get; set; }
+        public string? RowVersion { get; set; }
+    }
 
     public sealed class JobGradeInput
     {

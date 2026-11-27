@@ -61,18 +61,39 @@
     <section class="company-metric-grid" aria-label="@L["Branch and site summary"]">
         <article><span class="company-metric-icon total">BS</span><div><strong>@Model.TotalSites</strong><small>@L["Total sites"]</small></div></article>
         <article><span class="company-metric-icon active">✓</span><div><strong>@Model.ActiveSites</strong><small>@L["Active"]</small></div></article>
-        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveSites</strong><small>@L["Inactive"]</small></div></article>
+        <article><span class="company-metric-icon inactive">–</span><div><strong>@Model.InactiveSites</strong><small>@L["Archived"]</small></div></article>
     </section>
 
     <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
         <section class="content-card company-list-card">
             <header class="company-card-header">
-                <div><span>@L["Site directory"]</span><h2>@L["Branches & operational sites"]</h2></div>
+                <div><span>@L["Site directory"]</span><h2>@(Model.IsArchivedView ? L["Archived branches & sites"] : L["Branches & operational sites"])</h2></div>
                 <small>@(Model.FilteredCount == 1 ? L["{0} result", Model.FilteredCount] : L["{0} results", Model.FilteredCount])</small>
             </header>
 
+            <div class="job-grade-toolbar">
+                <nav class="job-grade-view-tabs" aria-label="@L["Branch and site views"]">
+                    <a class="@(!Model.IsArchivedView ? "is-active" : string.Empty)"
+                       aria-current="@(!Model.IsArchivedView ? "page" : null)"
+                       asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">
+                        <span>@L["Active"]</span>
+                        <b>@Model.ActiveSites</b>
+                    </a>
+                    <a class="@(Model.IsArchivedView ? "is-active" : string.Empty)"
+                       aria-current="@(Model.IsArchivedView ? "page" : null)"
+                       asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="archived">
+                        <span>@L["Archived"]</span>
+                        <b>@Model.InactiveSites</b>
+                    </a>
+                </nav>
+            </div>
+
             <form method="get" class="company-filter-bar branch-site-filter-bar" asp-page="/Dashboard/BranchSite">
                 <input type="hidden" name="roleDashboard" value="@roleDashboard" />
+                @if (Model.IsArchivedView)
+                {
+                    <input type="hidden" name="View" value="archived" />
+                }
                 <label class="company-search-field">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
                     <span class="sr-only">@L["Search branches and sites"]</span>
@@ -88,17 +109,9 @@
                         }
                     </select>
                 </label>
-                <label>
-                    <span class="sr-only">@L["Status"]</span>
-                    <select name="Status">
-                        <option value="all" selected="@(Model.Status == "all")">@L["All statuses"]</option>
-                        <option value="active" selected="@(Model.Status == "active")">@L["Active"]</option>
-                        <option value="inactive" selected="@(Model.Status == "inactive")">@L["Inactive"]</option>
-                    </select>
-                </label>
                 <div class="company-filter-actions">
                     <button type="submit" class="company-filter-button">@L["Filter"]</button>
-                    <a class="company-clear-filter" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">@L["Clear"]</a>
+                    <a class="company-clear-filter" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView">@L["Clear"]</a>
                 </div>
             </form>
 
@@ -108,7 +121,14 @@
                     <tbody>
                     @if (Model.Sites.Count == 0)
                     {
-                        <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>@L["No branches or sites found"]</strong><small>@L["Try changing your search or filters."]</small></div></td></tr>
+                        if (Model.IsArchivedView && string.IsNullOrWhiteSpace(Model.Search))
+                        {
+                            <tr><td colspan="6"><div class="company-empty"><span>▤</span><strong>@L["No archived branches or sites"]</strong><small>@L["Deactivated branches and sites appear here and can be restored anytime."]</small></div></td></tr>
+                        }
+                        else
+                        {
+                            <tr><td colspan="6"><div class="company-empty"><span>⌕</span><strong>@L["No branches or sites found"]</strong><small>@L["Try changing your search or filters."]</small></div></td></tr>
+                        }
                     }
                     else
                     {
@@ -125,19 +145,23 @@
                                 <td><strong class="company-cell-primary">@site.Company.CompanyName</strong><small>@site.Company.CompanyCode</small></td>
                                 <td><strong class="company-cell-primary">@(site.City ?? site.State ?? "—")</strong><small>@string.Join(", ", new[] { site.State, site.Country }.Where(value => !string.IsNullOrWhiteSpace(value)))</small></td>
                                 <td><strong class="company-cell-primary">@(site.SiteManager?.FullName ?? L["Not assigned"].Value)</strong><small>@(site.SiteManager?.EmployeeNo ?? "—")</small></td>
-                                <td><span class="company-status @(site.IsActive ? "active" : "inactive")"><i></i>@(site.IsActive ? L["Active"] : L["Inactive"])</span></td>
+                                <td><span class="company-status @(site.IsActive ? "active" : "inactive")"><i></i>@(site.IsActive ? L["Active"] : L["Archived"])</span></td>
                                 <td>
                                     <details class="company-row-menu">
                                         <summary aria-label="@L["Actions for {0}", site.SiteName]">•••</summary>
                                         <div>
-                                            <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="details" asp-route-id="@site.Id">@L["View details"]</a>
+                                            <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView" asp-route-mode="details" asp-route-id="@site.Id">@L["View details"]</a>
                                             @if (Model.CanEdit)
                                             {
-                                                <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@site.Id">@L["Edit branch / site"]</a>
-                                                <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard">
+                                                <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView" asp-route-mode="edit" asp-route-id="@site.Id">@L["Edit branch / site"]</a>
+                                                <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="ToggleStatus" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView">
                                                     <input type="hidden" name="siteId" value="@site.Id" />
                                                     <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(site.RowVersion)" />
-                                                    <button type="submit">@(site.IsActive ? L["Deactivate"] : L["Activate"])</button>
+                                                    @if (!string.IsNullOrWhiteSpace(Model.Search))
+                                                    {
+                                                        <input type="hidden" name="Search" value="@Model.Search" />
+                                                    }
+                                                    <button type="submit">@(site.IsActive ? L["Archive"] : L["Restore"])</button>
                                                 </form>
                                             }
                                         </div>
@@ -156,9 +180,9 @@
                     <span>@L["Page {0} of {1}", Model.PageNumber, Model.TotalPages]</span>
                     <div>
                         <a class="@(Model.PageNumber == 1 ? "disabled" : string.Empty)" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard"
-                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
+                           asp-route-view="@Model.RouteView" asp-route-Search="@Model.Search" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-PageNumber="@(Model.PageNumber - 1)">‹</a>
                         <a class="@(Model.PageNumber == Model.TotalPages ? "disabled" : string.Empty)" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard"
-                           asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
+                           asp-route-view="@Model.RouteView" asp-route-Search="@Model.Search" asp-route-CompanyFilter="@Model.CompanyFilter" asp-route-PageNumber="@(Model.PageNumber + 1)">›</a>
                     </div>
                 </footer>
             }
@@ -169,9 +193,9 @@
             <aside class="content-card company-editor" aria-label="@(Model.SelectedMode == "add" ? L["Add branch or site"] : L["Edit branch or site"])">
                 <header>
                     <div><span>@(Model.SelectedMode == "add" ? L["New record"].Value : Model.Input.SiteCode)</span><h2>@(Model.SelectedMode == "add" ? L["Add branch / site"] : L["Edit branch / site"])</h2></div>
-                    <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" aria-label="@L["Close branch or site form"]">×</a>
+                    <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView" aria-label="@L["Close branch or site form"]">×</a>
                 </header>
-                <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" class="company-form" data-branch-site-form>
+                <form method="post" asp-page="/Dashboard/BranchSite" asp-page-handler="Save" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView" class="company-form" data-branch-site-form>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" />
                     <input asp-for="Input.RowVersion" type="hidden" />
@@ -198,7 +222,7 @@
                     </label>
 
                     <footer>
-                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">@L["Cancel"]</a>
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView">@L["Cancel"]</a>
                         <button class="dashboard-button company-primary-button" type="submit">@(Model.SelectedMode == "add" ? L["Add branch / site"] : L["Save changes"])</button>
                     </footer>
                 </form>
@@ -211,12 +235,12 @@
             <aside class="content-card company-editor company-details" aria-label="@L["Branch or site details"]">
                 <header>
                     <div><span>@L["Branch / Site details"]</span><h2>@site.SiteName</h2></div>
-                    <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" aria-label="@L["Close branch or site details"]">×</a>
+                    <a asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView" aria-label="@L["Close branch or site details"]">×</a>
                 </header>
                 <div class="company-details-hero">
                     <span class="company-detail-logo initials">@initials</span>
                     <div><strong>@site.SiteName</strong><small>@site.SiteCode · @(site.SiteType is null ? L["Type not set"] : L[site.SiteType])</small></div>
-                    <span class="company-status @(site.IsActive ? "active" : "inactive")"><i></i>@(site.IsActive ? L["Active"] : L["Inactive"])</span>
+                    <span class="company-status @(site.IsActive ? "active" : "inactive")"><i></i>@(site.IsActive ? L["Active"] : L["Archived"])</span>
                 </div>
                 <dl class="company-details-list">
                     <div><dt>@L["Company"]</dt><dd>@site.Company.CompanyName</dd></div>
@@ -231,10 +255,10 @@
                     <div><dt>@L["Updated Date"]</dt><dd>@(site.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(site.UpdatedAt.Value) : L["Not updated"].Value)</dd></div>
                 </dl>
                 <footer>
-                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard">@L["Close"]</a>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView">@L["Close"]</a>
                     @if (Model.CanEdit)
                     {
-                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-mode="edit" asp-route-id="@site.Id">@L["Edit branch / site"]</a>
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/BranchSite" asp-route-roleDashboard="@roleDashboard" asp-route-view="@Model.RouteView" asp-route-mode="edit" asp-route-id="@site.Id">@L["Edit branch / site"]</a>
                     }
                 </footer>
             </aside>
