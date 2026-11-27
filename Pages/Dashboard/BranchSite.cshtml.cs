@@ -47,12 +47,19 @@ public sealed class BranchSiteModel(
     public int InactiveSites { get; private set; }
     public int FilteredCount { get; private set; }
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
+    public bool IsArchivedView =>
+        string.Equals(View?.Trim(), "archived", StringComparison.OrdinalIgnoreCase)
+        || (string.IsNullOrWhiteSpace(View) && string.Equals(Status?.Trim(), "inactive", StringComparison.OrdinalIgnoreCase));
+    public string? RouteView => IsArchivedView ? "archived" : null;
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public string? Status { get; set; } = "all";
+    public string? View { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? Status { get; set; }
 
     [BindProperty(SupportsGet = true)]
     public long? CompanyFilter { get; set; }
@@ -198,7 +205,7 @@ public sealed class BranchSiteModel(
         {
             db.ChangeTracker.Clear();
             ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, view = RouteView });
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -227,8 +234,10 @@ public sealed class BranchSiteModel(
 
         SuccessMessage = isNew
             ? Loc.T("{0} was added successfully.", site.SiteName)
-            : Loc.T("{0} was updated successfully.", site.SiteName);
-        return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
+            : site.IsActive
+                ? Loc.T("{0} was updated successfully.", site.SiteName)
+                : Loc.T("{0} was updated and archived.", site.SiteName);
+        return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, view = RouteView });
     }
 
     public async Task<IActionResult> OnPostToggleStatusAsync(
@@ -249,11 +258,11 @@ public sealed class BranchSiteModel(
         if (site is null)
             return NotFound();
 
-        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = Loc.T("Refresh this record before changing its status."); return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard }); }
+        if (string.IsNullOrWhiteSpace(rowVersion)) { ErrorMessage = Loc.T("Refresh this record before changing its status."); return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, view = RouteView, Search }); }
         if (!HrMasterConcurrency.Apply(db.Entry(site), rowVersion))
         {
             ErrorMessage = Loc.T("Refresh this record before changing its status. A valid version is required.");
-            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, view = RouteView, Search });
         }
 
         site.IsActive = !site.IsActive;
@@ -263,20 +272,22 @@ public sealed class BranchSiteModel(
         try
         {
             await setupWriter.SaveAsync(cancellationToken);
-            SuccessMessage = site.IsActive ? Loc.T("{0} is now active.", site.SiteName) : Loc.T("{0} is now inactive.", site.SiteName);
+            SuccessMessage = site.IsActive
+                ? Loc.T("{0} was restored to Active.", site.SiteName)
+                : Loc.T("{0} was archived and hidden from the main list.", site.SiteName);
         }
         catch (EmployeeRuleException ex)
         {
             db.ChangeTracker.Clear();
             ErrorMessage = ex.Message;
-            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
+            return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, view = RouteView, Search });
         }
         catch (DbUpdateConcurrencyException)
         {
             ErrorMessage = Loc.T("The branch / site was changed by another user. Refresh and try again.");
         }
 
-        return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard });
+        return RedirectToPage("/Dashboard/BranchSite", new { roleDashboard, view = RouteView, Search });
     }
 
     private async Task<IActionResult?> ValidateDashboardAccessAsync(
@@ -398,7 +409,7 @@ public sealed class BranchSiteModel(
         ActiveSites = await allSites.CountAsync(site => site.IsActive, cancellationToken);
         InactiveSites = TotalSites - ActiveSites;
 
-        var query = allSites;
+        var query = allSites.Where(site => IsArchivedView ? !site.IsActive : site.IsActive);
         var normalizedSearch = Search?.Trim();
         if (!string.IsNullOrWhiteSpace(normalizedSearch))
         {
@@ -412,13 +423,6 @@ public sealed class BranchSiteModel(
                 || EF.Functions.Like(site.Company.CompanyName, pattern)
             );
         }
-
-        if (string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(site => site.IsActive);
-        else if (string.Equals(Status, "inactive", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(site => !site.IsActive);
-        else
-            Status = "all";
 
         if (CompanyFilter.HasValue)
             query = query.Where(site => site.CompanyId == CompanyFilter.Value);

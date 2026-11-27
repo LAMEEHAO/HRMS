@@ -1289,5 +1289,11 @@
   "Invalid Job Grade order submitted. Refresh and try again.": "提交的职级顺序无效。请刷新后重试。",
   "One or more Job Grades are no longer active. Refresh and try again.": "一个或多个职级已不再处于启用状态。请刷新后重试。",
   "Refresh this list before reordering. A valid version is required.": "调整顺序前请刷新列表，需要有效的版本号。",
-  "Job Grades were changed by another user. Refresh and try again.": "职级已被其他用户修改。请刷新后重试。"
+  "Job Grades were changed by another user. Refresh and try again.": "职级已被其他用户修改。请刷新后重试。",
+  "Archived branches & sites": "已归档分行与办公地点",
+  "Branch and site views": "分行与办公地点视图",
+  "No archived branches or sites": "暂无已归档分行或办公地点",
+  "Deactivated branches and sites appear here and can be restored anytime.": "停用的分行和办公地点会显示在此处，并可随时恢复。",
+  "{0} was restored to Active.": "{0} 已恢复为启用状态。",
+  "{0} was updated and archived.": "{0} 已更新并归档。"
 }

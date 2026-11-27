@@ -1289,5 +1289,11 @@
   "Invalid Job Grade order submitted. Refresh and try again.": "Susunan Gred Jawatan yang dihantar tidak sah. Muat semula dan cuba lagi.",
   "One or more Job Grades are no longer active. Refresh and try again.": "Satu atau lebih Gred Jawatan tidak lagi aktif. Muat semula dan cuba lagi.",
   "Refresh this list before reordering. A valid version is required.": "Muat semula senarai ini sebelum menyusun semula. Versi yang sah diperlukan.",
-  "Job Grades were changed by another user. Refresh and try again.": "Gred Jawatan telah diubah oleh pengguna lain. Muat semula dan cuba lagi."
+  "Job Grades were changed by another user. Refresh and try again.": "Gred Jawatan telah diubah oleh pengguna lain. Muat semula dan cuba lagi.",
+  "Archived branches & sites": "Cawangan & tapak diarkibkan",
+  "Branch and site views": "Paparan cawangan dan tapak",
+  "No archived branches or sites": "Tiada cawangan atau tapak diarkibkan",
+  "Deactivated branches and sites appear here and can be restored anytime.": "Cawangan dan tapak yang dinyahaktifkan dipaparkan di sini dan boleh dipulihkan pada bila-bila masa.",
+  "{0} was restored to Active.": "{0} telah dipulihkan kepada Aktif.",
+  "{0} was updated and archived.": "{0} telah dikemas kini dan diarkibkan."
 }
