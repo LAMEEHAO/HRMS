@@ -81,7 +81,7 @@
             flex-direction: column;
             gap: 32px;"">
             <!-- BONUS RECORDS TABLE-->
-            <section class=" content-card company-list-card">
+            <section class=" content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@L["Assigned Bonus"]</span>
                         <h2>@L["Bonus Records"]</h2>
@@ -158,7 +158,7 @@
             <!-- SALARY CHANGE TABLE -->
             @if (Model.CanAssignSalary)
             {
-                <section class="content-card company-list-card">
+                <section class="content-cards company-list-card">
                     <header class="company-card-header">
                         <div><span>@L["Salary Updates"]</span>
                             <h2>@L["Salary Change History"]</h2>
@@ -234,7 +234,7 @@
             }
         </div>
         <!-- CREATE BONUS PANEL (opens by itself when the form comes back with errors) -->
-        <aside id="bonusPanel" class="content-card company-editor module-panel" data-module-panel="auto"
+        <aside id="bonusPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
                aria-label="@L["Create bonus"]" hidden="@ViewData.ModelState.IsValid">
             <header>
                 <div><span>@L["New bonus"]</span>
@@ -294,7 +294,7 @@
         <!-- ASSIGN SALARY PANEL -->
         @if (Model.CanAssignSalary)
         {
-            <aside id="salaryPanel" class="content-card company-editor module-panel" data-module-panel="auto" hidden>
+            <aside id="salaryPanel" class="content-cards company-editor module-panel" data-module-panel="auto" hidden>
                 <header>
                     <div><span>@L["Compensation"]</span>
                         <h2>@L["Assign New Salary"]</h2>

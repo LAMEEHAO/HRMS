@@ -2756,7 +2756,7 @@ summary {
   gap: 18px;
   margin-top: 18px;
 }
-.content-card {
+.content-cards {
   background: #fff;
   border: 1px solid var(--dash-border);
   border-radius: 16px;
@@ -2770,7 +2770,7 @@ summary {
 #access-details:focus {
   outline: none;
 }
-.content-card.is-section-revealed {
+.content-cards.is-section-revealed {
   animation: dashboard-section-reveal 1.05s ease;
 }
 @keyframes dashboard-section-reveal {
@@ -6768,7 +6768,7 @@ summary {
   gap: 20px;
 }
 
-.setup-page .content-card {
+.setup-page .content-cards {
   border-color: #e5e9f1;
   border-radius: 18px;
   box-shadow: var(--setup-card-shadow);

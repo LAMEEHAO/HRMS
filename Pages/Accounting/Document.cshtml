@@ -140,7 +140,7 @@
     }
 
     <div class="company-workspace panel-wide @(doc != null ? "editor-open" : "")">
-        <section class="content-card company-list-card">
+        <section class="content-cards company-list-card">
             <header class="company-card-header">
                 <div><span>@docLabel</span>
                     <h2>@(Model.Editable ? L["Details and lines"] : L["Document"])</h2>
@@ -455,7 +455,7 @@
 
         @if (doc != null)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Document actions"]">
+            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="@L["Document actions"]">
                 <header>
                     <div><span>@docLabel</span>
                         <h2>@L["Actions and history"]</h2>

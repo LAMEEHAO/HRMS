@@ -35,7 +35,7 @@
 
     @if (Model.CoveringNow.Count > 0)
     {
-        <section class="content-card company-list-card">
+        <section class="content-cards company-list-card">
             <header class="company-card-header">
                 <div><span>Right now</span>
                     <h2>You are covering for</h2>
@@ -51,7 +51,7 @@
             </section>
         }
 
-        <section class="content-card company-list-card">
+        <section class="content-cards company-list-card">
             <header class="company-card-header">
                 <div><span>New</span>
                     <h2>Add a backup</h2>
@@ -93,7 +93,7 @@
                     </form>
                 </section>
 
-                <section class="content-card company-list-card">
+                <section class="content-cards company-list-card">
                     <header class="company-card-header">
                         <div><span>Designations</span>
                             <h2>@(Model.CanManageAll ? "All backups" : "Your backups")</h2>

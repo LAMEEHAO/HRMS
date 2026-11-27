@@ -64,7 +64,7 @@
         </section>
 
         <div class="company-workspace">
-            <section class="content-card company-list-card">
+            <section class="content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@L["Leave policies"]</span>
                         <h2>@L["Leave types"]</h2>
@@ -243,7 +243,7 @@
             </section>
 
             <!-- ADD / EDIT LEAVE TYPE PANEL -->
-            <aside id="leavePopup" class="content-card company-editor module-panel" data-module-panel
+            <aside id="leavePopup" class="content-cards company-editor module-panel" data-module-panel
                    aria-label="@L["Leave type"]" style="display:none;">
                 <header>
                     <div><span>@L["Leave type"]</span>
@@ -420,7 +420,7 @@
             <!-- ENTITLEMENT RULES PANEL -->
             @if (Model.RulesFor != null)
             {
-                <aside class="content-card company-editor module-panel" style="display:flex">
+                <aside class="content-cards company-editor module-panel" style="display:flex">
                     <header>
                         <div><span>@L["Entitlement rules"]</span>
                             <h2>@L[Model.RulesFor.Name]</h2>
@@ -526,7 +526,7 @@
 
         <div class="company-workspace panel-wide @(Model.Selected != null ? "editor-open" : "")">
             <!-- EMPLOYEE LIST -->
-            <section class="content-card company-list-card">
+            <section class="content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@L["{0} employee(s)", Model.Total]</span>
                         <h2>@L["Employee leave balances"]</h2>
@@ -637,7 +637,7 @@
             </section>
 
             <!-- SELECTED EMPLOYEE: LEAVE BALANCES (side panel) -->
-            <aside id="balancePanel" class="content-card company-editor module-panel" data-module-panel
+            <aside id="balancePanel" class="content-cards company-editor module-panel" data-module-panel
                    aria-label="@L["Employee leave balances"]" hidden="@(Model.Selected == null)">
                 <header>
                     <div>

@@ -40,7 +40,7 @@
     {
         <div class="company-support-note">
             <span aria-hidden="true">i</span>
-            <p>@L["There is currently no payroll available for confirmation."]</p>
+            <p>@L["There is currently no payroll available."]</p>
         </div>
     }
     else if (Model.MyRecord == null)
@@ -66,7 +66,7 @@
 
         <div class="company-workspace panel-wide">
             <div class="module-main">
-                <section class="content-card company-list-card">
+                <section class="content-cards company-list-card">
                     <header class="company-card-header">
                         <div><span>@L["Payroll"]</span>
                             <h2>@L["Payroll for {0}", Model.CurrentBatch.PayPeriod]</h2>
@@ -333,7 +333,7 @@
 
                                 @if (Model.MyReports.Count > 0)
                                 {
-                                    <section class="content-card company-list-card">
+                                    <section class="content-cards company-list-card">
                                         <header class="company-card-header">
                                             <div><span>@L["Reports"]</span>
                                                 <h2>@L["My reports"]</h2>
@@ -382,7 +382,7 @@
                             </div>
 
                             <!-- REPORT A PAYROLL ERROR PANEL -->
-                            <aside id="payrollErrorPanel" class="content-card company-editor module-panel" data-module-panel="auto"
+                            <aside id="payrollErrorPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
                                    aria-label="@L["Report a payroll error"]" hidden>
                                 <header>
                                     <div><span>@L["Payroll review"]</span>

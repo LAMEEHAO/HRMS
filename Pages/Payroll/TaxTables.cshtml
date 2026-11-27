@@ -99,7 +99,7 @@
         </section>
 
         <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
-            <section class="content-card company-list-card">
+            <section class="content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@Model.Year</span>
                         <h2>Bands</h2>
@@ -171,7 +171,7 @@
 
                     @if (Model.PanelOpen)
                     {
-                        <aside class="content-card company-editor module-panel" data-module-panel aria-label="Band">
+                        <aside class="content-cards company-editor module-panel" data-module-panel aria-label="Band">
                             <header>
                                 <div><span>@Model.Year</span>
                                     <h2>@(Model.EditBand.Id > 0 ? "Edit band" : "Add a band")</h2>
@@ -217,7 +217,7 @@
                     }
                 </div>
 
-                <section class="content-card company-list-card">
+                <section class="content-cards company-list-card">
                     <header class="company-card-header">
                         <div><span>@Model.Year</span>
                             <h2>Reliefs</h2>
@@ -290,7 +290,7 @@
                         set in the employee's PCB profile.</p>
                     </section>
 
-                    <section class="content-card company-list-card">
+                    <section class="content-cards company-list-card">
                         <header class="company-card-header">
                             <div><span>@Model.Year</span>
                                 <h2>Verification and years</h2>

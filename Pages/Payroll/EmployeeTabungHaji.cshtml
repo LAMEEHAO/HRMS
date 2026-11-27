@@ -69,7 +69,7 @@
 
     <div class="company-workspace @(Model.Selected != null ? "editor-open" : "")">
         <!-- EMPLOYEE LIST -->
-        <section class="content-card company-list-card th-employee-list">
+        <section class="content-cards company-list-card th-employee-list">
             <header class="company-card-header">
                 <div><span>@L["Employees"]</span>
                     <h2>@L["Tabung Haji by employee"]</h2>
@@ -197,7 +197,7 @@
                 var s = Model.Selected;
                 var closeUrl = Url.Page("./EmployeeTabungHaji", new { Search = Model.Search, PageNumber = Model.PageNumber });
 
-                <aside class="content-card company-editor module-panel" id="thModal" data-module-panel
+                <aside class="content-cards company-editor module-panel" id="thModal" data-module-panel
                        aria-labelledby="thModalTitle">
                     <header>
                         <div><span>@L["Employee profile"]</span>

@@ -30,7 +30,7 @@
         }
 
         <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
-            <section class="content-card company-list-card">
+            <section class="content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@Model.Year</span>
                         <h2>Employees</h2>
@@ -100,7 +100,7 @@
 
         @if (Model.PanelOpen)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="PCB profile">
+            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="PCB profile">
                 <header>
                     <div><span>@Model.Year</span>
                         <h2>@Model.SelectedName</h2>

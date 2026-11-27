@@ -55,7 +55,7 @@
     </section>
     @if (Model.CanCreate && Model.CanEdit)
     {
-        <details class="content-card acc-import" @(Model.ImportResult != null ? "open" : "")>
+        <details class="content-cards acc-import" @(Model.ImportResult != null ? "open" : "")>
             <summary><strong>@(sup ? L["Import suppliers from Excel"] : L["Import customers from Excel"])</strong></summary>
             <p class="module-note">
                 @L["Rows are matched by"] <strong>@L["Code"]</strong> @L["(or by name when there is no code), so importing the same file twice does not create duplicates. Blank cells leave existing details unchanged. Format the Phone column as Text so leading zeros are kept."]
@@ -99,7 +99,7 @@
         </details>
     }
     <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
-        <section class="content-card company-list-card">
+        <section class="content-cards company-list-card">
             <header class="company-card-header">
                 <div><span>@Model.KindLabelPlural</span>
                     <h2>@(sup ? L["Supplier list"] : L["Customer list"])</h2>
@@ -233,7 +233,7 @@
 
         @if (Model.PanelOpen)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@(sup ? L["Supplier details"] : L["Customer details"])">
+            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="@(sup ? L["Supplier details"] : L["Customer details"])">
                 <header>
                     <div>
                         <span>@Model.KindLabel</span>

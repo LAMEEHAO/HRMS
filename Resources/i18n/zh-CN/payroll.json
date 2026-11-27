@@ -728,7 +728,7 @@
   "The type of an existing general item cannot be changed.": "现有通用项目的类型不能更改。",
   "There are no employees available for payroll item setup.": "没有可设置薪资项目的员工。",
   "There is currently no approved payroll available for payslip generation.": "目前没有可生成工资单的已批准薪资。",
-  "There is currently no payroll available for confirmation.": "目前没有待确认的薪资。",
+  "There is currently no payroll available.": "目前没有薪资。",
   "There is no ongoing payroll run at the moment.": "目前没有进行中的薪资计算。",
   "This allowance comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions.": "此津贴来自通用项目，需为所有人统一编辑。请在“通用津贴与扣除项”中修改。",
   "This bonus follows a multi-level approval flow. Decide it in My Approvals.": "此奖金采用多级审批流程，请在“我的审批”中处理。",

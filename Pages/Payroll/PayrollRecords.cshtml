@@ -47,7 +47,7 @@
 
         <div class="company-workspace panel-wide @(Model.SelectedRun != null ? "editor-open" : "")">
             <!-- FINALIZED RUNS -->
-            <section class="content-card company-list-card">
+            <section class="content-cards company-list-card">
                 <header class="company-card-header">
                     <div><span>@L["Historical payroll batches"]</span>
                         <h2>@L["Finalized Payroll Runs"]</h2>
@@ -107,7 +107,7 @@
                     <!-- SELECTED RUN (side panel) -->
                     @if (Model.SelectedRun != null)
                     {
-                        <aside class="content-card company-editor module-panel payroll-detail-card" data-module-panel
+                        <aside class="content-cards company-editor module-panel payroll-detail-card" data-module-panel
                                aria-label="@L["Payroll batch details"]">
                             <header>
                                 <div><span>@L["Payroll Batch Details"]</span>

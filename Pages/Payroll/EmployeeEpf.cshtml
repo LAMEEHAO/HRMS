@@ -61,7 +61,7 @@
 
     <div class="company-workspace panel-wide @(Model.Selected != null ? "editor-open" : "")">
         <!-- EMPLOYEE LIST -->
-        <section class="content-card company-list-card epf-employee-list">
+        <section class="content-cards company-list-card epf-employee-list">
             <header class="company-card-header">
                 <div><span>@L["Employees"]</span><h2>@L["EPF by employee"]</h2></div>
                 <small>@(Model.Total == 1 ? L["{0} employee", Model.Total] : L["{0} employees", Model.Total]) · @L["Page {0} of {1}", Model.PageNumber, Model.Pages]</small>
@@ -170,7 +170,7 @@
         </section>
 
         <!-- SELECTED EMPLOYEE SIDE PANEL -->
-        <aside class="content-card company-editor module-panel" id="epfDetailPanel" data-module-panel
+        <aside class="content-cards company-editor module-panel" id="epfDetailPanel" data-module-panel
                aria-label="@L["Selected employee EPF details"]" aria-hidden="@(Model.Selected == null ? "true" : "false")"
                hidden="@(Model.Selected == null)">
             <header>

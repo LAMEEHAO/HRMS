@@ -56,7 +56,7 @@
 
     @if (Model.CurrentBatch == null)
     {
-        <section class="content-card company-list-card">
+        <section class="content-cards company-list-card">
             <div class="company-empty">
                 <span>▤</span>
                 <strong>@L["No Ongoing Payroll Run"]</strong>
@@ -241,7 +241,7 @@
                     <!-- =========================================================
                      PAYROLL REGISTER
                      ========================================================= -->
-                    <section class="content-card company-list-card">
+                    <section class="content-cards company-list-card">
                         <header class="company-card-header">
                             <div><span>@L["Payroll register"]</span>
                                 <h2>@L["Employee payroll"]</h2>
@@ -407,7 +407,7 @@
                             </section>
 
                             <!--Error Report List-->
-                            <section class="content-card company-list-card">
+                            <section class="content-cards company-list-card">
                                 <details class="module-collapse employee-payroll-reports">
                                     <summary class="company-card-header employee-payroll-reports__header">
                                         <div>
@@ -454,7 +454,7 @@
                     (L["Other deductions"].Value, "OtherDeductions", ef.OtherDeductions, "OTHER_DED", true),
                             };
 
-                            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Adjust payslip"]">
+                            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="@L["Adjust payslip"]">
                                 <header>
                                     <div><span>@L["Adjust payslip"]</span>
                                         <h2>@ef.EmployeeName</h2>

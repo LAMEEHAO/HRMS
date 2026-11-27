@@ -728,7 +728,7 @@
   "The type of an existing general item cannot be changed.": "Jenis item umum sedia ada tidak boleh diubah.",
   "There are no employees available for payroll item setup.": "Tiada pekerja tersedia untuk tetapan item gaji.",
   "There is currently no approved payroll available for payslip generation.": "Tiada gaji yang diluluskan tersedia untuk menjana slip gaji pada masa ini.",
-  "There is currently no payroll available for confirmation.": "Tiada gaji tersedia untuk pengesahan pada masa ini.",
+  "There is currently no payroll available.": "Tiada gaji tersedia pada masa ini.",
   "There is no ongoing payroll run at the moment.": "Tiada larian gaji yang sedang berjalan pada masa ini.",
   "This allowance comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions.": "Elaun ini datang daripada item umum, jadi ia disunting sekali untuk semua. Ubahnya di bawah Elaun & potongan umum.",
   "This bonus follows a multi-level approval flow. Decide it in My Approvals.": "Bonus ini mengikut aliran kelulusan berbilang peringkat. Putuskan dalam Kelulusan Saya.",

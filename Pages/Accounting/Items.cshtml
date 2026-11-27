@@ -52,7 +52,7 @@
 
     <div
         class="company-workspace panel-wide @(Model.PanelOpen || Model.AdjustItem != null || stockOpen ? "editor-open" : "")">
-        <section class="content-card company-list-card">
+        <section class="content-cards company-list-card">
             <header class="company-card-header">
                 <div><span>@L["Items"]</span>
                     <h2>@L["Item list"]</h2>
@@ -180,7 +180,7 @@
 
         @if (Model.PanelOpen)
         {
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Item"]">
+            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="@L["Item"]">
                 <header>
                     <div><span>@L["Item"]</span>
                         <h2>@(Model.Input.Id == 0 ? L["Add item"] : L["Edit item"])</h2>
@@ -246,7 +246,7 @@
             var ai = Model.AdjustItem;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
 
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Stock adjustment"]">
+            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="@L["Stock adjustment"]">
                 <header>
                     <div>
                         <span>@ai.Code</span>
@@ -328,7 +328,7 @@
         {
             Model.OnHand.TryGetValue(sel!.Id, out var selOnHand);
 
-            <aside class="content-card company-editor module-panel" data-module-panel aria-label="@L["Stock"]">
+            <aside class="content-cards company-editor module-panel" data-module-panel aria-label="@L["Stock"]">
                 <header>
                     <div>
                         <span>@sel.Code</span>
