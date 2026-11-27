@@ -35,15 +35,14 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
     private sealed class Http : IHttpContextAccessor { public HttpContext? HttpContext { get; set; } }
     private sealed class Navigation : INavigationPermissionService
     {
-        public bool Create { get; set; } = true;
-        public bool Sensitive { get; set; } = true;
+        public bool CanAddEmployees { get; set; } = true;
         public string Scope { get; set; } = "COMPANY";
         public bool IsDatabaseDriven => true;
         public IReadOnlyList<string> SystemRoleCodes => ["SYSTEM_DEVELOPER", "SUPER_ADMIN"];
         public bool IsSystemRoleCode(string? code) => SystemRoleCodes.Contains(code ?? "");
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(false);
         public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
-        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(new(1, "ADD_EMPLOYEE", "Add employee", slug!, "Employee", Create, false, false, false, false, Sensitive, Scope));
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(new(1, "EMPLOYEE_LIST", "Employee List", slug!, "Employee", CanAddEmployees, false, false, false, false, false, DataScope: Scope));
         public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(new Dictionary<long, ModuleAccess>());
     }
     private sealed record Seed(long Company, long ForeignCompany, long Actor, long OtherActor, long Supervisor, string SupervisorNo, long Branch, long Position, long Group);
@@ -149,10 +148,10 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
         await b.Service.ConfirmAsync(id, Version(preview), true, default); var another = await Upload(b, row); var duplicate = await b.Service.PreviewAsync(another, default); Assert.False(duplicate.CanConfirm); Assert.Contains(duplicate.Rows[0].Errors, e => e.Contains("existing employee"));
     }
     [Theory]
-    [InlineData(false, true, "COMPANY")][InlineData(true, false, "COMPANY")][InlineData(true, true, "SELF")][InlineData(true, true, "TEAM")]
-    public async Task Missing_create_sensitive_or_company_scope_denies_all_operations(bool create, bool sensitive, string scope)
+    [InlineData(false, "COMPANY")][InlineData(true, "SELF")][InlineData(true, "TEAM")]
+    public async Task Missing_employee_list_create_or_company_scope_denies_all_operations(bool canAddEmployees, string scope)
     {
-        await using var db = fixture.NewContext(); var s = await SeedAsync(db); var b = Services(db, s, new Navigation { Create = create, Sensitive = sensitive, Scope = scope });
+        await using var db = fixture.NewContext(); var s = await SeedAsync(db); var b = Services(db, s, new Navigation { CanAddEmployees = canAddEmployees, Scope = scope });
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.TemplateAsync(default)); await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Upload(b, Row(s))); await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.HistoryAsync(default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ConfirmAsync(Guid.NewGuid(), "", true, default)); await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.CancelAsync(Guid.NewGuid(), "", default));
         var page = new EmployeeImportModel(b.Service, b.Nav) { PageContext = new PageContext { HttpContext = b.Http.HttpContext! } }; Assert.IsType<ForbidResult>(await page.OnGetAsync("hr-manager", null, default));
@@ -170,8 +169,8 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
     [Fact]
     public async Task Revoked_permission_inactive_account_and_admin_group_never_gain_access()
     {
-        await using var db = fixture.NewContext(); var s = await SeedAsync(db); var b = Services(db, s); var id = await Upload(b, Row(s)); var preview = await b.Service.PreviewAsync(id, default); b.Nav.Create = false;
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ConfirmAsync(id, Version(preview), true, default)); b.Nav.Create = true;
+        await using var db = fixture.NewContext(); var s = await SeedAsync(db); var b = Services(db, s); var id = await Upload(b, Row(s)); var preview = await b.Service.PreviewAsync(id, default); b.Nav.CanAddEmployees = false;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ConfirmAsync(id, Version(preview), true, default)); b.Nav.CanAddEmployees = true;
         await db.Users.Where(x => x.Id == s.Actor).ExecuteUpdateAsync(x => x.SetProperty(u => u.IsActive, false)); await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.PreviewAsync(id, default));
         await db.Users.Where(x => x.Id == s.Actor).ExecuteUpdateAsync(x => x.SetProperty(u => u.IsActive, true)); var row = Row(s); row[31] = "new@example.invalid"; row[32] = "SYSTEM_DEVELOPER";
         var blocked = await Upload(b, row); var result = await b.Service.PreviewAsync(blocked, default); Assert.False(result.CanConfirm); Assert.Contains(result.Rows[0].Errors, x => x.Contains("cannot grant"));

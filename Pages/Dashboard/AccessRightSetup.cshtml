@@ -198,6 +198,8 @@
                             <tbody>
                             @foreach (var row in matrix.Rows)
                             {
+                                var hasEmployeeCreate = row.RouteSlug == AddEmployeeAccessService.ModuleSlug && row.SupportsCreate;
+                                var employeeCreateHint = L["Create enables Add employee and Import Excel."].Value;
                                 <input type="hidden" name="presentIds" value="@row.ModuleId" />
                                 <tr class="@(row.IsGroup ? "ar-row-group" : string.Empty) @(row.IsModuleActive ? string.Empty : "ar-row-inactive")"
                                     data-ar-module-id="@row.ModuleId"
@@ -269,6 +271,7 @@
                                             else if (canEdit)
                                             {
                                                 <input type="checkbox" name="@col.Name" value="@row.ModuleId"
+                                                       title="@(hasEmployeeCreate && col.Name == "createIds" ? employeeCreateHint : null)"
                                                        checked="@col.Checked" data-ar-action data-ar-row="@row.ModuleId" />
                                             }
                                             else
@@ -290,7 +293,7 @@
                                                 <div class="ar-actions-items" role="group" aria-label="@L["{0} specific actions", row.ModuleName]">
                                                     @foreach (var act in row.Actions)
                                                     {
-                                                        <label class="ar-action-item @(!canEdit ? "is-readonly" : string.Empty) @(!canEdit && act.IsAllowed ? "is-allowed" : string.Empty)" title="@act.Description">
+                                                        <label class="ar-action-item @(!canEdit ? "is-readonly" : string.Empty) @(!canEdit && act.IsAllowed ? "is-allowed" : string.Empty)" title="@(act.Description is null ? null : L[act.Description].Value)">
                                                             @if (canEdit)
                                                             {
                                                                 <input type="checkbox" name="actionIds" value="@act.ActionId"
@@ -301,7 +304,7 @@
                                                                 <span class="ar-static">@(act.IsAllowed ? "✓" : "—")</span>
                                                             }
                                                             <span class="ar-action-copy">
-                                                                <span class="ar-action-label">@act.Label</span>
+                                                                <span class="ar-action-label">@L[act.Label]</span>
                                                                 <code class="ar-action-code">@act.ActionCode</code>
                                                             </span>
                                                         </label>

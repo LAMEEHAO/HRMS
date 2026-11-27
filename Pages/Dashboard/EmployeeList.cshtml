@@ -580,7 +580,8 @@
                                         <div>
                                             <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="details" asp-route-id="@employee.Id">@L["View details"]</a>
                                             @if (Model.CanChangeAssignment && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-sourceModule="employment-management" asp-route-id="@employee.Id">@L["Change assignment"]</a> }
-                                            @if (Model.CanExit) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="exit" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@L["Notice / Exit"]</a><a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@L["Reactivate"]</a> }
+                                            @if (Model.CanExit && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="exit" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@L["Notice / Exit"]</a> }
+                                            @if (Model.CanExit && employee.CanReactivate) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@L["Reactivate"]</a> }
                                             @if (Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">@L["Edit employee"]</a>

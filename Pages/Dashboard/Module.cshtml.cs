@@ -43,8 +43,7 @@ public sealed class ModuleModel(
                 new { roleDashboard, section = "appraisal-360" }
             );
 
-        // The target page performs its own access check, including the rule that
-        // SYSTEM_DEVELOPER and SUPER_ADMIN system accounts are always allowed.
+        // The target page checks Create permission on Employee List.
         if (moduleSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/AddEmployee", new { roleDashboard });
 

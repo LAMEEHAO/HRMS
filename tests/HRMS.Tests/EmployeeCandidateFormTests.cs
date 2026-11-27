@@ -69,7 +69,7 @@ public sealed partial class EmployeeImportTests
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>b.Service.ConfirmAsync(id,Version(draft),true,default));
         var hr=Enumerable.Repeat("",33).ToArray();foreach(var field in EmployeeCandidateForm.HrFields)hr[field]=values[field];
         var foreign=Services(db,seed with {Actor=seed.OtherActor});await Assert.ThrowsAsync<EmployeeRuleException>(()=>foreign.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));
-        b.Nav.Create=false;await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>b.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));b.Nav.Create=true;
+        b.Nav.CanAddEmployees=false;await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>b.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));b.Nav.CanAddEmployees=true;
         hr[0]="Tampered";await Assert.ThrowsAsync<EmployeeRuleException>(()=>b.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));hr[0]="";
         await b.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default);var ready=await b.Service.PreviewAsync(id,default);
         Assert.True(ready.CanConfirm);Assert.Equal(count,await db.Employees.CountAsync());

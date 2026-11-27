@@ -4,7 +4,7 @@
     Layout = "_DashboardLayout";
     ViewData["Title"] = L["Add Employee"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
-    ViewData["CurrentModule"] = "add-employee";
+    ViewData["CurrentModule"] = "employee-list";
     var role = Model.Definition.Slug;
     var selectedPosition = Model.Positions.FirstOrDefault(p => p.Id == Model.Input.Employment.PositionId);
     var relationships = Model.Ref("RELATIONSHIP").ToList();
@@ -14,7 +14,12 @@
 <div class="dashboard-enter company-page setup-page employee-management-page add-employee-page">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
-        <span>›</span><span>@L["Employee Management"]</span><span>›</span><span>@L["New Employee"]</span><span>›</span><strong>@L["Add Employee"]</strong>
+        <span>›</span><span>@L["Employee Management"]</span>
+        @if (Model.CanOpenEmployeeList)
+        {
+            <span>›</span><a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">@L["Employee List"]</a>
+        }
+        <span>›</span><strong>@L["Add Employee"]</strong>
     </nav>
 
     <header class="page-heading company-page-heading">

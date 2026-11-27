@@ -77,7 +77,7 @@ public sealed partial class EmployeeImportTests
         var map = EmployeeImportColumnMapping.Suggest(original.Mapping!.Source);
         var foreign = Services(db, s with { Actor = s.OtherActor });
         await Assert.ThrowsAsync<EmployeeRuleException>(() => foreign.Service.ApplyMappingAsync(id, Version(original), map, default));
-        b.Nav.Create=false; await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ApplyMappingAsync(id, Version(original), map, default)); b.Nav.Create=true;
+        b.Nav.CanAddEmployees=false; await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ApplyMappingAsync(id, Version(original), map, default)); b.Nav.CanAddEmployees=true;
         await b.Service.ApplyMappingAsync(id, Version(original), map, default);
         var ready = await b.Service.PreviewAsync(id, default); Assert.True(ready.CanConfirm); Assert.Equal(count, await db.Employees.CountAsync());
         await Assert.ThrowsAsync<EmployeeRuleException>(() => b.Service.ConfirmAsync(id, Version(original), true, default));

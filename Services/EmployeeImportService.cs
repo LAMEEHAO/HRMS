@@ -31,7 +31,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         if (company <= 0 || actor <= 0 || http.HttpContext?.User.Identity?.IsAuthenticated != true
             || !await db.Users.AnyAsync(x => x.Id == actor && x.IsActive && x.DeletedAt == null && x.LockedAt == null, ct)
             || !(await access.ResolveAsync(http.HttpContext.User, ct)).Allowed || lifecycle.CompanyId != company)
-            throw new UnauthorizedAccessException("Employee import requires Add Employee create and sensitive-view permissions in the active company.");
+            throw new UnauthorizedAccessException("Employee import requires Create permission on Employee List in the active company.");
     }
     private IDataProtector Protector(Guid id) => protection.CreateProtector("HRMS.EmployeeImport.v1", Scope.Company.ToString(CultureInfo.InvariantCulture), Scope.Actor.ToString(CultureInfo.InvariantCulture), id.ToString("N"));
 

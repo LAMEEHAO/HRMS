@@ -75,7 +75,7 @@ public sealed partial class EmployeeImportTests
         byte[] Media(byte[] file){using var zip=new ZipArchive(new MemoryStream(file));using var bytes=new MemoryStream();zip.GetEntry("xl/media/candidate-logo.png")!.Open().CopyTo(bytes);return bytes.ToArray();}
         var a=Services(db,seed);var b=Services(db,seed with {Company=seed.ForeignCompany});
         Assert.NotEqual(Convert.ToBase64String(Media(await a.Service.CandidateTemplateAsync(default))),Convert.ToBase64String(Media(await b.Service.CandidateTemplateAsync(default))));
-        a.Nav.Create=false;await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>a.Service.CandidateTemplateAsync(default));a.Nav.Create=true;
+        a.Nav.CanAddEmployees=false;await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>a.Service.CandidateTemplateAsync(default));a.Nav.CanAddEmployees=true;
         (await db.Companies.SingleAsync(x=>x.Id==seed.Company)).LogoUrl=ProfileImageService.Url(foreignId);await db.SaveChangesAsync();
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>a.Service.CandidateTemplateAsync(default));
     }

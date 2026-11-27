@@ -1422,10 +1422,11 @@ await using (
             "system account without an employee link still gets no SELF/TEAM pages"
         );
         var addRule = new AddEmployeeAccessService(navigation);
-        Assert(
-            (await addRule.ResolveAsync(member, ct)) is { Allowed: true, IsSystemAccount: true },
-            "add employee: system account by membership allowed"
-        );
+        var directoryAccess = await navigation.GetModuleAccessAsync(member, AddEmployeeAccessService.ModuleSlug, ct);
+        var employeeCreationAccess = await addRule.ResolveAsync(member, ct);
+        Assert(directoryAccess is { IsSystemAccount: true } &&
+            employeeCreationAccess.Allowed == (directoryAccess.CanCreate && directoryAccess.HasSavedCreate),
+            "add employee: system account requires saved Employee List Create access");
 
         // Protection of the system-account groups for non-system actors.
         db.UserRoles.RemoveRange(
@@ -1781,48 +1782,25 @@ await using (
             "accounts without an employee link remain hidden from User Access Group Setup"
         );
 
-        // Add Employee for ordinary groups: Create alone is not enough, Create + View sensitive is.
-        var addModule = await db
-            .Modules.Where(m =>
-                m.RouteSlug == AddEmployeeAccessService.ModuleSlug
-                && m.IsActive
-                && m.DeletedAt == null
-            )
-            .Select(m => (long?)m.Id)
-            .FirstOrDefaultAsync();
-        if (addModule is not { } addId)
-            Console.WriteLine(
-                "SKIP add employee rule for ordinary groups: add-employee module not installed"
-            );
-        else
+        // A company directory grant alone does not grant employee creation.
+        var directoryId = await db.Modules.Where(m => m.RouteSlug == AddEmployeeAccessService.ModuleSlug && m.DeletedAt == null)
+            .Select(m => m.Id).SingleAsync(ct);
+        Assert(!(await addRule.ResolveAsync(member, ct)).Allowed, "add employee: ordinary group without access denied");
+        var directoryGrant = new RoleModulePermission
         {
-            Assert(
-                !(await addRule.ResolveAsync(member, ct)).Allowed,
-                "add employee: ordinary group without rights denied"
-            );
-            var grant = new RoleModulePermission
-            {
-                CompanyId = companyId,
-                RoleId = plainRole.Id,
-                ModuleId = addId,
-                CanView = true,
-                CanCreate = true,
-            };
-            db.RoleModulePermissions.Add(grant);
-            await db.SaveChangesAsync();
-            Assert(
-                !(await addRule.ResolveAsync(member, ct)).Allowed,
-                "add employee: create without view sensitive denied"
-            );
-            grant.CanViewSensitive = true;
-            await db.SaveChangesAsync();
-            db.ChangeTracker.Clear();
-            Assert(
-                (await addRule.ResolveAsync(member, ct))
-                    is { Allowed: true, IsSystemAccount: false },
-                "add employee: create + view sensitive allowed for an ordinary group"
-            );
-        }
+            CompanyId = companyId,
+            RoleId = plainRole.Id,
+            ModuleId = directoryId,
+            CanView = true
+        };
+        db.RoleModulePermissions.Add(directoryGrant);
+        await db.SaveChangesAsync(ct);
+        Assert(!(await addRule.ResolveAsync(member, ct)).Allowed, "add employee: directory access alone denied");
+        directoryGrant.CanCreate = true;
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+        Assert((await addRule.ResolveAsync(member, ct)) is { Allowed: true, IsSystemAccount: false },
+            "add employee: Employee List Create grants access to an ordinary group");
         Assert(
             RetiredModuleSlugs.IsEmployeeProfile("bank-information")
                 && RetiredModuleSlugs.IsEmployeeProfile("employment-information")

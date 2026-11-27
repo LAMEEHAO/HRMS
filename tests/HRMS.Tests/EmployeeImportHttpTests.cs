@@ -46,11 +46,13 @@ public sealed partial class EmployeeImportTests
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls(hold > 0 ? "http://127.0.0.1:5199" : "http://127.0.0.1:0");
         builder.Services.AddSingleton(new Identity(s.Actor, s.Company, s.Supervisor));
         builder.Services.AddAuthentication("ImportTest").AddScheme<AuthenticationSchemeOptions, Authentication>("ImportTest", _ => { }); builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor();
+        builder.Services.AddLocalization();
+        builder.Services.AddSingleton(new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root, "Resources", "i18n")));
         builder.Services.AddRazorPages().AddApplicationPart(typeof(EmployeeImportModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext());
         builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>(); builder.Services.AddSingleton<ISystemThemeService, Theme>();
         builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>(); builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>(); builder.Services.AddScoped<ICompanyContextService, CompanyContextService>(); builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
-        builder.Services.AddScoped<INavigationPermissionService>(sp => new Navigation { Create = !sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request.Headers.ContainsKey("X-Import-Deny") });
+        builder.Services.AddScoped<INavigationPermissionService>(sp => new Navigation { CanAddEmployees = !sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request.Headers.ContainsKey("X-Import-Deny") });
         builder.Services.AddScoped(sp => Services(sp.GetRequiredService<HrmsDbContext>(), s, (Navigation)sp.GetRequiredService<INavigationPermissionService>()).Service);
         await using var host = builder.Build(); host.UseStaticFiles(); host.UseRouting(); host.UseAuthentication(); host.UseAuthorization(); host.MapRazorPages();
         await host.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));

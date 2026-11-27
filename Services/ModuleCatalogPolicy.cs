@@ -10,8 +10,11 @@ namespace HrmsLogin.Services;
 /// </summary>
 public static class ModuleCatalogPolicy
 {
-    private static readonly HashSet<string> InternalSelfServiceCodes = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> InternalModuleCodes = new(StringComparer.OrdinalIgnoreCase)
     {
+        // Employee creation is controlled by Employee List.
+        "ADD_EMPLOYEE",
+        "EMPLOYEE_NEW_HIRE",
         // Own company assignments are always available, like the company chooser.
         "MY_COMPANIES",
         // Consolidated into My Team > Employee List; retain rows and grants for history.
@@ -33,7 +36,7 @@ public static class ModuleCatalogPolicy
 
     public static bool IsVisibleInSetup(string? moduleCode) =>
         moduleCode is not null
-        && !InternalSelfServiceCodes.Contains(moduleCode);
+        && !InternalModuleCodes.Contains(moduleCode);
     public static bool IsVisibleInSetup(string? moduleCode,bool companyAuthorizationEnabled) =>
         IsVisibleInSetup(moduleCode) && (companyAuthorizationEnabled || (moduleCode!="EMAIL_TEMPLATES_COMPANY" && moduleCode!="COMPENSATION_REVIEWS"));
 

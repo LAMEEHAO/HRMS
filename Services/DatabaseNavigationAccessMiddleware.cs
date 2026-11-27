@@ -29,7 +29,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/AccessRightSetup"] = "access-right-setup",
         ["/Dashboard/UserAccessGroupSetup"] = "user-access-group-setup",
         ["/Dashboard/PlatformMemberships"] = "platform-memberships",
-        ["/Dashboard/EmployeeImport"] = "add-employee",
+        ["/Dashboard/AddEmployee"] = AddEmployeeAccessService.ModuleSlug,
+        ["/Dashboard/EmployeeImport"] = AddEmployeeAccessService.ModuleSlug,
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
@@ -99,7 +100,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         // Employee List access rather than their (now inactive) module rows.
         if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
             moduleSlug = "team-employee-list";
-        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug))
+        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug) || string.Equals(moduleSlug, "add-employee", StringComparison.OrdinalIgnoreCase))
             moduleSlug = RetiredModuleSlugs.EmployeeListSlug;
         // The four legacy employment links now share one consolidated page. Keep old
         // bookmarks authorized against the surviving module instead of returning 403.

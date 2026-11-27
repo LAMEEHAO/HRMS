@@ -28,6 +28,8 @@ public sealed record ModuleAccess(
     string DataScope = "COMPANY",
     bool IsSystemAccount = false)
 {
+    // Employee List loads saved Create grants even when system access supplies CanCreate.
+    public bool HasSavedCreate { get; init; }
     public IReadOnlySet<string> AllowedActions { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public bool CanDo(string actionCode) => IsSystemAccount || AllowedActions.Contains(actionCode);
 }
@@ -413,7 +415,7 @@ public sealed class NavigationPermissionService(
     private sealed class Rights
     {
         public bool Create, Edit, Delete, Approve, Export, Sensitive;
-        public bool SystemAccount;
+        public bool SystemAccount, SavedCreate;
 
         public static Rights Full() => new()
         {
@@ -472,18 +474,19 @@ public sealed class NavigationPermissionService(
             // System accounts see every active module and hold every right it
             // supports. BuildAccess still ANDs these with the module's supports_*
             // and is_sensitive flags, so nothing beyond the module definition is
-            // granted. Saved permission rows are deliberately not read.
+            // granted. Some workflows also require a saved grant.
             foreach (var module in modules.Where(m => m.ModuleCode != CompanyBrowseAccess.DirectoryCode))
                 rights[module.Id] = Rights.Full();
         }
         platformRoleIds ??= roleIds;
         if (roleIds.Count > 0 || platformRoleIds.Count > 0)
         {
-            var explicitDirectoryIds = modules.Where(m => m.ModuleCode == CompanyBrowseAccess.DirectoryCode).Select(m => m.Id).ToArray();
+            var explicitGrantModuleIds = modules.Where(m => m.ModuleCode == CompanyBrowseAccess.DirectoryCode ||
+                m.RouteSlug == AddEmployeeAccessService.ModuleSlug).Select(m => m.Id).ToArray();
             var grants = await db.RoleModulePermissions
                 .AsNoTracking()
                 .Where(x => x.CanView
-                    && (!isSystemAccount || explicitDirectoryIds.Contains(x.ModuleId))
+                    && (!isSystemAccount || explicitGrantModuleIds.Contains(x.ModuleId))
                     && ((x.CompanyId == null && systemModuleIds.Contains(x.ModuleId) && platformRoleIds.Contains(x.RoleId))
                         || (x.CompanyId == companyId && companyModuleIds.Contains(x.ModuleId) && roleIds.Contains(x.RoleId))))
                 .Select(x => new
@@ -500,6 +503,7 @@ public sealed class NavigationPermissionService(
                     rights[grant.ModuleId] = merged;
                 }
 
+                merged.SavedCreate |= grant.CanCreate;
                 merged.Create |= grant.CanCreate;
                 merged.Edit |= grant.CanEdit;
                 merged.Delete |= grant.CanDelete;
@@ -752,14 +756,11 @@ public sealed class NavigationPermissionService(
         }
     }
 
-    // Retain effective rights for permission administration, but do not advertise a creation-only
-    // destination that the same account cannot open. Other View-capable pages remain visible.
     private static bool CanOpenMenuPage(ModuleAccess access) =>
         !RetiredModuleSlugs.IsTeamProfile(access.RouteSlug) &&
-        (access.RouteSlug != "appraisal-360" || access.CanViewSensitive && access.DataScope == "COMPANY") &&
-        (!access.RouteSlug.Equals(AddEmployeeAccessService.ModuleSlug, StringComparison.OrdinalIgnoreCase)
-        || access.IsSystemAccount
-        || AddEmployeeAccess.FromModule(access).Allowed);
+        !access.ModuleCode.Equals("ADD_EMPLOYEE", StringComparison.OrdinalIgnoreCase) &&
+        !access.RouteSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase) &&
+        (access.RouteSlug != "appraisal-360" || access.CanViewSensitive && access.DataScope == "COMPANY");
 
     private static ModuleAccess BuildAccess(
         ModuleRow module,
@@ -780,6 +781,7 @@ public sealed class NavigationPermissionService(
             module.DataScope,
             rights.SystemAccount)
         {
+            HasSavedCreate = rights.SavedCreate,
             AllowedActions = allowedActions ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         };
 

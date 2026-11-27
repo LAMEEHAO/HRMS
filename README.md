@@ -115,6 +115,7 @@ The database sources are:
 - `Database/022_VerifySystemAdministrationAndCompanyContext.sql` — verifies the final page ownership, data scope, and legacy-flag removal.
 - `Database/045_RemoveRetiredModuleAccess.sql` — preserves access on the surviving Employee List/lifecycle pages, removes obsolete permission rows, and soft-deletes retired duplicate modules so Module Setup, Access Right Setup, and the sidebar share one catalogue.
 - `Database/046_VerifyModuleAccessAlignment.sql` — verifies the four Employee Management pages, retired-module cleanup, route uniqueness, and access/sidebar alignment.
+- `Database/208_UseEmployeeListCreatePermission.sql` — retires the redundant Add employee action if present. **Employee List → Create** controls Add employee and Import Excel in the company workspace. Existing Create grants are preserved.
 - `Database/047_SharedDataProtectionKeys.sql` / `048_VerifySharedDataProtectionKeys.sql` — stores the application key ring in HRMS so encrypted global settings work on every app instance.
 - `Database/049_SharedFormSubmissionTokens.sql` / `050_VerifySharedFormSubmissionTokens.sql` — provides atomic, cross-instance one-time Add Employee submission protection.
 - `Database/053_ConsolidateRecruitmentMenu.sql` / `054_VerifyConsolidateRecruitmentMenu.sql` — merges the five recruitment links and permissions into one Recruitment Management page while retaining the workflow tabs.

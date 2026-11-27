@@ -25,7 +25,7 @@ public sealed partial class EmployeeImportTests
                 s = await SeedAsync(seedDb);
                 var parent = new Module { ModuleCode = "IT_SETUP", ModuleName = "IT setup", ModuleType = "GROUP", WorkspaceScope = "SYSTEM", IsActive = true };
                 seedDb.Add(parent); await seedDb.SaveChangesAsync();
-                var module = new Module { ModuleCode = "ADD_EMPLOYEE", ModuleName = "Add employee", RouteSlug = "add-employee", ParentModuleId = parent.Id, ModuleType = "PAGE", WorkspaceScope = "COMPANY", DataScope = "COMPANY", IsActive = true, IsSensitive = true, SupportsCreate = true };
+                var module = new Module { ModuleCode = "EMPLOYEE_LIST", ModuleName = "Employee List", RouteSlug = "employee-list", ParentModuleId = parent.Id, ModuleType = "PAGE", WorkspaceScope = "COMPANY", DataScope = "COMPANY", IsActive = true, IsSensitive = true, SupportsCreate = true };
                 seedDb.Add(module); await seedDb.SaveChangesAsync(); moduleId = module.Id;
                 seedDb.Add(new UserRole { UserId = s.Actor, RoleId = s.Group, IsPrimary = true, ValidFrom = new(2020, 1, 1) });
                 seedDb.Add(new RoleModulePermission { CompanyId = s.Company, RoleId = s.Group, ModuleId = module.Id, CanView = true, CanCreate = true, CanViewSensitive = true }); await seedDb.SaveChangesAsync();
@@ -38,11 +38,11 @@ public sealed partial class EmployeeImportTests
             var nav = new NavigationPermissionService(db, new RoleDashboardCatalog(), new MemoryCache(new MemoryCacheOptions()), new NavigationCacheSignal(), Options.Create(new NavigationOptions { DatabaseDriven = true, CacheSeconds = 0 }), NullLogger<NavigationPermissionService>.Instance, request, new CompanyTimeService(db, new CurrentCompanyContext(request)));
             var b = Services(db, s, actualNavigation: nav); var row = Row(s); row[31] = Guid.NewGuid() + "@example.invalid"; row[32] = (await db.Roles.SingleAsync(x => x.Id == s.Group)).RoleCode;
             var id = await Upload(b, row); var preview = await b.Service.PreviewAsync(id, default); Assert.True(preview.CanConfirm);
-            await db.RoleModulePermissions.Where(x => x.ModuleId == moduleId && x.CompanyId == s.Company).ExecuteUpdateAsync(x => x.SetProperty(p => p.CanViewSensitive, false));
+            await db.RoleModulePermissions.Where(x => x.ModuleId == moduleId && x.CompanyId == s.Company).ExecuteUpdateAsync(x => x.SetProperty(p => p.CanCreate, false));
             // Confirmation is a new HTTP request, not another operation in the preview request.
             request.HttpContext = new DefaultHttpContext { User = request.HttpContext!.User };
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.Service.ConfirmAsync(id, Version(preview), true, default));
-            await db.RoleModulePermissions.Where(x => x.ModuleId == moduleId && x.CompanyId == s.Company).ExecuteUpdateAsync(x => x.SetProperty(p => p.CanViewSensitive, true));
+            await db.RoleModulePermissions.Where(x => x.ModuleId == moduleId && x.CompanyId == s.Company).ExecuteUpdateAsync(x => x.SetProperty(p => p.CanCreate, true));
             request.HttpContext = new DefaultHttpContext { User = request.HttpContext!.User };
             var result = Assert.Single(await b.Service.ConfirmAsync(id, Version(preview), true, default)); Assert.NotNull(result.UserId);
             var membership = Assert.Single(await db.UserRoles.IgnoreQueryFilters().Where(x => x.UserId == result.UserId).ToListAsync()); Assert.Equal(s.Company, membership.CompanyId); Assert.Equal(s.Group, membership.RoleId);

@@ -89,7 +89,7 @@ public sealed class EmployeeListModel(
     public string SelectedMode { get; private set; } = string.Empty;
     public bool IsTeamScope { get; private set; }
     public bool CanCreate { get; private set; }
-    /// <summary>Shows the link to the Add Employee page (create + sensitive, or a system account).</summary>
+    /// <summary>Shows employee creation actions when the user has Create permission on Employee List.</summary>
     public bool CanAddEmployee { get; private set; }
     public IReadOnlyList<string> MissingRecords { get; private set; } = [];
     public bool CanEdit { get; private set; }
@@ -767,7 +767,8 @@ public sealed class EmployeeListModel(
             JobGradeId = value.JobGradeId,
             EmploymentTypeName = value.EmploymentType != null ? value.EmploymentType.ValueName : Loc.T("Not assigned"),
             EmploymentTypeId = value.EmploymentTypeId,
-            EmploymentStatusName = value.EmploymentStatus != null ? value.EmploymentStatus.ValueName : (value.IsActive ? Loc.T("Active") : Loc.T("Inactive")),
+            EmploymentStatusName = value.EmploymentStatus != null ? value.EmploymentStatus.ValueName : (value.IsActive ? Loc.T("Currently employed") : Loc.T("Inactive")),
+            CanReactivate = !value.IsActive || (value.EmploymentStatus != null && value.EmploymentStatus.ValueCode == "NOTICE"),
             StatusId = value.StatusId,
             SuperiorId = value.SuperiorId,
             DateOfJoining = value.DateOfJoining,
@@ -1017,6 +1018,7 @@ public sealed class EmployeeListModel(
         public string EmploymentTypeName { get; init; } = string.Empty;
         public long? StatusId { get; init; }
         public string EmploymentStatusName { get; init; } = string.Empty;
+        public bool CanReactivate { get; init; }
         public long? SuperiorId { get; init; }
         public DateOnly DateOfJoining { get; init; }
         public DateOnly? ConfirmationDate { get; init; }
