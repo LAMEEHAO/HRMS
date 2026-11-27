@@ -42,8 +42,39 @@
 }
 .profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .profile-avatar:not(:disabled) { cursor: zoom-in; }
-.profile-avatar-wrap .picture-editor-compact { position: absolute; inset: auto 5px 5px auto; }
-.profile-overview .profile-avatar-wrap .picture-change-button { width: 34px; min-height: 34px; padding: 0; }
+.profile-avatar-wrap .picture-editor-compact { position: absolute; right: 0; bottom: 0; }
+.profile-overview .profile-avatar-wrap .picture-editor-compact > .picture-change-button {
+  position: absolute; right: -6px; bottom: -6px; z-index: 1;
+  display: grid; place-items: center; box-sizing: border-box;
+  width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0;
+  border: 1px solid #E2E5EE; border-radius: 50%;
+  background: #fff; color: #334155; box-shadow: 0 2px 8px #23315026;
+}
+.profile-avatar-wrap .picture-editor-compact .visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap;
+}
+.profile-overview .profile-avatar-wrap .picture-editor-compact > .picture-change-button svg {
+  display: block; width: 16px; height: 16px;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+.profile-overview .profile-avatar-wrap .picture-editor-compact > .picture-change-button:hover {
+  border-color: var(--score-blue); transform: scale(1.05);
+}
+.profile-overview .profile-avatar-wrap .picture-editor-compact > .picture-change-button:focus-visible {
+  outline: 2px solid var(--score-blue); outline-offset: 3px;
+}
+.profile-avatar-wrap .picture-upload-tooltip {
+  position: absolute; right: 0; bottom: 34px; z-index: 2;
+  box-sizing: border-box; width: max-content; max-width: 112px; padding: 4px 8px;
+  border-radius: 6px; background: #334155; color: #fff;
+  font-size: 11px; line-height: 1.25; text-align: center; overflow-wrap: anywhere;
+  pointer-events: none; visibility: hidden;
+  transition: visibility 0s;
+}
+.profile-avatar-wrap .picture-change-button:enabled:is(:hover, :focus-visible) + .picture-upload-tooltip {
+  visibility: visible; transition-delay: 200ms;
+}
 .profile-avatar-wrap .picture-feedback { position: absolute; inset-inline-start: 100%; top: 100%; min-width: 140px; z-index: 1; }
 .profile-avatar-wrap .picture-feedback:empty { display: none; }
 .profile-avatar-wrap .picture-feedback:not(:empty) {
@@ -169,14 +200,16 @@
 .dashboard-main.is-navigating .profile-panel-skeleton { display: grid; }
 .dashboard-main.is-navigating .profile-panel { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .profile-overview :is(.profile-copy, .profile-avatar-wrap .picture-change-button) { opacity: 0; }
+  .profile-overview .profile-copy { opacity: 0; }
   .profile-overview :is(dd, .profile-quick-info li, .profile-hr-help) :is(.profile-copy:hover, .profile-copy:focus-visible),
-  .profile-overview :is(dd, .profile-quick-info li, .profile-hr-help):hover .profile-copy,
-  .profile-avatar-wrap:is(:hover, :focus-within) .picture-change-button { opacity: 1; }
+  .profile-overview :is(dd, .profile-quick-info li, .profile-hr-help):hover .profile-copy { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .profile-panel, .profile-section-editor[open] .my-profile-form, .profile-contact-editor[open] .my-profile-form { animation: profile-enter 180ms ease-out both; }
   .profile-overview :is(.profile-copy, .picture-change-button) { transition: opacity 140ms ease-out; }
+  .profile-overview .profile-avatar-wrap .picture-editor-compact > .picture-change-button {
+    transition: transform 140ms ease-out, border-color 140ms ease-out;
+  }
 }
 @keyframes profile-enter { from { opacity: .55; transform: translateY(3px); } }
 @media (max-width: 899px) {
