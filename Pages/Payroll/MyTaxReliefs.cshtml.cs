@@ -18,6 +18,11 @@ public class MyTaxReliefsModel : PageModel
 
     public int Year => DateTime.Today.Year;
 
+    [BindProperty(SupportsGet = true, Name = "mode")]
+    public string? Mode { get; set; }
+
+    public bool PanelOpen { get; private set; }
+
     [TempData]
     public string Message { get; set; } = string.Empty;
 
@@ -92,6 +97,7 @@ public class MyTaxReliefsModel : PageModel
             return Page();
 
         HasEmployee = true;
+        PanelOpen = string.Equals(Mode, "claim", StringComparison.OrdinalIgnoreCase);
         EmployeeName = employee.FullName ?? "";
 
         Profile = await _context
@@ -164,7 +170,7 @@ public class MyTaxReliefsModel : PageModel
         {
             IsSuccess = ok;
             Message = msg;
-            return RedirectToPage();
+            return ok ? RedirectToPage() : RedirectToPage(new { mode = "claim" });
         }
 
         amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
