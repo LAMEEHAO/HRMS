@@ -44,138 +44,163 @@
             @if (Model.Claims.Count == 0)
             {
                 <div class="company-empty"><span>▤</span><strong>@L["No claims yet"]</strong><small>@L["Your submitted claims will appear here."]</small></div>
-                }
+            }
             else
-                {
-                    <div class="company-table-wrap">
-                        <table class="company-table claims-table">
-                            <thead>
+            {
+                <div class="company-table-wrap">
+                    <table class="company-table claims-table">
+                        <thead>
+                            <tr>
+                                <th>@L["Date"]</th>
+                                <th>@L["Claim details"]</th>
+                                <th class="num">@L["Amount"]</th>
+                                <th>@L["Status"]</th>
+                                <th>@L["Approver comment"]</th>
+                                <th class="center">@L["Action"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.Claims)
+                            {
+                                var status = c.Status?.Trim() ?? "";
+                                var statusClass = status.ToLowerInvariant() switch
+                                {
+                                    "pending" => "pending",
+                                    "approved" => "approved",
+                                    "rejected" => "rejected",
+                                    "cancelled" => "cancelled",
+                                    "paid" => "paid",
+                                    "amended" => "amended",
+                                    "carriedover" => "carriedover",
+                                    _ => "default"
+                                };
+
                                 <tr>
-                                    <th>@L["Date"]</th>
-                                    <th>@L["Claim details"]</th>
-                                    <th class="num">@L["Amount"]</th>
-                                    <th>@L["Status"]</th>
-                                    <th>@L["Approver comment"]</th>
-                                    <th class="center">@L["Action"]</th>
+                                    <td class="claims-date nowrap">@c.ClaimDate.ToString("dd/MM/yyyy")</td>
+                                    <td>
+                                        <strong class="company-cell-primary">@L[c.ClaimType]</strong>
+                                        <small>@c.Description</small>
+                                        @if (!string.IsNullOrEmpty(c.ReceiptPath))
+                                        {
+                                            <a class="module-link" asp-page-handler="Receipt" asp-route-id="@c.Id" target="_blank"
+                                               rel="noopener">
+                                                📎 @(string.IsNullOrEmpty(c.ReceiptFileName) ? L["Attachment"].Value :
+                                                                                                                                    c.ReceiptFileName)
+                                            </a>
+                                        }
+                                    </td>
+                                    <td class="num claims-amount">RM @c.Amount.ToString("N2")</td>
+                                    <td>
+                                        <span class="company-status @statusClass"><i></i>@L[c.Status ?? ""]</span>
+                                        @if (Model.Flows.TryGetValue(c.Id, out var flow))
+                                        {
+                                            <div class="claims-approval-progress">
+                                                <partial name="_ApprovalProgress" model="flow.Steps" />
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="claims-comment">
+                                        @if (!string.IsNullOrWhiteSpace(c.ApproverComment))
+                                        {
+                                            @c.ApproverComment
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">@L["No comment"]</span>
+                                        }
+                                    </td>
+                                    <td class="center">
+                                        @if (c.Status == "Pending")
+                                        {
+                                            <form method="post" asp-page-handler="Cancel"
+                                                  onsubmit='return confirm(@Json.Serialize(L["Are you sure you want to cancel this claim?"].Value));'>
+                                                <input type="hidden" name="id" value="@c.Id" />
+                                                <button type="submit" class="ms-mini-button sm danger">@L["Cancel"]</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">—</span>
+                                        }
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var c in Model.Claims)
-                                {
-                                    var status = c.Status?.Trim() ?? "";
-                                    var statusClass = status.ToLowerInvariant() switch
-                                    {
-                                        "pending" => "pending",
-                                        "approved" => "approved",
-                                        "rejected" => "rejected",
-                                        "cancelled" => "cancelled",
-                                        "paid" => "paid",
-                                        "amended" => "amended",
-                                        "carriedover" => "carriedover",
-                                        _ => "default"
-                                    };
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
 
-                                    <tr>
-                                        <td class="claims-date nowrap">@c.ClaimDate.ToString("dd/MM/yyyy")</td>
-                                        <td>
-                                            <strong class="company-cell-primary">@L[c.ClaimType]</strong>
-                                            <small>@c.Description</small>
-                                        </td>
-                                        <td class="num claims-amount">RM @c.Amount.ToString("N2")</td>
-                                        <td>
-                                            <span class="company-status @statusClass"><i></i>@L[c.Status ?? ""]</span>
-                                            @if (Model.Flows.TryGetValue(c.Id, out var flow))
-                                            {
-                                                <div class="claims-approval-progress">
-                                                    <partial name="_ApprovalProgress" model="flow.Steps" />
-                                                </div>
-                                            }
-                                        </td>
-                                        <td class="claims-comment">
-                                            @if (!string.IsNullOrWhiteSpace(c.ApproverComment))
-                                            {
-                                                @c.ApproverComment
-                                            }
-                                            else
-                                            {
-                                                <span class="module-muted">@L["No comment"]</span>
-                                            }
-                                        </td>
-                                        <td class="center">
-                                            @if (c.Status == "Pending")
-                                            {
-                                                <form method="post" asp-page-handler="Cancel"
-                                                      onsubmit='return confirm(@Json.Serialize(L["Are you sure you want to cancel this claim?"].Value));'>
-                                                    <input type="hidden" name="id" value="@c.Id" />
-                                                    <button type="submit" class="ms-mini-button sm danger">@L["Cancel"]</button>
-                                                </form>
-                                            }
-                                            else
-                                            {
-                                                <span class="module-muted">—</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+        <!-- SUBMIT A CLAIM PANEL -->
+        <aside id="claimPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
+               aria-label="@L["Submit a claim"]" hidden style="padding: 0%;">
+            <header>
+                <div><span>@L["New claim"]</span>
+                    <h2>@L["Submit a claim"]</h2>
+                </div>
+                <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
+            </header>
+
+            <form method="post" asp-page-handler="Submit" enctype="multipart/form-data"
+                  class="company-form claims-submit-form">
+                <div class="company-form-grid">
+                    <div class="module-field span-two">
+                        <label for="claimType">@L["Claim type"]</label>
+                        <select id="claimType" name="claimType" required>
+                            @foreach (var t in HrmsLogin.Pages.Payroll.MyClaimsModel.Types)
+                            {
+                                <option value="@t">@L[t]</option>
+                            }
+                        </select>
                     </div>
-                }
-            </section>
 
-            <!-- SUBMIT A CLAIM PANEL -->
-            <aside id="claimPanel" class="content-cards company-editor module-panel" data-module-panel="auto"
-                   aria-label="@L["Submit a claim"]" hidden style="padding: 0%;">
-                <header>
-                    <div><span>@L["New claim"]</span>
-                        <h2>@L["Submit a claim"]</h2>
+                    <div class="module-field">
+                        <label for="claimDate">@L["Claim date"]</label>
+                        <input id="claimDate" name="claimDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                               required />
                     </div>
-                    <button type="button" data-module-panel-close aria-label="@L["Close"]">×</button>
-                </header>
 
-                <form method="post" asp-page-handler="Submit" class="company-form claims-submit-form">
-                    <div class="company-form-grid">
-                        <div class="module-field span-two">
-                            <label for="claimType">@L["Claim type"]</label>
-                            <select id="claimType" name="claimType" required>
-                                @foreach (var t in HrmsLogin.Pages.Payroll.MyClaimsModel.Types)
-                                {
-                                    <option value="@t">@L[t]</option>
-                                }
-                            </select>
-                        </div>
-
-                        <div class="module-field">
-                            <label for="claimDate">@L["Claim date"]</label>
-                            <input id="claimDate" name="claimDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")"
-                                   required />
-                        </div>
-
-                        <div class="module-field">
-                            <label for="amount">@L["Amount (RM)"]</label>
-                            <div class="module-input-prefix">
-                                <span>RM</span>
-                                <input id="amount" name="amount" type="number" step="0.01" min="0.01" max="1000000"
-                                       placeholder="0.00" required />
-                            </div>
-                        </div>
-
-                        <div class="module-field span-two">
-                            <label for="description">@L["Description"]</label>
-                            <input id="description" name="description" maxlength="1000"
-                                   placeholder="@L["What was purchased or why was the expense incurred?"]" required />
-                            <small>@L["Enter the details of your purchase or expense."]</small>
+                    <div class="module-field">
+                        <label for="amount">@L["Amount (RM)"]</label>
+                        <div class="module-input-prefix">
+                            <span>RM</span>
+                            <input id="amount" name="amount" type="number" step="0.01" min="0.01" max="1000000"
+                                   placeholder="0.00" required />
                         </div>
                     </div>
 
-                    <footer>
-                        <button type="button" class="dashboard-button company-cancel-button"
-                                data-module-panel-close>@L["Cancel"]</button>
-                        <button type="submit" class="dashboard-button company-primary-button">
-                            @L["Submit claim"] <span aria-hidden="true">→</span>
-                        </button>
-                    </footer>
-                </form>
-            </aside>
-        </div>
+                    <div class="module-field span-two">
+                        <label for="description">@L["Description"]</label>
+                        <input id="description" name="description" maxlength="1000"
+                               placeholder="@L["What was purchased or why was the expense incurred?"]" required />
+                        <small>@L["Enter the details of your purchase or expense."]</small>
+                    </div>
+                    <div class="module-field span-two">
+                        <label for="receipt">@L["Attachment"] <span class="optional">@L["Optional"]</span></label>
+                        <input id="receipt" name="receipt" type="file"
+                               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                               onchange="checkReceipt(this)" />
+                        <small>@L["PDF, JPG or PNG, up to 5 MB. Attach the receipt or invoice."]</small>
+                    </div>
+                </div>
+
+                <footer>
+                    <button type="button" class="dashboard-button company-cancel-button"
+                            data-module-panel-close>@L["Cancel"]</button>
+                    <button type="submit" class="dashboard-button company-primary-button">
+                        @L["Submit claim"] <span aria-hidden="true">→</span>
+                    </button>
+                </footer>
+            </form>
+        </aside>
     </div>
+</div>
+<script>
+    function checkReceipt(input) {
+        var file = input.files && input.files[0];
+        if (file && file.size > 5 * 1024 * 1024) {
+            alert(@Json.Serialize(L["The attachment is larger than 5 MB."].Value));
+            input.value = '';
+        }
+    }
+</script>
