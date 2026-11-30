@@ -7,7 +7,9 @@
     };
 
     page.querySelectorAll('dialog[data-close-link]').forEach(dialog => {
-        dialog.addEventListener('close', () => location.assign(dialog.dataset.closeLink));
+        dialog.addEventListener('close', () => {
+            if (dialog.dataset.closeLink) history.replaceState(history.state, '', dialog.dataset.closeLink);
+        });
     });
 
     page.addEventListener('click', event => {
@@ -52,8 +54,9 @@
         event.preventDefault();
         const form = button.form;
         const count = form.querySelector('[data-confirmed-count]')?.value;
-        confirmation.querySelector('p').textContent = button.dataset.confirm ??
-            `${form.querySelector('[data-publish-later]:checked') ? 'Schedule' : 'Publish'} this item for the selected companies? ${count} active employees are in the audience.`;
+        confirmation.querySelector('p').textContent = button.dataset.confirm ?? (
+            `${form.querySelector('[data-publish-later]:checked') ? 'Schedule' : 'Publish'} this item for the selected companies? ${count} active employees are in the audience.` +
+            (form.dataset.wizard === 'true' ? ' The announcement will also be emailed to eligible employees when it goes live.' : ''));
         pending = button;
         confirmation.returnValue = '';
         open(confirmation);

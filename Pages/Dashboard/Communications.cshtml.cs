@@ -49,7 +49,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo) ? uri : null;
 
     [BindProperty(SupportsGet = true)] public Guid? Id { get; set; }
-    [BindProperty(SupportsGet = true)] public string? Area { get; set; }
+    [BindProperty(Name = "workspace", SupportsGet = true)] public string? Area { get; set; }
     [BindProperty(SupportsGet = true)] public string? Search { get; set; }
     [BindProperty(SupportsGet = true)] public string? Filter { get; set; }
     [BindProperty(SupportsGet = true)] public string? Category { get; set; }
@@ -121,8 +121,8 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         int? year = null, string? view = null, bool clear = false)
     {
         var result = new Dictionary<string, string> { ["roleDashboard"] = Definition.Slug, ["section"] = Section };
-        result["id"] = id?.ToString() ?? "";
-        if ((area ?? Area) is { Length: > 0 } routeArea) result["area"] = routeArea;
+        if (id.HasValue) result["id"] = id.Value.ToString();
+        if ((area ?? Area) is { Length: > 0 } routeArea) result["workspace"] = routeArea;
         if (clear) return result;
         if ((filter ?? Filter) is { Length: > 0 } routeFilter) result["filter"] = routeFilter;
         if ((category ?? Category) is { Length: > 0 } routeCategory) result["category"] = routeCategory;
@@ -135,6 +135,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
     private async Task<IActionResult?> InitializeAsync(string roleDashboard, string section, bool redirect, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store, private";
+        Area ??= Request.Query["area"].FirstOrDefault();
         var access = await communications.AccessAsync(User, section, ct);
         if (access == null) return Forbid();
         Access = access;
@@ -255,10 +256,13 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         return RedirectToPage(route);
     }
 
+    public IActionResult OnPost() => BadRequest();
+
     public async Task<IActionResult> OnPostSaveAsync(string roleDashboard, string section, string intent, CancellationToken ct)
     {
         if (await InitializeAsync(roleDashboard, section, false, ct) is { } denied) return denied;
         if (!Manage || (Id.HasValue ? !Access.Permission.CanEdit : !Access.Permission.CanCreate)) return Forbid();
+        if (intent is not ("draft" or "publish")) return BadRequest();
         bool publish = intent == "publish";
         if (publish && !Access.Permission.CanApprove) return Forbid();
         var item = Id.HasValue ? await Owned(ct, true) : new CommunicationItem { CompanyId = Access.CompanyId, Kind = Section, CreatedAt = Now };
@@ -338,6 +342,12 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         }
         var action = publish ? (starts > Now ? "Scheduled" : "Published") : "Draft saved";
         Record(item, action, publish ? Input.ConfirmedCount : null);
+        if (publish && IsAnnouncements)
+        {
+            var recipients = await communications.EligibleRecipients()
+                .Where(recipient => audience.Contains(recipient.CompanyId)).ToListAsync(ct);
+            QueueEmail(item, recipients, AnnouncementLink(item.Id));
+        }
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Back("This draft changed. Review its latest version before saving.", true, edit: Id.HasValue); }
         if (publish && !IsAnnouncements && Input.CreateAnnouncement)
@@ -346,7 +356,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
             if (announcementAccess?.Permission.CanCreate == true)
             {
                 Notice = "Circular published. Review the linked announcement before publishing it.";
-                return RedirectToPage(new { roleDashboard = Definition.Slug, section = CommunicationsService.Announcements, circular = item.Id, area = "manage" });
+                return RedirectToPage(new { roleDashboard = Definition.Slug, section = CommunicationsService.Announcements, circular = item.Id, workspace = "manage" });
             }
         }
         return Back(action, id: item.Id);
@@ -446,6 +456,26 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         return Back(command == "archive" ? "Archived." : "Announcement expired.");
     }
 
+    private string AnnouncementLink(Guid itemId)
+    {
+        var route = Url.Page("/Dashboard/Communications", new
+        {
+            roleDashboard = Definition.Slug, section = CommunicationsService.Announcements, id = itemId, workspace = "employee"
+        });
+        return PublicBaseUri is { } root && route != null ? new Uri(root, route).AbsoluteUri : "";
+    }
+
+    private void QueueEmail(CommunicationItem item, IReadOnlyCollection<CommunicationsService.Recipient> recipients, string link)
+    {
+        if (recipients.Count == 0) return;
+        db.AddRange(recipients.Select(recipient => new CommunicationDelivery
+        {
+            ItemId = item.Id, UserId = recipient.Id, CompanyId = recipient.CompanyId,
+            Address = recipient.Email, Link = link.Length <= 500 ? link : ""
+        }));
+        Record(item, "Bulk email queued", recipients.Count);
+    }
+
     public async Task<IActionResult> OnPostEmailAsync(string roleDashboard, string section, bool test, int count, CancellationToken ct)
     {
         if (await InitializeAsync(roleDashboard, section, false, ct) is { } denied) return denied;
@@ -457,8 +487,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         var allowed = await communications.AudienceAsync(Access, ct);
         if (item.Audience.Any(a => !allowed.Any(c => c.Id == a.CompanyId)))
             return Back("You no longer manage the full announcement audience.", true);
-        var route = Url.Page("/Dashboard/Communications", new { roleDashboard = Definition.Slug, section, id = item.Id, area = "employee" })!;
-        var link = new Uri(root, route).AbsoluteUri;
+        var link = AnnouncementLink(item.Id);
         if (link.Length > 500) return Back("The configured HRMS link is too long.", true);
         if (test)
         {
@@ -473,11 +502,7 @@ public sealed class CommunicationsModel(HrmsDbContext db, INavigationPermissionS
         var recipients = await communications.Recipients(item.Id).ToListAsync(ct);
         if (recipients.Count == 0 || recipients.Count != count)
             return Back("The recipient count changed. Confirm the current count before sending.", true);
-        db.AddRange(recipients.Select(r => new CommunicationDelivery
-        {
-            ItemId = item.Id, UserId = r.Id, CompanyId = r.CompanyId, Address = r.Email, Link = link
-        }));
-        Record(item, "Bulk email queued", recipients.Count);
+        QueueEmail(item, recipients, link);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
         { return Back("A send was already queued. Review the updated delivery history.", true); }

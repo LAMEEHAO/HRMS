@@ -12,7 +12,7 @@
             <article class="comms-banner" data-type="@banner.Category">
                 @await Html.PartialAsync("_CorporateKpiIcon", banner.Category == "Urgent" ? "overdue" : "info")
                 <div><strong>@banner.Title</strong><p>@HrmsLogin.Pages.Dashboard.CommunicationsModel.Summary(banner.Message)</p></div>
-                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-id="@banner.Id" asp-route-area="employee">Read more</a>
+                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-id="@banner.Id" asp-route-workspace="employee">Read more</a>
                 <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Dismiss" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-id="@banner.Id">
                     <button type="submit" class="score-icon-button" aria-label="Dismiss @banner.Title">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
                 </form>
@@ -20,7 +20,7 @@
         }
         @if (banners.Count > 2)
         {
-            <a class="comms-more" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-area="employee">+@(banners.Count - 2) more</a>
+            <a class="comms-more" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model" asp-route-section="announcements" asp-route-workspace="employee">+@(banners.Count - 2) more</a>
         }
     </section>
 }

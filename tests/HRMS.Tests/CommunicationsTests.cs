@@ -22,7 +22,7 @@ namespace HRMS.Tests;
 public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
 {
     [Fact]
-    public async Task Saved_announcement_and_circular_are_projected_by_company_and_email_requires_a_separate_command()
+    public async Task Communications_are_scoped_by_company_and_published_announcements_queue_email()
     {
         var root = ModuleAuditNavigationMigrationTests.Root();
         var company = ModuleAuditTestSetup.Company();
@@ -35,10 +35,15 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             var employee = new Employee { CompanyId = company.Id, FullName = "Example employee", IsActive = true };
             db.Add(employee);
             await db.SaveChangesAsync();
-            var user = new UserAccount { EmployeeId = employee.Id, Email = "comms@example.invalid", IsActive = true };
+            var user = new UserAccount { EmployeeId = employee.Id, Email = "comms@gmail.com", IsActive = true };
             db.Add(user);
             await db.SaveChangesAsync();
             userId = user.Id;
+            var adminRole = new Role { RoleCode = "SUPER_ADMIN", RoleName = "Super Admin", IsActive = true };
+            db.Add(adminRole);
+            await db.SaveChangesAsync();
+            db.UserRoles.Add(new UserRole { UserId = userId, RoleId = adminRole.Id, ValidFrom = new DateOnly(2020, 1, 1) });
+            await db.SaveChangesAsync();
             await db.Database.ExecuteSqlRawAsync("""
                 DROP TABLE dbo.communication_read, dbo.communication_history, dbo.communication_file,
                     dbo.communication_delivery, dbo.communication_audience, dbo.communication_templates, dbo.communication_items;
@@ -76,6 +81,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         builder.Services.AddSingleton<IHrmsEmailSender>(mail);
         builder.Services.Configure<NotificationOptions>(o => o.PublicBaseUrl = "https://hrms.example.invalid/");
         await using var host = builder.Build();
+        host.UseDeveloperExceptionPage();
         host.UseRouting();
         host.UseAuthentication();
         host.UseAuthorization();
@@ -86,9 +92,27 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         const string announcements = "/Dashboard/hr-manager/communications/announcements";
         const string circulars = "/Dashboard/hr-manager/communications/circulars";
         string Token(string html) => WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        static string FormAction(string html, string handler)
+        {
+            var action = Regex.Matches(html, @"<form\b[^>]*\baction=""([^""]+)""[^>]*>", RegexOptions.IgnoreCase)
+                .Select(match => WebUtility.HtmlDecode(match.Groups[1].Value))
+                .FirstOrDefault(url => url.Contains($"handler={handler}", StringComparison.OrdinalIgnoreCase));
+            Assert.False(string.IsNullOrEmpty(action), $"The rendered page did not generate a form action for {handler}. {string.Join(" ", Regex.Matches(html, "<form[^>]*>").Select(m => m.Value))}");
+            return action!;
+        }
         var admin = await client.GetStringAsync(announcements);
         Assert.Contains("New announcement", admin);
         Assert.Contains("Publication schedule", admin);
+        var templates = await client.GetStringAsync(announcements + "?area=templates");
+        using (var template = await client.PostAsync(FormAction(templates, "Template"), new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Token(templates), ["action"] = "save",
+                ["name"] = "Maintenance template", ["title"] = "Maintenance", ["message"] = "Service window", ["category"] = "Important"
+            })))
+            Assert.Equal(HttpStatusCode.Redirect, template.StatusCode);
+        Assert.Contains("Maintenance template", await client.GetStringAsync(announcements + "?area=templates"));
+
         var token = Token(admin);
         Assert.NotEmpty(token);
         var data = new Dictionary<string, string>
@@ -96,14 +120,33 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             ["__RequestVerificationToken"] = token, ["Input.Title"] = "Planned maintenance", ["Input.Message"] = "Service window",
             ["Input.Category"] = "Important", ["Input.CompanyIds"] = company.Id.ToString(), ["Input.ConfirmedCount"] = "1", ["intent"] = "publish"
         };
-        using var saved = await client.PostAsync(announcements + "?handler=Save", new FormUrlEncodedContent(data));
-        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        using (var unmatched = await client.PostAsync(announcements, new FormUrlEncodedContent(data)))
+            Assert.Equal(HttpStatusCode.BadRequest, unmatched.StatusCode);
+        data["Input.ConfirmedCount"] = "2";
+        using (var invalid = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(data)))
+        {
+            Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
+            var retry = await invalid.Content.ReadAsStringAsync();
+            Assert.Contains("audience count changed", retry);
+            Assert.Contains("Planned maintenance", retry);
+            Assert.Contains("data-comms-open=\"true\"", retry);
+        }
+        data["Input.ConfirmedCount"] = "1";
+        using var saved = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(data));
+        Assert.True(saved.StatusCode == HttpStatusCode.Redirect, await saved.Content.ReadAsStringAsync());
         var announcementDetails = saved.Headers.Location!.OriginalString;
         var detailHtml = await client.GetStringAsync(announcementDetails);
-        Assert.Contains("Will send to 1 employee", detailHtml);
+        Assert.Contains("Available for manual sending to 0 employees", detailHtml);
         Assert.Empty(mail.Messages);
+        using (var testEmail = await client.PostAsync(FormAction(detailHtml, "Email"), new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["test"] = "true" })))
+            Assert.Equal(HttpStatusCode.Redirect, testEmail.StatusCode);
+        Assert.StartsWith("[Test]", Assert.Single(mail.Messages).Subject);
+        using (var duplicate = await client.PostAsync(FormAction(detailHtml, "Command"), new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["command"] = "duplicate" })))
+            Assert.Equal(HttpStatusCode.Redirect, duplicate.StatusCode);
 
-        using (var queued = await client.PostAsync(announcementDetails.Split('?')[0] + "?handler=Email",
+        using (var queued = await client.PostAsync(FormAction(detailHtml, "Email"),
             new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["count"] = "1" })))
             Assert.Equal(HttpStatusCode.Redirect, queued.StatusCode);
         await using (var db = fixture.NewContext())
@@ -111,7 +154,30 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             var delivery = Assert.Single(await db.Set<CommunicationDelivery>().ToListAsync());
             Assert.Equal("Queued", delivery.State);
             Assert.Equal(company.Id, delivery.CompanyId);
-            Assert.Contains("area=employee", delivery.Link);
+            Assert.Contains("workspace=employee", delivery.Link);
+        }
+
+        var scheduledData = new Dictionary<string, string>(data)
+        {
+            ["Input.Title"] = "Scheduled maintenance", ["Input.PublishLater"] = "true",
+            ["Input.StartsAt"] = DateTime.UtcNow.AddDays(2).ToString("yyyy-MM-ddTHH:mm")
+        };
+        using (var scheduled = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(scheduledData)))
+            Assert.Equal(HttpStatusCode.Redirect, scheduled.StatusCode);
+        using (var worker = new CommunicationsEmailWorker(host.Services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new NotificationOptions()), Microsoft.Extensions.Logging.Abstractions.NullLogger<CommunicationsEmailWorker>.Instance))
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            await worker.StartAsync(timeout.Token);
+            await using var deliveryCheck = fixture.NewContext();
+            while (!await deliveryCheck.Set<CommunicationDelivery>().AnyAsync(delivery => delivery.State == "Sent", timeout.Token))
+                await Task.Delay(150, timeout.Token);
+            await worker.StopAsync(timeout.Token);
+
+            var delivered = Assert.Single(mail.Messages, message => message.Subject == "Planned maintenance");
+            Assert.Equal("comms@gmail.com", delivered.To);
+            Assert.DoesNotContain(mail.Messages, message => message.Subject == "Scheduled maintenance");
+            Assert.Equal(1, await deliveryCheck.Set<CommunicationDelivery>().CountAsync(delivery => delivery.State == "Queued"));
         }
 
         var circularAdmin = await client.GetStringAsync(circulars);
@@ -123,7 +189,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
             ["Input.ConfirmedCount"] = "1", ["Input.CreateAnnouncement"] = "true", ["intent"] = "publish"
         }) upload.Add(new StringContent(value), key);
         upload.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.5\n%%EOF")), "Input.MainPdf", "circular.pdf");
-        using var published = await client.PostAsync(circulars + "?handler=Save", upload);
+        using var published = await client.PostAsync(FormAction(circularAdmin, "Save"), upload);
         Assert.Equal(HttpStatusCode.Redirect, published.StatusCode);
         var wizard = await client.GetStringAsync(published.Headers.Location!.OriginalString);
         Assert.Contains("data-comms-open=\"true\"", wizard);
@@ -138,10 +204,13 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Contains("Planned maintenance", employeeHtml);
         Assert.DoesNotContain("New announcement", employeeHtml);
         data["__RequestVerificationToken"] = token;
-        using var rejected = await client.PostAsync(announcements + "?handler=Save", new FormUrlEncodedContent(data));
+        using var rejected = await client.PostAsync(FormAction(admin, "Save"), new FormUrlEncodedContent(data));
         Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
         var readHtml = await client.GetStringAsync(announcementDetails.Split('?')[0] + "?area=employee");
         Assert.Contains("announcement-detail", readHtml);
+        var closeLink = WebUtility.HtmlDecode(Regex.Match(readHtml, "data-close-link=\"([^\"]+)\"").Groups[1].Value);
+        Assert.Equal(announcements, closeLink.Split('?')[0]);
+        Assert.DoesNotContain("announcement-detail", await client.GetStringAsync(closeLink));
         var library = await client.GetStringAsync(circulars);
         Assert.Contains("November 2026", library);
         Assert.Contains("HR-101", library);
@@ -150,6 +219,19 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         client.DefaultRequestHeaders.Add("X-Other-Company", "true");
         Assert.DoesNotContain("Planned maintenance", await client.GetStringAsync(announcements));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
+        client.DefaultRequestHeaders.Remove("X-Other-Company");
+        client.DefaultRequestHeaders.Remove("X-Employee");
+        var archivePage = await client.GetStringAsync($"{circulars}/{circular.Id}");
+        using var archived = await client.PostAsync(FormAction(archivePage, "Command"), new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(archivePage), ["command"] = "archive" }));
+        Assert.Equal(HttpStatusCode.Redirect, archived.StatusCode);
+        using var expired = await client.PostAsync(FormAction(detailHtml, "Command"), new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["command"] = "expire" }));
+        Assert.Equal(HttpStatusCode.Redirect, expired.StatusCode);
+        client.DefaultRequestHeaders.Add("X-Employee", "true");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
+        Assert.DoesNotContain("Planned maintenance", await client.GetStringAsync(announcements));
+        Assert.Contains("Planned maintenance", await client.GetStringAsync(announcements + "?filter=Past"));
     }
 
     private sealed record Identity(long UserId, long CompanyId, long OtherCompanyId);

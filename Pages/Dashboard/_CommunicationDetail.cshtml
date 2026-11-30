@@ -5,7 +5,7 @@
     var role = Model.Definition.Slug;
     var main = Model.Attachments.FirstOrDefault(file => file.Main);
     string? FileUrl(Guid file, bool inline = false) => Url.Page("/Dashboard/Communications", "File",
-        new { roleDashboard = role, section = Model.Section, id = item.Id, file, inline, area = Model.Area });
+        new { roleDashboard = role, section = Model.Section, id = item.Id, file, inline, workspace = Model.Area });
 }
 <a class="comms-back" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes()">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") Back to @Model.Title</a>
 <section class="score-surface comms-section">
@@ -28,7 +28,7 @@
                         @await Html.PartialAsync("_CorporateKpiIcon", Model.Access.Permission.CanEdit ? "draft" : "lock") Edit draft
                     </button>
                 }
-                <form method="post" asp-page-handler="Command" asp-all-route-data="@Model.Routes(item.Id)">
+                <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@Model.Routes(item.Id)">
                     @if (Model.IsAnnouncements)
                     {
                         <button class="dashboard-button company-cancel-button" name="command" value="duplicate" aria-disabled="@(!Model.Access.Permission.CanCreate ? "true" : null)" title="@(!Model.Access.Permission.CanCreate ? "Create permission is required" : null)">
@@ -94,14 +94,14 @@
             @if (!Model.Attachments.Any(file => !file.Main)) { <p class="comms-muted">No supporting files.</p> }
             @if (Model.Related is { } announcement)
             {
-                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="announcements" asp-route-id="@announcement.Id" asp-route-area="employee">Related announcement</a>
+                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="announcements" asp-route-id="@announcement.Id" asp-route-workspace="employee">Related announcement</a>
             }
         </aside>
     </div>
 }
 else if (Model.Related is { } relatedCircular)
 {
-    <div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@relatedCircular.Id" asp-route-area="employee">View circular</a></div>
+    <div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@relatedCircular.Id" asp-route-workspace="employee">View circular</a></div>
 }
 @if (Model.Manage)
 {
@@ -109,15 +109,15 @@ else if (Model.Related is { } relatedCircular)
     {
         <section class="score-surface comms-section">
             <h2>Send email</h2>
-            <p>Send the announcement after publishing. The email uses the announcement message and its HRMS link.</p>
+            <p>Publishing queues email for eligible employees. Use Send email for eligible recipients who have not been queued.</p>
             <div class="comms-preview">
                 <span class="comms-muted">Email preview</span><h3>@item.Title</h3><p class="comms-message">@item.Message</p>
                 <span class="comms-email-link">Read more in HRMS</span>
             </div>
-            <p><strong>Will send to @Model.RecipientCount @(Model.RecipientCount == 1 ? "employee" : "employees")</strong> with eligible login emails.</p>
+            <p><strong>Available for manual sending to @Model.RecipientCount @(Model.RecipientCount == 1 ? "employee" : "employees")</strong> with eligible login emails.</p>
             @if (!Model.MailReady) { <p class="comms-muted">Email delivery and an HTTPS HRMS address must be configured.</p> }
             @{ var mailLocked = !Model.Access.Permission.CanApprove || status != "Active" || !Model.MailReady; }
-            <form method="post" asp-page-handler="Email" asp-all-route-data="@Model.Routes(item.Id)">
+            <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Email" asp-all-route-data="@Model.Routes(item.Id)">
                 <input type="hidden" name="count" value="@Model.RecipientCount" />
                 <button class="dashboard-button company-cancel-button" name="test" value="true" aria-disabled="@(mailLocked ? "true" : null)" title="@(mailLocked ? "Requires an active announcement, email setup and Approve permission" : null)">
                     @if (mailLocked) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Send test to me

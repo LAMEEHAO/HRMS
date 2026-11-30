@@ -32,7 +32,11 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
         // An interrupted SMTP attempt may have reached the recipient. Do not send it again automatically.
         await deliveries.Where(d => d.State == "Sending" && d.AttemptedAt < stale)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.State, "Unconfirmed"), ct);
-        var batch = await deliveries.AsNoTracking().Where(d => d.State == "Queued").OrderBy(d => d.Id).Take(40).ToListAsync(ct);
+        var readyAt = DateTimeOffset.UtcNow;
+        var batch = await deliveries.AsNoTracking().Where(delivery => delivery.State == "Queued" &&
+                db.Set<CommunicationItem>().Any(item => item.Id == delivery.ItemId &&
+                    (item.Phase != "Published" || item.StartsAt <= readyAt)))
+            .OrderBy(delivery => delivery.Id).Take(40).ToListAsync(ct);
 
         foreach (var delivery in batch)
         {

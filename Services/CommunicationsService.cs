@@ -82,17 +82,25 @@ public sealed class CommunicationsService(HrmsDbContext db, INavigationPermissio
             .ToListAsync(ct);
     }
 
-    public IQueryable<Recipient> Recipients(Guid itemId) =>
-        from audience in db.Set<CommunicationAudience>()
-        join employee in db.Employees on audience.CompanyId equals employee.CompanyId
+    public IQueryable<Recipient> EligibleRecipients() =>
+        from employee in db.Employees
         join user in db.Users on employee.Id equals user.EmployeeId
-        join company in db.Companies on audience.CompanyId equals company.Id
-        where audience.ItemId == itemId && company.IsActive && company.DeletedAt == null &&
-            employee.IsActive && employee.DeletedAt == null && user.IsActive && user.DeletedAt == null && user.Email != ""
-            && !db.Set<CommunicationDelivery>().Any(delivery => delivery.ItemId == itemId && delivery.UserId == user.Id)
-        select new Recipient(user.Id, employee.CompanyId, user.Email);
+        join company in db.Companies on employee.CompanyId equals company.Id
+        where company.IsActive && company.DeletedAt == null && employee.IsActive && employee.DeletedAt == null
+            && user.IsActive && user.DeletedAt == null && user.Email != ""
+        select new Recipient { Id = user.Id, CompanyId = employee.CompanyId, Email = user.Email };
 
-    public sealed record Recipient(long Id, long CompanyId, string Email);
+    public IQueryable<Recipient> Recipients(Guid itemId) =>
+        EligibleRecipients().Where(recipient => db.Set<CommunicationAudience>()
+            .Any(audience => audience.ItemId == itemId && audience.CompanyId == recipient.CompanyId)
+            && !db.Set<CommunicationDelivery>().Any(delivery => delivery.ItemId == itemId && delivery.UserId == recipient.Id));
+
+    public sealed record Recipient
+    {
+        public long Id { get; init; }
+        public long CompanyId { get; init; }
+        public required string Email { get; init; }
+    }
 
     public async Task<IReadOnlyList<CommunicationBanner>> BannersAsync(ClaimsPrincipal user, CancellationToken ct)
     {
@@ -128,5 +136,5 @@ public sealed class CommunicationsService(HrmsDbContext db, INavigationPermissio
 
     public static EmailMessage Email(CommunicationItem item, string address, long company, string link, bool test = false) =>
         new(address, (test ? "[Test] " : "") + item.Title,
-            $"{item.Message}\n\nRead more in HRMS\n{link}", CompanyId: company);
+            string.IsNullOrEmpty(link) ? item.Message : $"{item.Message}\n\nRead more in HRMS\n{link}", CompanyId: company);
 }

@@ -1,6 +1,7 @@
 @page "/Dashboard/{roleDashboard}/communications/{section}/{id:guid?}"
 @model HrmsLogin.Pages.Dashboard.CommunicationsModel
 @using HrmsLogin.Services
+@inject Microsoft.AspNetCore.Routing.LinkGenerator CommunicationLinks
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = Model.Title;
@@ -76,8 +77,8 @@
                 </nav>
             }
             <form method="get" class="score-surface score-filters comms-toolbar" asp-page="/Dashboard/Communications"
-                  asp-route-roleDashboard="@role" asp-route-section="@Model.Section" asp-route-id="" data-comms-filter>
-                <input type="hidden" name="area" value="@Model.Area" />
+                  asp-all-route-data="@Model.Routes(clear: true)" data-comms-filter>
+                <input type="hidden" name="workspace" value="@Model.Area" />
                 <input type="hidden" name="filter" value="@Model.Filter" />
                 <input type="hidden" name="category" value="@Model.Category" />
                 <input type="hidden" name="view" value="@Model.View" />
@@ -174,7 +175,7 @@
         {
             @if (Model.IsAnnouncements && !Model.Manage)
             {
-                <dialog class="comms-sheet score-workspace" id="announcement-detail" data-comms-open data-close-link="@Url.Page("/Dashboard/Communications", Model.Routes())" aria-labelledby="announcement-title">
+                <dialog class="comms-sheet score-workspace" id="announcement-detail" data-comms-open data-close-link="@CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase)" aria-labelledby="announcement-title">
                     <header class="comms-sheet-head"><span class="score-pill" data-tone="@Model.Tone(detail.Category)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(detail.Category)) @detail.Category</span>
                         <button class="score-icon-button" type="button" data-close-comms aria-label="Close announcement">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header>
                     <h2 id="announcement-title">@detail.Title</h2>
@@ -182,7 +183,7 @@
                     <div class="comms-message">@detail.Message</div>
                     @if (Model.Related is { } circular)
                     {
-                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-area="employee">View circular</a>
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-workspace="employee">View circular</a>
                     }
                 </dialog>
             }

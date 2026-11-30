@@ -9,7 +9,7 @@
         <h2 id="comms-editor-title">@(Model.Edit ? "Edit draft" : Model.IsAnnouncements ? "New announcement" : "Upload circular")</h2>
         <button class="score-icon-button" type="button" data-close-comms aria-label="Close editor">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
     </header>
-    <form method="post" enctype="multipart/form-data" asp-page-handler="Save" asp-all-route-data="@Model.Routes(Model.Item?.Id)"
+    <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/Communications" asp-page-handler="Save" asp-all-route-data="@Model.Routes(Model.Item?.Id)"
           class="comms-editor-form" data-comms-editor data-wizard="@(Model.IsAnnouncements ? "true" : null)">
         <input type="hidden" name="Input.ConfirmedCount" value="@audienceCount" data-confirmed-count />
         <input asp-for="Input.Version" type="hidden" />
@@ -117,7 +117,7 @@
                         </div>
                     </div>
                 }
-                <p class="comms-muted">Email can be sent separately after the announcement becomes active.</p>
+                <p class="comms-muted">Eligible employees will receive this announcement by email when it goes live.</p>
             </section>
         }
         <p class="comms-form-error" role="alert" data-comms-error hidden></p>

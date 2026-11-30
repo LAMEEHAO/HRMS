@@ -12,7 +12,7 @@
                 <strong>@template.Name</strong><span class="score-pill" data-tone="@(template.Disabled ? "neutral" : "complete")">@await Html.PartialAsync("_CorporateKpiIcon", template.Disabled ? "archived" : "met") @(template.Disabled ? "Disabled" : "Enabled")</span>
             </div>
             <div class="comms-banner" data-type="@template.Category"><div><strong>@(string.IsNullOrWhiteSpace(template.Title) ? template.Category : template.Title)</strong><p>@HrmsLogin.Pages.Dashboard.CommunicationsModel.Summary(template.Message)</p></div></div>
-            <form method="post" asp-page-handler="Template" asp-all-route-data="@Model.Routes()">
+            <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Template" asp-all-route-data="@Model.Routes()">
                 <input type="hidden" name="templateId" value="@template.Id" />
                 <button type="button" class="dashboard-button company-cancel-button" data-open-comms="@dialogId">Edit</button>
                 <button class="dashboard-button company-cancel-button" name="action" value="duplicate">Duplicate</button>
@@ -27,7 +27,7 @@
     <dialog id="@dialogId" class="comms-sheet score-workspace" aria-labelledby="@(dialogId + "-title")">
         <header class="comms-sheet-head"><h2 id="@(dialogId + "-title")">@(template == null ? "New template" : "Edit template")</h2>
             <button class="score-icon-button" type="button" data-close-comms aria-label="Close template">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header>
-        <form method="post" asp-page-handler="Template" asp-all-route-data="@Model.Routes()" class="comms-fields">
+        <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Template" asp-all-route-data="@Model.Routes()" class="comms-fields">
             <input type="hidden" name="templateId" value="@template?.Id" />
             <input type="hidden" name="action" value="save" />
             <label>Name<input name="name" value="@template?.Name" required maxlength="100" /></label>
