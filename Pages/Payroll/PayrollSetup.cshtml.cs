@@ -110,9 +110,6 @@ public class PayrollSetupModel : PageModel
             PcbRoundingUnit = setup.PcbRoundingUnit,
             PcbSpecificationVersion = setup.PcbSpecificationVersion,
 
-            // Bonus (these were never loaded before, so the tab always showed defaults)
-            BonusEnabled = setup.BonusEnabled,
-            BonusRequireApproval = setup.BonusRequireApproval,
 
             // Tabung Haji
             TabungHajiMethod = TabungHajiMethods.IsValid(setup.TabungHajiMethod)
@@ -128,7 +125,7 @@ public class PayrollSetupModel : PageModel
     // SAVE SETTINGS
     // =========================================================
     //
-    // section: general | epf | socso | pcb | eis | bonus | tabunghaji
+    // section: general | epf | socso | pcb | eis | tabunghaji
     //
     // Only the selected section is updated, and only with fields that section's form posts.
     // =========================================================
@@ -245,11 +242,6 @@ public class PayrollSetupModel : PageModel
             setup.EisEmployeeRate = Input.EisEmployeeRate;
             setup.EisEmployerRate = Input.EisEmployerRate;
             setup.EisWageCeiling = Input.EisWageCeiling;
-        }
-        else if (section == "bonus")
-        {
-            setup.BonusEnabled = Input.BonusEnabled;
-            setup.BonusRequireApproval = Input.BonusRequireApproval;
         }
         else if (section == "tabunghaji")
         {
@@ -386,9 +378,6 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.PcbRoundingUnit)] = setup.PcbRoundingUnit,
             [nameof(PayrollSetup.PcbSpecificationVersion)] = setup.PcbSpecificationVersion,
 
-            [nameof(PayrollSetup.BonusEnabled)] = setup.BonusEnabled,
-            [nameof(PayrollSetup.BonusRequireApproval)] = setup.BonusRequireApproval,
-
             [nameof(PayrollSetup.TabungHajiMethod)] = setup.TabungHajiMethod,
             [nameof(PayrollSetup.TabungHajiFixedAmount)] = setup.TabungHajiFixedAmount,
             [nameof(PayrollSetup.TabungHajiPercentage)] = setup.TabungHajiPercentage,
@@ -450,7 +439,6 @@ public class PayrollSetupModel : PageModel
             "socso" => "socsoTab",
             "pcb" => "pcbTab",
             "eis" => "eisTab",
-            "bonus" => "bonusTab",
             "tabunghaji" => "tabungHajiTab",
             _ => "generalPayrollTab",
         };
@@ -519,11 +507,6 @@ public class PayrollSetupModel : PageModel
         public decimal PcbRoundingUnit { get; set; } = 0.05m;
 
         public string PcbSpecificationVersion { get; set; } = "2026";
-
-        // Bonus
-        public bool BonusEnabled { get; set; } = true;
-
-        public bool BonusRequireApproval { get; set; } = true;
 
         // Tabung Haji
         public string TabungHajiMethod { get; set; } = TabungHajiMethods.FixedAmount;

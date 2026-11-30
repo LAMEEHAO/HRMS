@@ -2,10 +2,10 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Approval;
 
@@ -16,6 +16,7 @@ public class LeaveApprovalsModel : PageModel
     private readonly WorkingCalendarService _workingCalendar;
     private readonly ICurrentCompanyContext _currentCompanyContext;
     private readonly ApprovalFlowService _approvals;
+    private readonly LeaveYearService _years;
 
     // Application id -> the approver being covered, when the signed-in user decides as their backup.
     public Dictionary<int, string> DecidingAsBackup { get; private set; } = new();
@@ -25,7 +26,8 @@ public class LeaveApprovalsModel : PageModel
         ILeaveBalanceService leaveBalances,
         WorkingCalendarService workingCalendar,
         ICurrentCompanyContext currentCompanyContext,
-        ApprovalFlowService approvals
+        ApprovalFlowService approvals,
+        LeaveYearService years
     )
     {
         _context = context;
@@ -33,6 +35,7 @@ public class LeaveApprovalsModel : PageModel
         _workingCalendar = workingCalendar;
         _currentCompanyContext = currentCompanyContext;
         _approvals = approvals;
+        _years = years;
     }
 
     // Leave that matches an approval flow (Approval Setup) is decided here level by level through
@@ -63,6 +66,8 @@ public class LeaveApprovalsModel : PageModel
     {
         CanDecide = new HashSet<int>();
         DecidedEarlier = new HashSet<int>();
+        DecidingAsBackup = new Dictionary<int, string>();
+
         FlowRequests = await _approvals.GetRequestsAsync(
             companyId,
             ApprovalProcess.Leave,
@@ -73,24 +78,32 @@ public class LeaveApprovalsModel : PageModel
             return;
 
         var me = await _approvals.GetContextAsync(userId);
+
         foreach (var application in LeaveApplications)
         {
             if (!FlowRequests.TryGetValue(application.Id, out var request))
                 continue;
 
             var step = request.Steps.FirstOrDefault(s => s.LevelOrder == request.CurrentLevel);
+
             if (step == null)
                 continue;
 
             if (ApprovalFlowService.DecidedEarlierLevel(request, step, userId))
+            {
                 DecidedEarlier.Add(application.Id);
-            else if (ApprovalFlowService.CanAct(me, request, step))
-                CanDecide.Add(application.Id);
+            }
             else if (ApprovalFlowService.CanAct(me, request, step))
             {
                 CanDecide.Add(application.Id);
-                if (step.AssignedUserId is long a && me.BackupForUserIds?.Contains(a) == true)
+
+                if (
+                    step.AssignedUserId is long assignedUserId
+                    && me.BackupForUserIds?.Contains(assignedUserId) == true
+                )
+                {
                     DecidingAsBackup[application.Id] = step.AssignedLabel;
+                }
             }
         }
     }
@@ -117,8 +130,9 @@ public class LeaveApprovalsModel : PageModel
 
         if (request.Status != ApprovalStatuses.Pending)
         {
-            TempData["Error"] =
-                Loc.T("The approval flow for this leave has already ended. Refresh the page.");
+            TempData["Error"] = Loc.T(
+                "The approval flow for this leave has already ended. Refresh the page."
+            );
             return RedirectToPage();
         }
 
@@ -277,8 +291,20 @@ public class LeaveApprovalsModel : PageModel
             .Select(u => u.EmployeeId)
             .FirstOrDefaultAsync();
 
-        if (employeeId != null)
-            await _leaveBalances.EnsureBalancesAsync(employeeId.Value, application.FromDate.Year);
+        if (employeeId == null)
+            return;
+
+        var companyId = await _context
+            .Employees.Where(e => e.Id == employeeId.Value)
+            .Select(e => (long?)e.CompanyId)
+            .FirstOrDefaultAsync();
+
+        if (companyId == null)
+            return;
+
+        var leavePeriod = await _years.GetPeriodAsync(companyId.Value, application.FromDate);
+
+        await _leaveBalances.EnsureBalancesAsync(employeeId.Value, leavePeriod.Label);
     }
 
     // =========================================================
@@ -292,8 +318,16 @@ public class LeaveApprovalsModel : PageModel
         foreach (var application in LeaveApplications)
             await EnsureBalancesForApplicantAsync(application);
 
-        var years = LeaveApplications.Select(a => a.FromDate.Year).Distinct().ToList();
+        var years = new List<int>();
 
+        foreach (var application in LeaveApplications)
+        {
+            var period = await _years.GetPeriodAsync(companyId, application.FromDate);
+
+            years.Add(period.Label);
+        }
+
+        years = years.Distinct().ToList();
         var balances = await _context
             .LeaveBalances.Include(b => b.Employee)
             .Include(b => b.LeaveType)
@@ -304,11 +338,13 @@ public class LeaveApprovalsModel : PageModel
 
         foreach (var application in LeaveApplications)
         {
-            var balance = FindMatchingBalance(balances, application);
+            var period = await _years.GetPeriodAsync(companyId, application.FromDate);
+
+            var balance = FindMatchingBalance(balances, application, period.Label);
             if (balance == null)
                 continue;
 
-            decimal currentRemaining = balance.TotalDays - (balance.UsedDays ?? 0);
+            decimal currentRemaining = balance.TotalDays - (balance.UsedDays);
             decimal requestedDays =
                 application.Days > 0
                     ? application.Days
@@ -324,7 +360,8 @@ public class LeaveApprovalsModel : PageModel
 
     private static LeaveBalance? FindMatchingBalance(
         List<LeaveBalance> balances,
-        LeaveApplication application
+        LeaveApplication application,
+        int leaveYearLabel
     )
     {
         var employeeName = application.EmployeeName?.Trim() ?? "";
@@ -352,7 +389,7 @@ public class LeaveApprovalsModel : PageModel
             bool leaveTypeMatches =
                 b.LeaveType != null && NormalizeLeaveType(b.LeaveType.Name) == leaveType;
 
-            return employeeMatches && leaveTypeMatches && b.Year == application.FromDate.Year;
+            return employeeMatches && leaveTypeMatches && b.Year == leaveYearLabel;
         });
     }
 
@@ -557,8 +594,9 @@ public class LeaveApprovalsModel : PageModel
         // LOAD CURRENT YEAR LEAVE BALANCES
         // -----------------------------------------------------
 
-        var year = application.FromDate.Year;
+        var period = await _years.GetPeriodAsync(companyId, application.FromDate);
 
+        var year = period.Label;
         var balances = await _context
             .LeaveBalances.Include(b => b.Employee)
             .Include(b => b.LeaveType)
@@ -569,8 +607,7 @@ public class LeaveApprovalsModel : PageModel
         // FIND APPLICANT'S BALANCE
         // -----------------------------------------------------
 
-        var balance = FindMatchingBalance(balances, application);
-
+        var balance = FindMatchingBalance(balances, application, year);
         // Unpaid is decided by LeaveType.IsPaid (the flag payroll uses to deduct salary), so a
         // custom unpaid type behaves like "Unpaid Leave" here too.
         var unpaidTypeNames = await _context
@@ -592,9 +629,11 @@ public class LeaveApprovalsModel : PageModel
         // Paid leave still requires a balance record.
         if (balance == null && !isUnpaidLeave)
         {
-            TempData["Error"] =
-                Loc.T("Unable to approve {0}'s leave. No leave balance was found for {1}.",
-                    application.EmployeeName, Loc.T(application.LeaveType));
+            TempData["Error"] = Loc.T(
+                "Unable to approve {0}'s leave. No leave balance was found for {1}.",
+                application.EmployeeName,
+                Loc.T(application.LeaveType)
+            );
 
             return RedirectToPage();
         }
@@ -604,7 +643,7 @@ public class LeaveApprovalsModel : PageModel
         // -----------------------------------------------------
 
         decimal currentRemaining =
-            balance == null ? decimal.MaxValue : balance.TotalDays - (balance.UsedDays ?? 0);
+            balance == null ? decimal.MaxValue : balance.TotalDays - (balance.UsedDays);
 
         // -----------------------------------------------------
         // REQUESTED DAYS
@@ -617,7 +656,9 @@ public class LeaveApprovalsModel : PageModel
 
         if (!applicantEmployeeId.HasValue)
         {
-            TempData["Error"] = Loc.T("Unable to determine the employee for this leave application.");
+            TempData["Error"] = Loc.T(
+                "Unable to determine the employee for this leave application."
+            );
             return RedirectToPage();
         }
 
@@ -627,8 +668,9 @@ public class LeaveApprovalsModel : PageModel
 
         if (applicantEmployee == null)
         {
-            TempData["Error"] =
-                Loc.T("Unable to determine the employee's company for this leave application.");
+            TempData["Error"] = Loc.T(
+                "Unable to determine the employee's company for this leave application."
+            );
             return RedirectToPage();
         }
 
@@ -651,8 +693,9 @@ public class LeaveApprovalsModel : PageModel
 
         if (requestedDays <= 0)
         {
-            TempData["Error"] =
-                Loc.T("This leave contains no working days for the employee's shift because rest days and public holidays are excluded.");
+            TempData["Error"] = Loc.T(
+                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded."
+            );
             return RedirectToPage();
         }
 
@@ -666,10 +709,13 @@ public class LeaveApprovalsModel : PageModel
 
         if (!isUnpaidLeave && requestedDays > currentRemaining)
         {
-            TempData["Error"] =
-                Loc.T("Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
-                    Loc.T(application.LeaveType), application.EmployeeName,
-                    currentRemaining.ToString("0.#"), requestedDays.ToString("0.#"));
+            TempData["Error"] = Loc.T(
+                "Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
+                Loc.T(application.LeaveType),
+                application.EmployeeName,
+                currentRemaining.ToString("0.#"),
+                requestedDays.ToString("0.#")
+            );
 
             return RedirectToPage();
         }
@@ -681,7 +727,7 @@ public class LeaveApprovalsModel : PageModel
         // Paid leave is checked against the balance above. Unpaid leave is never blocked by the
         // balance, but it is still counted as used so the Unpaid Leave summary card goes down.
         if (balance != null)
-            balance.UsedDays = (balance.UsedDays ?? 0) + requestedDays;
+            balance.UsedDays = (balance.UsedDays) + requestedDays;
 
         application.Status = "Approved";
 
@@ -693,8 +739,10 @@ public class LeaveApprovalsModel : PageModel
 
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            Loc.T("Leave application for {0} approved successfully.", application.EmployeeName);
+        TempData["Success"] = Loc.T(
+            "Leave application for {0} approved successfully.",
+            application.EmployeeName
+        );
 
         return RedirectToPage();
     }

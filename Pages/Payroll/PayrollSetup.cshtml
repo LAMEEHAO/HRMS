@@ -27,7 +27,6 @@
         <button type="button" class="statutory-tab" data-tab="socsoTab">@L["SOCSO / PERKESO"]</button>
         <button type="button" class="statutory-tab" data-tab="pcbTab">@L["PCB / MTD"]</button>
         <button type="button" class="statutory-tab" data-tab="eisTab">@L["EIS / SIP"]</button>
-        <button type="button" class="statutory-tab" data-tab="bonusTab">@L["Bonus Setup"]</button>
         <button type="button" class="statutory-tab" data-tab="tabungHajiTab">@L["Tabung Haji"]</button>
     </nav>
 
@@ -1066,48 +1065,7 @@
         </form>
 
     </div>
- 
-    <div id="bonusTab" class="statutory-panel">
-        <form method="post" asp-page-handler="Save">
-            <input type="hidden" name="section" value="bonus" />
 
-            <div class="settings-section">
-                <h3>@L["Year-End Bonus Rules"]</h3>
-
-                <div class="settings-grid">
-                    <div class="setting-item">
-                        <label asp-for="Input.BonusEnabled">@L["Enable Bonus Module"]</label>
-                        <input asp-for="Input.BonusEnabled" type="checkbox" />
-                    </div>
-
-                    <div class="setting-item">
-                        <label asp-for="Input.BonusRequireApproval">
-                            @L["Require Approval"]
-                        </label>
-                        <input asp-for="Input.BonusRequireApproval" type="checkbox" />
-                    </div>
-                </div>
-
-                <p class="text-muted">
-                    @L["Approved bonuses are included in the selected normal monthly payroll run. They are not processed as a separate payroll run."]
-                </p>
-            </div>
-
-            <div class="section-save-bar">
-                <button type="submit" class="dashboard-button company-primary-button" disabled="@(!Model.CanEdit)">@L["Save Bonus Settings"]</button>
-            </div>
-        </form>
-
-        <div class="settings-section">
-            <h3>@L["Bonus Approval and Payment"]</h3>
-            <p>
-                @L["Create employee bonuses, review pending approvals, and select the intended payment month on the Bonus page."]
-            </p>
-            <a asp-page="/Payroll/Bonuses" class="dashboard-button company-primary-button">
-                @L["Open Bonus Management"]
-            </a>
-        </div>
-    </div>
 
     <!-- =========================================================
      TABUNG HAJI

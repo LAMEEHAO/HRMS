@@ -71,14 +71,24 @@ public sealed class LeaveBalanceRecord
 public sealed class LeaveBalanceService : ILeaveBalanceService
 {
     private readonly HrmsDbContext _context;
+    private readonly LeaveYearService _years;
 
-    public LeaveBalanceService(HrmsDbContext context)
+    public LeaveBalanceService(HrmsDbContext context, LeaveYearService years)
     {
         _context = context;
+        _years = years;
     }
 
     public async Task EnsureBalancesAsync(long employeeId, int year, CancellationToken ct = default)
     {
+        var companyId = await _context
+            .Employees.AsNoTracking()
+            .Where(e => e.Id == employeeId)
+            .Select(e => (long?)e.CompanyId)
+            .FirstOrDefaultAsync(ct);
+        if (companyId != null)
+            await _years.EnsureLabelAsync(companyId.Value, year, ct);
+
         await _context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             EXEC dbo.usp_EnsureLeaveBalances
@@ -148,6 +158,7 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         CancellationToken ct = default
     )
     {
+        await _years.EnsureLabelAsync(companyId, year, ct);
         await _context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             EXEC dbo.usp_EnsureLeaveBalances
@@ -353,13 +364,34 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             .ThenByDescending(r => r.MinYearsService)
             .FirstOrDefault();
 
-    public static decimal ProRateFirstYear(decimal days, DateOnly joined, int year, string rounding)
+    public static decimal ProRateFirstYear(
+        decimal days,
+        DateOnly joined,
+        int year,
+        string rounding
+    ) =>
+        ProRateFirstYear(
+            days,
+            joined,
+            new DateOnly(year, 1, 1),
+            new DateOnly(year, 12, 31),
+            rounding
+        );
+
+    public static decimal ProRateFirstYear(
+        decimal days,
+        DateOnly joined,
+        DateOnly yearStart,
+        DateOnly yearEnd,
+        string rounding
+    )
     {
-        if (joined.Year != year || joined <= new DateOnly(year, 1, 1))
+        if (joined <= yearStart || joined > yearEnd)
             return days;
 
-        var remaining = new DateOnly(year, 12, 31).DayNumber - joined.DayNumber + 1;
-        var raw = days * remaining / (DateTime.IsLeapYear(year) ? 366m : 365m);
+        var remaining = yearEnd.DayNumber - joined.DayNumber + 1;
+        var total = yearEnd.DayNumber - yearStart.DayNumber + 1;
+        var raw = days * remaining / total;
 
         return rounding switch
         {
@@ -369,5 +401,4 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             _ => Math.Round(raw * 2m, 0, MidpointRounding.AwayFromZero) / 2m,
         };
     }
-    
 }

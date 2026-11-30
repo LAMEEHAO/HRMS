@@ -1,0 +1,200 @@
+@page
+@model HrmsLogin.Pages.Leave.LeaveYearModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "Leave Year";
+    ViewData["CurrentModule"] = "leave-setup";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string MonthName(int m) => inv.DateTimeFormat.GetMonthName(m);
+}
+
+<div class="dashboard-enter company-page setup-page module-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Leave", "Leave Year"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Leave</span>
+            <h1>Leave Year</h1>
+            <p>
+                When the leave year starts and ends. Leave balances, entitlements and carry-over follow it.
+                Tax and statutory contributions (PCB, EPF) always follow the calendar year.
+            </p>
+        </div>
+        @if (Model.CanEdit)
+        {
+            <div class="company-heading-actions">
+                <a class="dashboard-button company-primary-button" asp-page="./LeaveYear" asp-route-mode="change">Change
+                    leave year
+                </a>
+            </div>
+        }
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="status">
+            <span>@(Model.IsSuccess ? "✓" : "!")</span>
+            <p>@Model.Message</p>
+        </div>
+    }
+
+    <section class="company-metric-grid cols-4" aria-label="Leave year">
+        <article><span class="company-metric-icon total">LY</span>
+            <div><strong>@Model.Current.Label</strong><small>Current leave year</small></div>
+        </article>
+        <article><span class="company-metric-icon info">▶</span>
+            <div><strong>@Model.Current.Start.ToString("dd MMM yyyy")</strong><small>Starts</small></div>
+        </article>
+        <article><span class="company-metric-icon warn">■</span>
+            <div><strong>@Model.Current.End.ToString("dd MMM yyyy")</strong><small>Ends</small></div>
+        </article>
+        <article><span class="company-metric-icon active">D</span>
+            <div><strong>@Model.Current.Days</strong><small>Days in this leave year</small></div>
+        </article>
+    </section>
+
+    <div class="company-workspace @(Model.PanelOpen ? "editor-open" : "")">
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div><span>Setting</span>
+                    <h2>Leave years</h2>
+                </div>
+                <small>
+                    Starts each @MonthName(Model.Setting.StartMonth) @Model.Setting.StartDay · named by
+                    @(Model.Setting.LabelBy == "EndYear" ? "end year" : "start year")
+                </small>
+            </header>
+            <div class="company-table-wrap">
+                <table class="company-table">
+                    <thead>
+                        <tr>
+                            <th>Leave year</th>
+                            <th>Starts</th>
+                            <th>Ends</th>
+                            <th class="num">Days</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model.Periods)
+                        {
+                            <tr>
+                                <td><strong>@p.Label</strong></td>
+                                <td class="nowrap">@p.StartDate.ToString("dd MMM yyyy")</td>
+                                <td class="nowrap">@p.EndDate.ToString("dd MMM yyyy")</td>
+                                <td class="num">@((p.EndDate - p.StartDate).Days + 1)</td>
+                                <td>
+                                    @if (p.Label == Model.Current.Label)
+                                    {
+                                        <span class="company-status active"><i></i>Current</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        @if (Model.PanelOpen)
+        {
+            <aside class="content-card company-editor module-panel" data-module-panel aria-label="Change leave year">
+                <header>
+                    <div><span>Leave year</span>
+                        <h2>Change leave year</h2>
+                    </div>
+                    <a class="module-close" asp-page="./LeaveYear" aria-label="Close">&times;</a>
+                </header>
+                <form method="post" asp-page-handler="Change" class="company-form">
+                    <p class="module-note module-note-flush">
+                        The current leave year (@Model.Current.Label) ends the day before the new one starts, so it becomes
+                        shorter or longer than 12 months.
+                        Entitlements for that year are not changed automatically.
+                    </p>
+                    <div class="company-form-grid">
+                        <div class="module-field">
+                            <label for="startMonth">New start month</label>
+                            <select id="startMonth" name="startMonth">
+                                @for (var m = 1; m <= 12; m++)
+                                {
+                                    <option value="@m" selected="@(m == Model.Setting.StartMonth)">@MonthName(m)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="module-field">
+                            <label for="startDay">Start day (1 to 28)</label>
+                            <input id="startDay" name="startDay" type="number" min="1" max="28"
+                                   value="@Model.Setting.StartDay" required />
+                        </div>
+                        <div class="module-field span-two">
+                            <label for="labelBy">Name each leave year by its</label>
+                            <select id="labelBy" name="labelBy">
+                                <option value="StartYear" selected="@(Model.Setting.LabelBy == "StartYear")">
+                                    Start year
+                                    (April 2027 to March 2028 is 2027)
+                                </option>
+                                <option value="EndYear" selected="@(Model.Setting.LabelBy == "EndYear")">
+                                    End year (April
+                                    2027 to March 2028 is 2028)
+                                </option>
+                            </select>
+                        </div>
+                        <div class="module-field span-two">
+                            <label for="firstNewStart">First new leave year starts on</label>
+                            <input id="firstNewStart" name="firstNewStart" type="date"
+                                   min="@Model.Current.Start.AddDays(1).ToString("yyyy-MM-dd", inv)" required />
+                            <small>Must fall on the new start day, after @Model.Current.Start.ToString("dd MMM yyyy").</small>
+                        </div>
+                        <div class="module-field span-two">
+                            <label for="reason">Reason</label>
+                            <input id="reason" name="reason" maxlength="300" required />
+                        </div>
+                    </div>
+                    <footer>
+                        <a class="dashboard-button company-cancel-button" asp-page="./LeaveYear">Cancel</a>
+                        <button type="submit" class="dashboard-button company-primary-button"
+                                onclick="return confirm('Change the leave year? The current leave year will end the day before the new one starts.');">
+                            Change
+                            leave year
+                        </button>
+                    </footer>
+                </form>
+            </aside>
+        }
+    </div>
+
+    @if (Model.CanEdit)
+    {
+        <section class="content-card company-list-card">
+            <header class="company-card-header">
+                <div>
+                    <span>Year end</span>
+                    <h2>Balances and carry-over</h2>
+                </div>
+            </header>
+            <div class="module-card-body">
+                <p class="module-note">
+                    When a leave year's balances are generated, unused days of the previous leave year move in automatically
+                    for leave types where carry-forward is allowed, up to each type's maximum. Set this per leave type in
+                    Leave Setup.
+                    Generate the next leave year after the current one ends.
+                </p>
+                <div class="module-actions">
+                    <form method="post" asp-page-handler="Generate">
+                        <input type="hidden" name="label" value="@Model.Current.Label" />
+                        <button type="submit" class="dashboard-button company-cancel-button">
+                            Generate @Model.Current.Label balances
+                        </button>
+                    </form>
+                    <form method="post" asp-page-handler="Generate"
+                          onsubmit="return confirm('Generate the next leave year\'s balances now? Unused days are carried forward from today\'s balances.');">
+                        <input type="hidden" name="label" value="@Model.NextLabel" />
+                        <button type="submit" class="dashboard-button company-primary-button">
+                            Generate @Model.NextLabel balances
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    }
+</div>
