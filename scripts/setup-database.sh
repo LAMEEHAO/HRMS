@@ -161,6 +161,7 @@ run_sql_file Database/189_UserLanguagePreference.sql
 run_sql_file Database/190_EmailTemplateLanguages.sql
 run_sql_file Database/195_EmailTemplateImages.sql
 run_sql_file Database/208_UseEmployeeListCreatePermission.sql
+run_sql_file Database/209_Communications.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

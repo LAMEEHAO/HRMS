@@ -1,0 +1,42 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+<div class="comms-toolbar-actions">
+    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "manage", clear: true)">Back to announcements</a>
+    <button class="dashboard-button company-primary-button" type="button" data-open-comms="template-new">New template</button>
+</div>
+<div class="comms-grid">
+    @foreach (var template in Model.Templates)
+    {
+        var dialogId = $"template-{template.Id}";
+        <article class="score-surface comms-section">
+            <div class="comms-meta"><span class="score-icon" data-tone="@Model.Tone(template.Category)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(template.Category))</span>
+                <strong>@template.Name</strong><span class="score-pill" data-tone="@(template.Disabled ? "neutral" : "complete")">@await Html.PartialAsync("_CorporateKpiIcon", template.Disabled ? "archived" : "met") @(template.Disabled ? "Disabled" : "Enabled")</span>
+            </div>
+            <div class="comms-banner" data-type="@template.Category"><div><strong>@(string.IsNullOrWhiteSpace(template.Title) ? template.Category : template.Title)</strong><p>@HrmsLogin.Pages.Dashboard.CommunicationsModel.Summary(template.Message)</p></div></div>
+            <form method="post" asp-page-handler="Template" asp-all-route-data="@Model.Routes()">
+                <input type="hidden" name="templateId" value="@template.Id" />
+                <button type="button" class="dashboard-button company-cancel-button" data-open-comms="@dialogId">Edit</button>
+                <button class="dashboard-button company-cancel-button" name="action" value="duplicate">Duplicate</button>
+                <button class="dashboard-button company-cancel-button" name="action" value="toggle">@(template.Disabled ? "Enable" : "Disable")</button>
+            </form>
+        </article>
+    }
+</div>
+@foreach (var template in Model.Templates.Cast<HrmsLogin.Models.CommunicationTemplate?>().Prepend(null))
+{
+    var dialogId = template == null ? "template-new" : $"template-{template.Id}";
+    <dialog id="@dialogId" class="comms-sheet score-workspace" aria-labelledby="@(dialogId + "-title")">
+        <header class="comms-sheet-head"><h2 id="@(dialogId + "-title")">@(template == null ? "New template" : "Edit template")</h2>
+            <button class="score-icon-button" type="button" data-close-comms aria-label="Close template">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header>
+        <form method="post" asp-page-handler="Template" asp-all-route-data="@Model.Routes()" class="comms-fields">
+            <input type="hidden" name="templateId" value="@template?.Id" />
+            <input type="hidden" name="action" value="save" />
+            <label>Name<input name="name" value="@template?.Name" required maxlength="100" /></label>
+            <label>Default title<input name="title" value="@template?.Title" maxlength="180" /></label>
+            <label>Default message<textarea name="message" maxlength="12000" rows="6">@template?.Message</textarea></label>
+            <label>Type<select name="category">
+                @foreach (var type in HrmsLogin.Services.CommunicationsService.Types) { <option value="@type" selected="@(template?.Category == type)">@type</option> }
+            </select></label>
+            <div><button class="dashboard-button company-primary-button">Save template</button></div>
+        </form>
+    </dialog>
+}

@@ -1,0 +1,148 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@{
+    var item = Model.Item!;
+    var status = Model.Status(item);
+    var role = Model.Definition.Slug;
+    var main = Model.Attachments.FirstOrDefault(file => file.Main);
+    string? FileUrl(Guid file, bool inline = false) => Url.Page("/Dashboard/Communications", "File",
+        new { roleDashboard = role, section = Model.Section, id = item.Id, file, inline, area = Model.Area });
+}
+<a class="comms-back" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes()">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") Back to @Model.Title</a>
+<section class="score-surface comms-section">
+    <div class="score-heading-row">
+        <div>
+            <div class="comms-meta">
+                <span class="score-pill" data-tone="@Model.Tone(Model.Manage ? status : item.Category)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(Model.Manage ? status : item.Category)) @(Model.Manage ? status : item.Category)</span>
+                @if (item.Reference != null) { <span>@item.Reference</span> }
+                <time>@Model.LibraryDate(item).ToString("dd MMM yyyy")</time>
+            </div>
+            <h2>@item.Title</h2>
+        </div>
+        @if (Model.Manage)
+        {
+            <div class="comms-meta">
+                @if (item.Phase == "Draft")
+                {
+                    <button type="button" class="dashboard-button company-primary-button" data-open-comms="comms-editor"
+                            aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)" title="@(!Model.Access.Permission.CanEdit ? "Edit permission is required" : null)">
+                        @await Html.PartialAsync("_CorporateKpiIcon", Model.Access.Permission.CanEdit ? "draft" : "lock") Edit draft
+                    </button>
+                }
+                <form method="post" asp-page-handler="Command" asp-all-route-data="@Model.Routes(item.Id)">
+                    @if (Model.IsAnnouncements)
+                    {
+                        <button class="dashboard-button company-cancel-button" name="command" value="duplicate" aria-disabled="@(!Model.Access.Permission.CanCreate ? "true" : null)" title="@(!Model.Access.Permission.CanCreate ? "Create permission is required" : null)">
+                            @if (!Model.Access.Permission.CanCreate) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Duplicate
+                        </button>
+                        @if (status == "Active")
+                        {
+                            <button class="dashboard-button company-cancel-button" name="command" value="expire" data-confirm="Expire this announcement now?" aria-disabled="@(!Model.Access.Permission.CanApprove ? "true" : null)" title="@(!Model.Access.Permission.CanApprove ? "Approve permission is required" : null)">
+                                @if (!Model.Access.Permission.CanApprove) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Expire now
+                            </button>
+                        }
+                    }
+                    @if (status != "Archived")
+                    {
+                        <button class="dashboard-button company-cancel-button" name="command" value="archive" data-confirm="Archive this item and remove it from employee view?" aria-disabled="@(!Model.Access.Permission.CanDelete ? "true" : null)" title="@(!Model.Access.Permission.CanDelete ? "Delete permission is required" : null)">
+                            @if (!Model.Access.Permission.CanDelete) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Archive
+                        </button>
+                    }
+                </form>
+            </div>
+        }
+    </div>
+    @if (Model.IsAnnouncements)
+    {
+        <div class="comms-banner" data-type="@item.Category">
+            <span class="score-icon" data-tone="@Model.Tone(item.Category)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(item.Category))</span>
+            <div><strong>@item.Title</strong><p>@HrmsLogin.Pages.Dashboard.CommunicationsModel.Summary(item.Message)</p></div>
+        </div>
+        <p class="comms-message">@item.Message</p>
+    }
+    @if (Model.Manage)
+    {
+        <dl class="comms-facts">
+            <div><dt>Audience</dt><dd>@string.Join(", ", Model.Companies.Where(company => Model.Input.CompanyIds.Contains(company.Id)).Select(company => company.Name))</dd></div>
+            <div><dt>Publication</dt><dd>@(item.StartsAt.HasValue ? Model.ShownDate(item).ToString("dd MMM yyyy, HH:mm") : "Unscheduled")</dd></div>
+            @if (Model.IsAnnouncements)
+            { <div><dt>Expiry</dt><dd>@(item.EndsAt is { } end ? Model.DisplayDate(end).ToString("dd MMM yyyy, HH:mm") : "No expiry")</dd></div> }
+        </dl>
+    }
+</section>
+@if (!Model.IsAnnouncements)
+{
+    <div class="comms-document-grid">
+        <section class="score-surface comms-section" aria-label="PDF viewer">
+            @if (main != null)
+            {
+                <div class="score-heading-row"><h2>Circular PDF</h2><a class="dashboard-button company-cancel-button" href="@FileUrl(main.Id)">Download PDF</a></div>
+                <div class="comms-pdf" data-comms-pdf>
+                    <div class="comms-pdf-loading" role="status">Loading PDF…</div>
+                    <iframe title="Circular PDF viewer" src="@FileUrl(main.Id, true)#page=1&amp;zoom=page-width"></iframe>
+                </div>
+            }
+            else { <p>Upload the main PDF to preview this draft.</p> }
+        </section>
+        <aside class="score-surface comms-section">
+            <h2>Attachments</h2>
+            @foreach (var file in Model.Attachments.Where(file => !file.Main))
+            {
+                <div class="comms-file"><span><strong>@file.Name</strong><small>@System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant() · @Math.Ceiling(file.Size / 1024d) KB</small></span>
+                    <a class="dashboard-button company-cancel-button" href="@FileUrl(file.Id)" aria-label="Download @file.Name">Download</a>
+                </div>
+            }
+            @if (!Model.Attachments.Any(file => !file.Main)) { <p class="comms-muted">No supporting files.</p> }
+            @if (Model.Related is { } announcement)
+            {
+                <a asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="announcements" asp-route-id="@announcement.Id" asp-route-area="employee">Related announcement</a>
+            }
+        </aside>
+    </div>
+}
+else if (Model.Related is { } relatedCircular)
+{
+    <div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@relatedCircular.Id" asp-route-area="employee">View circular</a></div>
+}
+@if (Model.Manage)
+{
+    @if (Model.IsAnnouncements)
+    {
+        <section class="score-surface comms-section">
+            <h2>Send email</h2>
+            <p>Send the announcement after publishing. The email uses the announcement message and its HRMS link.</p>
+            <div class="comms-preview">
+                <span class="comms-muted">Email preview</span><h3>@item.Title</h3><p class="comms-message">@item.Message</p>
+                <span class="comms-email-link">Read more in HRMS</span>
+            </div>
+            <p><strong>Will send to @Model.RecipientCount @(Model.RecipientCount == 1 ? "employee" : "employees")</strong> with eligible login emails.</p>
+            @if (!Model.MailReady) { <p class="comms-muted">Email delivery and an HTTPS HRMS address must be configured.</p> }
+            @{ var mailLocked = !Model.Access.Permission.CanApprove || status != "Active" || !Model.MailReady; }
+            <form method="post" asp-page-handler="Email" asp-all-route-data="@Model.Routes(item.Id)">
+                <input type="hidden" name="count" value="@Model.RecipientCount" />
+                <button class="dashboard-button company-cancel-button" name="test" value="true" aria-disabled="@(mailLocked ? "true" : null)" title="@(mailLocked ? "Requires an active announcement, email setup and Approve permission" : null)">
+                    @if (mailLocked) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Send test to me
+                </button>
+                <button class="dashboard-button company-primary-button" data-confirm="Send this announcement to @Model.RecipientCount employees?" aria-disabled="@(mailLocked || Model.RecipientCount == 0 ? "true" : null)" title="@(mailLocked ? "Requires an active announcement, email setup and Approve permission" : null)">
+                    @if (mailLocked) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } Send email
+                </button>
+            </form>
+        </section>
+    }
+    <section class="score-surface comms-section">
+        <nav class="score-view comms-tabs" aria-label="Activity views">
+            <a href="#comms-history" aria-current="page">History</a>
+            <button class="dashboard-button company-cancel-button" type="button" aria-disabled="true" title="Acknowledgements are coming soon">@await Html.PartialAsync("_CorporateKpiIcon", "lock") Acknowledgements</button>
+        </nav>
+        <h2 id="comms-history">@(Model.IsAnnouncements ? "Publication and email history" : "Publication history")</h2>
+        @if (Model.Deliveries.Count > 0)
+        {
+            <div class="comms-meta">@foreach (var delivery in Model.Deliveries.OrderBy(d => d.Key)) { <span class="score-pill" data-tone="neutral">@delivery.Value @delivery.Key.ToLowerInvariant()</span> }</div>
+        }
+        <ol class="comms-history">
+            @foreach (var entry in Model.History)
+            {
+                <li><strong>@entry.Action @(entry.Count.HasValue ? $"· {entry.Count.Value}" : "")</strong><small>@entry.Actor · @Model.DisplayDate(entry.At).ToString("dd MMM yyyy, HH:mm")</small></li>
+            }
+        </ol>
+    </section>
+}

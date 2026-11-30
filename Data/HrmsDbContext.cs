@@ -154,6 +154,12 @@ public sealed partial class HrmsDbContext(
     {
         payslipEncryption?.Configure(builder);
         builder.ConfigureAppraisals();
+        builder.Entity<CommunicationTemplate>();
+        builder.Entity<CommunicationItem>().HasOne<CommunicationItem>().WithMany().HasForeignKey(i => i.CircularId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationFile>().HasOne<CommunicationItem>().WithMany().HasForeignKey(f => f.ItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationRead>().HasOne<CommunicationItem>().WithMany().HasForeignKey(r => r.ItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationHistory>().HasOne<CommunicationItem>().WithMany().HasForeignKey(h => h.ItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationDelivery>().HasOne<CommunicationItem>().WithMany().HasForeignKey(d => d.ItemId).OnDelete(DeleteBehavior.Restrict);
         builder
             .Entity<PayrollSetup>()
             .HasIndex(x => x.SettingsCompanyId)
