@@ -41,7 +41,7 @@ public class LeaveYearModel(
     {
         var a = await navigation.GetModuleAccessAsync(
             User,
-            "leave-setup",
+            "leave-year-setup",
             HttpContext.RequestAborted
         );
         if (a == null)

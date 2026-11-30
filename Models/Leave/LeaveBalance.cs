@@ -28,17 +28,4 @@ public class LeaveBalance
     [MaxLength(500)]
     public string? AdjustmentRemark { get; set; }
 
-    // LeaveType
-    public bool CarryForwardEnabled { get; set; }
-
-    [Column(TypeName = "decimal(9,2)")]
-    public decimal? CarryForwardMaxDays { get; set; }
-    public int? CarryForwardExpiryMonths { get; set; }
-
-    // LeaveBalance
-    [Column(TypeName = "decimal(9,2)")]
-    public decimal CarriedForwardDays { get; set; }
-
-    [Column(TypeName = "date")]
-    public DateTime? CarryForwardExpiresOn { get; set; }
 }

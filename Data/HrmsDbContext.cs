@@ -142,7 +142,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
     public DbSet<CourseTargetDepartment> CourseTargetDepartments => Set<CourseTargetDepartment>();
     public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
-    public DbSet<CourseVersionPreAssignment> CourseVersionPreAssignments => Set<CourseVersionPreAssignment>();
+    public DbSet<CourseVersionPreAssignment> CourseVersionPreAssignments =>
+        Set<CourseVersionPreAssignment>();
     public DbSet<CourseEnrollmentProgress> CourseEnrollmentProgress =>
         Set<CourseEnrollmentProgress>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
@@ -707,7 +708,12 @@ public sealed partial class HrmsDbContext(
                 .HasForeignKey(e => e.AssignedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity
-                .HasIndex(e => new { e.EmployeeId, e.CourseId, e.CourseVersionId })
+                .HasIndex(e => new
+                {
+                    e.EmployeeId,
+                    e.CourseId,
+                    e.CourseVersionId,
+                })
                 .IsUnique()
                 .HasDatabaseName("UQ_course_enrollments_employee_course_version")
                 .HasFilter("[course_version_id] IS NOT NULL AND [deleted_at] IS NULL");
@@ -774,7 +780,12 @@ public sealed partial class HrmsDbContext(
                 .HasDatabaseName("UQ_course_version_pre_assignments_version_emp")
                 .HasFilter("[deleted_at] IS NULL");
             entity
-                .HasIndex(p => new { p.CourseId, p.CourseVersionId, p.CompanyId })
+                .HasIndex(p => new
+                {
+                    p.CourseId,
+                    p.CourseVersionId,
+                    p.CompanyId,
+                })
                 .HasDatabaseName("IX_course_version_pre_assignments_course_version_company")
                 .HasFilter("[deleted_at] IS NULL");
         });
@@ -1814,6 +1825,14 @@ public sealed partial class HrmsDbContext(
         });
 
         builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
+        builder.Entity<LeavePeriod>().HasIndex(p => new { p.CompanyId, p.Label }).IsUnique();
+        builder.Entity<LeaveYearSetting>().HasIndex(s => s.CompanyId).IsUnique();
+        builder.Entity<LeaveYearSetting>(entity =>
+        {
+            entity.Property(e => e.StartMonth).HasColumnType("tinyint").HasConversion<byte>();
+
+            entity.Property(e => e.StartDay).HasColumnType("tinyint").HasConversion<byte>();
+        });
 
         builder.Entity<DepartmentShift>(entity =>
         {
