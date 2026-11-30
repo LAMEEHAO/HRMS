@@ -53,7 +53,6 @@ public sealed partial class ProfileImageTests
         builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>(); builder.Services.AddScoped<ProfileImageService>(); builder.Services.AddScoped<HrSetupWriteService>();
         builder.Services.AddScoped<ProfileDisplayNameService>();
         builder.Services.AddSingleton<Microsoft.AspNetCore.Identity.IPasswordHasher<UserAccount>>(SqlServerFixture.Hasher);
-        builder.Services.AddSingleton<IOnboardingPasswordProvider>(new OnboardingPasswordProvider(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Onboarding:DefaultPassword"] = "Fictional-Default!123" }).Build()));
         builder.Services.Configure<HrmsLogin.Options.AuthenticationOptions>(_ => { }); builder.Services.AddScoped<PasswordChangeService>();
         builder.Services.AddScoped<EmployeeLifecycleService>(); builder.Services.AddScoped<AddEmployeeAccessService>(); builder.Services.AddScoped<AccountAdministrationService>();
         builder.Services.AddScoped(sp => PersonalDataProtector.CreateForStandaloneVerifier(Keys, sp.GetRequiredService<IWebHostEnvironment>()));

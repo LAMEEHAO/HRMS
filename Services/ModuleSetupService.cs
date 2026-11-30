@@ -174,7 +174,7 @@ public sealed partial class ModuleSetupService(
             .CountAsync(cancellationToken);
 
         var actions = await db.ModuleActions.AsNoTracking()
-            .Where(a => a.ModuleId == id && a.DeletedAt == null)
+            .Where(a => a.ModuleId == id && a.DeletedAt == null && a.ActionCode != "parameters.default-password")
             .OrderBy(a => a.SortOrder)
             .ThenBy(a => a.Id)
             .Select(a => new ModuleActionItem

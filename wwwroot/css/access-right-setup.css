@@ -112,6 +112,15 @@
   overflow-wrap: anywhere;
 }
 
+.access-right-page .ar-row-container > td {
+  background: var(--dash-surface-soft, #f7f8fc);
+}
+
+.access-right-page .ar-row-container .ar-module-name {
+  color: var(--dash-muted);
+  font-weight: 700;
+}
+
 @media (max-width: 760px) {
   .access-right-page .ar-actions-row > td {
     padding-inline: 12px;

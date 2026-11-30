@@ -100,18 +100,6 @@ BEGIN TRY
  FROM @new n JOIN dbo.modules source ON source.module_code=n.source_code
  JOIN dbo.modules target ON target.module_code=n.code JOIN dbo.role_module_permissions p ON p.module_id=source.id AND p.company_id IS NULL
  JOIN dbo.user_company_roles ur ON ur.role_id=p.role_id WHERE n.scope='COMPANY';
- /* Preserve the historical credential-management capability as an explicit named action,
-    rather than turning ordinary parameter Edit into password-setting authority. */
- INSERT dbo.module_actions(module_id,action_code,label,description,sort_order,is_active,created_at)
- SELECT id,'parameters.default-password',N'Manage default new-user password',N'Separate credential-setting capability; values remain masked and are never audited.',1,1,SYSDATETIMEOFFSET()
- FROM dbo.modules WHERE module_code='SYSTEM_PARAMETER_GLOBAL';
- INSERT dbo.role_module_action_permissions(role_id,module_action_id,company_id,is_allowed,created_at)
- SELECT p.role_id,a.id,NULL,1,SYSDATETIMEOFFSET()
- FROM dbo.role_module_permissions p JOIN dbo.modules old ON old.id=p.module_id
- JOIN dbo.roles r ON r.id=p.role_id
- CROSS JOIN dbo.module_actions a JOIN dbo.modules target ON target.id=a.module_id
- WHERE old.module_code='SYSTEM_PARAMETER_SETUP' AND p.company_id IS NULL AND p.can_view=1 AND p.can_edit=1
- AND r.role_code IN ('SYSTEM_DEVELOPER','SUPER_ADMIN') AND target.module_code='SYSTEM_PARAMETER_GLOBAL' AND a.action_code='parameters.default-password';
  /* Login administration previously depended on system-account bypass configuration.
     Replace that shortcut with a separately grantable company action. Do not guess
     assignments or automatically turn ordinary Employee List Edit into account control. */

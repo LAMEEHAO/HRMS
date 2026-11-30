@@ -39,8 +39,9 @@ public sealed class SmtpAccEmailService(
         message.Body = builder.ToMessageBody();
 
         using var client = new MailKit.Net.Smtp.SmtpClient { Timeout = 30000 };
-        if (environment?.IsDevelopment() == true && config.GetValue(SmtpHrmsEmailSender.AcceptAnyCertificateKey, false))
-            client.ServerCertificateValidationCallback = (_, _, _, _) => true;
+        var certCallback = SmtpTlsCertificateValidator.CreateCallback(config, environment, logger: null, effective.Host);
+        if (certCallback is not null)
+            client.ServerCertificateValidationCallback = certCallback;
 
         var secureOptions = !effective.EnableSsl
             ? SecureSocketOptions.None

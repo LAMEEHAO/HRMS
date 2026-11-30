@@ -99,7 +99,7 @@
                         <span>@matrix.GroupCode</span>
                         <h2>@matrix.GroupName</h2>
                         <small>
-                            @L["{0} of {1} modules viewable", matrix.ViewableCount, matrix.Rows.Count] ·
+                            @L["{0} of {1} modules viewable", matrix.ViewableCount, matrix.ManageableCount] ·
                             @(matrix.MemberCount == 1 ? L["{0} member", matrix.MemberCount] : L["{0} members", matrix.MemberCount])
                         </small>
                     </div>
@@ -175,8 +175,8 @@
                             <span class="sr-only" data-ar-history-status aria-live="polite"></span>
                             <span class="ms-field-hint">@L["Unsupported actions stay disabled."]</span>
                             <strong class="ar-live-count" role="status" aria-live="polite">
-                                <span data-ar-view-count>@matrix.Rows.Count(r => r.Flags.CanView)</span>
-                                @L["of {0} modules ticked for View", matrix.Rows.Count]
+                                <span data-ar-view-count>@matrix.ViewableCount</span>
+                                @L["of {0} modules ticked for View", matrix.ManageableCount]
                             </strong>
                         </div>
                     }
@@ -200,11 +200,15 @@
                             {
                                 var hasEmployeeCreate = row.RouteSlug == AddEmployeeAccessService.ModuleSlug && row.SupportsCreate;
                                 var employeeCreateHint = L["Create enables Add employee and Import Excel."].Value;
-                                <input type="hidden" name="presentIds" value="@row.ModuleId" />
-                                <tr class="@(row.IsGroup ? "ar-row-group" : string.Empty) @(row.IsModuleActive ? string.Empty : "ar-row-inactive")"
+                                @if (!row.IsStructuralContainer)
+                                {
+                                    <input type="hidden" name="presentIds" value="@row.ModuleId" />
+                                }
+                                <tr class="@(row.IsGroup ? "ar-row-group" : string.Empty) @(row.IsStructuralContainer ? "ar-row-container" : string.Empty) @(row.IsModuleActive ? string.Empty : "ar-row-inactive")"
                                     data-ar-module-id="@row.ModuleId"
                                     data-ar-parent-id="@row.ParentModuleId"
-                                    data-ar-is-group="@row.IsGroup.ToString().ToLowerInvariant()">
+                                    data-ar-is-group="@row.IsGroup.ToString().ToLowerInvariant()"
+                                    data-ar-container="@(row.IsStructuralContainer ? "true" : null)">
                                     <td class="ar-module-col">
                                         <div class="ar-module-cell" style="--ms-depth: @row.Depth;">
                                             <span class="ar-module-name">@L[row.ModuleName]</span>
@@ -212,7 +216,14 @@
                                             {
                                                 <span class="ms-badge ms-badge-system" title="@L["At least one user group must maintain full access to Access Right Setup to prevent lockout."]">@L["Required"]</span>
                                             }
-                                            <span class="ms-badge ms-badge-type @(row.IsGroup ? "group" : "page")">@(row.IsGroup ? L["Group"] : L["Page"])</span>
+                                            @if (row.IsStructuralContainer)
+                                            {
+                                                <span class="ms-badge ms-badge-type group" title="@L["Organisational section from Module Setup"]">@L["Section"]</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="ms-badge ms-badge-type @(row.IsGroup ? "group" : "page")">@(row.IsGroup ? L["Group"] : L["Page"])</span>
+                                            }
                                             @if (row.IsSensitive)
                                             {
                                                 <span class="ms-badge ms-badge-sensitive">@L["Sensitive"]</span>
@@ -229,7 +240,11 @@
                                     </td>
 
                                     <td>
-                                        @if (row.IsLockedSoleFullAccess)
+                                        @if (row.IsStructuralContainer)
+                                        {
+                                            <span class="ar-unsupported" title="@L["Organisational section from Module Setup"]">—</span>
+                                        }
+                                        else if (row.IsLockedSoleFullAccess)
                                         {
                                             <input type="checkbox" checked disabled data-ar-locked title="@L["This group is the only group with full Access Right Setup permissions; View cannot be unchecked."]" />
                                             <input type="hidden" name="viewIds" value="@row.ModuleId" />

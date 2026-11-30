@@ -433,16 +433,6 @@ builder.Services.AddScoped<AccContactImportService>();
 builder.Services.AddScoped<IAccEmailService, SmtpAccEmailService>();
 builder.Services.AddScoped<AccStockService>();
 
-// The new-user temporary password is a sensitive, encrypted global System Parameter.
-// Existing user-secret/environment configuration is migrated once for compatibility.
-builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
-builder.Services.AddScoped<IOnboardingPasswordProvider>(services =>
-    services.GetRequiredService<DatabaseOnboardingPasswordProvider>()
-);
-builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services =>
-    services.GetRequiredService<DatabaseOnboardingPasswordProvider>()
-);
-
 builder.Services.AddScoped<PayrollCalculationService>();
 builder.Services.AddScoped<WorkingCalendarService>();
 builder.Services.AddScoped<PayrollReviewService>();

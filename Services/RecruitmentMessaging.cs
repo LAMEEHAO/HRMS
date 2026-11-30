@@ -595,12 +595,13 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
 public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfiguration config,
     RecruitmentOutboxSignal signal, ILogger<RecruitmentOutboxWorker> log) : BackgroundService
 {
+    private bool _loggedMissingSmtp;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Do not let the first remote database/SMTP attempt delay the web host from
         // opening its local port during development or after a watch restart.
         await Task.Yield();
-        if (string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"])) { log.LogWarning("Recruitment SMTP is not configured. Messages remain queued."); return; }
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await DeliverAsync(stoppingToken); }
@@ -623,9 +624,25 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
             .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.Status,"FAILED").SetProperty(x=>x.LastError,"Delivery lease expired after the final attempt. Review delivery before retrying."),ct);
         var candidates = await db.Set<RecruitmentEmail>().Where(x => x.DeletedAt == null && x.Attempts < 5 && x.NextAttemptAt <= now
             && (x.Status == "PENDING" || x.Status == "PENDING_INLINE" || (x.Status == "SENDING" && x.UpdatedAt < now.AddMinutes(-10))))
-            .OrderBy(x => x.Id).Take(10).Select(x => new { x.Id, IsInline = x.Status == "PENDING_INLINE" }).ToListAsync(ct);
+            .OrderBy(x => x.Id).Take(10).Select(x => new { x.Id, x.CompanyId, IsInline = x.Status == "PENDING_INLINE" }).ToListAsync(ct);
+        if (candidates.Count == 0) return;
+
+        var hasServerSmtp = !string.IsNullOrWhiteSpace(config["Recruitment:Smtp:Host"]);
+        var emailSettings = scope.ServiceProvider.GetService<ICompanyEmailSettingsService>();
+
         foreach (var candidate in candidates)
         {
+            if (!hasServerSmtp && !(emailSettings?.HasConfiguredEmail(candidate.CompanyId) ?? false))
+            {
+                if (!_loggedMissingSmtp)
+                {
+                    log.LogWarning("SMTP is not configured in server settings or Global/Company Settings. Messages remain queued.");
+                    _loggedMissingSmtp = true;
+                }
+                continue;
+            }
+            _loggedMissingSmtp = false;
+
             var id = candidate.Id;
             var retryStatus = candidate.IsInline ? "PENDING_INLINE" : "PENDING";
             // Atomic lease: multiple app instances cannot normally send the same row simultaneously.

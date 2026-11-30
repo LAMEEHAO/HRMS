@@ -1295,5 +1295,8 @@
   "No archived branches or sites": "Tiada cawangan atau tapak diarkibkan",
   "Deactivated branches and sites appear here and can be restored anytime.": "Cawangan dan tapak yang dinyahaktifkan dipaparkan di sini dan boleh dipulihkan pada bila-bila masa.",
   "{0} was restored to Active.": "{0} telah dipulihkan kepada Aktif.",
-  "{0} was updated and archived.": "{0} telah dikemas kini dan diarkibkan."
+  "{0} was updated and archived.": "{0} telah dikemas kini dan diarkibkan.",
+  "Infrastructure secrets remain in secure server configuration. Sensitive email credentials are encrypted and always masked.": "Rahsia infrastruktur kekal dalam konfigurasi pelayan yang selamat. Kelayakan e-mel sensitif disulitkan dan sentiasa disembunyikan.",
+  "These are platform-wide defaults. A company uses them until an explicit override is saved.": "Ini ialah tetapan lalai seluruh platform. Syarikat menggunakannya sehingga tetapan khusus disimpan.",
+  "Organisational section from Module Setup": "Bahagian organisasi daripada Tetapan Modul"
 }

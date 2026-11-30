@@ -14,16 +14,15 @@ public sealed record PasswordChangeResult(bool Succeeded, string? Error = null, 
 }
 
 /// <summary>
-/// The signed-in user's own password change (used for the forced change at first
-/// sign-in). The current password is verified with the same hasher as sign-in and
-/// wrong attempts count toward the normal lockout. The new password must meet
-/// <see cref="PasswordPolicy"/> and differ from the current password and from the
-/// onboarding default. Passwords and hashes are never logged or audited.
+/// The signed-in user's own password change (used for profile settings and any forced
+/// password change at sign-in). The current password is verified with the same hasher as
+/// sign-in and wrong attempts count toward the normal lockout. The new password must meet
+/// <see cref="PasswordPolicy"/> and differ from the current password. Passwords and hashes
+/// are never logged or audited.
 /// </summary>
 public sealed class PasswordChangeService(
     HrmsDbContext db,
     IPasswordHasher<UserAccount> passwordHasher,
-    IOnboardingPasswordProvider onboardingPassword,
     IHrmsAuditWriter audit,
     IOptions<AuthenticationOptions> authenticationOptions)
 {
@@ -31,7 +30,6 @@ public sealed class PasswordChangeService(
     public const string MismatchMessage = "The new passwords do not match.";
     public const string WrongCurrentMessage = "The current password is incorrect.";
     public const string SameAsCurrentMessage = "Choose a new password that is different from your current password.";
-    public const string SameAsDefaultMessage = "Choose a new password that is different from the Global default new-user password.";
     public const string LockedMessage = "Too many incorrect attempts. Your account is locked; contact an administrator.";
 
     public async Task<PasswordChangeResult> ChangeAsync(long userId, string? currentPassword, string? newPassword,
@@ -57,7 +55,6 @@ public sealed class PasswordChangeService(
         }
 
         if (string.Equals(currentPassword, newPassword, StringComparison.Ordinal)) return PasswordChangeResult.Fail(SameAsCurrentMessage);
-        if (await onboardingPassword.IsDefaultAsync(newPassword, ct)) return PasswordChangeResult.Fail(SameAsDefaultMessage);
 
         user.PasswordHash = passwordHasher.HashPassword(user, newPassword!);
         user.MustChangePassword = false;
