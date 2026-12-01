@@ -403,7 +403,7 @@ builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer
         .Create(typeof(HrmsLogin.SharedResource))
 );
 builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
-
+builder.Services.AddHttpClient("EpfExtractor", c => c.Timeout = TimeSpan.FromMinutes(5));
 builder
     .Services.AddRazorPages(options =>
     {
@@ -554,6 +554,8 @@ builder.Services.AddScoped<PayrollReviewService>();
 builder.Services.AddScoped<PayrollCarryOverService>();
 builder.Services.AddScoped<WorkingShiftService>();
 builder.Services.AddScoped<ShiftAssignmentService>();
+builder.Services.AddScoped<EpfScheduleService>();
+builder.Services.AddScoped<EaStatementService>();
 
 builder.Services.AddScoped<IApprovalOutcomeHandler, ClaimApprovalOutcomeHandler>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, LeaveApprovalOutcomeHandler>();

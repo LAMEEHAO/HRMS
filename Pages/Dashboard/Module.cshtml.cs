@@ -381,6 +381,22 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
         }
+
+        if (moduleSlug.Equals("epf-schedules", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/EpfSchedules", new { roleDashboard, scope = "Full" });
+        }
+
+        if (moduleSlug.Equals("payroll-ea-form", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/EaForms", new { roleDashboard, scope = "Own" });
+        }
+
+        if (moduleSlug.Equals("my-ea-form", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyEaForm", new { roleDashboard, scope = "own" });
+        }
+
         if (moduleSlug.Equals("employee-leave-balances", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
