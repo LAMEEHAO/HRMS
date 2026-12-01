@@ -456,6 +456,85 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         Assert.Equal("Custom Written Bank "+key,createdBankRef.ValueName);
     }
 
+    [Fact]
+    public async Task Highest_active_tier_only_can_supervise_same_tier_and_lower_tiers_require_strictly_higher_grade()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var key = Guid.NewGuid().ToString("N")[..8];
+        var now = DateTimeOffset.UtcNow;
+
+        var g8 = new JobGrade { GradeCode = "G8_" + key, GradeName = "Grade 8", GradeLevel = 8, IsActive = true, CreatedAt = now };
+        var g7 = new JobGrade { GradeCode = "G7_" + key, GradeName = "Grade 7", GradeLevel = 7, IsActive = true, CreatedAt = now };
+        var g5 = new JobGrade { GradeCode = "G5_" + key, GradeName = "Grade 5", GradeLevel = 5, IsActive = true, CreatedAt = now };
+        db.AddRange(g8, g7, g5);
+        await db.SaveChangesAsync();
+
+        db.AddRange(
+            new CompanyJobGrade { CompanyId = s.Company.Id, JobGradeId = g8.Id, IsActive = true, CreatedAt = now },
+            new CompanyJobGrade { CompanyId = s.Company.Id, JobGradeId = g7.Id, IsActive = true, CreatedAt = now },
+            new CompanyJobGrade { CompanyId = s.Company.Id, JobGradeId = g5.Id, IsActive = true, CreatedAt = now });
+
+        var deptId = s.Current.DepartmentId;
+        var branchId = s.Current.BranchId;
+        var pos8 = new Position { CompanyId = s.Company.Id, DepartmentId = deptId, JobGradeId = g8.Id, PositionCode = "P8_" + key, PositionTitle = "Executive Director", IsActive = true, CreatedAt = now };
+        var pos7 = new Position { CompanyId = s.Company.Id, DepartmentId = deptId, JobGradeId = g7.Id, PositionCode = "P7_" + key, PositionTitle = "General Manager", IsActive = true, CreatedAt = now };
+        var pos5 = new Position { CompanyId = s.Company.Id, DepartmentId = deptId, JobGradeId = g5.Id, PositionCode = "P5_" + key, PositionTitle = "Senior Executive", IsActive = true, CreatedAt = now };
+        db.AddRange(pos8, pos7, pos5);
+        await db.SaveChangesAsync();
+
+        // Active staff are ONLY in Grade 7 and Grade 5 (Grade 8 has NO active people yet -> Grade 7 is highest active tier).
+        s.Current.PositionId = pos7.Id; s.Current.JobGradeId = g7.Id; s.Current.SuperiorId = null;
+        s.Probation.PositionId = pos5.Id; s.Probation.JobGradeId = g5.Id; s.Probation.SuperiorId = s.Current.Id;
+        s.Notice.PositionId = pos5.Id; s.Notice.JobGradeId = g5.Id; s.Notice.SuperiorId = s.Current.Id;
+        s.MissingStatus.PositionId = pos5.Id; s.MissingStatus.JobGradeId = g5.Id; s.MissingStatus.SuperiorId = s.Current.Id;
+        s.Terminated.PositionId = pos8.Id; s.Terminated.JobGradeId = g8.Id; s.Terminated.IsActive = false; // Inactive Grade 8 must NOT raise the active ceiling
+        await db.SaveChangesAsync();
+
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "987654"), new Claim(ClaimTypes.Role, "HR_MANAGER"), new Claim(CompanyClaims.CompanyId, s.Company.Id.ToString()), new Claim("employee_id", s.Current.Id.ToString())], "Test")) } };
+        var company = new CurrentCompanyContext(http);
+        var audit = new HrmsAuditWriter(db, http);
+        var parameters = new SystemParameterService(db, company);
+        var time = new CompanyTimeService(db, company);
+        var lifecycle = new EmployeeLifecycleService(db, audit, http, company, parameters, time);
+
+        // 1. With Grade 8 empty, Grade 7 is highest active tier -> Grade 7 CAN supervise Grade 7.
+        var okSameTop = await lifecycle.ValidateAssignmentAsync(null, new(branchId, pos7.Id, s.Current.Id), true, default);
+        Assert.Equal(pos7.Id, okSameTop.Id);
+
+        // 2. Grade 5 is NOT highest active tier -> Grade 5 CANNOT supervise Grade 5.
+        var errSameLower = await Assert.ThrowsAsync<EmployeeRuleException>(() =>
+            lifecycle.ValidateAssignmentAsync(null, new(branchId, pos5.Id, s.Probation.Id), true, default));
+        Assert.Contains("Only the highest active job grade tier can supervise the same tier", errSameLower.Message);
+
+        // 3. Grade 7 CAN supervise Grade 5 (7 > 5).
+        var okHigher = await lifecycle.ValidateAssignmentAsync(null, new(branchId, pos5.Id, s.Current.Id), true, default);
+        Assert.Equal(pos5.Id, okHigher.Id);
+
+        // 4. Grade 5 CANNOT supervise Grade 7 (5 < 7).
+        var errLower = await Assert.ThrowsAsync<EmployeeRuleException>(() =>
+            lifecycle.ValidateAssignmentAsync(null, new(branchId, pos7.Id, s.Probation.Id), true, default));
+        Assert.Contains("higher than this position", errLower.Message);
+
+        // 5. Now someone actively joins Grade 8 -> Grade 8 becomes the highest active tier.
+        s.MissingStatus.PositionId = pos8.Id; s.MissingStatus.JobGradeId = g8.Id; s.MissingStatus.SuperiorId = null;
+        s.Current.SuperiorId = s.MissingStatus.Id;
+        await db.SaveChangesAsync();
+
+        // Grade 8 CAN supervise Grade 8.
+        var okGrade8Same = await lifecycle.ValidateAssignmentAsync(null, new(branchId, pos8.Id, s.MissingStatus.Id), true, default);
+        Assert.Equal(pos8.Id, okGrade8Same.Id);
+
+        // Grade 7 can NO LONGER supervise Grade 7 because Grade 8 now has an active employee.
+        var errGrade7Same = await Assert.ThrowsAsync<EmployeeRuleException>(() =>
+            lifecycle.ValidateAssignmentAsync(null, new(branchId, pos7.Id, s.Current.Id), true, default));
+        Assert.Contains("Only the highest active job grade tier can supervise the same tier", errGrade7Same.Message);
+
+        // Grade 8 CAN supervise Grade 7 (8 > 7).
+        var okGrade8Over7 = await lifecycle.ValidateAssignmentAsync(null, new(branchId, pos7.Id, s.MissingStatus.Id), true, default);
+        Assert.Equal(pos7.Id, okGrade8Over7.Id);
+    }
+
     private sealed class AddEmployeeNav:INavigationPermissionService
     {
         public bool IsDatabaseDriven=>false;public IReadOnlyList<string> SystemRoleCodes=>[];

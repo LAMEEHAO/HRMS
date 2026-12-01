@@ -46,6 +46,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
     public bool HasOtherCompanyLeader { get; private set; }
     public int CurrentLeaderGradeLevel { get; private set; }
+    public int HighestActiveGradeLevel { get; private set; }
     public string? CurrentLeaderLabel { get; private set; }
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
     public sealed record ExitHistoryRow(
@@ -168,12 +169,11 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         CurrentLeaderLabel = otherLeader?.Label;
 
         var isSoleLeader = Action == "assignment" && Employee.IsActive && Employee.SuperiorId == null && !HasOtherCompanyLeader;
-        var maxOtherGrade = isSoleLeader
-            ? await db.Employees.AsNoTracking()
-                .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null)
-                .Select(e => (int?)e.JobGrade.GradeLevel)
-                .MaxAsync(ct) ?? 0
-            : 0;
+        var maxOtherGrade = await db.Employees.AsNoTracking()
+            .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null)
+            .Select(e => (int?)e.JobGrade.GradeLevel)
+            .MaxAsync(ct) ?? 0;
+        HighestActiveGradeLevel = maxOtherGrade;
 
         var supervisorRows = await (from e in db.Employees.AsNoTracking()
             join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id

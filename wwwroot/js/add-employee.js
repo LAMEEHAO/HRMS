@@ -98,7 +98,12 @@
     var leaderOption = supervisorSelect ? supervisorSelect.querySelector("[data-company-leader-option]") : null;
     var hasOtherLeader = supervisorSelect ? supervisorSelect.dataset.hasOtherLeader === "true" : false;
     var leaderGradeLevel = supervisorSelect ? Number(supervisorSelect.dataset.leaderGradeLevel || 0) : 0;
+    var highestGradeLevel = supervisorSelect ? Number(supervisorSelect.dataset.highestGradeLevel || 0) : 0;
     var leaderLabel = supervisorSelect ? supervisorSelect.dataset.leaderLabel || "" : "";
+
+    function isGradeEligible(supGrade, posGrade) {
+        return supGrade > posGrade || (supGrade === posGrade && supGrade >= highestGradeLevel);
+    }
 
     var supervisorGroupCatalog = [];
     if (supervisorSelect) {
@@ -134,7 +139,7 @@
         var hasReportsToMatch = false;
         if (hasPosition && reportsToPosId) {
             for (var i = 0; i < supervisorGroupCatalog.length; i++) {
-                if (supervisorGroupCatalog[i].positionId === reportsToPosId) {
+                if (supervisorGroupCatalog[i].positionId === reportsToPosId && isGradeEligible(supervisorGroupCatalog[i].gradeLevel, posGrade)) {
                     hasReportsToMatch = true;
                     break;
                 }
@@ -150,7 +155,7 @@
         for (var g = 0; g < supervisorGroupCatalog.length; g++) {
             var entry = supervisorGroupCatalog[g];
             var eligible = !hasPosition
-                || (hasReportsToMatch ? entry.positionId === reportsToPosId : entry.gradeLevel >= posGrade);
+                || (hasReportsToMatch ? entry.positionId === reportsToPosId : isGradeEligible(entry.gradeLevel, posGrade));
 
             if (!eligible) continue;
 

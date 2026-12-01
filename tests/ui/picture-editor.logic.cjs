@@ -70,6 +70,8 @@ test('saving disables duplicate submission, crop changes and Escape until the re
 });
 test('markup keeps labels, CSRF form, keyboard alternatives and mobile/reduced-motion layout', () => {
     const view = read('Pages/Shared/_PictureEditor.cshtml'), css = read('wwwroot/css/picture-editor.css');
+    const newPhoto = read('Pages/Shared/_NewEmployeePhotoField.cshtml');
     assert.match(view, /asp-page="\/Dashboard\/Picture"/); assert.match(view, /enctype="multipart\/form-data"/); assert.match(view, /aria-labelledby/); assert.match(view, /Horizontal position/); assert.match(view, /Fit entire logo/);
+    assert.match(newPhoto, /data-new-photo-editor/); assert.match(newPhoto, /name="ProfilePhoto"/); assert.match(newPhoto, /name="PhotoRotation"/); assert.match(newPhoto, /name="PhotoZoom"/);
     assert.match(css, /max-height: calc\(100dvh/); assert.match(css, /overflow-y: auto/); assert.match(css, /prefers-reduced-motion/); assert.match(css, /max-width: 620px/);
 });

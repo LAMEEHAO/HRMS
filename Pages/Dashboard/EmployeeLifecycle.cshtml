@@ -55,7 +55,9 @@
                             var selectedPos = Model.Positions.FirstOrDefault(p => p.Id == Model.Input.PositionId) ?? Model.Positions.FirstOrDefault();
                             var selectedPosGrade = selectedPos?.JobGrade?.GradeLevel ?? 0;
                             var selectedReportsToPosId = selectedPos?.ReportsToPositionId;
-                            var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g => g.PositionId == selectedReportsToPosId.Value);
+                            var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g =>
+                                g.PositionId == selectedReportsToPosId.Value
+                                && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                             var canBeCompanyLeader = !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
                             <label><span>@L["Branch / Site"]</span><select asp-for="Input.BranchId">@foreach(var b in Model.Branches){<option value="@b.Id">@b.SiteName</option>}</select></label>
                             <label><span>@L["Position → Department / Grade"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>@L["Department and grade are set from this position."]</small></label>
@@ -65,6 +67,7 @@
                                         data-lifecycle-supervisor
                                         data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
                                         data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
+                                        data-highest-grade-level="@Model.HighestActiveGradeLevel"
                                         data-leader-label="@(Model.CurrentLeaderLabel ?? "")"
                                         required="@(!canBeCompanyLeader)">
                                     <option value="" data-company-leader-option>@(canBeCompanyLeader ? (string.IsNullOrWhiteSpace(Model.CurrentLeaderLabel) ? L["Company leader (one per company)"].Value : L["Company leader (no supervisor — replaces {0} as top leader)", Model.CurrentLeaderLabel].Value) : L["Select supervisor…"].Value)</option>
@@ -72,7 +75,7 @@
                                     {
                                         var groupEligible = hasReportsToMatch
                                             ? group.PositionId == selectedReportsToPosId!.Value
-                                            : group.GradeLevel >= selectedPosGrade;
+                                            : HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel);
                                         <optgroup label="@group.PositionTitle (@group.GradeName)"
                                                   data-position-id="@group.PositionId"
                                                   data-grade-level="@group.GradeLevel"
@@ -89,7 +92,7 @@
                                         </optgroup>
                                     }
                                 </select>
-                                <small>@L["Grouped by position. Only supervisors with an equal or higher grade level (excluding subordinates) are listed."]</small>
+                                <small>@L["Grouped by position. Supervisors with a higher grade level (excluding subordinates) are listed; same tier is allowed only for the highest active job grade."]</small>
                             </label>
                             @if (Model.Action == "reactivate")
                             {

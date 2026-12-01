@@ -1,0 +1,77 @@
+@model string
+@{
+    var dialogId = $"new-employee-photo-dialog-{Guid.NewGuid():N}";
+    var label = string.IsNullOrWhiteSpace(Model) ? L["New employee"].Value : Model;
+}
+<div class="new-photo-field" data-new-photo-editor>
+    <div class="new-photo-preview-wrap">
+        <div class="new-photo-avatar" data-new-photo-placeholder-box aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+        </div>
+        <canvas class="new-photo-thumb" width="88" height="88" data-new-photo-thumb hidden aria-label="@L["Selected employee photo preview"]"></canvas>
+    </div>
+    <div class="new-photo-copy">
+        <span class="new-photo-heading">@L["Employee profile picture"] <small class="new-photo-optional">(@L["optional"])</small></span>
+        <p class="new-photo-hint">@L["Upload and crop the employee's face photo (JPG, PNG or WebP · up to 5 MB). Saved together with the employee record."]</p>
+        <div class="new-photo-actions">
+            <button type="button" class="dashboard-button company-cancel-button picture-change-button" data-new-photo-open aria-haspopup="dialog" aria-controls="@dialogId" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span data-new-photo-open-label data-label-upload="@L["Upload photo"]" data-label-change="@L["Change picture"]">@L["Upload photo"]</span>
+            </button>
+            <button type="button" class="dashboard-button company-cancel-button new-photo-remove-button" data-new-photo-remove hidden>@L["Remove photo"]</button>
+        </div>
+        <p class="picture-feedback" data-new-photo-feedback role="status"></p>
+        <div class="new-photo-fallback" data-new-photo-fallback>
+            <input type="file" name="ProfilePhoto" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-new-photo-real-file />
+        </div>
+        <input type="hidden" name="PhotoRotation" value="0" data-new-photo-rotation />
+        <input type="hidden" name="PhotoZoom" value="1" data-new-photo-zoom />
+        <input type="hidden" name="PhotoPanX" value="0" data-new-photo-pan-x />
+        <input type="hidden" name="PhotoPanY" value="0" data-new-photo-pan-y />
+    </div>
+
+    <dialog id="@dialogId" class="picture-dialog" aria-labelledby="@(dialogId)-title">
+        <div class="picture-dialog-shell">
+            <header>
+                <div>
+                    <span class="page-kicker">@L["Employee profile"]</span>
+                    <h2 id="@(dialogId)-title">@L["Upload profile picture"]</h2>
+                    <p>@label</p>
+                </div>
+                <button type="button" class="picture-close" aria-label="@L["Close picture editor"]" data-new-photo-cancel>×</button>
+            </header>
+            <div class="picture-dialog-body">
+                <label class="picture-file-label">@L["Choose an image"]<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-new-photo-picker /></label>
+                <small>@L["JPG, PNG or WebP · up to 5 MB · no animation. Your original file is not retained."]</small>
+                <div class="picture-workspace">
+                    <div>
+                        <div class="picture-crop-stage is-avatar" data-new-photo-stage>
+                            <canvas width="512" height="512" data-new-photo-canvas aria-label="@L["Crop preview. Drag to position, or use the position sliders below."]"></canvas>
+                            <p data-new-photo-placeholder>@L["Select an image to start"]</p>
+                        </div>
+                        <p class="picture-drag-hint">@L["Drag the image to position it. Sliders also work with the keyboard."]</p>
+                    </div>
+                    <aside class="picture-controls">
+                        <div class="picture-result">
+                            <span>@L["Final preview"]</span>
+                            <canvas class="is-avatar" width="96" height="96" data-new-photo-preview aria-label="@L["Final picture preview"]"></canvas>
+                        </div>
+                        <label>@L["Zoom"]<input type="range" min="1" max="4" step="0.01" value="1" data-new-photo-slider-zoom /></label>
+                        <label>@L["Horizontal position"]<input type="range" min="-1" max="1" step="0.01" value="0" data-new-photo-slider-pan-x /></label>
+                        <label>@L["Vertical position"]<input type="range" min="-1" max="1" step="0.01" value="0" data-new-photo-slider-pan-y /></label>
+                        <div class="picture-tools">
+                            <button type="button" data-new-photo-rotate>@L["Rotate 90°"]</button>
+                            <button type="button" data-new-photo-reset>@L["Reset"]</button>
+                        </div>
+                    </aside>
+                </div>
+                <p class="picture-save-note">@L["The cropped photo will be encrypted and saved when you submit this form."]</p>
+                <p class="picture-upload-status" data-new-photo-status role="status" aria-live="polite"></p>
+            </div>
+            <footer>
+                <button type="button" class="dashboard-button company-cancel-button" data-new-photo-cancel>@L["Cancel"]</button>
+                <button type="button" class="dashboard-button company-primary-button" data-new-photo-apply disabled>@L["Use photo"]</button>
+            </footer>
+        </div>
+    </dialog>
+</div>

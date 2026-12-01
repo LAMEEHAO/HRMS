@@ -158,7 +158,17 @@
             <article class="content-card employee-profile-hero">
                 <div class="company-details-hero">
                     @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName, "company-detail-logo", employee.Id))
-                    <div><span class="employee-profile-kicker">@employee.EmployeeNo · @L["Employee details"]</span><strong id="employee-details-title">@employee.FullName</strong><small>@employee.PositionTitle · @employee.DepartmentName · @(employee.EmailLabel)</small></div>
+                    <div>
+                        <span class="employee-profile-kicker">@employee.EmployeeNo · @L["Employee details"]</span>
+                        <strong id="employee-details-title">@employee.FullName</strong>
+                        <small>@employee.PositionTitle · @employee.DepartmentName · @(employee.EmailLabel)</small>
+                        @if (Model.CanEditPhoto && employee.IsActive)
+                        {
+                            <div class="employee-hero-photo-editor">
+                                @await Html.PartialAsync("_PictureEditor", new HrmsLogin.Models.PictureEditorView("employee", employee.Id, Convert.ToBase64String(employee.RowVersion), employee.PhotoUrl, employee.FullName))
+                            </div>
+                        }
+                    </div>
                     <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span>
                 </div>
             </article>
@@ -654,6 +664,16 @@
         {
             <aside class="content-card company-editor" aria-label="@L["Edit employee"]">
                 <header><div><span>@Model.Input.EmployeeNo</span><h2>@L["Edit employee"]</h2></div><a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" aria-label="@L["Close form"]">×</a></header>
+                @if (Model.CanEditPhoto && Model.SelectedEmployee is { IsActive: true } editEmployee)
+                {
+                    <section class="company-picture-editor is-employee-avatar" aria-label="@L["Employee profile picture"]">
+                        @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(editEmployee.PhotoUrl, editEmployee.FullName, "picture-current", editEmployee.Id))
+                        <div>
+                            @await Html.PartialAsync("_PictureEditor", new HrmsLogin.Models.PictureEditorView("employee", editEmployee.Id, Convert.ToBase64String(editEmployee.RowVersion), editEmployee.PhotoUrl, editEmployee.FullName))
+                            <small>@L["Upload and crop the employee's profile picture. Pictures save immediately without discarding unsaved form edits."]</small>
+                        </div>
+                    </section>
+                }
                 <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-all-route-data="@Model.DirectoryRoutes()" class="company-form" data-employee-form data-smooth-submit>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />

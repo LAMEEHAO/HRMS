@@ -56,12 +56,13 @@
         <a href="#login-account">@L["Login account"]</a>
     </nav>
 
-    <form method="post" class="company-form add-employee-form" data-smooth-submit data-add-employee-form>
+    <form method="post" enctype="multipart/form-data" class="company-form add-employee-form" data-smooth-submit data-add-employee-form>
         <input type="hidden" asp-for="SubmissionToken" />
         <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 
         <section class="content-card add-employee-card" id="employment" aria-labelledby="employment-title">
             <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="employment-title">@L["Employment"]</h2></div></header>
+            @await Html.PartialAsync("_NewEmployeePhotoField", Model.Input.Employment.FullName ?? L["New employee"].Value)
             <div class="company-form-grid">
                 <label><span>@L["Employee no."]</span><input value="Generated on save" readonly aria-readonly="true" class="add-employee-derived" /><small>@L["Assigned automatically when the employee is saved."]</small></label>
                 <label><span>@L["Full name"] <b>*</b></span><input asp-for="Input.Employment.FullName" required autocomplete="off" /><span asp-validation-for="Input.Employment.FullName" class="field-validation-message"></span></label>
@@ -87,7 +88,9 @@
                 @{
                     var selectedPosGrade = selectedPosition?.GradeLevel ?? 0;
                     var selectedReportsToPosId = selectedPosition?.ReportsToPositionId;
-                    var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g => g.PositionId == selectedReportsToPosId.Value);
+                    var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g =>
+                        g.PositionId == selectedReportsToPosId.Value
+                        && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                     var canBeCompanyLeader = selectedPosition != null && !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
                 }
                 <label>
@@ -96,6 +99,7 @@
                             data-add-employee-supervisor
                             data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
                             data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
+                            data-highest-grade-level="@Model.HighestActiveGradeLevel"
                             data-leader-label="@(Model.CurrentLeaderLabel ?? "")"
                             required="@(!canBeCompanyLeader)"
                             aria-required="@(!canBeCompanyLeader ? "true" : "false")">
@@ -103,7 +107,9 @@
                         @foreach (var group in Model.SupervisorGroups)
                         {
                             var groupEligible = selectedPosition == null
-                                || (hasReportsToMatch ? group.PositionId == selectedReportsToPosId!.Value : group.GradeLevel >= selectedPosGrade);
+                                || (hasReportsToMatch
+                                    ? group.PositionId == selectedReportsToPosId!.Value
+                                    : HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                             <optgroup label="@group.PositionTitle (@group.GradeName)"
                                       data-position-id="@group.PositionId"
                                       data-grade-level="@group.GradeLevel"
@@ -120,7 +126,7 @@
                             </optgroup>
                         }
                     </select>
-                    <small>@L["Grouped by position. Only supervisors with an equal or higher grade level are listed."]</small>
+                    <small>@L["Grouped by position. Supervisors with a higher grade level are listed (same tier is allowed only for the highest active job grade)."]</small>
                     <span asp-validation-for="Input.Employment.SuperiorId" class="field-validation-message"></span>
                 </label>
                 <label><span>@L["Date of joining"] <b>*</b></span><input asp-for="Input.Employment.DateOfJoining" type="date" required /><span asp-validation-for="Input.Employment.DateOfJoining" class="field-validation-message"></span></label>

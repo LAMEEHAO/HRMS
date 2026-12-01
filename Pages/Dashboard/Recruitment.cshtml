@@ -622,6 +622,7 @@ else
         <span class="prehire-chip blue">@L["Step 2 · Onboarding Setup"]</span>
     </div>
     <div class="prehire-settings-body">
+        @await Html.PartialAsync("_NewEmployeePhotoField", Model.PreHireSummary?.FullName ?? Model.OfferContext?.CandidateName ?? L["New employee"].Value)
         <div class="company-form-grid">
             <input type="hidden" asp-for="Input.BranchId" />
             <input type="hidden" asp-for="Input.EmploymentTypeId" />
@@ -652,7 +653,7 @@ else
                         </optgroup>
                     }
                 </select>
-                <small style="color: var(--dash-muted, #64748b);">@L["Grouped by position. Supervisors with an equal or higher grade level are listed."]@(Model.CanBeCompanyLeader ? " " + L["Leave as Company leader to make this hire the top-level leader."].Value : "")</small>
+                <small style="color: var(--dash-muted, #64748b);">@L["Grouped by position. Supervisors with a higher grade level are listed (same tier is allowed only for the highest active job grade)."]@(Model.CanBeCompanyLeader ? " " + L["Leave as Company leader to make this hire the top-level leader."].Value : "")</small>
                 <span asp-validation-for="Input.SuperiorId"></span>
             </label>
             <label>

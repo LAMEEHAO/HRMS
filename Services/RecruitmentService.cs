@@ -606,7 +606,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         return o.Id;
     }
 
-    public Task<EmployeeCreationResult> ConvertAsync(RecruitmentInput i, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+    public Task<EmployeeCreationResult> ConvertAsync(RecruitmentInput i, CancellationToken ct, ProcessedPicture? profilePicture = null) => lifecycle.TransactionAsync(async () =>
     {
         if (security != null) await security.RequireConversionAsync(ct);
         var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(value => value.Id == i.Id && value.DeletedAt == null, ct)
@@ -739,7 +739,8 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         var result = await employeeCreation.CreateAsync(creationInput, ct, new EmployeeCreationOptions(
             "Accepted offer conversion", "RECRUITMENT_CONVERSION",
             new PreparedIdentity(personal.EncryptedNricOrPassport, personal.NricOrPassportBlindIndex),
-            statutory is null ? null : new PreparedStatutory(statutory.EncryptedEpfNo, statutory.EncryptedSocsoNo, statutory.EncryptedEisNo, statutory.EncryptedIncomeTaxNo, statutory.TaxResidencyId)));
+            statutory is null ? null : new PreparedStatutory(statutory.EncryptedEpfNo, statutory.EncryptedSocsoNo, statutory.EncryptedEisNo, statutory.EncryptedIncomeTaxNo, statutory.TaxResidencyId),
+            profilePicture));
 
         // Transfer encrypted Bank Account from ApplicantStatutoryInfo
         if (statutory?.BankId != null && statutory.EncryptedBankAccountNo != null && !string.IsNullOrWhiteSpace(statutory.BankAccountNoLast4))

@@ -19,7 +19,7 @@
         <form method="post" asp-page="/Dashboard/Picture" asp-route-roleDashboard="@role" asp-route-kind="@Model.Kind" asp-route-id="@Model.Id" enctype="multipart/form-data" data-picture-form data-smooth-navigation="off">
             <input type="hidden" name="version" value="@Model.Version" />
             <input type="hidden" name="rotation" value="0" data-picture-rotation />
-            <header><div><span class="page-kicker">@(company ? L["Company identity"] : L["Your profile"])</span><h2 id="@(dialogId)-title">@(company ? L["Upload company logo"] : L["Update profile picture"])</h2><p>@Model.Label</p></div><button type="button" class="picture-close" aria-label="@L["Close picture editor"]" data-picture-cancel>×</button></header>
+            <header><div><span class="page-kicker">@(company ? L["Company identity"] : L["Employee profile"])</span><h2 id="@(dialogId)-title">@(company ? L["Upload company logo"] : L["Update profile picture"])</h2><p>@Model.Label</p></div><button type="button" class="picture-close" aria-label="@L["Close picture editor"]" data-picture-cancel>×</button></header>
             <div class="picture-dialog-body">
                 <label class="picture-file-label">@L["Choose an image"]<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-picture-file /></label>
                 <small>@L["JPG, PNG or WebP · up to 5 MB · no animation. Your original file is not retained."]</small>
@@ -41,7 +41,7 @@
                         <div class="picture-tools"><button type="button" data-picture-rotate>@L["Rotate 90°"]</button><button type="button" data-picture-reset>@L["Reset"]</button></div>
                     </aside>
                 </div>
-                <p class="picture-save-note">@(company ? L["Saving updates this company's logo immediately, separately from other company details. Existing unsaved details stay in the form."] : L["Only your own linked employee picture will change. Cancel keeps your current picture."])</p>
+                <p class="picture-save-note">@(company ? L["Saving updates this company's logo immediately, separately from other company details. Existing unsaved details stay in the form."] : L["Saving updates this employee's profile picture immediately, separately from other employee details. Cancel keeps the current picture."])</p>
                 <p class="picture-upload-status" data-picture-status role="status" aria-live="polite"></p>
             </div>
             <footer><button type="button" class="dashboard-button company-cancel-button" data-picture-cancel>@L["Cancel"]</button><button type="submit" class="dashboard-button company-primary-button" data-picture-save disabled>@(company ? L["Save logo"] : L["Save picture"])</button></footer>

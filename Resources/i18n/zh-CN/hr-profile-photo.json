@@ -1,0 +1,16 @@
+{
+  "Click your picture to enlarge it. Profile pictures are managed by HR.": "点击照片可放大查看。员工头像由人力资源部统一管理。",
+  "Contact HR if you need to add or update your profile picture.": "如需添加或更换头像，请联系人力资源部。",
+  "Display name and password are saved separately.": "显示名称与密码分开保存。",
+  "Employee profile picture": "员工头像",
+  "New employee": "新员工",
+  "Remove photo": "移除照片",
+  "Saving updates this employee's profile picture immediately, separately from other employee details. Cancel keeps the current picture.": "保存后会立即更新此员工的头像，与其他员工资料分开处理。点击取消将保留当前头像。",
+  "Selected employee photo preview": "已选员工照片预览",
+  "The cropped photo will be encrypted and saved when you submit this form.": "裁剪后的照片将在您提交此表单时加密保存。",
+  "Upload and crop the employee's face photo (JPG, PNG or WebP · up to 5 MB). Saved together with the employee record.": "上传并裁剪员工本人正面照片（支持 JPG、PNG 或 WebP，最大 5 MB），将与员工记录一并保存。",
+  "Upload and crop the employee's profile picture. Pictures save immediately without discarding unsaved form edits.": "上传并裁剪员工头像。头像会立即保存，不会丢失表单中尚未保存的更改。",
+  "Upload profile picture": "上传头像",
+  "Use photo": "使用此照片",
+  "optional": "选填"
+}

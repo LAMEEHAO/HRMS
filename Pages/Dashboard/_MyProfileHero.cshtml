@@ -5,15 +5,13 @@
     var name = string.IsNullOrWhiteSpace(employee.FullName) ? Model.Account!.DisplayName ?? L["Employee"].Value : employee.FullName;
     var email = Model.Account!.Email;
     var phone = Model.ContactDetail?.MobileNumber;
-    var canUpload = Model.CanEditPhoto && employee.IsActive;
+    var canAccessSettings = Model.CanEditPhoto && employee.IsActive;
     var checks = new List<(string Label, bool Complete, string Target)>();
     string SectionLink(string section, string anchor) =>
         Url.Page("/Dashboard/MyProfile", new { roleDashboard = Model.Definition.Slug, section }) + "#" + anchor;
     bool CanUpdate(string section) => Model.Tabs.Any(tab => tab.Key == section && tab.Allowed && tab.CanEdit);
     if (Model.Tabs.Any(tab => tab.Key == "emergency" && tab.Allowed && tab.CanCreate))
         checks.Add(("Add emergency contact", Model.EmergencyContacts.Count > 0, SectionLink("emergency", "profile-add-contact")));
-    if (canUpload)
-        checks.Add(("Upload photo", ProfileImageService.SafeSource(employee.PhotoUrl) != null, "#profile-photo"));
     if (CanUpdate("personal"))
         checks.Add(("Add date of birth", Model.PersonalProfile?.DateOfBirth.HasValue == true, SectionLink("personal", "profile-edit-personal")));
     if (CanUpdate("contact"))
@@ -35,10 +33,6 @@
     <div class="profile-avatar-column">
         <div class="profile-avatar-wrap" id="profile-photo">
             @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, name, "profile-avatar", employee.Id))
-            @if (canUpload)
-            {
-                @await Html.PartialAsync("_PictureEditor", new HrmsLogin.Models.PictureEditorView("employee", employee.Id, Convert.ToBase64String(employee.RowVersion), employee.PhotoUrl, name, Compact: true))
-            }
         </div>
         @await Html.PartialAsync("_MyProfileStatus", employee)
     </div>
@@ -50,7 +44,7 @@
             <p class="profile-record-name">@L["Employee record: {0}", name]</p>
         </div>
         <div class="profile-actions">
-            @if (canUpload)
+            @if (canAccessSettings)
             {
                 <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section">
                     @await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit profile"]

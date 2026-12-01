@@ -24,12 +24,19 @@ public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionS
     }
     public static async Task<bool> MayEditOwnAsync(INavigationPermissionService nav, ClaimsPrincipal user, CancellationToken ct)
     {
-        // Approved photo-only self-service, independent of personal-data editing.
-        // Target() still checks the active individual, actual employee link and company membership.
+        // Self-service Profile Settings access (display name and password), independent of personal-data editing.
         foreach (var slug in new[] { "my-profile", "my-employment-information", "my-personal-information", "my-contact-information",
             "my-emergency-contacts", "my-bank-information", "my-statutory-information", "my-dependants", "my-documents" })
             if (await nav.GetModuleAccessAsync(user, slug, ct) is not null) return true;
         return false;
+    }
+    public static async Task<bool> MayManageEmployeePhotoAsync(INavigationPermissionService nav, ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (user.GetCompanyId() is null) return false;
+        if (!nav.IsDatabaseDriven)
+            return user.FindFirstValue(ClaimTypes.Role) is "SUPER_ADMIN" or "HR_MANAGER";
+        var access = await nav.GetModuleAccessAsync(user, "employee-list", ct);
+        return access is { CanEdit: true } && access.DataScope is "COMPANY" or "ORGANIZATION";
     }
     private async Task<UserAccount> Account(ClaimsPrincipal user, CancellationToken ct)
     {
@@ -41,7 +48,7 @@ public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionS
         var actor = await Account(user, ct);
         if (kind == "employee")
         {
-            if (actor.EmployeeId != id || !await MayEditOwnAsync(navigation, user, ct)) throw new UnauthorizedAccessException();
+            if (!await MayManageEmployeePhotoAsync(navigation, user, ct)) throw new UnauthorizedAccessException();
             var employee = await db.Employees.SingleOrDefaultAsync(x => x.Id == id && x.IsActive && x.DeletedAt == null && x.CompanyId == user.GetCompanyId(), ct);
             if (employee == null || !(await companies.GetAllowedAsync(actor.Id, ct)).Any(x => x.Id == employee.CompanyId)) throw new UnauthorizedAccessException();
             return (actor, employee, null);
@@ -64,8 +71,6 @@ public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionS
             var target = await Target(user, kind, id, ct); var now = DateTimeOffset.UtcNow;
             var currentVersion = target.Employee?.RowVersion ?? target.Company!.RowVersion;
             if (!expected.SequenceEqual(currentVersion)) throw new PictureRuleException("This record changed. Refresh the page before replacing its picture.");
-            if (await db.Set<ProfileImage>().CountAsync(x => x.CreatedBy == target.Actor.Id && x.CreatedAt > now.AddHours(-1), ct) >= 20)
-                throw new PictureRuleException("The picture upload limit was reached. Try again later.");
             var imageId = Guid.NewGuid(); var url = Url(imageId); var companyId = target.Employee?.CompanyId ?? target.Company!.Id;
             var old = target.Employee is { } previousEmployee ? previousEmployee.PhotoUrl : target.Company!.LogoUrl;
             var protector = protection.CreateProtector("HRMS.ProfileImages.v1", imageId.ToString("N"));
