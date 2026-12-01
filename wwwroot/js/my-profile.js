@@ -104,17 +104,19 @@
             if (!photoTask) return;
             photoTask.remove();
             const missing = strip.querySelectorAll('[data-completion-item]');
-            if (!missing.length) {
-                const camera = root.querySelector('#profile-photo [data-picture-open]');
-                if (strip.contains(document.activeElement)) camera?.focus();
-                strip.hidden = true;
-                return;
-            }
             const total = Number(strip.dataset.checks);
             const completion = Math.round(100 * (total - missing.length) / total);
             strip.querySelector('progress').value = completion;
             strip.querySelector('[data-profile-progress-label]').textContent = root.dataset.completionMessage.replace('{0}', completion);
-            strip.querySelector('[data-profile-complete]').href = missing[0].dataset.target;
+            const link = strip.querySelector('[data-profile-complete]');
+            if (!missing.length) {
+                const camera = root.querySelector('#profile-photo [data-picture-open]');
+                if (strip.contains(document.activeElement)) camera?.focus();
+                strip.querySelector('[data-profile-checklist]').hidden = true;
+                link.hidden = true;
+                return;
+            }
+            link.href = missing[0].dataset.target;
         });
 
         openCompletionTarget(Boolean(location.hash));

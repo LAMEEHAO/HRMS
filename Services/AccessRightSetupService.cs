@@ -102,7 +102,7 @@ public sealed class AccessRightSetupService(
             .FirstOrDefaultAsync(r => r.Id == groupId && r.DeletedAt == null, cancellationToken);
         if (group is null) return null;
 
-        var modules = await db.Modules.AsNoTracking()
+        var allModules = await db.Modules.AsNoTracking()
             .Where(m => m.DeletedAt == null)
             .Select(m => new
             {
@@ -111,14 +111,46 @@ public sealed class AccessRightSetupService(
                 m.SupportsApprove, m.SupportsExport, m.IsSensitive
             })
             .ToListAsync(cancellationToken);
-        modules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode,db.CompanyAuthorizationEnabled));
+        allModules.RemoveAll(module => !ModuleCatalogPolicy.IsVisibleInSetup(module.ModuleCode, db.CompanyAuthorizationEnabled));
+
+        var structuralContainerIds = new HashSet<long>();
+        var modules = allModules;
         if (db.CompanyAuthorizationEnabled)
         {
-            modules.RemoveAll(m => m.WorkspaceScope != (db.PlatformPermissionEditor ? "SYSTEM" : "COMPANY"));
+            var targetScope = db.PlatformPermissionEditor
+                ? ModuleSetupConstants.ScopeSystem
+                : ModuleSetupConstants.ScopeCompany;
+            var byId = allModules.ToDictionary(m => m.Id);
+            var inScopeIds = allModules
+                .Where(m => m.WorkspaceScope == targetScope)
+                .Select(m => m.Id)
+                .ToHashSet();
+
+            // Retain cross-scope ancestor GROUP containers as read-only structural headers so
+            // both Company Permissions and Platform Permissions follow the exact Module Setup
+            // and left-sidebar hierarchy without ever exposing or modifying out-of-scope grants.
+            foreach (var id in inScopeIds)
+            {
+                var seen = new HashSet<long> { id };
+                var parentId = byId[id].ParentModuleId;
+                while (parentId is { } pid && seen.Add(pid) && byId.TryGetValue(pid, out var parent))
+                {
+                    if (!inScopeIds.Contains(pid) && parent.ModuleType == ModuleSetupConstants.TypeGroup)
+                    {
+                        structuralContainerIds.Add(pid);
+                    }
+                    parentId = parent.ParentModuleId;
+                }
+            }
+
+            modules = allModules
+                .Where(m => inScopeIds.Contains(m.Id) || structuralContainerIds.Contains(m.Id))
+                .ToList();
         }
 
-        var systemIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(module => module.Id).ToArray();
-        var companyIds = modules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(module => module.Id).ToArray();
+        var editableModules = modules.Where(m => !structuralContainerIds.Contains(m.Id)).ToList();
+        var systemIds = editableModules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(module => module.Id).ToArray();
+        var companyIds = editableModules.Where(module => module.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(module => module.Id).ToArray();
         var activeCompanyId = companyContext.RequireCompanyId();
         var existing = await db.RoleModulePermissions.AsNoTracking()
             .Where(p => p.RoleId == groupId
@@ -127,7 +159,7 @@ public sealed class AccessRightSetupService(
             .ToDictionaryAsync(p => p.ModuleId, cancellationToken);
 
         var allActions = await db.ModuleActions.AsNoTracking()
-            .Where(a => a.IsActive && a.DeletedAt == null)
+            .Where(a => a.IsActive && a.DeletedAt == null && a.ActionCode != "parameters.default-password")
             .OrderBy(a => a.SortOrder)
             .ThenBy(a => a.Id)
             .ToListAsync(cancellationToken);
@@ -150,7 +182,7 @@ public sealed class AccessRightSetupService(
 
         // Detect if this user group is currently the only active group with full access (CanView && CanEdit)
         // to Access Right Setup. If so, its Access Right Setup permissions are locked to prevent lockout.
-        var accessRightSetupModule = modules.FirstOrDefault(m => m.ModuleCode == ManagementCode);
+        var accessRightSetupModule = editableModules.FirstOrDefault(m => m.ModuleCode == ManagementCode);
         var hasSoleAccessRightFullAccess = false;
         if (accessRightSetupModule is not null
             && existing.TryGetValue(accessRightSetupModule.Id, out var currentGrant)
@@ -189,7 +221,8 @@ public sealed class AccessRightSetupService(
             if (!childrenByParent.TryGetValue(parentKey, out var children)) return;
             foreach (var m in children)
             {
-                var flags = existing.TryGetValue(m.Id, out var p)
+                var isStructuralContainer = structuralContainerIds.Contains(m.Id);
+                var flags = !isStructuralContainer && existing.TryGetValue(m.Id, out var p)
                     ? new ModulePermissionFlags
                     {
                         CanView = p.CanView,
@@ -202,17 +235,19 @@ public sealed class AccessRightSetupService(
                     }
                     : new ModulePermissionFlags();
 
-                var actions = allActions
-                    .Where(a => a.ModuleId == m.Id)
-                    .Select(a => new AccessRightActionItem
-                    {
-                        ActionId = a.Id,
-                        ActionCode = a.ActionCode,
-                        Label = a.Label,
-                        Description = a.Description,
-                        IsAllowed = existingActionGrants.TryGetValue(a.Id, out var ap) && ap.IsAllowed
-                    })
-                    .ToList();
+                var actions = isStructuralContainer
+                    ? new List<AccessRightActionItem>()
+                    : allActions
+                        .Where(a => a.ModuleId == m.Id)
+                        .Select(a => new AccessRightActionItem
+                        {
+                            ActionId = a.Id,
+                            ActionCode = a.ActionCode,
+                            Label = a.Label,
+                            Description = a.Description,
+                            IsAllowed = existingActionGrants.TryGetValue(a.Id, out var ap) && ap.IsAllowed
+                        })
+                        .ToList();
 
                 rows.Add(new AccessRightRow
                 {
@@ -227,13 +262,14 @@ public sealed class AccessRightSetupService(
                     Depth = depth,
                     IsModuleActive = m.IsActive && !ancestorDisabled,
                     IsDisabledByParent = ancestorDisabled,
-                    SupportsCreate = m.SupportsCreate,
-                    SupportsEdit = m.SupportsEdit,
-                    SupportsDelete = m.SupportsDelete,
-                    SupportsApprove = m.SupportsApprove,
-                    SupportsExport = m.SupportsExport,
-                    IsSensitive = m.IsSensitive,
-                    IsLockedSoleFullAccess = hasSoleAccessRightFullAccess && m.ModuleCode == ManagementCode,
+                    SupportsCreate = !isStructuralContainer && m.SupportsCreate,
+                    SupportsEdit = !isStructuralContainer && m.SupportsEdit,
+                    SupportsDelete = !isStructuralContainer && m.SupportsDelete,
+                    SupportsApprove = !isStructuralContainer && m.SupportsApprove,
+                    SupportsExport = !isStructuralContainer && m.SupportsExport,
+                    IsSensitive = !isStructuralContainer && m.IsSensitive,
+                    IsLockedSoleFullAccess = !isStructuralContainer && hasSoleAccessRightFullAccess && m.ModuleCode == ManagementCode,
+                    IsStructuralContainer = isStructuralContainer,
                     Flags = flags,
                     Actions = actions
                 });
@@ -249,7 +285,8 @@ public sealed class AccessRightSetupService(
         // clear moved pages merely because a new parent has no saved grant.
         foreach (var row in rows.AsEnumerable().Reverse())
         {
-            if (row.ModuleType == ModuleSetupConstants.TypeGroup
+            if (!row.IsStructuralContainer
+                && row.ModuleType == ModuleSetupConstants.TypeGroup
                 && (row.ModuleCode is "MY_SPACE" or "MY_TEAM"
                     || row.ModuleCode.StartsWith("SPACE_", StringComparison.Ordinal)
                     || row.ModuleCode.StartsWith("TEAM_", StringComparison.Ordinal)))
@@ -287,7 +324,8 @@ public sealed class AccessRightSetupService(
         if (matrix is null)
             return AccessRightSaveResult.Fail(Loc.T("This user group no longer exists."));
 
-        var rowByModule = matrix.Rows.ToDictionary(r => r.ModuleId);
+        var editableRows = matrix.Rows.Where(r => !r.IsStructuralContainer).ToList();
+        var rowByModule = editableRows.ToDictionary(r => r.ModuleId);
         var postedByModule = rows
             .Where(r => rowByModule.ContainsKey(r.ModuleId))
             .GroupBy(r => r.ModuleId)
@@ -315,19 +353,34 @@ public sealed class AccessRightSetupService(
 
         // A disabled group disables its entire branch. Rows are depth-first, so
         // clearing a parent naturally clears children, grandchildren and every
-        // page beneath it. This is enforced server-side as well as in the UI.
+        // page beneath it (including through read-only structural containers).
+        // This is enforced server-side as well as in the UI.
+        var clearedBranches = new HashSet<long>();
         foreach (var row in matrix.Rows)
         {
-            if (row.ParentModuleId is { } parentId
-                && desiredByModule.TryGetValue(parentId, out var parent)
-                && !parent.CanView)
+            var parentCleared = row.ParentModuleId is { } parentId
+                && (clearedBranches.Contains(parentId)
+                    || (desiredByModule.TryGetValue(parentId, out var parent) && !parent.CanView));
+
+            if (row.IsStructuralContainer)
+            {
+                if (parentCleared) clearedBranches.Add(row.ModuleId);
+                continue;
+            }
+
+            if (parentCleared)
             {
                 desiredByModule[row.ModuleId] = new ModulePermissionFlags();
+                clearedBranches.Add(row.ModuleId);
+            }
+            else if (!desiredByModule[row.ModuleId].CanView)
+            {
+                clearedBranches.Add(row.ModuleId);
             }
         }
 
-        var systemIds = matrix.Rows.Where(row => row.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(row => row.ModuleId).ToArray();
-        var companyIds = matrix.Rows.Where(row => row.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(row => row.ModuleId).ToArray();
+        var systemIds = editableRows.Where(row => row.WorkspaceScope == ModuleSetupConstants.ScopeSystem).Select(row => row.ModuleId).ToArray();
+        var companyIds = editableRows.Where(row => row.WorkspaceScope == ModuleSetupConstants.ScopeCompany).Select(row => row.ModuleId).ToArray();
         var activeCompanyId = companyContext.RequireCompanyId();
         var existing = await db.RoleModulePermissions
             .Where(p => p.RoleId == groupId
@@ -446,7 +499,7 @@ public sealed class AccessRightSetupService(
             .ToListAsync(cancellationToken);
 
         var allActions = await db.ModuleActions.AsNoTracking()
-            .Where(a => a.IsActive && a.DeletedAt == null)
+            .Where(a => a.IsActive && a.DeletedAt == null && a.ActionCode != "parameters.default-password")
             .ToListAsync(cancellationToken);
 
         foreach (var (moduleId, row) in rowByModule)
@@ -557,7 +610,7 @@ public sealed class AccessRightSetupService(
         if (source is null) return AccessRightSaveResult.Fail(Loc.T("The group to copy from no longer exists."));
 
         var posted = source.Rows
-            .Where(r => r.Flags.GrantsAnything || r.Actions.Any(a => a.IsAllowed))
+            .Where(r => !r.IsStructuralContainer && (r.Flags.GrantsAnything || r.Actions.Any(a => a.IsAllowed)))
             .Select(r => new AccessRightPostedRow
             {
                 ModuleId = r.ModuleId,

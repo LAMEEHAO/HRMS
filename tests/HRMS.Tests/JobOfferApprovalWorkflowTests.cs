@@ -292,7 +292,10 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
             ExpiryDate = today.AddDays(7),
             OfferTemplateCode = "STANDARD_PERMANENT",
             SpecialTerms = "Standard medical and dental benefits apply.",
-            OfferAction = action
+            OfferAction = action,
+            OfferPdfFileKey = "seed-offer-letter.pdf",
+            OfferPdfFileName = "OfferLetter.pdf",
+            OfferPdfChecksum = new string('A', 64)
         };
     }
 
@@ -1041,7 +1044,13 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var view = await publicSvc.CandidateViewAsync(token, _protection, default);
         var acceptInput = view.Input;
         acceptInput.DataConsent = true;
-        await publicSvc.SubmitCandidateAsync(token, acceptInput, "accept", _protection, "127.0.0.1", default);
+        var signedPdf = new StoredRecruitmentFile(
+            "seed-signed-offer.pdf",
+            "SignedOffer.pdf",
+            "application/pdf",
+            new string('B', 64),
+            "clean");
+        await publicSvc.SubmitCandidateAsync(token, acceptInput, "accept", _protection, "127.0.0.1", default, signedPdf);
 
         offer = await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == offer.Id);
         Assert.Equal(s.Ref["OFFER_STATUS:ACCEPTED"], offer.StatusId);

@@ -1,0 +1,234 @@
+@page "/Dashboard/{roleDashboard}/communications/{section}/{id:guid?}"
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@using HrmsLogin.Services
+@inject Microsoft.AspNetCore.Routing.LinkGenerator CommunicationLinks
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = Model.Title;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = Model.Section;
+    var role = Model.Definition.Slug;
+    var actionLabel = Model.IsAnnouncements ? "New announcement" : "Upload circular";
+    var detail = Model.Item;
+    var circulars = !Model.IsAnnouncements;
+}
+<link rel="stylesheet" href="~/css/my-scorecard.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/communications.css" asp-append-version="true" />
+<div class="communications my-scorecard-page @(circulars ? "circular-workspace" : "")" data-comms>
+    @if (detail != null && (Model.Manage || circulars))
+    {
+        var list = CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase);
+        <header class="announcement-top">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a class="comms-back" href="@list">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @Model.Title</a>
+                <span aria-hidden="true">/</span><strong aria-current="page">@detail.Title</strong>
+            </nav>
+            @if (Model.Access.CanManage)
+            {
+                <nav class="score-view" aria-label="Workspace">
+                    <a data-page-transition="@(Model.Manage ? "off" : null)" asp-page="/Dashboard/Communications"
+                       asp-all-route-data="@Model.Routes(Model.Manage ? null : detail.Id, area: "employee", clear: true)"
+                       aria-current="@(!Model.Manage ? "page" : null)">Employee view</a>
+                    <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(Model.Manage ? detail.Id : null, area: "manage")"
+                       aria-current="@(Model.Manage ? "page" : null)">Admin view</a>
+                </nav>
+            }
+        </header>
+    }
+    else
+    {
+    <header class="score-heading">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a><span aria-hidden="true">›</span>
+            <span>Communications</span><span aria-hidden="true">›</span>
+            @if (detail != null || Model.TemplatesPage)
+            {
+                <a href="@CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase)">@Model.Title</a>
+            }
+            else { <strong aria-current="page">@Model.Title</strong> }
+        </nav>
+        <div class="score-heading-row">
+            <div><h1>@(Model.TemplatesPage ? "Announcement templates" : Model.Title)</h1>
+                <p>@(Model.IsAnnouncements ? "Company updates and important notices." : "Official circulars and supporting documents.")</p>
+            </div>
+            @if (Model.CanManageTemplates && !Model.Access.CanManage && !Model.TemplatesPage)
+            {
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "templates", clear: true)">Templates</a>
+            }
+            @if (Model.Access.CanManage && !Model.TemplatesPage)
+            {
+                <nav class="score-view" aria-label="Workspace">
+                    <a data-page-transition="@(Model.IsAnnouncements && Model.Manage ? "off" : null)" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "employee", clear: true)" aria-current="@(!Model.Manage ? "page" : null)">Employee view</a>
+                    <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "manage", clear: true)" aria-current="@(Model.Manage ? "page" : null)">Admin view</a>
+                </nav>
+            }
+        </div>
+    </header>
+    }
+
+    @if (Model.Notice is { } notice) { <div class="comms-toast" role="status">@await Html.PartialAsync("_CorporateKpiIcon", "met") @notice</div> }
+    @if (Model.Error is { } error) { <div class="comms-toast comms-error" role="alert">@await Html.PartialAsync("_CorporateKpiIcon", "info") @error</div> }
+
+    <div class="score-workspace">
+    @if (Model.TemplatesPage)
+    {
+        @await Html.PartialAsync("_CommunicationTemplates", Model)
+    }
+    else if (circulars)
+    {
+        @if (detail == null) { @await Html.PartialAsync("_CircularList", Model) }
+        else { @await Html.PartialAsync("_CircularDetail", Model) }
+        @if (Model.Manage && (detail == null ? Model.Access.Permission.CanCreate : detail.Phase == "Draft" && Model.Access.Permission.CanEdit))
+        {
+            @await Html.PartialAsync("_CircularEditor", Model)
+        }
+    }
+    else
+    {
+        @if (detail == null || (Model.IsAnnouncements && !Model.Manage))
+        {
+            @if (Model.Manage)
+            {
+                <div class="score-tiles" aria-label="@Model.Title summary">
+                    @foreach (var tile in Model.Tiles)
+                    {
+                        var count = Model.Catalog.Count(item => Model.MatchesFilter(item, tile));
+                        <a class="score-surface score-tile" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(filter: tile)" aria-pressed="@(Model.Filter == tile ? "true" : "false")" data-empty="@(count == 0 ? "true" : null)">
+                            <span class="score-icon" data-tone="@Model.Tone(tile)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(tile))</span>
+                            <span><strong>@count</strong><small>@tile</small></span>
+                        </a>
+                    }
+                </div>
+            }
+            @if (Model.IsAnnouncements && !Model.Manage)
+            {
+                <nav class="score-view comms-tabs" aria-label="Announcement period">
+                    @foreach (var tab in new[] { "Active", "Past" })
+                    {
+                        <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(filter: tab)" aria-current="@(Model.Filter == tab ? "page" : null)">@tab</a>
+                    }
+                </nav>
+            }
+            <form method="get" class="score-surface score-filters comms-toolbar" asp-page="/Dashboard/Communications"
+                  asp-all-route-data="@Model.Routes(clear: true)" data-comms-filter>
+                <input type="hidden" name="workspace" value="@Model.Area" />
+                <input type="hidden" name="filter" value="@Model.Filter" />
+                <input type="hidden" name="category" value="@Model.Category" />
+                <input type="hidden" name="view" value="@Model.View" />
+                <label class="score-search">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "search")
+                    <input name="search" type="search" value="@Model.Search" placeholder="Search @Model.Title.ToLowerInvariant()" aria-label="Search @Model.Title.ToLowerInvariant()" maxlength="150" />
+                </label>
+                @if (!Model.IsAnnouncements)
+                {
+                    <select name="year" aria-label="Year" data-comms-auto>
+                        <option value="">All years</option>
+                        @foreach (var year in Model.Catalog.Select(item => Model.LibraryDate(item).Year).Distinct().OrderDescending())
+                        { <option value="@year" selected="@(year == Model.Year)">@year</option> }
+                    </select>
+                }
+                <button type="submit" class="dashboard-button company-cancel-button">Search</button>
+                @if (Model.Manage)
+                {
+                    <nav class="score-stages" aria-label="Status">
+                        @foreach (var chip in Model.Chips)
+                        {
+                            <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(filter: chip)" aria-current="@((Model.Filter ?? "All") == chip ? "page" : null)">@chip <span>@Model.Catalog.Count(item => Model.MatchesFilter(item, chip))</span></a>
+                        }
+                    </nav>
+                }
+                @if (!Model.IsAnnouncements)
+                {
+                    <div class="score-view" aria-label="Layout">
+                        <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(view: "cards")" aria-current="@(Model.View != "list" ? "page" : null)">Cards</a>
+                        <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(view: "list")" aria-current="@(Model.View == "list" ? "page" : null)">List</a>
+                    </div>
+                }
+                @if (Model.Manage)
+                {
+                    <div class="comms-toolbar-actions">
+                        @if (Model.IsAnnouncements)
+                        {
+                            if (Model.CanManageTemplates)
+                            { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "templates", clear: true)">Templates</a> }
+                            else
+                            { <button type="button" class="dashboard-button company-cancel-button" aria-disabled="true" title="Only Master Admin can manage templates">@await Html.PartialAsync("_CorporateKpiIcon", "lock") Templates</button> }
+                        }
+                        @if (Model.Access.Permission.CanCreate)
+                        { <button type="button" class="dashboard-button company-primary-button" data-open-comms="comms-editor">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @actionLabel</button> }
+                        else
+                        { <button type="button" class="dashboard-button company-cancel-button" aria-disabled="true" title="Create permission is required">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @actionLabel</button> }
+                    </div>
+                }
+            </form>
+            @if (!Model.IsAnnouncements)
+            {
+                <nav class="score-stages comms-category" aria-label="Circular category">
+                    @foreach (var category in CommunicationsService.Categories.Prepend(""))
+                    {
+                        <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(category: category)" aria-current="@((Model.Category ?? "") == category ? "page" : null)">@(category == "" ? "All categories" : category)</a>
+                    }
+                </nav>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <section class="score-surface comms-empty">
+                    <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", Model.IsAnnouncements ? "messages" : "book-open")</span>
+                    <h2>No @Model.Title.ToLowerInvariant() found</h2>
+                    <p>Published items for your company appear here.</p>
+                    <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(clear: true)">Clear filters</a>
+                </section>
+            }
+            else if (Model.IsAnnouncements)
+            {
+                <div class="comms-items">
+                    @foreach (var item in Model.Items)
+                    {
+                        @await Html.PartialAsync("_CommunicationListCard", (Model, item))
+                        @if (!Model.Manage && item.Id != detail?.Id)
+                        {
+                            @await Html.PartialAsync("_AnnouncementPopup", (Model, item, false))
+                        }
+                    }
+                </div>
+            }
+            else
+            {
+                @foreach (var group in Model.Items.OrderByDescending(Model.LibraryDate).GroupBy(item => new DateOnly(Model.LibraryDate(item).Year, Model.LibraryDate(item).Month, 1)))
+                {
+                    <section class="comms-month">
+                        <h2>@group.Key.ToString("MMMM yyyy")</h2>
+                        <div class="comms-items @(Model.View == "list" ? "comms-list" : "comms-grid")">
+                            @foreach (var item in group)
+                            {
+                                @await Html.PartialAsync("_CommunicationListCard", (Model, item))
+                            }
+                        </div>
+                    </section>
+                }
+            }
+        }
+        @if (detail != null)
+        {
+            @if (Model.IsAnnouncements && !Model.Manage)
+            {
+                @await Html.PartialAsync("_AnnouncementPopup", (Model, detail, true))
+            }
+            else if (Model.IsAnnouncements)
+            {
+                @await Html.PartialAsync("_AnnouncementAdminDetail", Model)
+            }
+            else
+            {
+                @await Html.PartialAsync("_CommunicationDetail", Model)
+            }
+        }
+        @if (Model.Manage && (detail == null && Model.Access.Permission.CanCreate ||
+            detail?.Phase == "Draft" && Model.Access.Permission.CanEdit))
+        {
+            @await Html.PartialAsync("_CommunicationEditor", Model)
+        }
+    }
+    </div>
+</div>
+@section Scripts { <script src="~/js/communications.js" asp-append-version="true" defer></script> }

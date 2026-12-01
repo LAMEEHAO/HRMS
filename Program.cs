@@ -449,6 +449,8 @@ builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<ICompanyEmailSettingsService, CompanyEmailSettingsService>();
 builder.Services.AddScoped<IHrmsEmailSender, SmtpHrmsEmailSender>();
+builder.Services.AddScoped<CommunicationsService>();
+builder.Services.AddHostedService<CommunicationsEmailWorker>();
 builder.Services.AddScoped<PasswordLinkService>();
 builder.Services.AddScoped<EmailTemplateRenderer>();
 builder.Services.AddScoped<EmailTemplateAdminService>();
@@ -537,16 +539,6 @@ builder.Services.AddScoped<AccFileStore>();
 builder.Services.AddScoped<AccContactImportService>();
 builder.Services.AddScoped<IAccEmailService, SmtpAccEmailService>();
 builder.Services.AddScoped<AccStockService>();
-
-// The new-user temporary password is a sensitive, encrypted global System Parameter.
-// Existing user-secret/environment configuration is migrated once for compatibility.
-builder.Services.AddScoped<DatabaseOnboardingPasswordProvider>();
-builder.Services.AddScoped<IOnboardingPasswordProvider>(services =>
-    services.GetRequiredService<DatabaseOnboardingPasswordProvider>()
-);
-builder.Services.AddScoped<IManageableOnboardingPasswordProvider>(services =>
-    services.GetRequiredService<DatabaseOnboardingPasswordProvider>()
-);
 
 builder.Services.AddScoped<PayrollCalculationService>();
 builder.Services.AddScoped<WorkingCalendarService>();

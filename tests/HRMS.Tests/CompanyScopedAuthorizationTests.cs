@@ -269,9 +269,12 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         Assert.Null(await nav.GetModuleAccessAsync(http.HttpContext.User, "system-parameter-global"));
         var globalRole = await db.Roles.SingleAsync(r => r.RoleCode == "SYSTEM_DEVELOPER");
         db.Add(new PlatformUserRole { UserId = s.User, RoleId = globalRole.Id, ValidFrom = Today.AddDays(-1) }); await db.SaveChangesAsync();
-        var global = await nav.GetModuleAccessAsync(http.HttpContext.User, "system-parameter-global");
-        Assert.NotNull(global); Assert.True(global.CanDo("parameters.default-password"));
-        Assert.False((await nav.GetModuleAccessAsync(http.HttpContext.User, "system-parameter-company"))!.CanDo("parameters.default-password"));
+        var afterHttp = Http(s.User, s.Company);
+        var navAfter = Navigation(db, afterHttp);
+        var global = await navAfter.GetModuleAccessAsync(afterHttp.HttpContext!.User, "system-parameter-global");
+        Assert.NotNull(global); Assert.True(global.CanEdit);
+        Assert.False(global.CanDo("parameters.default-password"));
+        Assert.False((await navAfter.GetModuleAccessAsync(afterHttp.HttpContext.User, "system-parameter-company"))!.CanDo("parameters.default-password"));
     }
 
     [Fact]
@@ -401,5 +404,90 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         Assert.IsType<ForbidResult>(await Page().OnPostRevokeAsync("system-developer", existing.Id, guest.Id, default));
         await Page().OnPostGrantAsync("system-developer", local.Id, s.OtherCompany, false, Today, null, default);
         Assert.True(await db.UserCompanyAccesses.AnyAsync(g => g.UserId == local.Id && g.CompanyId == s.OtherCompany));
+    }
+
+    [Fact]
+    public async Task Company_and_platform_permission_matrices_follow_module_setup_tree_order_without_cross_scope_writes()
+    {
+        var s = await SeedAsync(); var http = Http(s.User, s.Company); await using var db = fixture.NewScopedContext(s.Company, http);
+        var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+
+        // Build a cross-scope hierarchy matching live System Setup -> Current Company Admin / System Config:
+        // Root (COMPANY GROUP) -> Section A (SYSTEM GROUP, ord=3) -> Page A1 (ord=10), Page A2 (ord=30)
+        //                      -> Section B (SYSTEM GROUP, ord=4) -> Page B1 (ord=20)
+        var rootGroup = new Module { ModuleCode = "ROOT_" + suffix, ModuleName = "Root Setup", ModuleType = "GROUP", WorkspaceScope = "COMPANY", SortOrder = 9, IsActive = true };
+        db.Add(rootGroup); await db.SaveChangesAsync();
+
+        var sectionA = new Module { ModuleCode = "SECA_" + suffix, ModuleName = "Section A", ParentModuleId = rootGroup.Id, ModuleType = "GROUP", WorkspaceScope = "SYSTEM", SortOrder = 3, IsActive = true };
+        var sectionB = new Module { ModuleCode = "SECB_" + suffix, ModuleName = "Section B", ParentModuleId = rootGroup.Id, ModuleType = "GROUP", WorkspaceScope = "SYSTEM", SortOrder = 4, IsActive = true };
+        var hrGroup = new Module { ModuleCode = "HRG_" + suffix, ModuleName = "HR Group", ParentModuleId = rootGroup.Id, ModuleType = "GROUP", WorkspaceScope = "COMPANY", SortOrder = 5, IsActive = true };
+        db.AddRange(sectionA, sectionB, hrGroup); await db.SaveChangesAsync();
+
+        var pageA1 = new Module { ModuleCode = "PA1_" + suffix, ModuleName = "Page A1", ParentModuleId = sectionA.Id, ModuleType = "PAGE", RouteSlug = "pa1-" + suffix.ToLowerInvariant(), WorkspaceScope = "COMPANY", SortOrder = 10, IsActive = true, SupportsEdit = true };
+        var pageA2 = new Module { ModuleCode = "PA2_" + suffix, ModuleName = "Page A2", ParentModuleId = sectionA.Id, ModuleType = "PAGE", RouteSlug = "pa2-" + suffix.ToLowerInvariant(), WorkspaceScope = "COMPANY", SortOrder = 30, IsActive = true };
+        var pageB1 = new Module { ModuleCode = "PB1_" + suffix, ModuleName = "Page B1", ParentModuleId = sectionB.Id, ModuleType = "PAGE", RouteSlug = "pb1-" + suffix.ToLowerInvariant(), WorkspaceScope = "COMPANY", SortOrder = 20, IsActive = true };
+        var platformInHr = new Module { ModuleCode = "SYS_" + suffix, ModuleName = "Platform In HR", ParentModuleId = hrGroup.Id, ModuleType = "PAGE", RouteSlug = "sys-" + suffix.ToLowerInvariant(), WorkspaceScope = "SYSTEM", SortOrder = 1, IsActive = true };
+        db.AddRange(pageA1, pageA2, pageB1, platformInHr); await db.SaveChangesAsync();
+
+        var service = new AccessRightSetupService(db, new HrmsAuditWriter(db, http), new NavigationCacheSignal(), new CurrentCompanyContext(http));
+
+        // 1. Company Permissions keeps Section A & Section B as read-only structural containers under Root Setup,
+        //    so Page B1 (ord=20) stays inside Section B instead of jumping before Page A2 (ord=30) at root!
+        var companyMatrix = (await service.GetMatrixAsync(s.Role))!;
+        var branchCodes = companyMatrix.Rows
+            .Where(r => r.ModuleCode.EndsWith("_" + suffix, StringComparison.Ordinal))
+            .Select(r => (r.ModuleCode, r.Depth, r.IsStructuralContainer))
+            .ToArray();
+        Assert.Equal(
+            [
+                ("ROOT_" + suffix, 0, false),
+                ("SECA_" + suffix, 1, true),
+                ("PA1_" + suffix, 2, false),
+                ("PA2_" + suffix, 2, false),
+                ("SECB_" + suffix, 1, true),
+                ("PB1_" + suffix, 2, false),
+                ("HRG_" + suffix, 1, false)
+            ],
+            branchCodes);
+
+        // 2. Saving Company Permissions grants child pages cleanly and NEVER writes a permission row for SYSTEM containers
+        var saveOk = await service.SaveAsync(s.Role,
+        [
+            new AccessRightPostedRow { ModuleId = rootGroup.Id, CanView = true },
+            new AccessRightPostedRow { ModuleId = sectionA.Id, CanView = true }, // forged cross-scope container must be ignored
+            new AccessRightPostedRow { ModuleId = pageA1.Id, CanView = true, CanEdit = true },
+            new AccessRightPostedRow { ModuleId = pageB1.Id, CanView = true }
+        ], s.User, true);
+        Assert.True(saveOk.Succeeded, saveOk.Message);
+        Assert.True(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.CompanyId == s.Company && p.ModuleId == pageA1.Id && p.CanEdit));
+        Assert.True(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.CompanyId == s.Company && p.ModuleId == pageB1.Id && p.CanView));
+        Assert.False(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.ModuleId == sectionA.Id));
+
+        // 3. Clearing editable Root Setup cascades THROUGH structural containers Section A & B to clear child pages
+        var cascadeOk = await service.SaveAsync(s.Role,
+        [
+            new AccessRightPostedRow { ModuleId = pageA1.Id, CanView = true, CanEdit = true },
+            new AccessRightPostedRow { ModuleId = pageB1.Id, CanView = true }
+        ], s.User, true);
+        Assert.True(cascadeOk.Succeeded, cascadeOk.Message);
+        Assert.False(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.CompanyId == s.Company && p.ModuleId == pageA1.Id));
+        Assert.False(await db.RoleModulePermissions.AnyAsync(p => p.RoleId == s.Role && p.CompanyId == s.Company && p.ModuleId == pageB1.Id));
+
+        // 4. Platform Permissions keeps Root Setup & HR Group as structural containers so Platform In HR stays nested
+        db.PlatformPermissionEditor = true;
+        var platformMatrix = (await service.GetMatrixAsync(s.Role))!;
+        var platformBranch = platformMatrix.Rows
+            .Where(r => r.ModuleCode.EndsWith("_" + suffix, StringComparison.Ordinal))
+            .Select(r => (r.ModuleCode, r.Depth, r.IsStructuralContainer))
+            .ToArray();
+        Assert.Equal(
+            [
+                ("ROOT_" + suffix, 0, true),
+                ("SECA_" + suffix, 1, false),
+                ("SECB_" + suffix, 1, false),
+                ("HRG_" + suffix, 1, true),
+                ("SYS_" + suffix, 2, false)
+            ],
+            platformBranch);
     }
 }

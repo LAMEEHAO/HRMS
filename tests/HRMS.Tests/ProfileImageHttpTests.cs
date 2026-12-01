@@ -43,6 +43,8 @@ public sealed partial class ProfileImageTests
         var navigation = new NotificationTests.TestNavigation();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(PictureModel).Assembly.GetName().Name, ContentRootPath = root, WebRootPath = Path.Combine(root, "wwwroot"), EnvironmentName = "Development" });
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddLocalization();
+        builder.Services.AddSingleton(new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root, "Resources", "i18n")));
         builder.Services.AddSingleton(new WebIdentity(Principal(s.Actor, s.Company), Principal(s.Other, s.Company)));
         builder.Services.AddAuthentication("ImageFixture").AddScheme<AuthenticationSchemeOptions, PictureAuthentication>("ImageFixture", _ => { });
         builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddRazorPages().AddApplicationPart(typeof(PictureModel).Assembly);
@@ -53,7 +55,6 @@ public sealed partial class ProfileImageTests
         builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>(); builder.Services.AddScoped<ProfileImageService>(); builder.Services.AddScoped<HrSetupWriteService>();
         builder.Services.AddScoped<ProfileDisplayNameService>();
         builder.Services.AddSingleton<Microsoft.AspNetCore.Identity.IPasswordHasher<UserAccount>>(SqlServerFixture.Hasher);
-        builder.Services.AddSingleton<IOnboardingPasswordProvider>(new OnboardingPasswordProvider(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Onboarding:DefaultPassword"] = "Fictional-Default!123" }).Build()));
         builder.Services.Configure<HrmsLogin.Options.AuthenticationOptions>(_ => { }); builder.Services.AddScoped<PasswordChangeService>();
         builder.Services.AddScoped<EmployeeLifecycleService>(); builder.Services.AddScoped<AddEmployeeAccessService>(); builder.Services.AddScoped<AccountAdministrationService>();
         builder.Services.AddScoped(sp => PersonalDataProtector.CreateForStandaloneVerifier(Keys, sp.GetRequiredService<IWebHostEnvironment>()));
@@ -65,7 +66,7 @@ public sealed partial class ProfileImageTests
             const string profile = "/Dashboard/hr-manager/my-profile";
             const string settings = "/Dashboard/hr-manager/profile-settings";
             var page = await client.GetAsync(profile); var html = await page.Content.ReadAsStringAsync(); Assert.True(page.StatusCode == HttpStatusCode.OK, html);
-            Assert.Contains("Edit profile", html); Assert.DoesNotContain("data-picture-editor", html); Assert.DoesNotContain("Save display name", html);
+            Assert.Contains("Edit profile", html); Assert.Contains("data-picture-editor", html); Assert.DoesNotContain("Save display name", html);
             html = await client.GetStringAsync(settings); Assert.Contains("data-picture-editor", html); Assert.Contains("Change picture", html); Assert.Contains("picture-editor.js", html);
             var csrf = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value); Assert.NotEmpty(csrf);
             Assert.Contains("data-photo-dialog", html); Assert.Contains("profile-photo-viewer.js", html); Assert.Contains("Save display name", html);
@@ -119,6 +120,30 @@ public sealed partial class ProfileImageTests
             var updated = await Upload("employee", s.Employee, saved.Version, csrf); Assert.Equal(HttpStatusCode.OK, updated.StatusCode); Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(saved.Url)).StatusCode);
             navigation.Edit = true; navigation.OnlyModule = null;
             html = await client.GetStringAsync(profile); Assert.Contains("data-picture-owner=\"employee-" + s.Employee, html); Assert.Contains("/ProfileImages/", html);
+
+            // Match the production index so the test catches a primary-contact swap in the wrong write order.
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE UNIQUE INDEX UX_employee_emergency_primary
+                ON dbo.employee_emergency_contacts(employee_id) WHERE is_primary=1;
+                """);
+            async Task SaveProfileSection(string handler, Dictionary<string, string> fields)
+            {
+                fields["__RequestVerificationToken"] = csrf;
+                using var response = await client.PostAsync(profile + "?handler=" + handler, new FormUrlEncodedContent(fields));
+                Assert.True(response.StatusCode == HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync());
+            }
+
+            await SaveProfileSection("SavePersonal", new() { ["personal.DateOfBirth"] = "1990-01-01" });
+            await SaveProfileSection("SavePersonal", new() { ["personal.DateOfBirth"] = "1990-01-02" });
+            await SaveProfileSection("SaveContact", new() { ["contact.PersonalEmail"] = "profile@example.invalid", ["contact.MobileNumber"] = "+60123456789" });
+            await SaveProfileSection("SaveContact", new() { ["contact.PersonalEmail"] = "updated@example.invalid", ["contact.MobileNumber"] = "+60123456780" });
+            await SaveProfileSection("SaveEmergency", new() { ["emergency.ContactName"] = "First contact", ["emergency.ContactNumber"] = "+60123456781", ["emergency.IsPrimary"] = "true" });
+            var firstContactId = await db.EmployeeEmergencyContacts.Where(c => c.EmployeeId == s.Employee && c.IsPrimary).Select(c => c.Id).SingleAsync();
+            await SaveProfileSection("SaveEmergency", new() { ["emergency.ContactName"] = "Second contact", ["emergency.ContactNumber"] = "+60123456782", ["emergency.IsPrimary"] = "true" });
+            await SaveProfileSection("SaveEmergency", new() { ["emergency.Id"] = firstContactId.ToString(), ["emergency.ContactName"] = "Updated first contact", ["emergency.ContactNumber"] = "+60123456781", ["emergency.IsPrimary"] = "true" });
+            Assert.Equal("Updated first contact", await db.EmployeeEmergencyContacts.Where(c => c.EmployeeId == s.Employee && c.IsPrimary).Select(c => c.ContactName).SingleAsync());
+            Assert.Contains("Profile 100% complete", await client.GetStringAsync(profile));
+
             var companyPath = "/Dashboard/hr-manager/module/company?mode=edit&id=" + s.Company;
             var companyPage = await client.GetAsync(companyPath); var companyHtml = await companyPage.Content.ReadAsStringAsync(); Assert.True(companyPage.StatusCode == HttpStatusCode.OK, companyHtml);
             Assert.Contains("Fit entire logo", companyHtml); Assert.Contains("Landscape", companyHtml); Assert.Contains("data-picture-kind=\"company\"", companyHtml);

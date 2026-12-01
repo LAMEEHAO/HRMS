@@ -1,37 +1,37 @@
+using System.Globalization;
 using HrmsLogin.Data;
+using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
+[RequestSizeLimit(12 * 1024 * 1024)]
 public sealed class OfferLetterTemplatesModel(
     HrmsDbContext db,
     RecruitmentSecurity security,
-    INavigationPermissionService navigation) : PageModel
+    INavigationPermissionService navigation,
+    IRecruitmentFileStorage storage,
+    IHrmsAuditWriter audit,
+    EmployeeLifecycleService lifecycle) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess? Access { get; private set; }
     public string CompanyName { get; private set; } = "Company";
     public bool CanOpenEmailTemplates { get; private set; }
+    public bool CanCreateTemplates => Access?.CanCreate == true;
+    public bool CanEditTemplates => Access?.CanEdit == true;
+    public bool CanDeleteTemplates => Access?.CanDelete == true;
 
-    [BindProperty(SupportsGet = true)]
-    public string? Template { get; set; }
+    public List<CompanyOfferLetterTemplate> MasterTemplates { get; private set; } = [];
 
-    public string ActiveTemplateCode { get; private set; } = "STANDARD_PERMANENT";
-
-    public sealed record TemplatePreviewItem(
-        string Code,
-        string Title,
-        string Summary,
-        string EmploymentTypeLabel,
-        string PreviewHtml);
-
-    public List<TemplatePreviewItem> Templates { get; private set; } = [];
+    [TempData] public string? Message { get; set; }
+    [TempData] public string? ErrorMessage { get; set; }
 
     private async Task<bool> AuthorizeAsync(CancellationToken ct)
     {
@@ -42,115 +42,355 @@ public sealed class OfferLetterTemplatesModel(
         return RecruitmentStageAccess.HasCompanyScope(Access);
     }
 
-    public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
+    private async Task LoadPageStateAsync(CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Forbid();
-
-        if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage(new { roleDashboard = Definition.Slug, Template });
-        }
-
         var companyId = security.Company;
         var companyInfo = await db.Companies.AsNoTracking()
             .Where(c => c.Id == companyId)
             .Select(c => new { c.CompanyName })
             .FirstOrDefaultAsync(ct);
-
-        CompanyName = !string.IsNullOrWhiteSpace(companyInfo?.CompanyName) ? companyInfo.CompanyName : "Sample Company Sdn Bhd";
-        var branchName = await db.BranchSites.AsNoTracking()
-            .Where(b => b.CompanyId == companyId && b.DeletedAt == null && b.IsActive)
-            .OrderByDescending(b => b.IsHeadOffice)
-            .ThenBy(b => b.Id)
-            .Select(b => b.SiteName)
-            .FirstOrDefaultAsync(ct) ?? "Head Office";
+        CompanyName = !string.IsNullOrWhiteSpace(companyInfo?.CompanyName) ? companyInfo.CompanyName : "Company";
 
         var emailAccess = await navigation.GetModuleAccessAsync(User, EmailTemplateAdminService.CompanySlug, ct);
         CanOpenEmailTemplates = emailAccess != null;
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var startDate = today.AddDays(30);
-        var expiryDate = today.AddDays(7);
+        MasterTemplates = await db.Set<CompanyOfferLetterTemplate>().AsNoTracking()
+            .Where(t => t.CompanyId == companyId && t.DeletedAt == null)
+            .OrderByDescending(t => t.IsActive)
+            .ThenByDescending(t => t.UpdatedAt ?? t.CreatedAt)
+            .ThenByDescending(t => t.Id)
+            .ToListAsync(ct);
+    }
 
-        Templates =
-        [
-            new TemplatePreviewItem(
-                "STANDARD_PERMANENT",
-                Loc.T(RecruitmentRules.OfferTemplateTitle("STANDARD_PERMANENT")),
-                Loc.T("Standard offer layout for permanent full-time positions with standard probation and benefits."),
-                Loc.T("Permanent"),
-                RecruitmentService.BuildOfferLetterHtml(
-                    candidateName: "Aisyah Rahman",
-                    positionTitle: "Senior Software Engineer",
-                    companyName: CompanyName,
-                    departmentName: "Engineering",
-                    branchName: branchName,
-                    managerName: "Daniel Lim",
-                    employmentTypeName: "Permanent",
-                    offerNo: "OFF-2026-SAMPLE",
-                    offerDate: today,
-                    basicSalary: 7500m,
-                    salaryFrequency: "Monthly",
-                    proposedStartDate: startDate,
-                    probationMonths: 3,
-                    contractEndDate: null,
-                    expiryDate: expiryDate,
-                    templateCode: "STANDARD_PERMANENT",
-                    specialTerms: "Eligible for annual performance bonus, medical insurance coverage, and hybrid work arrangement upon confirmation.")),
-            new TemplatePreviewItem(
-                "FIXED_TERM_CONTRACT",
-                Loc.T(RecruitmentRules.OfferTemplateTitle("FIXED_TERM_CONTRACT")),
-                Loc.T("Contract offer layout including an explicit Contract End Date row alongside salary and probation details."),
-                Loc.T("Fixed-Term Contract"),
-                RecruitmentService.BuildOfferLetterHtml(
-                    candidateName: "Jason Tan",
-                    positionTitle: "Project Coordinator",
-                    companyName: CompanyName,
-                    departmentName: "Operations",
-                    branchName: branchName,
-                    managerName: "Nurul Huda",
-                    employmentTypeName: "Contract / Fixed-Term",
-                    offerNo: "OFF-2026-SAMPLE",
-                    offerDate: today,
-                    basicSalary: 5200m,
-                    salaryFrequency: "Monthly",
-                    proposedStartDate: startDate,
-                    probationMonths: 1,
-                    contractEndDate: startDate.AddYears(1).AddDays(-1),
-                    expiryDate: expiryDate,
-                    templateCode: "FIXED_TERM_CONTRACT",
-                    specialTerms: "This is a 12-month fixed-term contract assignment. Renewal is subject to project requirements and mutual written agreement.")),
-            new TemplatePreviewItem(
-                "EXECUTIVE_OFFER",
-                Loc.T(RecruitmentRules.OfferTemplateTitle("EXECUTIVE_OFFER")),
-                Loc.T("Senior leadership and C-suite offer layout highlighting executive compensation and special terms."),
-                Loc.T("Permanent (Executive)"),
-                RecruitmentService.BuildOfferLetterHtml(
-                    candidateName: "Dr. Kavitha Nair",
-                    positionTitle: "Chief Executive Officer",
-                    companyName: CompanyName,
-                    departmentName: "Executive Management",
-                    branchName: branchName,
-                    managerName: "Board of Directors",
-                    employmentTypeName: "Permanent",
-                    offerNo: "OFF-2026-SAMPLE",
-                    offerDate: today,
-                    basicSalary: 25000m,
-                    salaryFrequency: "Monthly",
-                    proposedStartDate: startDate,
-                    probationMonths: 6,
-                    contractEndDate: null,
-                    expiryDate: expiryDate,
-                    templateCode: "EXECUTIVE_OFFER",
-                    specialTerms: "Includes executive car allowance, annual leadership incentive plan subject to KPI targets, and 3 months' mutual notice period post-confirmation."))
-        ];
+    public async Task<IActionResult> OnGetAsync(string? roleDashboard, CancellationToken ct)
+    {
+        if (!await AuthorizeAsync(ct)) return Forbid();
 
-        var requested = (Template ?? "").Trim().ToUpperInvariant();
-        if (Templates.Any(t => t.Code == requested))
+        if (string.IsNullOrWhiteSpace(roleDashboard) || !string.Equals(roleDashboard, Definition.Slug, StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage(new { roleDashboard = Definition.Slug });
+
+        await LoadPageStateAsync(ct);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostUploadAsync(
+        string? roleDashboard,
+        string title,
+        string? employmentTypeLabel,
+        string? versionLabel,
+        string? description,
+        IFormFile? templateFile,
+        CancellationToken ct)
+    {
+        if (!await AuthorizeAsync(ct) || !CanCreateTemplates) return Forbid();
+
+        var trimmedTitle = (title ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(trimmedTitle) || trimmedTitle.Length > 200)
         {
-            ActiveTemplateCode = requested;
+            ErrorMessage = Loc.T("Enter a template title (up to 200 characters).");
+            return RedirectToPage(new { roleDashboard = Definition.Slug });
+        }
+        if (templateFile == null || templateFile.Length == 0)
+        {
+            ErrorMessage = Loc.T("Choose a Word (.docx) or PDF (.pdf) master offer letter template file.");
+            return RedirectToPage(new { roleDashboard = Definition.Slug });
         }
 
-        return Page();
+        StoredRecruitmentFile? stored = null;
+        try
+        {
+            stored = await storage.StoreOfferTemplateFileAsync(templateFile, ct);
+            var companyId = security.Company;
+            var actorId = security.Actor;
+            var now = DateTimeOffset.UtcNow;
+            var cleanVersion = string.IsNullOrWhiteSpace(versionLabel) ? "v1.0" : versionLabel.Trim();
+            if (cleanVersion.Length > 50) cleanVersion = cleanVersion[..50];
+            var cleanEmpType = string.IsNullOrWhiteSpace(employmentTypeLabel) ? null : employmentTypeLabel.Trim();
+            if (cleanEmpType?.Length > 100) cleanEmpType = cleanEmpType[..100];
+            var cleanDesc = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+            if (cleanDesc?.Length > 1000) cleanDesc = cleanDesc[..1000];
+
+            await lifecycle.TransactionAsync(async () =>
+            {
+                var entity = new CompanyOfferLetterTemplate
+                {
+                    CompanyId = companyId,
+                    Title = trimmedTitle,
+                    EmploymentTypeLabel = cleanEmpType,
+                    Description = cleanDesc,
+                    VersionLabel = cleanVersion,
+                    FileObjectKey = stored.Key,
+                    FileName = stored.Name,
+                    ContentType = stored.ContentType,
+                    FileSizeBytes = templateFile.Length,
+                    Checksum = stored.Checksum,
+                    IsActive = true,
+                    CreatedAt = now,
+                    CreatedBy = actorId,
+                    UpdatedAt = now,
+                    UpdatedBy = actorId
+                };
+                db.Set<CompanyOfferLetterTemplate>().Add(entity);
+                await db.SaveChangesAsync(ct);
+
+                audit.Record("Company offer template", AuditAction.Create, entity.Id,
+                    $"Uploaded company master offer letter template '{entity.Title}' ({entity.VersionLabel})",
+                    new { companyId, entity.Id, entity.Title, entity.VersionLabel, entity.FileName });
+                return entity.Id;
+            }, ct);
+
+            Message = Loc.T("Master template '{0}' uploaded.", trimmedTitle);
+        }
+        catch (EmployeeRuleException ex)
+        {
+            if (stored != null) storage.RemoveUncommitted(stored.Key);
+            ErrorMessage = ex.Message;
+        }
+        catch (DbUpdateException)
+        {
+            if (stored != null) storage.RemoveUncommitted(stored.Key);
+            ErrorMessage = Loc.T("The template could not be saved. Refresh and try again.");
+        }
+
+        return RedirectToPage(new { roleDashboard = Definition.Slug });
+    }
+
+    public async Task<IActionResult> OnPostReplaceAsync(
+        string? roleDashboard,
+        long id,
+        string? versionLabel,
+        string? description,
+        IFormFile? templateFile,
+        string? title = null,
+        string? employmentTypeLabel = null,
+        CancellationToken ct = default)
+    {
+        if (!await AuthorizeAsync(ct) || !CanEditTemplates) return Forbid();
+
+        var hasFile = templateFile != null && templateFile.Length > 0;
+        var hasMetadata = title != null || employmentTypeLabel != null || !string.IsNullOrWhiteSpace(versionLabel) || description != null;
+        if (!hasFile && !hasMetadata)
+        {
+            ErrorMessage = Loc.T("Enter updated template details or choose a replacement Word (.docx) or PDF (.pdf) file.");
+            return RedirectToPage(new { roleDashboard = Definition.Slug });
+        }
+
+        if (title != null)
+        {
+            var trimmedTitle = title.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedTitle) || trimmedTitle.Length > 200)
+            {
+                ErrorMessage = Loc.T("Enter a template title (up to 200 characters).");
+                return RedirectToPage(new { roleDashboard = Definition.Slug });
+            }
+        }
+
+        StoredRecruitmentFile? stored = null;
+        try
+        {
+            if (hasFile)
+                stored = await storage.StoreOfferTemplateFileAsync(templateFile!, ct);
+
+            var companyId = security.Company;
+            var actorId = security.Actor;
+            var now = DateTimeOffset.UtcNow;
+
+            await lifecycle.TransactionAsync(async () =>
+            {
+                var entity = await db.Set<CompanyOfferLetterTemplate>()
+                    .SingleOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId && t.DeletedAt == null, ct)
+                    ?? throw new EmployeeRuleException(Loc.T("Master template is unavailable."));
+
+                if (title != null)
+                    entity.Title = title.Trim();
+
+                if (employmentTypeLabel != null)
+                {
+                    var emp = employmentTypeLabel.Trim();
+                    entity.EmploymentTypeLabel = string.IsNullOrEmpty(emp) ? null : (emp.Length > 100 ? emp[..100] : emp);
+                }
+
+                if (!string.IsNullOrWhiteSpace(versionLabel))
+                {
+                    var v = versionLabel.Trim();
+                    entity.VersionLabel = v.Length > 50 ? v[..50] : v;
+                }
+
+                if (description != null)
+                {
+                    var d = description.Trim();
+                    entity.Description = string.IsNullOrEmpty(d) ? null : (d.Length > 1000 ? d[..1000] : d);
+                }
+
+                if (stored != null)
+                {
+                    entity.FileObjectKey = stored.Key;
+                    entity.FileName = stored.Name;
+                    entity.ContentType = stored.ContentType;
+                    entity.FileSizeBytes = templateFile!.Length;
+                    entity.Checksum = stored.Checksum;
+                }
+
+                entity.UpdatedAt = now;
+                entity.UpdatedBy = actorId;
+                await db.SaveChangesAsync(ct);
+
+                audit.Record("Company offer template", AuditAction.Update, entity.Id,
+                    $"Updated company master offer letter template '{entity.Title}' ({entity.VersionLabel})",
+                    new { companyId, entity.Id, entity.Title, entity.VersionLabel, entity.FileName, replacedFile = stored != null });
+                return entity.Id;
+            }, ct);
+
+            Message = Loc.T("Master template updated.");
+        }
+        catch (EmployeeRuleException ex)
+        {
+            if (stored != null) storage.RemoveUncommitted(stored.Key);
+            ErrorMessage = ex.Message;
+        }
+        catch (DbUpdateException)
+        {
+            if (stored != null) storage.RemoveUncommitted(stored.Key);
+            ErrorMessage = Loc.T("The template changed. Refresh and try again.");
+        }
+
+        return RedirectToPage(new { roleDashboard = Definition.Slug });
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(string? roleDashboard, long id, CancellationToken ct)
+    {
+        if (!await AuthorizeAsync(ct) || !CanDeleteTemplates) return Forbid();
+        var companyId = security.Company;
+        var actorId = security.Actor;
+        var now = DateTimeOffset.UtcNow;
+
+        try
+        {
+            await lifecycle.TransactionAsync(async () =>
+            {
+                var entity = await db.Set<CompanyOfferLetterTemplate>()
+                    .SingleOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId && t.DeletedAt == null, ct)
+                    ?? throw new EmployeeRuleException(Loc.T("Master template is unavailable."));
+
+                entity.DeletedAt = now;
+                entity.IsActive = false;
+                entity.UpdatedAt = now;
+                entity.UpdatedBy = actorId;
+                await db.SaveChangesAsync(ct);
+
+                audit.Record("Company offer template", AuditAction.Delete, entity.Id,
+                    $"Removed company master offer letter template '{entity.Title}'",
+                    new { companyId, entity.Id, entity.Title });
+                return entity.Id;
+            }, ct);
+            Message = Loc.T("Master template removed.");
+        }
+        catch (EmployeeRuleException ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+
+        return RedirectToPage(new { roleDashboard = Definition.Slug });
+    }
+
+    public async Task<IActionResult> OnGetPreviewAsync(string? roleDashboard, long id, CancellationToken ct)
+    {
+        if (!await AuthorizeAsync(ct)) return Forbid();
+        var companyId = security.Company;
+        var entity = await db.Set<CompanyOfferLetterTemplate>().AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId && t.DeletedAt == null, ct);
+        if (entity == null) return NotFound();
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+
+        try
+        {
+            var bytes = await storage.ReadVerifiedBytesAsync(entity.FileObjectKey, entity.Checksum, ct);
+            var safeName = SanitizeFileName(entity.FileName);
+            var isPdf = string.Equals(entity.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+                || safeName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
+            if (isPdf)
+            {
+                var headerFileName = safeName.Replace("\"", "", StringComparison.Ordinal)
+                    .Replace("\r", "", StringComparison.Ordinal)
+                    .Replace("\n", "", StringComparison.Ordinal);
+                Response.Headers["Content-Disposition"] = $"inline; filename=\"{headerFileName}\"";
+                return File(bytes, "application/pdf");
+            }
+
+            Response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+            var html = DocxHtmlPreviewRenderer.RenderHtml(bytes, safeName);
+            return Content(html, "text/html; charset=utf-8");
+        }
+        catch (FileNotFoundException)
+        {
+            return NotFound(Loc.T("The template file was not found in storage."));
+        }
+        catch (EmployeeRuleException ex)
+        {
+            return StatusCode(503, ex.Message);
+        }
+    }
+
+    public async Task<IActionResult> OnGetDownloadAsync(string? roleDashboard, long id, CancellationToken ct)
+    {
+        if (!await AuthorizeAsync(ct)) return Forbid();
+        var companyId = security.Company;
+        var entity = await db.Set<CompanyOfferLetterTemplate>().AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId && t.DeletedAt == null, ct);
+        if (entity == null) return NotFound();
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        try
+        {
+            var bytes = await storage.ReadVerifiedBytesAsync(entity.FileObjectKey, entity.Checksum, ct);
+            await lifecycle.TransactionAsync(async () =>
+            {
+                audit.Record("Company offer template", AuditAction.Update, entity.Id,
+                    $"Downloaded master offer template '{entity.Title}'",
+                    new { companyId, entity.Id, entity.FileName });
+                await Task.CompletedTask;
+                return true;
+            }, ct);
+            return File(bytes, entity.ContentType, SanitizeFileName(entity.FileName));
+        }
+        catch (FileNotFoundException)
+        {
+            return NotFound(Loc.T("The template file was not found in storage."));
+        }
+        catch (EmployeeRuleException ex)
+        {
+            return StatusCode(503, ex.Message);
+        }
+    }
+
+    private static string SanitizeFileName(string? fileName)
+    {
+        var safeName = Path.GetFileName((fileName ?? "").Replace('\\', '/'));
+        return string.IsNullOrWhiteSpace(safeName) ? "OfferTemplate" : safeName;
+    }
+
+    public static string FormatFileSize(long bytes)
+    {
+        if (bytes >= 1024 * 1024)
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.0} MB");
+
+        return $"{Math.Max(1, (bytes + 1023) / 1024)} KB";
+    }
+
+    public static string FormatRelativeUpdated(DateTimeOffset timestamp)
+    {
+        var days = Math.Max(0, (int)Math.Floor((DateTimeOffset.UtcNow - timestamp).TotalDays));
+        if (days == 0) return Loc.T("Updated today");
+        if (days == 1) return Loc.T("Updated 1 day ago");
+        if (days < 7) return Loc.T("Updated {0} days ago", days);
+        if (days < 14) return Loc.T("Updated 1 week ago");
+        if (days < 30) return Loc.T("Updated {0} weeks ago", days / 7);
+        if (days < 60) return Loc.T("Updated 1 month ago");
+        return Loc.T("Updated {0} months ago", days / 30);
     }
 }

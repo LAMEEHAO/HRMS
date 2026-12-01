@@ -119,9 +119,12 @@ public sealed class RecruitmentInput
     public DateOnly? ContractEndDate { get; set; }
     public decimal BasicSalary { get; set; }
     [StringLength(30)] public string SalaryFrequency { get; set; } = "MONTHLY";
-    [StringLength(60)] public string OfferTemplateCode { get; set; } = "STANDARD_PERMANENT";
+    [StringLength(60)] public string OfferTemplateCode { get; set; } = "UPLOADED_PDF";
     [StringLength(2000)] public string? SpecialTerms { get; set; }
     [StringLength(30)] public string? OfferAction { get; set; }
+    [StringLength(100)] public string? OfferPdfFileKey { get; set; }
+    [StringLength(255)] public string? OfferPdfFileName { get; set; }
+    [StringLength(64)] public string? OfferPdfChecksum { get; set; }
     public long BranchId { get; set; }
     public long? SuperiorId { get; set; }
     public long EmploymentTypeId { get; set; }

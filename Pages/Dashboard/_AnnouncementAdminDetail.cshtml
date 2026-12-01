@@ -1,0 +1,337 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@{
+    var item = Model.Item!;
+    var status = Model.Status(item);
+    var routes = Model.Routes(item.Id, area: "manage");
+    var total = Model.Acknowledgements.Count;
+    var acknowledged = Model.Acknowledgements.Count(row => row.At.HasValue);
+    var pending = total - acknowledged;
+    var emailable = Model.Acknowledgements.Count(row => !row.At.HasValue && row.HasEmail);
+    var percent = total == 0 ? 0 : (int)Math.Round(100d * acknowledged / total);
+    var sent = Model.Deliveries.GetValueOrDefault("Sent");
+    var elapsed = item.StartsAt is { } began && item.EndsAt is { } expires && expires > began
+        ? (int)Math.Round(Math.Clamp((Model.Now - began).TotalSeconds / (expires - began).TotalSeconds, 0, 1) * 100)
+        : item.StartsAt <= Model.Now ? 50 : 0;
+    var companyName = Model.Companies.FirstOrDefault(company => company.Id == item.CompanyId)?.Name ?? "HRMS";
+    var inFlight = Model.Deliveries.GetValueOrDefault("Queued") + Model.Deliveries.GetValueOrDefault("Sending");
+    var expiry = item.EndsAt - Model.Now;
+    var countdown = expiry is { TotalHours: > 0 } remaining
+        ? remaining.TotalHours <= 24 ? $"Expires in {Math.Ceiling(remaining.TotalHours)}h"
+        : $"Expires in {Math.Ceiling(remaining.TotalDays)}d" : null;
+    var tiles = new[] {
+        ("Recipients", Model.AudienceAccountCount, "user-check", "active", "ack", ""),
+        ("Emails sent", sent, "mail", "active", "activity", "email"),
+        ("Acknowledged", acknowledged, "met", "complete", "ack", "acknowledged"),
+        ("Pending", pending, "missing", "action", "ack", "pending")
+    };
+    var emailStep = Model.RecipientCount > 0 || inFlight > 0;
+    var checklistStep = emailStep ? 2 : 3;
+    var allDone = !emailStep && pending == 0;
+    var previewDate = item.PublishedAt ?? item.CreatedAt;
+    var emailLock = Model.CanSendAnnouncementMail ? null : "Requires an active announcement, enabled email delivery and approval for the audience.";
+}
+<div class="announcement-admin" data-announcement-admin>
+    <section class="score-surface announcement-hero" aria-label="Announcement">
+        <div class="announcement-hero-main">
+            <div class="comms-meta">
+                <span class="score-pill" data-tone="@Model.Tone(status)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(status)) @status</span>
+                <time datetime="@Model.ShownDate(item).ToString("O")">@Model.ShownDate(item).ToString("dd MMM yyyy")</time>
+            </div>
+            <div class="announcement-banner-stage" data-banner-stage>
+                <div class="announcement-stage-heading">
+                    <span class="comms-muted">Banner preview</span>
+                    <div class="score-view announcement-device-toggle" role="group" aria-label="Banner preview size">
+                        <button type="button" data-banner-size="desktop" aria-pressed="true">Desktop</button>
+                        <button type="button" data-banner-size="mobile" aria-pressed="false">Mobile</button>
+                    </div>
+                </div>
+                <article class="comms-banner announcement-banner-preview" data-type="@item.Category">
+                    @await Html.PartialAsync("_CorporateKpiIcon", item.Category == "Urgent" ? "overdue" : "info")
+                    <div><h1>@item.Title</h1><p class="comms-message">@item.Message</p></div>
+                    <span class="announcement-read-preview" aria-hidden="true">Read more</span>
+                </article>
+            </div>
+            <div class="announcement-audience" role="region" tabindex="0" aria-label="Audience">
+                <strong>Audience</strong>
+                @foreach (var target in Model.Audience)
+                {
+                    var company = Model.Companies.FirstOrDefault(c => c.Id == target.CompanyId);
+                    if (company == null) { continue; }
+                    if (target.Departments.Count == 0)
+                    {
+                        <span class="score-pill" data-tone="neutral">@company.Name · @company.Employees employees</span>
+                    }
+                    else
+                    {
+                        @foreach (var department in Model.Departments.Where(d => target.Departments.Any(t => t.DepartmentId == d.Id)))
+                        { <span class="score-pill" data-tone="neutral">@company.Name · @department.Name · @department.Employees employees</span> }
+                    }
+                }
+            </div>
+            @if (Model.Related is { } circular)
+            {
+                <a class="announcement-related" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Definition.Slug"
+                   asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-workspace="employee">View circular · @circular.Title</a>
+            }
+        </div>
+        <aside class="announcement-schedule" aria-label="Schedule and audience">
+            <div class="announcement-timeline-track" style="--elapsed:@(elapsed)%" aria-hidden="true"><span></span></div>
+            <ol class="announcement-timeline">
+                <li><strong>@(status == "Scheduled" ? "Publishes" : "Published")</strong><small>@(item.StartsAt is { } start ? Model.DisplayDate(start).ToString("dd MMM yyyy, HH:mm") : "Unscheduled")</small></li>
+                <li><strong>Now</strong><small>@Model.Now.ToString("dd MMM yyyy, HH:mm")</small></li>
+                <li><strong>@(expiry is { TotalSeconds: <= 0 } ? "Expired" : "Expires")</strong><small>@(item.EndsAt is { } end ? Model.DisplayDate(end).ToString("dd MMM yyyy, HH:mm") : "No expiry")</small></li>
+            </ol>
+            @if (countdown != null && status == "Active")
+            {
+                <span class="score-pill" data-tone="@(expiry!.Value.TotalHours < 24 ? "soon" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", "missing") @countdown</span>
+            }
+            <form id="announcement-commands" class="announcement-controls announcement-hero-actions" method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Command" asp-all-route-data="@routes">
+                @if (item.Phase == "Draft")
+                {
+                    <button type="button" class="dashboard-button announcement-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">Edit draft</button>
+                }
+                <button class="dashboard-button company-cancel-button" name="command" value="duplicate" aria-disabled="@(!Model.Access.Permission.CanCreate ? "true" : null)">Duplicate</button>
+                @if (item.Phase != "Archived")
+                {
+                    <details class="announcement-overflow">
+                        <summary class="score-icon-button" aria-label="More announcement actions">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</summary>
+                        <div>
+                            @if (status == "Active")
+                            {
+                                <button name="command" value="expire" class="announcement-danger" data-confirm="Expire this announcement now?" aria-disabled="@(!Model.Access.Permission.CanApprove ? "true" : null)">Expire now</button>
+                            }
+                            <button name="command" value="archive" data-confirm="Archive this announcement?" aria-disabled="@(!Model.Access.Permission.CanDelete ? "true" : null)">Archive</button>
+                        </div>
+                    </details>
+                }
+            </form>
+        </aside>
+    </section>
+    <div class="score-tiles announcement-tiles" aria-label="Announcement summary">
+        @foreach (var (label, count, icon, tone, tab, filter) in tiles)
+        {
+            <button type="button" class="score-surface score-tile" data-announcement-jump="@tab" data-summary-filter="@filter" aria-pressed="false">
+                <span class="score-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="announcement-tile-value">
+                    <strong><span data-announcement-count="@count">@count</span>@(label == "Acknowledged" ? $"/{total}" : "")</strong>
+                    <small>@label</small>
+                    @if (label == "Acknowledged") { <progress value="@percent" max="100" aria-label="Acknowledgement progress"></progress> }
+                </span>
+            </button>
+        }
+    </div>
+    <div class="announcement-columns">
+        <section class="score-surface comms-section announcement-panels">
+            <div class="score-view announcement-tabs" role="tablist" aria-label="Announcement details">
+                <span class="announcement-tab-indicator" aria-hidden="true"></span>
+                <button id="announcement-tab-email" type="button" role="tab" aria-selected="true" aria-controls="announcement-email" data-announcement-tab="email">Email</button>
+                <button id="announcement-tab-ack" type="button" role="tab" aria-selected="false" aria-controls="announcement-ack" data-announcement-tab="ack">Acknowledgements
+                    @if (pending > 0) { <span class="score-pill" data-tone="soon">@pending pending</span> }
+                </button>
+                <button id="announcement-tab-activity" type="button" role="tab" aria-selected="false" aria-controls="announcement-activity" data-announcement-tab="activity">Activity</button>
+            </div>
+            <section id="announcement-email" class="announcement-tab-panel" role="tabpanel" aria-labelledby="announcement-tab-email" data-announcement-panel="email">
+                <div class="score-heading-row">
+                    <h2 class="announcement-email-heading" tabindex="0"
+                        title="Publishing queues email for eligible employees. Manual sending reaches eligible employees who have not already been queued.">Email preview</h2>
+                    <div class="score-view" aria-label="Email preview size">
+                        <button type="button" data-preview-size="desktop" aria-pressed="true">Desktop</button>
+                        <button type="button" data-preview-size="mobile" aria-pressed="false">Mobile</button>
+                    </div>
+                </div>
+                <div class="announcement-email-stage">
+                    <div class="announcement-email-frame" data-email-frame>
+                        <article class="announcement-email-paper">
+                            <header class="announcement-mail-header">
+                                <span class="announcement-mail-avatar" aria-hidden="true">H</span>
+                                <div>
+                                    <p><strong>HRMS</strong> <span class="comms-muted">@Model.AnnouncementSenderAddress</span></p>
+                                    <p class="comms-muted">To: @Model.EligibleEmailCount @(Model.EligibleEmailCount == 1 ? "recipient" : "recipients")</p>
+                                    <p class="announcement-mail-subject"><strong>@item.Title</strong></p>
+                                </div>
+                                <time class="comms-muted" datetime="@previewDate.ToString("O")">@Model.DisplayDate(previewDate).ToString("dd MMM, HH:mm")</time>
+                            </header>
+                            <div class="announcement-email-body">
+                                <div class="announcement-email-brand">
+                                    @if (!string.IsNullOrWhiteSpace(Model.AnnouncementCompanyLogo))
+                                    {
+                                        <img src="@Url.Content(Model.AnnouncementCompanyLogo)" alt="@companyName" />
+                                    }
+                                    else { <span>@companyName</span> }
+                                </div>
+                                <h3>@item.Title</h3>
+                                <p class="comms-message">@item.Message</p>
+                                <span class="dashboard-button announcement-primary announcement-mail-cta">View announcement</span>
+                                <p class="comms-muted announcement-email-note">Company announcement from @companyName via HRMS.</p>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+                @if (emailLock != null) { <p class="comms-muted">@emailLock</p> }
+                <form id="announcement-send-email" class="announcement-email-footer" method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Email" asp-all-route-data="@routes">
+                    <span class="score-pill announcement-mail-recipients" data-tone="neutral" tabindex="0"
+                          title="Eligible recipients have active login accounts with email addresses. @Model.RecipientCount are available for manual sending.">
+                        @await Html.PartialAsync("_CorporateKpiIcon", "user-check") @Model.EligibleEmailCount eligible recipients · @sent sent
+                    </span>
+                    <input type="hidden" name="count" value="@Model.RecipientCount" />
+                    @foreach (var recipient in Model.ManualRecipients) { <input type="hidden" name="recipientIds" value="@recipient.Id" /> }
+                    <button class="dashboard-button company-cancel-button" name="test" value="true" aria-disabled="@(emailLock != null ? "true" : null)">Send test to me</button>
+                    <button class="dashboard-button announcement-primary" data-confirm="Send this announcement to @Model.RecipientCount employees?"
+                            data-confirm-list="announcement-recipients" aria-disabled="@(emailLock != null || Model.RecipientCount == 0 ? "true" : null)">Send email</button>
+                </form>
+                <template id="announcement-recipients"><ul>
+                    @foreach (var recipient in Model.ManualRecipients) { <li>@recipient.Name · @recipient.Email</li> }
+                </ul></template>
+            </section>
+            <section id="announcement-ack" class="announcement-tab-panel" role="tabpanel" aria-labelledby="announcement-tab-ack" data-announcement-panel="ack">
+                <h2>Acknowledgements</h2>
+                <p><strong>@acknowledged of @total acknowledged · @(percent)%</strong></p>
+                <progress value="@percent" max="100" aria-label="Acknowledgement progress"></progress>
+                <div class="announcement-controls">
+                    <label class="score-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input type="search" data-ack-search aria-label="Search acknowledgements" placeholder="Search employees" /></label>
+                    <select data-ack-filter aria-label="Acknowledgement status"><option value="">All statuses</option><option value="acknowledged">Acknowledged</option><option value="pending">Pending</option></select>
+                    <form id="announcement-remind-all" method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Remind" asp-all-route-data="@routes">
+                        <input type="hidden" name="count" value="@emailable" />
+                        <button class="dashboard-button company-cancel-button" data-confirm="Email @emailable pending employees a reminder?"
+                                aria-disabled="@(emailLock != null || emailable == 0 ? "true" : null)">Remind all pending (@emailable)</button>
+                    </form>
+                </div>
+                @if (total == 0)
+                {
+                    <p class="comms-muted">@(item.PublishedAt == null || status == "Scheduled" ? "Tracking begins when the announcement goes live." : "No employees with active accounts in your current audience scope.")</p>
+                }
+                else
+                {
+                    <div class="comms-table-scroll"><table class="comms-table">
+                        <thead><tr><th scope="col">Employee</th><th scope="col">Company</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+                        <tbody>
+                        @foreach (var row in Model.Acknowledgements)
+                        {
+                            var initials = string.Concat(row.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+                            <tr data-ack-row="@(row.At.HasValue ? "acknowledged" : "pending")" data-ack-name="@row.Name @row.Company">
+                                <td><span class="announcement-initials" aria-hidden="true">@initials</span> @row.Name</td><td>@row.Company</td>
+                                <td>
+                                    <span class="score-pill" data-tone="@(row.At.HasValue ? "complete" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", row.At.HasValue ? "met" : "missing") @(row.At.HasValue ? "Acknowledged" : "Pending")</span>
+                                    @if (row.At is { } at) { <time datetime="@at.ToString("O")">@Model.DisplayDate(at).ToString("dd MMM, HH:mm")</time> }
+                                </td><td>
+                                @if (!row.At.HasValue)
+                                {
+                                    <form method="post" data-smooth-submit asp-page="/Dashboard/Communications" asp-page-handler="Remind" asp-all-route-data="@routes">
+                                        <input type="hidden" name="employee" value="@row.UserId" /><input type="hidden" name="count" value="1" />
+                                        <button class="dashboard-button company-cancel-button" data-confirm="Send a reminder to @row.Name?"
+                                                aria-disabled="@(emailLock != null || !row.HasEmail ? "true" : null)"
+                                                title="@(row.HasEmail ? emailLock : "This employee has no eligible login email.")">Send reminder</button>
+                                    </form>
+                                }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table></div>
+                    <p data-ack-empty hidden role="status">No employees match the filters.</p>
+                }
+            </section>
+            <section id="announcement-activity" class="announcement-tab-panel" role="tabpanel" aria-labelledby="announcement-tab-activity" data-announcement-panel="activity">
+                <h2>Activity</h2>
+                @if (Model.Deliveries.Count > 0)
+                {
+                    <div class="comms-meta">@foreach (var delivery in Model.Deliveries.OrderBy(d => d.Key)) { <span class="score-pill" data-tone="neutral">@delivery.Value @delivery.Key.ToLowerInvariant()</span> }</div>
+                }
+                @if (Model.History.Count == 0) { <p class="comms-muted">No activity yet.</p> }
+                <ol class="comms-history announcement-activity">
+                @foreach (var entry in Model.History)
+                {
+                    var date = Model.DisplayDate(entry.At);
+                    var icon = entry.Action.Contains("email", StringComparison.OrdinalIgnoreCase) ? "messages" :
+                        entry.Action.Contains("Expired", StringComparison.OrdinalIgnoreCase) ? "overdue" : "calendar";
+                    <li data-activity-kind="@(icon == "messages" ? "email" : "other")"><span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                        <div><strong>@entry.Action</strong><small>@(entry.Actor ?? "HRMS") · <time datetime="@date.ToString("O")" title="@date.ToString("dd MMM yyyy, HH:mm:ss zzz")">@date.ToString("dd MMM, HH:mm")</time></small>
+                        @if (entry.Count is { } count) { <small>@(entry.Action == "Bulk email queued" ? "Emails queued" : "Employees") : @count</small> }
+                        </div>
+                    </li>
+                }
+                </ol>
+                <p class="comms-muted" data-email-activity-empty hidden>No email activity yet.</p>
+            </section>
+        </section>
+        <aside class="score-surface comms-section announcement-next">
+            <header class="announcement-next-heading">
+                <h2>Next action</h2>
+                @if (status == "Active" && !allDone)
+                {
+                    <span class="score-pill" data-tone="neutral">Step @checklistStep of 3</span>
+                }
+            </header>
+            @if (status == "Expired" || (status == "Active" && allDone))
+            {
+                <span class="score-pill" data-tone="@(status == "Expired" ? "overdue" : "complete")">
+                    @await Html.PartialAsync("_CorporateKpiIcon", status == "Expired" ? "overdue" : "met")
+                    @(status == "Expired" ? "Expired" : "All done")
+                </span>
+                <button class="dashboard-button company-cancel-button" form="announcement-commands" name="command" value="duplicate"
+                        aria-disabled="@(!Model.Access.Permission.CanCreate ? "true" : null)">@(status == "Expired" ? "Duplicate to reuse" : "Duplicate")</button>
+            }
+            else if (status == "Draft")
+            {
+                <p>Review this draft before publishing.</p>
+                <button type="button" class="dashboard-button announcement-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">Edit draft</button>
+            }
+            else if (status != "Active")
+            {
+                <p>@(status == "Scheduled" ? "This announcement is scheduled to go live." : $"This announcement is {status.ToLowerInvariant()}.")</p>
+                <button type="button" class="dashboard-button announcement-primary" data-announcement-jump="activity">View activity</button>
+            }
+            else
+            {
+                <ol class="announcement-checklist">
+                    <li data-step-state="done">
+                        <span class="announcement-step-mark">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span>
+                        <strong>Published</strong>
+                        <small>@Model.ShownDate(item).ToString("dd MMM, HH:mm")</small>
+                    </li>
+                    <li data-step-state="@(emailStep ? "current" : "done")" aria-current="@(emailStep ? "step" : null)">
+                        <span class="announcement-step-mark">
+                            @if (emailStep) { <span></span> }
+                            else { @await Html.PartialAsync("_CorporateKpiIcon", "met") }
+                        </span>
+                        <strong>Send email</strong>
+                        @if (Model.RecipientCount > 0)
+                        {
+                            <small>@Model.RecipientCount @(Model.RecipientCount == 1 ? "employee hasn't" : "employees haven't") been emailed</small>
+                            <button class="dashboard-button announcement-primary" form="announcement-send-email"
+                                    data-confirm="Send this announcement to @Model.RecipientCount employees?" data-confirm-list="announcement-recipients"
+                                    aria-disabled="@(emailLock != null ? "true" : null)">Send email</button>
+                        }
+                        else if (inFlight > 0)
+                        {
+                            <small>@inFlight queued or sending</small>
+                        }
+                        else if (Model.LastAnnouncementEmailAt is { } sentAt)
+                        {
+                            <small>Sent to @sent · @Model.DisplayDate(sentAt).ToString("dd MMM, HH:mm")</small>
+                        }
+                        else
+                        {
+                            <small>No emails sent</small>
+                        }
+                        <button type="button" class="announcement-review" data-announcement-jump="email" data-next-email-preview hidden>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "eye") Preview email
+                        </button>
+                    </li>
+                    <li data-step-state="@(emailStep ? "waiting" : "current")" aria-current="@(emailStep ? null : "step")">
+                        <span class="announcement-step-mark"><span></span></span>
+                        <strong>Collect acknowledgements</strong>
+                        <small>@acknowledged of @total acknowledged · @pending pending</small>
+                        <progress value="@percent" max="100" aria-label="Acknowledgement progress"></progress>
+                        @if (!emailStep && pending > 0)
+                        {
+                            <button class="dashboard-button announcement-primary" form="announcement-remind-all"
+                                    data-confirm="Email @emailable pending employees a reminder?"
+                                    aria-disabled="@(emailLock != null || emailable == 0 ? "true" : null)">Remind @emailable pending</button>
+                        }
+                    </li>
+                </ol>
+            }
+        </aside>
+    </div>
+</div>

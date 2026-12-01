@@ -3,11 +3,16 @@
   "Archive only the selected records? Documents, history and linked employees will be retained.": "Arkibkan rekod yang dipilih sahaja? Dokumen, sejarah dan pekerja berkaitan akan dikekalkan.",
   "Assignment unavailable": "Penugasan tidak tersedia",
   "Checking assignment…": "Menyemak penugasan…",
+  "Choose a Word (.docx) or PDF (.pdf) master offer letter template file.": "Pilih fail templat induk surat tawaran Word (.docx) atau PDF (.pdf).",
   "No alternate": "Tiada ganti",
   "No users in this user group": "Tiada pengguna dalam kumpulan pengguna ini",
+  "Only Word (.docx) or PDF (.pdf) templates are supported.": "Hanya templat Word (.docx) atau PDF (.pdf) disokong.",
   "Reject this requisition? This ends the request and notifies the requester. Cancel to keep reviewing it.": "Tolak permohonan pengambilan ini? Ini menamatkan permintaan dan memaklumkan pemohon. Batal untuk terus menyemaknya.",
   "Restore only the selected records? Documents, history and linked employees will be retained.": "Pulihkan rekod yang dipilih sahaja? Dokumen, sejarah dan pekerja berkaitan akan dikekalkan.",
   "Select a user group first": "Pilih kumpulan pengguna terlebih dahulu",
   "Select up to 50 records per archive or restore request.": "Pilih sehingga 50 rekod bagi setiap permintaan arkib atau pulih.",
+  "Template Preview": "Pratonton Templat",
+  "Template file exceeds the 10 MB size limit.": "Fail templat melebihi had saiz 10 MB.",
+  "The selected template file is empty.": "Fail templat yang dipilih kosong.",
   "Unable to check the route. Retry selecting the position. Submission always verifies the route server-side.": "Tidak dapat menyemak laluan. Cuba pilih jawatan semula. Penghantaran sentiasa mengesahkan laluan di pelayan."
 }

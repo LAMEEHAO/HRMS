@@ -47,7 +47,6 @@ public sealed partial class CompanyScopedAuthorizationTests
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(CompanyModel).Assembly.GetName().Name,
             ContentRootPath = root, WebRootPath = Path.Combine(root, "wwwroot"), EnvironmentName = "Development",
             Args = ["--hostBuilder:reloadConfigOnChange=false"] });
-        builder.Configuration[OnboardingPasswordProvider.ConfigurationKey] = "";
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
         {
@@ -65,7 +64,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         builder.Services.AddSingleton<ISystemThemeService, ScopedTheme>();
         builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>(); builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
         builder.Services.AddScoped<ICompanyContextService, CompanyContextService>(); builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
-        builder.Services.AddScoped<ISystemParameterService, SystemParameterService>(); builder.Services.AddScoped<IManageableOnboardingPasswordProvider, DatabaseOnboardingPasswordProvider>();
+        builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
         builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
         builder.Services.AddScoped<CompanyBrowseAccess>(); builder.Services.AddScoped<CompanyBrowseService>(); builder.Services.AddScoped<ProfileImageService>();
         builder.Services.AddScoped<ICompanySchemaService, ReadyCompanySchema>(); builder.Services.AddScoped<HrSetupWriteService>();
@@ -151,19 +150,9 @@ public sealed partial class CompanyScopedAuthorizationTests
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(prefix + "platform-access-rights?handler=Save",
                 new FormUrlEncodedContent(new Dictionary<string, string> { ["EditorScope"] = "company", ["groupId"] = "-1", ["__RequestVerificationToken"] = platformCsrf }))).StatusCode);
             Assert.DoesNotContain("mode=edit-default-password", limitedGlobal);
-            // Viewing the page initializes the existing provider's empty setting.
-            // A denied change must preserve that entire row, not assume it is absent.
-            string passwordSettingBefore;
-            await using (var db = fixture.NewScopedContext(scenario.Company))
-                passwordSettingBefore = System.Text.Json.JsonSerializer.Serialize(await db.SystemSettings.AsNoTracking()
-                    .SingleAsync(s => s.SettingKey == DatabaseOnboardingPasswordProvider.SettingKey));
-            var forbiddenPassword = await client.PostAsync(prefix + "system-parameter-setup?handler=SaveDefaultPassword&ParameterScope=company",
-                new FormUrlEncodedContent(new Dictionary<string, string> { ["ParameterScope"] = "global", ["__RequestVerificationToken"] = csrf }));
-            Assert.Equal(HttpStatusCode.Forbidden, forbiddenPassword.StatusCode);
+            Assert.DoesNotContain("DEFAULT_NEW_USER_PASSWORD", limitedGlobal);
             await using (var db = fixture.NewScopedContext(scenario.Company))
             {
-                Assert.Equal(passwordSettingBefore, System.Text.Json.JsonSerializer.Serialize(await db.SystemSettings.AsNoTracking()
-                    .SingleAsync(s => s.SettingKey == DatabaseOnboardingPasswordProvider.SettingKey)));
                 db.Add(new PlatformUserRole { UserId = scenario.User, RoleId = (await db.Roles.SingleAsync(r => r.RoleCode == "SYSTEM_DEVELOPER")).Id, ValidFrom = Today.AddDays(-1) });
                 await db.SaveChangesAsync();
             }

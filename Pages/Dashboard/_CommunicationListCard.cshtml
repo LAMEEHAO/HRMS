@@ -1,0 +1,26 @@
+@model (HrmsLogin.Pages.Dashboard.CommunicationsModel Page, HrmsLogin.Models.CommunicationItem Item)
+@{
+    var workspace = Model.Page;
+    var item = Model.Item;
+    var badge = workspace.IsAnnouncements ? item.Category : workspace.Manage ? workspace.Status(item) : item.Category;
+}
+<a class="score-surface comms-record" asp-page="/Dashboard/Communications" asp-all-route-data="@workspace.Routes(item.Id)"
+   data-announcement-popup="@(workspace.IsAnnouncements && !workspace.Manage ? $"announcement-detail-{item.Id}" : null)">
+    <span class="score-icon" data-tone="@workspace.Tone(badge)">@await Html.PartialAsync("_CorporateKpiIcon", workspace.IsAnnouncements ? workspace.Icon(badge) : "book-open")</span>
+    <div class="comms-record-body">
+        <div class="comms-record-title"><h3>@item.Title</h3>
+            @if (!workspace.Manage && !workspace.Read.Contains(item.Id)) { <span class="comms-new">New</span> }
+        </div>
+        <div class="comms-meta">
+            <span class="score-pill" data-tone="@workspace.Tone(badge)">@await Html.PartialAsync("_CorporateKpiIcon", workspace.Icon(badge)) @badge</span>
+            @if (workspace.Manage && workspace.IsAnnouncements)
+            { <span class="score-pill" data-tone="@workspace.Tone(workspace.Status(item))">@await Html.PartialAsync("_CorporateKpiIcon", workspace.Icon(workspace.Status(item))) @workspace.Status(item)</span> }
+            <time>@workspace.LibraryDate(item).ToString("dd MMM yyyy")</time>
+            @if (!string.IsNullOrEmpty(item.Reference)) { <span>@item.Reference</span> }
+            @if (!workspace.IsAnnouncements) { <span>@workspace.AttachmentCounts.GetValueOrDefault(item.Id) attachments</span> }
+            @if (workspace.IsAnnouncements && item.CircularId.HasValue) { <span class="score-pill" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "book-open") Linked circular</span> }
+        </div>
+        @if (workspace.IsAnnouncements) { <p>@item.Message</p> }
+    </div>
+    <span class="comms-chevron" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</span>
+</a>

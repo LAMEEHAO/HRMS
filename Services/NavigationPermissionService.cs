@@ -532,7 +532,7 @@ public sealed class NavigationPermissionService(
         {
             var allActions = await db.ModuleActions
                 .AsNoTracking()
-                .Where(a => a.IsActive && a.DeletedAt == null)
+                .Where(a => a.IsActive && a.DeletedAt == null && a.ActionCode != "parameters.default-password")
                 .Select(a => new { a.ModuleId, a.ActionCode })
                 .ToListAsync(cancellationToken);
             foreach (var a in allActions)
@@ -552,6 +552,7 @@ public sealed class NavigationPermissionService(
                 join a in db.ModuleActions.AsNoTracking() on p.ModuleActionId equals a.Id
                 where p.IsAllowed
                    && a.IsActive && a.DeletedAt == null
+                   && a.ActionCode != "parameters.default-password"
                    && (db.CompanyAuthorizationEnabled
                        ? ((p.CompanyId == null && platformRoleIds.Contains(p.RoleId) && systemModuleIds.Contains(a.ModuleId))
                            || (p.CompanyId == companyId && roleIds.Contains(p.RoleId) && companyModuleIds.Contains(a.ModuleId)))

@@ -1,0 +1,24 @@
+@model (HrmsLogin.Pages.Dashboard.CommunicationsModel Workspace, HrmsLogin.Models.CommunicationItem Detail, bool DeepLink)
+@inject Microsoft.AspNetCore.Routing.LinkGenerator CommunicationLinks
+@{
+    var workspace = Model.Workspace;
+    var detail = Model.Detail;
+    var role = workspace.Definition.Slug;
+    var related = Model.DeepLink ? workspace.Related : workspace.LinkableCirculars.FirstOrDefault(item => item.Id == detail.CircularId);
+    var popupId = $"announcement-detail-{detail.Id}";
+    var closeLink = Model.DeepLink
+        ? CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: workspace.Routes(), pathBase: workspace.Request.PathBase)
+        : null;
+}
+<dialog class="comms-sheet score-workspace" id="@popupId" data-comms-open="@(Model.DeepLink ? "true" : null)" data-close-link="@closeLink" aria-labelledby="@(popupId + "-title")">
+    <header class="comms-sheet-head"><span class="score-pill" data-tone="@workspace.Tone(detail.Category)">@await Html.PartialAsync("_CorporateKpiIcon", workspace.Icon(detail.Category)) @detail.Category</span>
+        <button class="score-icon-button" type="button" data-close-comms aria-label="Close announcement">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header>
+    <h2 id="@(popupId + "-title")">@detail.Title</h2>
+    <p class="comms-muted">@workspace.ShownDate(detail).ToString("dd MMM yyyy")</p>
+    <div class="comms-message">@detail.Message</div>
+    @await Html.PartialAsync("_CommunicationAcknowledge", (workspace, detail))
+    @if (related is { } circular)
+    {
+        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-workspace="employee">View circular</a>
+    }
+</dialog>

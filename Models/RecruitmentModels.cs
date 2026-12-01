@@ -99,6 +99,17 @@ public sealed partial class JobOffer
     public DateOnly? ContractEndDate { get; set; }
     public string OfferTemplateCode { get; set; } = "STANDARD_PERMANENT";
     public string? SpecialTerms { get; set; }
+    public string? OfferPdfFileKey { get; set; }
+    public string? OfferPdfFileName { get; set; }
+    public string? OfferPdfChecksum { get; set; }
+    public DateTimeOffset? OfferPdfUploadedAt { get; set; }
+    public long? OfferPdfUploadedBy { get; set; }
+    public string? SignedOfferPdfFileKey { get; set; }
+    public string? SignedOfferPdfFileName { get; set; }
+    public string? SignedOfferPdfChecksum { get; set; }
+    public DateTimeOffset? SignedOfferPdfUploadedAt { get; set; }
+    public long? SignedOfferPdfUploadedBy { get; set; }
+    public string? SignedOfferPdfUploadedByKind { get; set; }
     public long? SubmittedBy { get; set; }
     public DateTimeOffset? SubmittedAt { get; set; }
     public string? ReturnedReason { get; set; }
@@ -232,6 +243,35 @@ public sealed class JobOfferDocumentVersion
     public string? SentToEmail { get; set; }
     public long? EmailOutboxId { get; set; }
     public DateTimeOffset? SentAt { get; set; }
+    public string? OfferPdfFileKey { get; set; }
+    public string? OfferPdfFileName { get; set; }
+    public string? OfferPdfChecksum { get; set; }
+    public string? SignedOfferPdfFileKey { get; set; }
+    public string? SignedOfferPdfFileName { get; set; }
+    public string? SignedOfferPdfChecksum { get; set; }
+    public DateTimeOffset? SignedOfferPdfUploadedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? CreatedBy { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public long? UpdatedBy { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class CompanyOfferLetterTemplate
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public string Title { get; set; } = "";
+    public string? EmploymentTypeLabel { get; set; }
+    public string? Description { get; set; }
+    public string VersionLabel { get; set; } = "v1.0";
+    public string FileObjectKey { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+    public string Checksum { get; set; } = "";
+    public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
     public long? CreatedBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

@@ -161,6 +161,14 @@ public sealed partial class HrmsDbContext(
     {
         payslipEncryption?.Configure(builder);
         builder.ConfigureAppraisals();
+        builder.Entity<CommunicationTemplate>();
+        builder.Entity<CommunicationAudience>().HasMany(a => a.Departments).WithOne()
+            .HasForeignKey(d => new { d.ItemId, d.CompanyId }).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CommunicationItem>().HasOne<CommunicationItem>().WithMany().HasForeignKey(i => i.CircularId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationFile>().HasOne<CommunicationItem>().WithMany().HasForeignKey(f => f.ItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationRead>().HasOne<CommunicationItem>().WithMany().HasForeignKey(r => r.ItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationHistory>().HasOne<CommunicationItem>().WithMany().HasForeignKey(h => h.ItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<CommunicationDelivery>().HasOne<CommunicationItem>().WithMany().HasForeignKey(d => d.ItemId).OnDelete(DeleteBehavior.Restrict);
         builder
             .Entity<PayrollSetup>()
             .HasIndex(x => x.SettingsCompanyId)
@@ -469,12 +477,30 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<ApplicantEmergencyContact>(builder, "applicant_emergency_contacts");
         MapLifecycleEntity<ApplicantDependent>(builder, "applicant_dependents");
         MapLifecycleEntity<JobOffer>(builder, "job_offers");
+        builder.Entity<JobOffer>().Property(x => x.OfferPdfChecksum).HasMaxLength(64).IsUnicode(false);
+        builder.Entity<JobOffer>().Property(x => x.SignedOfferPdfChecksum).HasMaxLength(64).IsUnicode(false);
         MapLifecycleEntity<ApprovalWorkflowDefinition>(builder, "approval_workflow_definitions");
         builder.Entity<ApprovalWorkflowDefinition>().Property(x => x.ProcessCode).HasMaxLength(60);
         MapLifecycleEntity<ApprovalWorkflowStep>(builder, "approval_workflow_steps");
         MapLifecycleEntity<ApprovalRequest>(builder, "approval_requests");
         MapLifecycleEntity<ApprovalTask>(builder, "approval_tasks");
         MapLifecycleEntity<JobOfferDocumentVersion>(builder, "job_offer_document_versions");
+        builder.Entity<JobOfferDocumentVersion>().Property(x => x.OfferPdfChecksum).HasMaxLength(64).IsUnicode(false);
+        builder.Entity<JobOfferDocumentVersion>().Property(x => x.SignedOfferPdfChecksum).HasMaxLength(64).IsUnicode(false);
+        MapLifecycleEntity<CompanyOfferLetterTemplate>(builder, "company_offer_letter_templates");
+        builder.Entity<CompanyOfferLetterTemplate>(b =>
+        {
+            b.Property(x => x.Title).HasMaxLength(200);
+            b.Property(x => x.EmploymentTypeLabel).HasMaxLength(100);
+            b.Property(x => x.Description).HasMaxLength(1000);
+            b.Property(x => x.VersionLabel).HasMaxLength(50);
+            b.Property(x => x.FileObjectKey).HasMaxLength(100);
+            b.Property(x => x.FileName).HasMaxLength(255);
+            b.Property(x => x.ContentType).HasMaxLength(100);
+            b.Property(x => x.Checksum).HasMaxLength(64).IsUnicode(false);
+            b.HasIndex(x => new { x.CompanyId, x.IsActive, x.DeletedAt })
+                .HasDatabaseName("IX_company_offer_letter_templates_company");
+        });
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
         MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");
         MapLifecycleEntity<ApplicantDeclaration>(builder, "applicant_declarations");

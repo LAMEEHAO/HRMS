@@ -53,12 +53,14 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
             if(manager is null)return Forbid();
         }
         var people=await db.Employees.AsNoTracking().Where(e=>e.CompanyId==company&&e.DeletedAt==null)
-            .Select(e=>new ReportingPerson(e.Id,e.EmployeeNo??"—",e.FullName??Loc.T("Unnamed employee"),e.Department!=null?e.Department.DepartmentName:Loc.T("Not assigned"),e.Position!=null?e.Position.PositionTitle:Loc.T("Not assigned"),e.SuperiorId,e.PhotoUrl)).ToListAsync(ct);
+            .Select(e=>new ReportingPerson(e.Id,e.EmployeeNo??"—",e.FullName??Loc.T("Unnamed employee"),e.Department!=null?e.Department.DepartmentName:Loc.T("Not assigned"),e.Position!=null?e.Position.PositionTitle:Loc.T("Not assigned"),e.SuperiorId,e.PhotoUrl,
+                e.Position != null && e.Position.JobGrade != null ? e.Position.JobGrade.GradeLevel : (int?)null,
+                e.Position != null && e.Position.JobGrade != null ? e.Position.JobGrade.GradeCode : null)).ToListAsync(ct);
         var all=EmployeeReportingStructure.Build(people,manager);
         DirectReportCounts=all.Where(r=>r.Person.SuperiorId.HasValue&&r.Person.SuperiorId!=r.Person.Id).GroupBy(r=>r.Person.SuperiorId!.Value).ToDictionary(g=>g.Key,g=>g.Count());
         Total=all.Count;Issues=all.Count(r=>r.Issue!=null);
         Departments=all.Select(r=>r.Person.Department).Distinct().OrderBy(x=>x).ToArray();
-        View=View=="list"?"list":"hierarchy";
+        View = View is "list" or "position" ? View : "hierarchy";
         Rows=all.Where(r=>(string.IsNullOrWhiteSpace(Search)||r.Person.Name.Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase)||r.Person.Number.Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase))
             &&(string.IsNullOrEmpty(Department)||r.Person.Department==Department)).ToArray();
         return Page();

@@ -1,0 +1,147 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@using HrmsLogin.Services
+@{
+    var filtered = !string.IsNullOrWhiteSpace(Model.Search) || Model.Year.HasValue ||
+        !string.IsNullOrEmpty(Model.Category) || Model.Filter is not (null or "" or "All");
+    var groups = Model.Items.OrderByDescending(Model.LibraryDate)
+        .GroupBy(item => new DateOnly(Model.LibraryDate(item).Year, Model.LibraryDate(item).Month, 1));
+    var list = Model.View == "list";
+    bool IsNew(HrmsLogin.Models.CommunicationItem item) => Model.Manage
+        ? Model.MatchesFilter(item, "New this month") : !Model.Read.Contains(item.Id);
+}
+@if (Model.Manage)
+{
+<div class="score-tiles circular-tiles" aria-label="Circular summary">
+    @foreach (var tile in Model.Tiles)
+    {
+        var count = Model.Catalog.Count(item => Model.MatchesFilter(item, tile));
+        <a class="score-surface score-tile" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(filter: tile)"
+           aria-pressed="@(Model.Filter == tile ? "true" : "false")" data-empty="@(count == 0 ? "true" : null)">
+            <span class="score-icon" data-tone="@Model.Tone(tile)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(tile))</span>
+            <span><strong>@count</strong><small>@tile</small></span>
+        </a>
+    }
+</div>
+}
+<div class="score-surface circular-toolbar">
+    <form method="get" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(clear: true)" data-circular-search>
+        <input type="hidden" name="workspace" value="@Model.Area" />
+        <input type="hidden" name="filter" value="@Model.Filter" />
+        <input type="hidden" name="category" value="@Model.Category" />
+        <input type="hidden" name="view" value="@Model.View" />
+        <label class="score-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")
+            <input name="search" type="search" value="@Model.Search" placeholder="Search circulars" aria-label="Search circulars" maxlength="150" />
+        </label>
+        <select name="year" aria-label="Effective year" data-comms-auto>
+            <option value="">All years</option>
+            @foreach (var year in Model.Catalog.Select(item => Model.LibraryDate(item).Year).Distinct().OrderDescending())
+            { <option value="@year" selected="@(year == Model.Year)">@year</option> }
+        </select>
+    </form>
+    @if (Model.Manage)
+    {
+    <nav class="score-stages" aria-label="Status">
+        @foreach (var chip in Model.Chips)
+        {
+            <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(filter: chip)" aria-current="@((Model.Filter ?? "All") == chip ? "page" : null)">@chip <span>@Model.Catalog.Count(item => Model.MatchesFilter(item, chip))</span></a>
+        }
+    </nav>
+    }
+    <nav class="score-view" aria-label="Layout">
+        <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(view: "cards")" aria-current="@(!list ? "page" : null)">Cards</a>
+        <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(view: "list")" aria-current="@(list ? "page" : null)">List</a>
+    </nav>
+    @if (Model.Manage)
+    {
+    <button type="button" class="dashboard-button circular-primary" data-open-comms="comms-editor"
+            aria-disabled="@(!Model.Access.Permission.CanCreate ? "true" : null)" title="@(!Model.Access.Permission.CanCreate ? "Create permission is required" : null)">
+        @await Html.PartialAsync("_CorporateKpiIcon", Model.Access.Permission.CanCreate ? "plus" : "lock") Upload circular
+    </button>
+    }
+</div>
+<div class="circular-category-bar" data-circular-categories>
+    <div class="circular-categories" role="radiogroup" aria-label="Circular category">
+        @foreach (var category in CommunicationsService.Categories.Prepend(""))
+        {
+            var count = Model.Catalog.Count(item => category == "" || item.Category == category);
+            var selected = (Model.Category ?? "") == category;
+            <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(category: category)"
+               role="radio" aria-checked="@(selected ? "true" : "false")" data-empty="@(count == 0 ? "true" : null)"
+               title="@(count == 0 ? "No circulars in this category" : null)">
+                @(category == "" ? "All categories" : category)
+                <span class="circular-category-count">@count</span>
+            </a>
+        }
+    </div>
+</div>
+@if (Model.Items.Count == 0)
+{
+    <section class="score-surface comms-empty">
+        <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "book-open")</span>
+        <h2>@(filtered ? "No circulars match" : "No circulars yet")</h2>
+        @if (filtered) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(clear: true)">Clear filters</a> }
+        else if (Model.Manage && Model.Access.Permission.CanCreate) { <button type="button" class="dashboard-button circular-primary" data-open-comms="comms-editor">Upload circular</button> }
+    </section>
+}
+else
+{
+    <div class="score-workspace" data-circular-groups>
+        @foreach (var group in groups)
+        {
+            <section class="comms-month circular-month" data-circular-month="@group.Key.ToString("yyyy-MM")">
+                <h2>@group.Key.ToString("MMMM yyyy") · @group.Count()</h2>
+                @if (list)
+                {
+                    <div class="score-surface circular-table-wrap"><table class="comms-table circular-table">
+                        <thead><tr><th scope="col">Circular</th><th scope="col">Reference</th><th scope="col">Category</th>@if (Model.Manage) { <th scope="col">Status</th> }
+                            <th scope="col" aria-sort="descending"><button type="button" class="circular-sort" data-circular-sort>Date ↓</button></th><th scope="col">Files</th>@if (Model.Manage) { <th scope="col">Actions</th> }</tr></thead>
+                        <tbody>
+                        @foreach (var item in group)
+                        {
+                            var date = Model.LibraryDate(item);
+                            var status = Model.Status(item);
+                            <tr data-circular-date="@date.ToString("yyyy-MM-dd")">
+                                <td><a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(item.Id)" title="@item.Title">@item.Title</a>
+                                    @if (IsNew(item)) { <span class="comms-new">New</span> }
+                                </td>
+                                <td>Ref @item.Reference</td><td><span class="score-pill" data-tone="active">@item.Category</span></td>
+                                @if (Model.Manage)
+                                { <td><span class="score-pill" data-tone="@Model.Tone(status)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(status)) @status</span></td> }
+                                <td>@date.ToString("dd MMM yyyy")</td><td>@await Html.PartialAsync("_CorporateKpiIcon", "paperclip") @Model.AttachmentCounts.GetValueOrDefault(item.Id)</td>
+                                @if (Model.Manage) { <td>@await Html.PartialAsync("_CircularActions", (Model, item, true))</td> }
+                            </tr>
+                        }
+                        </tbody>
+                    </table></div>
+                }
+                else
+                {
+                    <div class="circular-card-grid">
+                        @foreach (var item in group)
+                        {
+                            var status = Model.Status(item);
+                            <article class="score-surface circular-record">
+                                <div class="circular-record-header">
+                                    <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "book-open")</span>
+                                    @if (IsNew(item)) { <span class="comms-new">New</span> }
+                                    @if (Model.Manage) { @await Html.PartialAsync("_CircularActions", (Model, item, true)) }
+                                </div>
+                                <h3><a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(item.Id)">@item.Title</a></h3>
+                                <div class="comms-meta">
+                                    <span class="score-pill" data-tone="neutral">Ref @item.Reference</span>
+                                    <span class="score-pill" data-tone="active">@item.Category</span>
+                                    @if (Model.Manage)
+                                    { <span class="score-pill" data-tone="@Model.Tone(status)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(status)) @status</span> }
+                                </div>
+                                <div class="circular-record-footer comms-meta">
+                                    <time>@Model.LibraryDate(item).ToString("dd MMM yyyy")</time>
+                                    <span>@await Html.PartialAsync("_CorporateKpiIcon", "paperclip") @Model.AttachmentCounts.GetValueOrDefault(item.Id) attachments</span>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+}

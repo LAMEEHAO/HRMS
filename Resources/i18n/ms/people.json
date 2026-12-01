@@ -2242,5 +2242,14 @@
   "← Back to list": "← Kembali ke senarai",
   "↓ Download bulk template": "↓ Muat turun templat pukal",
   "↓ Download candidate form": "↓ Muat turun borang calon",
-  "Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer.": "Pilih seorang atau lebih pekerja (sehingga 100), kemudian pilih penilai dan pemuktamad HR pilihan mereka."
+  "Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer.": "Pilih seorang atau lebih pekerja (sehingga 100), kemudian pilih penilai dan pemuktamad HR pilihan mereka.",
+  "Explore your company by reporting line or position grade.": "Terokai syarikat anda mengikut hubungan pelaporan atau gred jawatan.",
+  "Downloads the current position hierarchy.": "Muat turun hierarki jawatan semasa.",
+  "Position hierarchy": "Hierarki jawatan",
+  "Organisation chart view": "Paparan carta organisasi",
+  "Reporting lines": "Hubungan pelaporan",
+  "Unranked positions": "Jawatan tanpa gred",
+  "Unranked": "Tanpa gred",
+  "Connector lines show the order of job grades, from highest to lowest.": "Garis penghubung menunjukkan kedudukan gred jawatan, daripada tertinggi hingga terendah.",
+  "Generated {0} · Current filtered position hierarchy": "Dijana {0} · Hierarki jawatan yang ditapis"
 }

@@ -54,7 +54,11 @@ test('page and middleware checks agree on global versus company scopes including
   for (const slug of ['system-parameter-global', 'system-parameter-company', 'platform-access-rights', 'platform-memberships']) assert.ok(middleware.includes(slug));
   const editor = read('Pages/Dashboard/AccessRightSetup.cshtml');
   assert.match(editor, /name="EditorScope" value="@Model.EditorScope"/);
-  assert.match(read('Pages/Dashboard/SystemParameterSetup.cshtml.cs'), /parameters.default-password/);
+  const paramsModel = read('Pages/Dashboard/SystemParameterSetup.cshtml.cs');
+  assert.match(paramsModel, /system-parameter-global/);
+  assert.match(paramsModel, /system-parameter-company/);
+  assert.doesNotMatch(paramsModel, /DEFAULT_NEW_USER_PASSWORD|SaveDefaultPassword/);
+  assert.doesNotMatch(read('Pages/Dashboard/SystemParameterSetup.cshtml'), /DEFAULT_NEW_USER_PASSWORD|edit-default-password/);
 });
 test('new model has no administrative bypass and permission caching cannot retain revoked rights', () => {
   const nav = read('Services/NavigationPermissionService.cs');

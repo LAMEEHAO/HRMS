@@ -1,26 +1,30 @@
 @model HrmsLogin.Models.DashboardProfileView
-<div class="profile-dropdown">
-    <div class="sb-current-user" tabindex="0" aria-label="@(Model.DisplayName ?? Model.RoleName), @Model.RoleName, @Model.Email">
-        @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(Model.PhotoUrl, Model.DisplayName ?? Model.RoleName, "profile-avatar", Model.EmployeeId))
-        <p class="sb-current-user-text">
-            <strong class="sb-account-name" title="@(Model.DisplayName ?? Model.RoleName)">@(Model.DisplayName ?? Model.RoleName)</strong>
-            @if (Model.DisplayName is not null)
-            {
-                <small class="sb-account-role" title="@Model.RoleName">@Model.RoleName</small>
-            }
-            <small class="sb-account-email" title="@Model.Email">@Model.Email</small>
-        </p>
+<div id="sidebar-account-menu" class="profile-dropdown">
+    <div class="sb-account-email" title="@Model.Email">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+        <span>@Model.Email</span>
     </div>
-    <span class="sb-account-label">@L["Account options"]</span>
     @if (Model.ProfileDashboardSlug is not null)
     {
-        <a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">@L["My account"] <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a>
+        <a class="sb-account-action" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18a6 6 0 0 1 12 0"/></svg>
+            <span>@L["My account"]</span>
+            <svg class="sb-account-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </a>
         @if (Model.CanCustomize)
         {
-            <a asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">@L["Settings"] <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a>
+            <a class="sb-account-action" asp-page="/Dashboard/ProfileSettings" asp-route-roleDashboard="@Model.ProfileDashboardSlug" asp-route-section="@Model.ProfileSection">
+                <span class="sb-account-action-icon">@await Html.PartialAsync("_DashboardIcon", "settings")</span>
+                <span>@L["Settings"]</span>
+                <svg class="sb-account-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+            </a>
         }
     }
-
     <partial name="_LanguageSwitcher" view-data='@(new ViewDataDictionary(ViewData) { ["LanguageSwitcherClass"] = "language-switcher--menu" })' />
-    <form method="post" asp-page="/Logout" data-signout-form><button type="submit" data-signout-trigger>@L["Sign out"] <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg></button></form>
+    <form method="post" asp-page="/Logout" data-signout-form>
+        <button class="sb-account-action" type="submit" data-signout-trigger>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg>
+            <span>@L["Sign out"]</span>
+        </button>
+    </form>
 </div>

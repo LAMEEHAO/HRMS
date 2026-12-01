@@ -1,0 +1,147 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@{
+    var role = Model.Definition.Slug;
+    var audienceCount = Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees)
+        + Model.Departments.Where(d => Model.Input.DepartmentIds.Contains(d.Id) && !Model.Input.CompanyIds.Contains(d.CompanyId)).Sum(d => d.Employees);
+    var steps = new[] { "Content", "Audience", "Schedule", "Review" };
+}
+<dialog id="comms-editor" class="comms-sheet comms-editor score-workspace" data-comms-open="@(Model.OpenWizard ? "true" : null)" aria-labelledby="comms-editor-title">
+    <header class="comms-sheet-head">
+        <h2 id="comms-editor-title">@(Model.Edit ? "Edit draft" : Model.IsAnnouncements ? "New announcement" : "Upload circular")</h2>
+        <button class="score-icon-button" type="button" data-close-comms aria-label="Close editor">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+    </header>
+    <form method="post" enctype="multipart/form-data" asp-page="/Dashboard/Communications" asp-page-handler="Save" asp-all-route-data="@Model.Routes(Model.Item?.Id)"
+          class="comms-editor-form" data-comms-editor data-wizard="@(Model.IsAnnouncements ? "true" : null)">
+        <input type="hidden" name="Input.ConfirmedCount" value="@audienceCount" data-confirmed-count />
+        <input asp-for="Input.Version" type="hidden" />
+        @if (Model.IsAnnouncements)
+        {
+            <ol class="comms-stepper" aria-label="Announcement creation steps">
+                @for (var index = 0; index < steps.Length; index++)
+                { <li data-comms-step-label aria-current="@(index == 0 ? "step" : null)"><span>@(index + 1)</span>@steps[index]</li> }
+            </ol>
+        }
+        <section class="comms-fields" data-comms-step>
+            @if (Model.IsAnnouncements)
+            {
+                <fieldset class="comms-template-picker">
+                    <legend>Choose a template</legend>
+                    <div class="comms-template-grid">
+                        <button class="comms-template-choice" type="button" data-template-title="" data-template-message="" data-template-type="Info" aria-pressed="true">
+                            <span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span><strong>Start blank</strong>
+                        </button>
+                        @foreach (var template in Model.Templates)
+                        {
+                            <button class="comms-template-choice" type="button" data-template-title="@template.Title" data-template-message="@template.Message" data-template-type="@template.Category" aria-pressed="false">
+                                <span class="score-icon" data-tone="@Model.Tone(template.Category)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(template.Category))</span>
+                                <strong>@template.Name</strong><small>@template.Category</small>
+                            </button>
+                        }
+                    </div>
+                </fieldset>
+            }
+            <label>Title<input asp-for="Input.Title" maxlength="180" required data-preview-title /></label>
+            @if (Model.IsAnnouncements)
+            {
+                <label>Message<textarea asp-for="Input.Message" rows="6" maxlength="12000" required data-preview-message></textarea></label>
+                <label>Type<select asp-for="Input.Category" data-preview-type>
+                    @foreach (var type in HrmsLogin.Services.CommunicationsService.Types) { <option value="@type">@type</option> }
+                </select></label>
+                <label>Linked circular<select asp-for="Input.CircularId">
+                    <option value="">No circular</option>
+                    @foreach (var linked in Model.LinkableCirculars) { <option value="@linked.Id">@linked.Title</option> }
+                </select></label>
+            }
+            else
+            {
+                <div class="comms-fields-pair">
+                    <label>Reference number<input asp-for="Input.Reference" maxlength="80" required /></label>
+                    <label>Category<select asp-for="Input.Category">
+                        @foreach (var category in HrmsLogin.Services.CommunicationsService.Categories) { <option value="@category">@category</option> }
+                    </select></label>
+                </div>
+                <label>Effective date<input name="Input.EffectiveDate" type="date" value="@Model.Input.EffectiveDate?.ToString("yyyy-MM-dd")" required /></label>
+                <label class="comms-drop" data-drop-zone>Main PDF <small>Drop a PDF here or choose a file. Up to 20 MB.</small>
+                    <input asp-for="Input.MainPdf" type="file" accept=".pdf,application/pdf" data-main-pdf />
+                    @if (Model.Input.MainOnFile) { <small>The saved PDF is kept until you choose a replacement.</small> }
+                </label>
+                <iframe title="PDF first page preview" class="comms-thumbnail" data-pdf-thumbnail hidden></iframe>
+                <label class="comms-drop" data-drop-zone>Supporting files <small>Up to 8 documents, 10 MB each.</small>
+                    <input asp-for="Input.Files" type="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.txt" multiple />
+                </label>
+                @if (Model.Attachments.Any(file => !file.Main))
+                { <p class="comms-muted">@Model.Attachments.Count(file => !file.Main) existing attachments will be kept.</p> }
+            }
+        </section>
+        <section class="comms-fields" data-comms-step hidden="@Model.IsAnnouncements">
+            <fieldset>
+                <legend>Audience</legend>
+                <p class="comms-muted">Select a whole company or choose individual departments within it.</p>
+                @foreach (var company in Model.Companies)
+                {
+                    <fieldset data-company-audience>
+                        <legend>@company.Name</legend>
+                        <label class="comms-check"><input type="checkbox" name="Input.CompanyIds" value="@company.Id" checked="@Model.Input.CompanyIds.Contains(company.Id)" data-whole-company data-recipient-count="@company.Employees" />
+                            <span>Entire company</span><small>@company.Employees active employees</small>
+                        </label>
+                        @foreach (var department in Model.Departments.Where(d => d.CompanyId == company.Id))
+                        {
+                            <label class="comms-check"><input type="checkbox" name="Input.DepartmentIds" value="@department.Id" checked="@Model.Input.DepartmentIds.Contains(department.Id)" data-department data-recipient-count="@department.Employees" />
+                                <span>@department.Name</span><small>@department.Employees active employees</small>
+                            </label>
+                        }
+                    </fieldset>
+                }
+                <p role="status"><strong data-recipient-total>@audienceCount</strong> active employees</p>
+                @if (!Model.IsAnnouncements)
+                {
+                    <label class="comms-check"><input asp-for="Input.CreateAnnouncement" /> Also create announcement</label>
+                }
+            </fieldset>
+        </section>
+        @if (Model.IsAnnouncements)
+        {
+            <section class="comms-fields" data-comms-step hidden>
+                <fieldset>
+                    <legend>Publication schedule</legend>
+                    <label class="comms-check"><input type="radio" name="Input.PublishLater" value="false" checked="@(!Model.Input.PublishLater)" data-publish-now /> Publish now</label>
+                    <label class="comms-check"><input type="radio" name="Input.PublishLater" value="true" checked="@Model.Input.PublishLater" data-publish-later /> Schedule for later</label>
+                </fieldset>
+                <label data-start-field hidden="@(!Model.Input.PublishLater)">Publication date and time
+                    <input name="Input.StartsAt" type="datetime-local" value="@Model.Input.StartsAt?.ToString("yyyy-MM-ddTHH:mm")" data-start-time />
+                </label>
+                <label>Expiry date and time <small>Optional · @Model.Zone.DisplayName</small>
+                    <input name="Input.EndsAt" type="datetime-local" value="@Model.Input.EndsAt?.ToString("yyyy-MM-ddTHH:mm")" data-end-time />
+                </label>
+                <ol class="comms-history"><li><strong>Banner begins</strong><small data-timeline-start>On publication</small></li>
+                    <li><strong>Banner ends</strong><small data-timeline-end>No expiry set</small></li></ol>
+            </section>
+            <section class="comms-fields" data-comms-step hidden>
+                <h3>Banner preview</h3>
+                @foreach (var frame in new[] { "Desktop", "Mobile" })
+                {
+                    <div class="comms-preview" data-frame="@frame"><small>@frame</small>
+                        <div class="comms-banner" data-preview-banner data-type="Info">@await Html.PartialAsync("_CorporateKpiIcon", "info")
+                            <div><strong data-render-title>Announcement title</strong><p data-render-message>Announcement summary</p></div>
+                            <span>Read more</span>
+                        </div>
+                    </div>
+                }
+                <p class="comms-muted">Eligible employees will receive this announcement by email when it goes live.</p>
+            </section>
+        }
+        <p class="comms-form-error" role="alert" data-comms-error hidden></p>
+        <footer class="comms-sheet-actions">
+            @if (Model.IsAnnouncements)
+            {
+                <button type="button" class="dashboard-button company-cancel-button" data-comms-back hidden>Back</button>
+                <button type="button" class="dashboard-button company-primary-button" data-comms-next>Continue</button>
+            }
+            <button class="dashboard-button company-cancel-button" name="intent" value="draft" data-comms-finish hidden="@Model.IsAnnouncements">Save draft</button>
+            <button class="dashboard-button company-primary-button" name="intent" value="publish" data-comms-finish data-confirm-publish
+                    aria-disabled="@(!Model.Access.Permission.CanApprove ? "true" : null)" title="@(!Model.Access.Permission.CanApprove ? "Approve permission is required" : null)" hidden="@Model.IsAnnouncements">
+                @if (!Model.Access.Permission.CanApprove) { @await Html.PartialAsync("_CorporateKpiIcon", "lock") } <span data-publish-label>Publish</span>
+            </button>
+        </footer>
+    </form>
+</dialog>

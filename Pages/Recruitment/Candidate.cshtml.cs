@@ -12,7 +12,7 @@ using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Pages.Recruitment;
 
 [AllowAnonymous, EnableRateLimiting("recruitment-public")]
-[RequestSizeLimit(6 * 1024 * 1024)]
+[RequestSizeLimit(12 * 1024 * 1024)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class CandidateModel(
     RecruitmentService service,
@@ -26,6 +26,7 @@ public sealed class CandidateModel(
     public string? Token { get; set; } = "";
     [BindProperty] public RecruitmentInput Input { get; set; } = new();
     [BindProperty] public IFormFile? Cv { get; set; }
+    [BindProperty] public IFormFile? SignedOfferPdf { get; set; }
     // Only upload forms supply a document category. Questionnaires and offer
     // responses must not inherit implicit required validation for this field.
     [BindProperty] public string? DocumentKind { get; set; } = "CV";
@@ -47,7 +48,35 @@ public sealed class CandidateModel(
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
-        Response.Headers["Content-Security-Policy"] = $"default-src 'self'; script-src 'self' 'nonce-{CspNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self';";
+        Response.Headers["Content-Security-Policy"] = $"default-src 'self'; script-src 'self' 'nonce-{CspNonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; object-src 'self'; frame-ancestors 'self';";
+    }
+
+    public async Task<IActionResult> OnGetOfferPdfAsync(string? token, bool download = false, CancellationToken ct = default)
+    {
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        if (string.IsNullOrWhiteSpace(token) || token.Length < 32)
+            return BadRequest(Loc.T("Invalid or expired invitation link."));
+
+        try
+        {
+            var (bytes, fileName) = await service.GetCandidateOfferPdfAsync(token, storage, ct);
+            if (download)
+                return File(bytes, "application/pdf", fileName);
+            var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+            disposition.SetHttpFileName(fileName);
+            Response.Headers.ContentDisposition = disposition.ToString();
+            return File(bytes, "application/pdf");
+        }
+        catch (EmployeeRuleException ex)
+        {
+            return NotFound(ex.Message);
+        }
+        catch (FileNotFoundException)
+        {
+            return NotFound(Loc.T("The offer letter PDF was not found."));
+        }
     }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -349,9 +378,30 @@ public sealed class CandidateModel(
                 {
                     ModelState.AddModelError("Input.Reason", Loc.T("Enter a reason for declining the offer."));
                 }
+                else if ((Invitation.Purpose == "OFFER" && operation == "accept") || (Invitation.Purpose == "OFFER_REUPLOAD" && operation == "reupload-signed"))
+                {
+                    if (SignedOfferPdf == null || SignedOfferPdf.Length == 0)
+                        ModelState.AddModelError(nameof(SignedOfferPdf), Loc.T("Upload your signed Offer Letter PDF before submitting."));
+                }
                 RecruitmentPublicValidation.NormalizeBindingErrors(ModelState);
                 if (operation != "draft" && !ModelState.IsValid) return Page();
-                var result = await service.SubmitCandidateAsync(Token, Input, operation, protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+
+                StoredRecruitmentFile? storedSignedPdf = null;
+                if ((Invitation.Purpose == "OFFER" && operation == "accept") || (Invitation.Purpose == "OFFER_REUPLOAD" && operation == "reupload-signed"))
+                {
+                    storedSignedPdf = await storage.StoreOfferPdfAsync(SignedOfferPdf!, ct);
+                }
+
+                CandidateSubmitResult result;
+                try
+                {
+                    result = await service.SubmitCandidateAsync(Token, Input, operation, protection, HttpContext.Connection.RemoteIpAddress?.ToString(), ct, storedSignedPdf);
+                }
+                catch
+                {
+                    if (storedSignedPdf != null) storage.RemoveUncommitted(storedSignedPdf.Key);
+                    throw;
+                }
                 if (operation == "accept" && !string.IsNullOrWhiteSpace(result.NextToken))
                 {
                     return RedirectToPage("/Recruitment/Candidate", new { token = result.NextToken });
@@ -360,10 +410,12 @@ public sealed class CandidateModel(
                 Message = Finished
                     ? (Invitation.Purpose == "FILLUP"
                         ? Loc.T("Thank you! Your employment application form has been successfully submitted to HR. Your response has been recorded, and HR will review your submission before arranging an interview.")
+                        : Invitation.Purpose == "OFFER_REUPLOAD"
+                        ? Loc.T("Thank you! Your updated signed Offer Letter PDF has been uploaded to HR. A confirmation email has been sent to your personal email address.")
                         : Invitation.Purpose == "OFFER"
                         ? (operation == "decline"
                             ? Loc.T("Thank you. Your offer response has been recorded. You may close this page.")
-                            : Loc.T("Thank you for accepting the employment offer! Your response has been recorded, and a confirmation email outlining the next onboarding steps has been sent to your personal email address. HR will proceed with your employee onboarding."))
+                            : Loc.T("Thank you for accepting the employment offer! Your signed offer letter PDF and acceptance have been recorded, and a confirmation email has been sent to your personal email address."))
                         : Loc.T("Thank you. Your response has been recorded. You may close this page."))
                     : Loc.T("Draft saved. You can return using this private link before it expires.");
                 if(!Finished){var current=await service.CandidateViewAsync(Token,protection,ct);Input.RowVersion=current.Input.RowVersion;ModelState.Remove("Input.RowVersion");}

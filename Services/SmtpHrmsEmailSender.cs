@@ -15,18 +15,19 @@ public sealed class SmtpHrmsEmailSender(
     /// is honoured only when the app runs in the Development environment; in any other
     /// environment the setting is ignored (and a warning is logged when it is set).
     /// </summary>
-    public const string AcceptAnyCertificateKey = "Recruitment:Smtp:AcceptAnyCertificate";
+    public const string AcceptAnyCertificateKey = SmtpTlsCertificateValidator.AcceptAnyCertificateKey;
 
-    private bool AcceptAnyCertificate
-    {
-        get
-        {
-            if (!config.GetValue(AcceptAnyCertificateKey, false)) return false;
-            if (environment.IsDevelopment()) return true;
-            logger.LogWarning("{Key} is set but ignored: it only applies in the Development environment.", AcceptAnyCertificateKey);
-            return false;
-        }
-    }
+    /// <summary>
+    /// Optional SHA-256 thumbprint pin allowing an expired certificate whose issuer chain is
+    /// otherwise valid. Remove once the mail server certificate is renewed.
+    /// </summary>
+    public const string TrustedCertificateThumbprintKey = SmtpTlsCertificateValidator.TrustedCertificateThumbprintKey;
+
+    /// <summary>
+    /// Optional comma/semicolon-separated SMTP hostnames explicitly allowed to use the pinned
+    /// certificate (restricts the pin to those hosts and permits SAN hostname mismatches for them).
+    /// </summary>
+    public const string TrustedCertificateHostsKey = SmtpTlsCertificateValidator.TrustedCertificateHostsKey;
 
     public Task SendPasswordResetAsync(string email, string resetUrl, CancellationToken ct) =>
         SendAsync(new(email, "Reset your HRMS password", "Use this private link to set your password:\n" + resetUrl + "\nIf you did not request this, ignore this message."), ct);
@@ -63,11 +64,9 @@ public sealed class SmtpHrmsEmailSender(
         message.Body = body.ToMessageBody();
 
         using var smtp = new MailKit.Net.Smtp.SmtpClient { Timeout = 30000 };
-        if (AcceptAnyCertificate)
-        {
-            smtp.ServerCertificateValidationCallback = (_, _, _, _) => true;
-            logger.LogWarning("SMTP server certificate validation is turned OFF ({Key}, Development only). Turn it off once the mail server certificate is renewed.", AcceptAnyCertificateKey);
-        }
+        var certCallback = SmtpTlsCertificateValidator.CreateCallback(config, environment, logger, effective.Host);
+        if (certCallback is not null)
+            smtp.ServerCertificateValidationCallback = certCallback;
 
         var secureOptions = !effective.EnableSsl
             ? SecureSocketOptions.None

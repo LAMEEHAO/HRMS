@@ -101,3 +101,55 @@ test('clearing parent View or all rights also clears named actions, and Undo res
   m.undo.fire('click');
   assert.ok(m.named.checked && m.view.checked && m.parentView.checked);
 });
+
+test('cross-scope structural containers render read-only without checkboxes and preserve parent/child traversal', () => {
+  const view = read('Pages/Dashboard/AccessRightSetup.cshtml');
+  assert.match(view, /@if \(!row\.IsStructuralContainer\)[\s\S]*name="presentIds"/);
+  assert.match(view, /data-ar-container="@\(row\.IsStructuralContainer \? "true" : null\)"/);
+  assert.match(view, /matrix\.ManageableCount/);
+
+  // Simulate editable root group (10) -> structural container without view checkbox (15) -> editable child page (20)
+  function element(attrs = {}) {
+    return {
+      attrs, checked: false, disabled: false, listeners: {}, textContent: '',
+      getAttribute(name) { return attrs[name] ?? null; },
+      hasAttribute(name) { return name in attrs; },
+      addEventListener(name, listener) { this.listeners[name] = listener; },
+      fire(name, event = {}) { this.listeners[name]?.(event); },
+      get type() { return attrs.type; }
+    };
+  }
+  const rootView = element({type: 'checkbox', 'data-ar-col': 'view', 'data-ar-row': '10'});
+  const childView = element({type: 'checkbox', 'data-ar-col': 'view', 'data-ar-row': '20'});
+  const elements = [
+    element({'data-ar-module-id': '10', 'data-ar-parent-id': '', 'data-ar-is-group': 'true'}),
+    element({'data-ar-module-id': '15', 'data-ar-parent-id': '10', 'data-ar-is-group': 'true', 'data-ar-container': 'true'}),
+    element({'data-ar-module-id': '20', 'data-ar-parent-id': '15', 'data-ar-is-group': 'false'}),
+    rootView, childView,
+    element({'data-ar-view-count': ''}), element({'data-ar-empty-warning': ''})
+  ];
+  const form = element();
+  form.querySelectorAll = selector => elements.filter(item => {
+    for (const [, name, value] of selector.matchAll(/\[([\w-]+)(?:=['"]([^'"]*)['"])?\]/g)) {
+      if (!item.hasAttribute(name) || value !== undefined && item.getAttribute(name) !== value) return false;
+    }
+    return !selector.includes(':checked') || item.checked;
+  });
+  form.querySelector = selector => form.querySelectorAll(selector)[0] ?? null;
+  const root = element();
+  root.querySelector = selector => selector === '[data-ar-form]' ? form : null;
+  root.querySelectorAll = () => [];
+  vm.runInNewContext(read('wwwroot/js/module-setup.js'), {
+    document: {querySelector: () => root, documentElement: {hasAttribute: () => true}}
+  });
+
+  // Checking child under structural container ticks editable grandparent (10)
+  childView.checked = true;
+  form.fire('change', {target: childView});
+  assert.ok(rootView.checked && childView.checked);
+
+  // Clearing editable grandparent (10) cascades through structural container (15) to clear child (20)
+  rootView.checked = false;
+  form.fire('change', {target: rootView});
+  assert.ok(!rootView.checked && !childView.checked);
+});

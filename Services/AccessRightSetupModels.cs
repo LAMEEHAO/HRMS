@@ -87,6 +87,7 @@ public sealed class AccessRightRow
     public bool SupportsExport { get; init; }
     public bool IsSensitive { get; init; }
     public bool IsLockedSoleFullAccess { get; init; }
+    public bool IsStructuralContainer { get; init; }
 
     public bool IsGroup => ModuleType == ModuleSetupConstants.TypeGroup;
 
@@ -117,8 +118,9 @@ public sealed class AccessRightMatrix
     public int MemberCount { get; init; }
     public IReadOnlyList<AccessRightRow> Rows { get; init; } = [];
 
-    public int ViewableCount => Rows.Count(r => r.Flags.CanView);
-    public int GrantedRowCount => Rows.Count(r => r.Flags.GrantsAnything);
+    public int ManageableCount => Rows.Count(r => !r.IsStructuralContainer);
+    public int ViewableCount => Rows.Count(r => !r.IsStructuralContainer && r.Flags.CanView);
+    public int GrantedRowCount => Rows.Count(r => !r.IsStructuralContainer && r.Flags.GrantsAnything);
 }
 
 /// <summary>One posted row from the matrix form.</summary>

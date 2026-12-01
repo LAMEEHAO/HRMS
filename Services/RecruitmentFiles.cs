@@ -16,6 +16,28 @@ public interface IRecruitmentFileStorage
     Task<bool> ScanAsync(string key,CancellationToken ct);
     void RemoveUncommitted(string key);
     bool Exists(string key);
+
+    Task<StoredRecruitmentFile> StoreOfferPdfAsync(IFormFile file, CancellationToken ct) =>
+        StoreAsync(file, ct);
+
+    Task<StoredRecruitmentFile> StoreOfferTemplateFileAsync(IFormFile file, CancellationToken ct) =>
+        StoreAsync(file, ct);
+
+    async Task<byte[]> ReadVerifiedBytesAsync(string key, string? expectedChecksum, CancellationToken ct)
+    {
+        if (!Exists(key))
+            throw new FileNotFoundException($"Recruitment document '{key}' not found in storage.");
+        using var stream = Read(key);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        var bytes = buffer.ToArray();
+        if (!string.IsNullOrWhiteSpace(expectedChecksum) &&
+            !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), expectedChecksum, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new EmployeeRuleException(Loc.T("Document integrity verification failed."));
+        }
+        return bytes;
+    }
 }
 public interface IRecruitmentFileScanner { Task<bool> IsCleanAsync(string path, CancellationToken ct); }
 // A configured scanner must return 0 for clean. No shell, uploaded arguments or public URL fetching.
@@ -109,6 +131,137 @@ public sealed class LocalRecruitmentFileStorage(IWebHostEnvironment environment,
         catch(OperationCanceledException)when(ct.IsCancellationRequested){RemoveUncommitted(key);throw;}
         catch(Exception){/* Keep quarantined on scanner failure/timeout; do not expose scanner output. */}
         return new(key,name,type,checksum,clean?"clean":"quarantined");
+    }
+
+    public Task<StoredRecruitmentFile> StoreOfferPdfAsync(IFormFile file, CancellationToken ct) =>
+        StoreOfferArtifactAsync(file, allowDocx: false, ct);
+
+    public Task<StoredRecruitmentFile> StoreOfferTemplateFileAsync(IFormFile file, CancellationToken ct) =>
+        StoreOfferArtifactAsync(file, allowDocx: true, ct);
+
+    private async Task<StoredRecruitmentFile> StoreOfferArtifactAsync(IFormFile file, bool allowDocx, CancellationToken ct)
+    {
+        const long MaxBytes = 10L * 1024 * 1024;
+        if (file == null || file.Length < 8 || file.Length > MaxBytes)
+            throw new EmployeeRuleException(Loc.T("Choose a file between 8 bytes and 10 MB."));
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        var bytes = buffer.ToArray();
+        if (bytes.Length < 8 || bytes.Length > MaxBytes)
+            throw new EmployeeRuleException(Loc.T("Choose a file between 8 bytes and 10 MB."));
+
+        var extension = Path.GetExtension(file.FileName ?? "").ToLowerInvariant();
+        var normalizedCt = (file.ContentType ?? "").Split(';', 2)[0].Trim().ToLowerInvariant();
+
+        string contentType;
+        if (extension == ".pdf")
+        {
+            if (!bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8) ||
+                normalizedCt is not ("" or "application/pdf" or "application/x-pdf" or "application/octet-stream"))
+            {
+                throw new EmployeeRuleException(Loc.T("Only valid PDF files (.pdf) are accepted."));
+            }
+            contentType = "application/pdf";
+        }
+        else if (allowDocx && extension == ".docx")
+        {
+            const string DocxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            if (!IsDocx(bytes) || normalizedCt is not ("" or DocxMime or "application/octet-stream" or "application/zip"))
+            {
+                throw new EmployeeRuleException(Loc.T("Upload a valid Word (.docx) or PDF (.pdf) file."));
+            }
+            contentType = DocxMime;
+        }
+        else
+        {
+            throw new EmployeeRuleException(allowDocx
+                ? Loc.T("Upload a Word (.docx) or PDF (.pdf) template file.")
+                : Loc.T("Only PDF files (.pdf) are accepted."));
+        }
+
+        var key = Guid.NewGuid().ToString("N") + extension;
+        var path = PathFor(key);
+        try
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            await File.WriteAllBytesAsync(path, bytes, ct);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new EmployeeRuleException(Loc.T("Document storage is temporarily unavailable. Please contact HR or the system administrator."));
+        }
+
+        var checksum = Convert.ToHexString(SHA256.HashData(bytes));
+        var name = new string(Path.GetFileName((file.FileName ?? "document" + extension).Replace('\\', '/')).Where(c => !char.IsControl(c)).ToArray());
+        if (string.IsNullOrWhiteSpace(name)) name = "document" + extension;
+        if (name.Length > 200) name = name[..200];
+
+        using var fileDatabase = OpenDatabase();
+        if (fileDatabase != null)
+        {
+            try
+            {
+                fileDatabase.Set<RecruitmentStoredFile>().Add(new RecruitmentStoredFile
+                {
+                    FileKey = key,
+                    FileData = bytes,
+                    ContentType = contentType,
+                    FileName = name,
+                    Checksum = checksum,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+                await fileDatabase.SaveChangesAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { File.Delete(path); throw; }
+            catch (Exception exception) when (exception is DbUpdateException or Microsoft.Data.SqlClient.SqlException)
+            {
+                File.Delete(path);
+                throw new EmployeeRuleException(Loc.T("Shared document storage is temporarily unavailable. Please contact the administrator before retrying."));
+            }
+        }
+
+        var hasScanner = !string.IsNullOrWhiteSpace(config["Recruitment:Files:ScannerPath"]);
+        var scanStatus = "clean";
+        if (hasScanner)
+        {
+            var clean = false;
+            try { clean = await scanner.IsCleanAsync(path, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { RemoveUncommitted(key); throw; }
+            catch (Exception) { }
+            scanStatus = clean ? "clean" : "quarantined";
+            if (!clean)
+            {
+                RemoveUncommitted(key);
+                throw new EmployeeRuleException(Loc.T("The uploaded file did not pass security scanning."));
+            }
+        }
+
+        return new(key, name, contentType, checksum, scanStatus);
+    }
+
+    public async Task<byte[]> ReadVerifiedBytesAsync(string key, string? expectedChecksum, CancellationToken ct)
+    {
+        if (!Exists(key))
+            throw new FileNotFoundException($"Recruitment document '{key}' not found locally or in database.");
+
+        var path = PathFor(key);
+        if (!File.Exists(path) && !RestoreSharedFile(key, path))
+            throw new FileNotFoundException($"Recruitment document '{key}' not found locally or in database.");
+
+        if (!string.IsNullOrWhiteSpace(config["Recruitment:Files:ScannerPath"]) && !await ScanAsync(key, ct))
+            throw new EmployeeRuleException(Loc.T("Document is quarantined. Ask the administrator to configure the malware scanner or investigate this file."));
+
+        using var stream = Read(key);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        var bytes = buffer.ToArray();
+        if (!string.IsNullOrWhiteSpace(expectedChecksum) &&
+            !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), expectedChecksum, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new EmployeeRuleException(Loc.T("Document integrity verification failed."));
+        }
+        return bytes;
     }
     private static bool IsDocx(byte[] bytes)
     {

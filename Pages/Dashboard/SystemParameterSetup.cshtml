@@ -7,7 +7,7 @@
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.CurrentModuleSlug;
     var roleDashboard = Model.Definition.Slug;
-    var editorOpen = Model.SelectedMode is "edit" or "details" or "edit-default-password" or "edit-email";
+    var editorOpen = Model.SelectedMode is "edit" or "details" or "edit-email";
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
@@ -37,11 +37,11 @@
             <span class="setup-guidance-icon" aria-hidden="true">i</span>
             <span class="setup-guidance-heading">
                 <strong>@L["Only safe application preferences appear here"]</strong>
-                <small>@L["Infrastructure secrets remain in secure server configuration. The new-user password is securely hashed and always masked."]</small>
+                <small>@L["Infrastructure secrets remain in secure server configuration. Sensitive email credentials are encrypted and always masked."]</small>
             </span>
             <span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span>
         </summary>
-        <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? L["These are platform-wide defaults. A company uses them until an explicit override is saved. The sensitive new-user password applies to every company and is never displayed after saving."] : L["These values apply to the selected company. Reset an override to inherit the Global default again."]) @L["Values are validated by data type and every change is audited without recording sensitive values."]</p></div>
+        <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? L["These are platform-wide defaults. A company uses them until an explicit override is saved."] : L["These values apply to the selected company. Reset an override to inherit the Global default again."]) @L["Values are validated by data type and every change is audited without recording sensitive values."]</p></div>
     </details>
 
     <section class="company-metric-grid" aria-label="@L["Parameter summary"]">
@@ -54,7 +54,7 @@
         <section class="content-card company-list-card">
             <header class="company-card-header">
                 <div><span>@L["Configuration directory"]</span><h2>@L["System parameters"]</h2></div>
-                @{ var visibleResultCount = Model.Parameters.Count + (Model.DefaultPasswordVisible ? 1 : 0) + (Model.EmailSettingsVisible ? 1 : 0); }
+                @{ var visibleResultCount = Model.Parameters.Count + (Model.EmailSettingsVisible ? 1 : 0); }
                 <small>@(visibleResultCount == 1 ? L["{0} result", visibleResultCount] : L["{0} results", visibleResultCount])</small>
             </header>
 
@@ -146,34 +146,6 @@
                         }
                     </article>
                 }
-                @if (Model.DefaultPasswordVisible && Model.DefaultPasswordStatus is { } passwordStatus)
-                {
-                    <article class="parameter-row parameter-sensitive-row">
-                        <div class="parameter-card-heading">
-                            <div class="parameter-main">
-                                <span class="parameter-category">@L["Security"]</span>
-                                <span class="parameter-scope-badge global">@L["Global default"]</span>
-                                <div><strong>@L["Default New User Password"]</strong><code>DEFAULT_NEW_USER_PASSWORD</code></div>
-                                <p>@L["Temporary password used when a new employee login account is created."]</p>
-                                @if (passwordStatus.RequiresReset)
-                                {
-                                    <p><strong>@L["Replace this password once."]</strong> @L["It was saved with an older laptop-specific encryption key and cannot be used by every HRMS device."]</p>
-                                }
-                            </div>
-                            <span class="company-status @(passwordStatus.IsConfigured ? "active" : "inactive")"><i></i>@(passwordStatus.IsConfigured ? L["Configured"] : passwordStatus.RequiresReset ? L["Needs reset"] : L["Not configured"])</span>
-                        </div>
-                        <div class="parameter-facts">
-                            <div class="parameter-value"><small>@L["Current value"]</small><strong>@(passwordStatus.IsConfigured ? "••••••••••••" : passwordStatus.RequiresReset ? L["Replace once"] : L["Not configured"])</strong><span>@L["Password · securely hashed"]</span></div>
-                            <div class="parameter-audit"><small>@L["Last updated"]</small><strong>@(passwordStatus.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(passwordStatus.UpdatedAt.Value) : L["Not yet"].Value)</strong><span>@passwordStatus.UpdatedByName</span></div>
-                        </div>
-                        @if (Model.CanManageDefaultPassword)
-                        {
-                            <footer class="parameter-actions">
-                                <a class="ms-mini-button primary" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global" asp-route-mode="edit-default-password">@(passwordStatus.IsConfigured || passwordStatus.RequiresReset ? L["Replace password"] : L["Set password"])</a>
-                            </footer>
-                        }
-                    </article>
-                }
                 @if (visibleResultCount == 0)
                 {
                     <div class="company-empty"><span>⌕</span><strong>@L["No parameters found"]</strong><small>@L["Try changing your search or filters."]</small></div>
@@ -206,52 +178,7 @@
             </div>
         </section>
 
-        @if (Model.SelectedMode == "edit-default-password" && Model.DefaultPasswordStatus is not null)
-        {
-            <aside class="content-card company-editor parameter-editor" aria-label="@L["Edit default new-user password"]">
-                <header>
-                    <div><span>DEFAULT_NEW_USER_PASSWORD</span><h2>@L["Default New User Password"]</h2></div>
-                    <a asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global" aria-label="@L["Close password editor"]">×</a>
-                </header>
-                <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="SaveDefaultPassword" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global" class="company-form">
-                    <div asp-validation-summary="All" class="company-validation-summary"></div>
-                    <div class="parameter-readonly-grid">
-                        <div><small>@L["Category"]</small><strong>@L["Security"]</strong></div>
-                        <div><small>@L["Scope"]</small><strong>@L["Global only"]</strong></div>
-                    </div>
-                    <div class="parameter-value-field">
-                        <label asp-for="DefaultPasswordInput.Password">@L["New temporary password"] <b>*</b></label>
-                        <div class="parameter-password-field" data-parameter-password-field>
-                            <input asp-for="DefaultPasswordInput.Password" type="password" value="" autocomplete="new-password"
-                                   minlength="12" maxlength="200" required
-                                   pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}"
-                                   title="@L["Use at least 12 characters with uppercase, lowercase, number and symbol."]"
-                                   placeholder="@L["At least 12 characters"]" aria-describedby="default-password-rules" />
-                            <button type="button" class="parameter-password-toggle" data-parameter-password-toggle aria-label="@L["Show new temporary password"]" aria-pressed="false">
-                                <svg class="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A10.7 10.7 0 0 1 12 4.9c6 0 9.5 7.1 9.5 7.1a15.8 15.8 0 0 1-2.1 3.2M6.2 6.2C3.8 8 2.5 12 2.5 12S6 19.1 12 19.1c1.5 0 2.9-.4 4.1-1"/></svg>
-                                <svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2.5 12S6 4.9 12 4.9 21.5 12 21.5 12 18 19.1 12 19.1 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-                            </button>
-                        </div>
-                        <span asp-validation-for="DefaultPasswordInput.Password" class="field-validation-message"></span>
-                        <small id="default-password-rules"><strong>@L["Required:"]</strong> @L["uppercase, lowercase, number and symbol. It will be securely hashed, shared through the HRMS database and cannot be viewed after saving."]</small>
-                    </div>
-                    <div class="parameter-value-field">
-                        <label asp-for="DefaultPasswordInput.ConfirmPassword">@L["Confirm temporary password"] <b>*</b></label>
-                        <div class="parameter-password-field" data-parameter-password-field>
-                            <input asp-for="DefaultPasswordInput.ConfirmPassword" type="password" value="" autocomplete="new-password" minlength="12" maxlength="200" required placeholder="@L["Enter the same password again"]" />
-                            <button type="button" class="parameter-password-toggle" data-parameter-password-toggle aria-label="@L["Show confirmed temporary password"]" aria-pressed="false">
-                                <svg class="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A10.7 10.7 0 0 1 12 4.9c6 0 9.5 7.1 9.5 7.1a15.8 15.8 0 0 1-2.1 3.2M6.2 6.2C3.8 8 2.5 12 2.5 12S6 19.1 12 19.1c1.5 0 2.9-.4 4.1-1"/></svg>
-                                <svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2.5 12S6 4.9 12 4.9 21.5 12 21.5 12 18 19.1 12 19.1 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-                            </button>
-                        </div>
-                        <span asp-validation-for="DefaultPasswordInput.ConfirmPassword" class="field-validation-message"></span>
-                    </div>
-                    <div class="company-support-note"><span>i</span><p>@L["All new employee accounts use this password once and are required to replace it at first sign-in."]</p></div>
-                    <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/SystemParameterSetup" asp-route-roleDashboard="@roleDashboard" asp-route-parameterScope="global">@L["Cancel"]</a><button class="dashboard-button company-primary-button" type="submit">@L["Save password"]</button></footer>
-                </form>
-            </aside>
-        }
-        else if (Model.SelectedMode == "edit-email" && Model.EmailSettings is { } editEmailSettings)
+        @if (Model.SelectedMode == "edit-email" && Model.EmailSettings is { } editEmailSettings)
         {
             <aside class="content-card company-editor parameter-editor" aria-label="@L["Edit outgoing sender email"]">
                 <header>

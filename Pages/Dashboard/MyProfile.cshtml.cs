@@ -329,14 +329,6 @@ public sealed class MyProfileModel(
                 ("email", contact.Email, Normalize(emergency.Email)),
                 ("isPrimary", contact.IsPrimary, emergency.IsPrimary));
 
-        if (emergency.IsPrimary)
-        {
-            var otherPrimaryContacts = await db.EmployeeEmergencyContacts
-                .Where(value => value.EmployeeId == Employee.Id && value.Id != contact.Id && value.IsPrimary)
-                .ToListAsync(cancellationToken);
-            foreach (var other in otherPrimaryContacts) other.IsPrimary = false;
-        }
-
         contact.ContactName = emergency.ContactName.Trim();
         contact.RelationshipId = emergency.RelationshipId;
         contact.ContactNumber = Normalize(emergency.ContactNumber);
@@ -344,7 +336,25 @@ public sealed class MyProfileModel(
         contact.IsPrimary = emergency.IsPrimary;
         audit.Record("EmployeeEmergencyContact", action, contact.Id, "Employee maintained their own emergency contact.",
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = emergencyChanges });
-        await db.SaveChangesAsync(cancellationToken);
+        if (emergency.IsPrimary)
+        {
+            // Clear the previous primary before saving the new one to satisfy the filtered unique index.
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async attemptToken =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable, attemptToken);
+                await db.EmployeeEmergencyContacts
+                    .Where(value => value.EmployeeId == contact.EmployeeId && value.Id != contact.Id && value.IsPrimary)
+                    .ExecuteUpdateAsync(update => update.SetProperty(value => value.IsPrimary, false), attemptToken);
+                await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, attemptToken);
+                await transaction.CommitAsync(attemptToken);
+                db.ChangeTracker.AcceptAllChanges();
+            }, cancellationToken);
+        }
+        else
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
         SuccessMessage = emergency.Id.HasValue ? HrmsLogin.Services.Localization.Loc.T("Emergency contact updated.") : HrmsLogin.Services.Localization.Loc.T("Emergency contact added.");
         return RedirectToProfile(roleDashboard, "emergency");
@@ -649,17 +659,43 @@ public sealed class MyProfileModel(
             cancellationToken);
         if (record is null) return NotFound();
 
-        var physicalPath = ResolveDocumentPath(record.FileObjectKey);
-        if (!System.IO.File.Exists(physicalPath)) return NotFound();
+        string? physicalPath = null;
+        try
+        {
+            physicalPath = ResolveDocumentPath(record.FileObjectKey);
+        }
+        catch (InvalidOperationException)
+        {
+            physicalPath = null;
+        }
+
         var downloadName = DocumentName(record);
         var extension = Path.GetExtension(downloadName);
         Response.Headers.CacheControl = "private, no-store";
         Response.Headers.XContentTypeOptions = "nosniff";
-        return new PhysicalFileResult(physicalPath, DocumentContentType(extension))
+
+        if (physicalPath != null && System.IO.File.Exists(physicalPath))
         {
-            FileDownloadName = downloadName,
-            EnableRangeProcessing = true
-        };
+            return new PhysicalFileResult(physicalPath, DocumentContentType(extension))
+            {
+                FileDownloadName = downloadName,
+                EnableRangeProcessing = true
+            };
+        }
+
+        var stored = await db.Set<RecruitmentStoredFile>().AsNoTracking()
+            .FirstOrDefaultAsync(f => f.FileKey == record.FileObjectKey, cancellationToken);
+        if (stored is null) return NotFound();
+
+        var actualChecksum = Convert.ToHexString(SHA256.HashData(stored.FileData));
+        if ((!string.IsNullOrWhiteSpace(stored.Checksum) && !string.Equals(actualChecksum, stored.Checksum, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(record.Checksum) && !string.Equals(actualChecksum, record.Checksum, StringComparison.OrdinalIgnoreCase)))
+        {
+            return StatusCode(503);
+        }
+
+        var contentType = string.IsNullOrWhiteSpace(stored.ContentType) ? DocumentContentType(extension) : stored.ContentType;
+        return File(stored.FileData, contentType, downloadName);
     }
 
     public string ReferenceName(long? id, string fallback = "Not provided") =>
@@ -688,15 +724,19 @@ public sealed class MyProfileModel(
     {
         try
         {
-            return System.IO.File.Exists(ResolveDocumentPath(document.FileObjectKey));
+            if (System.IO.File.Exists(ResolveDocumentPath(document.FileObjectKey)))
+                return true;
         }
         catch (InvalidOperationException)
         {
-            return false;
+            // Fall through to DB-backed recruitment/onboarding storage check.
         }
+
+        return !string.IsNullOrWhiteSpace(document.FileObjectKey) && _storedDocumentKeys.Contains(document.FileObjectKey);
     }
 
     private readonly Dictionary<long, string> _referenceNames = [];
+    private readonly HashSet<string> _storedDocumentKeys = new(StringComparer.OrdinalIgnoreCase);
 
     private async Task<IActionResult?> PrepareAsync(
         string roleDashboard,
@@ -816,6 +856,19 @@ public sealed class MyProfileModel(
             .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)
             .OrderByDescending(value => value.CreatedAt)
             .ToListAsync(cancellationToken);
+        _storedDocumentKeys.Clear();
+        if (Documents.Count > 0)
+        {
+            var docKeys = Documents.Select(d => d.FileObjectKey).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().ToList();
+            if (docKeys.Count > 0)
+            {
+                var foundKeys = await db.Set<RecruitmentStoredFile>().AsNoTracking()
+                    .Where(f => docKeys.Contains(f.FileKey))
+                    .Select(f => f.FileKey)
+                    .ToListAsync(cancellationToken);
+                foreach (var k in foundKeys) _storedDocumentKeys.Add(k);
+            }
+        }
         EarnedSkills = await skillEarningService.GetEmployeeEarnedSkillsAsync(employeeId, cancellationToken);
         Languages = await db.Set<EmployeeLanguage>().AsNoTracking()
             .Where(value => value.EmployeeId == employeeId && value.DeletedAt == null)

@@ -129,7 +129,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
             <div class="sidebar-head">
                 <div class="sidebar-profile">
                     <details class="profile-menu sidebar-profile-menu">
-                        <summary role="button" aria-haspopup="menu" aria-expanded="false" aria-label="@L["Open profile menu"]" title="@roleLabel">
+                        <summary role="button" aria-haspopup="menu" aria-expanded="false" aria-controls="sidebar-account-menu" aria-label="@L["Open profile menu"]" title="@roleLabel">
                             <span class="profile-avatar @(avatarUrl != null ? "has-image" : "")"
                                   data-picture-owner="employee-@avatarRecord?.Id">@if(avatarUrl != null){
                                 <img src="@avatarUrl" alt="" referrerpolicy="no-referrer" />
@@ -143,7 +143,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                 <small>@roleLabel</small>
                             }
                         </span>
-                        <svg class="sb-profile-selector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
+                        <svg class="sb-profile-selector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
                     </summary>
                     @await Html.PartialAsync("_DashboardProfileDropdown", profile)
                 </details>
@@ -210,12 +210,12 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                             {
                                 if (item.IsSection)
                                 {
-                                    <span class="nav-subheading">@L[item.Title]</span>
+                                    <span class="nav-subheading" data-my-space-section="@(group.IsWorkspace ? item.Title : null)">@L[item.Title]</span>
                                 }
                                 else
                                 {
                                         <div class="nav-menu-row" data-nav-search="@L[group.Title] @L[item.Title] @L[item.AccessNote] @group.Title @item.Title @item.AccessNote">
-                                            <a class="@(item.Slug == currentModule ? "active" : "")" asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"><span>@L[item.Title]</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@L["{0} pending reviews", feedbackPending]">@feedbackPending</span> } }</a>
+                                            <a class="@(item.Slug == currentModule ? "active" : "")" data-my-space-page="@(group.IsWorkspace ? item.Slug : null)" asp-page="/Dashboard/Module" asp-route-roleDashboard="@definition.Slug" asp-route-moduleSlug="@item.Slug"><span>@L[item.Title]</span>@if (AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { @if (!feedbackReady) { <span class="feedback-nav-soon">@L["Soon"]</span> } else if (item.Slug != "appraisal-360" && feedbackPending > 0) { <span class="feedback-nav-count" aria-label="@L["{0} pending reviews", feedbackPending]">@feedbackPending</span> } }</a>
                                             @if (!AppraisalAuthorization.FeedbackSlugs.Contains(item.Slug)) { <button type="button" class="nav-menu-info" data-menu-info="@item.Slug" data-menu-info-url="@Url.Page("/NavigationDetails")" aria-label="@L["Page information: {0}", L[item.Title]]" title="@L["Page information"]" aria-haspopup="dialog" aria-controls="nav-menu-details" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></button> }
                                         </div>
                                     @if (item.Slug == RecruitmentModuleSlugs.Canonical && !isSystemAccount && !group.Items.Any(i =>
@@ -223,7 +223,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                                     {
                                         <a class="@(currentModule == RecruitmentModuleSlugs.MyInterviews || currentModule == "interview-schedules" ? "active" : "")"
                                            asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@definition.Slug"
-                                           data-nav-search="@L[group.Title] @L["My Interviews"] @L["Interview Schedules"] @group.Title My Interviews Interview Schedules">
+                                           data-my-space-page="@(group.IsWorkspace ? RecruitmentModuleSlugs.MyInterviews : null)" data-nav-search="@L[group.Title] @L["My Interviews"] @L["Interview Schedules"] @group.Title My Interviews Interview Schedules">
                                             <span>@L["My Interviews"]</span>
                                             <span class="sr-only">@L["Interview Schedules"]</span>
                                         </a>
@@ -474,6 +474,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     <script src="~/js/notifications.js" asp-append-version="true"></script>
                     @await RenderSectionAsync("Scripts", required: false)
                 <script src="~/js/sidebar-polish.js" asp-append-version="true"></script>
+                <script src="~/js/my-space-navigation.js" asp-append-version="true"></script>
 </body>
 
             </html>

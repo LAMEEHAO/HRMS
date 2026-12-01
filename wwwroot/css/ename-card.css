@@ -319,16 +319,6 @@ body.ename-modal-open { overflow: hidden; }
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
-.ename-brand-watermark {
-  position: absolute;
-  width: 33%;
-  height: 57%;
-  inset: 11% 2% auto auto;
-  object-fit: contain;
-  opacity: .12;
-  pointer-events: none;
-}
-.ename-brand-watermark:not([src]) { display: none; }
 .ename-front-slogan {
   position: absolute;
   z-index: 1;

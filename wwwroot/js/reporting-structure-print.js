@@ -10,7 +10,7 @@
         let frame;
         try {
             await document.fonts.ready;
-            const source = page.querySelector('.reporting-tree') || page.querySelector('.company-table');
+            const source = page.querySelector('.reporting-tree, .reporting-position-chart') || page.querySelector('.company-table');
             if (!source) throw new Error('No reporting data to print.');
             const chart = source.cloneNode(true);
             // Freeze the current expansion/filter state; never rebuild from all employees.
@@ -53,7 +53,7 @@
                 .reporting-print-brand strong { font-size:20px; } .reporting-print-brand h1 { font-size:24px; margin:5px 0; }
                 .reporting-print-brand p { font-size:12px; color:#6b7280; margin:5px 0; }
                 .reporting-print-canvas { width:max-content; min-width:100%; }
-                .reporting-tree { zoom:1!important; } .reporting-person { box-shadow:none!important; break-inside:avoid; }
+                .reporting-tree, .reporting-position-chart { zoom:1!important; } .reporting-person { box-shadow:none!important; break-inside:avoid; }
                 .reporting-print-branch-label { font-size:10px; color:#6b7280; }
                 .reporting-print-footer { font-size:11px; color:#6b7280; border-top:1px solid #dfe3eb; margin-top:20px; padding-top:10px; }
                 * { -webkit-print-color-adjust:exact!important; print-color-adjust:exact!important; animation:none!important; transition:none!important; }
@@ -64,13 +64,15 @@
             sheet.className = 'reporting-page reporting-print-sheet';
             sheet.style.display = 'block';
             const brand = page.querySelector('[data-reporting-print-brand]').content.cloneNode(true);
-            const count = chart.matches('.reporting-tree') ? chart.querySelectorAll('.reporting-person').length : chart.querySelectorAll('tbody tr').length;
+            const count = chart.matches('.reporting-tree, .reporting-position-chart') ? chart.querySelectorAll('.reporting-person').length : chart.querySelectorAll('tbody tr').length;
             brand.querySelector('[data-reporting-print-count]').textContent = String(count);
             sheet.append(brand);
             const canvas = doc.createElement('section'); canvas.className = 'reporting-print-canvas';
             canvas.append(chart); sheet.append(canvas);
             const footer = doc.createElement('footer'); footer.className = 'reporting-print-footer';
-            footer.textContent = t('Generated {0} · Current visible branches only · Read-only reporting structure', new Date().toLocaleString());
+            footer.textContent = chart.matches('.reporting-position-chart')
+                ? t('Generated {0} · Current filtered position hierarchy', new Date().toLocaleString())
+                : t('Generated {0} · Current visible branches only · Read-only reporting structure', new Date().toLocaleString());
             sheet.append(footer); doc.body.append(sheet);
             await Promise.all([...doc.querySelectorAll('link[rel="stylesheet"]')].map(link => link.sheet ? Promise.resolve() : new Promise(resolve => { link.onload = resolve; link.onerror = resolve; setTimeout(resolve, 5000); })));
             await doc.fonts.ready;
