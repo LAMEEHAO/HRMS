@@ -76,7 +76,7 @@
 @if(Model.IsRecordOpen&&Model.Section!="employee-fill-up-forms"){
 <section class="content-card recruitment-editor">
 <header class="company-card-header"><div><span>@(Model.Mode=="convert"?L["Accepted offer"].Value:Model.Section=="job-offers"?L["Offer preparation"].Value:Model.Title)</span><h2>@(Model.Mode=="convert"?L["Convert to employee"]:Model.Section=="job-offers"?L["Prepare Job Offer"]:Model.Section=="job-vacancies"&&Model.Mode=="add"?L["Create job vacancy"]:Model.Section=="job-vacancies"&&Model.Editable?L["Edit job vacancy"]:Model.Mode=="add"?L["New record"]:Model.Editable?L["Edit record"]:L["Record details"])</h2></div><div style="display:flex;align-items:center;gap:10px;">@if(Model.Section=="job-offers"&&Model.Input.Id.HasValue){<span class="recruitment-status-badge status-@Model.Input.Status.ToLowerInvariant()">@Model.Input.Status.Replace('_',' ')</span>}<a class="dashboard-button company-cancel-button" href="@stagePage">@L["Close"]</a></div></header>
-<form method="post" class="company-form" data-smooth-submit>
+<form method="post" enctype="multipart/form-data" class="company-form" data-smooth-submit>
 <input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
 <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 <fieldset disabled="@(!Model.Editable)" class="recruitment-fields">
@@ -827,7 +827,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 }
 @if(Model.Input.Status is "APPROVED" or "PENDING_APPROVAL" && Model.Editable){
 <div class="company-alert warning span-two" role="status">
-    <p style="margin:0;"><strong>@L["Controlled Approval Notice:"]</strong> @L["Material changes to salary, employment type, start date, probation, or special terms will invalidate any prior approval and require re-approval before the offer can be sent."]</p>
+    <p style="margin:0;"><strong>@L["Controlled Approval Notice:"]</strong> @L["Material changes to salary, employment type, start date, probation, special terms, or replacing the formal Offer Letter PDF will invalidate any prior approval and require re-approval before the offer can be sent."]</p>
 </div>
 }
 @if(!Model.HasActiveOfferWorkflow){
@@ -975,19 +975,25 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
     <header>
         <span>C</span>
         <div>
-            <h3>@L["Offer letter"]</h3>
-            <p>@L["Select the approved offer letter template, response expiry date, and any special terms or remarks."] <a href="@Url.Page("/Dashboard/OfferLetterTemplates", new { roleDashboard = role })" target="_blank" rel="noopener noreferrer" style="margin-left:6px;font-weight:600;text-decoration:underline;">@L["Preview all 3 templates ↗"]</a></p>
+            <h3>@L["Formal Offer Letter (PDF)"]</h3>
+            <p>@L["Prepare your formal company offer letter offline using your company master template, export it as a PDF, and upload it here. Required before submitting for approval."] <a href="@Url.Page("/Dashboard/OfferLetterTemplates", new { roleDashboard = role })" target="_blank" rel="noopener noreferrer" style="margin-left:6px;font-weight:600;text-decoration:underline;">@L["Download Master Templates ↗"]</a></p>
         </div>
     </header>
+    <input asp-for="Input.OfferTemplateCode" type="hidden" value="@(string.IsNullOrWhiteSpace(Model.Input.OfferTemplateCode) ? "UPLOADED_PDF" : Model.Input.OfferTemplateCode)"/>
     <div class="company-form-grid">
-        <label>
-            <span>@L["Template"]</span>
-            <select asp-for="Input.OfferTemplateCode" id="offerTemplateSelect" required>
-                <option value="STANDARD_PERMANENT">@L["Standard Employment Offer"]</option>
-                <option value="FIXED_TERM_CONTRACT">@L["Fixed-Term Contract Offer"]</option>
-                <option value="EXECUTIVE_OFFER">@L["Executive Employment Offer"]</option>
-            </select>
-            <span asp-validation-for="Input.OfferTemplateCode"></span>
+        <label class="span-two">
+            <span>@L["Upload Formal Offer Letter (PDF only, max 10 MB)"]</span>
+            <input asp-for="OfferPdfFile" type="file" accept=".pdf,application/pdf" />
+            @if(!string.IsNullOrWhiteSpace(Model.Input.OfferPdfFileKey) && Model.Input.Id.HasValue){
+                <small style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;">
+                    <span>@L["Current uploaded PDF:"] <strong>@(Model.Input.OfferPdfFileName ?? "OfferLetter.pdf")</strong></span>
+                    <a href="@Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "offer", inline = true })" target="_blank" rel="noopener noreferrer" style="font-weight:600;text-decoration:underline;">@L["View PDF ↗"]</a>
+                    <a href="@Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "offer" })" style="font-weight:600;text-decoration:underline;">@L["Download PDF"]</a>
+                </small>
+            }else{
+                <small>@L["PDF (.pdf) only, up to 10 MB. Uploading a new PDF replaces the current file."]</small>
+            }
+            <span asp-validation-for="OfferPdfFile"></span>
         </label>
         <label>
             <span>@L["Offer Expiry Date"]</span>
@@ -995,9 +1001,9 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
             <small>@L["Deadline for the candidate to accept or decline the offer"]</small>
             <span asp-validation-for="Input.ExpiryDate"></span>
         </label>
-        <label class="span-two">
-            <span>@L["Special Terms / Remarks"]</span>
-            <textarea asp-for="Input.SpecialTerms" rows="3" maxlength="2000" placeholder="@L["Optional additional terms"]"></textarea>
+        <label>
+            <span>@L["Special Terms / Remarks (Internal / Summary)"]</span>
+            <textarea asp-for="Input.SpecialTerms" rows="3" maxlength="2000" placeholder="@L["Optional summary notes or special terms"]"></textarea>
             <span asp-validation-for="Input.SpecialTerms"></span>
         </label>
         @if(Model.Input.Id.HasValue && Model.Input.Status == "SENT"){
@@ -1242,7 +1248,20 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
                 <p style="margin:0;"><strong>@L["Email Delivery Failure:"]</strong> @approvalState.EmailDeliveryError</p>
             </div>
         }
-        @if(!string.IsNullOrWhiteSpace(Model.OfferPreviewHtml)){
+        @if(!string.IsNullOrWhiteSpace(approvalState.OfferPdfFileKey)){
+            var hrOfferInlineUrl = Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "offer", inline = true });
+            var hrOfferDownloadUrl = Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "offer" });
+            <details open="@(Model.Input.Status is "PENDING_APPROVAL" or "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:#ffffff;">
+                <summary style="cursor:pointer;font-weight:700;color:#0f172a;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <span>@L["Formal Offer Letter PDF: {0}", approvalState.OfferPdfFileName ?? "OfferLetter.pdf"] @(approvalState.OfferPdfUploadedAt.HasValue ? $"· {approvalState.OfferPdfUploadedAt.Value.ToString("dd MMM yyyy HH:mm")}" : "")</span>
+                    <a href="@hrOfferDownloadUrl" class="dashboard-button company-cancel-button" style="text-decoration:none;" onclick="event.stopPropagation();">@L["Download Formal PDF"]</a>
+                </summary>
+                <div style="margin-top:14px;padding-top:14px;border-top:1px solid #e2e8f0;">
+                    <iframe src="@hrOfferInlineUrl" title="@L["Formal Offer Letter PDF"]" style="width:100%;height:520px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;"></iframe>
+                </div>
+            </details>
+        }
+        else if(!string.IsNullOrWhiteSpace(Model.OfferPreviewHtml)){
             <details open="@(Model.Input.Status is "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:#ffffff;">
                 <summary style="cursor:pointer;font-weight:700;color:#0f172a;">
                     @(approvalState.LatestDocumentVersion != null ? L["Preserved Offer Letter Snapshot (Version {0} · Generated {1})", approvalState.LatestDocumentVersion.VersionNo, approvalState.LatestDocumentVersion.GeneratedAt.ToString("dd MMM yyyy HH:mm")] : L["Generated Offer Letter Preview"])
@@ -1251,6 +1270,75 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
                     @Html.Raw(Model.OfferPreviewHtml)
                 </div>
             </details>
+        }
+
+        @if(Model.Input.Status == "ACCEPTED" || !string.IsNullOrWhiteSpace(approvalState.SignedOfferPdfFileKey)){
+            <div style="margin-top:16px;padding:18px;border:1px solid #bbf7d0;border-radius:14px;background:#f0fdf4;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                    <div>
+                        <strong style="color:#166534;">@L["Candidate Signed Offer Letter (PDF)"]</strong>
+                        @if(!string.IsNullOrWhiteSpace(approvalState.SignedOfferPdfFileKey)){
+                            <p style="margin:4px 0 0;font-size:0.9rem;color:#14532d;">
+                                <strong>@(approvalState.SignedOfferPdfFileName ?? "SignedOffer.pdf")</strong>
+                                @if(approvalState.SignedOfferPdfUploadedAt.HasValue){
+                                    <span> · @L["Uploaded {0}", approvalState.SignedOfferPdfUploadedAt.Value.ToString("dd MMM yyyy HH:mm")]</span>
+                                }
+                                @if(!string.IsNullOrWhiteSpace(approvalState.SignedOfferPdfUploadedByKind)){
+                                    <span> · @L["By {0}", approvalState.SignedOfferPdfUploadedByKind == "HR" ? L["HR"].Value : L["Candidate"].Value]</span>
+                                }
+                            </p>
+                        }else{
+                            <p style="margin:4px 0 0;font-size:0.9rem;color:#854d0e;">@L["No signed offer letter PDF is attached yet."]</p>
+                        }
+                    </div>
+                    @if(!string.IsNullOrWhiteSpace(approvalState.SignedOfferPdfFileKey)){
+                        var signedInlineUrl = Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "signed", inline = true });
+                        var signedDownloadUrl = Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "signed" });
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <a href="@signedInlineUrl" target="_blank" rel="noopener noreferrer" class="dashboard-button company-cancel-button" style="text-decoration:none;">@L["Preview Signed PDF ↗"]</a>
+                            <a href="@signedDownloadUrl" class="dashboard-button company-primary-button" style="text-decoration:none;">@L["Download Signed PDF"]</a>
+                        </div>
+                    }
+                </div>
+
+                @if(Model.SelectedArchivedAt == null && !Model.IsOfferConverted && Model.Access.CanEdit && Model.Access.CanViewSensitive && Model.Input.Status == "ACCEPTED"){
+                    <div style="margin-top:16px;padding-top:14px;border-top:1px solid #bbf7d0;display:grid;gap:14px;">
+                        <form method="post" asp-page-handler="ReplaceSignedOfferPdf" enctype="multipart/form-data" class="company-form" style="padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;">
+                            <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+                            <input type="hidden" name="offerId" value="@Model.Input.Id"/>
+                            <input type="hidden" name="rowVersion" value="@Model.Input.RowVersion"/>
+                            <strong style="display:block;margin-bottom:8px;">@L["HR Action · Replace Signed Offer Letter PDF"]</strong>
+                            <div class="company-form-grid">
+                                <label>
+                                    <span>@L["Replacement Signed PDF (PDF only, max 10 MB) *"]</span>
+                                    <input type="file" name="signedOfferPdf" accept=".pdf,application/pdf" required/>
+                                </label>
+                                <label>
+                                    <span>@L["Audit Reason *"]</span>
+                                    <input type="text" name="reason" required minlength="5" maxlength="1000" placeholder="@L["e.g., Candidate sent clearer copy by email"]"/>
+                                </label>
+                            </div>
+                            <footer style="margin-top:10px;">
+                                <button type="submit" class="dashboard-button company-cancel-button">@L["Replace Signed Offer PDF"]</button>
+                            </footer>
+                        </form>
+
+                        <form method="post" asp-page-handler="RequestSignedOfferReupload" class="company-form" style="padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;">
+                            <input type="hidden" name="RecordView" value="@Model.RecordView"/>
+                            <input type="hidden" name="offerId" value="@Model.Input.Id"/>
+                            <input type="hidden" name="rowVersion" value="@Model.Input.RowVersion"/>
+                            <strong style="display:block;margin-bottom:8px;">@L["HR Action · Request Candidate to Re-upload Signed PDF"]</strong>
+                            <label>
+                                <span>@L["Note to Candidate (optional)"]</span>
+                                <textarea name="hrNote" rows="2" maxlength="1000" placeholder="@L["e.g., Page 2 signature was cut off; please re-upload the complete signed PDF."]" ></textarea>
+                            </label>
+                            <footer style="margin-top:10px;">
+                                <button type="submit" class="dashboard-button company-primary-button">@L["Send Re-upload Link to Candidate"]</button>
+                            </footer>
+                        </form>
+                    </div>
+                }
+            </div>
         }
         @if(approvalState.DocumentVersions.Count > 1){
             <details style="margin-top:10px;">
@@ -1292,8 +1380,8 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
     </div>
 </section>
 }
-@if(Model.Section=="job-offers"&&Model.Input.Id.HasValue&&Model.SelectedArchivedAt==null&&Model.Access.CanEdit&&Model.Access.CanViewSensitive&&Model.Input.Status is "SENT" or "ACCEPTED" && !Model.IsOfferConverted){
-<section class="content-card"><form method="post" asp-page-handler="Resend" class="company-form"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><p>@(Model.Input.Status=="ACCEPTED"?L["Send a fresh link to complete post-acceptance identity and statutory details."]:L["Send a fresh link to review and respond to the approved offer."]) @L["Previous unused links will be revoked."]</p><footer><button class="dashboard-button company-cancel-button">@L["Resend candidate link"]</button></footer></form></section>}
+@if(Model.Section=="job-offers"&&Model.Input.Id.HasValue&&Model.SelectedArchivedAt==null&&Model.Access.CanEdit&&Model.Access.CanViewSensitive&&Model.Input.Status == "SENT" && !Model.IsOfferConverted){
+<section class="content-card"><form method="post" asp-page-handler="Resend" class="company-form"><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/><p>@L["Send a fresh link to review and respond to the approved offer."] @L["Previous unused links will be revoked."]</p><footer><button class="dashboard-button company-cancel-button">@L["Resend candidate link"]</button></footer></form></section>}
 @if(Model.Documents.Count>0){
 <section class="content-card candidate-documents">
 <header class="company-card-header"><div><span>@L["Candidate documents"]</span><h2>@L["Attachments & CV"]</h2></div><small>@(Model.Documents.Count==1?L["{0} file", Model.Documents.Count]:L["{0} files", Model.Documents.Count])</small></header>

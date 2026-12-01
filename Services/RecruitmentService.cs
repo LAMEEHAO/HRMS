@@ -427,9 +427,9 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (i.SalaryFrequency is not ("MONTHLY" or "ANNUAL" or "DAILY" or "HOURLY"))
             throw new EmployeeRuleException(Loc.T("Choose a valid salary frequency."));
 
-        i.OfferTemplateCode = string.IsNullOrWhiteSpace(i.OfferTemplateCode) ? "STANDARD_PERMANENT" : i.OfferTemplateCode.Trim().ToUpperInvariant();
-        if (i.OfferTemplateCode is not ("STANDARD_PERMANENT" or "FIXED_TERM_CONTRACT" or "EXECUTIVE_OFFER"))
-            throw new EmployeeRuleException(Loc.T("Choose an approved offer letter template."));
+        i.OfferTemplateCode = string.IsNullOrWhiteSpace(i.OfferTemplateCode) ? "UPLOADED_PDF" : i.OfferTemplateCode.Trim().ToUpperInvariant();
+        if (i.OfferTemplateCode is not ("UPLOADED_PDF" or "STANDARD_PERMANENT" or "FIXED_TERM_CONTRACT" or "EXECUTIVE_OFFER"))
+            throw new EmployeeRuleException(Loc.T("Choose an approved offer letter format."));
 
         if (i.SpecialTerms?.Length > 2000)
             throw new EmployeeRuleException(Loc.T("Special terms / remarks cannot exceed 2,000 characters."));
@@ -461,14 +461,23 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         if (i.Status is "APPROVED" or "SENT" && previous != i.Status)
             throw new EmployeeRuleException(Loc.T("Direct status changes to Approved or Sent are not permitted. Submit the offer through the approval workflow and use Send Offer after approval."));
 
+        var hasNewPdf = !string.IsNullOrWhiteSpace(i.OfferPdfFileKey);
+        var effectivePdfKey = hasNewPdf ? i.OfferPdfFileKey!.Trim() : o.OfferPdfFileKey;
+        var effectivePdfName = hasNewPdf ? i.OfferPdfFileName?.Trim() : o.OfferPdfFileName;
+        var effectivePdfChecksum = hasNewPdf ? i.OfferPdfChecksum?.Trim() : o.OfferPdfChecksum;
+
+        if (i.Status == "PENDING_APPROVAL" && string.IsNullOrWhiteSpace(effectivePdfKey))
+            throw new EmployeeRuleException(Loc.T("Upload the formal Offer Letter PDF before submitting this offer for approval."));
+
         var newTermsHash = RecruitmentRules.ComputeOfferTermsHash(
-            p.Id, empTypeId, i.BasicSalary, i.SalaryFrequency, i.ProposedStartDate, i.ProbationMonths, i.ContractEndDate, i.OfferTemplateCode, i.SpecialTerms);
+            p.Id, empTypeId, i.BasicSalary, i.SalaryFrequency, i.ProposedStartDate, i.ProbationMonths, i.ContractEndDate, i.OfferTemplateCode, i.SpecialTerms, effectivePdfChecksum);
 
         var changedMaterialTerms = !isNew && (!string.IsNullOrEmpty(o.TermsHash)
             ? o.TermsHash != newTermsHash
             : (o.BasicSalary != i.BasicSalary || o.PositionId != i.PositionId || o.ProposedStartDate != i.ProposedStartDate
                 || o.ProbationMonths != i.ProbationMonths || o.EmploymentTypeId != empTypeId
-                || o.ContractEndDate != i.ContractEndDate || (o.SpecialTerms ?? "") != (i.SpecialTerms ?? "").Trim()));
+                || o.ContractEndDate != i.ContractEndDate || (o.SpecialTerms ?? "") != (i.SpecialTerms ?? "").Trim()
+                || !string.Equals(o.OfferPdfChecksum ?? "", effectivePdfChecksum ?? "", StringComparison.OrdinalIgnoreCase)));
 
         if (previous == "SENT" && i.Status == "SENT" && changedMaterialTerms)
             throw new EmployeeRuleException(Loc.T("Return the sent offer to Draft before revising its employment terms."));
@@ -548,6 +557,14 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         o.ContractEndDate = i.ContractEndDate;
         o.OfferTemplateCode = i.OfferTemplateCode;
         o.SpecialTerms = string.IsNullOrWhiteSpace(i.SpecialTerms) ? null : i.SpecialTerms.Trim();
+        if (hasNewPdf)
+        {
+            o.OfferPdfFileKey = effectivePdfKey;
+            o.OfferPdfFileName = effectivePdfName;
+            o.OfferPdfChecksum = effectivePdfChecksum;
+            o.OfferPdfUploadedAt = Now;
+            o.OfferPdfUploadedBy = Actor;
+        }
         o.ExpiryDate = i.ExpiryDate;
         o.SalaryOverride = outside;
         o.OverrideReason = i.OverrideReason;
@@ -844,14 +861,39 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             }
         }
 
-        // Transfer Applicant Documents (CV, certificates, supporting docs) to Employee Documents with file isolation
+        // Transfer Applicant Documents (CV, certificates, supporting docs, signed offer letter) to Employee Documents with file isolation
         var applicantDocs = await db.Set<ApplicantDocument>().Where(d => d.ApplicationId == application.Id && d.DeletedAt == null).ToListAsync(ct);
         var cvDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "CV" || r.ValueName == "Cv" || r.ValueName == "CV") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
         var certDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "CERTIFICATE" || r.ValueName == "Certificate") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
+        var employmentLetterDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "EMPLOYMENT_LETTER" || r.ValueName == "Employment Letter") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
         var suppDocTypeId = await db.ReferenceValues.Where(r => r.ReferenceType.TypeCode == "DOCUMENT_TYPE" && (r.ValueCode == "SUPPORTING" || r.ValueName == "Supporting") && r.IsActive && r.DeletedAt == null && (r.CompanyId == null || r.CompanyId == Company)).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
 
+        bool transferredSignedOffer = false;
         foreach (var doc in applicantDocs)
         {
+            string? docKind = null;
+            if (!string.IsNullOrWhiteSpace(doc.Metadata))
+            {
+                try
+                {
+                    using var docMeta = JsonDocument.Parse(doc.Metadata);
+                    if (docMeta.RootElement.ValueKind == JsonValueKind.Object &&
+                        docMeta.RootElement.TryGetProperty("kind", out var kindProp))
+                    {
+                        docKind = kindProp.GetString()?.ToUpperInvariant();
+                    }
+                }
+                catch { }
+            }
+
+            // Skip superseded signed offer documents so only the active signed offer PDF transfers on conversion.
+            if (docKind == "SIGNED_OFFER_LETTER"
+                && !string.IsNullOrWhiteSpace(offer.SignedOfferPdfFileKey)
+                && !string.Equals(doc.FileObjectKey, offer.SignedOfferPdfFileKey, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var extension = System.IO.Path.GetExtension(doc.FileObjectKey).ToLowerInvariant();
             var newKey = Guid.NewGuid().ToString("N") + extension;
 
@@ -874,23 +916,13 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             var targetDocTypeId = doc.DocumentTypeId;
             if (!targetDocTypeId.HasValue)
             {
-                var isCv = false;
-                var isCert = false;
-                if (!string.IsNullOrWhiteSpace(doc.Metadata))
+                targetDocTypeId = docKind switch
                 {
-                    try
-                    {
-                        using var docMeta = JsonDocument.Parse(doc.Metadata);
-                        if (docMeta.RootElement.TryGetProperty("kind", out var kindProp))
-                        {
-                            var kind = kindProp.GetString()?.ToUpperInvariant();
-                            isCv = kind == "CV";
-                            isCert = kind == "CERTIFICATE";
-                        }
-                    }
-                    catch { }
-                }
-                targetDocTypeId = isCv ? cvDocTypeId : isCert ? certDocTypeId : (suppDocTypeId ?? cvDocTypeId);
+                    "CV" => cvDocTypeId,
+                    "CERTIFICATE" => certDocTypeId,
+                    "SIGNED_OFFER_LETTER" => employmentLetterDocTypeId ?? suppDocTypeId ?? cvDocTypeId,
+                    _ => suppDocTypeId ?? cvDocTypeId
+                };
             }
 
             var finalKey = existingStoredFile != null ? newKey : doc.FileObjectKey;
@@ -907,6 +939,50 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
                     CreatedBy = lifecycle.Actor
                 });
             }
+
+            if (!string.IsNullOrWhiteSpace(offer.SignedOfferPdfFileKey)
+                && string.Equals(doc.FileObjectKey, offer.SignedOfferPdfFileKey, StringComparison.OrdinalIgnoreCase))
+            {
+                transferredSignedOffer = true;
+            }
+        }
+
+        // Backfill signed offer PDF if present on the offer entity but missing from active ApplicantDocument rows
+        if (!transferredSignedOffer && !string.IsNullOrWhiteSpace(offer.SignedOfferPdfFileKey))
+        {
+            var signedStored = await db.Set<RecruitmentStoredFile>().FirstOrDefaultAsync(f => f.FileKey == offer.SignedOfferPdfFileKey, ct);
+            var finalSignedKey = offer.SignedOfferPdfFileKey;
+            if (signedStored != null)
+            {
+                finalSignedKey = Guid.NewGuid().ToString("N") + ".pdf";
+                db.Set<RecruitmentStoredFile>().Add(new RecruitmentStoredFile
+                {
+                    FileKey = finalSignedKey,
+                    FileData = signedStored.FileData,
+                    ContentType = signedStored.ContentType,
+                    FileName = signedStored.FileName,
+                    Checksum = signedStored.Checksum,
+                    CreatedAt = Now
+                });
+            }
+
+            db.EmployeeDocuments.Add(new EmployeeDocument
+            {
+                EmployeeId = result.EmployeeId,
+                DocumentTypeId = employmentLetterDocTypeId ?? suppDocTypeId ?? cvDocTypeId,
+                FileObjectKey = finalSignedKey,
+                Metadata = JsonSerializer.Serialize(new
+                {
+                    kind = "SIGNED_OFFER_LETTER",
+                    offerId = offer.Id,
+                    offerNo = offer.OfferNo,
+                    fileName = offer.SignedOfferPdfFileName ?? "SignedOfferLetter.pdf",
+                    contentType = "application/pdf"
+                }),
+                Checksum = offer.SignedOfferPdfChecksum,
+                CreatedAt = Now,
+                CreatedBy = lifecycle.Actor
+            });
         }
         await db.SaveChangesAsync(ct);
 

@@ -37,7 +37,8 @@ public static class RecruitmentRules
         int probationMonths,
         DateOnly? contractEndDate,
         string? templateCode,
-        string? specialTerms)
+        string? specialTerms,
+        string? offerPdfChecksum = null)
     {
         var raw = string.Join("|",
             positionId,
@@ -47,13 +48,15 @@ public static class RecruitmentRules
             proposedStartDate?.ToString("yyyy-MM-dd") ?? "",
             probationMonths,
             contractEndDate?.ToString("yyyy-MM-dd") ?? "",
-            (templateCode ?? "STANDARD_PERMANENT").Trim().ToUpperInvariant(),
-            (specialTerms ?? "").Trim());
+            (templateCode ?? "UPLOADED_PDF").Trim().ToUpperInvariant(),
+            (specialTerms ?? "").Trim(),
+            (offerPdfChecksum ?? "").Trim().ToUpperInvariant());
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
     }
 
     public static string OfferTemplateTitle(string? code) => (code ?? "").Trim().ToUpperInvariant() switch
     {
+        "UPLOADED_PDF" => "Formal Offer Letter (PDF)",
         "FIXED_TERM_CONTRACT" => "Fixed-Term Contract Offer",
         "EXECUTIVE_OFFER" => "Executive Employment Offer",
         _ => "Standard Employment Offer"

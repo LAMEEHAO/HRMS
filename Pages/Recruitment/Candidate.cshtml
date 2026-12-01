@@ -25,7 +25,7 @@
 <main class="candidate-shell">
     <header>
         <p class="eyebrow">HQHRMS &middot; @L["RECRUITMENT"]</p>
-        <h1>@(purpose == "OFFER" ? L["Your employment offer"] : isFillUp ? L["Employment application form"] : L["Your application"])</h1>
+        <h1>@(purpose == "OFFER" ? L["Your employment offer"] : purpose == "OFFER_REUPLOAD" ? L["Re-upload signed offer letter"] : isFillUp ? L["Employment application form"] : L["Your application"])</h1>
         @if (Model.Invitation is { } heading)
         {
             <p>@heading.Company &middot; @heading.Vacancy</p>
@@ -62,31 +62,89 @@
             {
                 <section>
                     <h2>@L["Hello {0}", invitation.Name]</h2>
-                    @if (!string.IsNullOrWhiteSpace(invitation.OfferDocumentHtml))
+                    <dl>
+                        @if (!string.IsNullOrWhiteSpace(invitation.OfferNo))
+                        {
+                            <dt>@L["Offer reference"]</dt><dd>@invitation.OfferNo</dd>
+                        }
+                        <dt>@L[Model.FormConfig?.Label("Position", "Position") ?? "Position"]</dt><dd>@invitation.Vacancy</dd>
+                        <dt>@L[Model.FormConfig?.Label("EmploymentType", "Employment type") ?? "Employment type"]</dt><dd>@invitation.EmploymentType</dd>
+                        <dt>@L[Model.FormConfig?.Label("Salary", "Basic salary") ?? "Basic salary"]</dt><dd>RM @invitation.Salary?.ToString("N2") (@L[(invitation.SalaryFrequency ?? "MONTHLY").ToLowerInvariant()])</dd>
+                        <dt>@L[Model.FormConfig?.Label("StartDate", "Proposed start") ?? "Proposed start"]</dt><dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd>
+                        <dt>@L["Probation period"]</dt><dd>@(invitation.ProbationMonths == 0 ? L["No probation period"] : L["{0} month(s)", invitation.ProbationMonths ?? 3])</dd>
+                        @if (invitation.ContractEndDate.HasValue)
+                        {
+                            <dt>@L["Contract end date"]</dt><dd>@invitation.ContractEndDate.Value.ToString("dd MMM yyyy")</dd>
+                        }
+                        <dt>@L[Model.FormConfig?.Label("OfferExpiry", "Respond by") ?? "Respond by"]</dt><dd>@invitation.OfferExpiry?.ToString("dd MMM yyyy")</dd>
+                    </dl>
+                    @if (invitation.HasOfferPdf)
+                    {
+                        var offerPdfInlineUrl = Url.Page("/Recruitment/Candidate", "OfferPdf", new { token = Model.Token });
+                        var offerPdfDownloadUrl = Url.Page("/Recruitment/Candidate", "OfferPdf", new { token = Model.Token, download = true });
+                        <div class="offer-pdf-panel" style="margin:18px 0;padding:18px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+                                <div>
+                                    <strong>@L["Formal Offer Letter (PDF)"]</strong>
+                                    <p style="margin:4px 0 0;font-size:0.9rem;color:#475569;">@L["Step 1: Download & review the formal offer letter. Step 2: Sign the document. Step 3: Upload the signed PDF below to accept."]</p>
+                                </div>
+                                <a href="@offerPdfDownloadUrl" class="primary" style="display:inline-flex;align-items:center;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;">@L["Download Offer Letter (PDF)"]</a>
+                            </div>
+                            <iframe src="@offerPdfInlineUrl" title="@L["Formal Offer Letter PDF"]" style="width:100%;height:520px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;"></iframe>
+                        </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(invitation.OfferDocumentHtml))
                     {
                         <div class="offer-document-preview" style="margin: 16px 0; padding: 20px; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff;">
                             @Html.Raw(invitation.OfferDocumentHtml)
                         </div>
                     }
-                    else
-                    {
-                        <dl>
-                            <dt>@L[Model.FormConfig?.Label("Position", "Position") ?? "Position"]</dt><dd>@invitation.Vacancy</dd>
-                            <dt>@L[Model.FormConfig?.Label("EmploymentType", "Employment type") ?? "Employment type"]</dt><dd>@invitation.EmploymentType</dd>
-                            <dt>@L[Model.FormConfig?.Label("Salary", "Basic salary") ?? "Basic salary"]</dt><dd>RM @invitation.Salary?.ToString("N2") (@L[(invitation.SalaryFrequency ?? "MONTHLY").ToLowerInvariant()])</dd>
-                            <dt>@L[Model.FormConfig?.Label("StartDate", "Proposed start") ?? "Proposed start"]</dt><dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd>
-                            <dt>@L["Probation period"]</dt><dd>@(invitation.ProbationMonths == 0 ? L["No probation period"] : L["{0} month(s)", invitation.ProbationMonths ?? 3])</dd>
-                            @if (invitation.ContractEndDate.HasValue)
-                            {
-                                <dt>@L["Contract end date"]</dt><dd>@invitation.ContractEndDate.Value.ToString("dd MMM yyyy")</dd>
-                            }
-                            <dt>@L[Model.FormConfig?.Label("OfferExpiry", "Respond by") ?? "Respond by"]</dt><dd>@invitation.OfferExpiry?.ToString("dd MMM yyyy")</dd>
-                        </dl>
-                    }
-                    <p>@L["Once you accept this offer, HR will proceed with your employee onboarding using your submitted application details."]</p>
+                    <div class="offer-signed-upload-box" style="margin:16px 0;padding:16px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;">
+                        <label asp-for="SignedOfferPdf" style="display:block;font-weight:700;margin-bottom:6px;">@L["Upload Signed Offer Letter (PDF only, required to accept)"]</label>
+                        <input asp-for="SignedOfferPdf" type="file" accept=".pdf,application/pdf" />
+                        <small style="display:block;margin-top:6px;color:#475569;">@L["Accepted format: PDF (.pdf) up to 10 MB. Not required if you are declining the offer."]</small>
+                        <span asp-validation-for="SignedOfferPdf"></span>
+                    </div>
+                    <p>@L["Once you upload the signed offer letter and accept this offer, HR will proceed with your employee onboarding."]</p>
                     <label asp-for="Input.Reason">@L[Model.FormConfig?.Label("DeclineReason", "Reason (required if declining)") ?? "Reason (required if declining)"]</label>
                     <textarea asp-for="Input.Reason" rows="3"></textarea>
                     <span asp-validation-for="Input.Reason"></span>
+                </section>
+            }
+            else if (purpose == "OFFER_REUPLOAD")
+            {
+                <section>
+                    <h2>@L["Hello {0}", invitation.Name]</h2>
+                    @if (!string.IsNullOrWhiteSpace(invitation.CorrectionReason))
+                    {
+                        <div class="notice correction-notice" role="alert"><strong>@L["Message from HR"]</strong><p>@invitation.CorrectionReason</p></div>
+                    }
+                    <dl>
+                        @if (!string.IsNullOrWhiteSpace(invitation.OfferNo))
+                        {
+                            <dt>@L["Offer reference"]</dt><dd>@invitation.OfferNo</dd>
+                        }
+                        <dt>@L["Position"]</dt><dd>@invitation.Vacancy</dd>
+                        <dt>@L["Proposed start"]</dt><dd>@invitation.StartDate?.ToString("dd MMM yyyy")</dd>
+                    </dl>
+                    @if (invitation.HasOfferPdf)
+                    {
+                        var offerPdfInlineUrl = Url.Page("/Recruitment/Candidate", "OfferPdf", new { token = Model.Token });
+                        var offerPdfDownloadUrl = Url.Page("/Recruitment/Candidate", "OfferPdf", new { token = Model.Token, download = true });
+                        <div class="offer-pdf-panel" style="margin:18px 0;padding:18px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+                                <strong>@L["Formal Offer Letter (PDF)"]</strong>
+                                <a href="@offerPdfDownloadUrl" class="primary" style="display:inline-flex;align-items:center;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;">@L["Download Offer Letter (PDF)"]</a>
+                            </div>
+                            <iframe src="@offerPdfInlineUrl" title="@L["Formal Offer Letter PDF"]" style="width:100%;height:460px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;"></iframe>
+                        </div>
+                    }
+                    <div class="offer-signed-upload-box" style="margin:16px 0;padding:16px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;">
+                        <label asp-for="SignedOfferPdf" style="display:block;font-weight:700;margin-bottom:6px;">@L["Upload Updated Signed Offer Letter (PDF only) *"]</label>
+                        <input asp-for="SignedOfferPdf" type="file" accept=".pdf,application/pdf" required />
+                        <small style="display:block;margin-top:6px;color:#475569;">@L["Accepted format: PDF (.pdf) up to 10 MB."]</small>
+                        <span asp-validation-for="SignedOfferPdf"></span>
+                    </div>
                 </section>
             }
             else if (isFillUp)
@@ -106,12 +164,16 @@
             }
             @if (!isFillUp)
             {
-                <section id="declaration"><label class="consent"><input asp-for="Input.DataConsent" /><span>@(purpose == "OFFER" ? L["I have reviewed this offer and confirm my response."] : L["I consent to this company using the information for recruitment. Identity, bank and statutory information will only be requested after an accepted offer. *"])</span></label><span asp-validation-for="Input.DataConsent"></span><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1" />
+                <section id="declaration"><label class="consent"><input asp-for="Input.DataConsent" /><span>@(purpose == "OFFER" ? L["I have reviewed this offer letter and confirm my response."] : purpose == "OFFER_REUPLOAD" ? L["I confirm that the attached PDF is my genuine signed copy of this employment offer."] : L["I consent to this company using the information for recruitment. Identity, bank and statutory information will only be requested after an accepted offer. *"])</span></label><span asp-validation-for="Input.DataConsent"></span><input type="hidden" asp-for="Input.PrivacyNoticeVersion" value="RECRUITMENT_V1" />
                 <div class="actions">
                     @if (purpose == "OFFER")
                     {
                         <button name="operation" value="decline">@L["Decline offer"]</button>
                         <button name="operation" value="accept" class="primary">@L["Accept offer"]</button>
+                    }
+                    else if (purpose == "OFFER_REUPLOAD")
+                    {
+                        <button name="operation" value="reupload-signed" class="primary">@L["Upload signed offer letter"]</button>
                     }
                     else if (!invitation.IsPreview)
                     {

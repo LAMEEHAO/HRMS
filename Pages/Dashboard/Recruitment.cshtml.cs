@@ -14,6 +14,7 @@ using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
+[RequestSizeLimit(12 * 1024 * 1024)]
 public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentService service, INavigationPermissionService navigation,
     UserGroupGrantService userGroups, ICompanyTimeService companyTime,IDataProtectionProvider protection,
     RecruitmentSettings? settings = null, IRecruitmentFileStorage? files = null, RecruitmentArchiveService? archive = null,
@@ -66,6 +67,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public bool IsOfferConverted { get; private set; }
     public OfferApprovalStateView? OfferApprovalState { get; private set; }
     public string? OfferPreviewHtml { get; private set; }
+    [BindProperty, ValidateNever] public IFormFile? OfferPdfFile { get; set; }
     public List<OfferCandidateOption> OfferCandidates { get; private set; } = [];
     public List<ApprovalWorkflowDefinition> OfferWorkflows { get; private set; } = [];
     public bool HasActiveOfferWorkflow => OfferWorkflows.Any(w => w.IsActive);
@@ -430,7 +432,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 Input.Status="DRAFT";
                 Input.SalaryFrequency="MONTHLY";
                 Input.ProbationMonths=3;
-                Input.OfferTemplateCode="STANDARD_PERMANENT";
+                Input.OfferTemplateCode="UPLOADED_PDF";
                 Input.ExpiryDate ??= today.AddDays(7);
                 Input.EmploymentTypeId = Input.EmploymentTypeId != 0 ? Input.EmploymentTypeId : (Ref("EMPLOYMENT_TYPE").FirstOrDefault()?.Id ?? 0);
             }
@@ -613,6 +615,107 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         }
     }
 
+    public async Task<IActionResult> OnGetOfferFileAsync(
+        string roleDashboard,
+        long offerId,
+        string kind = "offer",
+        long? versionId = null,
+        bool inline = false,
+        CancellationToken ct = default)
+    {
+        Section = "job-offers";
+        if (!await AuthorizeAsync(ct) || !Access.CanViewSensitive) return Forbid();
+        if (files == null) return NotFound();
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        try
+        {
+            var (bytes, fileName, contentType) = await service.ReadOfferPdfForHrAsync(offerId, kind, versionId, files, ct);
+            if (inline)
+            {
+                var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+                disposition.SetHttpFileName(fileName);
+                Response.Headers.ContentDisposition = disposition.ToString();
+                return File(bytes, contentType);
+            }
+            return File(bytes, contentType, fileName);
+        }
+        catch (FileNotFoundException)
+        {
+            return NotFound(Loc.T("The requested offer PDF was not found."));
+        }
+        catch (EmployeeRuleException ex)
+        {
+            return NotFound(ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            return StatusCode(503, Loc.T("Document storage is temporarily unavailable. Contact the administrator."));
+        }
+    }
+
+    public async Task<IActionResult> OnPostReplaceSignedOfferPdfAsync(
+        string roleDashboard,
+        long offerId,
+        string rowVersion,
+        IFormFile? signedOfferPdf,
+        string reason,
+        CancellationToken ct)
+    {
+        Section = "job-offers";
+        Mode = "view";
+        if (!await AuthorizeAsync(ct) || !Access.CanEdit || !Access.CanViewSensitive) return Forbid();
+        if (files == null) return StatusCode(503);
+
+        StoredRecruitmentFile? stored = null;
+        try
+        {
+            if (signedOfferPdf == null || signedOfferPdf.Length == 0)
+                throw new EmployeeRuleException(Loc.T("Choose a signed Offer Letter PDF file (.pdf) to upload."));
+            stored = await files.StoreOfferPdfAsync(signedOfferPdf, ct);
+            await service.ReplaceSignedOfferPdfAsync(offerId, rowVersion, stored, reason, ct);
+            Message = Loc.T("Signed offer letter PDF updated and recorded in audit history.");
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", mode = "view", id = offerId, RecordView });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            if (stored != null) files.RemoveUncommitted(stored.Key);
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This offer changed. Refresh and try again."));
+            await LoadAsync(ct);
+            if (!await LoadInputAsync(offerId, ct)) return NotFound();
+            return Page();
+        }
+    }
+
+    public async Task<IActionResult> OnPostRequestSignedOfferReuploadAsync(
+        string roleDashboard,
+        long offerId,
+        string rowVersion,
+        string? hrNote,
+        CancellationToken ct)
+    {
+        Section = "job-offers";
+        Mode = "view";
+        if (!await AuthorizeAsync(ct) || !Access.CanEdit || !Access.CanViewSensitive) return Forbid();
+        try
+        {
+            await service.RequestSignedOfferReuploadAsync(offerId, rowVersion, hrNote, ct);
+            Message = Loc.T("A private re-upload link has been sent to the candidate's personal email.");
+            return RedirectToPage(new { roleDashboard = Definition.Slug, Section = "job-offers", mode = "view", id = offerId, RecordView });
+        }
+        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This offer changed. Refresh and try again."));
+            await LoadAsync(ct);
+            if (!await LoadInputAsync(offerId, ct)) return NotFound();
+            return Page();
+        }
+    }
+
     private string BuildBookingUrl(string token)
     {
         if (settings != null)
@@ -749,6 +852,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             ModelState.Remove("VacancyTab");
             ModelState.Remove("FormTab");
             ModelState.Remove("FormFieldsInput");
+            ModelState.Remove(nameof(OfferPdfFile));
+            ModelState.Remove("offerId");
+            ModelState.Remove("signedOfferPdf");
+            ModelState.Remove("hrNote");
+            ModelState.Remove("confirmSendOffer");
 
             if(Mode=="convert")ModelState.Remove("Input.Status"); // Conversion uses the stored accepted offer, never a posted status.
             if(Section=="job-offers"&&Mode!="convert")
@@ -852,7 +960,27 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 TempData["WarningMessage"] = result.Warning;
                 return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, mode = "details", id = result.EmployeeId });
             }
-            var saved=await service.SaveAsync(Section,Input,ct);
+            StoredRecruitmentFile? storedOfferPdf = null;
+            if (Section == "job-offers" && Mode != "convert" && OfferPdfFile is { Length: > 0 })
+            {
+                if (files == null)
+                    throw new EmployeeRuleException(Loc.T("Document storage is unavailable. Contact the administrator."));
+                storedOfferPdf = await files.StoreOfferPdfAsync(OfferPdfFile, ct);
+                Input.OfferPdfFileKey = storedOfferPdf.Key;
+                Input.OfferPdfFileName = storedOfferPdf.Name;
+                Input.OfferPdfChecksum = storedOfferPdf.Checksum;
+            }
+
+            long saved;
+            try
+            {
+                saved = await service.SaveAsync(Section, Input, ct);
+            }
+            catch
+            {
+                if (storedOfferPdf != null) files?.RemoveUncommitted(storedOfferPdf.Key);
+                throw;
+            }
             Message=Section=="job-offers"&&Input.Status=="PENDING_APPROVAL"
                 ?Loc.T("Job offer submitted for approval and routed through the company approval workflow.")
                 :Section=="job-offers"&&Input.Status=="DRAFT"
@@ -897,7 +1025,16 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 }
                 else
                 {
+                    var preservedPdfKey = Input.OfferPdfFileKey;
+                    var preservedPdfName = Input.OfferPdfFileName;
+                    var preservedPdfChecksum = Input.OfferPdfChecksum;
                     Input = posted;
+                    if (string.IsNullOrWhiteSpace(Input.OfferPdfFileKey))
+                    {
+                        Input.OfferPdfFileKey = preservedPdfKey;
+                        Input.OfferPdfFileName = preservedPdfName;
+                        Input.OfferPdfChecksum = preservedPdfChecksum;
+                    }
                 }
             }
             return Page();
@@ -1234,6 +1371,9 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
             Input.ContractEndDate=loadedOffer.ContractEndDate;
             Input.OfferTemplateCode=loadedOffer.OfferTemplateCode;
             Input.SpecialTerms=loadedOffer.SpecialTerms;
+            Input.OfferPdfFileKey=loadedOffer.OfferPdfFileKey;
+            Input.OfferPdfFileName=loadedOffer.OfferPdfFileName;
+            Input.OfferPdfChecksum=loadedOffer.OfferPdfChecksum;
             OfferApprovalState=await service.GetOfferApprovalStateAsync(loadedOffer.Id,ct);
             OfferDecisionInput.OfferId=loadedOffer.Id;
             OfferDecisionInput.RowVersion=Input.RowVersion;

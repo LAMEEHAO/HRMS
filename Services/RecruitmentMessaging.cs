@@ -15,7 +15,8 @@ public sealed record RecruitmentMail(string To, string Subject, string Body, str
     long? NotificationUserId = null, string? NotificationEntityType = null, long? NotificationEntityId = null,
     string? NotificationState = null, bool NotificationAction = false,
     string? Html = null, IReadOnlyDictionary<string,string>? TemplateValues = null, string? TemplateKey = null, long? TemplateVersionId = null, bool TemplateResolved = false,
-    string? Culture = null, IReadOnlyList<Guid>? InlineImageIds = null);
+    string? Culture = null, IReadOnlyList<Guid>? InlineImageIds = null,
+    string? AttachmentFileKey = null, string? AttachmentFileName = null, string? AttachmentChecksum = null);
 
 // Coalesces outbox wake-ups so a newly queued message is picked up promptly without
 // continuously polling the database. A periodic fallback in the worker still handles
@@ -50,7 +51,7 @@ public sealed class RecruitmentOutboxSignal
 // Token-bearing messages are encrypted at rest. Neither tokens nor message bodies enter logs/audits.
 public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvider protection,
     RecruitmentSettings settings, RecruitmentOutboxSignal? outboxSignal = null, IHrmsEmailSender? emailSender = null, EmailTemplateRenderer? templates = null,
-    IHttpContextAccessor? http = null)
+    IHttpContextAccessor? http = null, IRecruitmentFileStorage? fileStorage = null)
 {
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
     public void NotifyOutbox() => outboxSignal?.Notify();
@@ -138,10 +139,91 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
             subject = purpose == "FILLUP" ? "Complete your pre-interview questionnaire" : "Complete your job application";
             body = $"Hello {person.FullName},\n\nPlease use your private link to {(purpose == "FILLUP" ? "complete or correct your pre-interview questionnaire (your application details are already on file)" : "complete your details")}:\n{url}\n\nThis link expires in {days} days. Do not forward it. Contact HR if you did not expect this message.";
         }
-        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash), new(person.PersonalEmail, subject, body,TemplateValues:fields), ct);
+        await QueueAsync(company, app.Id, purpose, "invite:" + Convert.ToHexString(invitation.TokenHash),
+            new(person.PersonalEmail, subject, body, TemplateValues: fields,
+                AttachmentFileKey: purpose == "OFFER" ? offer?.OfferPdfFileKey : null,
+                AttachmentFileName: purpose == "OFFER" ? offer?.OfferPdfFileName : null,
+                AttachmentChecksum: purpose == "OFFER" ? offer?.OfferPdfChecksum : null), ct);
         return token;
     }
     public async Task OfferAsync(long company, JobApplication a, JobOffer o, CancellationToken ct) => _ = await InviteAsync(company, a, "OFFER", o, ct);
+
+    public async Task<string> OfferSignedReuploadRequestedAsync(long company, JobApplication app, JobOffer offer, string? hrNote, CancellationToken ct)
+    {
+        _ = settings.PublicUrl(string.Empty);
+        if (app.ArchivedAt != null) throw new EmployeeRuleException("Restore the application before sending a link.");
+        var person = await db.Set<ApplicantPersonalDetail>().SingleAsync(x => x.ApplicationId == app.Id && x.DeletedAt == null, ct);
+        if (string.IsNullOrWhiteSpace(person.PersonalEmail)) throw new EmployeeRuleException("Record the candidate's personal email first.");
+
+        var now = DateTimeOffset.UtcNow;
+        var old = await db.Set<ApplicationInvitation>()
+            .Where(x => x.ApplicationId == app.Id && x.Purpose == "OFFER_REUPLOAD" && x.RevokedAt == null && x.ConsumedAt == null)
+            .ToListAsync(ct);
+        foreach (var row in old) { row.RevokedAt = now; row.UpdatedAt = now; }
+
+        var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var url = "{{RECRUITMENT_PUBLIC_URL}}/Recruitment/Candidate?token=" + Uri.EscapeDataString(token);
+        var days = await settings.NumberAsync(company, "RECRUITMENT_INVITATION_DAYS", 7, 1, 30, ct);
+        var trimmedNote = string.IsNullOrWhiteSpace(hrNote) ? null : hrNote.Trim();
+        byte[]? noteCiphertext = trimmedNote == null
+            ? null
+            : protection.CreateProtector("Recruitment.OfferReuploadNote.v1").Protect(Encoding.UTF8.GetBytes(trimmedNote));
+
+        var invitation = new ApplicationInvitation
+        {
+            ApplicationId = app.Id,
+            OfferId = offer.Id,
+            Purpose = "OFFER_REUPLOAD",
+            TokenHash = Hash(token),
+            ExpiresAt = now.AddDays(days),
+            LastSentAt = now,
+            DraftCiphertext = noteCiphertext,
+            CreatedAt = now
+        };
+        db.Add(invitation);
+
+        var positionTitle = (offer.PositionId > 0
+            ? await db.Positions.AsNoTracking().Where(p => p.Id == offer.PositionId).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct)
+            : null) ?? "Position";
+        var companyName = await db.Companies.AsNoTracking().Where(c => c.Id == company).Select(c => c.CompanyName).FirstOrDefaultAsync(ct) ?? "Our Company";
+        var candidateName = string.IsNullOrWhiteSpace(person.FullName) ? "Candidate" : person.FullName;
+        var noteText = trimmedNote ?? "Please upload a clear, complete signed copy of your offer letter PDF.";
+
+        var subject = $"Action Required: Re-upload Signed Offer Letter · {positionTitle} at {companyName} ({offer.OfferNo})";
+        var body =
+            $"Dear {candidateName},\n\n" +
+            $"Thank you for accepting our employment offer for {positionTitle} at {companyName} (Reference: {offer.OfferNo}).\n\n" +
+            $"Our HR team noticed an issue with the uploaded signed offer letter PDF and kindly asks you to re-upload your signed PDF copy:\n" +
+            $"Note from HR: {noteText}\n\n" +
+            $"Please upload the signed offer letter PDF using your private link:\n{url}\n\n" +
+            $"This link expires on {invitation.ExpiresAt:dd MMM yyyy}. Do not forward it.\n\n" +
+            $"Best regards,\nHR & Recruitment Team\n{companyName}";
+
+        var fields = new Dictionary<string, string>
+        {
+            ["CandidateName"] = candidateName,
+            ["PositionTitle"] = positionTitle,
+            ["CompanyName"] = companyName,
+            ["OfferNo"] = offer.OfferNo,
+            ["HrNote"] = noteText,
+            ["ActionLink"] = url,
+            ["LinkExpiryDate"] = invitation.ExpiresAt.ToString("dd MMM yyyy")
+        };
+
+        await QueueAsync(company, app.Id, "OFFER_SIGNED_REUPLOAD", "offer-reupload:" + Convert.ToHexString(invitation.TokenHash),
+            new RecruitmentMail(
+                person.PersonalEmail.Trim(),
+                subject,
+                body,
+                TemplateKey: "OFFER_SIGNED_REUPLOAD",
+                TemplateValues: fields,
+                AttachmentFileKey: offer.OfferPdfFileKey,
+                AttachmentFileName: offer.OfferPdfFileName,
+                AttachmentChecksum: offer.OfferPdfChecksum),
+            ct);
+
+        return token;
+    }
 
     public async Task OfferAcceptedConfirmationAsync(long company, JobApplication app, JobOffer offer, CancellationToken ct)
     {
@@ -190,7 +272,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 fallback.Subject,
                 fallback.Text,
                 Html: fallback.Html,
-                TemplateValues: values),
+                TemplateValues: values,
+                AttachmentFileKey: offer.SignedOfferPdfFileKey,
+                AttachmentFileName: offer.SignedOfferPdfFileName ?? $"{offer.OfferNo}-Signed.pdf",
+                AttachmentChecksum: offer.SignedOfferPdfChecksum),
             ct);
     }
 
@@ -319,7 +404,10 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
 
         var mailPayload = await ApplyTemplateAsync("OFFER",new RecruitmentMail(person.PersonalEmail, subject, body,TemplateKey:"OFFER_LETTER",TemplateValues:new Dictionary<string,string>{
             {"CandidateName",person.FullName??"Candidate"},{"PositionTitle",positionTitle},{"CompanyName",companyName},{"OfferNo",offer.OfferNo},{"Salary",salaryText},{"Probation",probationText},
-            {"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"},{"ActionLink",templateUrl},{"LinkExpiryDate",invitation.ExpiresAt.ToString("dd MMM yyyy")}}),ct,company);
+            {"StartDate",offer.ProposedStartDate?.ToString("dd MMM yyyy")??"TBD"},{"ExpiryDate",offer.ExpiryDate?.ToString("dd MMM yyyy")??"TBD"},{"ActionLink",templateUrl},{"LinkExpiryDate",invitation.ExpiresAt.ToString("dd MMM yyyy")}},
+            AttachmentFileKey: docVersion.OfferPdfFileKey,
+            AttachmentFileName: docVersion.OfferPdfFileName,
+            AttachmentChecksum: docVersion.OfferPdfChecksum),ct,company);
         subject=mailPayload.Subject;body=mailPayload.Body;
         var protectedPayload = protection.CreateProtector("Recruitment.Email.v1").Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(mailPayload)));
 
@@ -356,7 +444,14 @@ public sealed class RecruitmentMessaging(HrmsDbContext db, IDataProtectionProvid
                 var inlineImages = mailPayload.InlineImageIds is { Count: > 0 } && templates != null
                     ? (await templates.LoadInlineImagesAsync(mailPayload.InlineImageIds, company, ct)).Values.ToList()
                     : null;
-                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody, mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl), InlineImages: inlineImages, CompanyId: company), ct);
+                List<EmailAttachment>? offerAttachments = null;
+                if (!string.IsNullOrWhiteSpace(docVersion.OfferPdfFileKey) && fileStorage != null)
+                {
+                    var pdfBytes = await fileStorage.ReadVerifiedBytesAsync(docVersion.OfferPdfFileKey, docVersion.OfferPdfChecksum, ct);
+                    var pdfName = string.IsNullOrWhiteSpace(docVersion.OfferPdfFileName) ? $"{offer.OfferNo}.pdf" : Path.GetFileName(docVersion.OfferPdfFileName);
+                    offerAttachments = [new EmailAttachment(pdfName, "application/pdf", pdfBytes)];
+                }
+                await emailSender.SendAsync(new EmailMessage(person.PersonalEmail, subject, liveBody, mailPayload.Html?.Replace("{{RECRUITMENT_PUBLIC_URL}}", baseUrl), Attachments: offerAttachments, InlineImages: inlineImages, CompanyId: company), ct);
                 outboxRow.Status = "SENT";
                 outboxRow.SentAt = now;
                 outboxRow.LastError = null;
@@ -714,9 +809,19 @@ public sealed class RecruitmentOutboxWorker(IServiceScopeFactory scopes, IConfig
                     if (scope.ServiceProvider.GetService<EmailTemplateRenderer>() is { } renderer)
                         inlineImages = (await renderer.LoadInlineImagesAsync(mail.InlineImageIds, row.CompanyId, ct)).Values.ToList();
                 }
+                var attachments = new List<EmailAttachment>();
+                if (mail.Calendar != null)
+                    attachments.Add(new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar)));
+                if (!string.IsNullOrWhiteSpace(mail.AttachmentFileKey)
+                    && scope.ServiceProvider.GetService<IRecruitmentFileStorage>() is { } outboxFiles)
+                {
+                    var pdfBytes = await outboxFiles.ReadVerifiedBytesAsync(mail.AttachmentFileKey, mail.AttachmentChecksum, ct);
+                    var safeName = string.IsNullOrWhiteSpace(mail.AttachmentFileName) ? "document.pdf" : Path.GetFileName(mail.AttachmentFileName);
+                    attachments.Add(new(safeName, "application/pdf", pdfBytes));
+                }
                 await scope.ServiceProvider.GetRequiredService<IHrmsEmailSender>().SendAsync(new(mail.To, mail.Subject, mail.Body,
                     Html:mail.Html,
-                    Attachments: mail.Calendar == null ? [] : [new("interview.ics", "text/calendar", Encoding.UTF8.GetBytes(mail.Calendar))],
+                    Attachments: attachments,
                     InlineImages: inlineImages,
                     CompanyId: row.CompanyId), ct);
                 row.Status = "SENT"; row.SentAt = DateTimeOffset.UtcNow; row.LastError = null;

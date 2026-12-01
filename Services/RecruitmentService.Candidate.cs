@@ -13,7 +13,9 @@ public sealed record CandidateInvitationView(string Purpose, string Name, string
     string? WorkflowStatus = null, string? CorrectionReason = null, DateTimeOffset? LinkExpiresAt = null, int SubmissionVersion = 0,
     RecruitmentInput? ApplicationInput = null, bool IsPreview = false, long CompanyId = 0,
     string? SalaryFrequency = null, int? ProbationMonths = null, DateOnly? ContractEndDate = null,
-    string? SpecialTerms = null, string? OfferDocumentHtml = null);
+    string? SpecialTerms = null, string? OfferDocumentHtml = null,
+    long? OfferId = null, string? OfferNo = null, bool HasOfferPdf = false, string? OfferPdfFileName = null,
+    bool HasSignedOfferPdf = false, string? SignedOfferPdfFileName = null);
 
 public sealed class CandidateSubmitResult
 {
@@ -371,7 +373,7 @@ public sealed partial class RecruitmentService
         var now=DateTimeOffset.UtcNow;
         var invitation = await db.Set<ApplicationInvitation>().SingleOrDefaultAsync(x => x.TokenHash == hash && x.DeletedAt == null && x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt > now, ct)
             ?? throw new EmployeeRuleException(Loc.T("This link is invalid, expired or already submitted. Please contact HR for help."));
-        if (invitation.Purpose is not ("APPLICATION" or "FILLUP" or "OFFER"))
+        if (invitation.Purpose is not ("APPLICATION" or "FILLUP" or "OFFER" or "OFFER_REUPLOAD"))
             throw new EmployeeRuleException(Loc.T("This link does not permit access to candidate details or document changes."));
         var app = await db.Set<JobApplication>().SingleOrDefaultAsync(a => a.Id == invitation.ApplicationId && a.DeletedAt == null && a.ArchivedAt == null, ct)
             ?? throw new EmployeeRuleException(Loc.T("This application is unavailable."));
@@ -391,6 +393,12 @@ public sealed partial class RecruitmentService
         {
             var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);
             if (offer == null || offer.ArchivedAt != null || await CodeAsync(offer.StatusId, ct) != "SENT") throw new EmployeeRuleException(Loc.T("This invitation is no longer available."));
+        }
+        if (invitation.Purpose is "OFFER_REUPLOAD")
+        {
+            var offer = await db.Set<JobOffer>().SingleOrDefaultAsync(o => o.Id == invitation.OfferId && o.ApplicationId == app.Id && o.DeletedAt == null, ct);
+            if (offer == null || offer.ArchivedAt != null || app.ConvertedEmployeeId.HasValue || await CodeAsync(offer.StatusId, ct) != "ACCEPTED")
+                throw new EmployeeRuleException(Loc.T("This signed-offer re-upload link is no longer available."));
         }
         if (invitation.Purpose == "FILLUP")
         {
@@ -485,7 +493,7 @@ public sealed partial class RecruitmentService
                 PrivacyNoticeVersion = "RECRUITMENT_V1"
             };
         var applicationInput = inv.Purpose == "FILLUP" ? await BuildFillUpInputAsync(app, ct) : null;
-        if (inv.DraftCiphertext != null)
+        if (inv.DraftCiphertext != null && inv.Purpose != "OFFER_REUPLOAD")
         {
             try { input = JsonSerializer.Deserialize<RecruitmentInput>(dataProtection.CreateProtector("Recruitment.CandidateDraft.v1").Unprotect(inv.DraftCiphertext)) ?? input; }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException)
@@ -494,6 +502,12 @@ public sealed partial class RecruitmentService
         else if (inv.Purpose == "FILLUP" && applicationInput != null)
         {
             input = applicationInput;
+        }
+        string? reuploadNote = null;
+        if (inv.Purpose == "OFFER_REUPLOAD" && inv.DraftCiphertext != null)
+        {
+            try { reuploadNote = Encoding.UTF8.GetString(dataProtection.CreateProtector("Recruitment.OfferReuploadNote.v1").Unprotect(inv.DraftCiphertext)); }
+            catch { }
         }
         input.RowVersion=Convert.ToBase64String(inv.RowVersion);
         if (inv.Purpose == "FILLUP")
@@ -518,7 +532,8 @@ public sealed partial class RecruitmentService
         }
         var offer = inv.OfferId.HasValue ? await db.Set<JobOffer>().AsNoTracking().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == app.Id, ct) : null;
         string? offerHtml = null;
-        if (offer != null && inv.Purpose == "OFFER")
+        var hasOfferPdf = offer != null && !string.IsNullOrWhiteSpace(offer.OfferPdfFileKey);
+        if (offer != null && inv.Purpose == "OFFER" && !hasOfferPdf)
         {
             offerHtml = await db.Set<JobOfferDocumentVersion>().AsNoTracking()
                 .Where(d => d.OfferId == offer.Id && d.DeletedAt == null)
@@ -540,12 +555,37 @@ public sealed partial class RecruitmentService
             ? await db.Positions.Where(p => p.Id == targetPosId.Value).Select(p => p.PositionTitle).FirstOrDefaultAsync(ct)
             : null) ?? v.Title;
         return new(inv.Purpose, p.FullName, positionTitle, companyName, input, offer?.BasicSalary, offer?.ProposedStartDate, offer?.ExpiryDate,
-            employment, documentCount, fillUp?.Status, fillUp?.CorrectionReason, inv.ExpiresAt, fillUp?.CurrentSubmissionVersion ?? 0,
+            employment, documentCount, fillUp?.Status, inv.Purpose == "OFFER_REUPLOAD" ? reuploadNote : fillUp?.CorrectionReason, inv.ExpiresAt, fillUp?.CurrentSubmissionVersion ?? 0,
             applicationInput, CompanyId: app.AppliedCompanyId,
             SalaryFrequency: offer?.SalaryFrequency, ProbationMonths: offer?.ProbationMonths,
-            ContractEndDate: offer?.ContractEndDate, SpecialTerms: offer?.SpecialTerms, OfferDocumentHtml: offerHtml);
+            ContractEndDate: offer?.ContractEndDate, SpecialTerms: offer?.SpecialTerms, OfferDocumentHtml: offerHtml,
+            OfferId: offer?.Id, OfferNo: offer?.OfferNo, HasOfferPdf: hasOfferPdf, OfferPdfFileName: offer?.OfferPdfFileName,
+            HasSignedOfferPdf: offer != null && !string.IsNullOrWhiteSpace(offer.SignedOfferPdfFileKey),
+            SignedOfferPdfFileName: offer?.SignedOfferPdfFileName);
     }
-    public Task<CandidateSubmitResult> SubmitCandidateAsync(string token, RecruitmentInput i, string operation, IDataProtectionProvider dataProtection, string? ip, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
+
+    public async Task<(byte[] Bytes, string FileName)> GetCandidateOfferPdfAsync(
+        string token,
+        IRecruitmentFileStorage storage,
+        CancellationToken ct)
+    {
+        var (inv, app) = await InvitationAsync(token, ct);
+        if (inv.Purpose is not ("OFFER" or "OFFER_REUPLOAD") || !inv.OfferId.HasValue)
+            throw new EmployeeRuleException(Loc.T("An offer letter PDF is not available for this invitation."));
+
+        var offer = await db.Set<JobOffer>().AsNoTracking()
+            .SingleOrDefaultAsync(o => o.Id == inv.OfferId.Value && o.ApplicationId == app.Id && o.DeletedAt == null, ct)
+            ?? throw new EmployeeRuleException(Loc.T("Job offer is unavailable."));
+        if (string.IsNullOrWhiteSpace(offer.OfferPdfFileKey))
+            throw new FileNotFoundException("Formal offer PDF is unavailable.");
+
+        var bytes = await storage.ReadVerifiedBytesAsync(offer.OfferPdfFileKey, offer.OfferPdfChecksum, ct);
+        var safeName = Path.GetFileName((offer.OfferPdfFileName ?? $"{offer.OfferNo}.pdf").Replace('\\', '/'));
+        if (string.IsNullOrWhiteSpace(safeName)) safeName = $"{offer.OfferNo}.pdf";
+        return (bytes, safeName);
+    }
+
+    public Task<CandidateSubmitResult> SubmitCandidateAsync(string token, RecruitmentInput i, string operation, IDataProtectionProvider dataProtection, string? ip, CancellationToken ct, StoredRecruitmentFile? signedOfferPdf = null) => lifecycle.TransactionAsync(async () =>
     {
         var (inv, a) = await InvitationAsync(token, ct);
         Version(inv,i.RowVersion);
@@ -602,10 +642,121 @@ public sealed partial class RecruitmentService
             {
                 if (operation is not ("accept" or "decline") || !i.DataConsent) throw new EmployeeRuleException(Loc.T("Confirm you have reviewed the offer and choose your response."));
                 var o = await db.Set<JobOffer>().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == a.Id && o.DeletedAt == null, ct);
+                if (operation == "accept")
+                {
+                    if (signedOfferPdf == null)
+                        throw new EmployeeRuleException(Loc.T("Upload your signed Offer Letter PDF before accepting this offer."));
+                    if (!string.Equals(signedOfferPdf.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+                        throw new EmployeeRuleException(Loc.T("Only PDF files (.pdf) are accepted for signed offer letters."));
+
+                    o.SignedOfferPdfFileKey = signedOfferPdf.Key;
+                    o.SignedOfferPdfFileName = signedOfferPdf.Name;
+                    o.SignedOfferPdfChecksum = signedOfferPdf.Checksum;
+                    o.SignedOfferPdfUploadedAt = Now;
+                    o.SignedOfferPdfUploadedBy = null;
+                    o.SignedOfferPdfUploadedByKind = "CANDIDATE";
+
+                    var latestDoc = await db.Set<JobOfferDocumentVersion>()
+                        .Where(d => d.OfferId == o.Id && d.DeletedAt == null)
+                        .OrderByDescending(d => d.VersionNo)
+                        .FirstOrDefaultAsync(ct);
+                    if (latestDoc != null)
+                    {
+                        latestDoc.SignedOfferPdfFileKey = signedOfferPdf.Key;
+                        latestDoc.SignedOfferPdfFileName = signedOfferPdf.Name;
+                        latestDoc.SignedOfferPdfChecksum = signedOfferPdf.Checksum;
+                        latestDoc.SignedOfferPdfUploadedAt = Now;
+                        Stamp(latestDoc, false);
+                    }
+
+                    db.Add(new ApplicantDocument
+                    {
+                        ApplicationId = a.Id,
+                        FileObjectKey = signedOfferPdf.Key,
+                        Checksum = signedOfferPdf.Checksum,
+                        Metadata = JsonSerializer.Serialize(new
+                        {
+                            kind = "SIGNED_OFFER_LETTER",
+                            offerId = o.Id,
+                            offerNo = o.OfferNo,
+                            fileName = signedOfferPdf.Name,
+                            contentType = signedOfferPdf.ContentType,
+                            scan = signedOfferPdf.Scan
+                        }),
+                        UploadedAt = Now,
+                        CreatedAt = Now
+                    });
+                }
+
                 var offerOutcome = operation == "accept" ? "ACCEPTED" : "DECLINED";
                 var preHireToken = await DecideOfferAsync(a, o, offerOutcome, i.Reason, ct);
                 AddHistory(a.Id, o.Id, "SENT", offerOutcome, i.Reason);
                 nextToken = preHireToken;
+            }
+            else if (inv.Purpose == "OFFER_REUPLOAD")
+            {
+                if (operation != "reupload-signed" || !i.DataConsent)
+                    throw new EmployeeRuleException(Loc.T("Confirm your declaration and upload the signed Offer Letter PDF."));
+                if (signedOfferPdf == null || !string.Equals(signedOfferPdf.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+                    throw new EmployeeRuleException(Loc.T("Upload a valid signed Offer Letter PDF file (.pdf)."));
+
+                var o = await db.Set<JobOffer>().SingleAsync(o => o.Id == inv.OfferId && o.ApplicationId == a.Id && o.DeletedAt == null, ct);
+                if (await CodeAsync(o.StatusId, ct) != "ACCEPTED" || a.ConvertedEmployeeId.HasValue)
+                    throw new EmployeeRuleException(Loc.T("This signed-offer re-upload request is no longer active."));
+
+                o.SignedOfferPdfFileKey = signedOfferPdf.Key;
+                o.SignedOfferPdfFileName = signedOfferPdf.Name;
+                o.SignedOfferPdfChecksum = signedOfferPdf.Checksum;
+                o.SignedOfferPdfUploadedAt = Now;
+                o.SignedOfferPdfUploadedBy = null;
+                o.SignedOfferPdfUploadedByKind = "CANDIDATE";
+                Stamp(o, false);
+                Stamp(a, false);
+
+                var latestDoc = await db.Set<JobOfferDocumentVersion>()
+                    .Where(d => d.OfferId == o.Id && d.DeletedAt == null)
+                    .OrderByDescending(d => d.VersionNo)
+                    .FirstOrDefaultAsync(ct);
+                if (latestDoc != null)
+                {
+                    latestDoc.SignedOfferPdfFileKey = signedOfferPdf.Key;
+                    latestDoc.SignedOfferPdfFileName = signedOfferPdf.Name;
+                    latestDoc.SignedOfferPdfChecksum = signedOfferPdf.Checksum;
+                    latestDoc.SignedOfferPdfUploadedAt = Now;
+                    Stamp(latestDoc, false);
+                }
+
+                await SupersedeSignedOfferApplicantDocumentsAsync(a.Id, o.Id, ct);
+
+                db.Add(new ApplicantDocument
+                {
+                    ApplicationId = a.Id,
+                    FileObjectKey = signedOfferPdf.Key,
+                    Checksum = signedOfferPdf.Checksum,
+                    Metadata = JsonSerializer.Serialize(new
+                    {
+                        kind = "SIGNED_OFFER_LETTER",
+                        offerId = o.Id,
+                        offerNo = o.OfferNo,
+                        fileName = signedOfferPdf.Name,
+                        contentType = signedOfferPdf.ContentType,
+                        scan = signedOfferPdf.Scan,
+                        reupload = true
+                    }),
+                    UploadedAt = Now,
+                    CreatedAt = Now
+                });
+
+                AddHistory(a.Id, o.Id, "ACCEPTED", "ACCEPTED", "Candidate re-uploaded signed offer letter PDF.");
+                audit.Record("Job offer", AuditAction.Update, o.Id, $"Candidate re-uploaded signed offer PDF ({o.OfferNo})",
+                    new { companyId = Company, applicationId = a.Id, offerNo = o.OfferNo, fileName = signedOfferPdf.Name, checksum = signedOfferPdf.Checksum });
+
+                if (messaging != null)
+                {
+                    await messaging.RecruiterNoticeAsync(Company, a, "OFFER_RESPONSE_RECEIVED", $"offer-reupload:{o.Id}:{Now.ToUnixTimeMilliseconds()}",
+                        $"The candidate re-uploaded the signed offer letter PDF for {o.OfferNo}. Review it in HRMS.", ct, new Dictionary<string, string> { { "Decision", "SIGNED_PDF_REUPLOADED" } });
+                    await messaging.OfferAcceptedConfirmationAsync(Company, a, o, ct);
+                }
             }
             else if (inv.Purpose == "FILLUP")
             {

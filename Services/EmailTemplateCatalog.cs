@@ -119,13 +119,22 @@ public static class EmailTemplateCatalog
             "Recruitment",
             "Approved offer delivery",
             "Employment Offer · {{PositionTitle}} at {{CompanyName}} ({{OfferNo}})",
-            "Dear {{CandidateName}},\n\nWe are pleased to extend an offer of employment for the position of {{PositionTitle}} at {{CompanyName}} (Reference: {{OfferNo}}).\n\n**Key Offer Summary**\n- Position: {{PositionTitle}}\n- Employing Company: {{CompanyName}}\n- Basic Salary: {{Salary}}\n- Probation Period: {{Probation}}\n- Proposed Start Date: {{StartDate}}\n- Offer Expiry Date: {{ExpiryDate}}\n\nPlease review your full offer letter and record your acceptance or decline using your secure link:\n{{ActionLink}}\n\nUpon accepting the offer, you will be prompted to complete your pre-employment onboarding form.\n\nThis private link expires on {{LinkExpiryDate}}. Please do not forward it.\n\nBest regards,\nHR & Recruitment Team\n{{CompanyName}}",
+            "Dear {{CandidateName}},\n\nWe are pleased to extend an offer of employment for the position of {{PositionTitle}} at {{CompanyName}} (Reference: {{OfferNo}}). Your formal Offer Letter PDF is attached to this email.\n\n**Key Offer Summary**\n- Position: {{PositionTitle}}\n- Employing Company: {{CompanyName}}\n- Basic Salary: {{Salary}}\n- Probation Period: {{Probation}}\n- Proposed Start Date: {{StartDate}}\n- Offer Expiry Date: {{ExpiryDate}}\n\nPlease use your secure link below to review the offer letter, download and sign the PDF (if accepting), and submit your **Accept** or **Decline** response:\n{{ActionLink}}\n\nThis private link expires on {{LinkExpiryDate}}. Please do not forward it.\n\nBest regards,\nHR & Recruitment Team\n{{CompanyName}}",
             "ActionLink",
             "Salary",
             "OfferNo",
             "StartDate",
             "ExpiryDate",
             "LinkExpiryDate"
+        );
+        Add(
+            "OFFER_SIGNED_REUPLOAD",
+            "Recruitment",
+            "Signed offer re-upload request",
+            "Action Required: Re-upload Signed Offer Letter · {{PositionTitle}} at {{CompanyName}} ({{OfferNo}})",
+            "Dear {{CandidateName}},\n\nThank you for accepting our employment offer for {{PositionTitle}} at {{CompanyName}} (Reference: {{OfferNo}}).\n\nOur HR team needs a clearer or complete signed copy of your Offer Letter PDF:\n- Note from HR: {{HrNote}}\n\nPlease open your private link below to download the formal offer letter if needed and upload your signed PDF:\n{{ActionLink}}\n\nThis private link expires on {{LinkExpiryDate}}. Please do not forward it.\n\nBest regards,\nHR & Recruitment Team\n{{CompanyName}}",
+            "ActionLink",
+            "OfferNo"
         );
         Add(
             "OFFER_ACCEPTED_CONFIRMATION",
@@ -388,6 +397,7 @@ public static class EmailTemplateCatalog
                     "Comment" => "Approved. Enjoy your time off. (sample)",
                     "LevelName" => "Supervisor",
                     "Summary" => "Annual Leave · 02 Jan 2030 to 03 Jan 2030 (sample)",
+                    "HrNote" => "Please re-upload the signed offer letter PDF with all pages and signature visible.",
                     _ => "Sample " + Regex.Replace(x, "([a-z])([A-Z])", "$1 $2"),
                 }
         );
