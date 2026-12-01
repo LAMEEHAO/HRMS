@@ -80,8 +80,27 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
 {
     public bool Enabled => config.GetValue<bool>("KpiAppraisal:Enabled");
     public async Task<bool> ReadyAsync(CancellationToken ct = default) => await db.Database.SqlQueryRaw<int>(
-        "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL OR OBJECT_ID('dbo.appraisal_kpi_measurements','U') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
+        "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL OR OBJECT_ID('dbo.appraisal_kpi_measurements','U') IS NULL OR COL_LENGTH('dbo.appraisal_review_versions','requires_release') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
     public Task<AppraisalActor> AccessAsync(string slug, CancellationToken ct = default) => authorization.DemandAsync(slug, ct);
+    // Individual Appraisals can reuse a reviewer's existing team grants for the assigned record.
+    public async Task<AppraisalActor?> AssignedReviewerAccessAsync(AppraisalActor register, long id, bool submit, CancellationToken ct)
+    {
+        if (register.Access.RouteSlug != "staff-scorecard") return null;
+        var record = await Review(id, register, ct);
+        if (record.SupervisorId != register.EmployeeId || record.EmployeeId == register.EmployeeId) return null;
+        foreach (var route in new[] { "team-appraisals", "review-subordinates", "team-scorecards" })
+        {
+            AppraisalActor candidate;
+            try { candidate = await AccessAsync(route, ct); }
+            catch (UnauthorizedAccessException) { continue; }
+            if (candidate.CompanyId == register.CompanyId && candidate.EmployeeId == register.EmployeeId &&
+                candidate.Access.CanViewSensitive && candidate.Access.CanEdit &&
+                (!submit || candidate.Access.CanApprove && candidate.Access.AllowedActions.Contains("appraisal.manager.submit")))
+                return candidate;
+        }
+        return null;
+    }
+
     private async Task<long> Status(string code, CancellationToken ct) => await (from v in db.ReferenceValues
                                                                                  join t in db.ReferenceTypes on v.ReferenceTypeId equals t.Id
                                                                                  where t.TypeCode == "APPRAISAL_STATUS" && v.CompanyId == null && v.ValueCode == code && v.IsActive && v.DeletedAt == null
@@ -135,6 +154,9 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
             {
                 db.ChangeTracker.Clear(); await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
                 var actor = await AccessAsync(slug, ct);
+                if (slug == "staff-scorecard" && operation is ("submit-manager" or "save-inputs"))
+                    actor = await AssignedReviewerAccessAsync(actor, input.Id, operation == "submit-manager", ct)
+                        ?? throw new UnauthorizedAccessException();
                 // A committed transition can be safely retried with the same form operation ID.
                 if (input.OperationId == Guid.Empty) throw new AppraisalRuleException(Loc.T("Refresh this form before submitting."));
                 var prior = await db.Set<AppraisalReviewVersion>().AsNoTracking().SingleOrDefaultAsync(v => v.OperationId == input.OperationId, ct);
@@ -142,7 +164,7 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
                 {
                     if (prior.CreatedBy != actor.UserId || prior.AppraisalId != input.Id) throw new UnauthorizedAccessException();
                     var existing = await Review(prior.AppraisalId, actor, ct); NewWorkflow(existing);
-                    var replay = operation switch { "submit-self" => ("SELF", "self.submit", "edit", AppraisalAuthorization.IsOwn(slug)), "submit-manager" => ("MANAGER", "manager.submit", "approve", AppraisalAuthorization.IsTeam(slug)), "finalize" => ("FINAL", "finalize", "approve", slug == "staff-scorecard"), "acknowledge" => ("ACKNOWLEDGEMENT", "acknowledge", "edit", AppraisalAuthorization.IsOwn(slug)), _ => ("", "", "", false) };
+                    var replay = operation switch { "submit-self" => ("SELF", "self.submit", "edit", AppraisalAuthorization.IsOwn(slug)), "submit-manager" => ("MANAGER", "manager.submit", "approve", AppraisalAuthorization.IsTeam(actor.Access.RouteSlug)), "finalize" => ("FINAL", "finalize", "approve", slug == "staff-scorecard"), "release-result" => ("RELEASE", "finalize", "approve", slug == "staff-scorecard"), "acknowledge" => ("ACKNOWLEDGEMENT", "acknowledge", "edit", AppraisalAuthorization.IsOwn(slug)), _ => ("", "", "", false) };
                     if (!replay.Item4 || prior.Kind != replay.Item1) throw new UnauthorizedAccessException();
                     AppraisalAuthorization.Operation(actor, replay.Item3, replay.Item2); result = existing.Id; await tx.CommitAsync(ct); return;
                 }
@@ -195,6 +217,7 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
             AppraisalId = a.Id,
             Revision = a.ReviewRevision,
             Kind = kind,
+            RequiresRelease = kind == "FINAL",
             OperationId = input.OperationId,
             CreatedBy = actor.UserId,
             PayloadJson = JsonSerializer.Serialize(new { scoringVersion = 2, revision = a.ReviewRevision, actorUserId = actor.UserId, actorEmployeeId = actor.EmployeeId, payload })

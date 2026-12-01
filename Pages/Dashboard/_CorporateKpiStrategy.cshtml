@@ -16,7 +16,7 @@
     </div>
     @if (!Model.Archived && Model.Can("create"))
     {
-        <a class="dashboard-button company-primary-button" href="@Model.Link("objective")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") Add KPI</a>
+        <a class="dashboard-button company-primary-button" href="@Model.Link("objective")" data-objective-open aria-haspopup="dialog" data-smooth-navigation="off">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add KPI"]</a>
     }
     <form method="get" class="appraisal-filters corporate-kpi-filters" data-auto-kpi-filters data-default-cycle="0">
         @if (table) { <input type="hidden" name="Mode" value="table" /> }

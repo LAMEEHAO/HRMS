@@ -620,7 +620,7 @@
 .kpi-appraisal-page .my-appraisal-next p { margin: .25rem 0 0; color: var(--ap-muted); }
 .kpi-appraisal-page .my-appraisal-steps {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: .5rem;
   margin: 0;
   padding: 0;

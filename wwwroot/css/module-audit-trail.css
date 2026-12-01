@@ -1,4 +1,3 @@
-.dashboard-main:has(.audit-trail-page) { background: #eef0f6; }
 .audit-trail-page {
   --audit-accent: var(--dash-blue);
   --audit-strong: var(--dash-blue-dark);

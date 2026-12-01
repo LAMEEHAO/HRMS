@@ -1,0 +1,37 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@{
+    var corporate = Model.Section == "corporate-kpi";
+    var cancel = Model.ObjectiveDialog ? Model.Link() : null;
+}
+<dialog class="feedback-dialog feedback-create appraisal-objective-dialog" data-objective-dialog
+        data-objective-auto="@(Model.ObjectiveDialog && !ViewData.ModelState.IsValid ? "true" : "false")" aria-labelledby="appraisal-objective-dialog-title">
+    <form method="post" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
+          asp-route-section="@Model.Section" asp-route-Mode="objective" asp-route-ObjectiveDialog="true"
+          asp-route-CycleFilter="@Model.CycleFilter" class="appraisal-form" data-smooth-navigation="off">
+        <header class="feedback-dialog-header">
+            <h2 id="appraisal-objective-dialog-title">@(corporate ? L["Add KPI"] : L["Add objective"])</h2>
+            <button type="button" class="feedback-icon-button" data-objective-close aria-label="@L["Close"]">
+                @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+            </button>
+        </header>
+        <div class="feedback-dialog-body">
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div asp-validation-summary="All" class="feedback-wizard-error" role="alert"></div>
+            }
+            @await Html.PartialAsync("_AppraisalObjectiveFields", Model, new ViewDataDictionary(ViewData) { ["InObjectiveDialog"] = true })
+        </div>
+        <footer class="feedback-dialog-footer">
+            @if (cancel != null)
+            {
+                <a class="button-secondary" href="@cancel">@L["Cancel"]</a>
+            }
+            else
+            {
+                <button type="button" class="button-secondary" data-objective-close>@L["Cancel"]</button>
+            }
+            <button class="button-primary" name="operation" value="save-objective">@L["Save draft"]</button>
+        </footer>
+    </form>
+</dialog>

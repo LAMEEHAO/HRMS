@@ -8,7 +8,8 @@
 @if(result.HasValue)
 {
     var p=result.Value;
-    <section id="appraisal-result" class="content-card appraisal-panel"><h2>@L["Released result · revision {0}", published!.Revision]</h2>@if(published.Revision!=d.Revision){<p class="appraisal-overdue">@L["A newer review revision is in progress. This previously released result is retained."]</p>}<p><strong>@L["Official score:"]</strong> @p.GetProperty("total") / 100</p>
+    var awaitingRelease = d.State == "FINALIZED" && published!.Revision == d.Revision;
+    <section id="appraisal-result" class="content-card appraisal-panel"><h2>@L[awaitingRelease ? "Finalized result · revision {0}" : "Released result · revision {0}", published!.Revision]</h2>@if(published.Revision!=d.Revision){<p class="appraisal-overdue">@L["A newer review revision is in progress. This previously released result is retained."]</p>}<p><strong>@L["Official score:"]</strong> @p.GetProperty("total") / 100</p>
     @if(p.TryGetProperty("taskContribution", out var taskPoints) && taskPoints.ValueKind == System.Text.Json.JsonValueKind.Number
         && p.GetProperty("taskPerformance").ValueKind == System.Text.Json.JsonValueKind.Object && p.GetProperty("taskPerformance").GetProperty("Contribution").GetInt32() > 0)
     { <p>@L["Appraisal criteria: {0} points · Task performance: {1} points", p.GetProperty("appraisalSubtotal").GetDecimal().ToString("0.00"), taskPoints.GetDecimal().ToString("0.00")]</p> }

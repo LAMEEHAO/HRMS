@@ -27,7 +27,8 @@
         "MANAGER_REVIEW" when inputsEditable => L["Complete the manager assessment"],
         "MANAGER_REVIEW" => L["{0} completes the manager assessment", d.Reviewer],
         "HR_REVIEW" => L["Waiting for HR finalization"],
-        "FINALIZED" => L["Waiting for {0} to acknowledge the result", d.Employee],
+        "FINALIZED" => L["Waiting for HR to release the result"],
+        "RELEASED" => L["Waiting for {0} to acknowledge the result", d.Employee],
         "ACKNOWLEDGED" => L["Review complete"],
         _ => L["Review is read-only"]
     };
@@ -42,7 +43,7 @@
 {
 <section class="content-card appraisal-panel"><div class="appraisal-toolbar"><div><span class="page-kicker">@d.EmployeeNo · @L["review #{0}", d.Id]</span><h2>@d.Employee</h2><p>@d.Cycle · @L["Reviewer: {0}", d.Reviewer]</p></div><div class="appraisal-result"><span>@(d.Legacy? L["Stored historical score"] : L["Latest released score"])</span><strong>@(d.ReleasedScore?.ToString("0.00")?? L["Not released"].Value)</strong></div></div>
 @if(d.Legacy){<div class="company-alert"><p>@L["This is a historical appraisal. Stored scores and history are preserved; missing self-assessments, approvals and acknowledgements have not been invented."]</p></div>}
-else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"]">@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED"}){<li aria-current="@(d.State==stage?"step":null)" class="@(d.State==stage?"is-current":"")">@AppraisalsModel.Label(stage)</li>}</ol><p class="appraisal-muted">@L["Revision {0}", d.Revision] · @L["Self due {0}", d.SelfDue?.ToString("dd MMM yyyy")] · @L["Manager due {0}", d.ManagerDue?.ToString("dd MMM yyyy")] · @L["HR due {0}", d.FinalizationDue?.ToString("dd MMM yyyy")]</p>}
+else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"]">@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","RELEASED","ACKNOWLEDGED"}){<li aria-current="@(d.State==stage?"step":null)" class="@(d.State==stage?"is-current":"")">@AppraisalsModel.Label(stage)</li>}</ol><p class="appraisal-muted">@L["Revision {0}", d.Revision] · @L["Self due {0}", d.SelfDue?.ToString("dd MMM yyyy")] · @L["Manager due {0}", d.ManagerDue?.ToString("dd MMM yyyy")] · @L["HR due {0}", d.FinalizationDue?.ToString("dd MMM yyyy")]</p>}
 </section>
 }
 @if (Model.IsTeam && !d.Legacy)
@@ -61,7 +62,7 @@ else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"
         }
     </section>
 }
-@if(!d.Legacy&&(d.State=="FINALIZED"||d.State=="ACKNOWLEDGED")){
+@if(!d.Legacy&&(d.State=="RELEASED"||d.State=="ACKNOWLEDGED")){
  var compensationAccess=await CompensationNavigation.GetModuleAccessAsync(User,"compensation-reviews");
  if(compensationAccess is {CanCreate:true,CanViewSensitive:true}){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/CompensationReviews" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-EmployeeId="@d.EmployeeId" asp-route-AppraisalId="@d.Id">@L["Recommend reward"]</a>}
 }
@@ -72,18 +73,18 @@ else if (!personal){<ol class="appraisal-steps" aria-label="@L["Review workflow"
     {
         @await Html.PartialAsync("_AppraisalAssessmentEditor", Model)
     }
-    else if (!personal){<div class="company-alert"><p>@(d.State=="GOAL_DRAFT"?L["Prepare and submit the goal set before self-assessment."]:d.State=="GOALS_PENDING"?L["Waiting for the assigned reviewer to agree the goals."]:d.State=="SELF_ASSESSMENT"?L["The employee is completing self-assessment."]:d.State=="MANAGER_REVIEW"?L["The assigned reviewer is completing the manager assessment."]:d.State=="HR_REVIEW"?L["Waiting for independent HR finalization."]:d.State=="FINALIZED"?L["Results are released. The employee can acknowledge reading them."]:d.State=="ACKNOWLEDGED"? L["The employee has acknowledged reading the result."] : L["This review is read-only."])</p></div>}
+    else if (!personal){<div class="company-alert"><p>@(d.State=="GOAL_DRAFT"?L["Prepare and submit the goal set before self-assessment."]:d.State=="GOALS_PENDING"?L["Waiting for the assigned reviewer to agree the goals."]:d.State=="SELF_ASSESSMENT"?L["The employee is completing self-assessment."]:d.State=="MANAGER_REVIEW"?L["The assigned reviewer is completing the manager assessment."]:d.State=="HR_REVIEW"?L["Waiting for independent HR finalization."]:d.State=="FINALIZED"?L["Waiting for HR to release the result."]:d.State=="RELEASED"?L["Results are released. The employee can acknowledge reading them."]:d.State=="ACKNOWLEDGED"? L["The employee has acknowledged reading the result."] : L["This review is read-only."])</p></div>}
     @if(!own)
     {
         <section class="content-card appraisal-panel"><h2>@L["Assessment inputs"]</h2><p>@L["Self-ratings are context. Manager ratings determine the official result."]</p><div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Item"]</th><th>@L["Employee"]</th><th>@L["Manager"]</th></tr></thead><tbody>@foreach(var c in d.Criteria.Where(c=>c.CriterionKind=="RATING")){var self=d.SelfInputs.SingleOrDefault(x=>x.CriterionId==c.Id);var manager=d.ManagerInputs.SingleOrDefault(x=>x.CriterionId==c.Id);<tr><td>@c.CriterionName<small>@c.RatingGuidance</small></td><td>@(self?.NotApplicable==true?"N/A":self?.Value?.ToString("0.######")?? L["Not entered"].Value)<small>@self?.Comments</small></td><td>@(manager?.NotApplicable==true?"N/A":manager?.Value?.ToString("0.######")?? L["Not entered"].Value)<small>@manager?.Comments</small></td></tr>}@foreach(var g in d.Goals){var self=d.SelfInputs.SingleOrDefault(x=>x.GoalVersionId==g.Id);var manager=d.ManagerInputs.SingleOrDefault(x=>x.GoalVersionId==g.Id);<tr><td>@g.Title</td><td>@(self?.NotApplicable==true?"N/A":self?.Value?.ToString("0.######")?? L["Not entered"].Value)<small>@self?.Comments</small></td><td>@(manager?.NotApplicable==true?"N/A":manager?.Value?.ToString("0.######")?? L["Not entered"].Value)<small>@manager?.Comments</small></td></tr>}</tbody></table></div><p><strong>@L["Employee reflection:"]</strong> @d.SelfComments</p><p><strong>@L["Manager feedback:"]</strong> @d.ManagerComments</p></section>
     }
-    @if (!personal || d.State != "FINALIZED")
+    @if (!personal || d.State != "RELEASED")
     {
         @await Html.PartialAsync("_AppraisalTransitions",Model)
     }
 }
 @if(!d.Legacy) { @await Html.PartialAsync("_AppraisalReleasedResult", Model) }
-@if (personal && !d.Legacy && d.State == "FINALIZED")
+@if (personal && !d.Legacy && d.State == "RELEASED")
 {
     @await Html.PartialAsync("_AppraisalTransitions",Model)
 }

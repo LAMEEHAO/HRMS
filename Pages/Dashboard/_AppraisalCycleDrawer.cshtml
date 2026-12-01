@@ -56,9 +56,9 @@
     </section>
     <div class="appraisal-actions">
         <a class="dashboard-button company-cancel-button" href="@editLink">@L["See details"]</a>
-        @if (!legacy && active && setup.Can("edit", "assign"))
+        @if (!legacy)
         {
-            <a class="dashboard-button company-cancel-button" href="@setup.Link("assign", cycle.Id)">@L["Assign employee"]</a>
+            <a class="dashboard-button company-cancel-button" href="@setup.Link("progress", cycle.Id)">@L["View participant progress"]</a>
         }
     </div>
     @if (!legacy && active && setup.Can("edit", "cycle.manage"))
@@ -71,7 +71,12 @@
             <a class="dashboard-button company-cancel-button" href="@editLink" data-smooth-navigation="off">@L["Review dates"]</a>
         </section>
     }
-    @if (!legacy && operation.Item1.Length > 0)
+    @if (!legacy && operation.Item1 == "open-cycle" && row.Participants == 0)
+    {
+        <p class="appraisal-muted">@L["Assign an eligible employee in Individual Appraisals while the cycle is still a draft. You can open the cycle after the first assignment."]</p>
+
+    }
+    else if (!legacy && operation.Item1.Length > 0)
     {
         @if (operation.Item1 == "close-cycle") { <p class="cycle-feedback-warning">@L["Check linked feedback before closing. Feedback rounds are not automatically finished or cancelled."]</p><a class="dashboard-button company-cancel-button" href="@editLink">@L["Check cycle and feedback"]</a> }
         <form method="post" class="appraisal-form appraisal-roadmap-transition" data-confirm="@L["Change this cycle's state? Participant and completion checks will run before saving."]">

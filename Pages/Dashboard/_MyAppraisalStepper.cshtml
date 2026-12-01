@@ -1,7 +1,7 @@
 @model (HrmsLogin.Services.AppraisalListRow Row, bool Hero)
 @using HrmsLogin.Pages.Dashboard
 @{
-    var stages = new[] { "Goals", "Self assessment", "Manager review", "HR finalization", "Released" };
+    var stages = new[] { "Goals", "Self assessment", "Manager review", "HR finalization", "Result release" };
     var current = AppraisalsModel.PersonalReviewStage(Model.Row);
 }
 @if (current >= 0)

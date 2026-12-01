@@ -3,13 +3,13 @@
 @{
     var cards = Model.ReviewView == "cards";
     var facets = Model.StaffFacets;
-    var stages = new[] { "GOAL_DRAFT", "SELF_ASSESSMENT", "MANAGER_REVIEW", "ACKNOWLEDGED", "HISTORICAL", "CANCELLED", "GOALS_PENDING", "HR_REVIEW", "FINALIZED" };
+    var stages = new[] { "GOAL_DRAFT", "SELF_ASSESSMENT", "MANAGER_REVIEW", "ACKNOWLEDGED", "HISTORICAL", "CANCELLED", "GOALS_PENDING", "HR_REVIEW", "FINALIZED", "RELEASED" };
     var total = facets.Sum(x => x.Count);
     var tiles = new[] {
         ("", "Total reviews", "all", total),
-        ("progress", "In progress", "missing", facets.Where(x => x.Stage is not ("CANCELLED" or "ACKNOWLEDGED" or "FINALIZED" or "HISTORICAL")).Sum(x => x.Count)),
+        ("progress", "In progress", "missing", facets.Where(x => x.Stage is not ("CANCELLED" or "ACKNOWLEDGED" or "RELEASED" or "HISTORICAL")).Sum(x => x.Count)),
         ("overdue", "Overdue", "calendar", facets.Where(x => x.Overdue).Sum(x => x.Count)),
-        ("completed", "Completed or Acknowledged", "met", facets.Where(x => x.Stage is "FINALIZED" or "ACKNOWLEDGED").Sum(x => x.Count))
+        ("completed", "Released or acknowledged", "met", facets.Where(x => x.Stage is "RELEASED" or "ACKNOWLEDGED").Sum(x => x.Count))
     };
     string Link(string? filter, string? state, int page=1, string? view=null) => Model.StaffLink(filter,state,Model.ReviewSort,Model.ReviewDescending,page,view);
     var start = Model.Total == 0 ? 0 : (Model.PageNumber - 1) * Model.StaffPageSize + 1;
@@ -48,6 +48,16 @@
         <select name="CycleFilter" aria-label="@L["Cycle"]">
             <option value="">@L["All cycles"]</option>
             @foreach (var cycle in Model.Cycles) { <option value="@cycle.Cycle.Id" selected="@(Model.CycleFilter == cycle.Cycle.Id)">@cycle.Cycle.CycleName</option> }
+        </select>
+        <select name="DepartmentFilter" aria-label="@L["Department"]">
+            <option value="">@L["All departments"]</option>
+            @foreach (var department in Model.RegisterOrganisation.DistinctBy(item => item.DepartmentId).OrderBy(item => item.Department))
+            { <option value="@department.DepartmentId" selected="@(Model.DepartmentFilter == department.DepartmentId)">@department.Department</option> }
+        </select>
+        <select name="SiteFilter" aria-label="@L["Site"]">
+            <option value="">@L["All sites"]</option>
+            @foreach (var site in Model.RegisterOrganisation.DistinctBy(item => item.SiteId).OrderBy(item => item.Site))
+            { <option value="@site.SiteId" selected="@(Model.SiteFilter == site.SiteId)">@site.Site</option> }
         </select>
         <a class="staff-clear" href="@Model.StaffLink(null,null,null,false,clear:true)" data-staff-link>@L["Clear filters"]</a>
         <div class="staff-views" role="group" aria-label="@L["Review view"]">

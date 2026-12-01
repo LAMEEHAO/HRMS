@@ -55,7 +55,7 @@
             const active = document.activeElement;
             const searchActive = active?.matches('[data-staff-form] [name="Search"]');
             const focusKey = active?.matches(':focus-visible') && active.closest('[data-staff-link]')?.textContent.trim().replace(/\s+\d+$/, '');
-            const field = active?.matches('[data-staff-form] select') ? '[name="CycleFilter"]' :
+            const field = active?.matches('[data-staff-form] select') ? `[name="${active.name}"]` :
                 active?.matches('[data-staff-size]') ? '[data-staff-size]' : null;
             const searchValue = searchActive ? active.value : null;
             root.replaceChildren(...next.childNodes);
@@ -129,7 +129,7 @@
             const url = new URL(link.href);
             if (!link.matches('.staff-clear')) {
                 const filters = filtersUrl().searchParams;
-                for (const key of ['Search', 'CycleFilter']) {
+                for (const key of ['Search', 'CycleFilter', 'DepartmentFilter', 'SiteFilter']) {
                     url.searchParams.delete(key);
                     if (filters.has(key)) url.searchParams.set(key, filters.get(key));
                 }

@@ -1,0 +1,8 @@
+@model HrmsLogin.Services.DashboardNavItem
+<button type="button" class="nav-menu-info" data-menu-info="@Model.Slug" data-menu-info-url="@Url.Page("/NavigationDetails")"
+        aria-label="@L["Page information: {0}", L[Model.Title]]" title="@L["Page information"]"
+        aria-haspopup="dialog" aria-controls="nav-menu-details" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>
+    </svg>
+</button>

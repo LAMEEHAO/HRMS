@@ -36,6 +36,9 @@ public sealed class ModuleModel(
             );
         }
 
+        if (moduleSlug == "calculation-guide")
+            return RedirectToPage("/Dashboard/CalculationGuide", new { roleDashboard });
+
         if (moduleSlug is CommunicationsService.Announcements or CommunicationsService.Circulars)
             return RedirectToPage("/Dashboard/Communications", new { roleDashboard, section = moduleSlug });
 

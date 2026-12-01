@@ -67,7 +67,7 @@ public sealed partial class AppraisalService
             var template = await Template(c.TemplateVersionId ?? 0, actor, ct);
             if (!template.IsImmutable || template.IsRetired || template.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Publish the selected template before opening this cycle."));
             var participants = await Reviews(actor.CompanyId).Where(a => a.AppraisalCycleId == c.Id && a.WorkflowVersion == 2).ToListAsync(ct);
-            if (participants.Count == 0) throw new AppraisalRuleException(Loc.T("Assign at least one eligible employee before opening the cycle."));
+            if (participants.Count == 0) throw new AppraisalRuleException(Loc.T("In Individual Appraisals, select Assign appraisals and assign at least one eligible employee to this draft cycle. Then return to Appraisal Cycles to open it."));
             foreach (var a in participants) { await ActiveStaff(a.EmployeeId, actor.CompanyId, ct); await Reviewer(a.SupervisorId, a.EmployeeId, actor.CompanyId, ct); }
             c.WorkflowState = "OPEN";
             foreach (var appraisal in participants) db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = appraisal.Id, State = $"{appraisal.ReviewRevision}:{appraisal.WorkflowState}", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
@@ -75,7 +75,7 @@ public sealed partial class AppraisalService
         else
         {
             if (c.WorkflowState != "OPEN") throw new AppraisalRuleException(Loc.T("Only an open cycle can be closed."));
-            if (await Reviews(actor.CompanyId).AnyAsync(a => a.AppraisalCycleId == c.Id && a.WorkflowState != "FINALIZED" && a.WorkflowState != "ACKNOWLEDGED" && a.WorkflowState != "CANCELLED", ct))
+            if (await Reviews(actor.CompanyId).AnyAsync(a => a.AppraisalCycleId == c.Id && a.WorkflowState != "FINALIZED" && a.WorkflowState != "RELEASED" && a.WorkflowState != "ACKNOWLEDGED" && a.WorkflowState != "CANCELLED", ct))
                 throw new AppraisalRuleException(Loc.T("Finish or explicitly cancel every unfinished appraisal before closing the cycle."));
             c.WorkflowState = "CLOSED";
         }
@@ -214,7 +214,7 @@ public sealed partial class AppraisalService
     private async Task<long> AssignFinalizer(AppraisalActor actor,AppraisalEdit input,CancellationToken ct)
     {
         Setup(actor,"edit","reassign");var a=await Reviews(actor.CompanyId).SingleOrDefaultAsync(a=>a.Id==input.Id,ct)??throw new KeyNotFoundException();CheckVersion(a.RowVersion,input.Version);
-        if(a.WorkflowVersion!=2||a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED")throw new AppraisalRuleException(Loc.T("Only unfinished current appraisals can change HR finalizer."));
+        if(a.WorkflowVersion!=2||a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED")throw new AppraisalRuleException(Loc.T("Only unfinished current appraisals can change HR finalizer."));
         if(input.HrFinalizerId is null)throw new AppraisalRuleException(Loc.T("Choose an HR finalizer."));
         await ValidateFinalizer(input.HrFinalizerId,a.EmployeeId,a.SupervisorId,actor.CompanyId,ct);
         var reason=Required(input.Reason, Loc.T("a reason"));var previous=a.AssignedHrEmployeeId;a.AssignedHrEmployeeId=input.HrFinalizerId;Stamp(a,actor);

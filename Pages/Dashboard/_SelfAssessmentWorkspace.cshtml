@@ -13,7 +13,7 @@
     {
         "" => true,
         "GOALS" => facet.Stage is "GOAL_DRAFT" or "GOALS_PENDING",
-        "FINALIZED" => facet.Stage is "FINALIZED" or "ACKNOWLEDGED",
+        "FINALIZED" => facet.Stage is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED",
         _ => facet.Stage == stage
     };
     var stageFacets = facets.Where(MatchesStage).ToArray();
@@ -41,13 +41,13 @@
         ("GOALS", "Goals", CountStages("GOAL_DRAFT", "GOALS_PENDING")),
         ("SELF_ASSESSMENT", "Self assessment", CountStages("SELF_ASSESSMENT")),
         ("MANAGER_REVIEW", "Manager review", CountStages("MANAGER_REVIEW")),
-        ("FINALIZED", "Finalized", CountStages("FINALIZED", "ACKNOWLEDGED"))
+        ("FINALIZED", "Finalized", CountStages("FINALIZED", "RELEASED", "ACKNOWLEDGED"))
     };
     if (stage.Length > 0 && !stages.Any(item => item.Item1 == stage))
         stages = [.. stages, (stage, AppraisalsModel.Label(stage), CountStages(stage))];
 
     string TaskGroup(AppraisalListRow row) => row.NeedsSelfAssessment ? "Needs your action" :
-        row.State is "FINALIZED" or "ACKNOWLEDGED" ? "Completed" :
+        row.State is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" ? "Completed" :
         row.State == "SELF_ASSESSMENT" ? "Waiting" : "Submitted · waiting";
     var mixed = Model.Rows.Select(TaskGroup).Distinct().Skip(1).Any();
     var groups = mixed ? Model.Rows.GroupBy(row => row.Due < Model.Today ? "Overdue" : TaskGroup(row)).ToArray() : [];

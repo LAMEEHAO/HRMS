@@ -622,7 +622,7 @@ public sealed class NavigationPermissionService(
                     items[index] = items[index] with { Title = title };
             }
             var staffIndex = items.FindIndex(item => item.Slug == "staff-scorecard");
-            if (staffIndex >= 0) items[staffIndex] = items[staffIndex] with { Title = "Staff Appraisals" };
+            if (staffIndex >= 0) items[staffIndex] = items[staffIndex] with { Title = "Individual Appraisals" };
 
             // Feedback stays a single workspace; source grants remain independent.
             for (var index = 0; index < items.Count; index++)
@@ -640,6 +640,26 @@ public sealed class NavigationPermissionService(
                 group.ModuleName,
                 DashboardIconCatalog.ForModule(group.ModuleCode, group.IconKey),
                 items) { ModuleCode = group.ModuleCode });
+        }
+
+        if (modules.Any(module => module.ModuleCode == "APPRAISAL") &&
+            groups.SelectMany(group => group.Items).Any(item =>
+                AppraisalAuthorization.Slugs.Contains(item.Slug) || item.Slug == "appraisal-360"))
+        {
+            var guide = new DashboardNavItem("Calculation Guide", "calculation-guide");
+            var appraisalIndex = groups.FindIndex(group => group.ModuleCode == "APPRAISAL");
+            if (appraisalIndex >= 0)
+            {
+                var appraisal = groups[appraisalIndex];
+                groups[appraisalIndex] = appraisal with { Items = [guide, .. appraisal.Items] };
+            }
+            else
+            {
+                var appraisal = modules.Single(module => module.ModuleCode == "APPRAISAL");
+                groups.Add(new DashboardNavGroup(appraisal.ModuleName,
+                    DashboardIconCatalog.ForModule(appraisal.ModuleCode, appraisal.IconKey), [guide])
+                    { ModuleCode = appraisal.ModuleCode });
+            }
         }
 
         // Dashboard is rendered by the layout itself. Every other permitted,

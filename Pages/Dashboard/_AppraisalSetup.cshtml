@@ -94,10 +94,9 @@ else if(Model.Mode=="cycle")
         </header>
         <form method="post" class="appraisal-form" data-cycle-editor="@(editable && currentCycle != null && ViewData.ModelState.IsValid ? currentCycle.Id : null)"><p class="appraisal-date-preview" data-cycle-date-preview role="status" hidden></p><input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Version" type="hidden"/><fieldset disabled="@(!editable)"><section class="appraisal-setup-fields"><h3>@L["Cycle details and review period"]</h3><div class="appraisal-grid"><label><span>@L["Cycle code"]</span><input asp-for="Input.Code" required maxlength="100"/></label><label><span>@L["Cycle name"]</span><input asp-for="Input.Name" required maxlength="200"/></label><label><span>@L["Review period starts"]</span><input asp-for="Input.PeriodStart" type="date" required/></label><label><span>@L["Review period ends"]</span><input asp-for="Input.PeriodEnd" type="date" required/></label><label><span>@L["Published template"]</span><select asp-for="Input.TemplateVersionId" required><option value="">@L["Select a published template"]</option>@foreach(var t in Model.Templates.Where(t=>t.Version.Id==Model.Input.TemplateVersionId||(t.Version.IsImmutable&&!t.Version.IsRetired&&t.Version.ScoringVersion==2))){<option value="@t.Version.Id">@t.FormName · version @t.Version.VersionNo</option>}</select></label></div></section><section class="appraisal-setup-fields"><h3>@L["Stage deadlines"]</h3><div class="appraisal-grid"><label><span>@L["Goal agreement deadline"]</span><input asp-for="Input.GoalsDue" type="date" required/></label><label><span>@L["Self-assessment deadline"]</span><input asp-for="Input.SelfDue" type="date" required/></label><label><span>@L["Manager review deadline"]</span><input asp-for="Input.ManagerDue" type="date" required/></label><label><span>@L["HR finalization deadline"]</span><input asp-for="Input.FinalizationDue" type="date" required/></label><label><span>@L["Reason (required for open-cycle changes)"]</span><input asp-for="Input.Reason" maxlength="1000"/></label></div></section></fieldset><footer class="appraisal-actions appraisal-cycle-actions">
         @if(editable){<button name="operation" value="save-cycle" class="dashboard-button company-primary-button">@L["Save cycle"]</button>}
-        @if(currentCycle!=null&&currentCycle.WorkflowState is "DRAFT" or "OPEN"&&Model.Can("edit","assign")){<a class="dashboard-button company-cancel-button" href="@Model.Link("assign",currentCycle.Id)">@L["Assign employee"]</a>}
+        @if(currentCycle!=null){<a class="dashboard-button company-cancel-button" href="@Model.Link("progress",currentCycle.Id)">@L["View participant progress"]</a>}
         <a class="dashboard-button company-cancel-button appraisal-cycle-back" href="@Model.Link()">@L["Back to cycles"]</a>
     </footer></form>
-    @if(currentCycle!=null&&currentCycle.WorkflowState is "DRAFT" or "OPEN"&&!Model.Can("edit","assign")){<p class="appraisal-muted">@L["Employee assignment requires Edit and the Assign action permission for Appraisal Cycles in this company."]</p>}
     </section>
     }
 }
@@ -164,83 +163,18 @@ else if(Model.Mode=="templates")
 }
 else
 {
-    @if(Model.Mode!="assign")
+    @if(!Model.IsCycleProgress)
     {
         @await Html.PartialAsync("_AppraisalCycleRoadmap", Model)
     }
-    @if (Model.Mode == "assign" && Model.Id.HasValue)
-    {
-        var cycle = Model.Cycles.SingleOrDefault(x => x.Cycle.Id == Model.Id)?.Cycle;
-        var employees = Model.People
-            .Where(person => person.Eligible && !Model.Participants.Any(row => row.EmployeeNo == person.Number))
-            .OrderBy(person => person.Number, StringComparer.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.NumericOrdering))
-            .ThenBy(person => person.Name)
-            .ToList();
-        if (cycle != null)
-        {
-            <section class="content-card appraisal-panel">
-                <h2>@L["Assign employee"] · @cycle.CycleName</h2>
-                <p id="appraisal-assignment-help">@L["Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer."]</p>
-                <form method="post" class="appraisal-form" data-confirm="@L["Assign all selected employees to this reviewer?"]">
-                    <input name="Input.CycleId" value="@cycle.Id" type="hidden" />
-                    <input name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" type="hidden" />
-                    <div>
-                        <h3 id="appraisal-assignment-employees">@L["Employees to assign"]</h3>
-                        @if (employees.Count == 0)
-                        {
-                            <p class="appraisal-muted">@L["No employees available"]</p>
-                        }
-                        else
-                        {
-                            <div class="appraisal-bulk-people" role="group" aria-labelledby="appraisal-assignment-employees" aria-describedby="appraisal-assignment-help">
-                                @foreach (var employee in employees)
-                                {
-                                    <label class="appraisal-check">
-                                        <input type="checkbox" name="Input.EmployeeIds" value="@employee.Id" checked="@Model.Input.EmployeeIds.Contains(employee.Id)" />
-                                        @employee.Number · @employee.Name
-                                    </label>
-                                }
-                            </div>
-                        }
-                    </div>
-                    <div class="appraisal-grid">
-                        <label>
-                            <span>@L["Independent reviewer"]</span>
-                            <select name="Input.ReviewerId" required>
-                                <option value="">@L["Choose an authorized reviewer"]</option>
-                                @foreach (var reviewer in Model.People.Where(person => Model.ReviewerIds.Contains(person.Id)))
-                                {
-                                    <option value="@reviewer.Id" selected="@(Model.Input.ReviewerId == reviewer.Id)">@reviewer.Number · @reviewer.Name</option>
-                                }
-                            </select>
-                        </label>
-                        <label>
-                            <span>@L["HR Finalizer (optional)"]</span>
-                            <select name="Input.HrFinalizerId">
-                                <option value="">@L["Not assigned"]</option>
-                                @foreach (var finalizer in Model.People.Where(person => Model.HrFinalizerIds.Contains(person.Id)))
-                                {
-                                    <option value="@finalizer.Id" selected="@(Model.Input.HrFinalizerId == finalizer.Id)">@finalizer.Number · @finalizer.Name</option>
-                                }
-                            </select>
-                        </label>
-                    </div>
-                    <p class="appraisal-muted">@L["Reviewer choices have active logins and the required review permissions. You cannot assign someone to review themselves."]</p>
-                    <button name="operation" value="assign-many" class="dashboard-button company-primary-button" disabled="@(employees.Count == 0)">@L["Assign appraisal"]</button>
-                </form>
-                @await Html.PartialAsync("_AppraisalEligibility", Model)
-            </section>
-        }
-    }
+
 }
-@if (Model.Mode == "assign")
+@if (Model.IsCycleProgress)
 {
     @await Html.PartialAsync("_AppraisalParticipants", Model)
 }
 
-@if(Model.Id.HasValue && Model.Mode is "cycle" or "assign" && Model.CanViewCycleFeedback) { @await Html.PartialAsync("_AppraisalCycleFeedback",Model) }
+@if(Model.Id.HasValue && (Model.Mode == "cycle" || Model.IsCycleProgress) && Model.CanViewCycleFeedback) { @await Html.PartialAsync("_AppraisalCycleFeedback",Model) }
 
 
 @if (Model.TaskCalendarReady && Model.TaskPolicy is { } taskPolicy)

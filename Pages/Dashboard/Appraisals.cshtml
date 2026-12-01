@@ -12,7 +12,10 @@
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/appraisal-cycle-progress.css" asp-append-version="true" />
 @if (Model.TaskPerformance != null) { <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" /> }
-@if (Model.FeedbackSummaries.Count > 0) { <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" /> }
+@if (Model.FeedbackSummaries.Count > 0 || Model.IsStaffRegister || Model.IsAssignmentWorkspace || Model.ShowObjectiveDialog)
+{
+    <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" />
+}
 @{
     var staffDetail = Model.Section == "staff-scorecard" && Model.Detail != null;
     var personalDetail = Model.Section is ("my-scorecard" or "my-appraisal") && Model.Detail != null;
@@ -32,7 +35,21 @@
                     <div class="staff-title"><h1>@Model.Title</h1><button type="button" class="staff-help" popovertarget="staff-guidance">@await Html.PartialAsync("_CorporateKpiIcon", "info") @L["Read Guidance"]</button></div>
                     <p>@L["Review goals and assessments within your assigned access."]</p>
                 </div>
-                <button type="button" class="dashboard-button company-cancel-button" popovertarget="staff-access">@(Model.Actor.Access.CanEdit ? L["Manage"] : L["View only"])</button>
+                <div class="staff-heading-actions">
+                    <button type="button" class="dashboard-button company-cancel-button" popovertarget="staff-access">@L["Your access"]</button>
+                    @if (Model.Ready && Model.CanOpenAssignments)
+                    {
+                        var canAssign = Model.CanManageAssignment("assign");
+                        var cycle = Model.Cycles.FirstOrDefault(row => row.Cycle.Id == Model.CycleFilter &&
+                            row.Cycle.WorkflowVersion == 2 && row.Cycle.WorkflowState is "DRAFT" or "OPEN");
+                        <a class="dashboard-button company-primary-button staff-assign-button" href="@Model.Link("assign", cycle?.Cycle.Id)"
+                           data-assignment-open="@(canAssign ? "true" : null)" data-assignment-cycle-id="@cycle?.Cycle.Id"
+                           data-smooth-navigation="@(canAssign ? "off" : null)" aria-haspopup="@(canAssign ? "dialog" : null)">
+                            @await Html.PartialAsync("_CorporateKpiIcon", canAssign ? "plus" : "repeat")
+                            @(canAssign ? L["Assign appraisals"] : L["Manage existing assignments"])
+                        </a>
+                    }
+                </div>
             </div>
             <div id="staff-guidance" popover class="my-review-popover"><h2>@L["How to use {0}", Model.Title]</h2><p>@L["Filter reviews by cycle or stage. Preview a row to see its progress, or open the full review for available actions."]</p></div>
             <div id="staff-access" popover class="my-review-popover"><h2>@L["Your access"]</h2><p>@L["Your company permissions determine which appraisals you can see and which actions you can take."]</p></div>
@@ -87,7 +104,7 @@
         {
         <details class="company-support-note setup-guidance">
             <summary><span class="setup-guidance-trigger">@L["Read Guidance"]</span><span class="setup-guidance-icon" aria-hidden="true">i</span><span class="setup-guidance-heading"><strong>@(Model.Section == "corporate-kpi" ? L["Track company targets"] : L["One review, clear responsibilities"])</strong><small>@(Model.Section == "corporate-kpi" ? L["How to use Corporate KPI"] : L["How goals and assessments move through review"])</small></span><span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span></summary>
-            <div class="setup-guidance-body"><p>@L["Agree goals → self-assessment → manager review → independent HR finalization → acknowledgement. Published templates and submitted versions retain their history. Administrative access alone does not grant confidential review content."]</p></div>
+            <div class="setup-guidance-body"><p>@L["Agree goals → self-assessment → manager review → independent HR finalization → result release → acknowledgement. Published templates and submitted versions retain their history. Administrative access alone does not grant confidential review content."]</p></div>
         </details>
         }
         @if (Model.Detail == null && Model.WorkspaceTabs.Count > 0)
@@ -96,6 +113,7 @@
             else { @await Html.PartialAsync("_AppraisalWorkspaceTabs", Model) }
         }
         @if(Model.IsSetup){@await Html.PartialAsync("_AppraisalSetup",Model)}
+        else if(Model.IsAssignmentWorkspace){@await Html.PartialAsync("_IndividualAppraisalAssignments", Model)}
         else if(Model.IsObjective){@await Html.PartialAsync("_AppraisalObjectives",Model)}
         else if(staffDetail){@await Html.PartialAsync("_StaffScorecardDetail", Model)}
         else if(personalDetail){@await Html.PartialAsync("_MyScorecardDetail", Model)}
@@ -112,7 +130,7 @@
             @if(!Model.IsOwn&&!Model.Actor.Access.CanViewSensitive){<div class="company-alert"><p>@L["Viewing another employee's review requires a company-sensitive-content grant. Ask your company permissions administrator to configure the required access."]</p></div>}
             <div class="appraisal-toolbar"><span>@L["{0} matching reviews", Model.Total]</span>@if(Model.Can("export")){<a class="dashboard-button company-cancel-button" asp-page-handler="Export" asp-route-section="@Model.Section" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-CycleFilter="@Model.CycleFilter" asp-route-Search="@Model.Search" asp-route-State="@Model.State">@L["Export register"]</a>}</div>
             <section class="content-card appraisal-register">
-                <form method="get" class="appraisal-filters"><label for="review-search"><span>@L["Search reviews"]</span><input id="review-search" name="Search" value="@Model.Search" placeholder="@L["Employee name, number or cycle"]" maxlength="150" /></label><label for="review-cycle"><span>@L["Cycle"]</span><select id="review-cycle" name="CycleFilter"><option value="">@L["All cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label><label for="review-state"><span>@L["Stage"]</span><select id="review-state" name="State"><option value="">@L["All stages"]</option>@foreach(var state in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@state" selected="@(state==Model.State)">@AppraisalsModel.Label(state)</option>}</select></label><div class="appraisal-actions"><button class="dashboard-button company-primary-button">@L["Search"]</button><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">@L["Clear"]</a></div></form>
+                <form method="get" class="appraisal-filters"><label for="review-search"><span>@L["Search reviews"]</span><input id="review-search" name="Search" value="@Model.Search" placeholder="@L["Employee name, number or cycle"]" maxlength="150" /></label><label for="review-cycle"><span>@L["Cycle"]</span><select id="review-cycle" name="CycleFilter"><option value="">@L["All cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label><label for="review-state"><span>@L["Stage"]</span><select id="review-state" name="State"><option value="">@L["All stages"]</option>@foreach(var state in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","RELEASED","ACKNOWLEDGED","CANCELLED"}){<option value="@state" selected="@(state==Model.State)">@AppraisalsModel.Label(state)</option>}</select></label><div class="appraisal-actions"><button class="dashboard-button company-primary-button">@L["Search"]</button><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">@L["Clear"]</a></div></form>
                 <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Employee"]</th><th>@L["Cycle / reviewer"]</th><th>@L["Stage"]</th><th>@L["Deadline"]</th><th>@L["Result"]</th><th>@L["Action"]</th></tr></thead><tbody>
                 @foreach(var row in Model.Rows){<tr><td><strong>@row.Employee</strong><small>@row.EmployeeNo</small></td><td>@row.Cycle<small>@row.Reviewer</small></td><td><span class="appraisal-badge">@AppraisalsModel.Label(row.State)</span>@if(!row.Legacy){<small>@L["Revision {0}", row.Revision]</small>}</td><td>@(row.Due?.ToString("dd MMM yyyy")??"—")@if(row.Due<Model.Today){<small class="appraisal-overdue">@L["Overdue"]</small>}</td><td>@(row.ReleasedScore?.ToString("0.00")?? L["Not released"].Value)</td><td><a class="dashboard-button company-cancel-button" href="@Model.Link("view",row.Id)">@L["Open review"]</a></td></tr>}
                 @if(Model.Rows.Count==0){<tr><td colspan="6" class="appraisal-empty"><strong>@L["No matching reviews"]</strong><p>@(Model.IsOwn? L["Your assigned appraisals will appear here after HR prepares a cycle."] : L["Check the filters, your assigned reviews and company permissions."])</p></td></tr>}
@@ -121,8 +139,11 @@
             </section>
         }
     }
+    @if (Model.ShowObjectiveDialog) { @await Html.PartialAsync("_AppraisalObjectiveDialog", Model) }
 </div>
+@if (Model.ShowAssignmentDialog) { @await Html.PartialAsync("_IndividualAppraisalAssignmentDialog", Model) }
 @section Scripts {
     <script src="~/js/staff-scorecard-detail.js" asp-append-version="true" defer></script><script src="~/js/staff-scorecard.js" asp-append-version="true" defer></script><script src="~/js/appraisal-cycle-progress.js" asp-append-version="true" defer></script><script src="~/js/appraisals.js" asp-append-version="true" defer></script><script src="~/js/my-scorecard.js" asp-append-version="true" defer></script><script src="~/js/site-kpi.js" asp-append-version="true" defer></script><script src="~/js/appraisal-timeline.js" asp-append-version="true" defer></script>
     @if (personalDetail) { <script src="~/js/my-scorecard-detail.js" asp-append-version="true" defer></script> }
+    @if (Model.IsStaffRegister || Model.IsAssignmentWorkspace) { <script src="~/js/appraisal-assignment-dialog.js" asp-append-version="true" defer></script> }
 }

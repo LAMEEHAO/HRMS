@@ -62,4 +62,5 @@
         @if (filtered.Count == 0) { <section class="feedback-empty"><h2>@(submitted ? L["No submitted reviews yet"] : L["You're up to date"])</h2><p>@(submitted ? L["Completed feedback will stay here for your reference."] : L["New review assignments will appear here. Check the review-type filter if needed."])</p></section> }
     }
 </div>
-@section Scripts { <script src="~/js/feedback.js" asp-append-version="true" defer></script> <script src="~/js/feedback-rounds.js" asp-append-version="true" defer></script> <script src="~/js/feedback-round-detail.js" asp-append-version="true" defer></script> }
+@section Scripts {
+ <script src="~/js/feedback.js" asp-append-version="true" defer></script> <script src="~/js/feedback-rounds.js" asp-append-version="true" defer></script> <script src="~/js/feedback-round-detail.js" asp-append-version="true" defer></script> }

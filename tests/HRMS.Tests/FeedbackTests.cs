@@ -61,6 +61,37 @@ public sealed partial class CompanyScopedAuthorizationTests
     private async Task<long> FeedbackRoundDraft(FeedbackService hr, KpiScenario s,long cycle,List<(long Employee,long User)> reviewers,string kind = "360") =>
         await hr.Create("Fictional collaboration round",cycle,Today.AddDays(14),kind,"Communicates clearly\nSupports colleagues",[s.Employee],reviewers.Select(r=>r.Employee).ToArray(),"PEER",default);
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Feedback_360_accepts_reviewers_from_the_same_or_other_departments(int crossDepartmentCount)
+    {
+        var (scenario, cycle, _, reviewers) = await FeedbackSeed();
+        await using var db = fixture.NewScopedContext(scenario.Company);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var home = new Department { CompanyId = scenario.Company, DepartmentCode = "HOME" + suffix, DepartmentName = "Home" };
+        var other = new Department { CompanyId = scenario.Company, DepartmentCode = "OTHER" + suffix, DepartmentName = "Other" };
+        db.Departments.AddRange(home, other);
+        await db.SaveChangesAsync();
+        await db.Employees.Where(e => e.Id == scenario.Employee)
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.DepartmentId, home.Id));
+        for (var index = 0; index < reviewers.Count; index++)
+        {
+            var reviewer = reviewers[index].Employee;
+            var department = index < crossDepartmentCount ? other.Id : home.Id;
+            await db.Employees.Where(e => e.Id == reviewer)
+                .ExecuteUpdateAsync(set => set.SetProperty(e => e.DepartmentId, department)
+                    .SetProperty(e => e.SuperiorId, (long?)null));
+        }
+
+        var hr = Feedback(db, scenario.HrUser, scenario.Company);
+        var round = await FeedbackRoundDraft(hr, scenario, cycle, reviewers);
+        await hr.Manage(round, await FeedbackVersion(db, round), "open", "", 0, 0, "", Today, "", "", default);
+        Assert.Equal(reviewers.Select(r => r.Employee).Order(),
+            (await hr.Assignments(round, default)).Select(a => a.Assignment.ReviewerId).Order());
+    }
+
     [Fact]
     public async Task Feedback_360_requires_three_distinct_reviewers_per_employee_to_create_and_open()
     {

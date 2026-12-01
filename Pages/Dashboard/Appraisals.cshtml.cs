@@ -21,7 +21,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     {
         "self-assessment" => Loc.T("My Appraisal"),
         "review-subordinates" => Loc.T("Team Appraisals"),
-        "staff-scorecard" => Loc.T("Staff Appraisals"),
+        "staff-scorecard" => Loc.T("Individual Appraisals"),
         _ => Loc.T(Actor.Access.ModuleName)
     };
     public IReadOnlyList<(string Slug, string Label)> WorkspaceTabs { get; private set; } = [];
@@ -35,6 +35,8 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public bool Can(string right, string? action = null) => Enabled && (right switch { "create" => Actor.Access.CanCreate, "edit" => Actor.Access.CanEdit, "approve" => Actor.Access.CanApprove, "export" => Actor.Access.CanExport, _ => true }) && (action == null || Actor.Access.AllowedActions.Contains("appraisal." + action));
     [BindProperty(SupportsGet = true)] public string? Mode { get; set; }
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
+    [BindProperty(SupportsGet = true)] public bool AssignmentWizard { get; set; }
+    [BindProperty(SupportsGet = true)] public bool ObjectiveDialog { get; set; }
     [BindProperty(SupportsGet = true)] public bool Archived { get; set; }
     [BindProperty(SupportsGet = true)] public string? Attention { get; set; }
     [BindProperty(SupportsGet = true)] public long? CycleFilter { get; set; }
@@ -42,11 +44,29 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     [BindProperty(SupportsGet = true)] public string? State { get; set; }
     [BindProperty(SupportsGet = true)] public string? TemplateStatus { get; set; }
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
+    [BindProperty(SupportsGet = true)] public long? DepartmentFilter { get; set; }
+    [BindProperty(SupportsGet = true)] public long? SiteFilter { get; set; }
+    public IReadOnlyList<AppraisalOrganisation> RegisterOrganisation { get; private set; } = [];
     [BindProperty(SupportsGet = true)] public string? ReviewFilter { get; set; }
     [BindProperty(SupportsGet = true)] public string? ReviewSort { get; set; }
     [BindProperty(SupportsGet = true)] public bool ReviewDescending { get; set; }
     [BindProperty(SupportsGet = true)] public int ReviewPageSize { get; set; } = 25;
     [BindProperty(SupportsGet = true)] public string? ReviewView { get; set; }
+    private ModuleAccess? AssignmentAccess { get; set; }
+    public bool IsAssignmentWorkspace => Section == "staff-scorecard" && Mode == "assign";
+    public IReadOnlyList<AppraisalCycleRow> WizardCycles { get; private set; } = [];
+    public bool ShowAssignmentDialog => Ready && (IsStaffRegister && CanManageAssignment("assign") ||
+        IsAssignmentWorkspace && AssignmentWizard && CanManageAssignment("assign"));
+    public bool ShowObjectiveDialog => Ready && IsObjective && Can("create") &&
+        (Mode != "objective" && HttpMethods.IsGet(Request.Method) ||
+            Mode == "objective" && ObjectiveDialog && !Id.HasValue);
+    public Dictionary<long, long[]> WizardParticipantCycles { get; private set; } = [];
+    public bool IsCycleProgress => IsSetup && Mode is "progress" or "assign";
+    public bool CanManageAssignment(string action) => Enabled && AssignmentAccess is { CanEdit: true } access &&
+        access.AllowedActions.Contains("appraisal." + action);
+    public bool CanOpenAssignments => CanManageAssignment("assign") || CanManageAssignment("reassign") || CanManageAssignment("cancel");
+    public bool CanEditAssignedAssessment { get; private set; }
+    public bool CanSubmitAssignedAssessment { get; private set; }
     public bool IsStaffRegister => Section == "staff-scorecard" && Mode == null && !Id.HasValue;
     public bool IsMyScorecardRegister => Section == "my-scorecard" && !Id.HasValue;
     public bool IsSelfAssessmentRegister => Section == "self-assessment" && !Id.HasValue;
@@ -58,7 +78,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public int MyReviewTabCount { get; private set; }
     public int StaffPageSize => ReviewPageSize is 10 or 25 or 50 or 100 ? ReviewPageSize : 25;
     public IReadOnlyList<StaffScorecardFacet> StaffFacets { get; private set; } = [];
-    private StaffScorecardOptions StaffOptions(int pageSize) => new(Today, ReviewFilter, ReviewSort, ReviewDescending, pageSize);
+    private StaffScorecardOptions StaffOptions(int pageSize) => new(Today, ReviewFilter, ReviewSort, ReviewDescending, pageSize, DepartmentFilter, SiteFilter);
     private StaffScorecardOptions SelfAssessmentOptions(int pageSize) => new(Today, ReviewFilter, "assessment", false, pageSize);
     private StaffScorecardOptions MyScorecardOptions() => new(Today, ReviewFilter, "deadline", false, 25);
 
@@ -77,6 +97,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             roleDashboard = Definition.Slug, section = Section,
             CycleFilter = clear ? null : CycleFilter, Search = clear ? null : Search, State = state, ReviewFilter = reviewFilter,
             ReviewSort = sort, ReviewDescending = descending ? true : (bool?)null,
+            DepartmentFilter = clear ? null : DepartmentFilter, SiteFilter = clear ? null : SiteFilter,
             ReviewPageSize = StaffPageSize, ReviewView = view ?? ReviewView, PageNumber = page
         })!;
 
@@ -108,6 +129,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public int SelfAssessmentTaskCount { get; private set; }
     public DateOnly? NextSelfAssessmentDeadline { get; private set; }
     public bool CanViewCycleFeedback { get; private set; }
+    public bool CanViewIndividualRegister { get; private set; }
     public bool CanCreateCycleFeedback { get; private set; }
     public List<CycleFeedbackProgress> CycleFeedback { get; private set; } = [];
     public string FeedbackLink(long? round = null, bool create = false) => Url.Page("/Dashboard/Feedback", new { roleDashboard = Definition.Slug, section = "appraisal-360", Id = round, CycleFilter = Id, Create = create })!;
@@ -120,29 +142,29 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
     public AppraisalFormVersion? Template { get; private set; }
     public IReadOnlyList<AppraisalFormSection> TemplateSections { get; private set; } = [];
     public IReadOnlyList<AppraisalCriterion> TemplateCriteria { get; private set; } = [];
-    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter = CycleFilter ?? (Section == "corporate-kpi" ? 0L : (long?)null), Search, State, Archived = Archived ? true : (bool?)null, Attention, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber, ReviewFilter, ReviewSort, ReviewDescending = ReviewDescending ? true : (bool?)null, ReviewPageSize = Section == "staff-scorecard" ? StaffPageSize : (int?)null, ReviewView })!;
-    public static string Label(string value) => Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant()));
+    public string Link(string? mode = null, long? id = null, int? page = null) => Url.Page("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, Mode = mode, Id = id, CycleFilter = CycleFilter ?? (Section == "corporate-kpi" ? 0L : (long?)null), Search, State, Archived = Archived ? true : (bool?)null, Attention, TemplateStatus = mode is "template" or "templates" ? TemplateStatus : null, PageNumber = page ?? PageNumber, ReviewFilter, ReviewSort, ReviewDescending = ReviewDescending ? true : (bool?)null, ReviewPageSize = Section == "staff-scorecard" ? StaffPageSize : (int?)null, ReviewView, DepartmentFilter, SiteFilter })!;
+    public static string Label(string value) => value == "HR_REVIEW" ? Loc.T("Pending Finalization") : Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_', ' ').ToLowerInvariant()));
     public static int PersonalReviewStage(AppraisalListRow row) => row.State switch
     {
         "GOAL_DRAFT" or "GOALS_PENDING" => 0,
         "SELF_ASSESSMENT" => 1,
         "MANAGER_REVIEW" => 2,
         "HR_REVIEW" => 3,
-        "FINALIZED" or "ACKNOWLEDGED" => 4,
+        "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" => 4,
         _ => -1
     };
     public bool CanActOnAppraisal(AppraisalListRow row) => !row.Legacy && (row.State switch
     {
         "GOAL_DRAFT" => row.CycleState == "OPEN" && Can("edit", "goals.submit"),
         "SELF_ASSESSMENT" => row.CycleState == "OPEN" && Can("edit", "self.submit"),
-        "FINALIZED" => (row.CycleState is "OPEN" or "CLOSED") && Can("edit", "acknowledge"),
+        "RELEASED" => (row.CycleState is "OPEN" or "CLOSED") && Can("edit", "acknowledge"),
         _ => false
     });
     public string AppraisalActionUrl(AppraisalListRow row) => Link("view", row.Id) + (row.State switch
     {
         "GOAL_DRAFT" when CanActOnAppraisal(row) => "#appraisal-goals",
         "SELF_ASSESSMENT" when CanActOnAppraisal(row) => "#appraisal-self",
-        "FINALIZED" or "ACKNOWLEDGED" => "#my-panel-result",
+        "RELEASED" or "ACKNOWLEDGED" => "#my-panel-result",
         _ => ""
     });
     private async Task Initialize(CancellationToken ct)
@@ -165,11 +187,39 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             catch (UnauthorizedAccessException) { /* A workspace only advertises granted tabs. */ }
         }
         WorkspaceTabs = tabs;
+        if (Section == "staff-scorecard" && Actor.Access.CanViewSensitive && Actor.Access.DataScope == "COMPANY")
+        {
+            try { AssignmentAccess = (await service.AccessAsync("appraisal-cycles", ct)).Access; }
+            catch (UnauthorizedAccessException) { /* Assignment requires the existing cycle permissions. */ }
+        }
+
         CompanyZone = await time.GetTimeZoneAsync(ct); Today = await time.GetTodayAsync(ct); Ready = await service.ReadyAsync(ct);
     }
     private async Task Load(bool editor, CancellationToken ct)
     {
         if (!Ready) return;
+        if (IsAssignmentWorkspace)
+        {
+            if (!CanOpenAssignments) throw new UnauthorizedAccessException();
+            if (AssignmentWizard)
+            {
+                if (!CanManageAssignment("assign")) throw new UnauthorizedAccessException();
+                await LoadAssignmentDialog(ct);
+                return;
+            }
+            Cycles = (await service.CycleRowsAsync("appraisal-cycles", ct, Id))
+                .Where(row => row.Cycle.WorkflowVersion == 2 && row.Cycle.WorkflowState is "DRAFT" or "OPEN").ToList();
+            if (Id is long assignmentCycle)
+            {
+                if (!Cycles.Any(row => row.Cycle.Id == assignmentCycle))
+                    throw new KeyNotFoundException();
+                Participants = await service.ParticipantsAsync("appraisal-cycles", assignmentCycle, ct);
+                if (CanManageAssignment("assign") || CanManageAssignment("reassign"))
+                    await LoadAssignmentPeople(ct);
+            }
+            return;
+        }
+
         if (IsSetup && Id is long taskCycle && Mode == "cycle" && await AppraisalTaskService.ReadyAsync(db, ct))
         {
             var valid = await db.Set<AppraisalCycle>().AnyAsync(c => c.Id == taskCycle && c.CompanyId == Actor.CompanyId
@@ -185,9 +235,9 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             Cycles = await service.CycleRowsAsync(Section, ct);
         if (IsSetup)
         {
-            if (Mode is "cycle" or "assign" && Id is long cycleId)
+            if ((Mode == "cycle" || IsCycleProgress) && Id is long cycleId)
                 Cycles = [await service.SetupCycleAsync(Actor, cycleId, ct)];
-            if (Id.HasValue && Mode is "cycle" or "assign" && HttpContext.RequestServices.GetService<FeedbackService>() is { } cycleFeedback && await cycleFeedback.Ready(ct))
+            if (Id.HasValue && (Mode == "cycle" || IsCycleProgress) && HttpContext.RequestServices.GetService<FeedbackService>() is { } cycleFeedback && await cycleFeedback.Ready(ct))
             {
                 try {
                     var hr = await cycleFeedback.Hr("view", ct);
@@ -198,13 +248,16 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             if (Mode == null) { var register = await service.CycleRegisterAsync(Section, Search, State, PageNumber, ct); CycleRegister = register.Rows; Total = register.Total; PageNumber = register.Page; }
             if (Mode == "templates") { var register = await service.TemplateRegisterAsync(Section, Search, PageNumber, ct, TemplateStatus); Templates = register.Rows; Total = register.Total; PageNumber = register.Page; }
             else if (Mode == "cycle") Templates = await service.TemplatesAsync(Section, ct);
-            if (Mode == "assign")
+            if (Id.HasValue && IsCycleProgress)
             {
-                People = await service.PeopleAsync(Section, ct);
-                ReviewerIds = await service.ReviewerIdsAsync(Section, ct);
-                HrFinalizerIds = await service.FinalizerIdsAsync(Section, ct);
+                Participants = await service.ParticipantsAsync(Section, Id.Value, ct);
+                try
+                {
+                    var register = await service.AccessAsync("staff-scorecard", ct);
+                    CanViewIndividualRegister = register.Access.CanViewSensitive && register.Access.DataScope == "COMPANY";
+                }
+                catch (UnauthorizedAccessException) { }
             }
-            if (Id.HasValue && Mode == "assign") Participants = await service.ParticipantsAsync(Section, Id.Value, ct);
             if (Mode == "template" && Id.HasValue)
             {
                 var t = await service.TemplateDetailAsync(Section, Id.Value, ct); Template = t.Version; TemplateSections = t.Sections; TemplateCriteria = t.Criteria;
@@ -235,10 +288,11 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             if (Mode != "objective") { var register = await service.ObjectiveRegisterAsync(Section, CycleFilter, Search, PageNumber, ct, Section == "corporate-kpi" && Archived); Objectives = register.Rows; Total = register.Total; PageNumber = register.Page; }
             else if (Id is long objectiveId)
                 Objectives = [await service.ObjectiveDetailAsync(Section, objectiveId, ct)];
-            if (Section == "site-operational-kpi" && Mode == "objective")
+            if (Section == "site-operational-kpi" && (Mode == "objective" || ShowObjectiveDialog))
             {
-                var pinned = Objectives.SingleOrDefault()?.Version.ParentVersionId;
-                ParentObjectives = await service.ObjectivesAsync(Section, Objectives.SingleOrDefault()?.Goal.CycleId ?? CycleFilter, ct, true, pinned);
+                var pinned = Mode == "objective" ? Objectives.SingleOrDefault()?.Version.ParentVersionId : null;
+                var parentCycle = ShowObjectiveDialog ? null : Objectives.SingleOrDefault()?.Goal.CycleId ?? CycleFilter;
+                ParentObjectives = await service.ObjectivesAsync(Section, parentCycle, ct, true, pinned);
             }
             if (Section == "site-operational-kpi")
             {
@@ -279,7 +333,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                 ObjectiveHistory = await db.Set<AppraisalGoalVersion>().AsNoTracking().Where(v => v.GoalId == x.Goal.Id).OrderByDescending(v => v.VersionNo).Take(100).ToListAsync(ct);
                 Input = new() { Id = x.Goal.Id, Version = Convert.ToBase64String(x.Goal.RowVersion), Name = x.Version.Title, Description = x.Version.Description, Direction = x.Version.Direction, Unit = x.Version.Unit, Target = x.Version.Target, Weight = x.Version.Weight, RollupMode = x.Version.RollupMode, IsRequired = x.Version.IsRequired, DueDate = x.Version.DueDate, CycleId = x.Goal.CycleId, EmployeeId = x.Goal.OwnerEmployeeId, BranchId = x.Goal.BranchId, ParentVersionId = x.Version.ParentVersionId, Actual = x.Goal.ProgressActual };
             }
-            else if (editor && Mode == "objective") Input = new() { CycleId = CycleFilter ?? 0, DueDate = Today, Weight = 100 };
+            else if (editor && (Mode == "objective" || ShowObjectiveDialog)) Input = new() { CycleId = CycleFilter ?? 0, DueDate = Today, Weight = 100 };
         }
         else if (IsReview)
         {
@@ -321,7 +375,16 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                     catch (UnauthorizedAccessException) { /* Unassigned administrators do not receive released employee feedback. */ }
                 }
                 Objectives = await service.ObjectivesAsync(Section, null, ct);
-                if (Section == "staff-scorecard") People = await service.PeopleAsync(Section, ct);
+                if (Section == "staff-scorecard")
+                {
+                    People = await service.PeopleAsync(Section, ct);
+                    if (Enabled && !Detail.Legacy && Detail.State == "MANAGER_REVIEW" && Detail.CycleState == "OPEN")
+                    {
+                        CanEditAssignedAssessment = await service.AssignedReviewerAccessAsync(Actor, Detail.Id, false, ct) != null;
+                        CanSubmitAssignedAssessment = CanEditAssignedAssessment &&
+                            await service.AssignedReviewerAccessAsync(Actor, Detail.Id, true, ct) != null;
+                    }
+                }
                 if (editor)
                 {
                     Input = new() { Id = Detail.Id, Version = Detail.Version, Comments = IsOwn ? Detail.SelfComments : Detail.ManagerComments, DueDate = Today };
@@ -335,6 +398,7 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
             }
             else
             {
+                if (IsStaffRegister) RegisterOrganisation = await service.RegisterOrganisationAsync(ct);
                 var myAppraisal = Section == "my-appraisal";
                 var list = await service.ReviewRegisterAsync(Section, Search, CycleFilter, State, PageNumber,
                     IsStaffRegister ? StaffOptions(StaffPageSize) : IsSelfAssessmentRegister ? SelfAssessmentOptions(StaffPageSize) :
@@ -373,12 +437,35 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                     FeedbackSummaries = await feedback.Released(CycleFilter, Actor.EmployeeId.Value, ct);
             }
         }
+        if (ShowAssignmentDialog) await LoadAssignmentDialog(ct);
     }
+
+    private async Task LoadAssignmentDialog(CancellationToken ct)
+    {
+        WizardCycles = (IsStaffRegister ? Cycles : await service.CycleRowsAsync("appraisal-cycles", ct, IsAssignmentWorkspace ? Id : null))
+            .Where(row => row.Cycle.WorkflowVersion == 2 && row.Cycle.WorkflowState is "DRAFT" or "OPEN").ToList();
+        await LoadAssignmentPeople(ct);
+        var cycleIds = WizardCycles.Select(row => row.Cycle.Id).ToArray();
+        var assignments = await db.Set<Appraisal>().AsNoTracking().Where(a => cycleIds.Contains(a.AppraisalCycleId))
+            .Select(a => new { a.EmployeeId, a.AppraisalCycleId }).ToListAsync(ct);
+        WizardParticipantCycles = assignments.GroupBy(a => a.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.Select(a => a.AppraisalCycleId).Distinct().ToArray());
+    }
+
+    private async Task LoadAssignmentPeople(CancellationToken ct)
+    {
+        People = await service.PeopleAsync("appraisal-cycles", ct);
+        ReviewerIds = await service.ReviewerIdsAsync("appraisal-cycles", ct);
+        HrFinalizerIds = await service.FinalizerIdsAsync("appraisal-cycles", ct);
+    }
+
     public async Task<IActionResult> OnGetAsync(string roleDashboard, CancellationToken ct)
     {
         try
         {
             await Initialize(ct);
+            if (Mode == "calculation-guide")
+                return RedirectToPage("/Dashboard/CalculationGuide", new { roleDashboard = Definition.Slug });
             if (!ModelState.IsValid || Search?.Length > 150)
                 return BadRequest(Loc.T("Check the filter values and keep search text under 150 characters."));
 
@@ -411,13 +498,41 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
         try
         {
             await Initialize(ct);
+            if (Mode == "calculation-guide") return BadRequest();
+            if (ObjectiveDialog && (!ShowObjectiveDialog || operation != "save-objective" || Input.Id != 0)) return BadRequest();
+            if (IsSetup && operation is ("assign" or "assign-many" or "reassign" or "assign-finalizer" or "cancel"))
+                return Forbid();
+            if (IsAssignmentWorkspace)
+            {
+                if (AssignmentWizard && operation == "assign-many") Id = Input.CycleId;
+                var action = operation switch
+                {
+                    "assign-many" => "assign",
+                    "assign-finalizer" or "reassign" => "reassign",
+                    "cancel" => "cancel",
+                    _ => null
+                };
+                if (action == null || !CanManageAssignment(action) || Id is not long cycleId)
+                    return Forbid();
+                if (operation == "assign-many" && Input.CycleId != cycleId)
+                    return BadRequest();
+                if (ModelState.IsValid)
+                {
+                    await service.ExecuteAsync("appraisal-cycles", operation, Input, ct);
+                    Message = Loc.T(operation == "assign-many" ? "Appraisals assigned." : "Appraisal assignment updated.");
+                    if (AssignmentWizard)
+                        return RedirectToPage("/Dashboard/Appraisals", new { roleDashboard = Definition.Slug, section = Section, CycleFilter = cycleId });
+                    return Redirect(Link("assign", cycleId));
+                }
+                await Load(false, ct);
+                return Page();
+            }
             if (!ModelState.IsValid) { await Load(false, ct); return Page(); }
-            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-objective" when Section == "corporate-kpi" => Loc.T("KPI draft saved. Review it below and publish when ready."), "publish-objective" when Section == "corporate-kpi" => Loc.T("KPI published. Record its actual progress or update its linked site results."), "objective-progress" when Section == "corporate-kpi" => Loc.T("Progress updated. Compare the actual result with the target."), "archive-objective" when Section == "corporate-kpi" => Loc.T("KPI archived. Choose Archived in Records to view its history."), "save-template" => Loc.T("Template draft saved. Publish it when ready to use in a cycle."), "publish-template" => Loc.T("Template published. You can now select it when adding a cycle."), "save-cycle" => Loc.T("Review cycle saved."), "assign" => Loc.T("Employee assigned to the review cycle."), "submit-goals" when Section == "my-scorecard" => Loc.T("Goal set submitted for agreement."), _ => Loc.T("Appraisal changes saved.") };
+            var result = await service.ExecuteAsync(Section, operation, Input, ct); Message = operation switch { "save-objective" when Section == "corporate-kpi" => Loc.T("KPI draft saved. Review it below and publish when ready."), "publish-objective" when Section == "corporate-kpi" => Loc.T("KPI published. Record its actual progress or update its linked site results."), "objective-progress" when Section == "corporate-kpi" => Loc.T("Progress updated. Compare the actual result with the target."), "archive-objective" when Section == "corporate-kpi" => Loc.T("KPI archived. Choose Archived in Records to view its history."), "save-template" => Loc.T("Template draft saved. Publish it when ready to use in a cycle."), "publish-template" => Loc.T("Template published. You can now select it when adding a cycle."), "save-cycle" => Loc.T("Review cycle saved."), "assign" => Loc.T("Employee assigned to the review cycle."), "finalize" => Loc.T("Appraisal finalized. Release the result when it is ready for the employee."), "release-result" => Loc.T("Appraisal result released to the employee."), "submit-goals" when Section == "my-scorecard" => Loc.T("Goal set submitted for agreement."), _ => Loc.T("Appraisal changes saved.") };
             if (IsSetup)
             {
                 if (operation.Contains("template")) return Redirect(Link("template", result));
                 if (operation == "save-cycle") return Redirect(Link("cycle", result));
-                if (operation is "assign" or "assign-many") return Redirect(Link("assign", Input.CycleId));
                 if (operation is "open-cycle" or "close-cycle" or "reopen-cycle") return Redirect(Link("cycle", Input.Id));
                 return Redirect(Link(Mode, Id));
             }
@@ -451,8 +566,9 @@ public sealed class AppraisalsModel(AppraisalService service, INavigationPermiss
                     && c.CompanyId == actor.CompanyId && c.DeletedAt == null && c.WorkflowVersion == 2, ct);
                 if (cycle == null) throw new UnauthorizedAccessException();
                 if (cycle.WorkflowState is not ("DRAFT" or "OPEN") || await db.Set<Appraisal>().AnyAsync(a =>
-                    a.AppraisalCycleId == taskCycle && a.ReleasedAt != null, ct))
-                    throw new AppraisalRuleException(Loc.T("Task scoring is locked after the first result is released or the cycle closes."));
+                    a.AppraisalCycleId == taskCycle && (a.HrReviewedAt != null || a.ReleasedAt != null ||
+                        db.Set<AppraisalReviewVersion>().Any(v => v.AppraisalId == a.Id && v.Kind == "FINAL")), ct))
+                    throw new AppraisalRuleException(Loc.T("Task scoring is locked after the first result is finalized or the cycle closes."));
                 var policy = await db.Set<AppraisalTaskPolicy>().SingleOrDefaultAsync(p => p.CycleId == taskCycle, ct);
                 if (Convert.ToBase64String(policy?.Version ?? []) != (policyVersion ?? ""))
                     throw new AppraisalRuleException(Loc.T("The scoring policy changed. Reload before saving."));

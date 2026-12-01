@@ -53,7 +53,7 @@
 
 .staff-workflow { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; border-top: 1px solid var(--staff-border); padding-top: 12px; }
 .staff-workflow-scroll { min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; padding: 2px 1px 6px; }
-.staff-workflow ol { display: grid; grid-template-columns: repeat(7, minmax(96px, 1fr)); padding: 0; margin: 0; list-style: none; }
+.staff-workflow ol { display: grid; grid-template-columns: repeat(8, minmax(96px, 1fr)); padding: 0; margin: 0; list-style: none; }
 .staff-workflow li { position: relative; display: grid; grid-template-rows: 24px auto auto; align-content: start; justify-items: center; gap: 4px; text-align: center; color: var(--staff-muted); font-size: 11px; }
 .staff-workflow li:not(:last-child)::after { content: ""; position: absolute; top: 11px; inset-inline-start: calc(50% + 12px); width: calc(100% - 24px); height: 2px; background: var(--staff-border); }
 .staff-workflow li[data-done=true]::after { background: #21845f; }

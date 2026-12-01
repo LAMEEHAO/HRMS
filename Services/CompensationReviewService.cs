@@ -145,7 +145,7 @@ public sealed class CompensationReviewService(
             ).SingleOrDefaultAsync(ct);
             if (
                 review is null
-                || review.WorkflowState is not ("FINALIZED" or "ACKNOWLEDGED")
+                || review.WorkflowState is not ("FINALIZED" or "RELEASED" or "ACKNOWLEDGED")
                 || review.ReleasedAt is null
                 || review.TotalScore is null
                 || (revision.HasValue && revision != review.ReviewRevision)

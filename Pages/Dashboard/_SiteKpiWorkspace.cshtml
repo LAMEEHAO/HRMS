@@ -95,7 +95,7 @@
             <div class="site-search"><label for="site-search" class="visually-hidden">@L["Search objectives on this page"]</label>@await Html.PartialAsync("_CorporateKpiIcon","search")<input id="site-search" name="Search" value="@Model.Search" placeholder="@L["Title or owner"]" maxlength="150" /></div>
             <label class="visually-hidden" for="site-cycle">@L["Review cycle"]</label><select id="site-cycle" name="CycleFilter"><option value="">@L["All review cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(c.Cycle.Id==Model.CycleFilter)">@c.Cycle.CycleName</option>}</select>
             <div class="site-view-switch" role="group" aria-label="@L["Objective view"]"><button type="button" data-site-view="cards" aria-pressed="true">@L["Cards"]</button><button type="button" data-site-view="table" aria-pressed="false">@L["Table"]</button></div>
-            @if(Model.Can("create")){<a class="dashboard-button company-primary-button" href="@Model.Link("objective")">@await Html.PartialAsync("_CorporateKpiIcon","plus") @L["Add objective"]</a>}
+            @if(Model.Can("create")){<a class="dashboard-button company-primary-button" href="@Model.Link("objective")" data-objective-open aria-haspopup="dialog" data-smooth-navigation="off">@await Html.PartialAsync("_CorporateKpiIcon","plus") @L["Add objective"]</a>}
             <noscript><button class="dashboard-button company-cancel-button">@L["Apply filters"]</button></noscript>
         </form>
         <div class="site-filter-status-row">

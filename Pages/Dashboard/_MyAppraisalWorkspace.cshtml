@@ -12,9 +12,9 @@
     var tiles = new[]
     {
         ("", "Total reviews", "list", Model.MyReviewTabCount, "progress"),
-        ("progress", "In progress", "missing", facets.Where(x => x.Stage is not ("CANCELLED" or "FINALIZED" or "ACKNOWLEDGED" or "HISTORICAL")).Sum(x => x.Count), "progress"),
+        ("progress", "In progress", "missing", facets.Where(x => x.Stage is not ("CANCELLED" or "RELEASED" or "ACKNOWLEDGED" or "HISTORICAL")).Sum(x => x.Count), "progress"),
         ("action", "Awaiting my action", "draft", facets.Where(x => x.Actionable).Sum(x => x.Count), "action"),
-        ("completed", "Released", "met", facets.Where(x => x.Stage is "FINALIZED" or "ACKNOWLEDGED").Sum(x => x.Count), "completed")
+        ("completed", "Released", "met", facets.Where(x => x.Stage is "RELEASED" or "ACKNOWLEDGED").Sum(x => x.Count), "completed")
     };
     var stages = new (string Key, string Label, int Count)[]
     {
@@ -23,7 +23,7 @@
         ("SELF_ASSESSMENT", "Self assessment", StageCount("SELF_ASSESSMENT")),
         ("MANAGER_REVIEW", "Manager review", StageCount("MANAGER_REVIEW")),
         ("HR_REVIEW", "HR finalization", StageCount("HR_REVIEW")),
-        ("RELEASED", "Released", StageCount("FINALIZED") + StageCount("ACKNOWLEDGED"))
+        ("RELEASED", "Released", StageCount("RELEASED") + StageCount("ACKNOWLEDGED"))
     };
     if (stage.Length > 0 && !stages.Any(item => item.Key == stage))
         stages = [.. stages, (stage, AppraisalsModel.Label(stage), StageCount(stage))];

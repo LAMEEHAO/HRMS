@@ -10,7 +10,11 @@ public sealed class AppraisalTransitionTests
     [InlineData("submit-self","SELF_ASSESSMENT",true)]
     [InlineData("submit-manager","MANAGER_REVIEW",true)]
     [InlineData("finalize","HR_REVIEW",true)]
-    [InlineData("acknowledge","FINALIZED",true)]
+    [InlineData("release-result","HR_REVIEW",false)]
+    [InlineData("release-result","FINALIZED",true)]
+    [InlineData("release-result","RELEASED",false)]
+    [InlineData("acknowledge","FINALIZED",false)]
+    [InlineData("acknowledge","RELEASED",true)]
     [InlineData("reopen","ACKNOWLEDGED",true)]
     [InlineData("return-manager","HR_REVIEW",true)]
     [InlineData("return-self","MANAGER_REVIEW",true)]
@@ -31,4 +35,11 @@ public sealed class AppraisalTransitionTests
     [InlineData("unknown","HR_REVIEW",false)]
     public void Stage_gates_reject_skips_and_locked_record_changes(string operation,string state,bool expected)
         =>Assert.Equal(expected,AppraisalTransitions.Allows(operation,state));
+
+    [Fact]
+    public void Legacy_finalized_appraisals_with_a_release_timestamp_are_already_released()
+    {
+        Assert.Equal("RELEASED", AppraisalTransitions.Stage("FINALIZED", DateTimeOffset.UtcNow));
+        Assert.Equal("FINALIZED", AppraisalTransitions.Stage("FINALIZED", null));
+    }
 }

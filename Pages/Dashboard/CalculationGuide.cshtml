@@ -1,0 +1,25 @@
+@page "/Dashboard/{roleDashboard}/appraisal/calculation-guide"
+@model HrmsLogin.Pages.Dashboard.CalculationGuideModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Calculation Guide"].Value;
+    ViewData["DashboardDefinition"] = Model.Definition;
+    ViewData["CurrentModule"] = "calculation-guide";
+}
+<link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/appraisal-calculation-guide.css" asp-append-version="true" />
+<div class="company-page setup-page kpi-appraisal-page calculation-guide-page">
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a>
+        <span aria-hidden="true">›</span><span>@L["KPI & Appraisal"]</span>
+        <span aria-hidden="true">›</span><strong aria-current="page">@L["Calculation Guide"]</strong>
+    </nav>
+    <header class="guide-page-heading">
+        <h1>@L["Calculation Guide"]</h1>
+        <p>@L["Explore how appraisal scores, company KPIs and 360° feedback are calculated."]</p>
+    </header>
+    @await Html.PartialAsync("_AppraisalCalculationGuide")
+</div>
+@section Scripts {
+    <script src="~/js/appraisal-calculation-guide.js" asp-append-version="true" defer></script>
+}

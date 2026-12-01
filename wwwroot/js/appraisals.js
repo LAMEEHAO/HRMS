@@ -46,6 +46,39 @@
         more.addEventListener('click', () => { showAll = true; update(); });
         update();
     }
+    const objectiveDialog = page.querySelector('[data-objective-dialog]');
+    if (objectiveDialog) {
+        const cycleField = objectiveDialog.querySelector('[name="Input.CycleId"]');
+        const parentField = objectiveDialog.querySelector('[name="Input.ParentVersionId"]');
+        let opener;
+        const updateParents = () => {
+            if (!parentField) return;
+            for (const option of parentField.querySelectorAll('[data-parent-cycle]')) {
+                option.disabled = option.hidden = option.dataset.parentCycle !== cycleField.value;
+            }
+            if (parentField.selectedOptions[0]?.disabled) parentField.value = '';
+        };
+        const open = () => {
+            if (!objectiveDialog.open) objectiveDialog.showModal();
+            cycleField.focus();
+        };
+        cycleField.addEventListener('change', updateParents);
+        updateParents();
+        page.addEventListener('click', event => {
+            const link = event.target.closest('[data-objective-open]');
+            if (!link || event.defaultPrevented || event.button !== 0 ||
+                event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !objectiveDialog.showModal) return;
+            event.preventDefault();
+            opener = link;
+            open();
+        });
+        for (const close of objectiveDialog.querySelectorAll('[data-objective-close]'))
+            close.addEventListener('click', () => objectiveDialog.close());
+        objectiveDialog.addEventListener('close', () => {
+            if (opener?.isConnected) opener.focus();
+        });
+        if (objectiveDialog.dataset.objectiveAuto === 'true' && objectiveDialog.showModal) open();
+    }
     const actualSource = page.querySelector('[data-kpi-actual-source]');
     if (actualSource) {
         const examples = page.querySelectorAll('[data-kpi-source-example]');

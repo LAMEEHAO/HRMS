@@ -196,17 +196,19 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
                 c.DeletedAt == null && c.IsActive && c.WorkflowVersion == 2 && c.WorkflowState != "CLOSED", ct))
                 throw new AppraisalRuleException(Loc.T("Choose an active appraisal cycle."));
             var eligible = (await People(actor.CompanyId, ct)).ToDictionary(person => person.Id);
-            employees = employees.Distinct().ToArray(); reviewers = reviewers.Distinct().ToArray();
+            if (reviewers.Distinct().Count() != reviewers.Length)
+                throw new AppraisalRuleException(Loc.T("Duplicate reviewers are not allowed."));
+            employees = employees.Distinct().ToArray();
             if (employees.Contains(actor.EmployeeId ?? 0)) throw new AppraisalRuleException(Loc.T("Ask a different HR administrator to manage a round about you."));
             if (employees.Length == 0 || reviewers.Length == 0 || employees.Concat(reviewers).Any(id => !eligible.ContainsKey(id)))
                 throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
-            if (perspective == "PEER" && reviewers.Any(reviewer =>
+            if (kind == "PEER" && reviewers.Any(reviewer =>
                 !employees.Any(employee => ArePeers(eligible[employee], eligible[reviewer]))))
                 throw new AppraisalRuleException(Loc.T("Peer reviewers must share the reviewee’s direct manager."));
 
             var reviewersByEmployee = employees.ToDictionary(employee => employee, employee => reviewers
                 .Where(reviewer => reviewer != employee &&
-                    (perspective != "PEER" || ArePeers(eligible[employee], eligible[reviewer])))
+                    (kind != "PEER" || ArePeers(eligible[employee], eligible[reviewer])))
                 .ToArray());
             if (reviewersByEmployee.Values.Sum(matches => matches.Length) > 500)
                 throw new AppraisalRuleException(Loc.T("Choose active company employees and reviewers, up to 500 assignments."));
@@ -318,7 +320,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
                 if (!eligible.ContainsKey(employee) || !eligible.ContainsKey(reviewer) || employee == reviewer || !Perspectives.Contains(perspective) ||
                     round.Kind == "PEER" && perspective != "PEER" || assignments.Any(a => a.EmployeeId == employee && a.ReviewerId == reviewer))
                     throw new AppraisalRuleException(Loc.T("Choose different, eligible people and a valid perspective. Duplicate reviewers are not allowed."));
-                if (perspective == "PEER" && !ArePeers(eligible[employee], eligible[reviewer]))
+                if (round.Kind == "PEER" && !ArePeers(eligible[employee], eligible[reviewer]))
                     throw new AppraisalRuleException(Loc.T("Peer reviewers must share the reviewee’s direct manager."));
                 if (current == null)
                     db.Add(new FeedbackAssignment { RoundId = id, EmployeeId = employee, ReviewerId = reviewer, Perspective = perspective });

@@ -5,14 +5,15 @@
     {
         var step = AppraisalsModel.PersonalReviewStage(review) + 1;
         var canAct = Model.CanActOnAppraisal(review);
-        var waitingForHr = review.CycleState == "DRAFT" || review.State == "HR_REVIEW";
+        var waitingForHr = review.CycleState == "DRAFT" || review.State is "HR_REVIEW" or "FINALIZED";
         var status = review.State switch
         {
             _ when review.CycleState == "DRAFT" => "Waiting for HR to open the cycle",
             "GOALS_PENDING" => "Waiting for goal agreement",
             "MANAGER_REVIEW" => "Manager review in progress",
             "HR_REVIEW" => "Waiting for HR finalization",
-            "FINALIZED" => "Result released",
+            "FINALIZED" => "Waiting for HR to release the result",
+            "RELEASED" => "Result released",
             _ => AppraisalsModel.Label(review.State)
         };
         var hint = review.State switch
@@ -22,15 +23,16 @@
             "GOALS_PENDING" => "Your reviewer agrees the goals before self-assessment opens.",
             "SELF_ASSESSMENT" => "Record your achievements and submit your self-assessment for review.",
             "MANAGER_REVIEW" => "Your manager completes the review, then HR finalizes the result.",
-            "HR_REVIEW" => "HR reviews the appraisal and releases the result.",
-            "FINALIZED" => "Read the released result and acknowledge it when available.",
+            "HR_REVIEW" => "HR reviews the appraisal and confirms the official score.",
+            "FINALIZED" => "Your result will be available here after HR releases it.",
+            "RELEASED" => "Read the released result and acknowledge it when available.",
             _ => "Open your appraisal to see the recorded details."
         };
         var action = review.State switch
         {
             "GOAL_DRAFT" => "Continue goals",
             "SELF_ASSESSMENT" => "Continue self-assessment",
-            "FINALIZED" => "Review and acknowledge",
+            "RELEASED" => "Review and acknowledge",
             _ => "Track progress"
         };
         var href = Model.AppraisalActionUrl(review);
@@ -58,7 +60,7 @@
                     else
                     {
                         <a class="dashboard-button @(canAct ? "company-primary-button" : "company-cancel-button")" href="@href" data-smooth-navigation="@(href.Contains('#') ? "off" : null)">
-                            @L[canAct ? action : review.State == "FINALIZED" ? "View result" : "Track progress"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
+                            @L[canAct ? action : review.State == "RELEASED" ? "View result" : "Track progress"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
                         </a>
                     }
                 </div>

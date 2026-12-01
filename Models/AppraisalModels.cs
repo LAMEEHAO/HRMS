@@ -257,6 +257,7 @@ public sealed class AppraisalReviewInput
 
 public sealed class AppraisalReviewVersion
 {
+    public bool RequiresRelease { get; set; }
     public long Id { get; set; }
     public long AppraisalId { get; set; }
     public int Revision { get; set; }
