@@ -1,6 +1,7 @@
 (function () {
     "use strict";
 
+    const t = typeof window.t === "function" ? window.t : function (s) { return s; };
     const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
     const uploadModal = document.getElementById("uploadTemplateModal");
@@ -210,13 +211,13 @@
     function validateTemplateFile(file) {
         const lower = (file.name || "").toLowerCase();
         if (!lower.endsWith(".pdf") && !lower.endsWith(".docx")) {
-            return "Only Word (.docx) or PDF (.pdf) templates are supported.";
+            return t("Only Word (.docx) or PDF (.pdf) templates are supported.");
         }
         if (file.size <= 0) {
-            return "The selected template file is empty.";
+            return t("The selected template file is empty.");
         }
         if (file.size > MAX_FILE_BYTES) {
-            return "Template file exceeds the 10 MB size limit.";
+            return t("Template file exceeds the 10 MB size limit.");
         }
         return null;
     }
@@ -391,7 +392,7 @@
                 const file = uploadFileInput && uploadFileInput.files ? uploadFileInput.files[0] : null;
                 if (!file) {
                     ev.preventDefault();
-                    showUploadError("Choose a Word (.docx) or PDF (.pdf) master offer letter template file.");
+                    showUploadError(t("Choose a Word (.docx) or PDF (.pdf) master offer letter template file."));
                     if (uploadDropzone) uploadDropzone.focus();
                     return;
                 }
@@ -458,7 +459,7 @@
                 closeAllMenus(null);
                 const previewUrl = btn.getAttribute("data-preview-url") || "";
                 const downloadUrl = btn.getAttribute("data-download-url") || "#";
-                const title = btn.getAttribute("data-title") || "Template Preview";
+                const title = btn.getAttribute("data-title") || t("Template Preview");
                 const ext = (btn.getAttribute("data-ext") || "FILE").toUpperCase();
                 const version = btn.getAttribute("data-version") || "";
                 const meta = btn.getAttribute("data-meta") || "";

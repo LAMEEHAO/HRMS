@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Services;
 
@@ -23,9 +24,10 @@ public static class DocxHtmlPreviewRenderer
 
     public static string RenderHtml(byte[] docxBytes, string fileName)
     {
-        var safeFileName = WebUtility.HtmlEncode(Path.GetFileName((fileName ?? "Template.docx").Replace('\\', '/')));
+        var rawFileName = Path.GetFileName((fileName ?? "Template.docx").Replace('\\', '/'));
+        var safeFileName = WebUtility.HtmlEncode(rawFileName);
         if (docxBytes == null || docxBytes.Length == 0)
-            return WrapDocument(safeFileName, RenderFallbackNotice(safeFileName));
+            return WrapDocument(safeFileName, RenderFallbackNotice(rawFileName));
 
         try
         {
@@ -34,16 +36,16 @@ public static class DocxHtmlPreviewRenderer
 
             var docEntry = zip.GetEntry("word/document.xml");
             if (docEntry == null)
-                return WrapDocument(safeFileName, RenderFallbackNotice(safeFileName));
+                return WrapDocument(safeFileName, RenderFallbackNotice(rawFileName));
 
             var docXmlBytes = ReadBoundedEntry(docEntry, MaxXmlBytes);
             if (docXmlBytes == null)
-                return WrapDocument(safeFileName, RenderFallbackNotice(safeFileName));
+                return WrapDocument(safeFileName, RenderFallbackNotice(rawFileName));
 
             var doc = ParseXml(docXmlBytes);
             var body = doc.Root?.Element(W + "body");
             if (body == null)
-                return WrapDocument(safeFileName, RenderFallbackNotice(safeFileName));
+                return WrapDocument(safeFileName, RenderFallbackNotice(rawFileName));
 
             var mediaByRelId = LoadMediaMap(zip);
             var sb = new StringBuilder(4096);
@@ -84,13 +86,13 @@ public static class DocxHtmlPreviewRenderer
 
             var renderedBody = sb.ToString();
             if (string.IsNullOrWhiteSpace(renderedBody))
-                renderedBody = RenderFallbackNotice(safeFileName);
+                renderedBody = RenderFallbackNotice(rawFileName);
 
             return WrapDocument(safeFileName, renderedBody);
         }
         catch
         {
-            return WrapDocument(safeFileName, RenderFallbackNotice(safeFileName));
+            return WrapDocument(safeFileName, RenderFallbackNotice(rawFileName));
         }
     }
 
@@ -367,10 +369,14 @@ public static class DocxHtmlPreviewRenderer
     private static string BuildStyleAttr(string css) =>
         string.IsNullOrEmpty(css) ? "" : $" style=\"{css}\"";
 
-    private static string RenderFallbackNotice(string safeFileName) =>
-        $"<div class=\"fallback\"><strong>Preview unavailable for {safeFileName}</strong><p>This Word document did not contain previewable text or uses an unsupported format. Please use the <strong>Download</strong> button to inspect it in Microsoft Word.</p></div>";
+    private static string RenderFallbackNotice(string rawFileName) =>
+        $"<div class=\"fallback\"><strong>{WebUtility.HtmlEncode(Loc.T("Preview unavailable for {0}", rawFileName))}</strong><p>{WebUtility.HtmlEncode(Loc.T("This Word document did not contain previewable text or uses an unsupported format. Please use the Download button to inspect it in Microsoft Word."))}</p></div>";
 
-    private static string WrapDocument(string safeFileName, string bodyHtml) => $$"""
+    private static string WrapDocument(string safeFileName, string bodyHtml)
+    {
+        var bannerTitle = WebUtility.HtmlEncode(Loc.T("Word (.docx) Preview:"));
+        var bannerNote = WebUtility.HtmlEncode(Loc.T("Download this template to edit in Microsoft Word with full native formatting."));
+        return $$"""
 <!doctype html>
 <html lang="en">
 <head>
@@ -455,8 +461,8 @@ public static class DocxHtmlPreviewRenderer
 </head>
 <body>
     <div class="preview-banner">
-        <span><strong>Word (.docx) Preview:</strong> {{safeFileName}}</span>
-        <span>Download this template to edit in Microsoft Word with full native formatting.</span>
+        <span><strong>{{bannerTitle}}</strong> {{safeFileName}}</span>
+        <span>{{bannerNote}}</span>
     </div>
     <main class="sheet">
         {{bodyHtml}}
@@ -464,4 +470,5 @@ public static class DocxHtmlPreviewRenderer
 </body>
 </html>
 """;
+    }
 }

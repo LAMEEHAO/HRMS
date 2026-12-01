@@ -3,11 +3,16 @@
   "Archive only the selected records? Documents, history and linked employees will be retained.": "仅归档所选记录？文件、历史记录及关联员工将被保留。",
   "Assignment unavailable": "分配信息不可用",
   "Checking assignment…": "正在检查分配…",
+  "Choose a Word (.docx) or PDF (.pdf) master offer letter template file.": "请选择 Word (.docx) 或 PDF (.pdf) 主录用通知书模板文件。",
   "No alternate": "无备选",
   "No users in this user group": "此用户组中没有用户",
+  "Only Word (.docx) or PDF (.pdf) templates are supported.": "仅支持 Word (.docx) 或 PDF (.pdf) 模板文件。",
   "Reject this requisition? This ends the request and notifies the requester. Cancel to keep reviewing it.": "拒绝此招聘申请？这将结束此申请并通知申请人。选择“取消”可继续审核。",
   "Restore only the selected records? Documents, history and linked employees will be retained.": "仅恢复所选记录？文件、历史记录及关联员工将被保留。",
   "Select a user group first": "请先选择用户组",
   "Select up to 50 records per archive or restore request.": "每次归档或恢复请求最多选择 50 条记录。",
+  "Template Preview": "模板预览",
+  "Template file exceeds the 10 MB size limit.": "模板文件超过 10 MB 大小限制。",
+  "The selected template file is empty.": "所选模板文件为空。",
   "Unable to check the route. Retry selecting the position. Submission always verifies the route server-side.": "无法检查路由。请重新选择职位。提交时服务器始终会验证路由。"
 }
