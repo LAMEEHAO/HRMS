@@ -87,7 +87,7 @@ BEGIN
             SET @EligibleCalendarDays = DATEDIFF(DAY, @ServiceDate, @YearEnd) + 1;
             SET @TotalCalendarDays = DATEDIFF(DAY, @YearStart, @YearEnd) + 1;
             SET @ProratedEntitlementDays = @EntitlementDays * @EligibleCalendarDays / NULLIF (@TotalCalendarDays, 0);
-            SET @ProratedEntitlementDays = CASE @FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND(@ProratedEntitlementDays * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(@ProratedEntitlementDays) WHEN N'Down' THEN FLOOR(@ProratedEntitlementDays) WHEN N'Nearest' THEN ROUND(@ProratedEntitlementDays,0) ELSE @ProratedEntitlementDays END;
+            SET @ProratedEntitlementDays = CASE @FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND(@ProratedEntitlementDays * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(@ProratedEntitlementDays) WHEN N'Down' THEN FLOOR(@ProratedEntitlementDays) WHEN N'Nearest' THEN ROUND(@ProratedEntitlementDays, 0) ELSE @ProratedEntitlementDays END;
         END
     ------------------------------------------------------------
     -- 4. Calculate accrued entitlement.
@@ -229,10 +229,29 @@ BEGIN
     IF @EmployeeId IS NULL
        AND @CompanyId IS NULL
         THROW 50022, 'Provide either an EmployeeId or CompanyId.', 1;
-    DECLARE @YearStart AS DATE = DATEFROMPARTS(@Year, 1, 1);
-    DECLARE @YearEnd AS DATE = DATEFROMPARTS(@Year, 12, 31);
+    DECLARE @PeriodCompanyId AS BIGINT = COALESCE (@CompanyId, (SELECT company_id
+                                                                FROM   dbo.Employees
+                                                                WHERE  id = @EmployeeId));
+    DECLARE @YearStart AS DATE, @YearEnd AS DATE, @PrevLabel AS INT;
+    SELECT @YearStart = StartDate,
+           @YearEnd = EndDate
+    FROM   dbo.LeavePeriods
+    WHERE  CompanyId = @PeriodCompanyId
+           AND Label = @Year;
+    IF @YearStart IS NULL
+        BEGIN
+            -- no leave year stored: calendar year, exactly as before
+            SET @YearStart = DATEFROMPARTS(@Year, 1, 1);
+            SET @YearEnd = DATEFROMPARTS(@Year, 12, 31);
+        END
+    -- the leave year that ended the day before this one starts
+    SELECT @PrevLabel = Label
+    FROM   dbo.LeavePeriods
+    WHERE  CompanyId = @PeriodCompanyId
+           AND EndDate = DATEADD(DAY, -1, @YearStart);
+    SET @PrevLabel = COALESCE (@PrevLabel, @Year - 1);
     DECLARE @Today AS DATE = CAST (GETDATE() AS DATE);
-    DECLARE @CutoffDate AS DATE = CASE WHEN @Year > YEAR(@Today) THEN DATEADD(DAY, -1, @YearStart) WHEN @Year < YEAR(@Today) THEN @YearEnd ELSE @Today END;
+    DECLARE @CutoffDate AS DATE = CASE WHEN @Today < @YearStart THEN DATEADD(DAY, -1, @YearStart) WHEN @Today > @YearEnd THEN @YearEnd ELSE @Today END;
     IF @EmployeeId IS NOT NULL
        AND NOT EXISTS (SELECT 1
                        FROM   dbo.Employees
@@ -275,7 +294,7 @@ BEGIN
                dbo.LeaveBalances AS PreviousBalance
                ON PreviousBalance.EmployeeID = E.id
                   AND PreviousBalance.LeaveTypeID = LT.LeaveTypeID
-                  AND PreviousBalance.Year = @Year - 1
+                  AND PreviousBalance.Year = @PrevLabel
         WHERE  E.is_active = 1
                AND E.deleted_at IS NULL
                AND (@EmployeeId IS NULL
@@ -343,8 +362,9 @@ BEGIN
                AND (@CompanyId IS NULL
                     OR E.company_id = @CompanyId)
                AND SD.ServiceDate IS NOT NULL;
-        DECLARE @MaxServiceYears int;
-        SELECT @MaxServiceYears=COALESCE(MAX(DATEDIFF(YEAR,ServiceDate,@YearEnd)),0) FROM #Candidates;
+        DECLARE @MaxServiceYears AS INT;
+        SELECT @MaxServiceYears = COALESCE (MAX(DATEDIFF(YEAR, ServiceDate, @YearEnd)), 0)
+        FROM   #Candidates;
         ------------------------------------------------------------
         -- 3. Build accrual events that are due.
         ------------------------------------------------------------
@@ -437,7 +457,7 @@ BEGIN
                'Annually',
                CAST (CASE WHEN C.IsFirstYearProrationEnabled = 1
                                AND C.ServiceDate >= @YearStart
-                               AND C.ServiceDate <= @YearEnd THEN CASE C.FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND((C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Down' THEN FLOOR(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Nearest' THEN ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)),0) ELSE C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)) END ELSE C.AnnualEntitlement END AS DECIMAL (18, 2))
+                               AND C.ServiceDate <= @YearEnd THEN CASE C.FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND((C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Down' THEN FLOOR(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Nearest' THEN ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 0) ELSE C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)) END ELSE C.AnnualEntitlement END AS DECIMAL (18, 2))
         FROM   #Candidates AS C
         WHERE  C.AccrualMethod = 'Annually'
                AND C.EntitlementBasis = 'Annual'
@@ -465,7 +485,7 @@ BEGIN
                'Upfront',
                CAST (CASE WHEN C.IsFirstYearProrationEnabled = 1
                                AND C.ServiceDate >= @YearStart
-                               AND C.ServiceDate <= @YearEnd THEN CASE C.FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND((C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Down' THEN FLOOR(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Nearest' THEN ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)),0) ELSE C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)) END ELSE C.AnnualEntitlement END AS DECIMAL (18, 2))
+                               AND C.ServiceDate <= @YearEnd THEN CASE C.FirstYearProrationRounding WHEN N'NearestHalf' THEN ROUND((C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) * 2, 0) / 2.0 WHEN N'Up' THEN CEILING(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Down' THEN FLOOR(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6))) WHEN N'Nearest' THEN ROUND(C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)), 0) ELSE C.AnnualEntitlement * (DATEDIFF(DAY, C.ServiceDate, @YearEnd) + 1) / CAST (DATEDIFF(DAY, @YearStart, @YearEnd) + 1 AS DECIMAL (18, 6)) END ELSE C.AnnualEntitlement END AS DECIMAL (18, 2))
         FROM   #Candidates AS C
         WHERE  C.AccrualMethod = 'Upfront'
                AND C.EntitlementBasis = 'Annual'

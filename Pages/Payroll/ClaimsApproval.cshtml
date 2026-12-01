@@ -14,6 +14,7 @@
                 <th>@L["Date"]</th>
                 <th>@L["Type"]</th>
                 <th>@L["Description"]</th>
+                <th>@L["Attachment"]</th>
                 <th>RM</th>
                 <th>@L["Status"]</th>
                 <th></th>
@@ -27,6 +28,18 @@
                     <td>@c.ClaimDate.ToString("dd/MM/yyyy")</td>
                     <td>@L[c.ClaimType]</td>
                     <td>@c.Description</td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(c.ReceiptPath))
+                        {
+                            <a asp-page-handler="Receipt" asp-route-id="@c.Id" target="_blank" rel="noopener">
+                                📎 @(string.IsNullOrEmpty(c.ReceiptFileName) ? L["View"].Value : c.ReceiptFileName)
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="text-muted">@L["None"]</span>
+                        }
+                    </td>
                     <td>@c.Amount.ToString("N2")</td>
                     <td>@L[c.Status]</td>
                     <td>@if (c.Status == "Pending") {

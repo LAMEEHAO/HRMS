@@ -23,6 +23,9 @@ public class ClaimApplication
     [MaxLength(500)]
     public string? ReceiptPath { get; set; }
 
+    [MaxLength(200)]
+    public string? ReceiptFileName { get; set; }
+
     [MaxLength(20)]
     public string Status { get; set; } = "Pending";
     public DateTime SubmittedAt { get; set; } = DateTime.Now;

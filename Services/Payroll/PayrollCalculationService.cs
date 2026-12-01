@@ -2,8 +2,8 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Pages.Payroll.StatutoryPayments;
-using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Services.Localization;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
@@ -24,6 +24,8 @@ public sealed class PayrollCalculationResult
     public decimal TotalDeductions { get; init; }
     public decimal NetSalary { get; init; }
     public decimal EpfEmployer { get; init; }
+    public int? EpfScheduleId { get; init; }
+    public string EpfMethod { get; init; } = "Formula";
     public decimal SocsoEmployer { get; init; }
     public decimal EisEmployer { get; init; }
     public decimal TotalEmployerContribution { get; init; }
@@ -95,11 +97,17 @@ public sealed class PayrollCalculationService
     private readonly EisCalculator _eis = new();
     private readonly PcbCalculator _pcb = new();
     private readonly WorkingCalendarService _workingCalendar;
+    private readonly EpfScheduleService _epfSchedules;
 
-    public PayrollCalculationService(HrmsDbContext context, WorkingCalendarService workingCalendar)
+    public PayrollCalculationService(
+        HrmsDbContext context,
+        WorkingCalendarService workingCalendar,
+        EpfScheduleService epfSchedules
+    )
     {
         _context = context;
         _workingCalendar = workingCalendar;
+        _epfSchedules = epfSchedules;
     }
 
     /// <param name="payrollRunId">
@@ -123,7 +131,11 @@ public sealed class PayrollCalculationService
         );
         if (salary == null)
             throw new InvalidOperationException(
-                Loc.T("Employee {0} does not have a valid salary record effective for {1}.", employeeId, periodStart.ToString("yyyy-MM"))
+                Loc.T(
+                    "Employee {0} does not have a valid salary record effective for {1}.",
+                    employeeId,
+                    periodStart.ToString("yyyy-MM")
+                )
             );
 
         // ---------------- allowances: taxable / non-taxable, regular / additional ----------------
@@ -280,26 +292,48 @@ public sealed class PayrollCalculationService
         var isMalaysianOrPr = epfSetting?.IsMalaysianOrPr ?? true;
         var age60Above = epfSetting?.Age60Above ?? false;
 
+        var epfSchedule =
+            setup.EpfCalculationMode == EpfCalculationModes.Schedule
+                ? await _epfSchedules.LoadAsync(periodEnd, cancellationToken)
+                : null;
+        var epfPart = EpfScheduleService.ResolvePart(isMalaysianOrPr, age60Above);
+
+        // Throw rather than silently switching method, as you do for unverified PCB years.
+        if (epfSchedule != null && !epfSchedule.HasPart(epfPart))
+            throw new InvalidOperationException(
+                Loc.T(
+                    "EPF is set to Schedule, but there is no verified Part {0} schedule effective for {1} (employee {2}).",
+                    epfPart,
+                    periodEnd.ToString("yyyy-MM"),
+                    employeeId
+                )
+            );
+
+        var epfUsedFormula = false;
+
+        EpfAmounts CalcEpf(decimal wage)
+        {
+            if (epfSchedule != null)
+            {
+                if (wage <= 0m)
+                    return new EpfAmounts(0m, 0m);
+                if (epfSchedule.TryGetAmounts(epfPart, wage, out var fromTable))
+                    return fromTable;
+                epfUsedFormula = true; // above the top band: formula applies
+            }
+
+            var r = _epf.Calculate(wage, isMalaysianOrPr, age60Above, setup, epfSetting);
+            return new EpfAmounts(r.Employee, r.Employer);
+        }
+
         var epfWageRegular = Math.Max(
             0m,
             payableRegular - (setup.OtEpfApplicable == false ? overtimeTotal : 0m)
         );
         var epfWageNormal = Math.Max(0m, epfWageRegular - additionalAllowance);
 
-        var epf = _epf.Calculate(
-            epfWageRegular + bonusTotal,
-            isMalaysianOrPr,
-            age60Above,
-            setup,
-            epfSetting
-        );
-        var epfNormal = _epf.Calculate(
-            epfWageNormal,
-            isMalaysianOrPr,
-            age60Above,
-            setup,
-            epfSetting
-        );
+        var epf = CalcEpf(epfWageRegular + bonusTotal);
+        var epfNormal = CalcEpf(epfWageNormal);
         var socso = _socso.Calculate(payableGross, setup);
         var eis = _eis.Calculate(payableGross, setup);
 
@@ -360,6 +394,11 @@ public sealed class PayrollCalculationService
             TotalDeductions = totalDeductions,
             NetSalary = netSalary,
             EpfEmployer = RoundMoney(epf.Employer),
+            EpfScheduleId = epfSchedule?.ScheduleIdFor(epfPart),
+            EpfMethod =
+                epfSchedule == null ? "Formula"
+                : epfUsedFormula ? "Schedule+Formula"
+                : "Schedule",
             SocsoEmployer = RoundMoney(socso.Employer),
             EisEmployer = RoundMoney(eis.Employer),
             TotalEmployerContribution = totalEmployer,
@@ -883,7 +922,11 @@ public sealed class PayrollCalculationService
         {
             var percentage = enrolment.Percentage ?? setup.TabungHajiPercentage;
             amount = basicSalary * percentage / 100m;
-            description = Loc.T("{0}% of basic salary RM {1}", percentage.ToString("0.####"), basicSalary.ToString("N2"));
+            description = Loc.T(
+                "{0}% of basic salary RM {1}",
+                percentage.ToString("0.####"),
+                basicSalary.ToString("N2")
+            );
         }
         else
         {
@@ -932,8 +975,10 @@ public sealed class PayrollCalculationService
             default:
                 return setup.UnpaidLeaveBasis switch
                 {
-                    "Fixed" =>
-                        Loc.T("Fixed {0} days (company default)", setup.UnpaidLeaveFixedDays.GetValueOrDefault(26)),
+                    "Fixed" => Loc.T(
+                        "Fixed {0} days (company default)",
+                        setup.UnpaidLeaveFixedDays.GetValueOrDefault(26)
+                    ),
                     "WorkingDays" => Loc.T("Working days in the month (company default)"),
                     _ => Loc.T("Calendar days in the month (company default)"),
                 };

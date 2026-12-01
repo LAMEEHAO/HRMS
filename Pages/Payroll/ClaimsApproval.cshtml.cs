@@ -2,12 +2,12 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -15,11 +15,16 @@ namespace HrmsLogin.Pages.Payroll;
 public class ClaimsApprovalModel(
     HrmsDbContext context,
     ICurrentCompanyContext companyContext,
+    IWebHostEnvironment env,
     ApprovalFlowService? approvals = null,
     INavigationPermissionService? navigation = null
 ) : PageModel
 {
     private bool _canApprove;
+    public List<ClaimApplication> Claims { get; set; } = new();
+    public Dictionary<long, string> Names { get; set; } = new();
+
+    private bool CanApprove() => _canApprove;
 
     public override async Task OnPageHandlerExecutionAsync(
         PageHandlerExecutingContext handlerContext,
@@ -40,10 +45,25 @@ public class ClaimsApprovalModel(
         await next();
     }
 
-    public List<ClaimApplication> Claims { get; set; } = new();
-    public Dictionary<long, string> Names { get; set; } = new();
+    public async Task<IActionResult> OnGetReceiptAsync(int id)
+    {
+        if (!CanApprove())
+            return Forbid();
+        var employees = CompanyEmployees();
 
-    private bool CanApprove() => _canApprove;
+        var path = await context
+            .ClaimApplications.AsNoTracking()
+            .Where(x => x.Id == id && employees.Contains(x.EmployeeId))
+            .Select(x => x.ReceiptPath)
+            .FirstOrDefaultAsync();
+
+        var full = ClaimReceipts.Resolve(env, path);
+        if (full == null || !System.IO.File.Exists(full))
+            return NotFound();
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PhysicalFile(full, ClaimReceipts.ContentType(path));
+    }
 
     private IQueryable<long> CompanyEmployees() =>
         context
@@ -99,8 +119,9 @@ public class ClaimsApprovalModel(
         // Approvals; deciding it here would skip the other levels.
         if (approvals != null && await approvals.HasRequestAsync(ApprovalProcess.Claim, c.Id))
         {
-            TempData["Toast"] =
-                Loc.T("This claim follows a multi-level approval flow. Decide it in My Approvals.");
+            TempData["Toast"] = Loc.T(
+                "This claim follows a multi-level approval flow. Decide it in My Approvals."
+            );
             return RedirectToPage();
         }
         c.Status = approve ? "Approved" : "Rejected";

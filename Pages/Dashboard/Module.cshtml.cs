@@ -133,7 +133,10 @@ public sealed class ModuleModel(
             );
 
         if (AppraisalTaskService.IsCalendar(moduleSlug))
-            return RedirectToPage("/Dashboard/TaskCalendar", new { roleDashboard, section = moduleSlug });
+            return RedirectToPage(
+                "/Dashboard/TaskCalendar",
+                new { roleDashboard, section = moduleSlug }
+            );
 
         if (AppraisalAuthorization.Slugs.Contains(moduleSlug))
             return RedirectToPage(
@@ -368,7 +371,10 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
-
+        if (moduleSlug.Equals("leave-year-setup", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Leave/LeaveYear", new { roleDashboard, scope = "full" });
+        }
         if (moduleSlug.Equals("department-shifts", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Leave/ShiftSetup", new { roleDashboard, scope = "full" });
@@ -378,6 +384,22 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Leave/LeaveRecord", new { roleDashboard, scope = "full" });
         }
+
+        if (moduleSlug.Equals("epf-schedules", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/EpfSchedules", new { roleDashboard, scope = "Full" });
+        }
+
+        if (moduleSlug.Equals("payroll-ea-form", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/EaForms", new { roleDashboard, scope = "Own" });
+        }
+
+        if (moduleSlug.Equals("my-ea-form", StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToPage("/Payroll/MyEaForm", new { roleDashboard, scope = "own" });
+        }
+
         if (moduleSlug.Equals("employee-leave-balances", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
@@ -450,7 +472,7 @@ public sealed class ModuleModel(
                 new { roleDashboard, scope = "Full" }
             );
         }
-        
+
         if (moduleSlug.Equals("approval-backups", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage(
                 "/Approvals/ApprovalBackups",

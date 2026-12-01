@@ -166,12 +166,12 @@ public sealed class LeaveApprovalOutcomeHandler(
             if (balance == null)
                 return Loc.T("No {0} leave balance was found for {1} ({2}).", application.FromDate.Year, application.EmployeeName, Loc.T(application.LeaveType));
 
-            var remaining = balance.TotalDays - (balance.UsedDays ?? 0m);
+            var remaining = balance.TotalDays - balance.UsedDays;
             if (requestedDays > remaining)
                 return Loc.T("Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
                     Loc.T(application.LeaveType), application.EmployeeName, remaining.ToString("0.#"), requestedDays.ToString("0.#"));
 
-            balance.UsedDays = (balance.UsedDays ?? 0m) + requestedDays;
+            balance.UsedDays = balance.UsedDays + requestedDays;
         }
         else if (leaveType != null)
         {
@@ -185,7 +185,7 @@ public sealed class LeaveApprovalOutcomeHandler(
                 ct
             );
             if (unpaidBalance != null)
-                unpaidBalance.UsedDays = (unpaidBalance.UsedDays ?? 0m) + requestedDays;
+                unpaidBalance.UsedDays = unpaidBalance.UsedDays + requestedDays;
         }
 
         application.Status = "Approved";

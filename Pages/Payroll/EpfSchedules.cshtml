@@ -1,0 +1,399 @@
+@page
+@using System.Globalization
+@model HrmsLogin.Pages.Payroll.EpfSchedulesModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = "EPF Schedules";
+    ViewData["CurrentModule"] = "epf-schedules";
+    var inv = CultureInfo.InvariantCulture;
+    string Num(decimal? v) => v?.ToString("0.00", inv) ?? "";
+    var current = Model.Current;
+    var badRows = Model.Issues.Where(i => i.Row > 0).Select(i => i.Row).ToHashSet();
+}
+
+<div class="dashboard-enter company-page setup-page module-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", ("Payroll", "EPF Schedules"))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">Payroll</span>
+            @if (current == null)
+            {
+                <h1>EPF Schedules</h1>
+                <p>The EPF Third Schedule contribution tables, one per Part and effective date. In Schedule mode, payroll
+                    takes
+                    each employee's EPF from the band their wages fall into. Only verified schedules are used.</p>
+                }
+            else
+                {
+                    <h1>EPF Schedule: Part @current.PartCode</h1>
+                    <p>Effective from @current.EffectiveFrom.ToString("d MMM yyyy"). Compare every row with the source file
+                        before
+                        verifying.</p>
+                    }
+                </div>
+                <div class="company-heading-actions">
+                    <div class="module-actions">
+                        @if (current != null)
+                        {
+                            <a class="dashboard-button company-cancel-button" asp-page="./EpfSchedules">All schedules</a>
+                        }
+                        <a class="dashboard-button company-cancel-button" asp-page="./PayrollSetup"
+                           asp-route-tab="epfTab">Payroll Setup</a>
+                    </div>
+                </div>
+            </header>
+
+            @* Remove these two blocks if your layout already renders TempData["Success"] / TempData["Error"]. *@
+            @if (TempData["Success"] is string okMessage)
+            {
+                <div class="company-alert success" role="status"><span>✓</span>
+                    <p>@okMessage</p>
+                </div>
+            }
+            @if (TempData["Error"] is string errMessage)
+            {
+                <div class="company-alert error" role="alert"><span>!</span>
+                    <p>@errMessage</p>
+                </div>
+            }
+
+            @if (current == null)
+            {
+                @* ===================== LIST ===================== *@
+                var verifiedCount = Model.Schedules.Count(s => s.Status == "Verified");
+                var draftCount = Model.Schedules.Count(s => s.Status == "Draft");
+                var partsCovered = Model.Schedules.Where(s => s.Status == "Verified").Select(s => s.PartCode).Distinct().Count();
+
+                <section class="company-metric-grid cols-4" aria-label="Summary">
+                    <article><span class="company-metric-icon total">S</span>
+                        <div><strong>@Model.Schedules.Count</strong><small>Schedules</small></div>
+                    </article>
+                    <article><span class="company-metric-icon active">V</span>
+                        <div><strong>@verifiedCount</strong><small>Verified</small></div>
+                    </article>
+                    <article><span class="company-metric-icon warn">D</span>
+                        <div><strong>@draftCount</strong><small>Drafts</small></div>
+                    </article>
+                    <article><span class="company-metric-icon info">P</span>
+                        <div><strong>@partsCovered</strong><small>Parts covered</small></div>
+                    </article>
+                </section>
+
+                <section class="content-cards company-list-card">
+                    <header class="company-card-header">
+                        <div><span>EPF</span>
+                            <h2>Schedules</h2>
+                        </div>
+                    </header>
+                    <div class="company-table-wrap">
+                        <table class="company-table">
+                            <thead>
+                                <tr>
+                                    <th>Part</th>
+                                    <th>Effective from</th>
+                                    <th>Status</th>
+                                    <th class="num">Bands</th>
+                                    <th class="num">Files</th>
+                                    <th>Uploaded</th>
+                                    <th class="num">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.Schedules.Any())
+                                {
+                                    <tr>
+                                        <td colspan="7">
+                                            <div class="company-empty"><span>E</span><strong>No schedules uploaded yet</strong></div>
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var s in Model.Schedules)
+                                {
+                                    <tr class="@(s.Status == "Superseded" ? "is-muted" : "")">
+                                        <td><strong class="company-cell-primary">Part @s.PartCode</strong></td>
+                                        <td>@s.EffectiveFrom.ToString("d MMM yyyy")</td>
+                                        <td>@s.Status</td>
+                                        <td class="num">@s.BandCount</td>
+                                        <td class="num">@s.FileCount</td>
+                                        <td class="module-muted">@s.UploadedAt.ToLocalTime().ToString("d MMM yyyy")</td>
+                                        <td class="num actions">
+                                            <div class="module-actions end">
+                                                <a class="ms-mini-button sm @(Model.CanEdit && s.Status == "Draft" ? "primary" : "")"
+                                                   asp-page="./EpfSchedules" asp-route-id="@s.Id">@(Model.CanEdit && s.Status ==
+                                                   "Draft" ? "Review" : "View")</a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    if (Model.CanEdit)
+                    {
+                        <section class="content-cards company-list-card">
+                            <header class="company-card-header">
+                                <div><span>New</span>
+                                    <h2>Upload a schedule</h2>
+                                </div>
+                            </header>
+                            <div class="module-card-body">
+                                <p class="module-note">The table is read from the PDF into a draft. Nothing is used by payroll until you
+                                    review and verify it. A long table can be uploaded a few pages at a time and appended to the same
+                                    draft.</p>
+                                    <form method="post" enctype="multipart/form-data" asp-page-handler="Upload" class="company-form">
+                                        <div class="company-form-grid">
+                                            <div class="module-field"><label for="partCode">Part</label>
+                                                <select id="partCode" name="partCode" asp-items="EpfSchedulesModel.Parts"></select>
+                                            </div>
+                                            <div class="module-field"><label for="effectiveFrom">Effective from</label>
+                                                <input type="date" id="effectiveFrom" name="effectiveFrom" required />
+                                            </div>
+                                            <div class="module-field span-two"><label for="file">Text-based PDF <span class="optional">max
+                                                10 MB</span></label>
+                                                <input type="file" id="file" name="file" accept=".pdf" required />
+                                                <small>Scanned PDFs have no text to read and are rejected.</small>
+                                            </div>
+                                        </div>
+                                        <footer>
+                                            <button type="submit" class="dashboard-button company-primary-button">Upload and extract</button>
+                                        </footer>
+                                    </form>
+                                </div>
+                            </section>
+                        }
+                    }
+                    else
+                    {
+                        @* ===================== REVIEW ===================== *@
+                        var editable = Model.CanEdit && !current.IsVerified;
+
+                        if (current.IsVerified)
+                        {
+                            <div class="company-alert success" role="status"><span>✓</span>
+                                <p>Verified by @current.VerifiedBy on @current.VerifiedAt?.ToLocalTime().ToString("d MMM yyyy"). A verified
+                                    schedule is read-only.</p>
+                                </div>
+                            }
+        else if (current.Status == "Superseded")
+                            {
+                                <div class="company-support-note" role="status"><span aria-hidden="true">i</span>
+                                    <p>This schedule was replaced by a newer verified schedule for the same Part and date. Payroll no longer
+                                        uses it.</p>
+                                    </div>
+                                }
+        else
+                                {
+                                    <div class="company-alert error" role="alert"><span>!</span>
+                                        <p><strong>This schedule is a draft.</strong> Payroll ignores it until every row has been checked against the
+                                            source file and the schedule is verified below.</p>
+                                        </div>
+                                    }
+
+                                    if (Model.Issues.Any())
+                                    {
+                                        <div class="company-alert error" role="alert"><span>!</span>
+                                            <div><strong>@Model.Issues.Count validation @(Model.Issues.Count == 1 ? "issue" : "issues"):</strong>
+                                                <ul class="module-alert-list">
+                                                    @foreach (var i in Model.Issues.Take(20))
+                                                    {
+                                                        <li>@(i.Row > 0 ? $"Row {i.Row}: " : "")@i.Message</li>
+                                                    }
+                                                    @if (Model.Issues.Count > 20)
+                                                    {
+                                                        <li>and @(Model.Issues.Count - 20) more.</li>
+                                                    }
+                                                </ul>
+                                            </div>
+                                        </div>
+                                    }
+                                    else if (!current.IsVerified)
+                                    {
+                                        <div class="company-alert success" role="status"><span>✓</span>
+                                            <p>All checks pass: the bands are continuous, employer + employee equals the total, and the employee
+                                                contribution never decreases as wages rise.</p>
+                                            </div>
+                                        }
+
+                                        <section class="company-metric-grid cols-4" aria-label="Summary">
+                                            <article><span class="company-metric-icon total">B</span>
+                                                <div><strong>@Model.Bands.Count</strong><small>Bands</small></div>
+                                            </article>
+                                            <article><span class="company-metric-icon info">F</span>
+                                                <div><strong>@current.Files.Count</strong><small>Source files</small></div>
+                                            </article>
+                                            <article><span class="company-metric-icon @(Model.Issues.Any() ? "warn" : "active")">!</span>
+                                                <div><strong>@Model.Issues.Count</strong><small>Validation issues</small></div>
+                                            </article>
+                                            <article><span class="company-metric-icon active">@current.PartCode</span>
+                                                <div><strong>@current.Status</strong><small>Status</small></div>
+                                            </article>
+                                        </section>
+
+                                        <section class="content-cards company-list-card">
+                                            <header class="company-card-header">
+                                                <div><span>Part @current.PartCode</span>
+                                                    <h2>Source file@(current.Files.Count > 1 ? "s" : "")</h2>
+                                                </div>
+                                                <small>Opens in a new browser tab. Keep it beside this page to compare the figures.</small>
+                                            </header>
+                                            <div class="module-card-body">
+                                                @if (!current.Files.Any())
+                                                {
+                                                    <p class="module-note">No source file.</p>
+                                                }
+                                                else
+                                                {
+                                                    <ul class="module-alert-list">
+                                                        @foreach (var f in current.Files)
+                                                        {
+                                                            <li>
+                                                                <a class="module-link" asp-page="./EpfSchedules" asp-page-handler="File" asp-route-fileId="@f.Id"
+                                                                   target="_blank" rel="noopener">@f.FileName</a>
+                                                                <small class="module-muted"> sha256 @f.Sha256[..8]</small>
+                                                            </li>
+                                                        }
+                                                    </ul>
+                                                }
+
+                                                @if (editable)
+                                                {
+                                                    <form method="post" enctype="multipart/form-data" asp-page-handler="Upload"
+                                                          class="company-filter-bar module-filter-bar">
+                                                        <input type="hidden" name="scheduleId" value="@current.Id" />
+                                                        <label>Append another PDF
+                                                            <input type="file" name="file" accept=".pdf" required />
+                                                        </label>
+                                                        <button type="submit" class="company-filter-button">Extract and append</button>
+                                                    </form>
+                                                    <p class="module-note">Rows already in the draft are skipped.</p>
+                                                }
+                                            </div>
+                                        </section>
+
+                                        <div class="company-workspace editor-open">
+                                            <section class="content-cards company-list-card">
+                                                <header class="company-card-header">
+                                                    <div><span>Part @current.PartCode</span>
+                                                        <h2>Bands</h2>
+                                                    </div>
+                                                    <small>Wages are in RM. Contributions are the amounts payable for a wage in that band.</small>
+                                                </header>
+                                                <form method="post" asp-page-handler="SaveBands" asp-route-id="@current.Id">
+                                                    <div class="company-table-wrap" style="max-height:70vh;overflow:auto">
+                                                        <table class="company-table">
+                                                            <thead>
+                                                                <tr>
+                                                                    <th>#</th>
+                                                                    <th class="num">From</th>
+                                                                    <th class="num">To</th>
+                                                                    <th class="num">Employer</th>
+                                                                    <th class="num">Employee</th>
+                                                                    <th class="num">Total</th>
+                                                                    @if (editable)
+                                                                    {
+                                                                        <th class="num">Actions</th>
+                                                                    }
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                @if (!Model.Bands.Any())
+                                                                {
+                                                                    <tr>
+                                                                        <td colspan="7">
+                                                                            <div class="company-empty"><span>B</span><strong>No bands</strong></div>
+                                                                        </td>
+                                                                    </tr>
+                                                                }
+                                                                @for (var i = 0; i < Model.Bands.Count; i++)
+                                                                {
+                                                                    var b = Model.Bands[i];
+                                                                    <tr class="@(badRows.Contains(i + 1) ? "is-muted" : "")">
+                                                                        <td class="module-muted">@(i + 1)</td>
+                                                                        @if (editable)
+                                                                        {
+                                                                            <td class="num"><input type="number" step="0.01" name="Bands[@i].LowerWage"
+                                                                                                       value="@Num(b.LowerWage)" style="width:110px" /></td>
+                                                                                <td class="num"><input type="number" step="0.01" name="Bands[@i].UpperWage"
+                                                                                                           value="@Num(b.UpperWage)" style="width:110px" /></td>
+                                                                                    <td class="num"><input type="number" step="0.01" name="Bands[@i].EmployerAmount"
+                                                                                                               value="@Num(b.EmployerAmount)" style="width:90px" /></td>
+                                                                                        <td class="num"><input type="number" step="0.01" name="Bands[@i].EmployeeAmount"
+                                                                                                                   value="@Num(b.EmployeeAmount)" style="width:90px" /></td>
+                                                                                            <td class="num"><input type="number" step="0.01" name="Bands[@i].TotalAmount"
+                                                                                                                       value="@Num(b.TotalAmount)" style="width:90px" /></td>
+                                                                                                <td class="num actions">
+                                                                                                    <button type="submit" name="command" value="remove:@i"
+                                                                                                            class="ms-mini-button sm danger" formnovalidate>Remove</button>
+                                                                                                </td>
+                                                                                            }
+                                        else
+                                                                                            {
+                                                                                                <td class="num">@b.LowerWage?.ToString("N2")</td>
+                                                                                                <td class="num">@b.UpperWage?.ToString("N2")</td>
+                                                                                                <td class="num">@b.EmployerAmount?.ToString("N2")</td>
+                                                                                                <td class="num">@b.EmployeeAmount?.ToString("N2")</td>
+                                                                                                <td class="num">@b.TotalAmount?.ToString("N2")</td>
+                                                                                            }
+                                                                                        </tr>
+                                                                                    }
+                                                                                </tbody>
+                                                                            </table>
+                                                                        </div>
+                                                                        @if (editable)
+                                                                        {
+                                                                            <div class="module-card-body">
+                                                                                <p class="module-note">Rows with a validation issue are dimmed. A blank total is filled in as
+                                                                                    employer + employee when you save.</p>
+                                                                                    <div class="module-actions">
+                                                                                        <button type="submit" name="command" value="save"
+                                                                                                class="dashboard-button company-primary-button">Save changes</button>
+                                                                                        <button type="submit" name="command" value="add" class="dashboard-button company-cancel-button"
+                                                                                                formnovalidate>Add a row</button>
+                                                                                    </div>
+                                                                                </div>
+                                                                            }
+                                                                        </form>
+                                                                    </section>
+
+                                                                    <aside class="content-cards company-editor module-panel" data-module-panel aria-label="Verification">
+                                                                        <header>
+                                                                            <div><span>Part @current.PartCode</span>
+                                                                                <h2>Verification</h2>
+                                                                            </div>
+                                                                        </header>
+                                                                        <div class="module-card-body">
+                                                                            @if (current.IsVerified)
+                                                                            {
+                                                                                <p class="module-note">This schedule is live. To change it, upload a corrected schedule with the same
+                                                                                    Part and effective date and verify that one: it replaces this one.</p>
+                                                                                }
+                    else
+                                                                                {
+                                                                                    <p class="module-note">Verifying records who checked the figures and when, and lets payroll use this
+                                                                                        schedule. Save any edits first: verification checks the saved version, and is unavailable while
+                                                                                        validation issues remain.</p>
+                                                                                    }
+                                                                                    @if (editable)
+                                                                                    {
+                                                                                        <div class="module-actions">
+                                                                                            <form method="post" asp-page-handler="Verify" asp-route-id="@current.Id"
+                                                                                                  onsubmit="return confirm('Confirm that every band has been checked against the published schedule? Payroll will use it for all companies.');">
+                                                                                                <button type="submit" class="dashboard-button company-primary-button"
+                                                                                                        disabled="@(!Model.CanVerify)">
+                                                                                                    I have checked these against the published schedule
+                                                                                                </button>
+                                                                                            </form>
+                                                                                            <form method="post" asp-page-handler="Delete" asp-route-id="@current.Id"
+                                                                                                  onsubmit="return confirm('Delete this draft and its uploaded files?');">
+                                                                                                <button type="submit" class="dashboard-button company-cancel-button">Delete draft</button>
+                                                                                            </form>
+                                                                                        </div>
+                                                                                    }
+                                                                                </div>
+                                                                            </aside>
+                                                                        </div>
+                                                                    }
+                                                                </div>

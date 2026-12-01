@@ -47,7 +47,9 @@ if (seedSystemDeveloper || seedRoleDemoAccounts)
     seedConfiguration.AddEnvironmentVariables();
     if (seedConfiguration.GetValue<bool>("CompanyAuthorization:Enabled"))
     {
-        Console.Error.WriteLine("Legacy demo-account seeding is disabled after the company-authorization cutover. Use the audited scoped administration pages.");
+        Console.Error.WriteLine(
+            "Legacy demo-account seeding is disabled after the company-authorization cutover. Use the audited scoped administration pages."
+        );
         return;
     }
 
@@ -93,7 +95,8 @@ builder.Services.Configure<NavigationOptions>(
     builder.Configuration.GetSection(NavigationOptions.SectionName)
 );
 builder.Services.Configure<CompanyAuthorizationOptions>(
-    builder.Configuration.GetSection(CompanyAuthorizationOptions.SectionName));
+    builder.Configuration.GetSection(CompanyAuthorizationOptions.SectionName)
+);
 builder.Services.AddHostedService<CompanyAuthorizationReadiness>();
 
 var dataProtection = builder
@@ -110,31 +113,48 @@ if (!string.IsNullOrWhiteSpace(dpCertThumbprint))
 {
     using var store = new System.Security.Cryptography.X509Certificates.X509Store(
         System.Security.Cryptography.X509Certificates.StoreName.My,
-        System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine);
+        System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine
+    );
     store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
-    var certs = store.Certificates.Find(System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint, dpCertThumbprint, false);
+    var certs = store.Certificates.Find(
+        System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint,
+        dpCertThumbprint,
+        false
+    );
     if (certs.Count > 0)
     {
         if (!certs[0].HasPrivateKey)
-            throw new InvalidOperationException("The Data Protection certificate must include an accessible private key.");
+            throw new InvalidOperationException(
+                "The Data Protection certificate must include an accessible private key."
+            );
         dataProtection.ProtectKeysWithCertificate(certs[0]);
         dataProtection.UnprotectKeysWithAnyCertificate(certs[0]);
     }
     else
     {
-        throw new InvalidOperationException($"Data protection certificate with thumbprint '{dpCertThumbprint}' was not found in the LocalMachine store.");
+        throw new InvalidOperationException(
+            $"Data protection certificate with thumbprint '{dpCertThumbprint}' was not found in the LocalMachine store."
+        );
     }
 }
 else if (!string.IsNullOrWhiteSpace(dpCertPath))
 {
     if (!File.Exists(dpCertPath))
     {
-        throw new FileNotFoundException($"Data protection certificate file not found at '{dpCertPath}'.", dpCertPath);
+        throw new FileNotFoundException(
+            $"Data protection certificate file not found at '{dpCertPath}'.",
+            dpCertPath
+        );
     }
     var certPass = builder.Configuration["DataProtection:CertificatePassword"];
-    var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(dpCertPath, certPass);
+    var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(
+        dpCertPath,
+        certPass
+    );
     if (!cert.HasPrivateKey)
-        throw new InvalidOperationException("The Data Protection certificate must include an accessible private key.");
+        throw new InvalidOperationException(
+            "The Data Protection certificate must include an accessible private key."
+        );
     dataProtection.ProtectKeysWithCertificate(cert);
     dataProtection.UnprotectKeysWithAnyCertificate(cert);
 }
@@ -144,7 +164,9 @@ else if (OperatingSystem.IsWindows())
 }
 else if (!builder.Environment.IsDevelopment())
 {
-    throw new InvalidOperationException("Data protection keys are stored in SQL without an at-rest key protector. Configure DataProtection:CertificateThumbprint or DataProtection:CertificatePath for non-Development deployments.");
+    throw new InvalidOperationException(
+        "Data protection keys are stored in SQL without an at-rest key protector. Configure DataProtection:CertificateThumbprint or DataProtection:CertificatePath for non-Development deployments."
+    );
 }
 
 dataProtection.AddKeyManagementOptions(options =>
@@ -154,24 +176,39 @@ dataProtection.AddKeyManagementOptions(options =>
         builder.Environment.IsEnvironment("EncryptionTest")
             ? null
             : Path.Combine(builder.Environment.ContentRootPath, ".data-protection"),
-        options.XmlEncryptor);
+        options.XmlEncryptor
+    );
 });
 
 var stagePayslips = args.Contains("--stage-payslip-encryption", StringComparer.OrdinalIgnoreCase);
 var protectPayslips = builder.Configuration.GetValue<bool>("PayrollEncryption:ProtectPayslips");
 if (stagePayslips || protectPayslips)
 {
-    var testConnection = builder.Configuration.GetConnectionString("PayrollEncryptionTest")
+    var testConnection =
+        builder.Configuration.GetConnectionString("PayrollEncryptionTest")
         ?? throw new InvalidOperationException("Configure the payslip encryption test database.");
     var test = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(testConnection);
     var current = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
-    if (!builder.Environment.IsEnvironment("EncryptionTest") ||
-        !test.InitialCatalog.StartsWith("HRMS_EncryptionTest_", StringComparison.OrdinalIgnoreCase) ||
-        !string.Equals(test.InitialCatalog, current.InitialCatalog, StringComparison.OrdinalIgnoreCase) ||
-        !string.Equals(test.DataSource, current.DataSource, StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException("Use the EncryptionTest environment and point both connections at the same HRMS_EncryptionTest_ database.");
+    if (
+        !builder.Environment.IsEnvironment("EncryptionTest")
+        || !test.InitialCatalog.StartsWith(
+            "HRMS_EncryptionTest_",
+            StringComparison.OrdinalIgnoreCase
+        )
+        || !string.Equals(
+            test.InitialCatalog,
+            current.InitialCatalog,
+            StringComparison.OrdinalIgnoreCase
+        )
+        || !string.Equals(test.DataSource, current.DataSource, StringComparison.OrdinalIgnoreCase)
+    )
+        throw new InvalidOperationException(
+            "Use the EncryptionTest environment and point both connections at the same HRMS_EncryptionTest_ database."
+        );
     if (string.IsNullOrWhiteSpace(dpCertThumbprint) && string.IsNullOrWhiteSpace(dpCertPath))
-        throw new InvalidOperationException("Configure the test Data Protection certificate before staging payslip encryption.");
+        throw new InvalidOperationException(
+            "Configure the test Data Protection certificate before staging payslip encryption."
+        );
     if (protectPayslips)
         builder.Services.AddSingleton<PayslipAmountEncryption>();
 }
@@ -186,7 +223,8 @@ builder
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = false;
         // A password reset or change ends the account's other sessions (see SessionStamp).
@@ -214,7 +252,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser().Build());
+        .RequireAuthenticatedUser()
+        .Build()
+);
 builder.Services.AddSignalR();
 builder.Services.Configure<NotificationOptions>(options =>
 {
@@ -241,8 +281,12 @@ builder.Services.AddRateLimiter(options =>
         )
             return RateLimitPartition.GetNoLimiter("other");
         // Apply is public regardless of any extra query parameters supplied by the client.
-        var token = context.Request.Path.Equals("/Recruitment/Apply", StringComparison.OrdinalIgnoreCase)
-            ? string.Empty : context.Request.Query["token"].ToString();
+        var token = context.Request.Path.Equals(
+            "/Recruitment/Apply",
+            StringComparison.OrdinalIgnoreCase
+        )
+            ? string.Empty
+            : context.Request.Query["token"].ToString();
         return RateLimitPartition.GetFixedWindowLimiter(
             string.IsNullOrWhiteSpace(token)
                 ? "recruitment-ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown")
@@ -256,17 +300,47 @@ builder.Services.AddRateLimiter(options =>
         );
     });
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("login", context => HttpMethods.IsPost(context.Request.Method)
-        ? RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-            { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
-        : RateLimitPartition.GetNoLimiter("login-read"));
-    options.AddPolicy("recruitment-public", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-    options.AddPolicy("careers-browse", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-        { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy(
+        "login",
+        context =>
+            HttpMethods.IsPost(context.Request.Method)
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 30,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }
+                )
+                : RateLimitPartition.GetNoLimiter("login-read")
+    );
+    options.AddPolicy(
+        "recruitment-public",
+        context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 30,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }
+            )
+    );
+    options.AddPolicy(
+        "careers-browse",
+        context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 120,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }
+            )
+    );
     // Forgot Password / Reset Password: submissions per client IP and page. Page views are not
     // limited. The per-email limit lives in PasswordResetThrottle.
     options.AddPolicy(
@@ -290,49 +364,80 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddOutputCache(options =>
 {
-    options.AddPolicy("careers-cache", policy =>
-        policy.Expire(TimeSpan.FromSeconds(120))
-              .Tag("careers-cache")
-              .SetVaryByQuery("company", "department", "location", "employmentType", "search", "page"));
+    options.AddPolicy(
+        "careers-cache",
+        policy =>
+            policy
+                .Expire(TimeSpan.FromSeconds(120))
+                .Tag("careers-cache")
+                .SetVaryByQuery(
+                    "company",
+                    "department",
+                    "location",
+                    "employmentType",
+                    "search",
+                    "page"
+                )
+    );
 });
+
 // Interface language (English / 中文 / Bahasa Melayu): English text is the translation key,
 // translations live in Resources/i18n/{culture}/**/*.json. See docs/localization.md.
 var translationCatalog = new HrmsLogin.Services.Localization.TranslationCatalog(
-    Path.Combine(builder.Environment.ContentRootPath, "Resources", "i18n"));
+    Path.Combine(builder.Environment.ContentRootPath, "Resources", "i18n")
+);
 HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
 HrmsLogin.Services.PdfFonts.Register(builder.Environment.ContentRootPath); // Chinese-capable PDF font (Resources/fonts)
 builder.Services.AddSingleton(translationCatalog);
-builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory, HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
-builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>), typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+builder.Services.AddSingleton<
+    Microsoft.Extensions.Localization.IStringLocalizerFactory,
+    HrmsLogin.Services.Localization.JsonStringLocalizerFactory
+>();
+builder.Services.AddTransient(
+    typeof(Microsoft.Extensions.Localization.IStringLocalizer<>),
+    typeof(Microsoft.Extensions.Localization.StringLocalizer<>)
+);
 builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(services =>
-    services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+    services
+        .GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>()
+        .Create(typeof(HrmsLogin.SharedResource))
+);
 builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
-
-builder.Services.AddRazorPages(options =>
-{
-    options.Conventions.AllowAnonymousToPage("/Language");
-    options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
-    options.Conventions.AddPageRoute(
-        "/Dashboard/MyInterviews",
-        "/Dashboard/{roleDashboard}/my-interviews"
+builder.Services.AddHttpClient("EpfExtractor", c => c.Timeout = TimeSpan.FromMinutes(5));
+builder
+    .Services.AddRazorPages(options =>
+    {
+        options.Conventions.AllowAnonymousToPage("/Language");
+        options.Conventions.AddPageRoute("/Dashboard/Notifications", "/Dashboard/notifications");
+        options.Conventions.AddPageRoute(
+            "/Dashboard/MyInterviews",
+            "/Dashboard/{roleDashboard}/my-interviews"
+        );
+        options.Conventions.AllowAnonymousToPage("/Login");
+        options.Conventions.AllowAnonymousToPage("/Error");
+        options.Conventions.AllowAnonymousToPage("/ForgotPassword");
+        options.Conventions.AllowAnonymousToPage("/ResetPassword");
+        options.Conventions.AllowAnonymousToPage("/Recruitment/Apply");
+        options.Conventions.AllowAnonymousToPage("/Recruitment/VerifyApplication");
+        options.Conventions.AllowAnonymousToPage("/Recruitment/ApplicationStatus");
+        options.Conventions.AllowAnonymousToPage("/Recruitment/Candidate");
+        options.Conventions.AllowAnonymousToPage("/Recruitment/InterviewSchedule");
+        options.Conventions.AllowAnonymousToFolder("/Careers");
+        options.Conventions.AuthorizeFolder("/Dashboard");
+    })
+    .AddDataAnnotationsLocalization(options =>
+        options.DataAnnotationLocalizerProvider = (_, factory) =>
+            factory.Create(typeof(HrmsLogin.SharedResource))
+    )
+    .AddMvcOptions(options =>
+        HrmsLogin.Services.Localization.ModelBindingMessages.Apply(
+            options.ModelBindingMessageProvider
+        )
     );
-    options.Conventions.AllowAnonymousToPage("/Login");
-    options.Conventions.AllowAnonymousToPage("/Error");
-    options.Conventions.AllowAnonymousToPage("/ForgotPassword");
-    options.Conventions.AllowAnonymousToPage("/ResetPassword");
-    options.Conventions.AllowAnonymousToPage("/Recruitment/Apply");
-    options.Conventions.AllowAnonymousToPage("/Recruitment/VerifyApplication");
-    options.Conventions.AllowAnonymousToPage("/Recruitment/ApplicationStatus");
-    options.Conventions.AllowAnonymousToPage("/Recruitment/Candidate");
-    options.Conventions.AllowAnonymousToPage("/Recruitment/InterviewSchedule");
-    options.Conventions.AllowAnonymousToFolder("/Careers");
-    options.Conventions.AuthorizeFolder("/Dashboard");
-})
-.AddDataAnnotationsLocalization(options =>
-    options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(HrmsLogin.SharedResource)))
-.AddMvcOptions(options => HrmsLogin.Services.Localization.ModelBindingMessages.Apply(options.ModelBindingMessageProvider));
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<LeaveYearService>();
+builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
 builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
@@ -441,6 +546,8 @@ builder.Services.AddScoped<PayrollReviewService>();
 builder.Services.AddScoped<PayrollCarryOverService>();
 builder.Services.AddScoped<WorkingShiftService>();
 builder.Services.AddScoped<ShiftAssignmentService>();
+builder.Services.AddScoped<EpfScheduleService>();
+builder.Services.AddScoped<EaStatementService>();
 
 builder.Services.AddScoped<IApprovalOutcomeHandler, ClaimApprovalOutcomeHandler>();
 builder.Services.AddScoped<IApprovalOutcomeHandler, LeaveApprovalOutcomeHandler>();
@@ -454,31 +561,51 @@ var app = builder.Build();
 if (stagePayslips)
 {
     await using var host = app;
-    var keys = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<KeyManagementOptions>>().Value;
+    var keys = app
+        .Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<KeyManagementOptions>>()
+        .Value;
     var repository = (SqlDataProtectionKeyRepository)keys.XmlRepository!;
     repository.ProtectExistingKeys();
-    var encryption = new PayslipAmountEncryption(app.Services.GetRequiredService<IDataProtectionProvider>());
+    var encryption = new PayslipAmountEncryption(
+        app.Services.GetRequiredService<IDataProtectionProvider>()
+    );
     await PayslipEncryptionStaging.RunAsync(connectionString, encryption);
     return;
 }
 
 if (args.Contains("--rehearse-payroll-encryption", StringComparer.OrdinalIgnoreCase))
 {
-    var testConnection = builder.Configuration.GetConnectionString("PayrollEncryptionTest")
-        ?? throw new InvalidOperationException("Configure ConnectionStrings:PayrollEncryptionTest for a disposable test database.");
+    var testConnection =
+        builder.Configuration.GetConnectionString("PayrollEncryptionTest")
+        ?? throw new InvalidOperationException(
+            "Configure ConnectionStrings:PayrollEncryptionTest for a disposable test database."
+        );
     var testDatabase = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(testConnection);
     var appDatabase = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
-    if (string.IsNullOrWhiteSpace(testDatabase.InitialCatalog) ||
-        string.Equals(testDatabase.InitialCatalog, appDatabase.InitialCatalog, StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException("Select a separate test database for the payroll rehearsal.");
-    await PayrollEncryptionRehearsal.RunAsync(testConnection, new EphemeralDataProtectionProvider());
+    if (
+        string.IsNullOrWhiteSpace(testDatabase.InitialCatalog)
+        || string.Equals(
+            testDatabase.InitialCatalog,
+            appDatabase.InitialCatalog,
+            StringComparison.OrdinalIgnoreCase
+        )
+    )
+        throw new InvalidOperationException(
+            "Select a separate test database for the payroll rehearsal."
+        );
+    await PayrollEncryptionRehearsal.RunAsync(
+        testConnection,
+        new EphemeralDataProtectionProvider()
+    );
     await app.DisposeAsync();
     return;
 }
 
 if (args.Contains("--protect-data-protection-keys", StringComparer.OrdinalIgnoreCase))
 {
-    var options = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<KeyManagementOptions>>().Value;
+    var options = app
+        .Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<KeyManagementOptions>>()
+        .Value;
     var repository = (SqlDataProtectionKeyRepository)options.XmlRepository!;
     var count = repository.ProtectExistingKeys();
     Console.WriteLine($"Protected {count} existing Data Protection key records.");
@@ -505,8 +632,12 @@ app.Use(
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
         context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        if (context.Request.Path.StartsWithSegments("/Recruitment", StringComparison.OrdinalIgnoreCase) ||
+        if (
             context.Request.Path.StartsWithSegments(
+                "/Recruitment",
+                StringComparison.OrdinalIgnoreCase
+            )
+            || context.Request.Path.StartsWithSegments(
                 "/ForgotPassword",
                 StringComparison.OrdinalIgnoreCase
             )
@@ -539,38 +670,66 @@ app.MapRazorPages();
 app.MapGet("/", () => Results.Redirect("/Login")).AllowAnonymous();
 
 var configuredPublicUrl = builder.Configuration["Recruitment:PublicBaseUrl"];
-var publicSiteRoot = Uri.TryCreate(configuredPublicUrl, UriKind.Absolute, out var publicUri)
-    && publicUri.UserInfo.Length == 0 && publicUri.Query.Length == 0 && publicUri.Fragment.Length == 0
-    && (publicUri.Scheme == "https" || app.Environment.IsDevelopment() && publicUri.IsLoopback && publicUri.Scheme == "http")
-    ? publicUri.AbsoluteUri.TrimEnd('/') : null;
+var publicSiteRoot =
+    Uri.TryCreate(configuredPublicUrl, UriKind.Absolute, out var publicUri)
+    && publicUri.UserInfo.Length == 0
+    && publicUri.Query.Length == 0
+    && publicUri.Fragment.Length == 0
+    && (
+        publicUri.Scheme == "https"
+        || app.Environment.IsDevelopment() && publicUri.IsLoopback && publicUri.Scheme == "http"
+    )
+        ? publicUri.AbsoluteUri.TrimEnd('/')
+        : null;
 
-string? PublicSiteRoot(HttpContext context) => publicSiteRoot
-    ?? (app.Environment.IsDevelopment() ? $"{context.Request.Scheme}://{context.Request.Host}" : null);
+string? PublicSiteRoot(HttpContext context) =>
+    publicSiteRoot
+    ?? (
+        app.Environment.IsDevelopment()
+            ? $"{context.Request.Scheme}://{context.Request.Host}"
+            : null
+    );
 
-app.MapGet("/robots.txt", (HttpContext context) =>
-{
-    var content = "User-agent: *\nAllow: /careers\nDisallow: /Recruitment/\nDisallow: /Dashboard/\nDisallow: /Login\n";
-    if (PublicSiteRoot(context) is { } root)
-        content += $"Sitemap: {root}/sitemap.xml\n";
-    return Results.Text(content, "text/plain");
-}).AllowAnonymous();
-app.MapGet("/sitemap.xml", async (HttpContext context, CareerPortalService portal, CancellationToken ct) =>
-{
-    if (PublicSiteRoot(context) is not { } root)
-        return Results.NotFound();
-    var host = System.Security.SecurityElement.Escape(root);
-    var jobs = await portal.GetAllPublicJobUrlsAsync(ct);
-    var sb = new System.Text.StringBuilder();
-    sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-    sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
-    sb.AppendLine($"  <url><loc>{host}/careers</loc><changefreq>daily</changefreq><priority>1.0</priority></url>");
-    foreach (var j in jobs)
-    {
-        sb.AppendLine($"  <url><loc>{host}/careers/{Uri.EscapeDataString(j.CompanySlug)}/{Uri.EscapeDataString(j.JobSlug)}</loc><lastmod>{j.LastModified:yyyy-MM-dd}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>");
-    }
-    sb.AppendLine("</urlset>");
-    return Results.Text(sb.ToString(), "application/xml");
-}).AllowAnonymous();
-app.MapHub<NotificationHub>("/notifications/hub", options => options.CloseOnAuthenticationExpiration = true);
+app.MapGet(
+        "/robots.txt",
+        (HttpContext context) =>
+        {
+            var content =
+                "User-agent: *\nAllow: /careers\nDisallow: /Recruitment/\nDisallow: /Dashboard/\nDisallow: /Login\n";
+            if (PublicSiteRoot(context) is { } root)
+                content += $"Sitemap: {root}/sitemap.xml\n";
+            return Results.Text(content, "text/plain");
+        }
+    )
+    .AllowAnonymous();
+app.MapGet(
+        "/sitemap.xml",
+        async (HttpContext context, CareerPortalService portal, CancellationToken ct) =>
+        {
+            if (PublicSiteRoot(context) is not { } root)
+                return Results.NotFound();
+            var host = System.Security.SecurityElement.Escape(root);
+            var jobs = await portal.GetAllPublicJobUrlsAsync(ct);
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+            sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+            sb.AppendLine(
+                $"  <url><loc>{host}/careers</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"
+            );
+            foreach (var j in jobs)
+            {
+                sb.AppendLine(
+                    $"  <url><loc>{host}/careers/{Uri.EscapeDataString(j.CompanySlug)}/{Uri.EscapeDataString(j.JobSlug)}</loc><lastmod>{j.LastModified:yyyy-MM-dd}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>"
+                );
+            }
+            sb.AppendLine("</urlset>");
+            return Results.Text(sb.ToString(), "application/xml");
+        }
+    )
+    .AllowAnonymous();
+app.MapHub<NotificationHub>(
+    "/notifications/hub",
+    options => options.CloseOnAuthenticationExpiration = true
+);
 
 app.Run();

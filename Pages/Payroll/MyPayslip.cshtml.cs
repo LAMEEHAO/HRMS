@@ -474,10 +474,6 @@ public class PayslipModel : PageModel
 
         var logo = await LoadLogoAsync(payslip.LogoUrl);
 
-        Console.WriteLine($"Payslip Company: {payslip.CompanyName}");
-        Console.WriteLine($"Payslip Logo URL: {payslip.LogoUrl}");
-        Console.WriteLine($"Payslip Logo Loaded: {logo != null}");
-        Console.WriteLine($"Payslip Logo Size: {logo?.Length ?? 0} bytes");
         // =====================================================
         // CREATE PDF
         // =====================================================

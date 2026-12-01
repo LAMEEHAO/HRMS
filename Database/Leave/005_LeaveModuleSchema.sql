@@ -100,27 +100,3 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'[dbo].[LeavePolicyRules]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[LeavePolicyRules]
-    (
-        [Id]                          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT (NEWID()),
-        [CompanyId]                   BIGINT           NOT NULL,
-        [LeaveTypeName]               NVARCHAR(100)    NOT NULL,
-        [AnnualEntitlementDays]       DECIMAL(5,1)     NOT NULL DEFAULT (0),
-        [MaxCarryForwardDays]         DECIMAL(5,1)     NOT NULL DEFAULT (0),
-        [CarryForwardExpiryMonths]    INT              NOT NULL DEFAULT (3),
-        [AllowHalfDay]                BIT              NOT NULL DEFAULT (1),
-        [AllowUnpaidIfExhausted]      BIT              NOT NULL DEFAULT (0),
-        [RequiresMedicalCertificate]  BIT              NOT NULL DEFAULT (0),
-        [McRequiredAfterDays]         INT              NOT NULL DEFAULT (1),
-        [AllowedDuringProbation]      BIT              NOT NULL DEFAULT (0),
-
-        CONSTRAINT [FK_LeavePolicyRules_Companies] FOREIGN KEY ([CompanyId])
-            REFERENCES [dbo].[companies] ([id]) ON DELETE CASCADE
-    );
-
-    CREATE UNIQUE INDEX [IX_LeavePolicyRules_Company_Type]
-        ON [dbo].[LeavePolicyRules] ([CompanyId], [LeaveTypeName]);
-END;
-GO

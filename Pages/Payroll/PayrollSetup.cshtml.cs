@@ -4,11 +4,11 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -23,8 +23,15 @@ public class PayrollSetupModel : PageModel
 
     // Divisor bases the payroll calculation understands (see PayrollCalculationService).
     private static readonly string[] DivisorBases = ["CalendarDays", "WorkingDays", "Fixed"];
+    public bool EpfScheduleStatusLoaded { get; private set; }
+    public List<(string Part, DateTime EffectiveFrom)> VerifiedEpfSchedules { get; private set; } =
+    [];
 
-    public PayrollSetupModel(HrmsDbContext context, IHrmsAuditWriter audit, INavigationPermissionService navigation)
+    public PayrollSetupModel(
+        HrmsDbContext context,
+        IHrmsAuditWriter audit,
+        INavigationPermissionService navigation
+    )
     {
         _context = context;
         _audit = audit;
@@ -50,15 +57,38 @@ public class PayrollSetupModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(string? tab)
     {
-        if (User.Identity?.IsAuthenticated != true) return Challenge();
-        var access = await _navigation.GetModuleAccessAsync(User, "payroll-setup", HttpContext.RequestAborted);
-        if (access == null || User.GetCompanyId() is not long companyId || companyId <= 0) return Forbid();
+        if (User.Identity?.IsAuthenticated != true)
+            return Challenge();
+        var access = await _navigation.GetModuleAccessAsync(
+            User,
+            "payroll-setup",
+            HttpContext.RequestAborted
+        );
+        if (access == null || User.GetCompanyId() is not long companyId || companyId <= 0)
+            return Forbid();
         CanEdit = access.CanEdit;
         ActiveTab = string.IsNullOrWhiteSpace(tab) ? "generalPayrollTab" : tab;
 
-        var setup = await PayrollSettings.LoadAsync(_context, companyId, HttpContext.RequestAborted);
+        var setup = await PayrollSettings.LoadAsync(
+            _context,
+            companyId,
+            HttpContext.RequestAborted
+        );
 
         Input = setup == null ? new InputModel() : ToInput(setup);
+
+        VerifiedEpfSchedules = (
+            await _context
+                .EpfSchedules.AsNoTracking()
+                .Where(s => s.IsVerified && s.EffectiveFrom <= DateTime.Today)
+                .Select(s => new { s.PartCode, s.EffectiveFrom })
+                .ToListAsync(HttpContext.RequestAborted)
+        )
+            .GroupBy(s => s.PartCode)
+            .Select(g => (Part: g.Key, EffectiveFrom: g.Max(x => x.EffectiveFrom)))
+            .OrderBy(x => x.Part)
+            .ToList();
+        EpfScheduleStatusLoaded = true;
 
         return Page();
     }
@@ -92,7 +122,9 @@ public class PayrollSetupModel : PageModel
             EpfEmployerRateThreshold = setup.EpfEmployerRateThreshold,
             EpfEmployeeRateAge60Plus = setup.EpfEmployeeRateAge60Plus,
             EpfEmployerRateAge60Plus = setup.EpfEmployerRateAge60Plus,
-
+            EpfCalculationMode = EpfCalculationModes.IsValid(setup.EpfCalculationMode)
+                ? setup.EpfCalculationMode
+                : EpfCalculationModes.Formula,
             // SOCSO
             SocsoEmployeeRate = setup.SocsoEmployeeRate,
             SocsoEmployerRate = setup.SocsoEmployerRate,
@@ -110,10 +142,6 @@ public class PayrollSetupModel : PageModel
             PcbRoundingUnit = setup.PcbRoundingUnit,
             PcbSpecificationVersion = setup.PcbSpecificationVersion,
 
-            // Bonus (these were never loaded before, so the tab always showed defaults)
-            BonusEnabled = setup.BonusEnabled,
-            BonusRequireApproval = setup.BonusRequireApproval,
-
             // Tabung Haji
             TabungHajiMethod = TabungHajiMethods.IsValid(setup.TabungHajiMethod)
                 ? setup.TabungHajiMethod
@@ -128,16 +156,22 @@ public class PayrollSetupModel : PageModel
     // SAVE SETTINGS
     // =========================================================
     //
-    // section: general | epf | socso | pcb | eis | bonus | tabunghaji
+    // section: general | epf | socso | pcb | eis | tabunghaji
     //
     // Only the selected section is updated, and only with fields that section's form posts.
     // =========================================================
 
     public async Task<IActionResult> OnPostSaveAsync(string section)
     {
-        if (User.Identity?.IsAuthenticated != true) return Challenge();
-        var access = await _navigation.GetModuleAccessAsync(User, "payroll-setup", HttpContext.RequestAborted);
-        if (access?.CanEdit != true || User.GetCompanyId() is not long companyId || companyId <= 0) return Forbid();
+        if (User.Identity?.IsAuthenticated != true)
+            return Challenge();
+        var access = await _navigation.GetModuleAccessAsync(
+            User,
+            "payroll-setup",
+            HttpContext.RequestAborted
+        );
+        if (access?.CanEdit != true || User.GetCompanyId() is not long companyId || companyId <= 0)
+            return Forbid();
         CanEdit = true;
         if (!ModelState.IsValid)
         {
@@ -148,15 +182,24 @@ public class PayrollSetupModel : PageModel
             return Page();
         }
 
-        var setup = await _context.PayrollSetup.SingleOrDefaultAsync(x => x.SettingsCompanyId == companyId);
+        var setup = await _context.PayrollSetup.SingleOrDefaultAsync(x =>
+            x.SettingsCompanyId == companyId
+        );
 
         var oldValues =
             setup == null ? new Dictionary<string, object?>() : CapturePayrollSetupValues(setup);
 
         if (setup == null)
         {
-            var defaults = await PayrollSettings.LoadAsync(_context, companyId, HttpContext.RequestAborted);
-            setup = defaults == null ? new PayrollSetup() : (PayrollSetup)_context.Entry(defaults).CurrentValues.ToObject();
+            var defaults = await PayrollSettings.LoadAsync(
+                _context,
+                companyId,
+                HttpContext.RequestAborted
+            );
+            setup =
+                defaults == null
+                    ? new PayrollSetup()
+                    : (PayrollSetup)_context.Entry(defaults).CurrentValues.ToObject();
             setup.Id = 0;
             setup.CompanyId = null;
             setup.SettingsCompanyId = companyId;
@@ -209,13 +252,23 @@ public class PayrollSetupModel : PageModel
         }
         else if (section == "epf")
         {
+            if (!EpfCalculationModes.IsValid(Input.EpfCalculationMode))
+            {
+                ActiveTab = "epfTab";
+                TempData["Error"] = Loc.T("Select a valid EPF calculation mode.");
+                return Page();
+            }
+            setup.EpfCalculationMode = Input.EpfCalculationMode;
+
             if (
                 Input.EpfEmployeeRateAge60Plus is < 0 or > 1
                 || Input.EpfEmployerRateAge60Plus is < 0 or > 1
             )
             {
                 ActiveTab = "epfTab";
-                TempData["Error"] = Loc.T("EPF rates must be between 0 and 1 (for example 0.04 for 4%).");
+                TempData["Error"] = Loc.T(
+                    "EPF rates must be between 0 and 1 (for example 0.04 for 4%)."
+                );
                 return Page();
             }
 
@@ -246,11 +299,6 @@ public class PayrollSetupModel : PageModel
             setup.EisEmployerRate = Input.EisEmployerRate;
             setup.EisWageCeiling = Input.EisWageCeiling;
         }
-        else if (section == "bonus")
-        {
-            setup.BonusEnabled = Input.BonusEnabled;
-            setup.BonusRequireApproval = Input.BonusRequireApproval;
-        }
         else if (section == "tabunghaji")
         {
             if (!TabungHajiMethods.IsValid(Input.TabungHajiMethod))
@@ -264,13 +312,17 @@ public class PayrollSetupModel : PageModel
                 return InvalidTabungHaji(Loc.T("Tabung Haji amounts cannot be negative."));
 
             if (Input.TabungHajiPercentage < 0 || Input.TabungHajiPercentage > 100)
-                return InvalidTabungHaji(Loc.T("Tabung Haji percentage must be between 0 and 100."));
+                return InvalidTabungHaji(
+                    Loc.T("Tabung Haji percentage must be between 0 and 100.")
+                );
 
             if (
                 Input.TabungHajiMaximumAmount > 0
                 && Input.TabungHajiMinimumAmount > Input.TabungHajiMaximumAmount
             )
-                return InvalidTabungHaji(Loc.T("The minimum deduction cannot be more than the maximum."));
+                return InvalidTabungHaji(
+                    Loc.T("The minimum deduction cannot be more than the maximum.")
+                );
 
             setup.TabungHajiMethod = Input.TabungHajiMethod;
             setup.TabungHajiFixedAmount = decimal.Round(Input.TabungHajiFixedAmount, 2);
@@ -386,9 +438,6 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.PcbRoundingUnit)] = setup.PcbRoundingUnit,
             [nameof(PayrollSetup.PcbSpecificationVersion)] = setup.PcbSpecificationVersion,
 
-            [nameof(PayrollSetup.BonusEnabled)] = setup.BonusEnabled,
-            [nameof(PayrollSetup.BonusRequireApproval)] = setup.BonusRequireApproval,
-
             [nameof(PayrollSetup.TabungHajiMethod)] = setup.TabungHajiMethod,
             [nameof(PayrollSetup.TabungHajiFixedAmount)] = setup.TabungHajiFixedAmount,
             [nameof(PayrollSetup.TabungHajiPercentage)] = setup.TabungHajiPercentage,
@@ -396,6 +445,7 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.TabungHajiMaximumAmount)] = setup.TabungHajiMaximumAmount,
             [nameof(PayrollSetup.EpfEmployeeRateAge60Plus)] = setup.EpfEmployeeRateAge60Plus,
             [nameof(PayrollSetup.EpfEmployerRateAge60Plus)] = setup.EpfEmployerRateAge60Plus,
+            [nameof(PayrollSetup.EpfCalculationMode)] = setup.EpfCalculationMode,
         };
     }
 
@@ -450,7 +500,6 @@ public class PayrollSetupModel : PageModel
             "socso" => "socsoTab",
             "pcb" => "pcbTab",
             "eis" => "eisTab",
-            "bonus" => "bonusTab",
             "tabunghaji" => "tabungHajiTab",
             _ => "generalPayrollTab",
         };
@@ -494,6 +543,7 @@ public class PayrollSetupModel : PageModel
         public decimal EpfEmployerRateThreshold { get; set; } = 5000m;
         public decimal EpfEmployeeRateAge60Plus { get; set; } = 0m;
         public decimal EpfEmployerRateAge60Plus { get; set; } = 0.04m;
+        public string EpfCalculationMode { get; set; } = "Formula";
 
         // SOCSO
         public decimal SocsoEmployeeRate { get; set; } = 0.005m;
@@ -519,11 +569,6 @@ public class PayrollSetupModel : PageModel
         public decimal PcbRoundingUnit { get; set; } = 0.05m;
 
         public string PcbSpecificationVersion { get; set; } = "2026";
-
-        // Bonus
-        public bool BonusEnabled { get; set; } = true;
-
-        public bool BonusRequireApproval { get; set; } = true;
 
         // Tabung Haji
         public string TabungHajiMethod { get; set; } = TabungHajiMethods.FixedAmount;

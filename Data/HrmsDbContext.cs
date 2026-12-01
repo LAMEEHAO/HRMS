@@ -142,13 +142,20 @@ public sealed partial class HrmsDbContext(
     public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
     public DbSet<CourseTargetDepartment> CourseTargetDepartments => Set<CourseTargetDepartment>();
     public DbSet<CourseTargetEmployee> CourseTargetEmployees => Set<CourseTargetEmployee>();
-    public DbSet<CourseVersionPreAssignment> CourseVersionPreAssignments => Set<CourseVersionPreAssignment>();
+    public DbSet<CourseVersionPreAssignment> CourseVersionPreAssignments =>
+        Set<CourseVersionPreAssignment>();
     public DbSet<CourseEnrollmentProgress> CourseEnrollmentProgress =>
         Set<CourseEnrollmentProgress>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
     public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
     public DbSet<PcbTaxYear> PcbTaxYears { get; set; } = null!;
     public DbSet<ApprovalBackup> ApprovalBackups => Set<ApprovalBackup>();
+    public DbSet<EpfSchedule> EpfSchedules => Set<EpfSchedule>();
+    public DbSet<EpfScheduleBand> EpfScheduleBands => Set<EpfScheduleBand>();
+    public DbSet<EpfScheduleFile> EpfScheduleFiles => Set<EpfScheduleFile>();
+    public DbSet<EaStatement> EaStatements => Set<EaStatement>();
+    public DbSet<EaStatementAudit> EaStatementAudits => Set<EaStatementAudit>();
+    public DbSet<EaEmployerSettings> EaEmployerSettings => Set<EaEmployerSettings>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -205,6 +212,44 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<RequisitionHrRoute>(builder, "requisition_hr_routes");
         MapLifecycleEntity<RequisitionHrEvent>(builder, "requisition_hr_events");
         MapLifecycleEntity<InterviewApprovalRule>(builder, "interview_approval_rules");
+        builder.Entity<EpfSchedule>(e =>
+        {
+            e.ToTable("EpfSchedules");
+            e.Property(x => x.PartCode).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.UploadedBy).HasMaxLength(256);
+            e.Property(x => x.VerifiedBy).HasMaxLength(256);
+            e.HasIndex(x => new { x.PartCode, x.EffectiveFrom });
+            e.HasMany(x => x.Bands)
+                .WithOne(x => x.Schedule)
+                .HasForeignKey(x => x.ScheduleId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Files)
+                .WithOne(x => x.Schedule)
+                .HasForeignKey(x => x.ScheduleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<EpfScheduleBand>(e =>
+        {
+            e.ToTable("EpfScheduleBands");
+            e.Property(x => x.LowerWage).HasColumnType("decimal(18,2)");
+            e.Property(x => x.UpperWage).HasColumnType("decimal(18,2)");
+            e.Property(x => x.EmployerAmount).HasColumnType("decimal(18,2)");
+            e.Property(x => x.EmployeeAmount).HasColumnType("decimal(18,2)");
+            e.Property(x => x.TotalAmount).HasColumnType("decimal(18,2)");
+            e.HasIndex(x => new { x.ScheduleId, x.LowerWage });
+        });
+
+        builder.Entity<EpfScheduleFile>(e =>
+        {
+            e.ToTable("EpfScheduleFiles");
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.StoredFileName).HasMaxLength(100);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.UploadedBy).HasMaxLength(256);
+        });
         builder
             .Entity<InterviewApprovalRule>()
             .HasIndex(x => new { x.CompanyId, x.DepartmentId })
@@ -733,7 +778,12 @@ public sealed partial class HrmsDbContext(
                 .HasForeignKey(e => e.AssignedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity
-                .HasIndex(e => new { e.EmployeeId, e.CourseId, e.CourseVersionId })
+                .HasIndex(e => new
+                {
+                    e.EmployeeId,
+                    e.CourseId,
+                    e.CourseVersionId,
+                })
                 .IsUnique()
                 .HasDatabaseName("UQ_course_enrollments_employee_course_version")
                 .HasFilter("[course_version_id] IS NOT NULL AND [deleted_at] IS NULL");
@@ -800,7 +850,12 @@ public sealed partial class HrmsDbContext(
                 .HasDatabaseName("UQ_course_version_pre_assignments_version_emp")
                 .HasFilter("[deleted_at] IS NULL");
             entity
-                .HasIndex(p => new { p.CourseId, p.CourseVersionId, p.CompanyId })
+                .HasIndex(p => new
+                {
+                    p.CourseId,
+                    p.CourseVersionId,
+                    p.CompanyId,
+                })
                 .HasDatabaseName("IX_course_version_pre_assignments_course_version_company")
                 .HasFilter("[deleted_at] IS NULL");
         });
@@ -1840,6 +1895,14 @@ public sealed partial class HrmsDbContext(
         });
 
         builder.Entity<LeaveType>().HasIndex(x => new { x.CompanyId, x.Name });
+        builder.Entity<LeavePeriod>().HasIndex(p => new { p.CompanyId, p.Label }).IsUnique();
+        builder.Entity<LeaveYearSetting>().HasIndex(s => s.CompanyId).IsUnique();
+        builder.Entity<LeaveYearSetting>(entity =>
+        {
+            entity.Property(e => e.StartMonth).HasColumnType("tinyint").HasConversion<byte>();
+
+            entity.Property(e => e.StartDay).HasColumnType("tinyint").HasConversion<byte>();
+        });
 
         builder.Entity<DepartmentShift>(entity =>
         {
@@ -1947,7 +2010,10 @@ public sealed partial class HrmsDbContext(
         builder.Entity<EmployeePcbReliefClaim>().ToTable("EmployeePcbReliefClaims");
 
         builder.Entity<EmployeePcbReliefClaim>().HasKey(x => x.Id);
-
+        builder.ApplyConfiguration(new EaStatementConfiguration());
+        builder.ApplyConfiguration(new EaStatementAuditConfiguration());
+        builder.ApplyConfiguration(new EaEmployerSettingsConfiguration());
+        
         builder
             .Entity<EmployeePcbReliefClaim>()
             .HasIndex(x => new
