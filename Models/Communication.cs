@@ -35,6 +35,16 @@ public sealed class CommunicationAudience
     public Guid ItemId { get; set; }
     public long CompanyId { get; set; }
     public CommunicationItem Item { get; set; } = null!;
+    public ICollection<CommunicationAudienceDepartment> Departments { get; set; } = [];
+}
+
+[Table("communication_audience_department")]
+[PrimaryKey(nameof(ItemId), nameof(CompanyId), nameof(DepartmentId))]
+public sealed class CommunicationAudienceDepartment
+{
+    public Guid ItemId { get; set; }
+    public long CompanyId { get; set; }
+    public long DepartmentId { get; set; }
 }
 
 [Table("communication_file")]
@@ -56,6 +66,7 @@ public sealed class CommunicationRead
     public Guid ItemId { get; set; }
     public long UserId { get; set; }
     public bool Dismissed { get; set; }
+    public DateTimeOffset? AcknowledgedAt { get; set; }
 }
 
 [Table("communication_history")]

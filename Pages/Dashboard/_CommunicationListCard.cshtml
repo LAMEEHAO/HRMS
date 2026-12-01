@@ -4,7 +4,8 @@
     var item = Model.Item;
     var badge = workspace.IsAnnouncements ? item.Category : workspace.Manage ? workspace.Status(item) : item.Category;
 }
-<a class="score-surface comms-record" asp-page="/Dashboard/Communications" asp-all-route-data="@workspace.Routes(item.Id)">
+<a class="score-surface comms-record" asp-page="/Dashboard/Communications" asp-all-route-data="@workspace.Routes(item.Id)"
+   data-announcement-popup="@(workspace.IsAnnouncements && !workspace.Manage ? $"announcement-detail-{item.Id}" : null)">
     <span class="score-icon" data-tone="@workspace.Tone(badge)">@await Html.PartialAsync("_CorporateKpiIcon", workspace.IsAnnouncements ? workspace.Icon(badge) : "book-open")</span>
     <div class="comms-record-body">
         <div class="comms-record-title"><h3>@item.Title</h3>

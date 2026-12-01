@@ -87,11 +87,11 @@
             </li>
         }
     </ul>
-    @if (missing.Length > 0)
+    @if (checks.Count > 0)
     {
         <div class="profile-completion" data-profile-completion data-checks="@checks.Count">
             <strong data-profile-progress-label>@L["Profile {0}% complete", completion]</strong>
-            <span class="profile-tooltip">
+            <span class="profile-tooltip" data-profile-checklist hidden="@(missing.Length == 0)">
                 <button type="button" class="score-icon-button" aria-label="@L["Profile completion checklist"]" aria-describedby="profile-checklist">
                     @await Html.PartialAsync("_CorporateKpiIcon", "info")
                 </button>
@@ -100,7 +100,7 @@
                 </span>
             </span>
             <progress value="@completion" max="100" aria-label="@L["Profile completeness"]"></progress>
-            <a href="@missing[0].Target" data-profile-complete>@L["Complete now"]</a>
+            <a href="@missing.FirstOrDefault().Target" data-profile-complete hidden="@(missing.Length == 0)">@L["Complete now"]</a>
         </div>
     }
 </section>

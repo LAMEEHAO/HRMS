@@ -1,0 +1,15 @@
+@model (HrmsLogin.Pages.Dashboard.CommunicationsModel Workspace, HrmsLogin.Models.CommunicationItem Item)
+@if (Model.Workspace.CanAcknowledge && Model.Workspace.PublishedForReading(Model.Item))
+{
+    @if (Model.Workspace.Acknowledged.Contains(Model.Item.Id))
+    {
+        <p><span class="score-pill" data-tone="complete">@await Html.PartialAsync("_CorporateKpiIcon", "met") Acknowledged</span></p>
+    }
+    else
+    {
+        <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Acknowledge"
+              asp-all-route-data="@Model.Workspace.Routes(Model.Item.Id, area: "employee")">
+            <button class="dashboard-button company-cancel-button">Acknowledge reading</button>
+        </form>
+    }
+}

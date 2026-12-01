@@ -1,7 +1,8 @@
 @model HrmsLogin.Pages.Dashboard.CommunicationsModel
 @{
     var role = Model.Definition.Slug;
-    var audienceCount = Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees);
+    var audienceCount = Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees)
+        + Model.Departments.Where(d => Model.Input.DepartmentIds.Contains(d.Id) && !Model.Input.CompanyIds.Contains(d.CompanyId)).Sum(d => d.Employees);
     var steps = new[] { "Content", "Audience", "Schedule", "Review" };
 }
 <dialog id="comms-editor" class="comms-sheet comms-editor score-workspace" data-comms-open="@(Model.OpenWizard ? "true" : null)" aria-labelledby="comms-editor-title">
@@ -74,15 +75,24 @@
         </section>
         <section class="comms-fields" data-comms-step hidden="@Model.IsAnnouncements">
             <fieldset>
-                <legend>Company audience</legend>
+                <legend>Audience</legend>
+                <p class="comms-muted">Select a whole company or choose individual departments within it.</p>
                 @foreach (var company in Model.Companies)
                 {
-                    <label class="comms-check"><input type="checkbox" name="Input.CompanyIds" value="@company.Id" checked="@Model.Input.CompanyIds.Contains(company.Id)" data-recipient-count="@company.Employees" />
-                        <span>@company.Name</span><small>@company.Employees active employees</small>
-                    </label>
+                    <fieldset data-company-audience>
+                        <legend>@company.Name</legend>
+                        <label class="comms-check"><input type="checkbox" name="Input.CompanyIds" value="@company.Id" checked="@Model.Input.CompanyIds.Contains(company.Id)" data-whole-company data-recipient-count="@company.Employees" />
+                            <span>Entire company</span><small>@company.Employees active employees</small>
+                        </label>
+                        @foreach (var department in Model.Departments.Where(d => d.CompanyId == company.Id))
+                        {
+                            <label class="comms-check"><input type="checkbox" name="Input.DepartmentIds" value="@department.Id" checked="@Model.Input.DepartmentIds.Contains(department.Id)" data-department data-recipient-count="@department.Employees" />
+                                <span>@department.Name</span><small>@department.Employees active employees</small>
+                            </label>
+                        }
+                    </fieldset>
                 }
                 <p role="status"><strong data-recipient-total>@audienceCount</strong> active employees</p>
-                <label class="comms-check"><input type="checkbox" disabled /> <span>Department</span><small>Coming soon</small></label>
                 @if (!Model.IsAnnouncements)
                 {
                     <label class="comms-check"><input asp-for="Input.CreateAnnouncement" /> Also create announcement</label>

@@ -1,0 +1,95 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@{
+    var attachments = Model.Attachments.Where(file => !file.Main).ToArray();
+    var audienceCount = Model.Companies.Where(c => Model.Input.CompanyIds.Contains(c.Id)).Sum(c => c.Employees)
+        + Model.Departments.Where(d => Model.Input.DepartmentIds.Contains(d.Id) && !Model.Input.CompanyIds.Contains(d.CompanyId)).Sum(d => d.Employees);
+}
+<dialog id="comms-editor" class="comms-sheet circular-editor" data-comms-open="@(Model.OpenWizard ? "true" : null)" aria-labelledby="comms-editor-title">
+    <header class="comms-sheet-head">
+        <h2 id="comms-editor-title">@(Model.Edit ? "Edit circular draft" : "Upload circular")</h2>
+        <button type="button" class="score-icon-button" data-close-comms aria-label="Close circular editor">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+    </header>
+    <form method="post" enctype="multipart/form-data" data-comms-editor data-circular-editor asp-page="/Dashboard/Communications" asp-page-handler="Save" asp-all-route-data="@Model.Routes(Model.Item?.Id)">
+        <input type="hidden" name="Input.ConfirmedCount" value="@audienceCount" data-confirmed-count />
+        <input asp-for="Input.Version" type="hidden" />
+        <div class="circular-editor-grid">
+            <section class="comms-fields" aria-label="Circular details">
+                <label>Title <span aria-hidden="true">*</span><small>Use a title employees can search for.</small><input asp-for="Input.Title" maxlength="180" required /><span asp-validation-for="Input.Title"></span></label>
+                <div class="comms-fields-pair">
+                    <label>Reference number <span aria-hidden="true">*</span><small>Use the reference printed on the circular.</small><input asp-for="Input.Reference" maxlength="80" required /><span asp-validation-for="Input.Reference"></span></label>
+                    <label>Category <span aria-hidden="true">*</span><small>Choose the category for the library.</small><select asp-for="Input.Category" required>
+                        @foreach (var category in HrmsLogin.Services.CommunicationsService.Categories) { <option value="@category">@category</option> }
+                    </select><span asp-validation-for="Input.Category"></span></label>
+                </div>
+                <label>Effective date <span aria-hidden="true">*</span><small>Date the circular takes effect.</small>
+                    <input name="Input.EffectiveDate" type="date" value="@Model.Input.EffectiveDate?.ToString("yyyy-MM-dd")" required /><span asp-validation-for="Input.EffectiveDate"></span>
+                </label>
+                <label class="comms-drop circular-drop" data-drop-zone>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "upload") <strong>Drag a PDF here or browse</strong><small>PDF, up to 20 MB</small>
+                    <input asp-for="Input.MainPdf" type="file" accept=".pdf,application/pdf" data-main-pdf aria-label="Choose main PDF" />
+                </label>
+                @if (Model.Input.MainOnFile) { <p class="comms-muted">The saved PDF is kept until you choose a replacement.</p> }
+                <div class="circular-file-preview" data-main-file-preview hidden>
+                    <iframe title="PDF first page preview" class="comms-thumbnail" data-pdf-thumbnail hidden></iframe>
+                    <div><strong data-main-file-name></strong><small data-main-file-size></small><progress max="100" value="100" aria-label="File ready to upload"></progress>
+                        <div class="announcement-controls">
+                            <button type="button" class="circular-link" data-replace-pdf>Replace</button>
+                            <button type="button" class="circular-link" data-remove-pdf>Remove</button>
+                        </div>
+                    </div>
+                </div>
+                <label class="comms-drop circular-drop" data-drop-zone>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "paperclip") <strong>Drag supporting files here or browse</strong><small>Up to 8 files, 10 MB each</small>
+                    <input asp-for="Input.Files" type="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.txt" multiple data-circular-files aria-label="Choose supporting files" />
+                </label>
+                <p class="comms-muted" data-circular-file-count data-saved-count="@attachments.Length" role="status">@attachments.Length of 8 files</p>
+                @foreach (var file in attachments)
+                { <span class="score-pill" data-tone="neutral">@file.Name · @Math.Ceiling(file.Size / 1024d) KB</span> }
+                <ul class="circular-file-chips" data-circular-file-chips></ul>
+                <p class="comms-form-error" data-file-error role="alert" hidden></p>
+            </section>
+            <section class="comms-fields circular-editor-audience" aria-label="Audience and publishing">
+                <fieldset>
+                    <legend>Audience</legend>
+                    <label class="score-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input type="search" data-audience-search placeholder="Search companies or departments" aria-label="Search companies or departments" /></label>
+                    <div class="circular-audience-options">
+                        @foreach (var company in Model.Companies)
+                        {
+                            <fieldset data-company-audience data-company-name="@company.Name">
+                                <legend>@company.Name</legend>
+                                <label class="comms-check circular-company-check"><input type="checkbox" name="Input.CompanyIds" value="@company.Id" checked="@Model.Input.CompanyIds.Contains(company.Id)" data-whole-company data-recipient-count="@company.Employees" />
+                                    <span>Entire company</span><small>@company.Employees employees</small>
+                                </label>
+                                @foreach (var department in Model.Departments.Where(d => d.CompanyId == company.Id))
+                                {
+                                    var selected = Model.Input.DepartmentIds.Contains(department.Id);
+                                    var empty = department.Employees == 0 && !selected;
+                                    <label class="comms-check circular-dept-check" data-department-name="@department.Name">
+                                        <input type="checkbox" name="Input.DepartmentIds" value="@department.Id" checked="@selected" disabled="@empty"
+                                               data-disabled-empty="@(empty ? "true" : null)" data-department data-recipient-count="@department.Employees" />
+                                        <span>@department.Name</span><small>@(department.Employees == 0 ? "No employees" : $"{department.Employees} employees")</small>
+                                    </label>
+                                }
+                            </fieldset>
+                        }
+                    </div>
+                    <p class="score-pill" data-tone="active" role="status">Will reach <strong data-recipient-total>@audienceCount</strong> employees</p>
+                </fieldset>
+                <fieldset>
+                    <legend>Publishing</legend>
+                    <label class="comms-check"><input asp-for="Input.CreateAnnouncement" role="switch" /> Also create announcement</label>
+                    <p class="comms-muted">Opens the announcement form linked to this circular after publishing.</p>
+                    <p class="comms-muted" data-circular-publish-summary>Publish · @audienceCount employees</p>
+                </fieldset>
+            </section>
+        </div>
+        @if (Model.Error is { } error && Model.OpenWizard) { <p class="comms-form-error circular-editor-error" role="alert">@error</p> }
+        <p class="comms-form-error" role="alert" data-comms-error hidden></p>
+        <footer class="comms-sheet-actions">
+            <button type="button" data-close-comms class="circular-link">Cancel</button>
+            <button class="dashboard-button company-cancel-button" name="intent" value="draft">Save draft</button>
+            <button class="dashboard-button circular-primary" name="intent" value="publish" data-confirm-publish
+                    aria-disabled="@(!Model.Access.Permission.CanApprove ? "true" : null)" title="@(!Model.Access.Permission.CanApprove ? "Approve permission is required" : null)">Publish</button>
+        </footer>
+    </form>
+</dialog>

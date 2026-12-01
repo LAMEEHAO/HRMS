@@ -134,6 +134,7 @@
     }, { passive: true });
     window.addEventListener("pagehide", saveNavScroll);
 
+    const accordionWorkspace = '[data-nav-group-code="MY_SPACE"], [data-nav-group-code="MY_TEAM"]';
     const normalize = (value) => value.toLocaleLowerCase().trim();
     const filterNavigation = (query) => {
         shell.querySelectorAll(".nav-group").forEach((group) => {
@@ -146,6 +147,9 @@
             });
             group.hidden = !matches;
             if (query && matches) group.open = true;
+            if (group.matches(accordionWorkspace)) {
+                group.dispatchEvent(new CustomEvent("my-space:filter", { detail: { query } }));
+            }
         });
 
         shell.querySelectorAll("[data-module-card]").forEach((card) => {
@@ -420,7 +424,7 @@
         const marker = source.querySelector("[data-sidebar-current-module]");
         const module = marker?.dataset.sidebarCurrentModule?.trim().toLowerCase();
         const dashboard = marker?.dataset.sidebarIsDashboard === "true";
-        const links = [...shell.querySelectorAll(".sidebar-navigation a[href]")];
+        const links = [...shell.querySelectorAll(".sidebar-navigation a[href]:not([data-my-space-pin-link])")];
         let activeLink = null;
         if (marker) {
             if (module) {
@@ -458,6 +462,7 @@
                 if (submenu && !shell.classList.contains("sidebar-collapsed")) submenu.inert = false;
             }
         });
+        shell.querySelectorAll(accordionWorkspace).forEach(group => group.dispatchEvent(new Event("my-space:route")));
         revealActiveNavLink();
     };
     syncSidebarSelection(new URL(window.location.href));

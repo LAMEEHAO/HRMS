@@ -39,7 +39,6 @@
         const flipper = modal.querySelector('#enameCardFlipper');
         const qr = modal.querySelector('.ename-qr-img');
         const logo = modal.querySelector('[data-ename-logo]');
-        const watermark = modal.querySelector('[data-ename-watermark]');
         const tabs = [...modal.querySelectorAll('[data-ename-face]')];
         const toast = modal.querySelector('.ename-toast');
         const download = modal.querySelector('.ename-export-main');
@@ -108,7 +107,6 @@
             ]);
             if (!modal.open) return;
             modal.querySelector('[data-ename-logo-help]').hidden = resolveLogo.status === 'fulfilled';
-            if (watermark && resolveLogo.status === 'fulfilled') watermark.src = logo.currentSrc || logo.src;
             if (qr && resolveQr.status === 'rejected') {
                 qr.closest('.ename-back-qr-zone').hidden = true;
                 modal.querySelector('.ename-missing-qr').hidden = false;
@@ -478,9 +476,7 @@
                     logoImage.onerror = null;
                     logoImage.removeAttribute('srcset');
                     logoImage.src = logo;
-                    const watermark = clonedFace.querySelector('[data-ename-watermark]');
-                    if (watermark) watermark.src = logo;
-                    await Promise.all([logoImage.decode(), watermark?.decode()]);
+                    await logoImage.decode();
                     logoImage.style.setProperty('display', 'block', 'important');
                     logoImage.nextElementSibling?.style.setProperty('display', 'none');
 

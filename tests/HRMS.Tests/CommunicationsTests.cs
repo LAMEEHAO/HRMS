@@ -19,6 +19,25 @@ using Xunit;
 
 namespace HRMS.Tests;
 
+public sealed class CommunicationAudienceQueryTests
+{
+    [Fact]
+    public void Employee_visibility_and_recipients_translate_department_filters()
+    {
+        using var db = new HrmsLogin.Data.HrmsDbContext(new DbContextOptionsBuilder<HrmsLogin.Data.HrmsDbContext>()
+            .UseSqlServer("Server=localhost;Database=QueryTranslationOnly;Integrated Security=true").Options);
+        var service = new CommunicationsService(db, null!, null!, null!);
+        var access = new CommunicationAccess(1, 2, new ModuleAccess(1, "announcements", "announcements",
+            "Announcements", "Communications", false, false, false, false, false, false));
+
+        var visibility = service.Visible(access, CommunicationsService.Announcements, DateTimeOffset.UtcNow, false).ToQueryString();
+        var recipients = service.Recipients(Guid.NewGuid()).ToQueryString();
+
+        Assert.Contains("communication_audience_department", visibility);
+        Assert.Contains("communication_audience_department", recipients);
+    }
+}
+
 public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
 {
     [Fact]
@@ -27,30 +46,41 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         var root = ModuleAuditNavigationMigrationTests.Root();
         var company = ModuleAuditTestSetup.Company();
         var otherCompany = ModuleAuditTestSetup.Company();
-        long userId;
+        long userId, excludedUserId, departmentId;
         await using (var db = fixture.NewContext())
         {
             db.AddRange(company, otherCompany);
             await db.SaveChangesAsync();
-            var employee = new Employee { CompanyId = company.Id, FullName = "Example employee", IsActive = true };
-            db.Add(employee);
+            var department = new Department { CompanyId = company.Id, DepartmentCode = "OPS", DepartmentName = "Operations" };
+            var excludedDepartment = new Department { CompanyId = company.Id, DepartmentCode = "FIN", DepartmentName = "Finance" };
+            db.AddRange(department, excludedDepartment);
+            await db.SaveChangesAsync();
+            departmentId = department.Id;
+            var employee = new Employee { CompanyId = company.Id, DepartmentId = department.Id, FullName = "Example employee", IsActive = true };
+            var excluded = new Employee { CompanyId = company.Id, DepartmentId = excludedDepartment.Id, FullName = "Other department employee", IsActive = true };
+            db.AddRange(employee, excluded);
             await db.SaveChangesAsync();
             var user = new UserAccount { EmployeeId = employee.Id, Email = "comms@gmail.com", IsActive = true };
-            db.Add(user);
+            var excludedUser = new UserAccount { EmployeeId = excluded.Id, Email = "comms-excluded@example.com", IsActive = true };
+            db.AddRange(user, excludedUser);
             await db.SaveChangesAsync();
             userId = user.Id;
+            excludedUserId = excludedUser.Id;
             var adminRole = new Role { RoleCode = "SUPER_ADMIN", RoleName = "Super Admin", IsActive = true };
             db.Add(adminRole);
             await db.SaveChangesAsync();
             db.UserRoles.Add(new UserRole { UserId = userId, RoleId = adminRole.Id, ValidFrom = new DateOnly(2020, 1, 1) });
             await db.SaveChangesAsync();
             await db.Database.ExecuteSqlRawAsync("""
-                DROP TABLE dbo.communication_read, dbo.communication_history, dbo.communication_file,
+                DROP TABLE dbo.communication_audience_department, dbo.communication_read, dbo.communication_history, dbo.communication_file,
                     dbo.communication_delivery, dbo.communication_audience, dbo.communication_templates, dbo.communication_items;
                 """);
             var migration = await File.ReadAllTextAsync(Path.Combine(root, "Database/209_Communications.sql"));
             await db.Database.ExecuteSqlRawAsync(migration);
             await db.Database.ExecuteSqlRawAsync(migration);
+            var audienceMigration = await File.ReadAllTextAsync(Path.Combine(root, "Database/211_CommunicationAudienceAndAcknowledgements.sql"));
+            await db.Database.ExecuteSqlRawAsync(audienceMigration);
+            await db.Database.ExecuteSqlRawAsync(audienceMigration);
             Assert.Equal(3, await db.Set<CommunicationTemplate>().CountAsync());
         }
 
@@ -61,7 +91,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton(new Identity(userId, company.Id, otherCompany.Id));
+        builder.Services.AddSingleton(new Identity(userId, excludedUserId, company.Id, otherCompany.Id));
         builder.Services.AddAuthentication("CommsTest").AddScheme<AuthenticationSchemeOptions, RequestAuthentication>("CommsTest", _ => { });
         builder.Services.AddAuthorization();
         builder.Services.AddHttpContextAccessor();
@@ -118,7 +148,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         var data = new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = token, ["Input.Title"] = "Planned maintenance", ["Input.Message"] = "Service window",
-            ["Input.Category"] = "Important", ["Input.CompanyIds"] = company.Id.ToString(), ["Input.ConfirmedCount"] = "1", ["intent"] = "publish"
+            ["Input.Category"] = "Important", ["Input.DepartmentIds"] = departmentId.ToString(), ["Input.ConfirmedCount"] = "1", ["intent"] = "publish"
         };
         using (var unmatched = await client.PostAsync(announcements, new FormUrlEncodedContent(data)))
             Assert.Equal(HttpStatusCode.BadRequest, unmatched.StatusCode);
@@ -136,12 +166,24 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.True(saved.StatusCode == HttpStatusCode.Redirect, await saved.Content.ReadAsStringAsync());
         var announcementDetails = saved.Headers.Location!.OriginalString;
         var detailHtml = await client.GetStringAsync(announcementDetails);
-        Assert.Contains("Available for manual sending to 0 employees", detailHtml);
+        Assert.Contains("1 eligible recipients · 0 sent", detailHtml);
+        var backLink = WebUtility.HtmlDecode(Regex.Match(detailHtml, "class=\"comms-back\" href=\"([^\"]+)\"").Groups[1].Value);
+        Assert.Equal(announcements, backLink.Split('?')[0]);
         Assert.Empty(mail.Messages);
         using (var testEmail = await client.PostAsync(FormAction(detailHtml, "Email"), new FormUrlEncodedContent(
             new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["test"] = "true" })))
             Assert.Equal(HttpStatusCode.Redirect, testEmail.StatusCode);
         Assert.StartsWith("[Test]", Assert.Single(mail.Messages).Subject);
+        Assert.Contains("data-announcement-admin", detailHtml);
+        Assert.Contains("Remind all pending (1)", detailHtml);
+        using (var reminder = await client.PostAsync(FormAction(detailHtml, "Remind"), new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["count"] = "1" })))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, reminder.StatusCode);
+            Assert.Contains("detailTab=ack", reminder.Headers.Location!.OriginalString);
+        }
+        Assert.Equal("comms@gmail.com", Assert.Single(mail.Messages, message =>
+            message.Subject == "Reminder to acknowledge: Planned maintenance").To);
         using (var duplicate = await client.PostAsync(FormAction(detailHtml, "Command"), new FormUrlEncodedContent(
             new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(detailHtml), ["command"] = "duplicate" })))
             Assert.Equal(HttpStatusCode.Redirect, duplicate.StatusCode);
@@ -185,7 +227,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         foreach (var (key, value) in new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = Token(circularAdmin), ["Input.Title"] = "Workplace circular", ["Input.Category"] = "HR",
-            ["Input.Reference"] = "HR-101", ["Input.EffectiveDate"] = "2026-11-27", ["Input.CompanyIds"] = company.Id.ToString(),
+            ["Input.Reference"] = "HR-101", ["Input.EffectiveDate"] = "2026-11-27", ["Input.DepartmentIds"] = departmentId.ToString(),
             ["Input.ConfirmedCount"] = "1", ["Input.CreateAnnouncement"] = "true", ["intent"] = "publish"
         }) upload.Add(new StringContent(value), key);
         upload.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.5\n%%EOF")), "Input.MainPdf", "circular.pdf");
@@ -210,11 +252,30 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Contains("announcement-detail", readHtml);
         var closeLink = WebUtility.HtmlDecode(Regex.Match(readHtml, "data-close-link=\"([^\"]+)\"").Groups[1].Value);
         Assert.Equal(announcements, closeLink.Split('?')[0]);
-        Assert.DoesNotContain("announcement-detail", await client.GetStringAsync(closeLink));
+        var listAfterClose = await client.GetStringAsync(closeLink);
+        Assert.DoesNotContain("data-comms-open=\"true\"", listAfterClose);
+        Assert.Contains("data-announcement-popup=\"announcement-detail-", listAfterClose);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.GetAsync(announcementDetails.Split('?')[0] + "?handler=Read")).StatusCode);
         var library = await client.GetStringAsync(circulars);
         Assert.Contains("November 2026", library);
         Assert.Contains("HR-101", library);
-        Assert.Contains("Circular PDF viewer", await client.GetStringAsync($"{circulars}/{circular.Id}"));
+        var circularDetail = await client.GetStringAsync($"{circulars}/{circular.Id}");
+        Assert.Contains("Circular PDF viewer", circularDetail);
+        foreach (var html in new[] { readHtml, circularDetail })
+        {
+            var action = FormAction(html, "Acknowledge");
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                using var acknowledged = await client.PostAsync(action, new FormUrlEncodedContent(
+                    new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(html) }));
+                Assert.Equal(HttpStatusCode.Redirect, acknowledged.StatusCode);
+            }
+        }
+        Assert.Equal(2, await check.Set<CommunicationRead>().CountAsync(read => read.AcknowledgedAt != null));
+        client.DefaultRequestHeaders.Add("X-Other-Department", "true");
+        Assert.DoesNotContain("Planned maintenance", await client.GetStringAsync(announcements));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
+        client.DefaultRequestHeaders.Remove("X-Other-Department");
         Assert.Equal("application/pdf", (await client.GetAsync(download)).Content.Headers.ContentType?.MediaType);
         client.DefaultRequestHeaders.Add("X-Other-Company", "true");
         Assert.DoesNotContain("Planned maintenance", await client.GetStringAsync(announcements));
@@ -222,6 +283,8 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         client.DefaultRequestHeaders.Remove("X-Other-Company");
         client.DefaultRequestHeaders.Remove("X-Employee");
         var archivePage = await client.GetStringAsync($"{circulars}/{circular.Id}");
+        Assert.Contains("1 of 1", archivePage);
+        Assert.DoesNotContain("Other department employee", archivePage);
         using var archived = await client.PostAsync(FormAction(archivePage, "Command"), new FormUrlEncodedContent(
             new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(archivePage), ["command"] = "archive" }));
         Assert.Equal(HttpStatusCode.Redirect, archived.StatusCode);
@@ -234,7 +297,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         Assert.Contains("Planned maintenance", await client.GetStringAsync(announcements + "?filter=Past"));
     }
 
-    private sealed record Identity(long UserId, long CompanyId, long OtherCompanyId);
+    private sealed record Identity(long UserId, long ExcludedUserId, long CompanyId, long OtherCompanyId);
     private sealed class RequestAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
         UrlEncoder encoder, Identity identity) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
@@ -242,7 +305,7 @@ public sealed class CommunicationsTests(SqlServerFixture fixture) : IClassFixtur
         {
             var company = Request.Headers.ContainsKey("X-Other-Company") ? identity.OtherCompanyId : identity.CompanyId;
             var user = new ClaimsPrincipal(new ClaimsIdentity([
-                new Claim(ClaimTypes.NameIdentifier, identity.UserId.ToString()),
+                new Claim(ClaimTypes.NameIdentifier, (Request.Headers.ContainsKey("X-Other-Department") ? identity.ExcludedUserId : identity.UserId).ToString()),
                 new Claim(ClaimTypes.Role, "HR_MANAGER"),
                 new Claim(CompanyClaims.CompanyId, company.ToString())
             ], Scheme.Name));

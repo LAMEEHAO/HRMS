@@ -329,14 +329,6 @@ public sealed class MyProfileModel(
                 ("email", contact.Email, Normalize(emergency.Email)),
                 ("isPrimary", contact.IsPrimary, emergency.IsPrimary));
 
-        if (emergency.IsPrimary)
-        {
-            var otherPrimaryContacts = await db.EmployeeEmergencyContacts
-                .Where(value => value.EmployeeId == Employee.Id && value.Id != contact.Id && value.IsPrimary)
-                .ToListAsync(cancellationToken);
-            foreach (var other in otherPrimaryContacts) other.IsPrimary = false;
-        }
-
         contact.ContactName = emergency.ContactName.Trim();
         contact.RelationshipId = emergency.RelationshipId;
         contact.ContactNumber = Normalize(emergency.ContactNumber);
@@ -344,7 +336,25 @@ public sealed class MyProfileModel(
         contact.IsPrimary = emergency.IsPrimary;
         audit.Record("EmployeeEmergencyContact", action, contact.Id, "Employee maintained their own emergency contact.",
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = emergencyChanges });
-        await db.SaveChangesAsync(cancellationToken);
+        if (emergency.IsPrimary)
+        {
+            // Clear the previous primary before saving the new one to satisfy the filtered unique index.
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async attemptToken =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable, attemptToken);
+                await db.EmployeeEmergencyContacts
+                    .Where(value => value.EmployeeId == contact.EmployeeId && value.Id != contact.Id && value.IsPrimary)
+                    .ExecuteUpdateAsync(update => update.SetProperty(value => value.IsPrimary, false), attemptToken);
+                await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, attemptToken);
+                await transaction.CommitAsync(attemptToken);
+                db.ChangeTracker.AcceptAllChanges();
+            }, cancellationToken);
+        }
+        else
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
         SuccessMessage = emergency.Id.HasValue ? HrmsLogin.Services.Localization.Loc.T("Emergency contact updated.") : HrmsLogin.Services.Localization.Loc.T("Emergency contact added.");
         return RedirectToProfile(roleDashboard, "emergency");

@@ -10,17 +10,40 @@
     var role = Model.Definition.Slug;
     var actionLabel = Model.IsAnnouncements ? "New announcement" : "Upload circular";
     var detail = Model.Item;
+    var circulars = !Model.IsAnnouncements;
 }
 <link rel="stylesheet" href="~/css/my-scorecard.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/communications.css" asp-append-version="true" />
-<div class="communications my-scorecard-page" data-comms>
+<div class="communications my-scorecard-page @(circulars ? "circular-workspace" : "")" data-comms>
+    @if (detail != null && (Model.Manage || circulars))
+    {
+        var list = CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase);
+        <header class="announcement-top">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a class="comms-back" href="@list">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @Model.Title</a>
+                <span aria-hidden="true">/</span><strong aria-current="page">@detail.Title</strong>
+            </nav>
+            @if (Model.Access.CanManage)
+            {
+                <nav class="score-view" aria-label="Workspace">
+                    <a data-page-transition="@(Model.Manage ? "off" : null)" asp-page="/Dashboard/Communications"
+                       asp-all-route-data="@Model.Routes(Model.Manage ? null : detail.Id, area: "employee", clear: true)"
+                       aria-current="@(!Model.Manage ? "page" : null)">Employee view</a>
+                    <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(Model.Manage ? detail.Id : null, area: "manage")"
+                       aria-current="@(Model.Manage ? "page" : null)">Admin view</a>
+                </nav>
+            }
+        </header>
+    }
+    else
+    {
     <header class="score-heading">
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">Dashboard</a><span aria-hidden="true">›</span>
             <span>Communications</span><span aria-hidden="true">›</span>
             @if (detail != null || Model.TemplatesPage)
             {
-                <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes()">@Model.Title</a>
+                <a href="@CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase)">@Model.Title</a>
             }
             else { <strong aria-current="page">@Model.Title</strong> }
         </nav>
@@ -35,12 +58,13 @@
             @if (Model.Access.CanManage && !Model.TemplatesPage)
             {
                 <nav class="score-view" aria-label="Workspace">
-                    <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "employee", clear: true)" aria-current="@(!Model.Manage ? "page" : null)">Employee view</a>
+                    <a data-page-transition="@(Model.IsAnnouncements && Model.Manage ? "off" : null)" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "employee", clear: true)" aria-current="@(!Model.Manage ? "page" : null)">Employee view</a>
                     <a asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes(area: "manage", clear: true)" aria-current="@(Model.Manage ? "page" : null)">Admin view</a>
                 </nav>
             }
         </div>
     </header>
+    }
 
     @if (Model.Notice is { } notice) { <div class="comms-toast" role="status">@await Html.PartialAsync("_CorporateKpiIcon", "met") @notice</div> }
     @if (Model.Error is { } error) { <div class="comms-toast comms-error" role="alert">@await Html.PartialAsync("_CorporateKpiIcon", "info") @error</div> }
@@ -49,6 +73,15 @@
     @if (Model.TemplatesPage)
     {
         @await Html.PartialAsync("_CommunicationTemplates", Model)
+    }
+    else if (circulars)
+    {
+        @if (detail == null) { @await Html.PartialAsync("_CircularList", Model) }
+        else { @await Html.PartialAsync("_CircularDetail", Model) }
+        @if (Model.Manage && (detail == null ? Model.Access.Permission.CanCreate : detail.Phase == "Draft" && Model.Access.Permission.CanEdit))
+        {
+            @await Html.PartialAsync("_CircularEditor", Model)
+        }
     }
     else
     {
@@ -152,6 +185,10 @@
                     @foreach (var item in Model.Items)
                     {
                         @await Html.PartialAsync("_CommunicationListCard", (Model, item))
+                        @if (!Model.Manage && item.Id != detail?.Id)
+                        {
+                            @await Html.PartialAsync("_AnnouncementPopup", (Model, item, false))
+                        }
                     }
                 </div>
             }
@@ -175,17 +212,11 @@
         {
             @if (Model.IsAnnouncements && !Model.Manage)
             {
-                <dialog class="comms-sheet score-workspace" id="announcement-detail" data-comms-open data-close-link="@CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase)" aria-labelledby="announcement-title">
-                    <header class="comms-sheet-head"><span class="score-pill" data-tone="@Model.Tone(detail.Category)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(detail.Category)) @detail.Category</span>
-                        <button class="score-icon-button" type="button" data-close-comms aria-label="Close announcement">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></header>
-                    <h2 id="announcement-title">@detail.Title</h2>
-                    <p class="comms-muted">@Model.ShownDate(detail).ToString("dd MMM yyyy")</p>
-                    <div class="comms-message">@detail.Message</div>
-                    @if (Model.Related is { } circular)
-                    {
-                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@role" asp-route-section="circulars" asp-route-id="@circular.Id" asp-route-workspace="employee">View circular</a>
-                    }
-                </dialog>
+                @await Html.PartialAsync("_AnnouncementPopup", (Model, detail, true))
+            }
+            else if (Model.IsAnnouncements)
+            {
+                @await Html.PartialAsync("_AnnouncementAdminDetail", Model)
             }
             else
             {

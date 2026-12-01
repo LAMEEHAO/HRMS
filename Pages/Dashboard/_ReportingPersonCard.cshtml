@@ -1,0 +1,16 @@
+@model (HrmsLogin.Services.ReportingRow Row, bool PositionView, int DirectCount, bool HasChildren)
+@{
+    var row = Model.Row;
+    var directCount = Model.DirectCount;
+    var hasChildren = Model.HasChildren;
+}
+<article class="reporting-person">
+    <div class="reporting-person-heading">@await Html.PartialAsync("_ProfilePhoto",new HrmsLogin.Models.ProfilePhotoView(row.Person.PhotoUrl,row.Person.Name,"reporting-avatar",row.Person.Id))<div><strong>@(Model.PositionView ? row.Person.Position : row.Person.Name)</strong><small>@row.Person.Number <span class="reporting-department">@row.Person.Department</span></small></div><span class="reporting-level-label">@(Model.PositionView ? row.Person.GradeCode ?? L["Unranked"].Value : L["Level {0}", row.Depth+1].Value)</span></div>
+    <div class="reporting-role"><span class="reporting-field-label">@(Model.PositionView ? L["Employee"] : L["Position"])</span><p>@(Model.PositionView ? row.Person.Name : row.Person.Position)</p></div>
+    @if (!Model.PositionView)
+    {
+        <div class="reporting-supervisor"><span class="reporting-field-label">@L["Reports to"]</span><p>@row.ReportsTo</p></div>
+        <div class="reporting-branch-actions"><span class="reporting-report-count">@(directCount==1?L["{0} direct report", directCount]:L["{0} direct reports", directCount])</span>@if(hasChildren){<button type="button" class="reporting-toggle" aria-expanded="true" aria-label="@L["Collapse reports under {0}", row.Person.Name]">@L["Collapse"]</button>}</div>
+        @if(row.Issue!=null){<span class="reporting-issue">@row.Issue</span>}
+    }
+</article>

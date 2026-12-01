@@ -1,0 +1,198 @@
+@model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@inject HrmsLogin.Services.CommunicationsService Communications
+@{
+    var item = Model.Item!;
+    var status = Model.Status(item);
+    var main = Model.Attachments.FirstOrDefault(file => file.Main);
+    var attachments = Model.Attachments.Where(file => !file.Main).ToArray();
+    var total = Model.Acknowledgements.Count;
+    var acknowledged = Model.Acknowledgements.Count(row => row.At.HasValue);
+    var pending = total - acknowledged;
+    var percent = total == 0 ? 0 : (int)Math.Round(100d * acknowledged / total);
+    var publisher = Model.History.FirstOrDefault(entry => entry.Action == "Published");
+    var announcementAccess = Model.Manage && Model.Related == null && status == "Published"
+        ? await Communications.AccessAsync(User, "announcements", Model.Request.HttpContext.RequestAborted) : null;
+    string? FileUrl(Guid id, bool inline = false) => Url.Page("/Dashboard/Communications", "File",
+        new { roleDashboard = Model.Definition.Slug, section = Model.Section, id = item.Id, file = id, inline, workspace = Model.Area });
+}
+<div class="circular-detail score-workspace" data-circular-detail>
+    <section class="score-surface announcement-hero circular-hero" aria-label="Circular">
+        <div>
+            @if (Model.Manage)
+            { <span class="score-pill" data-tone="@Model.Tone(status)">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(status)) @status</span> }
+            <h1>@item.Title</h1>
+            <div class="comms-meta">
+                <span class="score-pill" data-tone="neutral">Ref @item.Reference</span>
+                <span class="score-pill" data-tone="active">@item.Category</span>
+                <time datetime="@Model.LibraryDate(item).ToString("yyyy-MM-dd")">@Model.LibraryDate(item).ToString("dd MMM yyyy")</time>
+            </div>
+        </div>
+        <aside class="announcement-schedule">
+            @if (Model.Manage)
+            {
+            <strong>Audience</strong>
+            <div class="comms-meta">
+                @foreach (var target in Model.Audience)
+                {
+                    var company = Model.Companies.FirstOrDefault(c => c.Id == target.CompanyId);
+                    if (company == null) { continue; }
+                    if (target.Departments.Count == 0)
+                    { <span class="score-pill" data-tone="neutral">@company.Name · @company.Employees employees</span> }
+                    else
+                    {
+                        @foreach (var department in Model.Departments.Where(d => target.Departments.Any(t => t.DepartmentId == d.Id)))
+                        { <span class="score-pill" data-tone="neutral">@department.Name · @department.Employees employees</span> }
+                    }
+                }
+            </div>
+            <p class="comms-muted">
+                @if (item.PublishedAt is { } published)
+                {
+                    <span>Published @Model.DisplayDate(published).ToString("dd MMM yyyy, HH:mm")</span>
+                    @if (!string.IsNullOrWhiteSpace(publisher?.Actor)) { <span> · @publisher.Actor</span> }
+                }
+                else { <span>Publication pending</span> }
+            </p>
+            }
+            else
+            {
+                <strong>Document actions</strong>
+                @await Html.PartialAsync("_CommunicationAcknowledge", (Model, item))
+            }
+            <div class="announcement-controls">
+                @if (Model.Manage && item.Phase == "Draft")
+                { <button type="button" class="dashboard-button circular-primary" data-open-comms="comms-editor" aria-disabled="@(!Model.Access.Permission.CanEdit ? "true" : null)">Edit draft</button> }
+                @if (main != null)
+                { <a class="dashboard-button company-cancel-button" href="@FileUrl(main.Id)" download>Download PDF</a> }
+                @if (Model.Manage) { @await Html.PartialAsync("_CircularActions", (Model, item, false)) }
+            </div>
+        </aside>
+    </section>
+    @if (Model.Manage)
+    {
+    <div class="score-tiles circular-tiles" aria-label="Circular summary">
+        @foreach (var (label, value, icon, tone) in new[]
+        {
+            ("Recipients", total.ToString(), "user-check", "active"), ("Acknowledged", $"{acknowledged}/{total}", "met", "complete"),
+            ("Pending", pending.ToString(), "missing", "action"), ("Attachments", attachments.Length.ToString(), "paperclip", "neutral")
+        })
+        {
+            <div class="score-surface score-tile">
+                <span class="score-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span><strong>@value</strong><small>@label</small>
+                    @if (label == "Acknowledged") { <progress value="@percent" max="100" aria-label="Acknowledgement progress"></progress> }
+                </span>
+            </div>
+        }
+    </div>
+    }
+    <div class="announcement-columns circular-columns">
+        <section class="score-surface comms-section circular-panels">
+            @if (Model.Manage)
+            {
+            <div class="score-view announcement-tabs" role="tablist" aria-label="Circular details">
+                <span class="announcement-tab-indicator" aria-hidden="true"></span>
+                @foreach (var (key, label) in new[] { ("document", "Document"), ("ack", "Acknowledgements"), ("activity", "Activity") })
+                {
+                    <button id="circular-tab-@key" type="button" role="tab" aria-selected="@(key == "document" ? "true" : "false")"
+                            aria-controls="circular-panel-@key" data-circular-tab="@key">@label
+                        @if (key == "ack" && pending > 0) { <span class="score-pill" data-tone="soon">@pending pending</span> }
+                    </button>
+                }
+            </div>
+            }
+            <section id="circular-panel-document" role="@(Model.Manage ? "tabpanel" : null)" aria-labelledby="@(Model.Manage ? "circular-tab-document" : null)" class="announcement-tab-panel" data-circular-panel>
+                @if (main != null)
+                {
+                    <div class="circular-pdf-stage" data-circular-document>
+                        <div class="circular-pdf-toolbar">
+                            <h2>Document</h2>
+                            <a href="@FileUrl(main.Id, true)" target="_blank" rel="noopener" class="dashboard-button company-cancel-button" data-circular-fullscreen>Open full screen</a>
+                        </div>
+                        <iframe title="Circular PDF viewer" src="@FileUrl(main.Id, true)#page=1&amp;zoom=page-width" loading="lazy"></iframe>
+                    </div>
+                }
+                else { <p class="comms-muted">Upload the main PDF to preview this draft.</p> }
+            </section>
+            @if (Model.Manage)
+            {
+            <section id="circular-panel-ack" role="tabpanel" aria-labelledby="circular-tab-ack" class="announcement-tab-panel" data-circular-panel>
+                <h2>Acknowledgements</h2>
+                <p><strong>@acknowledged of @total · @(percent)%</strong></p>
+                <progress max="100" value="@percent" aria-label="Acknowledgement progress"></progress>
+                @if (total > 0)
+                {
+                    <div class="announcement-controls circular-ack-filters">
+                        <label class="score-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input type="search" aria-label="Search acknowledgements" placeholder="Search employees" data-circular-ack-search /></label>
+                        <select aria-label="Acknowledgement status" data-circular-ack-filter><option value="">All statuses</option><option value="ack">Acknowledged</option><option value="pending">Pending</option></select>
+                    </div>
+                    <div class="circular-table-wrap"><table class="comms-table circular-table circular-ack-table">
+                        <thead><tr><th scope="col">Employee</th><th scope="col">Company</th><th scope="col">Status</th></tr></thead>
+                        <tbody>
+                        @foreach (var row in Model.Acknowledgements)
+                        {
+                            var initials = string.Concat(row.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+                            <tr data-circular-ack-row="@(row.At.HasValue ? "ack" : "pending")" data-ack-name="@row.Name @row.Company">
+                                <td title="@row.Name"><span class="announcement-initials" aria-hidden="true">@initials</span> @row.Name</td>
+                                <td title="@row.Company">@row.Company</td>
+                                <td><span class="score-pill" data-tone="@(row.At.HasValue ? "complete" : "neutral")">@await Html.PartialAsync("_CorporateKpiIcon", row.At.HasValue ? "met" : "missing") @(row.At.HasValue ? "Acknowledged" : "Pending")</span>
+                                    @if (row.At is { } at) { <time datetime="@at.ToString("O")">@Model.DisplayDate(at).ToString("dd MMM, HH:mm")</time> }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table></div>
+                    <p hidden data-circular-ack-empty role="status">No employees match the filters.</p>
+                }
+                else { <p class="comms-muted">@(item.PublishedAt == null ? "Tracking begins when this circular is published." : "No employees with active accounts in the current audience.")</p> }
+            </section>
+            <section id="circular-panel-activity" role="tabpanel" aria-labelledby="circular-tab-activity" class="announcement-tab-panel" data-circular-panel>
+                <h2>Activity</h2>
+                @if (Model.History.Count == 0) { <p class="comms-muted">No activity yet.</p> }
+                <ol class="comms-history announcement-activity">
+                    @foreach (var entry in Model.History)
+                    {
+                        var date = Model.DisplayDate(entry.At);
+                        <li><span class="score-icon" data-tone="active">@await Html.PartialAsync("_CorporateKpiIcon", Model.Icon(entry.Action))</span>
+                            <div><strong>@entry.Action</strong>
+                                <small>@(entry.Actor ?? "HRMS") · <time datetime="@date.ToString("O")" title="@date.ToString("dd MMM yyyy, HH:mm:ss zzz")">@date.ToString("dd MMM, HH:mm")</time></small>
+                                @if (entry.Count is { } count) { <small>@(entry.Action == "Published" ? $"Published to {count} employees" : $"{count} employees")</small> }
+                            </div>
+                        </li>
+                    }
+                </ol>
+            </section>
+            }
+        </section>
+        <aside class="circular-sidebar">
+            <section class="score-surface comms-section">
+                <div class="circular-section-heading"><h2>Attachments</h2>
+                    @if (attachments.Length > 1) { <button type="button" class="circular-link" data-circular-download-all>Download all</button> }
+                </div>
+                @foreach (var file in attachments)
+                {
+                    <div class="comms-file">
+                        <span class="score-icon" data-tone="neutral">@await Html.PartialAsync("_CorporateKpiIcon", "paperclip")</span>
+                        <span><strong>@file.Name</strong><small>@System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant() · @Math.Ceiling(file.Size / 1024d) KB</small></span>
+                        <a href="@FileUrl(file.Id)" download class="score-icon-button" data-circular-download aria-label="Download @file.Name">@await Html.PartialAsync("_CorporateKpiIcon", "download")</a>
+                    </div>
+                }
+                @if (attachments.Length == 0) { <p class="comms-muted">No supporting files.</p> }
+            </section>
+            <section class="score-surface comms-section">
+                <h2>Related announcement</h2>
+                @if (Model.Related is { } related)
+                {
+                    <a class="score-pill" data-tone="active" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Definition.Slug"
+                       asp-route-section="announcements" asp-route-id="@related.Id" asp-route-workspace="employee">@related.Title</a>
+                }
+                else if (announcementAccess?.Permission.CanCreate == true)
+                {
+                    <a class="circular-link" asp-page="/Dashboard/Communications" asp-route-roleDashboard="@Model.Definition.Slug"
+                       asp-route-section="announcements" asp-route-circular="@item.Id" asp-route-workspace="manage">Link an announcement</a>
+                }
+                else { <p class="comms-muted">No linked announcement.</p> }
+            </section>
+        </aside>
+    </div>
+</div>

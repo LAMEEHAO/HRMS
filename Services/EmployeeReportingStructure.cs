@@ -1,7 +1,7 @@
 using HrmsLogin.Services.Localization;
 namespace HrmsLogin.Services;
 
-public sealed record ReportingPerson(long Id, string Number, string Name, string Department, string Position, long? SuperiorId, string? PhotoUrl = null);
+public sealed record ReportingPerson(long Id, string Number, string Name, string Department, string Position, long? SuperiorId, string? PhotoUrl = null, int? GradeLevel = null, string? GradeCode = null);
 public sealed record ReportingRow(ReportingPerson Person, int Depth, string ReportsTo, string? Issue);
 
 /// <summary>Read-only presentation of existing reporting links. Never repairs or persists relationships.</summary>

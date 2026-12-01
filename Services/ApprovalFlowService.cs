@@ -132,6 +132,7 @@ public sealed class ApprovalFlowService
 {
     /// <summary>Takes over a level whose configured approver cannot be used.</summary>
     public const string FallbackRoleCode = "HR_MANAGER";
+    private const string SystemDeveloperFallbackSetting = "approvals.fallback_system_developer";
 
     /// <summary>May decide any pending level (except their own request), so nothing gets stuck.</summary>
     public const string AdminRoleCode = "SUPER_ADMIN";
@@ -259,6 +260,12 @@ public sealed class ApprovalFlowService
                 ct
             );
         string RoleName(string code) => roleNames.TryGetValue(code, out var n) ? n : code;
+        var useSystemDeveloper = roleNames.ContainsKey("SYSTEM_DEVELOPER") && await _db.SystemSettings
+            .AsNoTracking()
+            .AnyAsync(setting => setting.CompanyId == input.CompanyId
+                && setting.SettingKey == SystemDeveloperFallbackSetting && setting.ValueJson == "{\"enabled\":true}"
+                && setting.IsActive && setting.DeletedAt == null, ct);
+        var fallbackRoleCode = useSystemDeveloper ? "SYSTEM_DEVELOPER" : FallbackRoleCode;
 
         var levels = flow.Levels.OrderBy(l => l.LevelOrder).ToList();
         var request = new ApprovalFlowRequest
@@ -325,12 +332,12 @@ public sealed class ApprovalFlowService
                 {
                     // No usable approver (not set up, no login, the applicant themself, or someone who
                     // already approves an earlier level, since one person cannot decide two levels):
-                    // HR takes the level.
+                    // The company's fallback group takes the level.
                     step.IsFallback = true;
-                    step.RoleCode = FallbackRoleCode;
+                    step.RoleCode = fallbackRoleCode;
                     step.AssignedLabel = sameAsEarlierLevel
-                        ? $"{RoleName(FallbackRoleCode)} (same {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} as an earlier level)"
-                        : $"{RoleName(FallbackRoleCode)} (no {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} available)";
+                        ? $"{RoleName(fallbackRoleCode)} (same {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} as an earlier level)"
+                        : $"{RoleName(fallbackRoleCode)} (no {ApprovalApproverType.Label(level.ApproverType).ToLowerInvariant()} available)";
                 }
             }
             request.Steps.Add(step);

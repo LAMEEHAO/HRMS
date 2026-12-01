@@ -1,4 +1,5 @@
 @model HrmsLogin.Pages.Dashboard.CommunicationsModel
+@inject Microsoft.AspNetCore.Routing.LinkGenerator CommunicationLinks
 @{
     var item = Model.Item!;
     var status = Model.Status(item);
@@ -7,7 +8,7 @@
     string? FileUrl(Guid file, bool inline = false) => Url.Page("/Dashboard/Communications", "File",
         new { roleDashboard = role, section = Model.Section, id = item.Id, file, inline, workspace = Model.Area });
 }
-<a class="comms-back" asp-page="/Dashboard/Communications" asp-all-route-data="@Model.Routes()">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") Back to @Model.Title</a>
+<a class="comms-back" href="@CommunicationLinks.GetPathByPage("/Dashboard/Communications", values: Model.Routes(), pathBase: Model.Request.PathBase)">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") Back to @Model.Title</a>
 <section class="score-surface comms-section">
     <div class="score-heading-row">
         <div>
@@ -62,7 +63,9 @@
     @if (Model.Manage)
     {
         <dl class="comms-facts">
-            <div><dt>Audience</dt><dd>@string.Join(", ", Model.Companies.Where(company => Model.Input.CompanyIds.Contains(company.Id)).Select(company => company.Name))</dd></div>
+            <div><dt>Audience</dt><dd>@string.Join(", ", Model.Companies.Where(company => Model.Input.CompanyIds.Contains(company.Id)).Select(company => company.Name)
+                .Concat(Model.Departments.Where(d => Model.Input.DepartmentIds.Contains(d.Id))
+                    .Select(d => $"{Model.Companies.First(c => c.Id == d.CompanyId).Name} · {d.Name}")))</dd></div>
             <div><dt>Publication</dt><dd>@(item.StartsAt.HasValue ? Model.ShownDate(item).ToString("dd MMM yyyy, HH:mm") : "Unscheduled")</dd></div>
             @if (Model.IsAnnouncements)
             { <div><dt>Expiry</dt><dd>@(item.EndsAt is { } end ? Model.DisplayDate(end).ToString("dd MMM yyyy, HH:mm") : "No expiry")</dd></div> }
@@ -84,6 +87,10 @@
             else { <p>Upload the main PDF to preview this draft.</p> }
         </section>
         <aside class="score-surface comms-section">
+            @if (!Model.Manage)
+            {
+                @await Html.PartialAsync("_CommunicationAcknowledge", (Model, item))
+            }
             <h2>Attachments</h2>
             @foreach (var file in Model.Attachments.Where(file => !file.Main))
             {
@@ -112,10 +119,13 @@ else if (Model.Related is { } relatedCircular)
             <p>Publishing queues email for eligible employees. Use Send email for eligible recipients who have not been queued.</p>
             <div class="comms-preview">
                 <span class="comms-muted">Email preview</span><h3>@item.Title</h3><p class="comms-message">@item.Message</p>
-                <span class="comms-email-link">Read more in HRMS</span>
+                @if (Model.HasPublicAnnouncementLink)
+                {
+                    <span class="comms-email-link">Read more in HRMS</span>
+                }
             </div>
             <p><strong>Available for manual sending to @Model.RecipientCount @(Model.RecipientCount == 1 ? "employee" : "employees")</strong> with eligible login emails.</p>
-            @if (!Model.MailReady) { <p class="comms-muted">Email delivery and an HTTPS HRMS address must be configured.</p> }
+            @if (!Model.MailReady) { <p class="comms-muted">Email delivery is disabled in the HRMS server settings.</p> }
             @{ var mailLocked = !Model.Access.Permission.CanApprove || status != "Active" || !Model.MailReady; }
             <form method="post" asp-page="/Dashboard/Communications" asp-page-handler="Email" asp-all-route-data="@Model.Routes(item.Id)">
                 <input type="hidden" name="count" value="@Model.RecipientCount" />
@@ -128,11 +138,43 @@ else if (Model.Related is { } relatedCircular)
             </form>
         </section>
     }
-    <section class="score-surface comms-section">
-        <nav class="score-view comms-tabs" aria-label="Activity views">
-            <a href="#comms-history" aria-current="page">History</a>
-            <button class="dashboard-button company-cancel-button" type="button" aria-disabled="true" title="Acknowledgements are coming soon">@await Html.PartialAsync("_CorporateKpiIcon", "lock") Acknowledgements</button>
-        </nav>
+    <section class="score-surface comms-section" aria-labelledby="comms-acknowledgements">
+        <h2 id="comms-acknowledgements">Acknowledgements</h2>
+        @if (!item.PublishedAt.HasValue || Model.Status(item) == "Scheduled")
+        {
+            <p class="comms-muted">Tracking begins when this item goes live.</p>
+        }
+        else if (Model.Acknowledgements.Count == 0)
+        {
+            <p class="comms-muted">There are no employees with active accounts in your current audience scope.</p>
+        }
+        else
+        {
+            <p><strong>@Model.Acknowledgements.Count(row => row.At.HasValue) of @Model.Acknowledgements.Count</strong> acknowledged in the current audience you manage.</p>
+            <div class="comms-table-scroll">
+                <table class="comms-table">
+                    <thead><tr><th scope="col">Employee</th><th scope="col">Company</th><th scope="col">Acknowledgement</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Model.Acknowledgements)
+                        {
+                            <tr>
+                                <td>@row.Name</td><td>@row.Company</td>
+                                <td>
+                                    @if (row.At is { } at)
+                                    {
+                                        <span class="score-pill" data-tone="complete">Acknowledged</span>
+                                        <time datetime="@at.ToString("O")">@Model.DisplayDate(at).ToString("dd MMM yyyy, HH:mm")</time>
+                                    }
+                                    else { <span class="score-pill" data-tone="neutral">Pending</span> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+    <section class="score-surface comms-section" aria-labelledby="comms-history">
         <h2 id="comms-history">@(Model.IsAnnouncements ? "Publication and email history" : "Publication history")</h2>
         @if (Model.Deliveries.Count > 0)
         {

@@ -47,12 +47,9 @@ public sealed class CommunicationsEmailWorker(IServiceScopeFactory scopeFactory,
 
             var item = await db.Set<CommunicationItem>().AsNoTracking().SingleOrDefaultAsync(i => i.Id == delivery.ItemId &&
                 i.Audience.Any(a => a.CompanyId == delivery.CompanyId), ct);
-            var eligible = await (from user in db.Users
-                join employee in db.Employees on user.EmployeeId equals employee.Id
-                where user.Id == delivery.UserId && user.IsActive && user.DeletedAt == null && user.Email == delivery.Address
-                    && employee.CompanyId == delivery.CompanyId && employee.IsActive && employee.DeletedAt == null
-                    && db.Companies.Any(c => c.Id == delivery.CompanyId && c.IsActive && c.DeletedAt == null)
-                select user.Id).AnyAsync(ct);
+            var communications = scope.ServiceProvider.GetRequiredService<CommunicationsService>();
+            var eligible = await communications.AudienceAccounts(delivery.ItemId).AnyAsync(account =>
+                account.Id == delivery.UserId && account.CompanyId == delivery.CompanyId && account.Email == delivery.Address, ct);
             var state = "Skipped";
             if (eligible && item != null && CommunicationsService.Status(item, now) == "Active")
             {

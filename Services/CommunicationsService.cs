@@ -10,6 +10,7 @@ public sealed record CommunicationAccess(long CompanyId, long UserId, ModuleAcce
     public bool CanManage => Permission.CanCreate || Permission.CanEdit || Permission.CanApprove || Permission.CanDelete;
 }
 public sealed record CommunicationCompany(long Id, string Name, int Employees);
+public sealed record CommunicationDepartment(long Id, long CompanyId, string Name, int Employees);
 public sealed record CommunicationBanner(Guid Id, string Title, string Message, string Category);
 
 public sealed class CommunicationsService(HrmsDbContext db, INavigationPermissionService navigation,
@@ -28,12 +29,18 @@ public sealed class CommunicationsService(HrmsDbContext db, INavigationPermissio
         return access is not { DataScope: "COMPANY" or "ORGANIZATION" } ? null : new(company, userId, access);
     }
 
-    public IQueryable<CommunicationItem> Visible(CommunicationAccess access, string kind, DateTimeOffset now, bool managing) =>
-        db.Set<CommunicationItem>().Where(item => item.Kind == kind &&
+    public IQueryable<CommunicationItem> Visible(CommunicationAccess access, string kind, DateTimeOffset now, bool managing)
+    {
+        var accounts = ActiveAccounts();
+        return db.Set<CommunicationItem>().Where(item => item.Kind == kind &&
             (managing && access.CanManage
                 ? item.CompanyId == access.CompanyId
                 : item.Phase == "Published" && item.StartsAt <= now &&
-                    item.Audience.Any(audience => audience.CompanyId == access.CompanyId)));
+                    item.Audience.Any(audience => audience.CompanyId == access.CompanyId &&
+                        (!audience.Departments.Any() || accounts.Any(account =>
+                            account.Id == access.UserId && account.CompanyId == access.CompanyId &&
+                            audience.Departments.Any(department => department.DepartmentId == account.DepartmentId))))));
+    }
 
     public static string Status(CommunicationItem item, DateTimeOffset now)
     {
@@ -82,24 +89,38 @@ public sealed class CommunicationsService(HrmsDbContext db, INavigationPermissio
             .ToListAsync(ct);
     }
 
-    public IQueryable<Recipient> EligibleRecipients() =>
+    public async Task<IReadOnlyList<CommunicationDepartment>> DepartmentsAsync(long[] companyIds, CancellationToken ct) =>
+        await db.Departments.Where(d => companyIds.Contains(d.CompanyId) && d.IsActive && d.DeletedAt == null)
+            .OrderBy(d => d.DepartmentName)
+            .Select(d => new CommunicationDepartment(d.Id, d.CompanyId, d.DepartmentName,
+                db.Employees.Count(e => e.CompanyId == d.CompanyId && e.DepartmentId == d.Id && e.IsActive && e.DeletedAt == null)))
+            .ToListAsync(ct);
+
+    public IQueryable<Recipient> ActiveAccounts() =>
         from employee in db.Employees
         join user in db.Users on employee.Id equals user.EmployeeId
         join company in db.Companies on employee.CompanyId equals company.Id
         where company.IsActive && company.DeletedAt == null && employee.IsActive && employee.DeletedAt == null
-            && user.IsActive && user.DeletedAt == null && user.Email != ""
-        select new Recipient { Id = user.Id, CompanyId = employee.CompanyId, Email = user.Email };
+            && user.IsActive && user.DeletedAt == null
+        select new Recipient { Id = user.Id, CompanyId = employee.CompanyId, DepartmentId = employee.DepartmentId,
+            Email = user.Email, Name = employee.FullName };
+
+    public IQueryable<Recipient> AudienceAccounts(Guid itemId) =>
+        ActiveAccounts().Where(account => db.Set<CommunicationAudience>().Any(audience =>
+            audience.ItemId == itemId && audience.CompanyId == account.CompanyId &&
+            (!audience.Departments.Any() || audience.Departments.Any(d => d.DepartmentId == account.DepartmentId))));
 
     public IQueryable<Recipient> Recipients(Guid itemId) =>
-        EligibleRecipients().Where(recipient => db.Set<CommunicationAudience>()
-            .Any(audience => audience.ItemId == itemId && audience.CompanyId == recipient.CompanyId)
-            && !db.Set<CommunicationDelivery>().Any(delivery => delivery.ItemId == itemId && delivery.UserId == recipient.Id));
+        AudienceAccounts(itemId).Where(recipient => recipient.Email != "" &&
+            !db.Set<CommunicationDelivery>().Any(delivery => delivery.ItemId == itemId && delivery.UserId == recipient.Id));
 
     public sealed record Recipient
     {
         public long Id { get; init; }
         public long CompanyId { get; init; }
+        public long DepartmentId { get; init; }
         public required string Email { get; init; }
+        public required string Name { get; init; }
     }
 
     public async Task<IReadOnlyList<CommunicationBanner>> BannersAsync(ClaimsPrincipal user, CancellationToken ct)

@@ -2242,5 +2242,14 @@
   "← Back to list": "← 返回列表",
   "↓ Download bulk template": "↓ 下载批量模板",
   "↓ Download candidate form": "↓ 下载候选人表格",
-  "Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer.": "选择一名或多名员工（最多 100 名），然后选择其评估人和可选的 HR 终审人。"
+  "Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer.": "选择一名或多名员工（最多 100 名），然后选择其评估人和可选的 HR 终审人。",
+  "Explore your company by reporting line or position grade.": "按汇报关系或职位职级查看公司架构。",
+  "Downloads the current position hierarchy.": "下载当前的职位层级。",
+  "Position hierarchy": "职位层级",
+  "Organisation chart view": "组织架构图视图",
+  "Reporting lines": "汇报关系",
+  "Unranked positions": "未分级职位",
+  "Unranked": "未分级",
+  "Connector lines show the order of job grades, from highest to lowest.": "连线表示职级从高到低的顺序。",
+  "Generated {0} · Current filtered position hierarchy": "生成于 {0} · 当前筛选后的职位层级"
 }
