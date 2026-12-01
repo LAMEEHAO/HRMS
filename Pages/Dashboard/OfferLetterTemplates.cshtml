@@ -538,7 +538,7 @@
     }
 
     .tpl-dialog.tpl-dialog-form {
-        width: min(640px, 94vw);
+        width: min(600px, 94vw);
     }
 
     .tpl-dialog.tpl-dialog-preview {
@@ -551,43 +551,319 @@
         flex-direction: column;
         height: 100%;
         max-height: 92vh;
+        overflow: hidden;
+    }
+
+    .tpl-dialog-shell > form {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+        margin: 0;
     }
 
     .tpl-dialog-header {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
-        gap: 12px;
-        padding: 18px 22px;
+        align-items: center;
+        gap: 14px;
+        padding: 16px 22px;
         border-bottom: 1px solid var(--dash-border, #e2e8f0);
         background: var(--dash-canvas, #f8fafc);
+        flex: 0 0 auto;
+    }
+
+    .tpl-dialog-header-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+    }
+
+    .tpl-dialog-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--dash-blue, #4358ed);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        box-shadow: 0 6px 16px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.28);
     }
 
     .tpl-dialog-header h3 {
-        margin: 0;
-        font-size: 1.1rem;
-        font-weight: 700;
+        margin: 0 0 2px;
+        font-size: 1.12rem;
+        font-weight: 800;
+        color: var(--dash-ink, #18222d);
+    }
+
+    .tpl-dialog-subtitle {
+        display: block;
+        color: var(--dash-muted, #68717e);
+        font-size: 0.84rem;
     }
 
     .tpl-dialog-close {
-        background: none;
-        border: 1px solid transparent;
-        border-radius: 8px;
-        font-size: 1.4rem;
+        width: 36px;
+        height: 36px;
+        display: inline-grid;
+        place-items: center;
+        background: var(--dash-surface, #ffffff);
+        border: 1px solid var(--dash-border, #e1e6f0);
+        border-radius: 10px;
+        font-size: 1.25rem;
         line-height: 1;
-        padding: 4px 10px;
         cursor: pointer;
         color: var(--dash-muted, #64748b);
+        flex: 0 0 auto;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
 
     .tpl-dialog-close:hover {
         background: var(--dash-blue-soft, #eef1ff);
+        border-color: var(--dash-accent-border, #dfe4ff);
         color: var(--dash-blue-deep, #24338f);
     }
 
     .tpl-dialog-body {
-        padding: 20px 22px;
+        padding: 16px 22px;
+        flex: 1 1 auto;
+        min-height: 0;
         overflow-y: auto;
+    }
+
+    .tpl-modal-form {
+        display: grid;
+        gap: 12px;
+    }
+
+    .tpl-field {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .tpl-field-label {
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: var(--dash-ink, #18222d);
+    }
+
+    .tpl-required {
+        color: #dc2626;
+    }
+
+    .tpl-optional {
+        font-weight: 500;
+        color: var(--dash-muted, #68717e);
+    }
+
+    .tpl-input,
+    .tpl-textarea {
+        width: 100%;
+        padding: 10px 13px;
+        border-radius: 10px;
+        border: 1px solid var(--dash-border, #dfe4ee);
+        background: var(--dash-surface, #ffffff);
+        color: var(--dash-ink, #18222d);
+        font-size: 0.9rem;
+        font-family: inherit;
+        outline: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .tpl-input:focus,
+    .tpl-textarea:focus {
+        border-color: var(--dash-blue, #4358ed);
+        box-shadow: 0 0 0 3px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.16);
+    }
+
+    .tpl-textarea {
+        resize: vertical;
+        min-height: 62px;
+    }
+
+    .tpl-field-row-title-ver {
+        display: grid;
+        grid-template-columns: 1fr 165px;
+        gap: 14px;
+        align-items: start;
+    }
+
+    .tpl-file-input-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .tpl-upload-dropzone {
+        position: relative;
+        border: 1.5px dashed var(--dash-accent-border, #c7d2fe);
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--dash-blue-soft, #eef1ff) 55%, var(--dash-surface, #ffffff));
+        padding: 18px 16px;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .tpl-upload-dropzone:hover,
+    .tpl-upload-dropzone.is-dragover {
+        border-color: var(--dash-blue, #4358ed);
+        background: var(--dash-blue-soft, #eef1ff);
+        box-shadow: 0 8px 20px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.12);
+    }
+
+    .tpl-upload-dropzone.is-invalid {
+        border-color: #dc2626;
+        background: #fef2f2;
+    }
+
+    .tpl-drop-empty {
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+    }
+
+    .tpl-drop-empty[hidden],
+    .tpl-drop-selected[hidden],
+    .tpl-field-error[hidden] {
+        display: none;
+    }
+
+    .tpl-drop-icon-circle {
+        width: 50px;
+        height: 50px;
+        border-radius: 999px;
+        background: var(--dash-surface, #ffffff);
+        color: var(--dash-blue, #4358ed);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 4px 14px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.22);
+        margin-bottom: 4px;
+    }
+
+    .tpl-drop-title {
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: var(--dash-ink, #18222d);
+    }
+
+    .tpl-drop-or {
+        font-size: 0.8rem;
+        color: var(--dash-muted, #68717e);
+    }
+
+    .tpl-drop-pills {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 6px;
+    }
+
+    .tpl-drop-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .tpl-drop-pill.is-pdf {
+        background: #fde8e8;
+        color: #b91c1c;
+    }
+
+    .tpl-drop-pill.is-docx {
+        background: #e0ecff;
+        color: #1d4ed8;
+    }
+
+    .tpl-drop-selected {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: left;
+        background: var(--dash-surface, #ffffff);
+        border: 1px solid var(--dash-accent-border, #dfe4ff);
+        border-radius: 12px;
+        padding: 12px 14px;
+        cursor: default;
+    }
+
+    .tpl-drop-selected-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .tpl-drop-selected-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--dash-ink, #18222d);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .tpl-drop-selected-size {
+        font-size: 0.78rem;
+        color: var(--dash-muted, #68717e);
+    }
+
+    .tpl-drop-selected-actions {
+        display: flex;
+        gap: 6px;
+        flex: 0 0 auto;
+    }
+
+    .tpl-field-error {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #dc2626;
+    }
+
+    .tpl-chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 2px;
+    }
+
+    .tpl-chip {
+        padding: 5px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--dash-border, #dfe4ee);
+        background: var(--dash-surface, #ffffff);
+        color: var(--dash-ink, #18222d);
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .tpl-chip:hover {
+        border-color: var(--dash-accent-border, #dfe4ff);
+        background: var(--dash-blue-soft, #eef1ff);
+        color: var(--dash-blue-deep, #24338f);
+    }
+
+    .tpl-chip.is-selected {
+        background: var(--dash-blue-soft, #eef1ff);
+        border-color: var(--dash-blue, #4358ed);
+        color: var(--dash-blue-deep, #24338f);
     }
 
     .tpl-dialog-footer {
@@ -598,6 +874,7 @@
         padding: 14px 22px;
         border-top: 1px solid var(--dash-border, #e2e8f0);
         background: var(--dash-canvas, #f8fafc);
+        flex: 0 0 auto;
     }
 
     .tpl-preview-stage {
@@ -651,6 +928,9 @@
         }
         .tpl-header-subrow {
             grid-template-columns: 1fr 1fr;
+        }
+        .tpl-field-row-title-ver {
+            grid-template-columns: 1fr;
         }
     }
 </style>
@@ -872,43 +1152,107 @@
     <dialog id="uploadTemplateModal" class="tpl-dialog tpl-dialog-form" aria-labelledby="uploadTemplateTitle">
         <div class="tpl-dialog-shell">
             <header class="tpl-dialog-header">
-                <div>
-                    <h3 id="uploadTemplateTitle">@L["Upload Master Offer Template"]</h3>
-                    <small style="color:var(--dash-muted, #64748b);">@L["Accepted formats: Word (.docx) or PDF (.pdf), up to 10 MB."]</small>
+                <div class="tpl-dialog-header-left">
+                    <span class="tpl-dialog-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                    </span>
+                    <div>
+                        <h3 id="uploadTemplateTitle">@L["Upload Master Offer Template"]</h3>
+                        <span class="tpl-dialog-subtitle">@L["Add a blank template for HR to fill in and export."]</span>
+                    </div>
                 </div>
                 <button type="button" class="tpl-dialog-close" data-tpl-close aria-label="@L["Close"]">&times;</button>
             </header>
-            <form method="post" asp-page-handler="Upload" asp-route-roleDashboard="@role" enctype="multipart/form-data">
+            <form method="post" asp-page-handler="Upload" asp-route-roleDashboard="@role" enctype="multipart/form-data" id="uploadTemplateForm">
                 <div class="tpl-dialog-body">
-                    <div id="uploadDropNotice" class="tpl-current-file" style="margin-bottom:14px;" hidden>
-                        <strong>@L["Attached file:"]</strong> <span id="uploadDropFileName"></span>
-                    </div>
-                    <div class="company-form-grid">
-                        <label>
-                            <span>@L["Template Title *"]</span>
-                            <input type="text" name="title" id="uploadTemplateTitleInput" required maxlength="200" placeholder="@L["e.g., Standard Offer Letter"]" />
-                        </label>
-                        <label>
-                            <span>@L["Employment Category (optional)"]</span>
-                            <input type="text" name="employmentTypeLabel" maxlength="100" placeholder="@L["e.g., Default, Executive, Internship"]" />
-                        </label>
-                        <label>
-                            <span>@L["Version Label"]</span>
-                            <input type="text" name="versionLabel" value="v1.0" maxlength="50" placeholder="v1.0" />
-                        </label>
-                        <label>
-                            <span>@L["Template File (.docx or .pdf, max 10 MB) *"]</span>
-                            <input type="file" name="templateFile" id="uploadTemplateFileInput" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required />
-                        </label>
-                        <label class="span-two">
-                            <span>@L["Usage Notes / Description (optional)"]</span>
-                            <textarea name="description" rows="2" maxlength="1000" placeholder="@L["e.g., Use for full-time Malaysian employees with 3-month probation."]"></textarea>
+                    <div class="tpl-modal-form">
+                        <div class="tpl-field">
+                            <span class="tpl-field-label">@L["Template file"] <span class="tpl-required">*</span></span>
+                            <input type="file"
+                                   name="templateFile"
+                                   id="uploadTemplateFileInput"
+                                   class="tpl-file-input-hidden"
+                                   accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                            <div id="uploadDropzone" class="tpl-upload-dropzone" tabindex="0" role="button" aria-label="@L["Choose or drop template file"]">
+                                <div id="uploadDropEmpty" class="tpl-drop-empty">
+                                    <div class="tpl-drop-icon-circle" aria-hidden="true">
+                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                            <polyline points="14 2 14 8 20 8"></polyline>
+                                            <line x1="12" y1="18" x2="12" y2="12"></line>
+                                            <polyline points="9 15 12 12 15 15"></polyline>
+                                        </svg>
+                                    </div>
+                                    <div class="tpl-drop-title">@L["Drag and drop your file here"]</div>
+                                    <div class="tpl-drop-or">@L["or"]</div>
+                                    <button type="button" id="uploadBrowseBtn" class="tpl-btn tpl-btn-secondary" style="padding: 8px 18px;">
+                                        @L["Browse files"]
+                                    </button>
+                                    <div class="tpl-drop-pills">
+                                        <span class="tpl-drop-pill is-pdf">PDF</span>
+                                        <span class="tpl-drop-pill is-docx">DOCX</span>
+                                        <span class="tpl-drop-pill">@L["Max 10 MB"]</span>
+                                    </div>
+                                </div>
+
+                                <div id="uploadDropSelected" class="tpl-drop-selected" hidden>
+                                    <div class="tpl-drop-selected-meta">
+                                        <span id="uploadSelectedExt" class="tpl-file-badge" style="width:40px;height:40px;">FILE</span>
+                                        <div style="min-width:0;">
+                                            <div id="uploadSelectedName" class="tpl-drop-selected-name"></div>
+                                            <div id="uploadSelectedSize" class="tpl-drop-selected-size"></div>
+                                        </div>
+                                    </div>
+                                    <div class="tpl-drop-selected-actions">
+                                        <button type="button" id="uploadChangeFileBtn" class="tpl-btn tpl-btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">@L["Change file"]</button>
+                                        <button type="button" id="uploadClearFileBtn" class="tpl-btn tpl-btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">@L["Clear"]</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <span id="uploadFileError" class="tpl-field-error" role="alert" hidden></span>
+                        </div>
+
+                        <div class="tpl-field-row-title-ver">
+                            <label class="tpl-field">
+                                <span class="tpl-field-label">@L["Template title"] <span class="tpl-required">*</span></span>
+                                <input type="text" name="title" id="uploadTemplateTitleInput" class="tpl-input" required maxlength="200" placeholder="@L["e.g., Standard Offer Letter"]" />
+                            </label>
+                            <label class="tpl-field">
+                                <span class="tpl-field-label">@L["Version label"]</span>
+                                <input type="text" name="versionLabel" class="tpl-input" value="v1.0" maxlength="50" placeholder="v1.0" />
+                            </label>
+                        </div>
+
+                        <div class="tpl-field">
+                            <label for="uploadTemplateEmpType" class="tpl-field-label">@L["Employment category"] <span class="tpl-optional">@L["(optional)"]</span></label>
+                            <input type="text" name="employmentTypeLabel" id="uploadTemplateEmpType" class="tpl-input" maxlength="100" placeholder="@L["e.g., Default, Executive, Internship"]" />
+                            <div class="tpl-chip-row" aria-label="@L["Quick category suggestions"]">
+                                <button type="button" class="tpl-chip" data-tpl-category-chip="Default" data-tpl-target="uploadTemplateEmpType">@L["Default"]</button>
+                                <button type="button" class="tpl-chip" data-tpl-category-chip="Executive" data-tpl-target="uploadTemplateEmpType">@L["Executive"]</button>
+                                <button type="button" class="tpl-chip" data-tpl-category-chip="Internship" data-tpl-target="uploadTemplateEmpType">@L["Internship"]</button>
+                            </div>
+                        </div>
+
+                        <label class="tpl-field">
+                            <span class="tpl-field-label">@L["Usage notes / description"] <span class="tpl-optional">@L["(optional)"]</span></span>
+                            <textarea name="description" class="tpl-textarea" rows="2" maxlength="1000" placeholder="@L["e.g., Use for full-time Malaysian employees with 3-month probation."]"></textarea>
                         </label>
                     </div>
                 </div>
                 <footer class="tpl-dialog-footer">
                     <button type="button" class="tpl-btn tpl-btn-secondary" data-tpl-close>@L["Cancel"]</button>
-                    <button type="submit" class="tpl-btn tpl-btn-primary">@L["Upload Template"]</button>
+                    <button type="submit" class="tpl-btn tpl-btn-primary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        @L["Upload Template"]
+                    </button>
                 </footer>
             </form>
         </div>
@@ -924,7 +1268,7 @@
                     <span id="previewTemplateVersion" class="tpl-version-chip">v1.0</span>
                 </div>
                 <h3 id="previewTemplateTitle">@L["Template Preview"]</h3>
-                <small id="previewTemplateMeta" style="color:var(--dash-muted, #64748b);"></small>
+                <small id="previewTemplateMeta" class="tpl-dialog-subtitle"></small>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <a id="previewTemplateNewTab" class="tpl-btn tpl-btn-secondary" href="#" target="_blank" rel="noopener">
@@ -948,38 +1292,57 @@
     <dialog id="editTemplateModal" class="tpl-dialog tpl-dialog-form" aria-labelledby="editTemplateTitle">
         <div class="tpl-dialog-shell">
             <header class="tpl-dialog-header">
-                <div>
-                    <h3 id="editTemplateTitle">@L["Edit Template / Upload New Version"]</h3>
-                    <small style="color:var(--dash-muted, #64748b);">@L["Update the template details or upload a replacement .docx / .pdf file."]</small>
+                <div class="tpl-dialog-header-left">
+                    <span class="tpl-dialog-icon" aria-hidden="true">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                        </svg>
+                    </span>
+                    <div>
+                        <h3 id="editTemplateTitle">@L["Edit Template / Upload New Version"]</h3>
+                        <span class="tpl-dialog-subtitle">@L["Update the template details or upload a replacement .docx / .pdf file."]</span>
+                    </div>
                 </div>
                 <button type="button" class="tpl-dialog-close" data-tpl-close aria-label="@L["Close"]">&times;</button>
             </header>
             <form method="post" asp-page-handler="Replace" asp-route-roleDashboard="@role" enctype="multipart/form-data">
                 <input type="hidden" name="id" id="editTemplateId" />
                 <div class="tpl-dialog-body">
-                    <div class="company-form-grid">
-                        <label>
-                            <span>@L["Template Title *"]</span>
-                            <input type="text" name="title" id="editTemplateTitleInput" required maxlength="200" />
+                    <div class="tpl-modal-form">
+                        <div class="tpl-field-row-title-ver">
+                            <label class="tpl-field">
+                                <span class="tpl-field-label">@L["Template title"] <span class="tpl-required">*</span></span>
+                                <input type="text" name="title" id="editTemplateTitleInput" class="tpl-input" required maxlength="200" />
+                            </label>
+                            <label class="tpl-field">
+                                <span class="tpl-field-label">@L["Version label"] <span class="tpl-required">*</span></span>
+                                <input type="text" name="versionLabel" id="editTemplateVersion" class="tpl-input" required maxlength="50" />
+                            </label>
+                        </div>
+
+                        <div class="tpl-field">
+                            <label for="editTemplateEmpType" class="tpl-field-label">@L["Employment category"] <span class="tpl-optional">@L["(optional)"]</span></label>
+                            <input type="text" name="employmentTypeLabel" id="editTemplateEmpType" class="tpl-input" maxlength="100" />
+                            <div class="tpl-chip-row" aria-label="@L["Quick category suggestions"]">
+                                <button type="button" class="tpl-chip" data-tpl-category-chip="Default" data-tpl-target="editTemplateEmpType">@L["Default"]</button>
+                                <button type="button" class="tpl-chip" data-tpl-category-chip="Executive" data-tpl-target="editTemplateEmpType">@L["Executive"]</button>
+                                <button type="button" class="tpl-chip" data-tpl-category-chip="Internship" data-tpl-target="editTemplateEmpType">@L["Internship"]</button>
+                            </div>
+                        </div>
+
+                        <label class="tpl-field">
+                            <span class="tpl-field-label">@L["Replace template file"] <span class="tpl-optional">@L["(.docx or .pdf, optional)"]</span></span>
+                            <input type="file" name="templateFile" id="editTemplateFile" class="tpl-input" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                         </label>
-                        <label>
-                            <span>@L["Employment Category (optional)"]</span>
-                            <input type="text" name="employmentTypeLabel" id="editTemplateEmpType" maxlength="100" />
-                        </label>
-                        <label>
-                            <span>@L["Version Label *"]</span>
-                            <input type="text" name="versionLabel" id="editTemplateVersion" required maxlength="50" />
-                        </label>
-                        <label>
-                            <span>@L["Replace Template File (.docx or .pdf, optional)"]</span>
-                            <input type="file" name="templateFile" id="editTemplateFile" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
-                        </label>
-                        <div class="span-two tpl-current-file">
+
+                        <div class="tpl-current-file">
                             <strong>@L["Current file:"]</strong> <span id="editTemplateCurrentFile"></span>
                         </div>
-                        <label class="span-two">
-                            <span>@L["Usage Notes / Description (optional)"]</span>
-                            <textarea name="description" id="editTemplateDescription" rows="2" maxlength="1000"></textarea>
+
+                        <label class="tpl-field">
+                            <span class="tpl-field-label">@L["Usage notes / description"] <span class="tpl-optional">@L["(optional)"]</span></span>
+                            <textarea name="description" id="editTemplateDescription" class="tpl-textarea" rows="2" maxlength="1000"></textarea>
                         </label>
                     </div>
                 </div>

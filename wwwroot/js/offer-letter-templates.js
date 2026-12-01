@@ -1,14 +1,26 @@
 (function () {
     "use strict";
 
+    const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
     const uploadModal = document.getElementById("uploadTemplateModal");
+    const uploadForm = document.getElementById("uploadTemplateForm");
     const previewModal = document.getElementById("previewTemplateModal");
     const editModal = document.getElementById("editTemplateModal");
 
     const uploadTitleInput = document.getElementById("uploadTemplateTitleInput");
+    const uploadEmpType = document.getElementById("uploadTemplateEmpType");
     const uploadFileInput = document.getElementById("uploadTemplateFileInput");
-    const uploadDropNotice = document.getElementById("uploadDropNotice");
-    const uploadDropFileName = document.getElementById("uploadDropFileName");
+    const uploadDropzone = document.getElementById("uploadDropzone");
+    const uploadDropEmpty = document.getElementById("uploadDropEmpty");
+    const uploadDropSelected = document.getElementById("uploadDropSelected");
+    const uploadSelectedExt = document.getElementById("uploadSelectedExt");
+    const uploadSelectedName = document.getElementById("uploadSelectedName");
+    const uploadSelectedSize = document.getElementById("uploadSelectedSize");
+    const uploadBrowseBtn = document.getElementById("uploadBrowseBtn");
+    const uploadChangeFileBtn = document.getElementById("uploadChangeFileBtn");
+    const uploadClearFileBtn = document.getElementById("uploadClearFileBtn");
+    const uploadFileError = document.getElementById("uploadFileError");
 
     const previewFrame = document.getElementById("previewTemplateFrame");
     const previewLoading = document.getElementById("previewTemplateLoading");
@@ -138,32 +150,145 @@
         }
     });
 
-    // Upload modal & dropzone card ---------------------------------------
-    function openUploadModalWithFile(file) {
-        if (!uploadModal) return;
-        const form = uploadModal.querySelector("form");
-        if (form) form.reset();
+    // Category quick chips -----------------------------------------------
+    function syncChipsForInput(inputId) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const current = (input.value || "").trim().toLowerCase();
+        document.querySelectorAll("[data-tpl-category-chip][data-tpl-target='" + inputId + "']").forEach(function (chip) {
+            const val = (chip.getAttribute("data-tpl-category-chip") || "").trim().toLowerCase();
+            chip.classList.toggle("is-selected", current !== "" && current === val);
+        });
+    }
 
-        if (uploadDropNotice) uploadDropNotice.hidden = true;
-        if (uploadDropFileName) uploadDropFileName.textContent = "";
+    document.querySelectorAll("[data-tpl-category-chip]").forEach(function (chip) {
+        chip.addEventListener("click", function () {
+            const targetId = chip.getAttribute("data-tpl-target");
+            const val = chip.getAttribute("data-tpl-category-chip") || "";
+            const target = targetId ? document.getElementById(targetId) : null;
+            if (!target) return;
+            target.value = (target.value || "").trim().toLowerCase() === val.toLowerCase() ? "" : val;
+            syncChipsForInput(targetId);
+        });
+    });
 
-        if (file && uploadFileInput) {
+    if (uploadEmpType) {
+        uploadEmpType.addEventListener("input", function () { syncChipsForInput("uploadTemplateEmpType"); });
+    }
+    if (editEmpType) {
+        editEmpType.addEventListener("input", function () { syncChipsForInput("editTemplateEmpType"); });
+    }
+
+    // Upload modal dropzone & file state ---------------------------------
+    function formatBytes(bytes) {
+        if (bytes >= 1024 * 1024) {
+            return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        }
+        return Math.max(1, Math.ceil(bytes / 1024)) + " KB";
+    }
+
+    function clearUploadError() {
+        if (uploadFileError) {
+            uploadFileError.textContent = "";
+            uploadFileError.hidden = true;
+        }
+        if (uploadDropzone) {
+            uploadDropzone.classList.remove("is-invalid");
+        }
+    }
+
+    function showUploadError(message) {
+        if (uploadFileError) {
+            uploadFileError.textContent = message;
+            uploadFileError.hidden = false;
+        }
+        if (uploadDropzone) {
+            uploadDropzone.classList.add("is-invalid");
+        }
+    }
+
+    function validateTemplateFile(file) {
+        const lower = (file.name || "").toLowerCase();
+        if (!lower.endsWith(".pdf") && !lower.endsWith(".docx")) {
+            return "Only Word (.docx) or PDF (.pdf) templates are supported.";
+        }
+        if (file.size <= 0) {
+            return "The selected template file is empty.";
+        }
+        if (file.size > MAX_FILE_BYTES) {
+            return "Template file exceeds the 10 MB size limit.";
+        }
+        return null;
+    }
+
+    function renderSelectedUploadFile(file) {
+        if (!file) {
+            if (uploadDropEmpty) uploadDropEmpty.hidden = false;
+            if (uploadDropSelected) uploadDropSelected.hidden = true;
+            return;
+        }
+
+        const lower = (file.name || "").toLowerCase();
+        const ext = lower.endsWith(".pdf") ? "PDF" : (lower.endsWith(".docx") ? "DOCX" : "FILE");
+
+        if (uploadSelectedExt) {
+            uploadSelectedExt.textContent = ext;
+            uploadSelectedExt.classList.remove("is-pdf", "is-docx");
+            if (ext === "PDF") uploadSelectedExt.classList.add("is-pdf");
+            else if (ext === "DOCX") uploadSelectedExt.classList.add("is-docx");
+        }
+        if (uploadSelectedName) uploadSelectedName.textContent = file.name;
+        if (uploadSelectedSize) uploadSelectedSize.textContent = formatBytes(file.size);
+        if (uploadDropEmpty) uploadDropEmpty.hidden = true;
+        if (uploadDropSelected) uploadDropSelected.hidden = false;
+    }
+
+    function attachUploadFile(file) {
+        clearUploadError();
+        if (!file) {
+            if (uploadFileInput) uploadFileInput.value = "";
+            renderSelectedUploadFile(null);
+            return true;
+        }
+
+        const err = validateTemplateFile(file);
+        if (err) {
+            if (uploadFileInput) uploadFileInput.value = "";
+            renderSelectedUploadFile(null);
+            showUploadError(err);
+            return false;
+        }
+
+        if (uploadFileInput) {
             try {
                 const dt = new DataTransfer();
                 dt.items.add(file);
                 uploadFileInput.files = dt.files;
-                if (uploadDropNotice) uploadDropNotice.hidden = false;
-                if (uploadDropFileName) uploadDropFileName.textContent = file.name;
             } catch (_) {
-                // Browser without DataTransfer assignment falls back to manual file picker.
+                // Keep native FileList if browser initiated via <input type="file">.
             }
+        }
 
-            if (uploadTitleInput && !uploadTitleInput.value) {
-                const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-                if (base) {
-                    uploadTitleInput.value = base.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-                }
+        renderSelectedUploadFile(file);
+
+        if (uploadTitleInput && !uploadTitleInput.value.trim()) {
+            const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+            if (base) {
+                uploadTitleInput.value = base.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
             }
+        }
+        return true;
+    }
+
+    function openUploadModalWithFile(file) {
+        if (!uploadModal) return;
+        if (uploadForm) uploadForm.reset();
+        clearUploadError();
+        renderSelectedUploadFile(null);
+        syncChipsForInput("uploadTemplateEmpType");
+
+        if (file) {
+            attachUploadFile(file);
         }
 
         uploadModal.showModal();
@@ -175,6 +300,109 @@
                 openUploadModalWithFile(null);
             });
         });
+
+        if (uploadFileInput) {
+            uploadFileInput.addEventListener("change", function () {
+                const file = uploadFileInput.files && uploadFileInput.files[0];
+                if (!file) {
+                    attachUploadFile(null);
+                    return;
+                }
+                const err = validateTemplateFile(file);
+                if (err) {
+                    uploadFileInput.value = "";
+                    renderSelectedUploadFile(null);
+                    showUploadError(err);
+                    return;
+                }
+                clearUploadError();
+                renderSelectedUploadFile(file);
+                if (uploadTitleInput && !uploadTitleInput.value.trim()) {
+                    const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+                    if (base) {
+                        uploadTitleInput.value = base.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+                    }
+                }
+            });
+        }
+
+        if (uploadBrowseBtn && uploadFileInput) {
+            uploadBrowseBtn.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                uploadFileInput.click();
+            });
+        }
+
+        if (uploadChangeFileBtn && uploadFileInput) {
+            uploadChangeFileBtn.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                uploadFileInput.click();
+            });
+        }
+
+        if (uploadClearFileBtn) {
+            uploadClearFileBtn.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                attachUploadFile(null);
+            });
+        }
+
+        if (uploadDropzone && uploadFileInput) {
+            uploadDropzone.addEventListener("click", function (ev) {
+                if (ev.target.closest("#uploadDropSelected")) return;
+                uploadFileInput.click();
+            });
+
+            uploadDropzone.addEventListener("keydown", function (ev) {
+                if ((ev.key === "Enter" || ev.key === " ") && !ev.target.closest("#uploadDropSelected")) {
+                    ev.preventDefault();
+                    uploadFileInput.click();
+                }
+            });
+
+            uploadDropzone.addEventListener("dragenter", function (ev) {
+                ev.preventDefault();
+                uploadDropzone.classList.add("is-dragover");
+            });
+
+            uploadDropzone.addEventListener("dragover", function (ev) {
+                ev.preventDefault();
+                uploadDropzone.classList.add("is-dragover");
+            });
+
+            uploadDropzone.addEventListener("dragleave", function (ev) {
+                if (!uploadDropzone.contains(ev.relatedTarget)) {
+                    uploadDropzone.classList.remove("is-dragover");
+                }
+            });
+
+            uploadDropzone.addEventListener("drop", function (ev) {
+                ev.preventDefault();
+                uploadDropzone.classList.remove("is-dragover");
+                const files = ev.dataTransfer ? ev.dataTransfer.files : null;
+                if (files && files.length > 0) {
+                    attachUploadFile(files[0]);
+                }
+            });
+        }
+
+        if (uploadForm) {
+            uploadForm.addEventListener("submit", function (ev) {
+                const file = uploadFileInput && uploadFileInput.files ? uploadFileInput.files[0] : null;
+                if (!file) {
+                    ev.preventDefault();
+                    showUploadError("Choose a Word (.docx) or PDF (.pdf) master offer letter template file.");
+                    if (uploadDropzone) uploadDropzone.focus();
+                    return;
+                }
+                const err = validateTemplateFile(file);
+                if (err) {
+                    ev.preventDefault();
+                    showUploadError(err);
+                    if (uploadDropzone) uploadDropzone.focus();
+                }
+            });
+        }
 
         document.querySelectorAll("[data-tpl-dropzone]").forEach(function (zone) {
             zone.addEventListener("click", function () {
@@ -209,15 +437,7 @@
                 zone.classList.remove("is-dragover");
                 const files = ev.dataTransfer ? ev.dataTransfer.files : null;
                 if (!files || files.length === 0) return;
-
-                const file = files[0];
-                const lowerName = (file.name || "").toLowerCase();
-                if (!lowerName.endsWith(".pdf") && !lowerName.endsWith(".docx")) {
-                    alert("Only Word (.docx) or PDF (.pdf) templates are supported.");
-                    return;
-                }
-
-                openUploadModalWithFile(file);
+                openUploadModalWithFile(files[0]);
             });
         });
     }
@@ -274,6 +494,7 @@
                 if (editDescription) editDescription.value = btn.getAttribute("data-description") || "";
                 if (editCurrentFile) editCurrentFile.textContent = btn.getAttribute("data-file-name") || "";
                 if (editFileInput) editFileInput.value = "";
+                syncChipsForInput("editTemplateEmpType");
                 editModal.showModal();
             });
         });
