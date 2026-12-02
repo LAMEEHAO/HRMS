@@ -63,7 +63,7 @@ public sealed partial class ProfileImageTests
         builder.Services.Configure<HrmsLogin.Options.AuthenticationOptions>(_ => { }); builder.Services.AddScoped<PasswordChangeService>();
         builder.Services.AddScoped<EmployeeLifecycleService>(); builder.Services.AddScoped<AddEmployeeAccessService>(); builder.Services.AddScoped<AccountAdministrationService>();
         builder.Services.AddScoped(sp => PersonalDataProtector.CreateForStandaloneVerifier(Keys, sp.GetRequiredService<IWebHostEnvironment>()));
-        await using var host = builder.Build(); host.UseDeveloperExceptionPage(); host.UseStaticFiles(); host.UseRouting(); host.UseAuthentication(); host.UseAuthorization(); host.UseMiddleware<DatabaseNavigationAccessMiddleware>(); host.MapRazorPages();
+        await using var host = builder.Build(); host.UseDeveloperExceptionPage(); host.UseStaticFiles(); host.UseMiddleware<HrmsLogin.Services.Localization.TranslationScriptMiddleware>(); host.UseMiddleware<HrmsLogin.Services.Localization.RequestLanguageMiddleware>(); host.UseRouting(); host.UseAuthentication(); host.UseAuthorization(); host.UseMiddleware<DatabaseNavigationAccessMiddleware>(); host.MapRazorPages();
         await host.StartAsync();
         try
         {
@@ -94,9 +94,9 @@ public sealed partial class ProfileImageTests
             var stale = await Rename("Stale Person", null); Assert.Contains("another session", await stale.Content.ReadAsStringAsync());
             navigation.Allowed = false; Assert.Equal(HttpStatusCode.Forbidden, (await Rename("Blocked Person", "Friendly Person")).StatusCode); navigation.Allowed = true;
             Assert.Equal(HttpStatusCode.Redirect, (await Rename("", "Friendly Person")).StatusCode); navigation.Edit = true;
-            async Task<HttpResponseMessage> Upload(string kind, long id, string version, string? token = null, string role = "hr-manager", byte[]? bytes = null, string zoom = "1")
+            async Task<HttpResponseMessage> Upload(string kind, long id, string version, string? token = null, string role = "hr-manager", byte[]? bytes = null, string zoom = "1", string rotation = "0", string panX = "0", string panY = "0")
             {
-                var form = new MultipartFormDataContent { { new ByteArrayContent(bytes ?? PictureFixture.Bytes()), "picture", "photo.png" }, { new StringContent(version), "version" }, { new StringContent("0"), "rotation" }, { new StringContent(zoom), "zoom" } };
+                var form = new MultipartFormDataContent { { new ByteArrayContent(bytes ?? PictureFixture.Bytes()), "picture", "photo.png" }, { new StringContent(version), "version" }, { new StringContent(rotation), "rotation" }, { new StringContent(zoom), "zoom" }, { new StringContent(panX), "panX" }, { new StringContent(panY), "panY" } };
                 if (token != null) form.Add(new StringContent(token), "__RequestVerificationToken");
                 return await client.PostAsync($"/Dashboard/{role}/pictures/{kind}/{id}", form);
             }
@@ -132,7 +132,18 @@ public sealed partial class ProfileImageTests
             navigation.Allowed = false; Assert.Equal(HttpStatusCode.Forbidden, (await Upload("employee", s.Employee, saved.Version, csrf)).StatusCode); navigation.Allowed = true;
             // HR with employee-list Edit can replace an employee's photo and revoke the old URL.
             navigation.Edit = true; navigation.OnlyModule = "employee-list";
-            var updated = await Upload("employee", s.Employee, saved.Version, csrf); Assert.Equal(HttpStatusCode.OK, updated.StatusCode); Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(saved.Url)).StatusCode);
+            var updated = await Upload("employee", s.Employee, saved.Version, csrf, zoom: "3", rotation: "90", panX: "1", panY: "1"); Assert.Equal(HttpStatusCode.OK, updated.StatusCode); Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(saved.Url)).StatusCode);
+            var updatedSaved = JsonSerializer.Deserialize<SavedPicture>(await updated.Content.ReadAsStringAsync(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            var origBytes = await image.Content.ReadAsByteArrayAsync();
+            var updatedBytes = await (await client.GetAsync(updatedSaved.Url)).Content.ReadAsByteArrayAsync();
+            Assert.NotEqual(origBytes, updatedBytes);
+            using (var origBmp = SkiaSharp.SKBitmap.Decode(origBytes))
+            using (var updBmp = SkiaSharp.SKBitmap.Decode(updatedBytes))
+            {
+                // Original 200x100 (left=red, right=blue) at zoom=1 rot=0 has red on left, blue on right.
+                // At rot=90 zoom=3 panX=1 panY=1, top-left red rotates to top-right and pans down/right -> center pixel is red!
+                Assert.True(updBmp.GetPixel(256, 256).Red > 240 && updBmp.GetPixel(256, 256).Blue < 10, $"Expected red center, got {updBmp.GetPixel(256, 256)}");
+            }
             navigation.OnlyModule = null;
             html = await client.GetStringAsync(profile); Assert.Contains("data-picture-owner=\"employee-" + s.Employee, html); Assert.Contains("/ProfileImages/", html);
 

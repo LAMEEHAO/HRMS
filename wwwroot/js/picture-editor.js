@@ -14,7 +14,7 @@
                 const turn = Number(rotation.value), swapped = turn === 90 || turn === 270;
                 const w = swapped ? image.naturalHeight : image.naturalWidth, h = swapped ? image.naturalWidth : image.naturalHeight;
                 const scale = (fit?.checked ? Math.min(canvas.width / w, canvas.height / h) : Math.max(canvas.width / w, canvas.height / h)) * Number(zoom.value);
-                return { scale, maxX: Math.max(0, (w * scale - canvas.width) / 2), maxY: Math.max(0, (h * scale - canvas.height) / 2) };
+                return { scale, maxX: Math.max((w * scale - canvas.width) / 2, canvas.width / 4), maxY: Math.max((h * scale - canvas.height) / 2, canvas.height / 4) };
             }
             function draw() {
                 canvas.width = 512; canvas.height = wide?.value === 'true' ? 256 : 512;
@@ -49,7 +49,7 @@
                 candidate.onerror = () => { if (current === sequence) status.textContent = t('This image cannot be opened. Try another JPG, PNG or WebP.'); };
                 candidate.src = objectUrl;
             });
-            for (const input of [zoom, panX, panY, fit, wide].filter(Boolean)) input.addEventListener('input', draw);
+            for (const input of [zoom, panX, panY, fit, wide].filter(Boolean)) { input.addEventListener('input', draw); input.addEventListener('change', draw); }
             find('rotate').addEventListener('click', () => { rotation.value = String((Number(rotation.value) + 90) % 360); panX.value = panY.value = '0'; draw(); });
             find('reset').addEventListener('click', reset);
             canvas.addEventListener('pointerdown', event => { if (!image || busy) return; drag = { x: event.clientX, y: event.clientY, panX: Number(panX.value), panY: Number(panY.value) }; canvas.setPointerCapture(event.pointerId); });
@@ -119,7 +119,7 @@
                 const swapped = rot === 90 || rot === 270;
                 const w = swapped ? img.naturalHeight : img.naturalWidth, h = swapped ? img.naturalWidth : img.naturalHeight;
                 const scale = Math.max(canvas.width / w, canvas.height / h) * zoomVal;
-                return { scale, maxX: Math.max(0, (w * scale - canvas.width) / 2), maxY: Math.max(0, (h * scale - canvas.height) / 2) };
+                return { scale, maxX: Math.max((w * scale - canvas.width) / 2, canvas.width / 4), maxY: Math.max((h * scale - canvas.height) / 2, canvas.height / 4) };
             }
             function renderTo(targetCanvas, img, rot, zoomVal, px, py) {
                 const ctx = targetCanvas.getContext('2d');
@@ -183,7 +183,7 @@
                 candidate.src = nextUrl;
             });
 
-            for (const input of [sliderZoom, sliderPanX, sliderPanY]) input.addEventListener('input', draw);
+            for (const input of [sliderZoom, sliderPanX, sliderPanY]) { input.addEventListener('input', draw); input.addEventListener('change', draw); }
             find('rotate').addEventListener('click', () => { draftRotation = (draftRotation + 90) % 360; sliderPanX.value = sliderPanY.value = '0'; draw(); });
             find('reset').addEventListener('click', resetSliders);
             canvas.addEventListener('pointerdown', event => { if (!draftImage) return; drag = { x: event.clientX, y: event.clientY, panX: Number(sliderPanX.value), panY: Number(sliderPanY.value) }; canvas.setPointerCapture(event.pointerId); });
