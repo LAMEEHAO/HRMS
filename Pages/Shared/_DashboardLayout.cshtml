@@ -86,6 +86,7 @@ Context.RequestAborted));
         profileSection is not null && isCurrentCompanyEmployee);
     var currentTheme = themeState.Theme;
     var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
+    var canManageTheme = await SystemThemeAccess.CanManageAsync(User, Navigation, PictureDb, Context.RequestAborted);
     var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await
 Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
@@ -311,7 +312,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 </span>
             }
         }
-        @if (isSystemDeveloper)
+        @if (canManageTheme)
         {
             <details class="theme-menu" data-theme-menu>
                 <summary class="theme-trigger" aria-label="@L["Change the global HRMS colour theme"]"
@@ -331,7 +332,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 <div class="theme-dropdown">
                     <div class="theme-dropdown-heading">
                         <div><strong>@L["System theme"]</strong><small>@L["Applies to every HRMS page"]</small></div>
-                        <span>@L["Developer only"]</span>
+                        <span>@L["Global theme"]</span>
                     </div>
                     <form method="post" asp-page="/Theme" data-theme-form>
                         <input type="hidden" name="returnUrl" value="@returnUrl" />

@@ -263,7 +263,7 @@ public class LearningUiFormConsistencyTests
     [InlineData("Pages/Learning/Certificate.cshtml", new[] { "lms-certificate-frame", "lms-cert-code", "window.print()" })]
     [InlineData("Pages/Learning/TeamTraining.cshtml", new[] { "lms-team-card", "SendReminder", "lms-subrow" })]
     [InlineData("Pages/Learning/Records.cshtml", new[] { "lms-table", "ExportCsv", "data-label" })]
-    [InlineData("Pages/Learning/Audit.cshtml", new[] { "lms-table", "ExportCsv", "lms-toolbar" })]
+    [InlineData("Pages/Learning/Audit.cshtml", new[] { "audit-trail-page", "ExportCsv", "_LearningAuditTrailBody" })]
     [InlineData("Pages/Learning/Manage.cshtml", new[] { "AssignUsers", "TogglePublish", "Archive" })]
     [InlineData("Pages/Learning/AssignUsers.cshtml", new[] { "lms-assign-grid", "Assign", "Unassign", "UpdateAudienceRules", "CopyFromPreviousVersion" })]
     [InlineData("Pages/Learning/SharedLibrary.cshtml", new[] { "SubmitVersion", "PublishVersion", "ArchiveCourse", "RestoreCourse", "CreateDraft" })]

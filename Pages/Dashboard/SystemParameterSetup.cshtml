@@ -163,7 +163,14 @@
                             <span class="company-status @(parameter.IsActive ? "active" : "inactive")"><i></i>@(parameter.IsActive ? L["Active"] : L["Inactive"])</span>
                         </div>
                         <div class="parameter-facts">
-                            <div class="parameter-value"><small>@L["Current value"]</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? L["Not set"].Value : parameter.Value)</strong><span>@L[parameter.DataType]</span></div>
+                            @{
+                                var displayValue = string.IsNullOrWhiteSpace(parameter.Value)
+                                    ? L["Not set"].Value
+                                    : parameter.DataType == "Time Zone"
+                                        ? HrmsLogin.Services.CompanyTimeService.FormatDisplayLabel(parameter.Value)
+                                        : parameter.Value;
+                            }
+                            <div class="parameter-value"><small>@L["Current value"]</small><strong>@displayValue</strong><span>@L[parameter.DataType]</span></div>
                             <div class="parameter-audit"><small>@L["Last updated"]</small><strong>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</strong><span>@parameter.UpdatedByName</span></div>
                         </div>
                         <footer class="parameter-actions">
@@ -306,6 +313,15 @@
                             {
                                 <select asp-for="Input.Value"><option>dd MMM yyyy</option><option>dd/MM/yyyy</option><option>MM/dd/yyyy</option><option>yyyy-MM-dd</option></select>
                             }
+                            else if (parameter.DataType == "Time Zone")
+                            {
+                                <select asp-for="Input.Value">
+                                    @foreach (var tz in Model.TimeZoneOptions)
+                                    {
+                                        <option value="@tz.Id">@tz.Label</option>
+                                    }
+                                </select>
+                            }
                             else
                             {
                                 <input asp-for="Input.Value" autocomplete="off" inputmode="@(parameter.DataType is "Integer" or "Minutes" or "Year" ? "numeric" : "text")" />
@@ -323,7 +339,14 @@
                 else
                 {
                     <div class="parameter-detail-body">
-                        <div class="parameter-detail-value"><small>@L["Current value"]</small><strong>@(string.IsNullOrWhiteSpace(parameter.Value) ? L["Not set"].Value : parameter.Value)</strong></div>
+                        @{
+                            var detailDisplayValue = string.IsNullOrWhiteSpace(parameter.Value)
+                                ? L["Not set"].Value
+                                : parameter.DataType == "Time Zone"
+                                    ? HrmsLogin.Services.CompanyTimeService.FormatDisplayLabel(parameter.Value)
+                                    : parameter.Value;
+                        }
+                        <div class="parameter-detail-value"><small>@L["Current value"]</small><strong>@detailDisplayValue</strong></div>
                         <dl><div><dt>@L["Category"]</dt><dd>@L[parameter.Category]</dd></div><div><dt>@L["Data type"]</dt><dd>@L[parameter.DataType]</dd></div><div><dt>@L["Scope"]</dt><dd>@L[parameter.ScopeLabel]</dd></div><div><dt>@L["Editable"]</dt><dd>@(parameter.Editable ? L["Yes"] : L["No"])</dd></div><div><dt>@L["Status"]</dt><dd>@(parameter.IsActive ? L["Active"] : L["Inactive"])</dd></div><div><dt>@L["Updated by"]</dt><dd>@parameter.UpdatedByName</dd></div><div><dt>@L["Updated date"]</dt><dd>@runtimeParameters.FormatDateTime(parameter.UpdatedDate)</dd></div></dl>
                         <p>@L[parameter.Description]</p>
                         @if (Model.CanEdit && parameter.Editable)

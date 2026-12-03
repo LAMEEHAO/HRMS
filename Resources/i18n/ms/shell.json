@@ -921,5 +921,9 @@
   "{0} preset": "Pratetap {0}",
   "{0} role-based workspace": "Ruang kerja berasaskan peranan {0}",
   "{0} skill": "{0} kemahiran",
-  "{0} skills": "{0} kemahiran"
+  "{0} skills": "{0} kemahiran",
+  "Change HRMS colour theme": "Tukar tema warna HRMS",
+  "Global theme": "Tema global",
+  "Switch the global HRMS colour theme and custom accent colour from the top bar.": "Tukar tema warna global HRMS dan warna aksen tersuai dari bar atas.",
+  "You do not have permission to change the HRMS colour theme.": "Anda tidak mempunyai kebenaran untuk menukar tema warna HRMS."
 }

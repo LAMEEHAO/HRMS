@@ -42,20 +42,23 @@ public sealed record SystemParameterRuntimeValues(
     string DateFormat,
     int DefaultPageSize,
     int SessionTimeoutMinutes,
-    int DefaultLeaveYear)
+    int DefaultLeaveYear,
+    string TimeZone = CompanyTimeService.DefaultTimeZoneId)
 {
     // Fixed product branding for login pages and exports, not an editable parameter.
     public string SystemName => "HQ HRMS";
 
     public static SystemParameterRuntimeValues Defaults { get; } = new(
-        "EMP", "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year);
+        "EMP", "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year, CompanyTimeService.DefaultTimeZoneId);
 
     public string FormatDate(DateOnly value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
     public string FormatDate(DateTime value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
-    public string FormatDate(DateTimeOffset value) => value.ToLocalTime().ToString(DateFormat, CultureInfo.InvariantCulture);
+    public string FormatDate(DateTimeOffset value) =>
+        TimeZoneInfo.ConvertTime(value, CompanyTimeService.Resolve(TimeZone)).ToString(DateFormat, CultureInfo.InvariantCulture);
     public string FormatDateTime(DateTimeOffset value) =>
-        value.ToLocalTime().ToString($"{DateFormat}, h:mm tt", CultureInfo.InvariantCulture);
-    public string FormatTime(DateTimeOffset value) => value.ToLocalTime().ToString("h:mm tt", CultureInfo.InvariantCulture);
+        TimeZoneInfo.ConvertTime(value, CompanyTimeService.Resolve(TimeZone)).ToString($"{DateFormat}, h:mm tt", CultureInfo.InvariantCulture);
+    public string FormatTime(DateTimeOffset value) =>
+        TimeZoneInfo.ConvertTime(value, CompanyTimeService.Resolve(TimeZone)).ToString("h:mm tt", CultureInfo.InvariantCulture);
 }
 
 public interface ISystemParameterService
@@ -64,6 +67,7 @@ public interface ISystemParameterService
     IReadOnlySet<string> HrCategories { get; }
     Task EnsureReadyAsync(CancellationToken cancellationToken = default);
     Task EnsureReadyForScopeAsync(long? companyId, CancellationToken cancellationToken = default);
+    Task<string> GetGlobalTimeZoneAsync(CancellationToken cancellationToken = default);
     Task<SystemParameterRuntimeValues> GetRuntimeValuesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SystemParameterView>> GetSafeParametersForScopeAsync(long? companyId, CancellationToken cancellationToken = default);
@@ -82,6 +86,9 @@ public interface ISystemParameterService
 /// </summary>
 public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyContext companyContext) : ISystemParameterService
 {
+    public const string TimeZoneCode = "TIMEZONE";
+    public const string TimeZoneSettingKey = "parameter.timezone";
+
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private SystemParameterRuntimeValues? _runtimeValues;
@@ -92,6 +99,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         new("DEFAULT_COUNTRY", "Default Country", "General", "Country", "Malaysia", "Country preselected for new organisation and employee records."),
         new("DEFAULT_CURRENCY", "Default Currency", "Payroll", "Currency", "MYR", "ISO currency code used for monetary values."),
         new("DATE_FORMAT", "Date Format", "General", "Date Format", "dd MMM yyyy", "Standard display format for dates across the HRMS."),
+        new(TimeZoneCode, "Time Zone", "General", "Time Zone", CompanyTimeService.DefaultTimeZoneId, "IANA time zone used for company business dates, schedules, and audit timestamps."),
         new("DEFAULT_PAGE_SIZE", "Default Page Size", "General", "Integer", "20", "Default number of records shown in a list."),
         new("RECRUITMENT_INVITATION_DAYS", "Candidate invitation validity", "Recruitment", "Integer", "7", "Private invitation lifetime in days (1–30)."),
         new("RECRUITMENT_DECISION_DAYS", "Interview decision target", "Recruitment", "Integer", "3", "Working days after interview completion (1–30; weekends excluded)."),
@@ -139,6 +147,13 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                     .ToDictionaryAsync(value => value.SettingKey, StringComparer.OrdinalIgnoreCase, cancellationToken)
                 : new Dictionary<string, SystemSetting>(StringComparer.OrdinalIgnoreCase);
 
+            var companyTz = scopeCompanyId.HasValue
+                ? await db.Companies.AsNoTracking()
+                    .Where(value => value.Id == scopeCompanyId.Value && value.DeletedAt == null)
+                    .Select(value => value.Timezone)
+                    .SingleOrDefaultAsync(cancellationToken)
+                : null;
+
             foreach (var definition in Definitions)
             {
                 var key = Key(definition.Code);
@@ -146,6 +161,15 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                 var initial = globalTemplates.TryGetValue(key, out var template)
                     ? ReadMetadata(template.ValueJson).Value ?? definition.DefaultValue
                     : definition.DefaultValue;
+                var isOverride = false;
+                if (definition.Code == TimeZoneCode
+                    && scopeCompanyId.HasValue
+                    && CompanyTimeService.IsValidTimeZoneId(companyTz))
+                {
+                    var normalizedCompanyTz = CompanyTimeService.NormalizeTimeZoneId(companyTz!);
+                    isOverride = !string.Equals(normalizedCompanyTz, initial, StringComparison.OrdinalIgnoreCase);
+                    initial = normalizedCompanyTz;
+                }
                 db.SystemSettings.Add(new SystemSetting
                 {
                     CompanyId = scopeCompanyId,
@@ -154,6 +178,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                     Description = definition.Description,
                     IsSensitive = false,
                     IsActive = true,
+                    IsOverride = isOverride,
                     CreatedAt = now
                 });
             }
@@ -164,6 +189,22 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         {
             Gate.Release();
         }
+    }
+
+    public async Task<string> GetGlobalTimeZoneAsync(CancellationToken cancellationToken = default)
+    {
+        var setting = await db.SystemSettings.AsNoTracking()
+            .Where(value => value.CompanyId == null
+                && value.SettingKey == TimeZoneSettingKey
+                && !value.IsSensitive
+                && value.DeletedAt == null
+                && value.IsActive)
+            .OrderByDescending(value => value.UpdatedAt ?? value.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        var raw = setting is null ? null : ReadMetadata(setting.ValueJson).Value;
+        return CompanyTimeService.IsValidTimeZoneId(raw)
+            ? CompanyTimeService.NormalizeTimeZoneId(raw!)
+            : CompanyTimeService.DefaultTimeZoneId;
     }
 
     public Task<IReadOnlyList<SystemParameterView>> GetSafeParametersAsync(CancellationToken cancellationToken = default) =>
@@ -181,6 +222,17 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                 .Where(value => value.CompanyId == null && !value.IsSensitive && value.DeletedAt == null)
                 .ToDictionaryAsync(value => value.SettingKey, StringComparer.OrdinalIgnoreCase, cancellationToken)
             : new Dictionary<string, SystemSetting>(StringComparer.OrdinalIgnoreCase);
+        var companyTz = scopeCompanyId.HasValue
+            ? await db.Companies.AsNoTracking()
+                .Where(value => value.Id == scopeCompanyId.Value && value.DeletedAt == null)
+                .Select(value => value.Timezone)
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var globalTz = globalSettings.TryGetValue(TimeZoneSettingKey, out var globalTzSetting)
+            && ReadMetadata(globalTzSetting.ValueJson).Value is { } rawGlobalTz
+            && CompanyTimeService.IsValidTimeZoneId(rawGlobalTz)
+            ? CompanyTimeService.NormalizeTimeZoneId(rawGlobalTz)
+            : CompanyTimeService.DefaultTimeZoneId;
         var effectiveSettings = settings.Select(value =>
                 scopeCompanyId.HasValue && !value.IsOverride && globalSettings.TryGetValue(value.SettingKey, out var global)
                     ? global : value)
@@ -194,7 +246,28 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
                 SystemSetting? global = null;
                 var inherited = scopeCompanyId.HasValue && !value.IsOverride
                     && globalSettings.TryGetValue(value.SettingKey, out global);
-                return ToViewCore(value, inherited ? global! : value, users, inherited, value.IsOverride);
+                var view = ToViewCore(value, inherited ? global! : value, users, inherited, value.IsOverride);
+                if (view is not null
+                    && view.Code == TimeZoneCode
+                    && scopeCompanyId.HasValue
+                    && view.IsActive
+                    && CompanyTimeService.IsValidTimeZoneId(companyTz))
+                {
+                    var normalizedCompanyTz = CompanyTimeService.NormalizeTimeZoneId(companyTz!);
+                    if (!string.Equals(view.Value, normalizedCompanyTz, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var isOverride = !string.Equals(normalizedCompanyTz, globalTz, StringComparison.OrdinalIgnoreCase);
+                        var isInherited = !isOverride && globalSettings.ContainsKey(TimeZoneSettingKey);
+                        view = view with
+                        {
+                            Value = normalizedCompanyTz,
+                            IsInherited = isInherited,
+                            IsCompanyOverride = isOverride,
+                            ScopeLabel = isInherited ? "Inherited from Global" : isOverride ? "Company override" : "Global default"
+                        };
+                    }
+                }
+                return view;
             }).Where(value => value is not null)
             .Cast<SystemParameterView>()
             .OrderBy(value => Array.IndexOf(Categories.ToArray(), value.Category))
@@ -228,6 +301,18 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         var pageSizeValue = Read(active, "DEFAULT_PAGE_SIZE", defaults.DefaultPageSize.ToString(CultureInfo.InvariantCulture));
         var timeoutValue = Read(active, "SESSION_TIMEOUT", defaults.SessionTimeoutMinutes.ToString(CultureInfo.InvariantCulture));
         var leaveYearValue = Read(active, "DEFAULT_LEAVE_YEAR", defaults.DefaultLeaveYear.ToString(CultureInfo.InvariantCulture));
+        var companyTz = scope.HasValue
+            ? await db.Companies.AsNoTracking()
+                .Where(c => c.Id == scope.Value && c.DeletedAt == null)
+                .Select(c => c.Timezone)
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var rawParamTz = Read(active, TimeZoneCode, defaults.TimeZone);
+        var effectiveTz = CompanyTimeService.IsValidTimeZoneId(companyTz)
+            ? CompanyTimeService.NormalizeTimeZoneId(companyTz!)
+            : CompanyTimeService.IsValidTimeZoneId(rawParamTz)
+                ? CompanyTimeService.NormalizeTimeZoneId(rawParamTz)
+                : defaults.TimeZone;
 
         _runtimeValues = new SystemParameterRuntimeValues(
             Read(active, "EMPLOYEE_ID_PREFIX", defaults.EmployeeIdPrefix).ToUpperInvariant(),
@@ -239,7 +324,8 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             int.TryParse(timeoutValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timeout)
                 ? Math.Clamp(timeout, 5, 1440) : defaults.SessionTimeoutMinutes,
             int.TryParse(leaveYearValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leaveYear)
-                ? Math.Clamp(leaveYear, 2000, 2100) : defaults.DefaultLeaveYear);
+                ? Math.Clamp(leaveYear, 2000, 2100) : defaults.DefaultLeaveYear,
+            effectiveTz);
         return _runtimeValues;
     }
 
@@ -292,6 +378,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             "Prefix" when !Regex.IsMatch(normalized, "^[A-Za-z0-9-]{1,10}$") => Loc.T("Use 1–10 letters, numbers, or hyphens."),
             "Country" when !Regex.IsMatch(normalized, "^[\\p{L} .'-]{2,100}$") => Loc.T("Enter a valid country name."),
             "Date Format" when normalized is not ("dd MMM yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy" or "yyyy-MM-dd") => Loc.T("Choose one of the supported date formats."),
+            "Time Zone" when !CompanyTimeService.IsValidTimeZoneId(normalized) => Loc.T("Choose a valid time zone."),
             "Integer" when parameter.Code == "DEFAULT_PAGE_SIZE" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 10 or > 200 => Loc.T("Enter a page size from 10 to 200."),
             "Integer" when parameter.Code is "RECRUITMENT_INVITATION_DAYS" or "RECRUITMENT_DECISION_DAYS" && int.Parse(normalized, CultureInfo.InvariantCulture) is < 1 or > 30 => Loc.T("Enter between 1 and 30 days."),
             _ => null
@@ -301,6 +388,7 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
     public string NormalizeValue(SystemParameterView parameter, string value) => parameter.DataType switch
     {
         "Currency" or "Prefix" => value.Trim().ToUpperInvariant(),
+        "Time Zone" => CompanyTimeService.NormalizeTimeZoneId(value),
         _ => value.Trim()
     };
 

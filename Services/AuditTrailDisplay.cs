@@ -168,7 +168,17 @@ public static class AuditTrailDisplay
         "modulesCount",
         "isMandatory",
         "isPublished",
+        "autoEnroll",
+        "dueDays",
+        "hasQuiz",
+        "recipientEmployeeId",
         "recipientName",
+        "courseId",
+        "mode",
+        "sourceVersionNo",
+        "changeNote",
+        "learnerCount",
+        "preAssignedEnrolledCount",
     };
 
     private static bool Permitted(string entity, string field)
@@ -293,13 +303,21 @@ public static class AuditTrailDisplay
                 ],
                 StringComparer.OrdinalIgnoreCase
             ),
-            "Course" or "CourseModule" or "CourseQuiz" or "CourseEnrollment" or "CourseCertificate" or "LearningNudge" => new HashSet<string>(
+            "Course" or "CourseModule" or "CourseQuiz" or "QuizAttempt" or "CourseEnrollment" or "CourseCertificate" or "LearningNudge" => new HashSet<string>(
                 [
                     "title", "courseTitle", "category", "audience", "targetAudience",
                     "isMandatory", "isPublished", "autoEnroll", "dueDays",
                     "modulesCount", "hasQuiz", "score", "passed", "passingScore",
                     "certificateNumber", "enrolledCount", "recipientEmployeeId",
                     "recipientName", "Status", "operation", "action", "companyId"
+                ],
+                StringComparer.OrdinalIgnoreCase
+            ),
+            "SharedCourse" => new HashSet<string>(
+                [
+                    "courseId", "title", "mode", "scope", "versionNo", "versionId",
+                    "sourceVersionNo", "status", "action", "changeNote",
+                    "learnerCount", "preAssignedEnrolledCount"
                 ],
                 StringComparer.OrdinalIgnoreCase
             ),
@@ -421,8 +439,20 @@ public static class AuditTrailDisplay
                         "quiz_failed" => Loc.T("Quiz Failed"),
                         "recertify" => Loc.T("Recertification Activated"),
                         "nudge" => Loc.T("Reminder Sent"),
+                        "pre_manage_audience" => Loc.T("Audience"),
+                        "reset_draft_audience_plan" => Loc.T("Audience"),
+                        "discard_draft_version" => Loc.T("Discarded"),
                         _ => action,
                     };
+                if (log.EntityType == "SharedCourse" && action == (log.ActionTypeId switch { 158 => Loc.T("Created"), 159 => Loc.T("Updated"), 160 => Loc.T("Deleted"), _ => Loc.T("Not recorded") }))
+                {
+                    var st = Get(root, "status") is { ValueKind: JsonValueKind.String } stEl ? stEl.GetString() : null;
+                    if (string.Equals(st, "Published", StringComparison.OrdinalIgnoreCase)) action = Loc.T("Published");
+                    else if (string.Equals(st, "PendingApproval", StringComparison.OrdinalIgnoreCase)) action = Loc.T("Submitted");
+                    else if (string.Equals(st, "Retired", StringComparison.OrdinalIgnoreCase)) action = Loc.T("Retired");
+                    else if (log.ActionTypeId == 158 && Get(root, "sourceVersionNo") is not null) action = Loc.T("New Draft");
+                    else if (Get(root, "scope") is not null && log.ActionTypeId == 159) action = Loc.T("Audience");
+                }
                 if (Get(root, "outcome") is { ValueKind: JsonValueKind.String } result)
                     outcome = result.GetString() switch
                     {

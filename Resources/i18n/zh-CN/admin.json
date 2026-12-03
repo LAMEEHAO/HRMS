@@ -1298,5 +1298,10 @@
   "{0} was updated and archived.": "{0} 已更新并归档。",
   "Infrastructure secrets remain in secure server configuration. Sensitive email credentials are encrypted and always masked.": "基础设施密钥保留在安全的服务器配置中。敏感邮件凭据均经加密并始终隐藏。",
   "These are platform-wide defaults. A company uses them until an explicit override is saved.": "这些是全平台默认设置。公司在保存单独覆盖值之前将沿用这些设置。",
-  "Organisational section from Module Setup": "来自模块设置的分组标题"
+  "Organisational section from Module Setup": "来自模块设置的分组标题",
+  "Time Zone": "时区",
+  "Time Zone is required.": "时区为必填项。",
+  "Select a valid time zone.": "请选择有效的时区。",
+  "Choose a valid time zone.": "请选择有效的时区。",
+  "Used for company business dates, schedules, and audit timestamps. Synced with Company System Parameters.": "用于公司业务日期、排程和审计时间戳。与公司系统参数保持同步。"
 }

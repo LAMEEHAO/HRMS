@@ -196,6 +196,17 @@
                         <label class="span-two"><span>@L["Address"] <b>*</b></span><textarea asp-for="Input.Address" rows="3" placeholder="@L["Registered business address"]"></textarea><span class="field-validation-message" asp-validation-for="Input.Address"></span></label>
                         <label><span>@L["Country"] <b>*</b></span><input asp-for="Input.Country" placeholder="@L["Country"]" /><span class="field-validation-message" asp-validation-for="Input.Country"></span></label>
                         <label><span>@L["State"] <b>*</b></span><input asp-for="Input.State" placeholder="@L["State / Province"]" /><span class="field-validation-message" asp-validation-for="Input.State"></span></label>
+                        <label class="span-two">
+                            <span>@L["Time Zone"] <b>*</b></span>
+                            <select asp-for="Input.Timezone">
+                                @foreach (var tz in Model.TimeZoneOptions)
+                                {
+                                    <option value="@tz.Id">@tz.Label</option>
+                                }
+                            </select>
+                            <em class="company-field-hint">@L["Used for company business dates, schedules, and audit timestamps. Synced with Company System Parameters."]</em>
+                            <span class="field-validation-message" asp-validation-for="Input.Timezone"></span>
+                        </label>
                         <label><span>@L["Phone"] <b>*</b></span><input asp-for="Input.Phone" type="tel" placeholder="+60 3-1234 5678" /><span class="field-validation-message" asp-validation-for="Input.Phone"></span></label>
                         <label><span>@L["Email"] <b>*</b></span><input asp-for="Input.Email" type="email" placeholder="hello@company.com" /><span class="field-validation-message" asp-validation-for="Input.Email"></span></label>
                         <label class="span-two"><span>@L["Website"]</span><input asp-for="Input.Website" type="url" placeholder="https://company.com" /><span class="field-validation-message" asp-validation-for="Input.Website"></span></label>
@@ -255,6 +266,7 @@
                     <div><dt>@L["Registration Number"]</dt><dd>@(company.RegistrationNumber ?? "—")</dd></div>
                     <div><dt>@L["Address"]</dt><dd>@(company.Address ?? "—")</dd></div>
                     <div><dt>@L["Country / State"]</dt><dd>@(string.Join(", ", new[] { company.State, company.Country }.Where(value => !string.IsNullOrWhiteSpace(value))))</dd></div>
+                    <div><dt>@L["Time Zone"]</dt><dd>@HrmsLogin.Services.CompanyTimeService.FormatDisplayLabel(company.Timezone)</dd></div>
                     <div><dt>@L["Phone"]</dt><dd>@(company.Phone ?? "—")</dd></div>
                     <div><dt>@L["Email"]</dt><dd>@(company.Email ?? "—")</dd></div>
                     <div><dt>@L["Website"]</dt><dd>@(company.Website ?? "—")</dd></div>

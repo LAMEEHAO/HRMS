@@ -3694,6 +3694,11 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
         // Both legacy company_id=C1 AND new company_id=null SharedCourse rows appear!
         Assert.Equal(2, model.TotalAuditRecords);
         Assert.Equal(2, model.AuditEntries.Count);
+        Assert.NotNull(model.PlatformAuditView);
+        Assert.Equal(2, model.PlatformAuditView!.Result.Total);
+        Assert.Equal(1, model.PlatformAuditView.Result.ActionCounts["Created"]);
+        Assert.Equal(1, model.PlatformAuditView.Result.ActionCounts["Updated"]);
+        Assert.Equal(14, model.PlatformAuditView.Result.Activity.Count);
 
         var createdEntry = model.AuditEntries.Single(e => e.ActionLabel == "Created");
         Assert.Equal(data.E1.FullName, createdEntry.ActorName); // Employee-linked actor resolved to FullName

@@ -17,8 +17,9 @@
 .audit-trail-page :is(p, h1, h2, h3) { margin: 0; }
 .audit-muted { color: var(--audit-muted); }
 .audit-heading, .audit-results-heading, .audit-pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.audit-heading-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .audit-heading .breadcrumb { margin: 0; }
-.audit-heading h1 { font-size: 19px; line-height: 1.2; }
+.audit-heading h1, .audit-heading h2 { font-size: 19px; line-height: 1.2; }
 .audit-readonly, .audit-action, .audit-area, .audit-outcome {
   display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px;
   font-size: 11px; line-height: 1.35; font-weight: 650; background: #edf0f5; color: #364359;

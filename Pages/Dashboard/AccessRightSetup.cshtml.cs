@@ -12,7 +12,8 @@ public sealed class AccessRightSetupModel(
     IAccessRightSetupService accessRightService,
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver,
-    HrmsLogin.Data.HrmsDbContext? db = null) : PageModel
+    HrmsLogin.Data.HrmsDbContext? db = null,
+    INavigationCacheSignal? navigationCache = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
 
@@ -45,6 +46,11 @@ public sealed class AccessRightSetupModel(
         if (CurrentModuleSlug == "platform-access-rights"
             && !string.Equals(RouteData.Values["permissionEditor"]?.ToString(), CurrentModuleSlug, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = CurrentModuleSlug, groupId = GroupId });
+
+        if (db is not null && (!db.CompanyAuthorizationEnabled || CurrentModuleSlug == "platform-access-rights"))
+        {
+            await SystemThemeAccess.EnsureActionSeededAsync(db, navigationCache, cancellationToken);
+        }
 
         await LoadAsync(cancellationToken);
         return Page();

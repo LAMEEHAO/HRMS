@@ -1377,208 +1377,38 @@
             </section>
         }
     }
-    else if (Model.CurrentTab == "audit")
+    else if (Model.CurrentTab == "audit" && Model.PlatformAuditView is not null)
     {
-        var activeAuditAction = Model.NormalizedAuditAction;
-
-        <!-- Platform Audit Trail Filter Toolbar -->
-        <section class="lms-toolbar lms-records-toolbar" aria-label="@L["Filter Platform Audit Trail"]">
-            <form method="get" class="lms-filter-bar is-inline">
-                <input type="hidden" name="roleDashboard" value="@role" />
-                <input type="hidden" name="tab" value="audit" />
-
-                <div class="lms-search-box lms-filter-grow">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="search"
-                           name="q"
-                           value="@Model.SearchQuery"
-                           class="lms-search-input"
-                           placeholder="@L["Search audit summary, actor, version, or course..."]"
-                           aria-label="@L["Search audit entries"]" />
-                </div>
-
-                @if (Model.Courses.Count > 0)
-                {
-                    <select name="courseId" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Course filter"]">
-                        <option value="">@L["All Shared Courses"]</option>
-                        @foreach (var c in Model.Courses)
-                        {
-                            <option value="@c.Id" selected="@(Model.SelectedCourseId == c.Id)">@c.Title</option>
-                        }
-                    </select>
-                }
-
-                <select name="auditActionFilter" class="lms-select lms-select-compact" onchange="this.form.submit()" aria-label="@L["Filter by action"]">
-                    <option value="">@L["All Actions"]</option>
-                    <option value="created" selected="@(activeAuditAction == "created")">@L["Created / New Draft"]</option>
-                    <option value="updated" selected="@(activeAuditAction == "updated")">@L["Updated"]</option>
-                    <option value="submitted" selected="@(activeAuditAction == "submitted")">@L["Submitted"]</option>
-                    <option value="published" selected="@(activeAuditAction == "published")">@L["Published"]</option>
-                    <option value="audience" selected="@(activeAuditAction == "audience")">@L["Audience Changes"]</option>
-                    <option value="archived" selected="@(activeAuditAction == "archived")">@L["Archived / Retired / Restored"]</option>
-                    <option value="discarded" selected="@(activeAuditAction == "discarded")">@L["Discarded / Deleted"]</option>
-                </select>
-
-                <button type="submit" class="dashboard-button primary sm">@L["Search"]</button>
-                @if (Model.HasActiveAuditFilters)
-                {
-                    <a asp-page="/Learning/SharedLibrary"
-                       asp-route-roleDashboard="@role"
-                       asp-route-tab="audit"
-                       class="dashboard-button ghost sm">
-                        @L["Reset"]
-                    </a>
-                }
-            </form>
-        </section>
-
-        <!-- Platform Audit Trail -->
-        <section class="lms-card" aria-label="@L["Platform Shared Course Audit Trail"]">
-            <header class="lms-card-header">
-                <div>
-                    <span class="lms-header-kicker">@L["Governance & Accountability"]</span>
-                    <h2>@L["Platform Shared Course Audit Trail"]</h2>
-                    <p>@L["Track authoring, versioning, publishing, audience rules, and lifecycle changes across all shared courses."]</p>
-                </div>
-                <div class="lms-records-viewbar-meta">
-                    <span class="lms-due-chip">
-                        @(Model.AuditTotalPages > 1
-                            ? L["Showing {0} of {1} entry(ies)", Model.AuditEntries.Count, Model.TotalAuditRecords]
-                            : L["Showing {0} entry(ies)", Model.TotalAuditRecords])
-                    </span>
+        var filter = Model.Filter;
+        <link rel="stylesheet" href="~/css/module-audit-trail.css" asp-append-version="true" />
+        <script src="~/js/module-audit-trail.js" asp-append-version="true" defer></script>
+        <div class="audit-trail-page" data-audit-trail>
+            <header class="audit-heading">
+                <h2>@L["Platform Audit Trail"]</h2>
+                <div class="audit-heading-actions">
                     @if (Model.CanExport && Model.TotalAuditRecords > 0)
                     {
-                        <a class="dashboard-button secondary sm"
+                        <a class="audit-control"
                            data-smooth-navigation="off"
                            asp-page="/Learning/SharedLibrary"
                            asp-page-handler="ExportAuditCsv"
-                           asp-route-courseId="@Model.SelectedCourseId"
-                           asp-route-auditActionFilter="@(string.IsNullOrEmpty(activeAuditAction) ? null : activeAuditAction)"
-                           asp-route-q="@Model.SearchQuery">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                           asp-route-Filter.From="@(filter.From?.ToString("yyyy-MM-dd"))"
+                           asp-route-Filter.To="@(filter.To?.ToString("yyyy-MM-dd"))"
+                           asp-route-Filter.ActivityDay="@(filter.ActivityDay?.ToString("yyyy-MM-dd"))"
+                           asp-route-Filter.Area="@filter.Area"
+                           asp-route-Filter.Action="@filter.Action"
+                           asp-route-Filter.Actor="@filter.Actor"
+                           asp-route-Filter.Search="@filter.Search"
+                           asp-route-Filter.Ascending="@(filter.Ascending ? "true" : null)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                             @L["Export Audit CSV"]
                         </a>
                     }
+                    <span class="audit-readonly">@await Html.PartialAsync("_AuditTrailIcon", "lock") @L["Read-only history"]</span>
                 </div>
             </header>
-
-            @if (Model.AuditEntries.Count == 0)
-            {
-                <div class="lms-empty-state">
-                    <div class="lms-empty-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                    </div>
-                    <h3 class="lms-empty-title">@L["No Audit Entries Recorded"]</h3>
-                    <p class="lms-empty-desc">
-                        @(Model.HasActiveAuditFilters
-                            ? L["No shared course audit entries match the current search or filter criteria."]
-                            : L["Actions performed on shared courses across the group will be audited here."])
-                    </p>
-                    @if (Model.HasActiveAuditFilters)
-                    {
-                        <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role" asp-route-tab="audit">
-                            @L["Clear Filters"]
-                        </a>
-                    }
-                </div>
-            }
-            else
-            {
-                <div class="lms-table-wrap">
-                    <table class="lms-table lms-records-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">@L["Date & Time"]</th>
-                                <th scope="col">@L["Actor"]</th>
-                                <th scope="col">@L["Action"]</th>
-                                <th scope="col">@L["Summary"]</th>
-                                <th scope="col">@L["Details"]</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var entry in Model.AuditEntries)
-                            {
-                                <tr>
-                                    <td data-label="@L["Date & Time"]">
-                                        <div class="cell-title">@entry.TimestampDisplay</div>
-                                        <div class="cell-subtitle">@Model.AuditTimeZoneDisplay</div>
-                                    </td>
-                                    <td data-label="@L["Actor"]">
-                                        <div class="lms-learner-cell">
-                                            <div class="lms-avatar sm" aria-hidden="true">
-                                                @(entry.ActorName.Length > 0 ? entry.ActorName[..1].ToUpper() : "?")
-                                            </div>
-                                            <span class="cell-title">@entry.ActorName</span>
-                                        </div>
-                                    </td>
-                                    <td data-label="@L["Action"]">
-                                        <span class="lms-status-pill @entry.ActionTone">
-                                            <span class="lms-status-dot" aria-hidden="true"></span>
-                                            @L[entry.ActionLabel]
-                                        </span>
-                                    </td>
-                                    <td data-label="@L["Summary"]">
-                                        <div class="cell-title">@entry.Summary</div>
-                                    </td>
-                                    <td data-label="@L["Details"]">
-                                        @if (entry.DetailChips.Count > 0)
-                                        {
-                                            <div class="lms-cell-badges">
-                                                @foreach (var chip in entry.DetailChips)
-                                                {
-                                                    <span class="lms-badge badge-company">@chip</span>
-                                                }
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            <span class="cell-subtitle">—</span>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-
-                @if (Model.AuditTotalPages > 1)
-                {
-                    <nav class="lms-pagination-bar" aria-label="@L["Platform audit pagination"]">
-                        @if (Model.AuditPageNumber > 1)
-                        {
-                            <a class="dashboard-button secondary sm"
-                               asp-page="/Learning/SharedLibrary"
-                               asp-route-roleDashboard="@role"
-                               asp-route-tab="audit"
-                               asp-route-AuditPageNumber="@(Model.AuditPageNumber - 1)"
-                               asp-route-courseId="@Model.SelectedCourseId"
-                               asp-route-auditActionFilter="@(string.IsNullOrEmpty(activeAuditAction) ? null : activeAuditAction)"
-                               asp-route-q="@Model.SearchQuery">
-                                &larr; @L["Previous"]
-                            </a>
-                        }
-
-                        <span class="lms-due-chip">
-                            @L["Page {0} of {1}", Model.AuditPageNumber, Model.AuditTotalPages]
-                        </span>
-
-                        @if (Model.AuditPageNumber < Model.AuditTotalPages)
-                        {
-                            <a class="dashboard-button secondary sm"
-                               asp-page="/Learning/SharedLibrary"
-                               asp-route-roleDashboard="@role"
-                               asp-route-tab="audit"
-                               asp-route-AuditPageNumber="@(Model.AuditPageNumber + 1)"
-                               asp-route-courseId="@Model.SelectedCourseId"
-                               asp-route-auditActionFilter="@(string.IsNullOrEmpty(activeAuditAction) ? null : activeAuditAction)"
-                               asp-route-q="@Model.SearchQuery">
-                                @L["Next"] &rarr;
-                            </a>
-                        }
-                    </nav>
-                }
-            }
-        </section>
+            <partial name="_LearningAuditTrailBody" model="Model.PlatformAuditView" />
+        </div>
     }
 </div>
 

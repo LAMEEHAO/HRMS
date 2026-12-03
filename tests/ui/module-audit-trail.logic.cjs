@@ -68,3 +68,21 @@ test('legacy navigation migration grants nothing; KPI audit is a later catalog e
   assert.doesNotMatch(catalog, /learning-audit-trail/);
   assert.doesNotMatch(read('Program.cs'), /119_ModuleAuditTrailNavigation/);
 });
+
+test('LMS and Platform audit trails reuse the shared module audit trail design and script', () => {
+  const lmsAudit = read('Pages/Learning/Audit.cshtml');
+  const sharedLibrary = read('Pages/Learning/SharedLibrary.cshtml');
+  const platformAuditTab = sharedLibrary.slice(sharedLibrary.lastIndexOf('else if (Model.CurrentTab == "audit"'));
+  const sharedBody = read('Pages/Shared/_LearningAuditTrailBody.cshtml');
+  for (const section of [lmsAudit, platformAuditTab]) {
+    assert.match(section, /href="~\/css\/module-audit-trail\.css" asp-append-version="true"/);
+    assert.match(section, /src="~\/js\/module-audit-trail\.js" asp-append-version="true"/);
+    assert.match(section, /data-audit-trail/);
+    assert.match(section, /<partial name="_LearningAuditTrailBody"/);
+    assert.doesNotMatch(section, /onclick=|javascript:/i);
+  }
+  assert.match(sharedBody, /<dialog class="audit-drawer"/);
+  assert.match(sharedBody, /_AuditTrailEventDetails/);
+  assert.match(sharedBody, /data-audit-form/);
+  assert.doesNotMatch(sharedBody, /Html\.Raw|MetadataJson|ActionDescription|onclick=/);
+});

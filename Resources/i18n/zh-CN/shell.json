@@ -921,5 +921,9 @@
   "{0} preset": "{0}预设",
   "{0} role-based workspace": "{0} 基于角色的工作空间",
   "{0} skill": "{0} 项技能",
-  "{0} skills": "{0} 项技能"
+  "{0} skills": "{0} 项技能",
+  "Change HRMS colour theme": "更改 HRMS 颜色主题",
+  "Global theme": "全局主题",
+  "Switch the global HRMS colour theme and custom accent colour from the top bar.": "从顶部栏切换 HRMS 全局颜色主题和自定义强调色。",
+  "You do not have permission to change the HRMS colour theme.": "您没有权限更改 HRMS 颜色主题。"
 }
