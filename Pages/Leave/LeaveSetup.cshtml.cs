@@ -156,6 +156,55 @@ public class LeaveSetupModel : PageModel
     public List<BalanceRow> Balances { get; private set; } = new();
     public Dictionary<int, int> RuleCounts { get; private set; } = new();
 
+    public class LeaveTypeInputModel
+    {
+        public int LeaveTypeID { get; set; }
+
+        [Required(ErrorMessage = "Leave Name is required")]
+        public string Name { get; set; } = string.Empty;
+
+        public string? Description { get; set; }
+
+        [Required]
+        [Range(0, 365, ErrorMessage = "Days must be between 0 and 365")]
+        public int DefaultDays { get; set; }
+
+        [Required, MaxLength(30)]
+        public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;
+
+        [Required, MaxLength(30)]
+        public string EntitlementBasis { get; set; } = LeaveEntitlementBasis.Annual;
+        public bool IsPaid { get; set; } = true;
+
+        public bool CarryForwardAllowed { get; set; }
+
+        public int MaxCarryForwardDays { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        public bool IsStandardLeave { get; set; }
+
+        [MaxLength(7)]
+        public string? ColorCode { get; set; } = "#7C3AED";
+
+        // How salary is prorated when this leave is unpaid: PayrollDefault, WorkingDays, FixedDays, CalendarDays.
+        public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
+
+        public int? ProrationFixedDays { get; set; }
+        public List<TierInput> Tiers { get; set; } = new();
+        public bool ProRateFirstYear { get; set; }
+        public string ProRateRounding { get; set; } = "NearestHalf";
+        public bool RequiresAttachment { get; set; }
+
+        [Range(0, 365)]
+        public int MinNoticeDays { get; set; }
+
+        public class TierInput
+        {
+            public int MinYearsOfService { get; set; }
+            public decimal Days { get; set; }
+        }
+    }
     public sealed class EmployeeRow
     {
         public long Id { get; init; }
@@ -1130,53 +1179,4 @@ public class LeaveSetupModel : PageModel
         return BalancesBack(null);
     }
 
-    public class LeaveTypeInputModel
-    {
-        public int LeaveTypeID { get; set; }
-
-        [Required(ErrorMessage = "Leave Name is required")]
-        public string Name { get; set; } = string.Empty;
-
-        public string? Description { get; set; }
-
-        [Required]
-        [Range(0, 365, ErrorMessage = "Days must be between 0 and 365")]
-        public int DefaultDays { get; set; }
-
-        [Required, MaxLength(30)]
-        public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;
-
-        [Required, MaxLength(30)]
-        public string EntitlementBasis { get; set; } = LeaveEntitlementBasis.Annual;
-        public bool IsPaid { get; set; } = true;
-
-        public bool CarryForwardAllowed { get; set; }
-
-        public int MaxCarryForwardDays { get; set; }
-
-        public bool IsActive { get; set; } = true;
-
-        public bool IsStandardLeave { get; set; }
-
-        [MaxLength(7)]
-        public string? ColorCode { get; set; } = "#7C3AED";
-
-        // How salary is prorated when this leave is unpaid: PayrollDefault, WorkingDays, FixedDays, CalendarDays.
-        public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
-
-        public int? ProrationFixedDays { get; set; }
-        public List<TierInput> Tiers { get; set; } = new();
-        public bool ProRateFirstYear { get; set; }
-        public string ProRateRounding { get; set; } = "NearestHalf";
-        public bool RequiresAttachment { get; set; }
-
-        [Range(0, 365)]
-        public int MinNoticeDays { get; set; }
-
-        public class TierInput
-        {
-            public int MinYearsOfService { get; set; }
-            public decimal Days { get; set; }
-        }
-    }
 }

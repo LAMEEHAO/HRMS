@@ -28,4 +28,9 @@ public class LeaveBalance
     [MaxLength(500)]
     public string? AdjustmentRemark { get; set; }
 
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? CarriedForwardDays { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? ForfeitedDays { get; set; }
 }

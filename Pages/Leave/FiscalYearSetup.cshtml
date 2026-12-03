@@ -45,7 +45,7 @@
         </article>
         <article><span class="company-metric-icon active">LY</span>
             <div><strong>@Model.CurrentLeave.Label</strong><small>Current leave year (@(follows ? "fiscal" :
-                         "calendar"))</small></div>
+                                                                                                                                                                                                                         "calendar"))</small></div>
             </article>
             <article><span class="company-metric-icon warn">■</span>
                 <div><strong>@Model.CurrentLeave.Start.ToString("dd MMM yyyy") – @Model.CurrentLeave.End.ToString("dd MMM yyyy")</strong><small>Leave year runs</small></div>
@@ -103,203 +103,260 @@
                                             <label for="labelBy">Name each fiscal year by its</label>
                                             <select id="labelBy" name="labelBy">
                                                 <option value="StartYear" selected="@(f.LabelBy == "StartYear")">Start year (April 2027 to March
-                                                    2028 is 2027)</option>
-                                                    <option value="EndYear" selected="@(f.LabelBy == "EndYear")">End year (April 2027 to March 2028
-                                                        is 2028)</option>
-                                                    </select>
+                                                    2028 is 2027)
+                                                </option>
+                                                <option value="EndYear" selected="@(f.LabelBy == "EndYear")">End year (April 2027 to March 2028
+                                                    is 2028)
+                                                </option>
+                                            </select>
+                                        </div>
+
+                                        <div class="module-field span-two">
+                                            <span class="module-label">Leave balances follow the</span>
+                                            <label class="module-check">
+                                                <input type="radio" name="leaveCycle" value="Calendar" checked="@(!follows)" />
+                                                <span><strong>Calendar year</strong> (January to December). Balances reset each January,
+                                                    whatever the fiscal year is.
+                                                </span>
+                                            </label>
+                                            <label class="module-check">
+                                                <input type="radio" name="leaveCycle" value="Fiscal" checked="@follows" />
+                                                <span><strong>Fiscal year</strong>. Entitlement, proration and carry-forward follow the fiscal
+                                                    year above.</span>
+                                                </label>
+                                            </div>
+
+                                            <div class="module-field span-two" id="effectiveRow" style="display:none;">
+                                                <label for="effectiveFrom">New leave cycle starts on</label>
+                                                <input id="effectiveFrom" name="effectiveFrom" type="date" />
+                                                <small>Must be a future date on the start day. The current leave year (@Model.CurrentLeave.Label)
+                                                    will end the day before.</small>
                                                 </div>
 
                                                 <div class="module-field span-two">
-                                                    <span class="module-label">Leave balances follow the</span>
-                                                    <label class="module-check">
-                                                        <input type="radio" name="leaveCycle" value="Calendar" checked="@(!follows)" />
-                                                        <span><strong>Calendar year</strong> (January to December). Balances reset each January,
-                                                            whatever the fiscal year is.</span>
-                                                        </label>
-                                                        <label class="module-check">
-                                                            <input type="radio" name="leaveCycle" value="Fiscal" checked="@follows" />
-                                                            <span><strong>Fiscal year</strong>. Entitlement, proration and carry-forward follow the fiscal
-                                                                year above.</span>
-                                                            </label>
-                                                        </div>
-
-                                                        <div class="module-field span-two" id="effectiveRow" style="display:none;">
-                                                            <label for="effectiveFrom">New leave cycle starts on</label>
-                                                            <input id="effectiveFrom" name="effectiveFrom" type="date" />
-                                                            <small>Must be a future date on the start day. The current leave year (@Model.CurrentLeave.Label)
-                                                                will end the day before.</small>
-                                                            </div>
-
-                                                            <div class="module-field span-two">
-                                                                <label for="reason">Reason</label>
-                                                                <input id="reason" name="reason" maxlength="300" required />
-                                                            </div>
-                                                        </div>
-                                                        <footer>
-                                                            <button type="submit" class="dashboard-button company-primary-button"
-                                                                    onclick="return confirm('Save the fiscal year settings? If the leave cycle changes, the current leave year will be shortened or extended.');">
-                                                                Save fiscal year
-                                                            </button>
-                                                        </footer>
-                                                    </form>
-                                                </section>
-                                            }
-    else
-                                            {
-                                                <div class="company-support-note">
-                                                    <span aria-hidden="true">i</span>
-                                                    <p>Only a Super Admin can change the fiscal year or the leave cycle.</p>
+                                                    <label for="reason">Reason</label>
+                                                    <input id="reason" name="reason" maxlength="300" required />
                                                 </div>
-                                            }
+                                            </div>
+                                            <footer>
+                                                <button type="submit" class="dashboard-button company-primary-button"
+                                                        onclick="return confirm('Save the fiscal year settings? If the leave cycle changes, the current leave year will be shortened or extended.');">
+                                                    Save fiscal year
+                                                </button>
+                                            </footer>
+                                        </form>
+                                    </section>
+                                }
+    else
+                                {
+                                    <div class="company-support-note">
+                                        <span aria-hidden="true">i</span>
+                                        <p>Only a Super Admin can change the fiscal year or the leave cycle.</p>
+                                    </div>
+                                }
 
-                                            <div class="company-workspace">
-                                                <section class="content-card company-list-card">
-                                                    <header class="company-card-header">
-                                                        <div><span>Financial year</span>
-                                                            <h2>Fiscal years</h2>
-                                                        </div>
-                                                        <small>Starts each @FiscalYearModel.MonthName(f.StartMonth) @f.StartDay · named by @(f.LabelBy ==
-                                                                     "EndYear" ? "end year" : "start year")</small>
-                                                        </header>
-                                                        <div class="company-table-wrap">
-                                                            <table class="company-table">
-                                                                <thead>
-                                                                    <tr>
-                                                                        <th>Fiscal year</th>
-                                                                        <th>Starts</th>
-                                                                        <th>Ends</th>
-                                                                        <th class="num">Days</th>
-                                                                        <th></th>
-                                                                    </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                    @foreach (var p in Model.FiscalYears)
-                                                                    {
-                                                                        <tr>
-                                                                            <td><strong>@p.Label</strong></td>
-                                                                            <td class="nowrap">@p.Start.ToString("dd MMM yyyy")</td>
-                                                                            <td class="nowrap">@p.End.ToString("dd MMM yyyy")</td>
-                                                                            <td class="num">@p.Days</td>
-                                                                            <td>@if (p.Label == Model.CurrentFiscal.Label) {
-                                                                                <span
-                                                                                class="company-status active"><i></i>Current</span>
-                                                                            }
-                                                                        </td>
-                                                                    </tr>
-                                                                }
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                </section>
-
-                                                <section class="content-card company-list-card">
-                                                    <header class="company-card-header">
-                                                        <div><span>Leave cycle</span>
-                                                            <h2>Leave years</h2>
-                                                        </div>
-                                                        <small>Following the @(follows ? "fiscal" : "calendar") year</small>
-                                                    </header>
-                                                    <div class="company-table-wrap">
-                                                        <table class="company-table">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>Leave year</th>
-                                                                    <th>Starts</th>
-                                                                    <th>Ends</th>
-                                                                    <th class="num">Days</th>
-                                                                    <th></th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                @foreach (var p in Model.Periods)
+                                <div class="company-workspace">
+                                    <section class="content-card company-list-card">
+                                        <header class="company-card-header">
+                                            <div>
+                                                <span>Financial year</span>
+                                                <h2>Fiscal years</h2>
+                                            </div>
+                                            <small>
+                                                Starts each @FiscalYearModel.MonthName(f.StartMonth) @f.StartDay · named by @(f.LabelBy == "EndYear"                    ? "end year" : "start year")
+                                            </small>
+                                        </header>
+                                        <div class="company-table-wrap">
+                                            <table class="company-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Fiscal year</th>
+                                                        <th>Starts</th>
+                                                        <th>Ends</th>
+                                                        <th class="num">Days</th>
+                                                        <th></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var p in Model.FiscalYears)
+                                                    {
+                                                        <tr>
+                                                            <td><strong>@p.Label</strong></td>
+                                                            <td class="nowrap">@p.Start.ToString("dd MMM yyyy")</td>
+                                                            <td class="nowrap">@p.End.ToString("dd MMM yyyy")</td>
+                                                            <td class="num">@p.Days</td>
+                                                            <td>
+                                                                @if (p.Label == Model.CurrentFiscal.Label)
                                                                 {
-                                                                    <tr>
-                                                                        <td><strong>@p.Label</strong></td>
-                                                                        <td class="nowrap">@p.StartDate.ToString("dd MMM yyyy")</td>
-                                                                        <td class="nowrap">@p.EndDate.ToString("dd MMM yyyy")</td>
-                                                                        <td class="num">@((p.EndDate - p.StartDate).Days + 1)</td>
-                                                                        <td>@if (p.Label == Model.CurrentLeave.Label) {
-                                                                            <span
-                                                                            class="company-status active"><i></i>Current</span>
-                                                                        }
+                                                                    <span class="company-status active"><i></i>Current</span>
+                                                                }
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </section>
+
+                                    <section class="content-card company-list-card">
+                                        <header class="company-card-header">
+                                            <div><span>Leave cycle</span>
+                                                <h2>Leave years</h2>
+                                            </div>
+                                            <small>Following the @(follows ? "fiscal" : "calendar") year</small>
+                                        </header>
+                                        <div class="company-table-wrap">
+                                            <table class="company-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Leave year</th>
+                                                        <th>Starts</th>
+                                                        <th>Ends</th>
+                                                        <th class="num">Days</th>
+                                                        <th></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var p in Model.Periods)
+                                                    {
+                                                        <tr>
+                                                            <td><strong>@p.Label</strong></td>
+                                                            <td class="nowrap">@p.StartDate.ToString("dd MMM yyyy")</td>
+                                                            <td class="nowrap">@p.EndDate.ToString("dd MMM yyyy")</td>
+                                                            <td class="num">@((p.EndDate - p.StartDate).Days + 1)</td>
+                                                            <td>
+                                                                @if (p.Label == Model.CurrentLeave.Label)
+                                                                {
+                                                                    <span class="company-status active"><i></i>Current</span>
+                                                                }
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </section>
+                                </div>
+
+                                @if (Model.CanGenerate)
+                                {
+                                    <section class="content-card company-list-card">
+                                        <header class="company-card-header">
+                                            <div><span>Year end</span>
+                                                <h2>Balances and carry-over</h2>
+                                            </div>
+                                        </header>
+                                        <div class="module-card-body">
+                                            <p class="module-note">
+                                                When a leave year's balances are generated, unused days of the previous leave year are added in for
+                                                leave
+                                                types that allow carry-forward, up to each type's maximum. Anything above the maximum is forfeited. The
+                                                carried amount is worked out when the balance is created, so generate the next year after the current
+                                                one ends.
+                                            </p>
+                                            <div class="module-actions">
+                                                <form method="post" asp-page-handler="Generate">
+                                                    <input type="hidden" name="label" value="@Model.CurrentLeave.Label" />
+                                                    <button type="submit" class="dashboard-button company-cancel-button">Generate
+                                                        @Model.CurrentLeave.Label balances
+                                                    </button>
+                                                </form>
+                                                <form method="post" asp-page-handler="Generate"
+                                                      onsubmit="return confirm('Generate the next leave year\'s balances now? Unused days are carried forward from today\'s balances.');">
+                                                    <input type="hidden" name="label" value="@Model.NextLabel" />
+                                                    <button type="submit" class="dashboard-button company-primary-button">Generate @Model.NextLabel
+                                                        balances
+                                                    </button>
+                                                </form>
+                                                <h3>Expected carry-forward into @Model.NextLabel</h3>
+                                                <p class="module-note">
+                                                    Based on today's balances for @Model.CurrentLeave.Label:
+                                                    <strong>@Model.TotalCarry.ToString("0.##")</strong> day(s) carried,
+                                                    <strong>@Model.TotalForfeit.ToString("0.##")</strong> forfeited.
+                                                </p>
+                                                <div class="company-table-wrap">
+                                                    <table class="company-table compact">
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Employee</th>
+                                                                <th>Leave type</th>
+                                                                <th class="num">Unused</th>
+                                                                <th class="num">Max carry</th>
+                                                                <th class="num">Carried</th>
+                                                                <th class="num">Forfeited</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @foreach (var r in Model.CarryPreview)
+                                                            {
+                                                                <tr>
+                                                                    <td><strong
+                                                                        class="company-cell-primary">@r.Employee</strong><small>@r.EmployeeNo</small>
                                                                     </td>
+                                                                    <td>@r.LeaveType</td>
+                                                                    <td class="num">@r.Remaining.ToString("0.##")</td>
+                                                                    <td class="num">@r.Cap</td>
+                                                                    <td class="num module-positive">@r.Carry.ToString("0.##")</td>
+                                                                    <td class="num module-negative">@r.Forfeit.ToString("0.##")</td>
+                                                                </tr>
+                                                            }
+                                                            @if (!Model.CarryPreview.Any())
+                                                            {
+                                                                <tr>
+                                                                    <td colspan="6" class="module-muted">No unused days to carry forward.</td>
                                                                 </tr>
                                                             }
                                                         </tbody>
                                                     </table>
                                                 </div>
-                                            </section>
-                                        </div>
-
-                                        @if (Model.CanGenerate)
-                                        {
-                                            <section class="content-card company-list-card">
-                                                <header class="company-card-header">
-                                                    <div><span>Year end</span>
-                                                        <h2>Balances and carry-over</h2>
-                                                    </div>
-                                                </header>
-                                                <div class="module-card-body">
-                                                    <p class="module-note">
-                                                        When a leave year's balances are generated, unused days of the previous leave year are added in for
-                                                        leave
-                                                        types that allow carry-forward, up to each type's maximum. Anything above the maximum is forfeited. The
-                                                        carried amount is worked out when the balance is created, so generate the next year after the current
-                                                        one ends.
-                                                    </p>
-                                                    <div class="module-actions">
-                                                        <form method="post" asp-page-handler="Generate">
-                                                            <input type="hidden" name="label" value="@Model.CurrentLeave.Label" />
-                                                            <button type="submit" class="dashboard-button company-cancel-button">Generate
-                                                                @Model.CurrentLeave.Label balances</button>
-                                                            </form>
-                                                            <form method="post" asp-page-handler="Generate"
-                                                                  onsubmit="return confirm('Generate the next leave year\'s balances now? Unused days are carried forward from today\'s balances.');">
-                                                                <input type="hidden" name="label" value="@Model.NextLabel" />
-                                                                <button type="submit" class="dashboard-button company-primary-button">Generate @Model.NextLabel
-                                                                    balances</button>
-                                                                </form>
-                                                            </div>
-                                                        </div>
-                                                    </section>
-                                                }
+                                                <form method="post" asp-page-handler="RecalculateCarry"
+                                                      onsubmit="return confirm('Recalculate carry-forward into this leave year from the latest balances?');">
+                                                    <input type="hidden" name="label" value="@Model.NextLabel" />
+                                                    <button type="submit" class="dashboard-button company-cancel-button">Recalculate @Model.NextLabel
+                                                        carry-forward
+                                                    </button>
+                                                </form>
                                             </div>
+                                        </div>
+                                    </section>
+                                }
+                            </div>
 
-                                            @section Scripts {
-                                                <script>
-                                                    (function () {
-                                                        const f = document.getElementById('fiscalForm');
-                                                        if (!f) return;
-                                                        const cur = { m: +f.dataset.leaveMonth, d: +f.dataset.leaveDay, l: f.dataset.leaveLabel };
-                                                        const row = document.getElementById('effectiveRow');
-                                                        const eff = document.getElementById('effectiveFrom');
-                                                        const norm = x => ({ m: x.m, d: x.d, l: (x.m === 1 && x.d === 1) ? 'StartYear' : x.l });
-                                                        const fmt = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+                            @section Scripts {
+                                <script>
+                                    (function () {
+                                        const f = document.getElementById('fiscalForm');
+                                        if (!f) return;
+                                        const cur = { m: +f.dataset.leaveMonth, d: +f.dataset.leaveDay, l: f.dataset.leaveLabel };
+                                        const row = document.getElementById('effectiveRow');
+                                        const eff = document.getElementById('effectiveFrom');
+                                        const norm = x => ({ m: x.m, d: x.d, l: (x.m === 1 && x.d === 1) ? 'StartYear' : x.l });
+                                        const fmt = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
 
-                                                        function target() {
-                                                            if (f.querySelector('input[name=leaveCycle]:checked').value === 'Calendar')
-                                                                return { m: 1, d: 1, l: 'StartYear' };
-                                                            return norm({ m: +f.startMonth.value, d: +f.startDay.value, l: f.labelBy.value });
-                                                        }
+                                        function target() {
+                                            if (f.querySelector('input[name=leaveCycle]:checked').value === 'Calendar')
+                                                return { m: 1, d: 1, l: 'StartYear' };
+                                            return norm({ m: +f.startMonth.value, d: +f.startDay.value, l: f.labelBy.value });
+                                        }
 
-                                                        function update() {
-                                                            const t = target(), c = norm(cur);
-                                                            const changes = t.m !== c.m || t.d !== c.d || t.l !== c.l;
-                                                            row.style.display = changes ? '' : 'none';
-                                                            eff.required = changes;
-                                                            if (!changes) { eff.value = ''; return; }
+                                        function update() {
+                                            const t = target(), c = norm(cur);
+                                            const changes = t.m !== c.m || t.d !== c.d || t.l !== c.l;
+                                            row.style.display = changes ? '' : 'none';
+                                            eff.required = changes;
+                                            if (!changes) { eff.value = ''; return; }
 
-                                                            const v = eff.value ? new Date(eff.value + 'T00:00:00') : null;
-                                                            if (!v || v.getMonth() + 1 !== t.m || v.getDate() !== t.d) {
-                                                                const now = new Date(); now.setHours(0, 0, 0, 0);
-                                                                let dt = new Date(now.getFullYear(), t.m - 1, t.d);
-                                                                if (dt <= now) dt = new Date(now.getFullYear() + 1, t.m - 1, t.d);
-                                                                eff.value = fmt(dt);
-                                                            }
-                                                        }
-
-                                                        f.addEventListener('change', update);
-                                                        update();
-                                                    })();
-                                                </script>
+                                            const v = eff.value ? new Date(eff.value + 'T00:00:00') : null;
+                                            if (!v || v.getMonth() + 1 !== t.m || v.getDate() !== t.d) {
+                                                const now = new Date(); now.setHours(0, 0, 0, 0);
+                                                let dt = new Date(now.getFullYear(), t.m - 1, t.d);
+                                                if (dt <= now) dt = new Date(now.getFullYear() + 1, t.m - 1, t.d);
+                                                eff.value = fmt(dt);
                                             }
+                                        }
+
+                                        f.addEventListener('change', update);
+                                        update();
+                                    })();
+                                </script>
+                            }

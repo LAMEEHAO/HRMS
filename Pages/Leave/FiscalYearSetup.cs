@@ -31,6 +31,20 @@ public class FiscalYearModel(
     /// <summary>Generate year-end balances: Super Admin, or whoever has Edit on this module.</summary>
     public bool CanGenerate { get; private set; }
 
+    public sealed record CarryRow(
+        string Employee,
+        string EmployeeNo,
+        string LeaveType,
+        decimal Remaining,
+        int Cap,
+        decimal Carry,
+        decimal Forfeit
+    );
+
+    public List<CarryRow> CarryPreview { get; private set; } = new();
+    public decimal TotalCarry => CarryPreview.Sum(r => r.Carry);
+    public decimal TotalForfeit => CarryPreview.Sum(r => r.Forfeit);
+
     public override async Task OnPageHandlerExecutionAsync(
         PageHandlerExecutingContext context,
         PageHandlerExecutionDelegate next
@@ -113,6 +127,7 @@ public class FiscalYearModel(
         await years.EnsureCurrentAndNextAsync(company);
         CurrentLeave = await years.GetPeriodAsync(company, DateTime.Today);
         NextLabel = (await years.GetPeriodAsync(company, CurrentLeave.End.AddDays(1))).Label;
+        await LoadCarryPreviewAsync(company, CurrentLeave.Label);
 
         CurrentFiscal = FiscalPeriod(Fiscal, DateTime.Today);
         FiscalYears = Enumerable
@@ -282,6 +297,39 @@ public class FiscalYearModel(
         );
     }
 
+    public async Task<IActionResult> OnPostRecalculateCarryAsync(int label)
+    {
+        if (!CanGenerate)
+            return Forbid();
+        var company = companyContext.RequireCompanyId();
+        var updated = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"EXEC dbo.usp_RecalculateCarryForward @Year = {label}, @CompanyId = {company}"
+        );
+        audit.RecordChanges(
+            "LeaveBalance",
+            AuditAction.Update,
+            0,
+            $"Recalculated carry-forward into {label}",
+            "Leave Balance",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Recalculated carry-forward",
+                    OldValue = null,
+                    NewValue = label,
+                },
+            }
+        );
+        await db.SaveChangesAsync();
+        return Back(
+            updated == 0
+                ? $"Carry-forward into {label} was already up to date."
+                : $"Carry-forward into {label} recalculated.",
+            true
+        );
+    }
+
     public async Task<IActionResult> OnPostGenerateAsync(int label)
     {
         if (!CanGenerate)
@@ -320,5 +368,51 @@ public class FiscalYearModel(
         {
             return Back(ex.Message, false);
         }
+    }
+
+    private async Task LoadCarryPreviewAsync(long company, int fromLabel)
+    {
+        var rows = await (
+            from b in db.LeaveBalances.AsNoTracking()
+            join lt in db.LeaveTypes.AsNoTracking() on b.LeaveTypeID equals lt.LeaveTypeID
+            join e in db.Employees.AsNoTracking() on b.EmployeeID equals e.Id
+            where
+                b.Year == fromLabel
+                && e.CompanyId == company
+                && e.IsActive
+                && e.DeletedAt == null
+                && lt.IsActive
+                && lt.IsPaid
+                && lt.CarryForwardAllowed
+            select new
+            {
+                e.FullName,
+                e.EmployeeNo,
+                lt.Name,
+                lt.MaxCarryForwardDays,
+                b.TotalDays,
+                b.UsedDays,
+            }
+        ).ToListAsync();
+
+        CarryPreview = rows.Select(x =>
+            {
+                var rem = Math.Max(0m, x.TotalDays - x.UsedDays);
+                var carry = Math.Min(rem, x.MaxCarryForwardDays);
+                return new CarryRow(
+                    x.FullName ?? "",
+                    x.EmployeeNo ?? "",
+                    x.Name,
+                    rem,
+                    x.MaxCarryForwardDays,
+                    carry,
+                    rem - carry
+                );
+            })
+            .Where(r => r.Remaining > 0)
+            .OrderBy(r => r.Employee)
+            .ThenBy(r => r.LeaveType)
+            .Take(300)
+            .ToList();
     }
 }
