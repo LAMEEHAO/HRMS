@@ -44,6 +44,20 @@ test('choose image, zoom, pan, rotate and reset update the real canvas geometry'
     await s.nodes.reset.fire('click'); assert.equal(s.nodes.zoom.value, '1'); assert.equal(s.nodes.rotation.value, '0');
     await s.nodes.canvas.fire('pointerdown', { clientX: 200, clientY: 100, pointerId: 1 }); await s.nodes.canvas.fire('pointermove', { clientX: 10000, clientY: 100 }); assert.equal(s.nodes['pan-x'].value, '1');
 });
+test('horizontal and vertical position sliders and canvas drag work on square images at zoom 1', async () => {
+    const s = fixture();
+    s.ctx.Image = class { constructor() { s.images.push(this); this.naturalWidth = 512; this.naturalHeight = 512; } };
+    await s.load();
+    s.nodes.canvas.calls.length = 0;
+    s.nodes['pan-x'].value = '0.5'; s.nodes['pan-y'].value = '-0.5';
+    await s.nodes['pan-x'].fire('input');
+    const translate = s.nodes.canvas.calls.findLast(x => x.name === 'translate');
+    assert.deepEqual(translate.args, [256 + 64, 256 - 64]);
+    await s.nodes.canvas.fire('pointerdown', { clientX: 256, clientY: 256, pointerId: 1 });
+    await s.nodes.canvas.fire('pointermove', { clientX: 192, clientY: 320 });
+    assert.equal(Number(s.nodes['pan-x'].value), 0);
+    assert.equal(Number(s.nodes['pan-y'].value), 0);
+});
 test('cancel revokes temporary image and preserves old server picture without a request', async () => {
     const s = fixture(); await s.nodes.open.fire('click'); await s.load(); await s.nodes.cancel.fire('click');
     assert.equal(s.dialog.open, false); assert.deepEqual(s.revoked, ['blob:fixture']); assert.equal(s.requests.length, 0); assert.equal(s.avatar.children.length, 0); assert.equal(s.nodes.open.focused, true);

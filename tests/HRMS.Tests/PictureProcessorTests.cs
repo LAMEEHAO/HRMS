@@ -32,6 +32,21 @@ public sealed class PictureProcessorTests
         using var bitmap = SKBitmap.Decode(result.Bytes); var color = bitmap.GetPixel(256, 256); Assert.True(red ? color.Red > 240 && color.Blue < 10 : color.Blue > 240 && color.Red < 10);
     }
     [Fact]
+    public async Task Square_image_at_default_zoom_supports_horizontal_and_vertical_pan()
+    {
+        var square = PictureFixture.Bytes(200, 200);
+        var centered = await PictureProcessor.ProcessAsync(PictureFixture.File(square), new(), false, default);
+        var shifted = await PictureProcessor.ProcessAsync(PictureFixture.File(square), new(PanX: 1, PanY: -1), false, default);
+        Assert.NotEqual(centered.Bytes, shifted.Bytes);
+        using var bmp = SKBitmap.Decode(shifted.Bytes);
+        // PanX=+1 shifts right by 128px (left 128px becomes transparent; center x=256 samples original left red half).
+        Assert.Equal(0, bmp.GetPixel(10, 256).Alpha);
+        // PanY=-1 shifts up by 128px (bottom 128px becomes transparent).
+        Assert.Equal(0, bmp.GetPixel(256, 500).Alpha);
+        var sample = bmp.GetPixel(256, 200);
+        Assert.True(sample.Red > 240 && sample.Blue < 10);
+    }
+    [Fact]
     public async Task Fit_preserves_entire_logo_and_transparency_landscape_and_rotation_work()
     {
         var fit = await PictureProcessor.ProcessAsync(PictureFixture.File(PictureFixture.Bytes(100, 200)), new(Fit: true), true, default);

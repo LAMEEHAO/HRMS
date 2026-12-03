@@ -57,7 +57,7 @@ public static class PictureProcessor
             var width = company ? (crop.Wide ? 1024 : 768) : 512; var height = company ? (crop.Wide ? 512 : 768) : 512;
             var rw = crop.Rotation is 90 or 270 ? oriented.Height : oriented.Width; var rh = crop.Rotation is 90 or 270 ? oriented.Width : oriented.Height;
             var scale = (company && crop.Fit ? Math.Min((double)width / rw, (double)height / rh) : Math.Max((double)width / rw, (double)height / rh)) * crop.Zoom;
-            var dx = crop.PanX * Math.Max(0, (rw * scale - width) / 2); var dy = crop.PanY * Math.Max(0, (rh * scale - height) / 2);
+            var dx = crop.PanX * Math.Max((rw * scale - width) / 2, width / 4d); var dy = crop.PanY * Math.Max((rh * scale - height) / 2, height / 4d);
             using var output = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul, color));
             if (output == null) throw new PictureRuleException("The image could not be processed. Try a smaller image.");
             output.Canvas.Clear(SKColors.Transparent); output.Canvas.Translate((float)(width / 2d + dx), (float)(height / 2d + dy)); output.Canvas.RotateDegrees(crop.Rotation); output.Canvas.Scale((float)scale);
