@@ -16,6 +16,8 @@ public sealed class ModuleSetupModel(
     public RoleDashboardDefinition Definition { get; private set; } = null!;
 
     public IReadOnlyList<ModuleTreeNode> Tree { get; private set; } = [];
+    public IReadOnlyList<ModuleTreeNode> CatalogRows { get; private set; } = [];
+    public IReadOnlyDictionary<long, int> ChildCounts { get; private set; } = new Dictionary<long, int>();
     public ModuleDetail? Selected { get; private set; }
     public IReadOnlyList<ModuleParentOption> ParentOptions { get; private set; } = [];
     public IReadOnlyList<string> IconKeys => ModuleSetupConstants.IconKeys;
@@ -262,7 +264,10 @@ public sealed class ModuleSetupModel(
     {
         Status = (Status ?? "active").Trim().ToLowerInvariant();
         if (Status is not ("active" or "disabled" or "archived" or "all")) Status = "active";
-        Tree = FilterTree(await moduleService.GetTreeAsync(cancellationToken));
+        var catalog = await moduleService.GetTreeAsync(cancellationToken);
+        CatalogRows = FlattenTree(catalog).ToArray();
+        ChildCounts = CatalogRows.ToDictionary(node => node.Id, node => node.Children.Count);
+        Tree = FilterTree(catalog);
 
         SelectedMode = (Mode ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -317,6 +322,15 @@ public sealed class ModuleSetupModel(
         }
 
         SelectedMode = string.Empty;
+    }
+
+    private static IEnumerable<ModuleTreeNode> FlattenTree(IEnumerable<ModuleTreeNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            yield return node;
+            foreach (var child in FlattenTree(node.Children)) yield return child;
+        }
     }
 
     private IReadOnlyList<ModuleTreeNode> FilterTree(IReadOnlyList<ModuleTreeNode> nodes)
