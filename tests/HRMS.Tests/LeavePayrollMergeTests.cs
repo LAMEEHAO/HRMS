@@ -356,7 +356,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         var http = Context();
         ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, uid.ToString()));
         var scope = new CompanyScope(company.Id);
-        var approvals = new ClaimsApprovalModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        var approvals = new ClaimsApprovalModel(db, scope, new TestEnvironment()) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
         await InitializePermissions(approvals);
         await approvals.OnGetAsync();
         Assert.Equal(new[] { ownClaim.Id }, approvals.Claims.Select(x => x.Id));
@@ -377,12 +377,12 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.Single(await db.PayrollCarryOverItems.Where(x => x.EmployeeId == foreign.Id).ToListAsync());
         await carry.OnPostCancelAsync(localCarry.Id);
         Assert.Equal("Cancelled", localCarry.Status);
-        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}), TestApprovalNotifier(db))) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}), TestApprovalNotifier(db)), new TestEnvironment()) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
         await mine.OnGetAsync();
         Assert.Empty(mine.Claims);
         await mine.OnPostCancelAsync(foreignClaim.Id);
         Assert.Equal("Pending", foreignClaim.Status);
-        Assert.IsType<ForbidResult>(await mine.OnPostSubmitAsync("Travel", DateTime.Today, 10, "Wrong company"));
+        Assert.IsType<ForbidResult>(await mine.OnPostSubmitAsync("Travel", DateTime.Today, 10, "Wrong company", null));
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.False(calendar.CanChangeShifts);
         Assert.IsType<ForbidResult>(await calendar.OnPostAddAsync(company.Id, 2026, 10));
         var scope = new CompanyScope(company.Id);
-        var claims = new ClaimsApprovalModel(db, scope, navigation: navigation)
+        var claims = new ClaimsApprovalModel(db, scope, new TestEnvironment(), navigation: navigation)
         { PageContext = new PageContext { HttpContext = http } };
         await InitializePermissions(claims);
         Assert.IsType<ForbidResult>(await claims.OnPostApproveAsync(1, "denied"));

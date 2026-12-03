@@ -33,6 +33,7 @@ public sealed class PersonalDataProtector
         IDataProtectionProvider provider,
         IWebHostEnvironment environment) => new(provider, environment);
     public IDataProtector CreateProtector(string purpose) => _provider.CreateProtector(purpose);
+    public IDataProtector CreateProtector(string purpose, params string[] subPurposes) => _provider.CreateProtector(purpose, subPurposes);
     public byte[]? Encrypt(string? value) => string.IsNullOrWhiteSpace(value) ? null : _protector.Protect(Encoding.UTF8.GetBytes(value.Trim()));
 
     /// <summary>Call only after sensitive-view and record authorization. Never log the result.</summary>

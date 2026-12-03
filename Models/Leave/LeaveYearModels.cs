@@ -3,6 +3,18 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace HrmsLogin.Models;
 
+public class FiscalYearSetting
+{
+    public int Id { get; set; }
+    public long CompanyId { get; set; }
+    public int StartMonth { get; set; } = 1;
+    public int StartDay { get; set; } = 1;
+    public string LabelBy { get; set; } = "StartYear"; // StartYear | EndYear
+    public string LeaveCycle { get; set; } = "Calendar"; // Calendar | Fiscal
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedBy { get; set; }
+}
+
 [Table("LeaveYearSettings")]
 public class LeaveYearSetting
 {

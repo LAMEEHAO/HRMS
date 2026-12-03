@@ -275,14 +275,18 @@ BEGIN
             Year,
             TotalDays,
             UsedDays,
-            IsManuallyAdjusted
+            IsManuallyAdjusted,
+            CarriedForwardDays,
+            ForfeitedDays
         )
         SELECT E.id,
                LT.LeaveTypeID,
                @Year,
-               CASE WHEN LT.CarryForwardAllowed = 1 THEN CASE WHEN COALESCE (PreviousBalance.TotalDays, 0) - COALESCE (PreviousBalance.UsedDays, 0) <= 0 THEN 0 WHEN COALESCE (PreviousBalance.TotalDays, 0) - COALESCE (PreviousBalance.UsedDays, 0) > LT.MaxCarryForwardDays THEN LT.MaxCarryForwardDays ELSE COALESCE (PreviousBalance.TotalDays, 0) - COALESCE (PreviousBalance.UsedDays, 0) END ELSE 0 END,
+               COALESCE (CF.Carry, 0),
                0,
-               0
+               0,
+               COALESCE (CF.Carry, 0),
+               COALESCE (CF.Forfeit, 0)
         FROM   dbo.Employees AS E
                INNER JOIN
                dbo.LeaveTypes AS LT
@@ -291,10 +295,9 @@ BEGIN
                   AND LT.IsActive = 1
                   AND LT.IsPaid = 1
                LEFT OUTER JOIN
-               dbo.LeaveBalances AS PreviousBalance
-               ON PreviousBalance.EmployeeID = E.id
-                  AND PreviousBalance.LeaveTypeID = LT.LeaveTypeID
-                  AND PreviousBalance.Year = @PrevLabel
+               dbo.fn_CarryForwardCalc(@PrevLabel, @PeriodCompanyId) AS CF
+               ON CF.EmployeeID = E.id
+                  AND CF.LeaveTypeID = LT.LeaveTypeID
         WHERE  E.is_active = 1
                AND E.deleted_at IS NULL
                AND (@EmployeeId IS NULL
@@ -810,7 +813,9 @@ BEGIN
              LT.AccrualSchedule,
              LT.EntitlementBasis,
              LT.ProrationBasis,
-             LT.ProrationFixedDays
+             LT.ProrationFixedDays,
+             LB.CarriedForwardDays,
+             LB.ForfeitedDays
     FROM     dbo.LeaveBalances AS LB
              LEFT OUTER JOIN
              dbo.LeaveTypes AS LT
@@ -903,4 +908,64 @@ BEGIN
             ROLLBACK;
         THROW;
     END CATCH
+END
+
+
+GO
+CREATE OR ALTER PROCEDURE dbo.usp_RecalculateCarryForward
+@Year INT, @CompanyId BIGINT, @EmployeeId BIGINT=NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @YearStart AS DATE, @PrevLabel AS INT;
+    SELECT @YearStart = StartDate
+    FROM   dbo.LeavePeriods
+    WHERE  CompanyId = @CompanyId
+           AND Label = @Year;
+    IF @YearStart IS NULL
+        SET @YearStart = DATEFROMPARTS(@Year, 1, 1);
+    SELECT @PrevLabel = Label
+    FROM   dbo.LeavePeriods
+    WHERE  CompanyId = @CompanyId
+           AND EndDate = DATEADD(DAY, -1, @YearStart);
+    SET @PrevLabel = COALESCE (@PrevLabel, @Year - 1);
+    WITH Calc
+    AS   (SELECT LB.BalanceID,
+                 LB.CarriedForwardDays AS OldCarry,
+                 LB.ForfeitedDays AS OldForfeit,
+                 CAST (CF.Carry AS DECIMAL (18, 2)) AS NewCarry,
+                 CAST (R.Rem - CF.Carry AS DECIMAL (18, 2)) AS NewForfeit
+          FROM   dbo.LeaveBalances AS LB
+                 INNER JOIN
+                 dbo.Employees AS E
+                 ON E.id = LB.EmployeeID
+                 INNER JOIN
+                 dbo.LeaveTypes AS LT
+                 ON LT.LeaveTypeID = LB.LeaveTypeID
+                 LEFT OUTER JOIN
+                 dbo.LeaveBalances AS PB
+                 ON PB.EmployeeID = LB.EmployeeID
+                    AND PB.LeaveTypeID = LB.LeaveTypeID
+                    AND PB.Year = @PrevLabel
+                 CROSS APPLY (SELECT CASE WHEN PB.BalanceID IS NULL THEN 0 WHEN COALESCE (PB.TotalDays, 0) - COALESCE (PB.UsedDays, 0) > 0 THEN COALESCE (PB.TotalDays, 0) - COALESCE (PB.UsedDays, 0) ELSE 0 END AS Rem) AS R
+                 CROSS APPLY (SELECT CASE WHEN LT.CarryForwardAllowed = 1 THEN CASE WHEN R.Rem > LT.MaxCarryForwardDays THEN LT.MaxCarryForwardDays ELSE R.Rem END ELSE 0 END AS Carry) AS CF
+          WHERE  LB.Year = @Year
+                 AND E.company_id = @CompanyId
+                 AND (@EmployeeId IS NULL
+                      OR E.id = @EmployeeId)
+                 AND LB.CarriedForwardDays IS NOT NULL
+                 AND LB.IsManuallyAdjusted = 0
+                 AND LT.IsPaid = 1)
+    UPDATE LB
+    SET    LB.TotalDays          = CASE WHEN LB.TotalDays + (C.NewCarry - C.OldCarry) < COALESCE (LB.UsedDays, 0) THEN COALESCE (LB.UsedDays, 0) ELSE LB.TotalDays + (C.NewCarry - C.OldCarry) END,
+           LB.CarriedForwardDays = C.NewCarry,
+           LB.ForfeitedDays      = C.NewForfeit
+    FROM   dbo.LeaveBalances AS LB
+           INNER JOIN
+           Calc AS C
+           ON C.BalanceID = LB.BalanceID
+    WHERE  C.NewCarry <> C.OldCarry
+           OR C.NewForfeit <> COALESCE (C.OldForfeit, -1);
+    SELECT @@ROWCOUNT AS Updated;
 END

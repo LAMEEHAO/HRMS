@@ -33,6 +33,13 @@ public sealed partial class ProfileImageTests
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(ProfileSettingsModel).Assembly.GetName().Name, ContentRootPath = root, WebRootPath = Path.Combine(root, "wwwroot"), EnvironmentName = "Development" });
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => { o.LoginPath = "/Login"; o.AccessDeniedPath = "/Denied"; o.Events.OnValidatePrincipal = SessionStamp.ValidateAsync; });
+        var translationCatalog = new HrmsLogin.Services.Localization.TranslationCatalog(Path.Combine(root, "Resources", "i18n"));
+        HrmsLogin.Services.Localization.Loc.Initialize(translationCatalog);
+        builder.Services.AddSingleton(translationCatalog);
+        builder.Services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizerFactory, HrmsLogin.Services.Localization.JsonStringLocalizerFactory>();
+        builder.Services.AddTransient(typeof(Microsoft.Extensions.Localization.IStringLocalizer<>), typeof(Microsoft.Extensions.Localization.StringLocalizer<>));
+        builder.Services.AddTransient<Microsoft.Extensions.Localization.IStringLocalizer>(sp => sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizerFactory>().Create(typeof(HrmsLogin.SharedResource)));
+        builder.Services.AddScoped<HrmsLogin.Services.Localization.UserLanguagePreferenceService>();
         builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddRazorPages().AddApplicationPart(typeof(ProfileSettingsModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(Keys);
         builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>(); builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>(); builder.Services.AddSingleton<ISystemThemeService, PictureTheme>();

@@ -47,6 +47,7 @@ public sealed class PositionModel(
     public int ActivePositions { get; private set; }
     public int InactivePositions { get; private set; }
     public int FilteredCount { get; private set; }
+    public Dictionary<long, int> HighestActiveGradeByCompany { get; private set; } = [];
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredCount / (double)_pageSize));
 
     [BindProperty(SupportsGet = true)]
@@ -317,11 +318,28 @@ public sealed class PositionModel(
 
         ReportingPositions = await db.Positions.AsNoTracking()
             .Include(value => value.Department)
+            .Include(value => value.JobGrade)
             .Where(value => value.DeletedAt == null
                 && (_companyId == null || value.CompanyId == _companyId))
             .OrderByDescending(value => value.IsActive)
             .ThenBy(value => value.PositionTitle)
             .ToListAsync(cancellationToken);
+
+        var activeEmployeeMaxByCompany = await db.Employees.AsNoTracking()
+            .Where(value => value.IsActive && value.DeletedAt == null
+                && (_companyId == null || value.CompanyId == _companyId))
+            .GroupBy(value => value.CompanyId)
+            .Select(group => new { CompanyId = group.Key, MaxLevel = group.Max(x => x.JobGrade.GradeLevel) })
+            .ToDictionaryAsync(x => x.CompanyId, x => x.MaxLevel, cancellationToken);
+
+        HighestActiveGradeByCompany = AvailableJobGrades
+            .Where(value => value.IsActive && value.JobGrade.IsActive)
+            .GroupBy(value => value.CompanyId)
+            .ToDictionary(
+                group => group.Key,
+                group => activeEmployeeMaxByCompany.TryGetValue(group.Key, out var maxActive) && maxActive > 0
+                    ? maxActive
+                    : group.Max(x => x.JobGrade.GradeLevel));
 
         EmploymentCategories = await db.ReferenceValues.AsNoTracking()
             .Where(value => value.ReferenceType.TypeCode == "EMPLOYMENT_TYPE"
@@ -462,15 +480,40 @@ public sealed class PositionModel(
         {
             var hierarchy = await db.Positions.AsNoTracking()
                 .Where(value => value.DeletedAt == null && value.CompanyId == department.CompanyId)
-                .Select(value => new { value.Id, value.ReportsToPositionId })
-                .ToDictionaryAsync(value => value.Id, value => value.ReportsToPositionId, cancellationToken);
+                .Select(value => new { value.Id, value.ReportsToPositionId, GradeLevel = value.JobGrade.GradeLevel })
+                .ToDictionaryAsync(value => value.Id, cancellationToken);
 
-            if (!hierarchy.ContainsKey(Input.ReportsToPositionId.Value))
+            if (!hierarchy.TryGetValue(Input.ReportsToPositionId.Value, out var reportingTarget))
             {
                 ModelState.AddModelError("Input.ReportsToPositionId", Loc.T("Select a reporting position from the same company."));
             }
             else
             {
+                var currentGradeLevel = await db.JobGrades.AsNoTracking()
+                    .Where(g => g.Id == Input.JobGradeId && g.DeletedAt == null)
+                    .Select(g => (int?)g.GradeLevel)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (currentGradeLevel.HasValue)
+                {
+                    var highestActive = await db.Employees.AsNoTracking()
+                        .Where(e => e.CompanyId == department.CompanyId && e.IsActive && e.DeletedAt == null)
+                        .Select(e => (int?)e.JobGrade.GradeLevel)
+                        .MaxAsync(cancellationToken) ?? 0;
+                    if (highestActive == 0)
+                    {
+                        highestActive = await db.CompanyJobGrades.AsNoTracking()
+                            .Where(g => g.CompanyId == department.CompanyId && g.IsActive && g.DeletedAt == null && g.JobGrade.IsActive && g.JobGrade.DeletedAt == null)
+                            .Select(g => (int?)g.JobGrade.GradeLevel)
+                            .MaxAsync(cancellationToken) ?? 0;
+                    }
+                    if (!EmployeeLifecycleService.IsEligibleSupervisorGrade(reportingTarget.GradeLevel, currentGradeLevel.Value, highestActive))
+                    {
+                        ModelState.AddModelError("Input.ReportsToPositionId", reportingTarget.GradeLevel < currentGradeLevel.Value
+                            ? Loc.T("Select a reporting position with a higher job grade than this position.")
+                            : Loc.T("Only the highest active job grade tier can report to the same tier. Select a reporting position with a higher job grade."));
+                    }
+                }
+
                 var cursor = Input.ReportsToPositionId;
                 var visited = new HashSet<long>();
                 while (cursor.HasValue && visited.Add(cursor.Value))
@@ -480,7 +523,7 @@ public sealed class PositionModel(
                         ModelState.AddModelError("Input.ReportsToPositionId", Loc.T("A position reporting hierarchy cannot contain a cycle."));
                         break;
                     }
-                    cursor = hierarchy.GetValueOrDefault(cursor.Value);
+                    cursor = hierarchy.TryGetValue(cursor.Value, out var node) ? node.ReportsToPositionId : null;
                 }
             }
         }

@@ -249,12 +249,41 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
                 });
 
+            if (options?.ProfilePicture is { } photo)
+            {
+                var imageId = Guid.NewGuid();
+                var photoUrl = ProfileImageService.Url(imageId);
+                var imageProtector = protector.CreateProtector("HRMS.ProfileImages.v1", imageId.ToString("N"));
+                db.Add(new ProfileImage
+                {
+                    Id = imageId,
+                    CompanyId = lifecycle.CompanyId,
+                    EmployeeId = e.Id,
+                    Kind = "EMPLOYEE",
+                    Content = imageProtector.Protect(photo.Bytes),
+                    Width = photo.Width,
+                    Height = photo.Height,
+                    CreatedAt = Now,
+                    CreatedBy = lifecycle.Actor ?? 0
+                });
+                e.PhotoUrl = photoUrl;
+                audit.Record("Employee", AuditAction.Update, e.Id, "Profile picture uploaded during employee creation.", new
+                {
+                    operation = "PictureUpdated",
+                    imageId,
+                    source = options.Source,
+                    Width = photo.Width,
+                    Height = photo.Height
+                });
+            }
+
             // Ids, counts and flags only. Identity, statutory and bank numbers never enter the audit trail.
             audit.Record("Employee", AuditAction.Create, e.Id, "Employee created from Add Employee.", new
             {
                 employeeId = e.Id, e.EmployeeNo, companyId = lifecycle.CompanyId, source = options?.Source ?? "ADD_EMPLOYEE_PAGE",
                 emergencyContacts = plan.Emergency.Count, dependants = plan.Dependants.Count, education = plan.Education.Count,
                 employmentHistory = plan.History.Count, hasStatutory = plan.HasStatutory, hasBank = plan.BankDigits != null,
+                hasProfilePicture = options?.ProfilePicture != null,
                 duplicateIdentityAcknowledged = duplicate
             });
 

@@ -95,7 +95,12 @@
         var leaderOption = supervisorSelect.querySelector("[data-company-leader-option]");
         var hasOtherLeader = supervisorSelect.dataset.hasOtherLeader === "true";
         var leaderGradeLevel = Number(supervisorSelect.dataset.leaderGradeLevel || 0);
+        var highestGradeLevel = Number(supervisorSelect.dataset.highestGradeLevel || 0);
         var leaderLabel = supervisorSelect.dataset.leaderLabel || "";
+
+        function isGradeEligible(supGrade, posGrade) {
+            return supGrade > posGrade || (supGrade === posGrade && supGrade >= highestGradeLevel);
+        }
 
         // Snapshot optgroups once so ineligible groups can be cleanly removed from and
         // re-attached to the <select>, avoiding browser differences with <optgroup hidden>.
@@ -129,7 +134,7 @@
             var hasReportsToMatch = false;
             if (reportsToPosId) {
                 for (var i = 0; i < groupCatalog.length; i++) {
-                    if (groupCatalog[i].positionId === reportsToPosId) {
+                    if (groupCatalog[i].positionId === reportsToPosId && isGradeEligible(groupCatalog[i].gradeLevel, posGrade)) {
                         hasReportsToMatch = true;
                         break;
                     }
@@ -146,7 +151,7 @@
                 var entry = groupCatalog[g];
                 var eligible = hasReportsToMatch
                     ? entry.positionId === reportsToPosId
-                    : entry.gradeLevel >= posGrade;
+                    : isGradeEligible(entry.gradeLevel, posGrade);
 
                 if (!eligible) continue;
 

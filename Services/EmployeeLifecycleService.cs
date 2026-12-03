@@ -119,6 +119,14 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         return seen.ToList();
     }
 
+    /// <summary>
+    /// Only the highest currently occupied job grade tier in a company may supervise the same tier.
+    /// All lower tiers require a supervisor with a strictly higher job grade level.
+    /// </summary>
+    public static bool IsEligibleSupervisorGrade(int supervisorGradeLevel, int targetPositionGradeLevel, int highestActiveGradeLevel) =>
+        supervisorGradeLevel > targetPositionGradeLevel
+        || (supervisorGradeLevel == targetPositionGradeLevel && supervisorGradeLevel >= highestActiveGradeLevel);
+
     public async Task<Position> ValidateAssignmentAsync(long? employeeId, AssignmentChoice choice, bool active, CancellationToken ct, bool allowReplaceCompanyLeader = false)
     {
         var position = await db.Positions.Include(p => p.Department).Include(p => p.JobGrade)
@@ -140,8 +148,14 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
                     && value.IsActive && value.DeletedAt == null, ct);
             if (choice.SuperiorId == employeeId || supervisor is null)
                 throw new EmployeeRuleException(Loc.T("Select another active employee from this company as supervisor."));
-            if (supervisor.JobGrade.GradeLevel < position.JobGrade.GradeLevel)
-                throw new EmployeeRuleException(Loc.T("Select a supervisor whose job grade is at least as senior as this position."));
+            var maxOtherGrade = await db.Employees.AsNoTracking()
+                .Where(x => x.CompanyId == CompanyId && x.Id != employeeId && x.IsActive && x.DeletedAt == null)
+                .Select(x => (int?)x.JobGrade.GradeLevel)
+                .MaxAsync(ct) ?? 0;
+            if (!IsEligibleSupervisorGrade(supervisor.JobGrade.GradeLevel, position.JobGrade.GradeLevel, maxOtherGrade))
+                throw new EmployeeRuleException(supervisor.JobGrade.GradeLevel < position.JobGrade.GradeLevel
+                    ? Loc.T("Select a supervisor whose job grade is higher than this position.")
+                    : Loc.T("Only the highest active job grade tier can supervise the same tier. Select a supervisor with a higher job grade."));
             if (position.ReportsToPositionId.HasValue && supervisor.PositionId != position.ReportsToPositionId.Value)
                 throw new EmployeeRuleException(Loc.T("Select an employee in the position configured as this position's reporting line."));
             var isSoleActiveLeader = active && employeeId.HasValue
@@ -156,10 +170,6 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
                     throw new EmployeeRuleException(Loc.T("The company leader requires a successor. Use the exit workflow or retain the top-level assignment."));
                 var supPos = await db.Positions.AsNoTracking()
                     .SingleOrDefaultAsync(p => p.Id == supervisor.PositionId && p.CompanyId == CompanyId && p.DeletedAt == null && p.IsActive, ct);
-                var maxOtherGrade = await db.Employees.AsNoTracking()
-                    .Where(x => x.CompanyId == CompanyId && x.Id != employeeId && x.IsActive && x.DeletedAt == null)
-                    .Select(x => (int?)x.JobGrade.GradeLevel)
-                    .MaxAsync(ct) ?? 0;
                 if (supPos is null || supPos.ReportsToPositionId.HasValue || supervisor.JobGrade.GradeLevel < maxOtherGrade)
                     throw new EmployeeRuleException(Loc.T("Select a top-grade supervisor whose position can serve as company leader, or appoint the new company leader from their own Change Assignment page first."));
             }

@@ -47,9 +47,34 @@
 .my-profile-picture-column { display: grid; justify-items: center; gap: 10px; align-content: start; }
 .my-profile-picture-column .picture-editor { text-align: center; }
 .company-picture-editor { display: flex; align-items: center; gap: 16px; padding: 16px 0 20px; margin-bottom: 14px; border-bottom: 1px solid var(--dash-border); }
-.company-picture-editor > .picture-current { width: 88px; height: 88px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--dash-border); border-radius: 16px; background: #fff; color: var(--dash-blue); font-weight: 750; }
+.company-picture-editor > .picture-current { width: 88px; height: 88px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--dash-border); border-radius: 16px; background: #fff; color: var(--dash-blue); font-weight: 750; flex-shrink: 0; }
 .company-picture-editor img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+.company-picture-editor.is-employee-avatar { padding: 16px 24px 20px; margin-bottom: 0; }
+.company-picture-editor.is-employee-avatar > .picture-current { border-radius: 50%; }
+.company-picture-editor.is-employee-avatar img { object-fit: cover; padding: 0; }
 .company-picture-editor small { display: block; color: var(--dash-muted); font-size: .73rem; line-height: 1.5; margin-top: 6px; }
+.employee-hero-photo-editor { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.employee-hero-photo-editor .picture-feedback { margin-top: 4px; }
+.employee-profile-hero .company-detail-logo.profile-photo-trigger,
+.employee-identity .company-logo.profile-photo-trigger { border-radius: 50%; }
+.employee-profile-hero .company-detail-logo.profile-photo-trigger img,
+.employee-identity .company-logo.profile-photo-trigger img { object-fit: cover; }
+.new-photo-field { display: flex; align-items: center; gap: 18px; padding: 16px 18px; margin-bottom: 18px; border: 1px solid var(--dash-border); border-radius: 16px; background: var(--dash-subtle-bg, #f8fafc); }
+.add-employee-card > .new-photo-field { margin: 20px 20px 0; }
+.new-photo-preview-wrap { flex-shrink: 0; width: 76px; height: 76px; position: relative; }
+.new-photo-avatar { width: 76px; height: 76px; border-radius: 50%; border: 1px dashed var(--dash-border); background: var(--dash-surface, #fff); color: var(--dash-muted); display: grid; place-items: center; }
+.new-photo-avatar svg { width: 32px; height: 32px; }
+.new-photo-thumb { display: block; width: 76px; height: 76px; border-radius: 50%; border: 2px solid var(--dash-border); background: #fff; object-fit: cover; }
+.new-photo-thumb[hidden], .new-photo-avatar[hidden], .new-photo-fallback[hidden], .new-photo-remove-button[hidden] { display: none; }
+.new-photo-copy { min-width: 0; flex: 1; }
+.new-photo-heading { display: block; font-size: .88rem; font-weight: 700; color: var(--dash-ink); }
+.new-photo-optional { font-weight: 400; color: var(--dash-muted); font-size: .78rem; }
+.new-photo-hint { margin: 4px 0 10px; color: var(--dash-muted); font-size: .76rem; line-height: 1.5; }
+.new-photo-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.new-photo-fallback { margin-top: 8px; }
+.new-photo-fallback input { max-width: 100%; font-size: .78rem; }
+.picture-dialog .picture-dialog-shell { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); margin: 0; }
+@media (max-width: 620px) { .new-photo-field { flex-direction: column; align-items: flex-start; } }
 .profile-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .profile-avatar.has-image { padding: 0; overflow: hidden; background: #fff; }
 .company-context-chip > span:first-child img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }

@@ -1,0 +1,9 @@
+{
+  "Grouped by position. Supervisors with a higher grade level (excluding subordinates) are listed; same tier is allowed only for the highest active job grade.": "按职位分组。仅列出职级更高的主管（不含下属）；只有当前最高在职职级才可管理同级员工。",
+  "Grouped by position. Supervisors with a higher grade level are listed (same tier is allowed only for the highest active job grade).": "按职位分组。仅列出职级更高的主管（只有当前最高在职职级才可管理同级员工）。",
+  "Only positions with a higher job grade are eligible (same tier is allowed only for the highest active job grade).": "仅可选择职级更高的汇报职位（只有当前最高在职职级才可汇报给同级职位）。",
+  "Only the highest active job grade tier can report to the same tier. Select a reporting position with a higher job grade.": "只有当前最高在职职级才可汇报给同级职位。请选择职级更高的汇报职位。",
+  "Only the highest active job grade tier can supervise the same tier. Select a supervisor with a higher job grade.": "只有当前最高在职职级才可管理同级员工。请选择职级更高的主管。",
+  "Select a reporting position with a higher job grade than this position.": "请选择职级高于此职位的汇报职位。",
+  "Select a supervisor whose job grade is higher than this position.": "请选择职级高于此职位的主管。"
+}

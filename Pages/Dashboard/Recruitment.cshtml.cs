@@ -15,6 +15,7 @@ namespace HrmsLogin.Pages.Dashboard;
 
 [Authorize]
 [RequestSizeLimit(12 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 12 * 1024 * 1024)]
 public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentService service, INavigationPermissionService navigation,
     UserGroupGrantService userGroups, ICompanyTimeService companyTime,IDataProtectionProvider protection,
     RecruitmentSettings? settings = null, IRecruitmentFileStorage? files = null, RecruitmentArchiveService? archive = null,
@@ -68,6 +69,11 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
     public OfferApprovalStateView? OfferApprovalState { get; private set; }
     public string? OfferPreviewHtml { get; private set; }
     [BindProperty, ValidateNever] public IFormFile? OfferPdfFile { get; set; }
+    [BindProperty, ValidateNever] public IFormFile? ProfilePhoto { get; set; }
+    [BindProperty, ValidateNever] public int PhotoRotation { get; set; }
+    [BindProperty, ValidateNever] public double PhotoZoom { get; set; } = 1;
+    [BindProperty, ValidateNever] public double PhotoPanX { get; set; }
+    [BindProperty, ValidateNever] public double PhotoPanY { get; set; }
     public List<OfferCandidateOption> OfferCandidates { get; private set; } = [];
     public List<ApprovalWorkflowDefinition> OfferWorkflows { get; private set; } = [];
     public bool HasActiveOfferWorkflow => OfferWorkflows.Any(w => w.IsActive);
@@ -954,8 +960,29 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 if (!Input.UserGroupId.HasValue || Input.UserGroupId <= 0)
                     throw new EmployeeRuleException(Loc.T("Select an HRMS User Group for the employee."));
 
+                ProcessedPicture? processedPhoto = null;
+                if (ProfilePhoto is { Length: > 0 })
+                {
+                    try
+                    {
+                        processedPhoto = await PictureProcessor.ProcessAsync(
+                            ProfilePhoto,
+                            new PictureCrop(PhotoRotation, PhotoZoom, PhotoPanX, PhotoPanY),
+                            company: false,
+                            ct);
+                    }
+                    catch (PictureRuleException ex)
+                    {
+                        throw new EmployeeRuleException(Loc.T(ex.Message));
+                    }
+                    catch (PictureBusyException)
+                    {
+                        throw new EmployeeRuleException(Loc.T("Image processing is busy. Please try again shortly."));
+                    }
+                }
+
                 Input.LoginEmail = normalizedEmail;
-                var result = await service.ConvertAsync(Input, ct);
+                var result = await service.ConvertAsync(Input, ct, processedPhoto);
                 TempData["SuccessMessage"] = Loc.T("Employee {0} created. Company email ({1}) instructions were sent to their personal email, and the HRMS setup link was sent to {2}.", result.EmployeeNo, result.LoginEmail, result.LoginEmail);
                 TempData["WarningMessage"] = result.Warning;
                 return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, mode = "details", id = result.EmployeeId });
@@ -1495,23 +1522,25 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                                            GradeLevel = g.GradeLevel
                                        };
 
-                var supervisorList = await querySupervisors
-                    .Where(x => targetReportPosId.HasValue
-                        ? x.PositionId == targetReportPosId.Value
-                        : x.GradeLevel >= currentGradeLevel)
+                var allActiveSupervisors = await querySupervisors
                     .OrderByDescending(x => x.GradeLevel)
                     .ThenBy(x => x.PositionTitle)
                     .ThenBy(x => x.FullName)
                     .ToListAsync(ct);
+                var highestActiveGrade = allActiveSupervisors.Count > 0
+                    ? allActiveSupervisors.Max(x => x.GradeLevel)
+                    : 0;
+
+                var supervisorList = allActiveSupervisors
+                    .Where(x => EmployeeLifecycleService.IsEligibleSupervisorGrade(x.GradeLevel, currentGradeLevel, highestActiveGrade)
+                        && (!targetReportPosId.HasValue || x.PositionId == targetReportPosId.Value))
+                    .ToList();
 
                 if (targetReportPosId.HasValue && supervisorList.Count == 0)
                 {
-                    supervisorList = await querySupervisors
-                        .Where(x => x.GradeLevel >= currentGradeLevel)
-                        .OrderByDescending(x => x.GradeLevel)
-                        .ThenBy(x => x.PositionTitle)
-                        .ThenBy(x => x.FullName)
-                        .ToListAsync(ct);
+                    supervisorList = allActiveSupervisors
+                        .Where(x => EmployeeLifecycleService.IsEligibleSupervisorGrade(x.GradeLevel, currentGradeLevel, highestActiveGrade))
+                        .ToList();
                 }
 
                 SupervisorGroups = supervisorList

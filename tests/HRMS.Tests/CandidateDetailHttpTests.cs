@@ -226,7 +226,7 @@ public sealed partial class InterviewWorkflowTests
         Assert.True(supervisorSelectMatch.Success);
         Assert.Contains("replaces", supervisorSelectMatch.Value);
         Assert.Contains($"<option value=\"{s.Hr}\">", supervisorSelectMatch.Value);
-        Assert.Contains("Supervisors with an equal or higher grade level are listed.", convertHtml);
+        Assert.Contains("Supervisors with a higher grade level are listed (same tier is allowed only for the highest active job grade).", convertHtml);
         foreach (var expected in new[]
         {
             "Employee Fill-Up Form Received",

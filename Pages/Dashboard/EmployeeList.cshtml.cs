@@ -93,6 +93,7 @@ public sealed class EmployeeListModel(
     public bool CanAddEmployee { get; private set; }
     public IReadOnlyList<string> MissingRecords { get; private set; } = [];
     public bool CanEdit { get; private set; }
+    public bool CanEditPhoto { get; private set; }
     public bool CanExport { get; private set; }
     public bool CanViewSensitive { get; private set; }
     public bool CanManageLoginAccounts { get; private set; }
@@ -697,6 +698,7 @@ public sealed class EmployeeListModel(
             if (!_managerEmployeeId.HasValue) return Forbid();
         }
         CanAddEmployee = !IsTeamScope && (await addEmployeeAccess.ResolveAsync(User, cancellationToken)).Allowed;
+        CanEditPhoto = !IsTeamScope && await ProfileImageService.MayManageEmployeePhotoAsync(navigation, User, cancellationToken);
         CanManageLoginAccounts = !IsTeamScope && await accountAdministration.CanManageAsync(User, cancellationToken);
         CanReviewIntegrityIssues = !IsTeamScope && (CanManageLoginAccounts || CanEdit);
 

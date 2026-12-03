@@ -192,8 +192,8 @@
                         <label><span>@L["Position Code"] <b>*</b></span><input asp-for="Input.PositionCode" placeholder="@L["e.g. HR-MGR"]" autocomplete="off" /><span class="field-validation-message" asp-validation-for="Input.PositionCode"></span></label>
                         <label><span>@L["Position Title"] <b>*</b></span><input asp-for="Input.PositionTitle" placeholder="@L["Position title"]" /><span class="field-validation-message" asp-validation-for="Input.PositionTitle"></span></label>
                         <label class="span-two"><span>@L["Department"] <b>*</b></span><select asp-for="Input.DepartmentId" data-position-department><option value="0">@L["Select department"]</option>@foreach (var department in Model.Departments.Where(value => value.IsActive || value.Id == Model.Input.DepartmentId)){<option value="@department.Id" data-company-id="@department.CompanyId">@department.DepartmentName · @department.Company.CompanyName</option>}</select><span class="field-validation-message" asp-validation-for="Input.DepartmentId"></span></label>
-                        <label class="span-two"><span>@L["Job Grade"] <b>*</b></span><select asp-for="Input.JobGradeId" data-position-grade><option value="0">@L["Select Job Grade"]</option>@foreach (var grade in Model.JobGrades.Where(value => value.IsActive || value.Id == Model.Input.JobGradeId)){var companyIds = "," + string.Join(",", Model.AvailableJobGrades.Where(value => value.JobGradeId == grade.Id && value.IsActive).Select(value => value.CompanyId)) + ",";<option value="@grade.Id" data-company-ids="@companyIds">@grade.GradeCode · @grade.GradeName</option>}</select><span class="field-validation-message" asp-validation-for="Input.JobGradeId"></span></label>
-                        <label class="span-two"><span>@L["Reports To Position"]</span><select asp-for="Input.ReportsToPositionId" data-reports-to-position><option value="">@L["No reporting position"]</option>@foreach (var reportingPosition in Model.ReportingPositions){<option value="@reportingPosition.Id" data-company-id="@reportingPosition.CompanyId" data-position-id="@reportingPosition.Id">@reportingPosition.PositionTitle (@reportingPosition.PositionCode)</option>}</select><span class="field-validation-message" asp-validation-for="Input.ReportsToPositionId"></span></label>
+                        <label class="span-two"><span>@L["Job Grade"] <b>*</b></span><select asp-for="Input.JobGradeId" data-position-grade><option value="0">@L["Select Job Grade"]</option>@foreach (var grade in Model.JobGrades.Where(value => value.IsActive || value.Id == Model.Input.JobGradeId)){var companyIds = "," + string.Join(",", Model.AvailableJobGrades.Where(value => value.JobGradeId == grade.Id && value.IsActive).Select(value => value.CompanyId)) + ",";<option value="@grade.Id" data-company-ids="@companyIds" data-grade-level="@grade.GradeLevel">@grade.GradeCode · @grade.GradeName</option>}</select><span class="field-validation-message" asp-validation-for="Input.JobGradeId"></span></label>
+                        <label class="span-two"><span>@L["Reports To Position"]</span><select asp-for="Input.ReportsToPositionId" data-reports-to-position data-highest-grade-map="@System.Text.Json.JsonSerializer.Serialize(Model.HighestActiveGradeByCompany)"><option value="">@L["No reporting position"]</option>@foreach (var reportingPosition in Model.ReportingPositions){<option value="@reportingPosition.Id" data-company-id="@reportingPosition.CompanyId" data-position-id="@reportingPosition.Id" data-grade-level="@(reportingPosition.JobGrade?.GradeLevel ?? 0)">@reportingPosition.PositionTitle (@reportingPosition.PositionCode)</option>}</select><small>@L["Only positions with a higher job grade are eligible (same tier is allowed only for the highest active job grade)."]</small><span class="field-validation-message" asp-validation-for="Input.ReportsToPositionId"></span></label>
                         <label class="span-two"><span>@L["Employment Category"] <b>*</b></span><select asp-for="Input.EmploymentCategoryId"><option value="0">@L["Select employment category"]</option>@foreach (var category in Model.EmploymentCategories){<option value="@category.Id">@category.ValueName</option>}</select><span class="field-validation-message" asp-validation-for="Input.EmploymentCategoryId"></span></label>
                         <label><span>@L["Minimum Headcount"] <b>*</b></span><input asp-for="Input.MinimumHeadcount" type="number" min="0" max="100000" /><span class="field-validation-message" asp-validation-for="Input.MinimumHeadcount"></span></label>
                         <label><span>@L["Maximum Headcount"] <b>*</b></span><input asp-for="Input.MaximumHeadcount" type="number" min="1" max="100000" /><span class="field-validation-message" asp-validation-for="Input.MaximumHeadcount"></span></label>
@@ -261,6 +261,11 @@
             const reportsTo = form.querySelector('[data-reports-to-position]');
             const currentPositionId = form.querySelector('[name="Input.Id"]')?.value;
 
+            const highestGradeMap = (() => {
+                try { return JSON.parse(reportsTo?.dataset.highestGradeMap || '{}'); }
+                catch { return {}; }
+            })();
+
             const filterReferences = () => {
                 const companyId = department?.selectedOptions[0]?.dataset.companyId;
                 [...(grade?.options ?? [])].forEach((option) => {
@@ -270,17 +275,28 @@
                 });
                 if (grade?.selectedOptions[0]?.disabled) grade.value = '0';
 
+                const selectedGradeOpt = grade?.selectedOptions[0];
+                const hasGrade = Boolean(selectedGradeOpt && selectedGradeOpt.value && selectedGradeOpt.value !== '0');
+                const posGrade = Number(selectedGradeOpt?.dataset.gradeLevel || 0);
+                const highestGrade = Number((companyId && highestGradeMap[companyId]) || 0);
+
                 [...(reportsTo?.options ?? [])].forEach((option) => {
                     if (!option.value) return;
+                    const repGrade = Number(option.dataset.gradeLevel || 0);
+                    const gradeOk = !hasGrade
+                        || repGrade > posGrade
+                        || (repGrade === posGrade && repGrade >= highestGrade);
                     option.hidden = !companyId
                         || option.dataset.companyId !== companyId
-                        || option.dataset.positionId === currentPositionId;
+                        || option.dataset.positionId === currentPositionId
+                        || !gradeOk;
                     option.disabled = option.hidden;
                 });
                 if (reportsTo?.selectedOptions[0]?.disabled) reportsTo.value = '';
             };
 
             department?.addEventListener('change', filterReferences);
+            grade?.addEventListener('change', filterReferences);
             filterReferences();
         })();
     </script>

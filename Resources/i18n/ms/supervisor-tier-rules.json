@@ -1,0 +1,9 @@
+{
+  "Grouped by position. Supervisors with a higher grade level (excluding subordinates) are listed; same tier is allowed only for the highest active job grade.": "Dikumpulkan mengikut jawatan. Penyelia dengan gred kerja lebih tinggi (tidak termasuk orang bawahan) disenaraikan; tahap sama hanya dibenarkan untuk gred kerja aktif tertinggi.",
+  "Grouped by position. Supervisors with a higher grade level are listed (same tier is allowed only for the highest active job grade).": "Dikumpulkan mengikut jawatan. Penyelia dengan gred kerja lebih tinggi disenaraikan (tahap sama hanya dibenarkan untuk gred kerja aktif tertinggi).",
+  "Only positions with a higher job grade are eligible (same tier is allowed only for the highest active job grade).": "Hanya jawatan dengan gred kerja lebih tinggi layak dipilih (tahap sama hanya dibenarkan untuk gred kerja aktif tertinggi).",
+  "Only the highest active job grade tier can report to the same tier. Select a reporting position with a higher job grade.": "Hanya tahap gred kerja aktif tertinggi boleh melapor kepada tahap yang sama. Pilih jawatan laporan dengan gred kerja yang lebih tinggi.",
+  "Only the highest active job grade tier can supervise the same tier. Select a supervisor with a higher job grade.": "Hanya tahap gred kerja aktif tertinggi boleh menyelia tahap yang sama. Pilih penyelia dengan gred kerja yang lebih tinggi.",
+  "Select a reporting position with a higher job grade than this position.": "Pilih jawatan laporan yang mempunyai gred kerja lebih tinggi daripada jawatan ini.",
+  "Select a supervisor whose job grade is higher than this position.": "Pilih penyelia yang mempunyai gred kerja lebih tinggi daripada jawatan ini."
+}

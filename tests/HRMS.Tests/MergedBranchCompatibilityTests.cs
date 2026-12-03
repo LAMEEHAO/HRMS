@@ -52,7 +52,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         }
         foreach(var p in new[]{"usp_GetLeaveEntitlement","usp_EnsureLeaveBalances","usp_GetLeaveBalances","usp_AdjustLeaveBalance"})
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_refreshsqlmodule {"dbo."+p}");
-        var svc=new HrmsLogin.Services.LeaveBalanceService(db);
+        var svc=new HrmsLogin.Services.LeaveBalanceService(db,new HrmsLogin.Services.LeaveYearService(db));
         Assert.Equal(14,await Entitlement(db,e.Id,t.LeaveTypeID));
         db.LeaveEntitlementRules.Add(new(){LeaveTypeID=t.LeaveTypeID,MinYearsService=0,Days=20,IsActive=true});await db.SaveChangesAsync();
         Assert.Equal(20,await Entitlement(db,e.Id,t.LeaveTypeID));

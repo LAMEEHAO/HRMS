@@ -44,6 +44,20 @@ test('choose image, zoom, pan, rotate and reset update the real canvas geometry'
     await s.nodes.reset.fire('click'); assert.equal(s.nodes.zoom.value, '1'); assert.equal(s.nodes.rotation.value, '0');
     await s.nodes.canvas.fire('pointerdown', { clientX: 200, clientY: 100, pointerId: 1 }); await s.nodes.canvas.fire('pointermove', { clientX: 10000, clientY: 100 }); assert.equal(s.nodes['pan-x'].value, '1');
 });
+test('horizontal and vertical position sliders and canvas drag work on square images at zoom 1', async () => {
+    const s = fixture();
+    s.ctx.Image = class { constructor() { s.images.push(this); this.naturalWidth = 512; this.naturalHeight = 512; } };
+    await s.load();
+    s.nodes.canvas.calls.length = 0;
+    s.nodes['pan-x'].value = '0.5'; s.nodes['pan-y'].value = '-0.5';
+    await s.nodes['pan-x'].fire('input');
+    const translate = s.nodes.canvas.calls.findLast(x => x.name === 'translate');
+    assert.deepEqual(translate.args, [256 + 64, 256 - 64]);
+    await s.nodes.canvas.fire('pointerdown', { clientX: 256, clientY: 256, pointerId: 1 });
+    await s.nodes.canvas.fire('pointermove', { clientX: 192, clientY: 320 });
+    assert.equal(Number(s.nodes['pan-x'].value), 0);
+    assert.equal(Number(s.nodes['pan-y'].value), 0);
+});
 test('cancel revokes temporary image and preserves old server picture without a request', async () => {
     const s = fixture(); await s.nodes.open.fire('click'); await s.load(); await s.nodes.cancel.fire('click');
     assert.equal(s.dialog.open, false); assert.deepEqual(s.revoked, ['blob:fixture']); assert.equal(s.requests.length, 0); assert.equal(s.avatar.children.length, 0); assert.equal(s.nodes.open.focused, true);
@@ -70,6 +84,8 @@ test('saving disables duplicate submission, crop changes and Escape until the re
 });
 test('markup keeps labels, CSRF form, keyboard alternatives and mobile/reduced-motion layout', () => {
     const view = read('Pages/Shared/_PictureEditor.cshtml'), css = read('wwwroot/css/picture-editor.css');
+    const newPhoto = read('Pages/Shared/_NewEmployeePhotoField.cshtml');
     assert.match(view, /asp-page="\/Dashboard\/Picture"/); assert.match(view, /enctype="multipart\/form-data"/); assert.match(view, /aria-labelledby/); assert.match(view, /Horizontal position/); assert.match(view, /Fit entire logo/);
+    assert.match(newPhoto, /data-new-photo-editor/); assert.match(newPhoto, /name="ProfilePhoto"/); assert.match(newPhoto, /name="PhotoRotation"/); assert.match(newPhoto, /name="PhotoZoom"/);
     assert.match(css, /max-height: calc\(100dvh/); assert.match(css, /overflow-y: auto/); assert.match(css, /prefers-reduced-motion/); assert.match(css, /max-width: 620px/);
 });

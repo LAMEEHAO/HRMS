@@ -166,7 +166,8 @@ public sealed record EmployeeCreationOptions(
     string AssignmentRemarks = "Initial employment assignment",
     string Source = "ADD_EMPLOYEE_PAGE",
     PreparedIdentity? Identity = null,
-    PreparedStatutory? Statutory = null);
+    PreparedStatutory? Statutory = null,
+    ProcessedPicture? ProfilePicture = null);
 
 /// <summary>
 /// <see cref="LoginEmail"/>/<see cref="UserGroupName"/>/<see cref="UserId"/> are set only when a

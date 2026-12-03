@@ -5,6 +5,7 @@ using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,8 @@ namespace HrmsLogin.Pages.Dashboard;
 // Razor Pages ignore filter attributes on handler methods; this validates every
 // non-GET request (the POST handler) while leaving GET untouched.
 [AutoValidateAntiforgeryToken]
+[RequestSizeLimit(10 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 10 * 1024 * 1024)]
 public sealed class AddEmployeeModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
@@ -38,6 +41,11 @@ public sealed class AddEmployeeModel(
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public AddEmployeeAccess Access { get; private set; } = AddEmployeeAccess.None;
     [BindProperty] public EmployeeCreationInput Input { get; set; } = new();
+    [BindProperty, ValidateNever] public IFormFile? ProfilePhoto { get; set; }
+    [BindProperty, ValidateNever] public int PhotoRotation { get; set; }
+    [BindProperty, ValidateNever] public double PhotoZoom { get; set; } = 1;
+    [BindProperty, ValidateNever] public double PhotoPanX { get; set; }
+    [BindProperty, ValidateNever] public double PhotoPanY { get; set; }
     [BindProperty] public string? SubmissionToken { get; set; }
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? WarningMessage { get; set; }
@@ -57,6 +65,7 @@ public sealed class AddEmployeeModel(
     public bool HasTopLevelEmployee { get; private set; }
     public bool HasOtherCompanyLeader { get; private set; }
     public int CurrentLeaderGradeLevel { get; private set; }
+    public int HighestActiveGradeLevel { get; private set; }
     public string? CurrentLeaderLabel { get; private set; }
     public bool ShowDuplicateAcknowledgement { get; private set; }
     public bool CanOpenEmployeeList { get; private set; }
@@ -100,7 +109,27 @@ public sealed class AddEmployeeModel(
         try
         {
             if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
-            var result = await creation.CreateAsync(Input, ct);
+            ProcessedPicture? processedPhoto = null;
+            if (ProfilePhoto is { Length: > 0 })
+            {
+                try
+                {
+                    processedPhoto = await PictureProcessor.ProcessAsync(
+                        ProfilePhoto,
+                        new PictureCrop(PhotoRotation, PhotoZoom, PhotoPanX, PhotoPanY),
+                        company: false,
+                        ct);
+                }
+                catch (PictureRuleException ex)
+                {
+                    throw new EmployeeRuleException(Loc.T(ex.Message));
+                }
+                catch (PictureBusyException)
+                {
+                    throw new EmployeeRuleException(Loc.T("Image processing is busy. Please try again shortly."));
+                }
+            }
+            var result = await creation.CreateAsync(Input, ct, new EmployeeCreationOptions(ProfilePicture: processedPhoto));
             // The employee and login are committed. Only now is the setup link created and emailed
             // (never inside the transaction). SendSetupLinkAsync does not throw on delivery failure.
             var setup = result.UserId is { } newUserId
@@ -240,6 +269,8 @@ public sealed class AddEmployeeModel(
                 g.GradeName,
                 g.GradeLevel
             }).ToListAsync(ct);
+
+        HighestActiveGradeLevel = supervisorRows.Count > 0 ? supervisorRows.Max(x => x.GradeLevel) : 0;
 
         SupervisorGroups = supervisorRows
             .GroupBy(x => new { x.PositionId, x.PositionTitle, x.GradeName, x.GradeLevel })
