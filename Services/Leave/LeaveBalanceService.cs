@@ -53,6 +53,8 @@ public sealed class LeaveBalanceRecord
     public decimal TotalDays { get; set; }
     public decimal UsedDays { get; set; }
     public decimal RemainingDays { get; set; }
+    public decimal? CarriedForwardDays { get; set; }
+    public decimal? ForfeitedDays { get; set; }
     public bool IsManuallyAdjusted { get; set; }
     public string? AdjustedBy { get; set; }
     public DateTime? AdjustedAt { get; set; }
@@ -212,6 +214,8 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             var totalDays = reader.GetOrdinal("TotalDays");
             var usedDays = reader.GetOrdinal("UsedDays");
             var remainingDays = reader.GetOrdinal("RemainingDays");
+            var carriedForwardDays = reader.GetOrdinal("CarriedForwardDays");
+            var forfeitedDays = reader.GetOrdinal("ForfeitedDays");
             var isManuallyAdjusted = reader.GetOrdinal("IsManuallyAdjusted");
             var adjustedBy = reader.GetOrdinal("AdjustedBy");
             var adjustedAt = reader.GetOrdinal("AdjustedAt");
@@ -249,6 +253,13 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                         TotalDays = reader.GetDecimal(totalDays),
                         UsedDays = reader.GetDecimal(usedDays),
                         RemainingDays = reader.GetDecimal(remainingDays),
+                        CarriedForwardDays = reader.IsDBNull(carriedForwardDays)
+                            ? null
+                            : reader.GetDecimal(carriedForwardDays),
+
+                        ForfeitedDays = reader.IsDBNull(forfeitedDays)
+                            ? null
+                            : reader.GetDecimal(forfeitedDays),
                         IsManuallyAdjusted = reader.GetBoolean(isManuallyAdjusted),
                         AdjustedBy = reader.IsDBNull(adjustedBy)
                             ? null

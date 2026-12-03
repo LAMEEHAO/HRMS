@@ -150,6 +150,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
 
     public DbSet<FiscalYearSetting> FiscalYearSettings => Set<FiscalYearSetting>();
+    public DbSet<LeaveCarryForwardElection> LeaveCarryForwardElections =>
+        Set<LeaveCarryForwardElection>();
     public DbSet<PcbTaxYear> PcbTaxYears { get; set; } = null!;
     public DbSet<ApprovalBackup> ApprovalBackups => Set<ApprovalBackup>();
     public DbSet<EpfSchedule> EpfSchedules => Set<EpfSchedule>();
@@ -1956,7 +1958,19 @@ public sealed partial class HrmsDbContext(
             entity.Property(e => e.StartDay).HasColumnType("tinyint").HasConversion<byte>();
         });
         builder.Entity<FiscalYearSetting>().HasIndex(x => x.CompanyId).IsUnique();
-
+        
+        builder.Entity<LeaveCarryForwardElection>(e =>
+        {
+            e.HasIndex(x => new
+                {
+                    x.EmployeeId,
+                    x.LeaveTypeId,
+                    x.FromYear,
+                })
+                .IsUnique();
+            e.Property(x => x.UnusedDays).HasPrecision(18, 2);
+            e.Property(x => x.Choice).HasMaxLength(10);
+        });
         builder.Entity<DepartmentShift>(entity =>
         {
             entity

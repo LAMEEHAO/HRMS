@@ -13,6 +13,9 @@ public class FiscalYearSetting
     public string LeaveCycle { get; set; } = "Calendar"; // Calendar | Fiscal
     public DateTime? UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
+    public bool CarryElectionEnabled { get; set; }
+    public int CarryElectionOpenDays { get; set; } = 60;
+    public string CarryDefaultChoice { get; set; } = "Carry"; // Carry | Forfeit
 }
 
 [Table("LeaveYearSettings")]

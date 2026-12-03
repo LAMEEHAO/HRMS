@@ -18,13 +18,15 @@ public class LeaveModel : PageModel
     private readonly ILeaveBalanceService _leaveBalances;
     private readonly ICurrentCompanyContext _currentCompany;
     private readonly ApprovalFlowService _approvals;
+    private readonly LeaveCarryElectionService _carry;
 
     public LeaveModel(
         HrmsDbContext context,
         WorkingCalendarService workingCalendar,
         ILeaveBalanceService leaveBalances,
         ICurrentCompanyContext currentCompany,
-        ApprovalFlowService approvals
+        ApprovalFlowService approvals,
+        LeaveCarryElectionService carry
     )
     {
         _context = context;
@@ -32,6 +34,7 @@ public class LeaveModel : PageModel
         _leaveBalances = leaveBalances;
         _currentCompany = currentCompany;
         _approvals = approvals;
+        _carry = carry;
     }
 
     // =====================================================
@@ -58,7 +61,7 @@ public class LeaveModel : PageModel
     // =====================================================
     // SHIFT (drives how leave days are counted and deducted)
     // =====================================================
-
+    public LeaveCarryElectionService.Window? CarryWindow { get; private set; }
     public string ShiftName { get; private set; } = "";
 
     public string ShiftSummary { get; private set; } = "";
@@ -86,8 +89,15 @@ public class LeaveModel : PageModel
 
         ShiftName = pattern.Source;
         ShiftSummary =
-            Loc.T("Working: {0}", working.Count == 0 ? Loc.T("none") : string.Join(", ", working.Select(Short)))
-            + " · " + Loc.T("Rest: {0}", rest.Count == 0 ? Loc.T("none") : string.Join(", ", rest.Select(Short)))
+            Loc.T(
+                "Working: {0}",
+                working.Count == 0 ? Loc.T("none") : string.Join(", ", working.Select(Short))
+            )
+            + " · "
+            + Loc.T(
+                "Rest: {0}",
+                rest.Count == 0 ? Loc.T("none") : string.Join(", ", rest.Select(Short))
+            )
             + (pattern.ObservePublicHolidays ? " · " + Loc.T("Public holidays observed") : "");
 
         // Show the working time when every working day has the same start and end.
@@ -217,7 +227,10 @@ public class LeaveModel : PageModel
 
         if (ToDate < FromDate)
         {
-            ModelState.AddModelError("", Loc.T("The To date cannot be earlier than the From date."));
+            ModelState.AddModelError(
+                "",
+                Loc.T("The To date cannot be earlier than the From date.")
+            );
         }
 
         // =====================================================
@@ -242,7 +255,9 @@ public class LeaveModel : PageModel
                 {
                     ModelState.AddModelError(
                         "",
-                        Loc.T("The selected date range contains no working days for your shift. Rest days and public holidays do not count as leave days.")
+                        Loc.T(
+                            "The selected date range contains no working days for your shift. Rest days and public holidays do not count as leave days."
+                        )
                     );
                 }
             }
@@ -283,8 +298,12 @@ public class LeaveModel : PageModel
                 {
                     ModelState.AddModelError(
                         "",
-                        Loc.T("{0} needs at least {1} day(s) notice. The earliest start date is {2}.",
-                            Loc.T(selectedLeaveType.Name), selectedLeaveType.MinNoticeDays, earliest.ToString("dd MMM yyyy"))
+                        Loc.T(
+                            "{0} needs at least {1} day(s) notice. The earliest start date is {2}.",
+                            Loc.T(selectedLeaveType.Name),
+                            selectedLeaveType.MinNoticeDays,
+                            earliest.ToString("dd MMM yyyy")
+                        )
                     );
                 }
             }
@@ -296,7 +315,10 @@ public class LeaveModel : PageModel
             {
                 ModelState.AddModelError(
                     "",
-                    Loc.T("A supporting document is required for {0}.", Loc.T(selectedLeaveType.Name))
+                    Loc.T(
+                        "A supporting document is required for {0}.",
+                        Loc.T(selectedLeaveType.Name)
+                    )
                 );
             }
         }
@@ -309,7 +331,10 @@ public class LeaveModel : PageModel
 
         if (hrManager == null)
         {
-            ModelState.AddModelError("", Loc.T("No HR manager is available to receive this application."));
+            ModelState.AddModelError(
+                "",
+                Loc.T("No HR manager is available to receive this application.")
+            );
         }
 
         // =====================================================
@@ -330,8 +355,12 @@ public class LeaveModel : PageModel
             {
                 ModelState.AddModelError(
                     "",
-                    Loc.T("Insufficient {0} balance. Remaining balance: {1} day(s), requested: {2} day(s).",
-                        Loc.T(LeaveType), currentLeaveSummary.Remaining, days)
+                    Loc.T(
+                        "Insufficient {0} balance. Remaining balance: {1} day(s), requested: {2} day(s).",
+                        Loc.T(LeaveType),
+                        currentLeaveSummary.Remaining,
+                        days
+                    )
                 );
             }
         }
@@ -464,7 +493,9 @@ public class LeaveModel : PageModel
             });
 
         TempData["Success"] = followsFlow
-            ? Loc.T("Leave application submitted. It needs approval from more than one person, in order.")
+            ? Loc.T(
+                "Leave application submitted. It needs approval from more than one person, in order."
+            )
             : Loc.T("Leave application submitted successfully.");
 
         return RedirectToPage();
@@ -473,6 +504,26 @@ public class LeaveModel : PageModel
     // =====================================================
     // LOAD ALL PAGE DATA
     // =====================================================
+    public async Task<IActionResult> OnPostElectCarryAsync(int leaveTypeId, string? choice)
+    {
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Challenge();
+        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId);
+        var employee = await GetCurrentEmployeeAsync(user);
+        if (employee == null)
+            return Forbid();
+
+        var result = await _carry.ElectAsync(
+            employee.CompanyId,
+            employee.Id,
+            userId,
+            leaveTypeId,
+            choice
+        );
+        TempData["CarryOk"] = result.Ok;
+        TempData["CarryMessage"] = result.Message;
+        return RedirectToPage();
+    }
 
     private async Task LoadPageDataAsync(long userId)
     {
@@ -487,7 +538,7 @@ public class LeaveModel : PageModel
             if (employee != null)
             {
                 companyId = employee.CompanyId;
-
+                CarryWindow = await _carry.GetAsync(employee.CompanyId, employee.Id);
                 // Create missing balances without replacing existing balances.
                 await _leaveBalances.EnsureBalancesAsync(employee.Id, DateTime.Today.Year);
 
