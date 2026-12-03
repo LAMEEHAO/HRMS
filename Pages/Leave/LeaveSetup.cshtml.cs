@@ -645,13 +645,6 @@ public class LeaveSetupModel : PageModel
                 "Input.Tiers",
                 Loc.T("Each years-of-service value can only appear once.")
             );
-        var validCategories = new[]
-        {
-            LeaveCategory.Earned,
-            LeaveCategory.Statutory,
-            LeaveCategory.Company,
-            LeaveCategory.Unpaid,
-        };
 
         var validAccrualMethods = new[]
         {
@@ -667,9 +660,6 @@ public class LeaveSetupModel : PageModel
             LeaveEntitlementBasis.PerOccurrence,
             LeaveEntitlementBasis.OncePerEmployment,
         };
-
-        if (!validCategories.Contains(Input.Category))
-            ModelState.AddModelError("Input.Category", Loc.T("Select a valid leave category."));
 
         if (!validAccrualMethods.Contains(Input.AccrualMethod))
             ModelState.AddModelError(
@@ -710,7 +700,6 @@ public class LeaveSetupModel : PageModel
                     : null,
                 ProrationBasis = Input.ProrationBasis,
                 ProrationFixedDays = Input.ProrationFixedDays,
-                Category = Input.Category,
                 AccrualMethod = Input.AccrualMethod,
                 EntitlementBasis = Input.EntitlementBasis,
                 ProRateFirstYear = Input.ProRateFirstYear,
@@ -767,7 +756,6 @@ public class LeaveSetupModel : PageModel
             existing.ProrationFixedDays = Input.ProrationFixedDays;
 
             // Leave type classification
-            existing.Category = Input.Category;
             existing.AccrualMethod = Input.AccrualMethod;
             existing.EntitlementBasis = Input.EntitlementBasis;
             existing.ProRateFirstYear = Input.ProRateFirstYear;
@@ -998,7 +986,6 @@ public class LeaveSetupModel : PageModel
             ProrationBasis = x.ProrationBasis,
             ProrationFixedDays = x.ProrationFixedDays,
             // Leave type classification
-            Category = x.Category,
             AccrualMethod = x.AccrualMethod,
             EntitlementBasis = x.EntitlementBasis,
             ProRateFirstYear = x.ProRateFirstYear,
@@ -1041,7 +1028,6 @@ public class LeaveSetupModel : PageModel
             LeaveProrationBasis.Label(after.ProrationBasis)
         );
         Add("Salary proration fixed days", before?.ProrationFixedDays, after.ProrationFixedDays);
-        Add("Leave category", before?.Category, after.Category);
         Add("Accrual method", before?.AccrualMethod, after.AccrualMethod);
         Add("Entitlement basis", before?.EntitlementBasis, after.EntitlementBasis);
 
@@ -1156,9 +1142,6 @@ public class LeaveSetupModel : PageModel
         [Required]
         [Range(0, 365, ErrorMessage = "Days must be between 0 and 365")]
         public int DefaultDays { get; set; }
-
-        [Required, MaxLength(30)]
-        public string Category { get; set; } = LeaveCategory.Company;
 
         [Required, MaxLength(30)]
         public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;

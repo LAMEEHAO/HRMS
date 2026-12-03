@@ -78,7 +78,6 @@
                             <tr>
                                 <th>@L["Leave Name"]</th>
                                 <th>@L["Default Entitlement"]</th>
-                                <th>@L["Category"]</th>
                                 <th>@L["Accrual Method"]</th>
                                 <th>@L["Entitlement Basis"]</th>
                                 <th>@L["Paid / Unpaid"]</th>
@@ -92,7 +91,7 @@
                             @if (!Model.LeaveTypes.Any())
                             {
                                 <tr>
-                                    <td colspan="7">
+                                    <td colspan="9">
                                         <div class="company-empty"><span>⌕</span><strong>@L["No leave types yet"]</strong><small>@L["Click “Add Leave Type” to create one."]</small>
                                         </div>
                                     </td>
@@ -116,7 +115,6 @@
                                             </small>
                                         }
                                     </td>
-                                    <td>@L[leave.Category ?? ""]</td>
                                     <td>@L[leave.AccrualMethod ?? ""]</td>
                                     <td>
                                         @(leave.EntitlementBasis switch
@@ -197,7 +195,7 @@
                                                         data-proration-days="@leave.ProrationFixedDays" data-tiers="@System.Text.Json.JsonSerializer.Serialize(
                                                         Model.Tiers.TryGetValue(leave.LeaveTypeID, out var tj)
                                                         ? tj.OrderBy(x => x.MinYearsOfService).Select(x => new { years = x.MinYearsOfService, days = x.Days })
-                                                        : Enumerable.Empty<object>())" data-category="@leave.Category"
+                                                        : Enumerable.Empty<object>())" 
                                                         data-accrual-method="@leave.AccrualMethod"
                                                         data-entitlement-basis="@leave.EntitlementBasis"
                                                         data-notice="@leave.MinNoticeDays"
@@ -285,15 +283,6 @@
                         <div class="module-field span-two">
                             <label asp-for="Input.DefaultDays">@L["Default Entitlement (Days)"]</label>
                             <input asp-for="Input.DefaultDays" id="Input_DefaultDays" type="number" min="0" required />
-                        </div>
-                        <div class="module-field">
-                            <label asp-for="Input.Category">@L["Leave Category"]</label>
-                            <select asp-for="Input.Category" id="Input_Category">
-                                <option value="Earned">@L["Earned"]</option>
-                                <option value="Statutory">@L["Statutory"]</option>
-                                <option value="Company">@L["Company"]</option>
-                                <option value="Unpaid">@L["Unpaid"]</option>
-                            </select>
                         </div>
 
                         <div class="module-field">
@@ -831,7 +820,6 @@
             prorationBasis = 'PayrollDefault',
             prorationDays = '',
             tiers = [],
-            category = 'Company',
             accrualMethod = 'None',
             entitlementBasis = 'Annual',
             notice = 0,
@@ -857,7 +845,6 @@
             document.getElementById('Input_ColorCode').value = colorCode || '#7C3AED';
             document.getElementById('Input_ProrationBasis').value = prorationBasis;
             document.getElementById('Input_ProrationFixedDays').value = prorationDays;
-            document.getElementById('Input_Category').value = category;
             document.getElementById('Input_AccrualMethod').value = accrualMethod;
             document.getElementById('Input_EntitlementBasis').value = entitlementBasis;
             
@@ -892,7 +879,6 @@
                         this.dataset.prorationBasis || 'PayrollDefault',
                         this.dataset.prorationDays || '',
                         JSON.parse(this.dataset.tiers || '[]'),
-                        this.dataset.category || 'Company',
                         this.dataset.accrualMethod || 'None',
                         this.dataset.entitlementBasis || 'Annual',
                         parseInt(this.dataset.notice, 10) || 0,

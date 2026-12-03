@@ -371,9 +371,9 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Leave/LeaveSetup", new { roleDashboard, scope = "full" });
         }
-        if (moduleSlug.Equals("leave-year-setup", StringComparison.OrdinalIgnoreCase))
+        if (moduleSlug.Equals("fiscal-year-setup", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/LeaveYear", new { roleDashboard, scope = "full" });
+            return RedirectToPage("/Leave/FiscalYearSetup", new { roleDashboard, scope = "full" });
         }
         if (moduleSlug.Equals("department-shifts", StringComparison.OrdinalIgnoreCase))
         {
