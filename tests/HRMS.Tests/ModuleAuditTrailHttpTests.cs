@@ -64,7 +64,7 @@ public sealed partial class ModuleAuditTrailTests
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(new FixtureIdentity(allowed, denied, admin));
         builder.Services.AddAuthentication("AuditFixture").AddScheme<AuthenticationSchemeOptions, AuditAuthentication>("AuditFixture", _ => { }); builder.Services.AddAuthorization();
-        builder.Services.AddHttpContextAccessor(); builder.Services.AddLocalization();
+        builder.Services.AddHttpContextAccessor(); builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(AuditTrailModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>(); builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>(); builder.Services.AddSingleton<ISystemThemeService, AuditTheme>();

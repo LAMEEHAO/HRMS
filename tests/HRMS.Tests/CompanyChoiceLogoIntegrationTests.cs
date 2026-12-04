@@ -52,7 +52,7 @@ public sealed class CompanyChoiceLogoIntegrationTests(SqlServerFixture fixture) 
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, "301"), new(ClaimTypes.Role, "EMPLOYEE"), new(CompanyClaims.CompanyId, "101")], "LogoFixture"));
         var root = ModuleAuditNavigationMigrationTests.Root(); var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(ChooseCompanyModel).Assembly.GetName().Name, ContentRootPath = root, WebRootPath = Path.Combine(root, "wwwroot"), EnvironmentName = "Development" });
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Services.AddSingleton(new TestUser(principal));
-        builder.Services.AddAuthentication("LogoFixture").AddScheme<AuthenticationSchemeOptions, Authentication>("LogoFixture", _ => { }); builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddLocalization();
+        builder.Services.AddAuthentication("LogoFixture").AddScheme<AuthenticationSchemeOptions, Authentication>("LogoFixture", _ => { }); builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(ChooseCompanyModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>(); builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>(); builder.Services.AddSingleton<ISystemThemeService, Theme>();

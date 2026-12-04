@@ -55,7 +55,7 @@ public sealed partial class NotificationTests
         builder.Services.AddSingleton(new PanelIdentity(principal));
         builder.Services.AddAuthentication("PanelFixture").AddScheme<AuthenticationSchemeOptions, PanelAuthentication>("PanelFixture", _ => { });
         builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor();
-        builder.Services.AddLocalization();
+        builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/Dashboard")).AddApplicationPart(typeof(NotificationsModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>(); builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>(); builder.Services.AddSingleton<ISystemThemeService, PanelTheme>();

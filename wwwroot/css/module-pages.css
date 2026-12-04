@@ -311,6 +311,17 @@
 }
 
 /* ---- Buttons ------------------------------------------------------------- */
+.my-claims-page .claims-attachment-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.my-claims-page .claims-attachment-control [hidden] {
+  display: none;
+}
+
 .module-page .ms-mini-button {
   grid-column: auto;
   width: auto;

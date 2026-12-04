@@ -103,7 +103,7 @@ public sealed class SecurityHardeningTests(SqlServerFixture fixture) : IClassFix
             OnlyModule = "employee-leave-balances",
             AllowedActions = new HashSet<string> { "leave.emp_leave_bal" }
         };
-        var page = new LeaveSetupModel(null!, null!, null!, null!, navigation) { PageContext = context };
+        var page = new LeaveSetupModel(null!, null!, null!, null!, navigation) { PageContext = context, Tab = "types" };
         var handler = new PageHandlerExecutingContext(context, [], null, new Dictionary<string, object?>(), page);
 
         await page.OnPageHandlerExecutionAsync(handler,

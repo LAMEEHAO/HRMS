@@ -45,7 +45,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         builder.Logging.ClearProviders();builder.WebHost.UseUrls(hold>0?"http://127.0.0.1:5198":"http://127.0.0.1:0");
         builder.Services.AddSingleton(new DirectoryIdentity(s.Company.Id,s.Current.Id));
         builder.Services.AddAuthentication("DirectoryTest").AddScheme<AuthenticationSchemeOptions,DirectoryAuthentication>("DirectoryTest",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
-        builder.Services.AddLocalization();
+        builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(HrmsLogin.Pages.Dashboard.EmployeeListModel).Assembly);
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
