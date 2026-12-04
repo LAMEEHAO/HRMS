@@ -17,7 +17,7 @@
         : 0;
 }
 
-<div class="learning-container dashboard-enter">
+<div class="learning-container lms-player-container dashboard-enter">
     <!-- Breadcrumb -->
     <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
@@ -36,18 +36,40 @@
             <h2 class="player-course-title">@Model.CourseData.Title</h2>
             <span class="player-version-pill">v@(Model.VersionNo)</span>
         </div>
-        @if (Model.Enrollment != null)
-        {
-            <div class="player-progress-summary">
-                <span class="player-progress-count">
-                    <strong>@L["{0} of {1}", completedItems, totalItems]</strong> @L["completed"]
-                </span>
-                <div class="lms-progress-bar sm player-progress-track" role="progressbar" aria-valuenow="@Model.Enrollment.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
-                    <div class="lms-progress-fill" style="--lms-progress: @(Model.Enrollment.ProgressPercentage)%;"></div>
+        <div class="player-header-right">
+            @if (Model.Enrollment != null)
+            {
+                <div class="player-progress-summary">
+                    <span class="player-progress-count">
+                        <strong>@L["{0} of {1}", completedItems, totalItems]</strong> @L["completed"]
+                    </span>
+                    <div class="lms-progress-bar sm player-progress-track" role="progressbar" aria-valuenow="@Model.Enrollment.ProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+                        <div class="lms-progress-fill" style="--lms-progress: @(Model.Enrollment.ProgressPercentage)%;"></div>
+                    </div>
+                    <span class="player-progress-pct">@Model.Enrollment.ProgressPercentage%</span>
                 </div>
-                <span class="player-progress-pct">@Model.Enrollment.ProgressPercentage%</span>
-            </div>
-        }
+            }
+            @{
+                var activeOutlineCount = activeModuleIndex > 0 ? activeModuleIndex : 1;
+                var showModulesLabel = Model.CourseData.Modules.Count > 0
+                    ? L["Modules ({0}/{1})", activeOutlineCount, Model.CourseData.Modules.Count].Value
+                    : L["Show Modules"].Value;
+            }
+            <button type="button"
+                    class="player-outline-toggle"
+                    data-player-outline-toggle
+                    data-label-hide="@L["Hide Modules"]"
+                    data-label-show="@showModulesLabel"
+                    aria-expanded="true"
+                    aria-controls="playerOutlineSidebar"
+                    title="@L["Toggle course modules panel"]">
+                <svg class="player-outline-toggle-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                    <line x1="15" y1="3" x2="15" y2="21" />
+                </svg>
+                <span data-player-outline-label>@L["Hide Modules"]</span>
+            </button>
+        </div>
     </div>
 
     @if (!string.IsNullOrWhiteSpace(Model.Message))
@@ -99,98 +121,13 @@
     }
 
     <!-- Mobile Outline Drawer Toggle Button -->
-    <button type="button" class="dashboard-button secondary lms-drawer-toggle" onclick="toggleOutlineSidebar()" aria-expanded="false" aria-controls="playerOutlineSidebar">
+    <button type="button" class="dashboard-button secondary lms-drawer-toggle" data-player-mobile-toggle aria-expanded="false" aria-controls="playerOutlineSidebar">
         <span>@L["Course Outline ({0} Modules)", Model.CourseData.Modules.Count]</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
     </button>
 
-    <!-- Two-Column Player Layout -->
-    <div class="player-wrap">
-        <!-- Sidebar Navigation -->
-        <aside id="playerOutlineSidebar" class="player-sidebar" aria-label="@L["Course Syllabus Outline"]">
-            <div class="player-nav-title">@L["Course Modules"]</div>
-            <div class="player-nav-list" role="list">
-                @for (var i = 0; i < Model.CourseData.Modules.Count; i++)
-                {
-                    var m = Model.CourseData.Modules[i];
-                    var isDone = Model.CompletedModuleIds.Contains(m.Id.ToString());
-                    var isActive = Model.ActiveModule?.Id == m.Id;
-                    <a class="player-nav-item @(isActive ? "active" : "") @(isDone ? "completed" : "")"
-                       asp-page="/Learning/Player" asp-route-roleDashboard="@role"
-                       asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@m.Id"
-                       asp-route-enrollmentId="@Model.EnrollmentId"
-                       aria-current="@(isActive ? "true" : "false")">
-                        <span class="player-nav-check @(isDone ? "done" : "")" aria-hidden="true">
-                            @if (isDone)
-                            {
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                            }
-                            else
-                            {
-                                @(i + 1)
-                            }
-                        </span>
-                        <div class="player-nav-info">
-                            <div class="module-item-title">@m.Title</div>
-                            <small class="module-item-meta">
-                                @if (isDone)
-                                {
-                                    @L["{0} mins", m.DurationMinutes] <text>&middot; @L["Completed"]</text>
-                                }
-                                else if (isActive && Model.Enrollment != null)
-                                {
-                                    @L["{0} mins", m.DurationMinutes] <text>&middot; @L["In Progress"]</text>
-                                }
-                                else
-                                {
-                                    @L["{0} mins", m.DurationMinutes]
-                                }
-                            </small>
-                        </div>
-                    </a>
-                }
-
-                @if (Model.CourseData.Quiz != null && Model.CourseData.Quiz.DeletedAt == null)
-                {
-                    var quizPassed = Model.Enrollment?.Status == "Completed";
-                    if (Model.AllModulesCompleted && !Model.IsLockedByAvailability)
-                    {
-                        <a class="player-nav-item quiz-nav-link @(quizPassed ? "active" : "")"
-                           asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId">
-                            <span class="player-nav-check @(quizPassed ? "done" : "")" aria-hidden="true">
-                                @if (quizPassed)
-                                {
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                                }
-                                else
-                                {
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                                }
-                            </span>
-                            <div class="player-nav-info">
-                                <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
-                                <small class="module-item-meta">
-                                    @L["Passing score:"] @Model.CourseData.Quiz.PassingScore%
-                                </small>
-                            </div>
-                        </a>
-                    }
-                    else
-                    {
-                        <div class="player-nav-item quiz-nav-link disabled" title="@(Model.IsLockedByAvailability ? L["Locked by course availability schedule"] : L["Complete all modules to unlock the quiz"])">
-                            <span class="player-nav-check" aria-hidden="true">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                            </span>
-                            <div class="player-nav-info">
-                                <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
-                                <small class="module-item-meta">@(Model.IsLockedByAvailability ? L["Course locked"] : L["Complete all modules first"])</small>
-                            </div>
-                        </div>
-                    }
-                }
-            </div>
-        </aside>
-
+    <!-- Two-Column Player Layout (Content Stage Left, Collapsible Modules Right) -->
+    <div class="player-wrap" data-player-wrap>
         <!-- Main Content Area -->
         <main class="player-card">
             @if (Model.IsLockedByAvailability)
@@ -236,20 +173,24 @@
             else
             {
                 <header class="player-head">
-                    <div class="player-head-row">
-                        <div>
-                            <div class="player-module-kicker">
-                                @if (activeModuleIndex > 0)
-                                {
-                                    @L["Module {0} of {1}", activeModuleIndex, Model.CourseData.Modules.Count] <text>&middot; @Model.CourseData.Title</text>
-                                }
-                                else
-                                {
-                                    @Model.CourseData.Title
-                                }
-                            </div>
-                            <h1 class="player-module-title">@Model.ActiveModule.Title</h1>
+                    <div class="player-head-meta-row">
+                        <div class="player-module-kicker">
+                            @if (activeModuleIndex > 0)
+                            {
+                                @L["Module {0} of {1}", activeModuleIndex, Model.CourseData.Modules.Count] <text>&middot; @Model.CourseData.Title</text>
+                            }
+                            else
+                            {
+                                @Model.CourseData.Title
+                            }
                         </div>
+                        <span class="player-duration-pill" title="@L["{0} minutes estimated read / watch time", Model.ActiveModule.DurationMinutes]">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            @L["{0} mins", Model.ActiveModule.DurationMinutes]
+                        </span>
+                    </div>
+                    <div class="player-head-row">
+                        <h1 class="player-module-title">@Model.ActiveModule.Title</h1>
                         @if (Model.IsActiveModuleCompleted)
                         {
                             <span class="lms-status-pill completed">
@@ -257,12 +198,6 @@
                                 @L["Module Completed"]
                             </span>
                         }
-                    </div>
-                    <div class="player-meta">
-                        <span class="player-duration-pill">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                            @L["{0} minutes estimated read / watch time", Model.ActiveModule.DurationMinutes]
-                        </span>
                     </div>
                 </header>
 
@@ -454,17 +389,108 @@
                 </div>
             }
         </main>
+
+        <!-- Sidebar Navigation (Right Rail) -->
+        <aside id="playerOutlineSidebar" class="player-sidebar" aria-label="@L["Course Syllabus Outline"]">
+            <div class="player-sidebar-head">
+                <div class="player-nav-title">@L["Course Modules"]</div>
+                <button type="button"
+                        class="player-sidebar-collapse"
+                        data-player-outline-toggle
+                        aria-expanded="true"
+                        aria-controls="playerOutlineSidebar"
+                        aria-label="@L["Collapse course modules"]"
+                        title="@L["Hide Modules"]">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="13 17 18 12 13 7" />
+                        <polyline points="6 17 11 12 6 7" />
+                    </svg>
+                </button>
+            </div>
+            <div class="player-nav-list" role="list">
+                @for (var i = 0; i < Model.CourseData.Modules.Count; i++)
+                {
+                    var m = Model.CourseData.Modules[i];
+                    var isDone = Model.CompletedModuleIds.Contains(m.Id.ToString());
+                    var isActive = Model.ActiveModule?.Id == m.Id;
+                    <a class="player-nav-item @(isActive ? "active" : "") @(isDone ? "completed" : "")"
+                       asp-page="/Learning/Player" asp-route-roleDashboard="@role"
+                       asp-route-courseId="@Model.CourseData.Id" asp-route-moduleId="@m.Id"
+                       asp-route-enrollmentId="@Model.EnrollmentId"
+                       aria-current="@(isActive ? "true" : "false")">
+                        <span class="player-nav-check @(isDone ? "done" : "")" aria-hidden="true">
+                            @if (isDone)
+                            {
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            }
+                            else
+                            {
+                                @(i + 1)
+                            }
+                        </span>
+                        <div class="player-nav-info">
+                            <div class="module-item-title">@m.Title</div>
+                            <small class="module-item-meta">
+                                @if (isDone)
+                                {
+                                    @L["{0} mins", m.DurationMinutes] <text>&middot; @L["Completed"]</text>
+                                }
+                                else if (isActive && Model.Enrollment != null)
+                                {
+                                    @L["{0} mins", m.DurationMinutes] <text>&middot; @L["In Progress"]</text>
+                                }
+                                else
+                                {
+                                    @L["{0} mins", m.DurationMinutes]
+                                }
+                            </small>
+                        </div>
+                    </a>
+                }
+
+                @if (Model.CourseData.Quiz != null && Model.CourseData.Quiz.DeletedAt == null)
+                {
+                    var quizPassed = Model.Enrollment?.Status == "Completed";
+                    if (Model.AllModulesCompleted && !Model.IsLockedByAvailability)
+                    {
+                        <a class="player-nav-item quiz-nav-link @(quizPassed ? "active" : "")"
+                           asp-page="/Learning/Quiz" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId">
+                            <span class="player-nav-check @(quizPassed ? "done" : "")" aria-hidden="true">
+                                @if (quizPassed)
+                                {
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                                }
+                                else
+                                {
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                }
+                            </span>
+                            <div class="player-nav-info">
+                                <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
+                                <small class="module-item-meta">
+                                    @L["Passing score:"] @Model.CourseData.Quiz.PassingScore%
+                                </small>
+                            </div>
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="player-nav-item quiz-nav-link disabled" title="@(Model.IsLockedByAvailability ? L["Locked by course availability schedule"] : L["Complete all modules to unlock the quiz"])">
+                            <span class="player-nav-check" aria-hidden="true">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            </span>
+                            <div class="player-nav-info">
+                                <div class="module-item-title">@Model.CourseData.Quiz.Title</div>
+                                <small class="module-item-meta">@(Model.IsLockedByAvailability ? L["Course locked"] : L["Complete all modules first"])</small>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </aside>
     </div>
 </div>
 
-<script>
-    function toggleOutlineSidebar() {
-        var sidebar = document.getElementById('playerOutlineSidebar');
-        var btn = document.querySelector('.lms-drawer-toggle');
-        if (sidebar) {
-            var isHidden = sidebar.style.display === 'none' || getComputedStyle(sidebar).display === 'none';
-            sidebar.style.display = isHidden ? 'flex' : 'none';
-            if (btn) btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
-        }
-    }
-</script>
+@section Scripts {
+    <script src="~/js/learning-player.js" asp-append-version="true"></script>
+}

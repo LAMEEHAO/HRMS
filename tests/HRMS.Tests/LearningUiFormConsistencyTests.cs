@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using HrmsLogin.Pages.Learning;
 using Xunit;
@@ -346,5 +347,44 @@ public class LearningUiFormConsistencyTests
         Assert.Contains("id=\"modulesTotalDuration\"", content);
         Assert.Contains("id=\"modulesDurationWarning\"", content);
         Assert.Contains("replaceState", content);
+    }
+
+    [Fact]
+    public void CoursePlayer_UsesContentFirstWideLayoutWithCollapsibleRightModulesAndI18n()
+    {
+        var repoRoot = FindRepoRoot();
+        var playerHtml = File.ReadAllText(Path.Combine(repoRoot, "Pages", "Learning", "Player.cshtml"));
+        var css = File.ReadAllText(Path.Combine(repoRoot, "wwwroot", "css", "learning.css"));
+        var jsPath = Path.Combine(repoRoot, "wwwroot", "js", "learning-player.js");
+
+        Assert.True(File.Exists(jsPath), "wwwroot/js/learning-player.js must exist.");
+        var js = File.ReadAllText(jsPath);
+
+        Assert.Contains("lms-player-container", playerHtml);
+        Assert.Contains("player-outline-toggle", playerHtml);
+        Assert.Contains("learning-player.js", playerHtml);
+
+        var mainIdx = playerHtml.IndexOf("<main class=\"player-card\">", StringComparison.Ordinal);
+        var asideIdx = playerHtml.IndexOf("<aside id=\"playerOutlineSidebar\" class=\"player-sidebar\"", StringComparison.Ordinal);
+        Assert.True(mainIdx >= 0 && asideIdx > mainIdx, "Main lesson card must precede right-hand Course Modules panel in markup.");
+
+        Assert.Contains(".lms-player-container", css);
+        Assert.Contains(".player-wrap.is-outline-collapsed", css);
+        Assert.Contains("minmax(0, 1fr) 260px", css);
+
+        Assert.Contains("is-outline-collapsed", js);
+        Assert.Contains("hrms.lms.player.outlineCollapsed", js);
+
+        foreach (var culture in new[] { "ms", "zh-CN" })
+        {
+            var json = File.ReadAllText(Path.Combine(repoRoot, "Resources", "i18n", culture, "learning.json"));
+            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            Assert.NotNull(map);
+            Assert.True(map.ContainsKey("Hide Modules"));
+            Assert.True(map.ContainsKey("Show Modules"));
+            Assert.True(map.ContainsKey("Modules ({0}/{1})"));
+            Assert.True(map.ContainsKey("Collapse course modules"));
+            Assert.True(map.ContainsKey("Toggle course modules panel"));
+        }
     }
 }
