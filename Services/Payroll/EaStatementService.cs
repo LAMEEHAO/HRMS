@@ -246,15 +246,25 @@ public sealed class EaStatementService
             PayrollMonths = rows.Count,
         };
 
-        // Identity: one profile field holds either an NRIC or a passport number.
-        var idNo = Plain(personal?.EncryptedNricOrPassport);
-        if (idNo.Length > 0)
+        var icNo = Plain(personal?.EncryptedNricOrPassport);
+        var passportNo = Plain(personal?.EncryptedPassportNo);
+        if (icNo.Length > 0 && passportNo.Length > 0)
         {
-            var digits = idNo.Replace("-", "").Replace(" ", "");
+            var digits = icNo.Replace("-", "").Replace(" ", "");
+            s.EncIcNo = _protector.Encrypt(Regex.IsMatch(digits, @"^\d{12}$") ? digits : icNo);
+            s.EncPassportNo = _protector.Encrypt(passportNo);
+        }
+        else if (passportNo.Length > 0)
+        {
+            s.EncPassportNo = _protector.Encrypt(passportNo);
+        }
+        else if (icNo.Length > 0)
+        {
+            var digits = icNo.Replace("-", "").Replace(" ", "");
             if (Regex.IsMatch(digits, @"^\d{12}$"))
                 s.EncIcNo = _protector.Encrypt(digits);
             else
-                s.EncPassportNo = _protector.Encrypt(idNo);
+                s.EncPassportNo = _protector.Encrypt(icNo);
         }
 
         s.EncEpfNo = _protector.Encrypt(Plain(statutory?.EncryptedEpfNumber));

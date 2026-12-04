@@ -336,7 +336,8 @@
                             <dl class="my-profile-detail-grid two-column">
                                 @if (Model.ShowSensitiveCards)
                                 {
-                                    <div class="span-two"><dt>@L["NRIC / passport no."]</dt><dd><span data-sensitive-mask="@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(personal.EncryptedNricOrPassport)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
+                                    <div><dt>@L["NRIC / IC no."]</dt><dd><span data-sensitive-mask="@(personal.EncryptedNricOrPassport?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(personal.EncryptedNricOrPassport)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
+                                    <div><dt>@L["Passport no."]</dt><dd><span data-sensitive-mask="@(personal.EncryptedPassportNo?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(personal.EncryptedPassportNo)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
                                 }
                                 <div><dt>@L["Date of birth"]</dt><dd>@Model.DateOrDefault(personal.DateOfBirth)</dd></div>
                                 <div><dt>@L["Place of birth"]</dt><dd>@(personal.PlaceOfBirth ?? L["Not provided"].Value)</dd></div>
@@ -409,7 +410,6 @@
                             <dl class="my-profile-detail-grid two-column">
                                 <div><dt>@L["EPF number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEpfNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedEpfNumber)</span></dd></div>
                                 <div><dt>@L["SOCSO number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedSocsoNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedSocsoNumber)</span></dd></div>
-                                <div><dt>@L["EIS number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedEisNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedEisNumber)</span></dd></div>
                                 <div><dt>@L["Income tax number"]</dt><dd><span data-sensitive-mask="@(statutory?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• " + L["Protected record on file"] : L["Not provided"])">@Model.ProtectedValue(statutory?.EncryptedIncomeTaxNumber)</span></dd></div>
                                 <div class="span-two"><dt>@L["Tax residency"]</dt><dd>@Model.ReferenceName(statutory?.TaxResidencyId)</dd></div>
                             </dl>

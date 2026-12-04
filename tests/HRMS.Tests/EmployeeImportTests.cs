@@ -121,7 +121,7 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
         var done = await b.Service.PreviewAsync(id, default); Assert.Equal("Completed", done.Batch.Status); Assert.Null(done.Batch.ProtectedPayload);
         var replay = await b.Service.ConfirmAsync(id, Version(preview), true, default); Assert.Equal(results.Select(x => x.EmployeeId), replay.Select(x => x.EmployeeId)); Assert.Equal(count + 2, await db.Employees.CountAsync());
         Assert.Equal(2, await db.CourseEnrollments.CountAsync(x => x.CourseId == course.Id));
-        var logs = string.Join(" ", await db.AuditLogs.Where(x => x.CompanyId == s.Company).Select(x => x.MetadataJson).ToArrayAsync()); Assert.DoesNotContain(rows[0][11], logs); Assert.DoesNotContain(rows[0][13], logs);
+        var logs = string.Join(" ", await db.AuditLogs.Where(x => x.CompanyId == s.Company).Select(x => x.MetadataJson).ToArrayAsync()); Assert.DoesNotContain(rows[0][11], logs); Assert.DoesNotContain(rows[0][14], logs);
     }
     [Fact]
     public async Task Optional_logins_use_real_email_grantable_group_and_send_setup_after_commit_only()

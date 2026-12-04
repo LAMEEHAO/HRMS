@@ -172,7 +172,7 @@ public sealed partial class InterviewWorkflowTests
                 FullName="Fictional Applicant Full",PreferredName="Fic",PersonalEmail="fic@invalid.test",MobileNo="0123456789",HomePhone="0312345678",
                 IdentityNumber="900101-14-1234",OldIdentityCardNo="A9988776",DateOfBirth=new DateOnly(1990,1,1),PlaceOfBirth="Ipoh",Age=36,
                 Address="123 Main St",PermanentAddress="456 Perm St",CorrespondencePostcode="50000",
-                EpfNo="EPF123456",SocsoNo="SOCSO654",IncomeTaxNo="TAX789",EisNo="EIS321",
+                EpfNo="EPF123456",SocsoNo="SOCSO654",IncomeTaxNo="TAX789",
                 BankName="Maybank",BankAccountNumber="1234567890",BankAccountHolderName="Fictional Applicant Full",
                 NoticePeriodDays=30,AvailabilityDate=new DateOnly(2026,12,1),ExpectedSalary=5200m,
                 CurrentlyPursuingCourse=true,PursuingCourseDetails="Part-time MSc",AcademicHonors="Dean List",
@@ -190,7 +190,7 @@ public sealed partial class InterviewWorkflowTests
             var fillUpReviewHtml=await fillUpReviewResp.Content.ReadAsStringAsync();
             Assert.True(fillUpReviewResp.StatusCode==HttpStatusCode.OK,fillUpReviewHtml);
             Assert.DoesNotContain("fillup-legacy-disclosure",fillUpReviewHtml);
-            foreach(var expected in new[]{"900101-14-1234","A9988776","0312345678","Ipoh","36","Campus career portal","EPF123456","SOCSO654","TAX789","EIS321","Maybank","1234567890","5,200.00","Junior Fic","IEEE","Part-time MSc","Dean List","Current Test Corp","Senior QA","Own QA","Fair","Asthma","Appendix 2020","Cycling","Mandarin","Resolved 2021","Rel Fic","Side Venture"})
+            foreach(var expected in new[]{"900101-14-1234","A9988776","0312345678","Ipoh","36","Campus career portal","EPF123456","SOCSO654","TAX789","Maybank","1234567890","5,200.00","Junior Fic","IEEE","Part-time MSc","Dean List","Current Test Corp","Senior QA","Own QA","Fair","Asthma","Appendix 2020","Cycling","Mandarin","Resolved 2021","Rel Fic","Side Venture"})
                 Assert.Contains(expected,fillUpReviewHtml);
             var dossierResp=await client.GetAsync($"/Dashboard/hr-manager/interviews?id={id}&Tab=dossier");
             var dossierHtml=await dossierResp.Content.ReadAsStringAsync();
@@ -198,7 +198,7 @@ public sealed partial class InterviewWorkflowTests
             Assert.Contains("fictional.pdf",dossierHtml);
             Assert.Contains("Download CV",dossierHtml);
             Assert.Contains("Preview CV",dossierHtml);
-            foreach(var expected in new[]{"900101-14-1234","A9988776","0312345678","Ipoh","36","Campus career portal","EPF123456","SOCSO654","TAX789","EIS321","Maybank","1234567890","5,200.00","Junior Fic","IEEE","Part-time MSc","Dean List","Current Test Corp","Senior QA","Own QA","Fair","Asthma","Appendix 2020","Cycling","Mandarin","Resolved 2021","Rel Fic","Side Venture"})
+            foreach(var expected in new[]{"900101-14-1234","A9988776","0312345678","Ipoh","36","Campus career portal","EPF123456","SOCSO654","TAX789","Maybank","1234567890","5,200.00","Junior Fic","IEEE","Part-time MSc","Dean List","Current Test Corp","Senior QA","Own QA","Fair","Asthma","Appendix 2020","Cycling","Mandarin","Resolved 2021","Rel Fic","Side Venture"})
                 Assert.Contains(expected,dossierHtml);
             // Simulate the deployed permission migration: combined modules no longer grant access.
             client.DefaultRequestHeaders.Add("X-Test-Stage-Only","1");

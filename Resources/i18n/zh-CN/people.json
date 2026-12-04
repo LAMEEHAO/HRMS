@@ -2251,5 +2251,16 @@
   "Unranked positions": "未分级职位",
   "Unranked": "未分级",
   "Connector lines show the order of job grades, from highest to lowest.": "连线表示职级从高到低的顺序。",
-  "Generated {0} · Current filtered position hierarchy": "生成于 {0} · 当前筛选后的职位层级"
+  "Generated {0} · Current filtered position hierarchy": "生成于 {0} · 当前筛选后的职位层级",
+  "NRIC / IC no.": "身份证 / IC 号码",
+  "NRIC / IC number": "身份证 / IC 号码",
+  "Passport no.": "护照号码",
+  "Passport number": "护照号码",
+  "e.g. 900101-14-1234": "例如 900101-14-1234",
+  "e.g. A12345678": "例如 A12345678",
+  "Enter IC and/or Passport below. 12-digit Malaysian IC auto-fills date of birth.": "请在下方输入身份证和/或护照号码。12位马来西亚身份证将自动填写出生日期。",
+  "Enter at least an NRIC / IC number or a passport number.": "请至少输入身份证 / IC 号码或护照号码。",
+  "Enter an NRIC / IC number of 5 to 30 letters, digits or hyphens.": "请输入由 5 至 30 个字母、数字或连字符组成的身份证 / IC 号码。",
+  "Enter a passport number of 5 to 30 letters, digits or hyphens.": "请输入由 5 至 30 个字母、数字或连字符组成的护照号码。",
+  "Map at least one of NRIC / IC number or Passport number before continuing.": "继续前请至少映射身份证 / IC 号码或护照号码中的一项。"
 }

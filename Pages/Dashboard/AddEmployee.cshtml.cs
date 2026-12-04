@@ -195,7 +195,7 @@ public sealed class AddEmployeeModel(
     private void KeepAcknowledgementOnlyForSameIdentity()
     {
         if (!string.IsNullOrEmpty(Input.DuplicateAcknowledgementToken)
-            && creation.IsAcknowledgementForIdentity(Input.DuplicateAcknowledgementToken, Input.Personal.IdentityNumber))
+            && creation.IsAcknowledgementForIdentity(Input.DuplicateAcknowledgementToken, Input.Personal.IdentityNumber, Input.Personal.PassportNumber))
         {
             ShowDuplicateAcknowledgement = true;
             return;

@@ -51,7 +51,6 @@ public sealed class DevelopmentProtectedDataRepair(
                 var count = 0;
                 if (Matches(statutory.EncryptedEpfNumber, "TEST-EPF-" + suffix)) { statutory.EncryptedEpfNumber = Protect("TEST-EPF-" + suffix); count++; }
                 if (Matches(statutory.EncryptedSocsoNumber, "TEST-SOCSO-" + suffix)) { statutory.EncryptedSocsoNumber = Protect("TEST-SOCSO-" + suffix); count++; }
-                if (Matches(statutory.EncryptedEisNumber, "TEST-EIS-" + suffix)) { statutory.EncryptedEisNumber = Protect("TEST-EIS-" + suffix); count++; }
                 if (Matches(statutory.EncryptedIncomeTaxNumber, "TEST-TAX-" + suffix)) { statutory.EncryptedIncomeTaxNumber = Protect("TEST-TAX-" + suffix); count++; }
                 if (count == 0) continue;
                 statutory.UpdatedAt = now;

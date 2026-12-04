@@ -84,7 +84,8 @@
                 <dt>@L["Email"]</dt><dd class="@SensitiveClass(input.PersonalEmail)">@ShowSensitiveText(input.PersonalEmail)</dd>
                 <dt>@L["Mobile"]</dt><dd class="@SensitiveClass(input.MobileNo)">@ShowSensitiveText(input.MobileNo)</dd>
                 <dt>@L["Home contact no."]</dt><dd class="@SensitiveClass(input.HomePhone)">@ShowSensitiveText(input.HomePhone)</dd>
-                <dt>@L["NRIC (New) / Passport"]</dt><dd class="@SensitiveClass(input.IdentityNumber)">@ShowSensitiveText(input.IdentityNumber)</dd>
+                <dt>@L["NRIC / IC no. (New)"]</dt><dd class="@SensitiveClass(input.IdentityNumber)">@ShowSensitiveText(input.IdentityNumber)</dd>
+                <dt>@L["Passport no."]</dt><dd class="@SensitiveClass(input.PassportNumber)">@ShowSensitiveText(input.PassportNumber)</dd>
                 <dt>@L["Old IC no."]</dt><dd class="@SensitiveClass(input.OldIdentityCardNo)">@ShowSensitiveText(input.OldIdentityCardNo)</dd>
                 @if(input.PassportExpiryDate.HasValue || !string.IsNullOrWhiteSpace(input.WorkPassType) || input.WorkPassExpiryDate.HasValue){
                 <dt>@L["Passport expiry"]</dt><dd class="@SensitiveDateClass(input.PassportExpiryDate)">@ShowSensitiveDate(input.PassportExpiryDate)</dd>
@@ -117,7 +118,6 @@
                 <dt>@L["SOCSO no. (PERKESO)"]</dt><dd class="@SensitiveClass(input.SocsoNo)">@ShowSensitiveText(input.SocsoNo)</dd>
                 <dt>@L["Income tax no. (LHDN)"]</dt><dd class="@SensitiveClass(input.IncomeTaxNo)">@ShowSensitiveText(input.IncomeTaxNo)</dd>
                 <dt>@L["Tax residency"]</dt><dd class="@SensitiveClass(Model.ResolveReferenceName(input.TaxResidencyId))">@ShowSensitiveText(Model.ResolveReferenceName(input.TaxResidencyId))</dd>
-                <dt>@L["EIS no. (SIP)"]</dt><dd class="@SensitiveClass(input.EisNo)">@ShowSensitiveText(input.EisNo)</dd>
                 <dt>@L["Bank"]</dt><dd class="@SensitiveClass(input.BankName ?? Model.ResolveReferenceName(input.BankId))">@ShowSensitiveText(input.BankName ?? Model.ResolveReferenceName(input.BankId))</dd>
                 <dt>@L["Bank account number"]</dt><dd class="@SensitiveClass(input.BankAccountNumber)">@ShowSensitiveText(input.BankAccountNumber)</dd>
                 <dt>@L["Account holder name"]</dt><dd class="@SensitiveClass(input.BankAccountHolderName)">@ShowSensitiveText(input.BankAccountHolderName)</dd>

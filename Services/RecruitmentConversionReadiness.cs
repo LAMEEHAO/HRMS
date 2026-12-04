@@ -14,8 +14,10 @@ public static class RecruitmentConversionReadiness
     public static IQueryable<long> ReadyApplicationIds(HrmsDbContext db) =>
         from p in db.Set<ApplicantPersonalDetail>()
         join s in db.Set<ApplicantStatutoryInfo>() on p.ApplicationId equals s.ApplicationId
-        where p.DeletedAt == null && s.DeletedAt == null && p.EncryptedNricOrPassport != null
-            && p.NricOrPassportBlindIndex != null && p.DateOfBirth != null && p.MobileNo != null && p.MobileNo.Trim() != ""
+        where p.DeletedAt == null && s.DeletedAt == null
+            && ((p.EncryptedNricOrPassport != null && p.NricOrPassportBlindIndex != null)
+                || (p.EncryptedPassportNo != null && p.PassportNoBlindIndex != null))
+            && p.DateOfBirth != null && p.MobileNo != null && p.MobileNo.Trim() != ""
             && s.BankId != null && s.EncryptedBankAccountNo != null && s.BankAccountNoLast4 != null && s.BankAccountNoLast4.Trim() != ""
             && db.Set<ApplicantDeclaration>().Any(d => d.ApplicationId == p.ApplicationId && d.DeletedAt == null && d.DataConsent)
             && db.Set<ApplicantEmergencyContact>().Any(e => e.ApplicationId == p.ApplicationId && e.DeletedAt == null)

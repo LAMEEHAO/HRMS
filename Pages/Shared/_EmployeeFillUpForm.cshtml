@@ -221,7 +221,7 @@
 <section id="personal-data">
     <h2>@L["Section 1 : Personal Data"]</h2>
     <p>@L["Provide your personal details as per your NRIC or passport."]</p>
-    <div class="fields">
+    <div class="fields" data-ic-dob-group>
         <div class="span-two">
             <label asp-for="Input.FullName">@L[cfg?.Label("FullName", "Full Name (as per NRIC / Passport)") ?? "Full Name (as per NRIC / Passport)"] *</label>
             <input asp-for="Input.FullName" autocomplete="name" required />
@@ -254,10 +254,18 @@
             </div>
         }
         <div>
-            <label asp-for="Input.IdentityNumber">@L[cfg?.Label("IdentityNumber", "Identity Card No. (New) / Passport No.") ?? "Identity Card No. (New) / Passport No."] *</label>
-            <input asp-for="Input.IdentityNumber" autocomplete="off" required placeholder="@L["e.g. 900101-14-1234 or A12345678"]" />
+            <label asp-for="Input.IdentityNumber">@L[cfg?.Label("IdentityNumber", "NRIC / IC No. (New)") ?? "NRIC / IC No. (New)"]</label>
+            <input asp-for="Input.IdentityNumber" autocomplete="off" placeholder="@L["e.g. 900101-14-1234"]" data-ic-source />
             <span asp-validation-for="Input.IdentityNumber"></span>
         </div>
+        @if (cfg?.IsVisible("PassportNumber", true) ?? true)
+        {
+            <div>
+                <label asp-for="Input.PassportNumber">@L[cfg?.Label("PassportNumber", "Passport No.") ?? "Passport No."]</label>
+                <input asp-for="Input.PassportNumber" autocomplete="off" placeholder="@L["e.g. A12345678"]" />
+                <span asp-validation-for="Input.PassportNumber"></span>
+            </div>
+        }
         @if (cfg?.IsVisible("OldIdentityCardNo", true) ?? true)
         {
             <div>
@@ -268,7 +276,7 @@
         }
         <div>
             <label asp-for="Input.DateOfBirth">@L[cfg?.Label("DateOfBirth", "Date of Birth") ?? "Date of Birth"] *</label>
-            <input asp-for="Input.DateOfBirth" type="date" required />
+            <input asp-for="Input.DateOfBirth" type="date" required data-dob-target />
             <span asp-validation-for="Input.DateOfBirth"></span>
         </div>
         @if (cfg?.IsVisible("PlaceOfBirth", true) ?? true)
@@ -283,7 +291,7 @@
         {
             <div>
                 <label asp-for="Input.Age">@L[cfg?.Label("Age", "Age") ?? "Age"]</label>
-                <input asp-for="Input.Age" type="number" min="16" max="100" />
+                <input asp-for="Input.Age" type="number" min="16" max="100" data-age-target />
                 <span asp-validation-for="Input.Age"></span>
             </div>
         }
@@ -438,14 +446,6 @@
                 <label asp-for="Input.IncomeTaxNo">@L[cfg?.Label("IncomeTaxNo", "Income Tax No. (LHDN)") ?? "Income Tax No. (LHDN)"]</label>
                 <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
                 <span asp-validation-for="Input.IncomeTaxNo"></span>
-            </div>
-        }
-        @if (cfg?.IsVisible("EisNo", true) ?? true)
-        {
-            <div>
-                <label asp-for="Input.EisNo">@L[cfg?.Label("EisNo", "EIS No. (SIP)") ?? "EIS No. (SIP)"]</label>
-                <input asp-for="Input.EisNo" autocomplete="off" />
-                <span asp-validation-for="Input.EisNo"></span>
             </div>
         }
 

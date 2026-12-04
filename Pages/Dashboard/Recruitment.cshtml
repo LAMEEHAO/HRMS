@@ -101,6 +101,7 @@
     var fullName = !string.IsNullOrWhiteSpace(ci?.FullName) ? ci.FullName : Model.PreHireSummary.FullName;
     var preferredName = !string.IsNullOrWhiteSpace(ci?.PreferredName) ? ci.PreferredName : Model.PreHireSummary.PreferredName;
     var identityNo = !string.IsNullOrWhiteSpace(ci?.IdentityNumber) ? ci.IdentityNumber : Model.PreHireSummary.IdentityNumber;
+    var passportNo = !string.IsNullOrWhiteSpace(ci?.PassportNumber) ? ci.PassportNumber : Model.PreHireSummary.PassportNumber;
     var dob = ci?.DateOfBirth ?? Model.PreHireSummary.DateOfBirth;
     var placeOfBirth = ci?.PlaceOfBirth;
     var gender = Model.RefName(ci?.GenderId) ?? Model.PreHireSummary.Gender;
@@ -245,13 +246,28 @@
                         </div>
 
                         <div class="prehire-kv-item">
-                            <span class="prehire-kv-label">@L["NRIC (New) / Passport No"]</span>
+                            <span class="prehire-kv-label">@L["NRIC / IC No. (New)"]</span>
                             <div class="prehire-kv-val">
                                 <span class="prehire-mono-code">
                                     <span id="valPrehireIc">@(identityNo ?? "—")</span>
                                     @if (!string.IsNullOrWhiteSpace(identityNo) && identityNo != "—")
                                     {
-                                        <button type="button" class="prehire-copy-btn" data-copy-text="@identityNo" onclick="copyPrehireText(this)" title="@L["Copy Identity Number"]">
+                                        <button type="button" class="prehire-copy-btn" data-copy-text="@identityNo" onclick="copyPrehireText(this)" title="@L["Copy NRIC / IC No"]">
+                                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        </button>
+                                    }
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="prehire-kv-item">
+                            <span class="prehire-kv-label">@L["Passport No."]</span>
+                            <div class="prehire-kv-val">
+                                <span class="prehire-mono-code">
+                                    <span id="valPrehirePassport">@(passportNo ?? "—")</span>
+                                    @if (!string.IsNullOrWhiteSpace(passportNo) && passportNo != "—")
+                                    {
+                                        <button type="button" class="prehire-copy-btn" data-copy-text="@passportNo" onclick="copyPrehireText(this)" title="@L["Copy Passport No"]">
                                             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                                         </button>
                                     }
@@ -464,19 +480,6 @@
                                 }
                             </div>
                         </div>
-
-                        <div class="prehire-kv-item">
-                            <span class="prehire-kv-label">@L["EIS No. (SIP)"]</span>
-                            <div class="prehire-kv-val">
-                                <span class="prehire-mono-code">@(Model.PreHireSummary.EisNo ?? "—")</span>
-                                @if (!string.IsNullOrWhiteSpace(Model.PreHireSummary.EisNo))
-                                {
-                                    <button type="button" class="prehire-copy-btn" data-copy-text="@Model.PreHireSummary.EisNo" onclick="copyPrehireText(this)" title="@L["Copy EIS No"]">
-                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                                    </button>
-                                }
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -670,7 +673,7 @@ else
             <label><span>@L["HRMS User Group *"]</span><select asp-for="Input.UserGroupId" required><option value="">@L["Select…"]</option>@foreach(var group in Model.UserGroups){<option value="@group.Id">@group.Name</option>}</select><span asp-validation-for="Input.UserGroupId"></span></label>
 
             <label class="recruitment-check span-two"><input asp-for="Input.AcknowledgeDuplicate"/><span>@L["I reviewed the possible rehire / duplicate-identity warning."]</span></label>
-            <p class="span-two" style="margin:0;color:var(--dash-muted,#64748b);font-size:0.84rem;line-height:1.55;">@L["Converting transfers the reviewed candidate data above (personal profile, contacts & addresses, bank, EPF/SOCSO/EIS/tax, emergency contacts, dependants, education, past employment, languages, professional memberships, conflicts of interest, and uploaded documents) into HRMS, emails the company email login steps to their personal email, and emails the HRMS setup link to their new company email."]</p>
+            <p class="span-two" style="margin:0;color:var(--dash-muted,#64748b);font-size:0.84rem;line-height:1.55;">@L["Converting transfers the reviewed candidate data above (personal profile, contacts & addresses, bank, EPF/SOCSO/tax, emergency contacts, dependants, education, past employment, languages, professional memberships, conflicts of interest, and uploaded documents) into HRMS, emails the company email login steps to their personal email, and emails the HRMS setup link to their new company email."]</p>
         </div>
     </div>
 </section>
@@ -719,15 +722,15 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 <h3 class="span-two">@L["Personal information"]</h3>
 @if(Model.PreHireAllowed){
 <p class="span-two">@L["Identity and statutory numbers are encrypted. Leave these fields empty to retain existing values; saved numbers are never returned to this form."]</p>
-<label><span>@L["NRIC / Passport number"]</span><input asp-for="Input.IdentityNumber" type="password"/><span asp-validation-for="Input.IdentityNumber"></span></label><label><span>@L["Passport expiry"]</span><input asp-for="Input.PassportExpiryDate" type="date"/><span asp-validation-for="Input.PassportExpiryDate"></span></label>
-<label><span>@L["Work-pass type (foreign hires)"]</span><input asp-for="Input.WorkPassType" type="text"/><span asp-validation-for="Input.WorkPassType"></span></label><label><span>@L["Work-pass expiry"]</span><input asp-for="Input.WorkPassExpiryDate" type="date"/><span asp-validation-for="Input.WorkPassExpiryDate"></span></label><label><span>@L["Date of birth"]</span><input asp-for="Input.DateOfBirth" type="date"/><span asp-validation-for="Input.DateOfBirth"></span></label>
+<label><span>@L["NRIC / IC number"]</span><input asp-for="Input.IdentityNumber" type="password" data-ic-source data-dob-target="#Input_DateOfBirth"/><span asp-validation-for="Input.IdentityNumber"></span></label><label><span>@L["Passport number"]</span><input asp-for="Input.PassportNumber" type="password"/><span asp-validation-for="Input.PassportNumber"></span></label><label><span>@L["Passport expiry"]</span><input asp-for="Input.PassportExpiryDate" type="date"/><span asp-validation-for="Input.PassportExpiryDate"></span></label>
+<label><span>@L["Work-pass type (foreign hires)"]</span><input asp-for="Input.WorkPassType" type="text"/><span asp-validation-for="Input.WorkPassType"></span></label><label><span>@L["Work-pass expiry"]</span><input asp-for="Input.WorkPassExpiryDate" type="date"/><span asp-validation-for="Input.WorkPassExpiryDate"></span></label><label><span>@L["Date of birth"]</span><input asp-for="Input.DateOfBirth" type="date" data-dob-target/><span asp-validation-for="Input.DateOfBirth"></span></label>
 <label><span>@L["Gender"]</span><select asp-for="Input.GenderId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("GENDER")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>@L["Race"]</span><select asp-for="Input.RaceId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("RACE")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>@L["Religion"]</span><select asp-for="Input.ReligionId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("RELIGION")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>@L["Nationality"]</span><select asp-for="Input.NationalityId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("NATIONALITY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label><label><span>@L["Marital status"]</span><select asp-for="Input.MaritalStatusId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("MARITAL_STATUS")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
 <h3 class="span-two">@L["Address"]</h3>
 }else{<p class="span-two">@L["Identity, demographic and statutory information is collected via the employee fill-up form."]</p>}
 <label><span>@L["Street address"]</span><input asp-for="Input.Address" type="text"/><span asp-validation-for="Input.Address"></span></label><label><span>@L["City"]</span><input asp-for="Input.AddressCity" type="text"/><span asp-validation-for="Input.AddressCity"></span></label><label><span>@L["Postcode"]</span><input asp-for="Input.AddressPostcode" type="text"/><span asp-validation-for="Input.AddressPostcode"></span></label><label><span>@L["State"]</span><input asp-for="Input.AddressState" type="text"/><span asp-validation-for="Input.AddressState"></span></label><label><span>@L["Country"]</span><input asp-for="Input.AddressCountry" type="text"/><span asp-validation-for="Input.AddressCountry"></span></label>
 @if(Model.PreHireAllowed){
 <h3 class="span-two">@L["Statutory information"]</h3>
-<label><span>@L["EPF number"]</span><input asp-for="Input.EpfNo" type="password"/><span asp-validation-for="Input.EpfNo"></span></label><label><span>@L["SOCSO number"]</span><input asp-for="Input.SocsoNo" type="password"/><span asp-validation-for="Input.SocsoNo"></span></label><label><span>@L["EIS number"]</span><input asp-for="Input.EisNo" type="password"/><span asp-validation-for="Input.EisNo"></span></label><label><span>@L["Income tax number"]</span><input asp-for="Input.IncomeTaxNo" type="password"/><span asp-validation-for="Input.IncomeTaxNo"></span></label><label><span>@L["Tax residency"]</span><select asp-for="Input.TaxResidencyId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("TAX_RESIDENCY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
+<label><span>@L["EPF number"]</span><input asp-for="Input.EpfNo" type="password"/><span asp-validation-for="Input.EpfNo"></span></label><label><span>@L["SOCSO number"]</span><input asp-for="Input.SocsoNo" type="password"/><span asp-validation-for="Input.SocsoNo"></span></label><label><span>@L["Income tax number"]</span><input asp-for="Input.IncomeTaxNo" type="password"/><span asp-validation-for="Input.IncomeTaxNo"></span></label><label><span>@L["Tax residency"]</span><select asp-for="Input.TaxResidencyId"><option value="">@L["Not provided"]</option>@foreach(var choice in Model.Ref("TAX_RESIDENCY")){<option value="@choice.Id">@choice.ValueName</option>}</select></label>
 }
 <section class="candidate-detail-section span-two">
 <header><div><h3>@L["Privacy consent"]</h3><p>@L["The applicant's recorded consent and privacy notice."]</p></div><span class="candidate-detail-badge">@(Model.Input.DataConsent?L["Consent recorded"]:L["Consent not recorded"])</span></header>
@@ -2233,3 +2236,4 @@ function copyToClipboardWithFeedback(btn, val) {
 })();
 </script>
 }
+<script src="~/js/ic-dob.js" asp-append-version="true"></script>

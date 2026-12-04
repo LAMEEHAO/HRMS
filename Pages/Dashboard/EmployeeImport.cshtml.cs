@@ -21,7 +21,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
     public DateTimeOffset DisplayTime(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, TimeZone);
     [BindProperty] public IFormFile? Workbook { get; set; }
     public Dictionary<int,List<(string Code,string Name)>> HrChoices { get; private set; } = [];
-    [BindProperty] public string[] HrValues { get; set; } = Enumerable.Repeat("",33).ToArray();
+    [BindProperty] public string[] HrValues { get; set; } = Enumerable.Repeat("",EmployeeImportWorkbook.Headers.Length).ToArray();
     [BindProperty] public int?[] ColumnMap { get; set; } = [];
     [BindProperty] public Guid BatchId { get; set; }
     [BindProperty] public string? RowVersion { get; set; }
@@ -51,7 +51,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
             try { Preview = await imports.PreviewAsync(id.Value, ct); BatchId = id.Value; RowVersion = Convert.ToBase64String(Preview.Batch.RowVersion); if (Preview.Mapping is { } mapping) ColumnMap = mapping.Mapping ?? EmployeeImportColumnMapping.Suggest(mapping.Source); }
             catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; }
         }
-        if(Preview?.Mapping is { CandidateForm:true } candidate) { HrValues=candidate.HrValues ?? Enumerable.Repeat("",33).ToArray(); HrChoices=await imports.HrChoicesAsync(ct); }
+        if(Preview?.Mapping is { CandidateForm:true } candidate) { HrValues=candidate.HrValues ?? Enumerable.Repeat("",EmployeeImportWorkbook.Headers.Length).ToArray(); HrChoices=await imports.HrChoicesAsync(ct); }
         return Page();
     }
     public async Task<IActionResult> OnGetTemplateAsync(string roleDashboard, CancellationToken ct)

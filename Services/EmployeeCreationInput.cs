@@ -54,6 +54,7 @@ public sealed class NewEmployeeEmployment
 public sealed class NewEmployeePersonal
 {
     [StringLength(30)] public string? IdentityNumber { get; set; }
+    [StringLength(30)] public string? PassportNumber { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
     [StringLength(100)] public string? WorkPassType { get; set; }
     public DateOnly? WorkPassExpiryDate { get; set; }
@@ -81,7 +82,6 @@ public sealed class NewEmployeeStatutory
 {
     [StringLength(50)] public string? EpfNumber { get; set; }
     [StringLength(50)] public string? SocsoNumber { get; set; }
-    [StringLength(50)] public string? EisNumber { get; set; }
     [StringLength(50)] public string? IncomeTaxNumber { get; set; }
     public long? TaxResidencyId { get; set; }
 }
@@ -149,11 +149,14 @@ public sealed class NewEmployeeLoginAccount
 }
 
 /// <summary>Identity already encrypted elsewhere (e.g. an applicant record), copied unchanged.</summary>
-public sealed record PreparedIdentity(byte[] Ciphertext, byte[] BlindIndex);
+public sealed record PreparedIdentity(
+    byte[]? Ciphertext,
+    byte[]? BlindIndex,
+    byte[]? PassportCiphertext = null,
+    byte[]? PassportBlindIndex = null);
 public sealed record PreparedStatutory(
     byte[]? EpfNumber,
     byte[]? SocsoNumber,
-    byte[]? EisNumber,
     byte[]? IncomeTaxNumber,
     long? TaxResidencyId);
 

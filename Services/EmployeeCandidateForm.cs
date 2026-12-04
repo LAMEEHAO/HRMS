@@ -9,13 +9,13 @@ public static class EmployeeCandidateForm
 {
     public const string SheetName = "Employee Form";
     public static readonly (int Field, int Row, string Label)[] Fields = [
-        (0,8,"Full name *"),(1,9,"Preferred name"),(11,10,"Identity / passport number *"),(12,11,"Date of birth *"),
-        (18,12,"Gender"),(19,13,"Nationality"),(20,14,"Race"),(21,15,"Religion"),(22,16,"Marital status"),
-        (13,20,"Mobile number *"),(14,21,"Personal email"),(17,22,"Home phone"),(15,23,"Current address"),(16,24,"Permanent address"),
-        (28,28,"Bank"),(29,29,"Account holder name"),(30,30,"Account number"),(23,34,"EPF number"),(24,35,"SOCSO number"),
-        (25,36,"EIS number"),(26,37,"Income tax number"),(27,38,"Tax residency") ];
+        (0,8,"Full name *"),(1,9,"Preferred name"),(11,10,"NRIC / IC number"),(12,11,"Passport number"),(13,12,"Date of birth *"),
+        (19,13,"Gender"),(20,14,"Nationality"),(21,15,"Race"),(22,16,"Religion"),(23,17,"Marital status"),
+        (14,21,"Mobile number *"),(15,22,"Personal email"),(18,23,"Home phone"),(16,24,"Current address"),(17,25,"Permanent address"),
+        (28,29,"Bank"),(29,30,"Account holder name"),(30,31,"Account number"),(24,35,"EPF number"),(25,36,"SOCSO number"),
+        (26,37,"Income tax number"),(27,38,"Tax residency") ];
     public static readonly int[] HrFields = [2,3,4,5,6,7,8,9,10,31,32];
-    public static readonly Dictionary<int,string> ReferenceTypes = new() { [18]="GENDER",[19]="NATIONALITY",[20]="RACE",[21]="RELIGION",[22]="MARITAL_STATUS",[27]="TAX_RESIDENCY",[28]="BANK" };
+    public static readonly Dictionary<int,string> ReferenceTypes = new() { [19]="GENDER",[20]="NATIONALITY",[21]="RACE",[22]="RELIGION",[23]="MARITAL_STATUS",[27]="TAX_RESIDENCY",[28]="BANK" };
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     internal static EmployeeImportSource Read(XDocument data, string[] shared, bool date1904)
@@ -31,7 +31,7 @@ public static class EmployeeCandidateForm
         }
         if(!cells.TryGetValue("B43",out var marker)||marker.Value!="HRMS Candidate Form v1. Keep the worksheet name, labels and field locations unchanged.")
             throw new EmployeeRuleException(Loc.T("Download a fresh candidate form and keep its labels and field locations unchanged."));
-        var values=Enumerable.Repeat("",33).ToArray(); var types=new string?[33];
+        var values=Enumerable.Repeat("",EmployeeImportWorkbook.Headers.Length).ToArray(); var types=new string?[EmployeeImportWorkbook.Headers.Length];
         foreach(var (field,row,label) in Fields)
         {
             if(!cells.TryGetValue("B"+row,out var heading)||heading.Value!=label) throw new EmployeeRuleException(Loc.T("The candidate form layout changed. Download a fresh form and keep its labels and field locations unchanged."));
@@ -42,8 +42,8 @@ public static class EmployeeCandidateForm
         if(values.All(string.IsNullOrWhiteSpace)) throw new EmployeeRuleException(Loc.T("Complete the candidate form before uploading it."));
         var source=new EmployeeImportSource(SheetName,EmployeeImportWorkbook.Headers,[new(1,values,types)],date1904);
         // Destination-based text/date checks are identical to bulk imports.
-        var normalized=EmployeeImportColumnMapping.Apply(source,Enumerable.Range(0,33).Select(i=>(int?)i).ToArray())[0];
-        return source with { Rows=[new(1,normalized.Cells,Enumerable.Repeat<string?>("inlineStr",33).ToArray())] };
+        var normalized=EmployeeImportColumnMapping.Apply(source,Enumerable.Range(0,EmployeeImportWorkbook.Headers.Length).Select(i=>(int?)i).ToArray())[0];
+        return source with { Rows=[new(1,normalized.Cells,Enumerable.Repeat<string?>("inlineStr",EmployeeImportWorkbook.Headers.Length).ToArray())] };
     }
 
     public static byte[] Template(string companyName, IReadOnlyDictionary<int,string[]> choices, ProcessedPicture? logo = null)
@@ -111,7 +111,7 @@ public static class EmployeeCandidateForm
             if(validations.HasElements){validations.SetAttributeValue("count",validations.Elements().Count());sheet.Root.Add(validations);}
             sheet.Root.Add(new XElement(S+"printOptions",new XAttribute("horizontalCentered","1")),new XElement(S+"pageMargins",new XAttribute("left","0.3"),new XAttribute("right","0.3"),new XAttribute("top","0.4"),new XAttribute("bottom","0.4"),new XAttribute("header","0.2"),new XAttribute("footer","0.2")),new XElement(S+"pageSetup",new XAttribute("paperSize","9"),new XAttribute("orientation","portrait"),new XAttribute("fitToWidth","1"),new XAttribute("fitToHeight","0")));
             sheet.Root.Add(new XElement(S+"headerFooter",new XElement(S+"oddFooter","&CEmployee information form&RPage &P of &N")),
-                new XElement(S+"rowBreaks",new XAttribute("count","1"),new XAttribute("manualBreakCount","1"),new XElement(S+"brk",new XAttribute("id","24"),new XAttribute("max","16383"),new XAttribute("man","1"))));
+                new XElement(S+"rowBreaks",new XAttribute("count","1"),new XAttribute("manualBreakCount","1"),new XElement(S+"brk",new XAttribute("id","25"),new XAttribute("max","16383"),new XAttribute("man","1"))));
             WriteXml("xl/workbook.xml",book);WriteXml("xl/worksheets/sheet1.xml",sheet);
             EmployeeCandidateFormBranding.Apply(zip,companyName,logo);
         }

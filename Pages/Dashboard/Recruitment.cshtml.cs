@@ -184,6 +184,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         public string? PersonalEmail { get; set; }
         public string? MobileNo { get; set; }
         public string? IdentityNumber { get; set; }
+        public string? PassportNumber { get; set; }
         public DateOnly? DateOfBirth { get; set; }
         public string? Gender { get; set; }
         public string? Race { get; set; }
@@ -198,7 +199,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         public string? BankAccountNoMasked { get; set; }
         public string? EpfNo { get; set; }
         public string? SocsoNo { get; set; }
-        public string? EisNo { get; set; }
         public string? IncomeTaxNo { get; set; }
         public string? TaxResidency { get; set; }
         public List<PreHireEmergencyContact> EmergencyContacts { get; set; } = [];
@@ -1565,13 +1565,13 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     .ToListAsync(ct);
 
                 var isSubmitted = (statutory != null && statutory.PrehireSubmittedAt != null)
-                    || (personal != null && personal.EncryptedNricOrPassport != null && personal.DateOfBirth.HasValue);
+                    || (personal != null && (personal.EncryptedNricOrPassport != null || personal.EncryptedPassportNo != null) && personal.DateOfBirth.HasValue);
 
                 string? decryptedId = null;
+                string? decryptedPassport = null;
                 string? decryptedBank = null;
                 string? decryptedEpf = null;
                 string? decryptedSocso = null;
-                string? decryptedEis = null;
                 string? decryptedTax = null;
 
                 if (personal?.EncryptedNricOrPassport != null)
@@ -1579,6 +1579,13 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     try {
                         var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(personal.EncryptedNricOrPassport);
                         decryptedId = System.Text.Encoding.UTF8.GetString(plain);
+                    } catch { }
+                }
+                if (personal?.EncryptedPassportNo != null)
+                {
+                    try {
+                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(personal.EncryptedPassportNo);
+                        decryptedPassport = System.Text.Encoding.UTF8.GetString(plain);
                     } catch { }
                 }
                 if (statutory?.EncryptedBankAccountNo != null)
@@ -1600,13 +1607,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     try {
                         var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedSocsoNo);
                         decryptedSocso = System.Text.Encoding.UTF8.GetString(plain);
-                    } catch { }
-                }
-                if (statutory?.EncryptedEisNo != null)
-                {
-                    try {
-                        var plain = protection.CreateProtector("HRMS.PersonalData.v1").Unprotect(statutory.EncryptedEisNo);
-                        decryptedEis = System.Text.Encoding.UTF8.GetString(plain);
                     } catch { }
                 }
                 if (statutory?.EncryptedIncomeTaxNo != null)
@@ -1664,6 +1664,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     PersonalEmail = personal?.PersonalEmail,
                     MobileNo = personal?.MobileNo,
                     IdentityNumber = !string.IsNullOrWhiteSpace(decryptedId) ? decryptedId : "—",
+                    PassportNumber = !string.IsNullOrWhiteSpace(decryptedPassport) ? decryptedPassport : "—",
                     DateOfBirth = personal?.DateOfBirth,
                     Gender = genderName,
                     Race = raceName,
@@ -1678,7 +1679,6 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     BankAccountNoMasked = !string.IsNullOrWhiteSpace(statutory?.BankAccountNoLast4) ? $"•••• •••• •••• {statutory.BankAccountNoLast4}" : (fullBankNo != "—" && fullBankNo.Length >= 4 ? $"•••• •••• •••• {fullBankNo[^4..]}" : (fullBankNo != "—" ? "••••••••" : "—")),
                     EpfNo = decryptedEpf,
                     SocsoNo = decryptedSocso,
-                    EisNo = decryptedEis,
                     IncomeTaxNo = decryptedTax,
                     TaxResidency = taxResidencyName,
                     EmergencyContacts = emergencies.Select(e => new PreHireEmergencyContact(e.ContactName, e.Relationship, e.ContactNo, e.Email, e.IsPrimary)).ToList(),

@@ -67,7 +67,7 @@ public sealed partial class EmployeeImportTests
             var token = Token(html); Assert.NotEmpty(token);
             var download = await client.GetAsync(path + "?handler=Template"); Assert.Equal(HttpStatusCode.OK, download.StatusCode); Assert.Equal(EmployeeImportWorkbook.ContentType, download.Content.Headers.ContentType!.MediaType);
             using (var missingToken = new MultipartFormDataContent()) { missingToken.Add(new ByteArrayContent(EmployeeImportWorkbookTests.Book(Row(s))), "Workbook", "employees.xlsx"); Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path + "?handler=Upload", missingToken)).StatusCode); }
-            var row = Row(s); row[15] = "<script>uploaded value</script>";
+            var row = Row(s); row[16] = "<script>uploaded value</script>";
             var customFile = EmployeeImportWorkbookTests.Edit(EmployeeImportWorkbookTests.Book(row), "xl/worksheets/sheet1.xml", d => d.Descendants().First(x => x.Name.LocalName == "t").Value = "Employee Name");
             using var form = new MultipartFormDataContent(); form.Add(new StringContent(token), "__RequestVerificationToken"); form.Add(new ByteArrayContent(customFile), "Workbook", "existing-staff.xlsx");
             var uploaded = await client.PostAsync(path + "?handler=Upload", form); Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
@@ -76,7 +76,7 @@ public sealed partial class EmployeeImportTests
             if (hold > 0) { Console.WriteLine("Fictional employee mapping preview: " + host.Urls.Single() + previewUrl); await Task.Delay(TimeSpan.FromSeconds(hold)); }
             string Hidden(string name, string content) => WebUtility.HtmlDecode(Regex.Match(content, "name=\"" + name + "\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
             var mappingFields = new Dictionary<string,string> { ["__RequestVerificationToken"] = Token(previewHtml), ["BatchId"] = Hidden("BatchId",previewHtml), ["RowVersion"] = Hidden("RowVersion",previewHtml) };
-            for(var field=0;field<33;field++)mappingFields[$"ColumnMap[{field}]"]=field.ToString();
+            for(var field=0;field<EmployeeImportWorkbook.Headers.Length;field++)mappingFields[$"ColumnMap[{field}]"]=field.ToString();
             var mapped = await client.PostAsync(path+"?handler=Mapping",new FormUrlEncodedContent(mappingFields)); Assert.Equal(HttpStatusCode.Redirect,mapped.StatusCode);
             previewUrl=mapped.Headers.Location!.ToString(); previewHtml=await client.GetStringAsync(previewUrl);
             Assert.Contains("All fields", previewHtml); Assert.Contains("1 ready", previewHtml); Assert.Contains("&lt;script&gt;uploaded value&lt;/script&gt;", previewHtml); Assert.DoesNotContain("<script>uploaded value</script>", previewHtml);
@@ -91,7 +91,7 @@ public sealed partial class EmployeeImportTests
             var candidateResponse=await client.PostAsync(path+"?handler=Upload",candidateUpload);Assert.Equal(HttpStatusCode.Redirect,candidateResponse.StatusCode);
             var candidateHtml=await client.GetStringAsync(candidateResponse.Headers.Location!.ToString());Assert.Contains("HR employment &amp; account details",candidateHtml);Assert.DoesNotContain("Match your columns",candidateHtml);
             var hrFields=new Dictionary<string,string> { ["__RequestVerificationToken"]=Token(candidateHtml),["BatchId"]=Hidden("BatchId",candidateHtml),["RowVersion"]=Hidden("RowVersion",candidateHtml) };
-            for(var field=0;field<33;field++)hrFields[$"HrValues[{field}]"]=EmployeeCandidateForm.HrFields.Contains(field)?candidateRow[field]:"";
+            for(var field=0;field<EmployeeImportWorkbook.Headers.Length;field++)hrFields[$"HrValues[{field}]"]=EmployeeCandidateForm.HrFields.Contains(field)?candidateRow[field]:"";
             var candidateApplied=await client.PostAsync(path+"?handler=HrDetails",new FormUrlEncodedContent(hrFields));Assert.Equal(HttpStatusCode.Redirect,candidateApplied.StatusCode);
             candidateHtml=await client.GetStringAsync(candidateApplied.Headers.Location!.ToString());Assert.Contains("1 ready",candidateHtml);
             var candidateConfirm=new Dictionary<string,string> { ["__RequestVerificationToken"]=Token(candidateHtml),["BatchId"]=Hidden("BatchId",candidateHtml),["RowVersion"]=Hidden("RowVersion",candidateHtml),["ConfirmReviewed"]="true" };

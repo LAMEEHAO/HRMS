@@ -636,7 +636,6 @@ public sealed partial class MyProfileModel(
         {
             (nameof(statutory.EpfNumber), "epfNumber", Normalize(statutory.EpfNumber), (p, bytes) => p.EncryptedEpfNumber = bytes),
             (nameof(statutory.SocsoNumber), "socsoNumber", Normalize(statutory.SocsoNumber), (p, bytes) => p.EncryptedSocsoNumber = bytes),
-            (nameof(statutory.EisNumber), "eisNumber", Normalize(statutory.EisNumber), (p, bytes) => p.EncryptedEisNumber = bytes),
             (nameof(statutory.IncomeTaxNumber), "incomeTaxNumber", Normalize(statutory.IncomeTaxNumber), (p, bytes) => p.EncryptedIncomeTaxNumber = bytes)
         };
 
@@ -682,7 +681,6 @@ public sealed partial class MyProfileModel(
             profile.DeletedAt = null;
             profile.EncryptedEpfNumber = null;
             profile.EncryptedSocsoNumber = null;
-            profile.EncryptedEisNumber = null;
             profile.EncryptedIncomeTaxNumber = null;
             profile.TaxResidencyId = null;
             profile.CreatedAt = now;
@@ -1384,7 +1382,6 @@ public sealed partial class MyProfileModel(
     {
         [StringLength(50)] public string? EpfNumber { get; set; }
         [StringLength(50)] public string? SocsoNumber { get; set; }
-        [StringLength(50)] public string? EisNumber { get; set; }
         [StringLength(50)] public string? IncomeTaxNumber { get; set; }
         public long? TaxResidencyId { get; set; }
     }

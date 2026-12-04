@@ -87,6 +87,18 @@ public sealed class PersonalDataProtector
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
+    public byte[]? CombinedIdentityKey(byte[]? icBlindIndex, byte[]? passportBlindIndex)
+    {
+        if (icBlindIndex is { Length: > 0 } && passportBlindIndex is { Length: > 0 })
+        {
+            var combined = new byte[icBlindIndex.Length + passportBlindIndex.Length];
+            Buffer.BlockCopy(icBlindIndex, 0, combined, 0, icBlindIndex.Length);
+            Buffer.BlockCopy(passportBlindIndex, 0, combined, icBlindIndex.Length, passportBlindIndex.Length);
+            return SHA256.HashData(combined);
+        }
+        return icBlindIndex is { Length: > 0 } ? icBlindIndex : passportBlindIndex;
+    }
+
     private byte[] LoadLegacyKey()
     {
         if (_legacyEnvironment is null) throw new InvalidOperationException("The shared identity key provider is unavailable.");

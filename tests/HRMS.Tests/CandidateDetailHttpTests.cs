@@ -147,7 +147,6 @@ public sealed partial class InterviewWorkflowTests
                 BankAccountNoLast4 = "7890",
                 EncryptedEpfNo = personalProtector.Protect(System.Text.Encoding.UTF8.GetBytes("EPF123456")),
                 EncryptedSocsoNo = personalProtector.Protect(System.Text.Encoding.UTF8.GetBytes("SOCSO654")),
-                EncryptedEisNo = personalProtector.Protect(System.Text.Encoding.UTF8.GetBytes("EIS321")),
                 EncryptedIncomeTaxNo = personalProtector.Protect(System.Text.Encoding.UTF8.GetBytes("TAX789")),
                 PrehireSubmittedAt = DateTimeOffset.UtcNow,
                 CreatedAt = DateTimeOffset.UtcNow

@@ -40,6 +40,7 @@ public sealed class RecruitmentInput
     [StringLength(200)] public string? FullName { get; set; }
     [StringLength(200)] public string? PreferredName { get; set; }
     [StringLength(100)] public string? IdentityNumber { get; set; }
+    [StringLength(100)] public string? PassportNumber { get; set; }
     [StringLength(100)] public string? OldIdentityCardNo { get; set; }
     [StringLength(100)] public string? PlaceOfBirth { get; set; }
     public int? Age { get; set; }
@@ -76,7 +77,6 @@ public sealed class RecruitmentInput
     [StringLength(2000)] public string? CoverNote { get; set; }
     [StringLength(100)] public string? EpfNo { get; set; }
     [StringLength(100)] public string? SocsoNo { get; set; }
-    [StringLength(100)] public string? EisNo { get; set; }
     [StringLength(100)] public string? IncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
     [StringLength(100)] public string? BankName { get; set; }

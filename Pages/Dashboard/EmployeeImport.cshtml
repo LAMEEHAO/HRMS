@@ -64,7 +64,7 @@
                     <dl class="import-candidate-data">@foreach(var (field,_,label) in EmployeeCandidateForm.Fields) { <div><dt>@label.TrimEnd(' ','*')</dt><dd>@(string.IsNullOrWhiteSpace(candidate.Source.Rows[0].Cells[field]) ? "—" : candidate.Source.Rows[0].Cells[field])</dd></div> }</dl>
                     <h3>@L["HR employment & account details"]</h3><p>@L["These fields are completed by HR. Choose current-company codes from the lists. Leave both login fields blank to create an employee record without a login. Required fields are marked *."]</p>
                     <div class="import-mapping-grid">
-                    @for(var field=0;field<33;field++)
+                    @for(var field=0;field<EmployeeImportWorkbook.Headers.Length;field++)
                     {
                         if(!EmployeeCandidateForm.HrFields.Contains(field)) { <input type="hidden" name="HrValues[@field]" value="" /> continue; }
                         var required=EmployeeImportWorkbook.RequiredColumns.Contains(field);

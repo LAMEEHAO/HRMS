@@ -23,7 +23,7 @@ public sealed class CandidateFormLogoTests
     [InlineData(128,128)]
     public void Embedded_logo_package_is_valid_and_fits_centered_without_distortion(int width,int height)
     {
-        var logo=Logo(SKColors.Blue,width,height);var file=EmployeeCandidateForm.Template("Logo company",new Dictionary<int,string[]> { [18]=["Female","Male"] },logo);
+        var logo=Logo(SKColors.Blue,width,height);var file=EmployeeCandidateForm.Template("Logo company",new Dictionary<int,string[]> { [19]=["Female","Male"] },logo);
         using(var stream=new MemoryStream(file))using(var doc=DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream,false))
             Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(doc));
         using var zip=new ZipArchive(new MemoryStream(file));

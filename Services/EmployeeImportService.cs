@@ -93,7 +93,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                         if(matches.Length!=1) throw new EmployeeRuleException(Loc.T("Choose an available {0} in a fresh candidate form.", EmployeeImportWorkbook.Headers[field]));
                         source.Rows[0].Cells[field]=matches[0];
                     }
-                    mapping = new(source, Enumerable.Range(0,33).Select(i=>(int?)i).ToArray(), CandidateForm:true);
+                    mapping = new(source, Enumerable.Range(0,EmployeeImportWorkbook.Headers.Length).Select(i=>(int?)i).ToArray(), CandidateForm:true);
                 }
                 else if (source.Headers.SequenceEqual(EmployeeImportWorkbook.Headers))
                     rows = EmployeeImportColumnMapping.Apply(source, Enumerable.Range(0, source.Headers.Length).Select(i => (int?)i).ToArray());
@@ -143,7 +143,7 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
             var rows = EmployeeImportColumnMapping.Apply(payload.Source, payload.Mapping ?? throw new EmployeeRuleException(Loc.T("Match the columns and review the validation preview before confirming.")));
             if(payload.CandidateForm)
             {
-                if(payload.HrValues is not {Length:33}) throw new EmployeeRuleException(Loc.T("Complete HR details and review the validation preview before confirming."));
+                if(payload.HrValues == null || payload.HrValues.Length != EmployeeImportWorkbook.Headers.Length) throw new EmployeeRuleException(Loc.T("Complete HR details and review the validation preview before confirming."));
                 foreach(var row in rows) foreach(var field in EmployeeCandidateForm.HrFields) row.Cells[field]=payload.HrValues[field];
             }
             return rows;
@@ -189,8 +189,8 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     public async Task ApplyHrDetailsAsync(Guid id, string? version, string[] values, CancellationToken ct)
     {
         await DemandAccessAsync(ct);
-        if(values.Length!=33 || values.Any(x=>x?.Length>1000)
-            || Enumerable.Range(0,33).Any(i=>!EmployeeCandidateForm.HrFields.Contains(i) && !string.IsNullOrWhiteSpace(values[i])))
+        if(values.Length!=EmployeeImportWorkbook.Headers.Length || values.Any(x=>x?.Length>1000)
+            || Enumerable.Range(0,EmployeeImportWorkbook.Headers.Length).Any(i=>!EmployeeCandidateForm.HrFields.Contains(i) && !string.IsNullOrWhiteSpace(values[i])))
             throw new EmployeeRuleException(Loc.T("Only HR employment and account fields can be changed here."));
         await lifecycle.TransactionAsync(async () => {
             var batch=await Owned().SingleOrDefaultAsync(x=>x.Id==id,ct) ?? throw new EmployeeRuleException(Loc.T("This import is unavailable in your current workspace."));
@@ -305,14 +305,30 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
     internal async Task<IReadOnlyList<EmployeeImportPreviewRow>> ValidateAsync(IReadOnlyList<EmployeeImportRow> rows, CancellationToken ct)
     {
         var choices = await LoadChoicesAsync(ct);
-        var identityCounts = rows.GroupBy(x => CanonicalIdentity(x.Cells[11])).ToDictionary(x => x.Key, x => x.Count());
+        var today = await lifecycle.TodayAsync(ct);
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.Cells[13])
+                && MalaysianNricParser.TryParseDateOfBirth(row.Cells[11], today, out var parsedDob))
+            {
+                row.Cells[13] = parsedDob.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+        }
+        var identityCounts = rows
+            .SelectMany(x => new[] { CanonicalIdentity(x.Cells[11]), CanonicalIdentity(x.Cells[12]) }.Where(k => k.Length > 0).Distinct())
+            .GroupBy(k => k)
+            .ToDictionary(g => g.Key, g => g.Count());
         var emailCounts = rows.Where(x => x.Cells[31].Length > 0).GroupBy(x => x.Cells[31], StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Count(), StringComparer.OrdinalIgnoreCase);
         var roots = rows.Count(x => string.IsNullOrWhiteSpace(x.Cells[4]));
         var results = new List<EmployeeImportPreviewRow>();
         foreach (var row in rows)
         {
             var errors = new List<string>(); EmployeeCreationInput? input = null; string? warning = null;
-            if (identityCounts[CanonicalIdentity(row.Cells[11])] > 1) errors.Add(Loc.T("Identity is repeated in this workbook."));
+            var rowIc = CanonicalIdentity(row.Cells[11]);
+            var rowPassport = CanonicalIdentity(row.Cells[12]);
+            if ((rowIc.Length > 0 && identityCounts[rowIc] > 1)
+                || (rowPassport.Length > 0 && identityCounts[rowPassport] > 1))
+                errors.Add(Loc.T("Identity is repeated in this workbook."));
             if (row.Cells[31].Length > 0 && emailCounts[row.Cells[31]] > 1) errors.Add(Loc.T("Login email is repeated in this workbook."));
             if (roots > 1 && row.Cells[4].Length == 0) errors.Add(Loc.T("Only one employee can be the company leader. Supply an existing supervisor for the other rows."));
             try
@@ -357,9 +373,9 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         }
         return new() {
             Employment = new() { FullName = Text(0), PreferredName = Text(1), BranchId = branch.Id, PositionId = position.Id, SuperiorId = supervisor?.Id, DateOfJoining = Date(5), EmploymentTypeId = Ref(6, "EMPLOYMENT_TYPE", true), StatusId = Ref(7, "EMPLOYMENT_STATUS", true), ProbationEndDate = Date(8), ConfirmationDate = Date(9), BasicSalary = salary },
-            Personal = new() { IdentityNumber = Text(11), DateOfBirth = Date(12), GenderId = Ref(18, "GENDER"), NationalityId = Ref(19, "NATIONALITY"), RaceId = Ref(20, "RACE"), ReligionId = Ref(21, "RELIGION"), MaritalStatusId = Ref(22, "MARITAL_STATUS") },
-            Contact = new() { MobileNumber = Text(13), PersonalEmail = Text(14), CurrentAddress = Text(15), PermanentAddress = Text(16), HomePhone = Text(17) },
-            Statutory = new() { EpfNumber = Text(23), SocsoNumber = Text(24), EisNumber = Text(25), IncomeTaxNumber = Text(26), TaxResidencyId = Ref(27, "TAX_RESIDENCY") },
+            Personal = new() { IdentityNumber = Text(11), PassportNumber = Text(12), DateOfBirth = Date(13), GenderId = Ref(19, "GENDER"), NationalityId = Ref(20, "NATIONALITY"), RaceId = Ref(21, "RACE"), ReligionId = Ref(22, "RELIGION"), MaritalStatusId = Ref(23, "MARITAL_STATUS") },
+            Contact = new() { MobileNumber = Text(14), PersonalEmail = Text(15), CurrentAddress = Text(16), PermanentAddress = Text(17), HomePhone = Text(18) },
+            Statutory = new() { EpfNumber = Text(24), SocsoNumber = Text(25), IncomeTaxNumber = Text(26), TaxResidencyId = Ref(27, "TAX_RESIDENCY") },
             Bank = new() { BankId = Ref(28, "BANK"), AccountHolder = Text(29), AccountNumber = Text(30) }, LoginAccount = login
         };
     }

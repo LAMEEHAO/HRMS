@@ -199,6 +199,8 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             ClearPreHire(i);i.GenderId=i.RaceId=i.ReligionId=i.NationalityId=i.MaritalStatusId=null;
         }
         var today = await TodayAsync(ct);
+        if (!i.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(i.IdentityNumber, today, out var parsedDob))
+            i.DateOfBirth = parsedDob;
         if (string.IsNullOrWhiteSpace(i.FullName) || string.IsNullOrWhiteSpace(i.PersonalEmail) || !i.DataConsent || string.IsNullOrWhiteSpace(i.PrivacyNoticeVersion))
             throw new EmployeeRuleException(Loc.T("Full name, email, PDPA consent and the privacy notice version are required."));
         if (i.DateOfBirth >= today || i.ExpectedSalary < 0 || i.NoticePeriodDays < 0)
@@ -241,12 +243,12 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         p.FullName=i.FullName.Trim();p.DateOfBirth=i.DateOfBirth;p.PlaceOfBirth=i.PlaceOfBirth?.Trim();p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
         p.PassportExpiryDate=i.PassportExpiryDate;p.WorkPassType=i.WorkPassType;p.WorkPassExpiryDate=i.WorkPassExpiryDate;
         p.Address=i.Address;p.AddressCity=i.AddressCity;p.AddressPostcode=i.AddressPostcode;p.AddressState=i.AddressState;p.AddressCountry=i.AddressCountry;p.PersonalEmail=i.PersonalEmail;p.MobileNo=i.MobileNo;
-        if(!string.IsNullOrWhiteSpace(i.IdentityNumber)){p.EncryptedNricOrPassport=protector.Encrypt(i.IdentityNumber);p.NricOrPassportBlindIndex=protector.BlindIndex(i.IdentityNumber);}
+        if(!string.IsNullOrWhiteSpace(i.IdentityNumber)){p.EncryptedNricOrPassport=protector.Encrypt(i.IdentityNumber.Trim().ToUpperInvariant());p.NricOrPassportBlindIndex=protector.BlindIndex(i.IdentityNumber);}
+        if(!string.IsNullOrWhiteSpace(i.PassportNumber)){p.EncryptedPassportNo=protector.Encrypt(i.PassportNumber.Trim().ToUpperInvariant());p.PassportNoBlindIndex=protector.BlindIndex(i.PassportNumber);}
         var statutory=await db.Set<ApplicantStatutoryInfo>().SingleOrDefaultAsync(s=>s.ApplicationId==a.Id,ct);
         if(statutory==null){statutory=new(){ApplicationId=a.Id};db.Add(statutory);Stamp(statutory,true);}else Stamp(statutory,false);
         if(!string.IsNullOrWhiteSpace(i.EpfNo))statutory.EncryptedEpfNo=protector.Encrypt(i.EpfNo);
         if(!string.IsNullOrWhiteSpace(i.SocsoNo))statutory.EncryptedSocsoNo=protector.Encrypt(i.SocsoNo);
-        if(!string.IsNullOrWhiteSpace(i.EisNo))statutory.EncryptedEisNo=protector.Encrypt(i.EisNo);
         if(!string.IsNullOrWhiteSpace(i.IncomeTaxNo))statutory.EncryptedIncomeTaxNo=protector.Encrypt(i.IncomeTaxNo);
         statutory.TaxResidencyId=i.TaxResidencyId;
         var consent=await db.Set<ApplicantDeclaration>().SingleOrDefaultAsync(d=>d.ApplicationId==a.Id,ct);
@@ -621,8 +623,9 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         var personal = await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(value => value.ApplicationId == application.Id && value.DeletedAt == null, ct)
             ?? throw new EmployeeRuleException(Loc.T("Complete the applicant's personal information first."));
-        if (personal.EncryptedNricOrPassport is null || personal.NricOrPassportBlindIndex is null || !personal.DateOfBirth.HasValue || string.IsNullOrWhiteSpace(personal.MobileNo))
-            throw new EmployeeRuleException(Loc.T("Complete identity number, date of birth and mobile number in the employee fill-up form before conversion."));
+        if ((personal.EncryptedNricOrPassport is null || personal.NricOrPassportBlindIndex is null) && (personal.EncryptedPassportNo is null || personal.PassportNoBlindIndex is null)
+            || !personal.DateOfBirth.HasValue || string.IsNullOrWhiteSpace(personal.MobileNo))
+            throw new EmployeeRuleException(Loc.T("Complete NRIC or passport number, date of birth and mobile number in the employee fill-up form before conversion."));
         if (!await db.Set<ApplicantDeclaration>().AnyAsync(value => value.ApplicationId == application.Id && value.DataConsent && value.DeletedAt == null, ct))
             throw new EmployeeRuleException(Loc.T("Record the applicant's PDPA consent first."));
 
@@ -738,8 +741,8 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
 
         var result = await employeeCreation.CreateAsync(creationInput, ct, new EmployeeCreationOptions(
             "Accepted offer conversion", "RECRUITMENT_CONVERSION",
-            new PreparedIdentity(personal.EncryptedNricOrPassport, personal.NricOrPassportBlindIndex),
-            statutory is null ? null : new PreparedStatutory(statutory.EncryptedEpfNo, statutory.EncryptedSocsoNo, statutory.EncryptedEisNo, statutory.EncryptedIncomeTaxNo, statutory.TaxResidencyId),
+            new PreparedIdentity(personal.EncryptedNricOrPassport, personal.NricOrPassportBlindIndex, personal.EncryptedPassportNo, personal.PassportNoBlindIndex),
+            statutory is null ? null : new PreparedStatutory(statutory.EncryptedEpfNo, statutory.EncryptedSocsoNo, statutory.EncryptedIncomeTaxNo, statutory.TaxResidencyId),
             profilePicture));
 
         // Transfer encrypted Bank Account from ApplicantStatutoryInfo

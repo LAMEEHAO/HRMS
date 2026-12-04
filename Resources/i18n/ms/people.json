@@ -2251,5 +2251,16 @@
   "Unranked positions": "Jawatan tanpa gred",
   "Unranked": "Tanpa gred",
   "Connector lines show the order of job grades, from highest to lowest.": "Garis penghubung menunjukkan kedudukan gred jawatan, daripada tertinggi hingga terendah.",
-  "Generated {0} · Current filtered position hierarchy": "Dijana {0} · Hierarki jawatan yang ditapis"
+  "Generated {0} · Current filtered position hierarchy": "Dijana {0} · Hierarki jawatan yang ditapis",
+  "NRIC / IC no.": "No. NRIC / IC",
+  "NRIC / IC number": "Nombor NRIC / IC",
+  "Passport no.": "No. Pasport",
+  "Passport number": "Nombor pasport",
+  "e.g. 900101-14-1234": "cth. 900101-14-1234",
+  "e.g. A12345678": "cth. A12345678",
+  "Enter IC and/or Passport below. 12-digit Malaysian IC auto-fills date of birth.": "Masukkan IC dan/atau Pasport di bawah. IC Malaysia 12 digit akan mengisi tarikh lahir secara automatik.",
+  "Enter at least an NRIC / IC number or a passport number.": "Masukkan sekurang-kurangnya nombor NRIC / IC atau nombor pasport.",
+  "Enter an NRIC / IC number of 5 to 30 letters, digits or hyphens.": "Masukkan nombor NRIC / IC antara 5 hingga 30 huruf, digit atau tanda sempang.",
+  "Enter a passport number of 5 to 30 letters, digits or hyphens.": "Masukkan nombor pasport antara 5 hingga 30 huruf, digit atau tanda sempang.",
+  "Map at least one of NRIC / IC number or Passport number before continuing.": "Petakan sekurang-kurangnya satu daripada nombor NRIC / IC atau nombor Pasport sebelum meneruskan."
 }

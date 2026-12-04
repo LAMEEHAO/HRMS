@@ -30,11 +30,11 @@ public sealed class EmployeeCandidateFormTests
     [Fact]
     public void Form_is_versioned_protected_and_has_editable_fields_and_reference_lists()
     {
-        var file=EmployeeCandidateForm.Template("Fictional company",new Dictionary<int,string[]> { [18]=["Female","Male"] });
+        var file=EmployeeCandidateForm.Template("Fictional company",new Dictionary<int,string[]> { [19]=["Female","Male"] });
         using var zip=new ZipArchive(new MemoryStream(file));
         using var stream=zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();var sheet=XDocument.Load(stream);
         Assert.NotNull(sheet.Root!.Element(S+"sheetProtection"));Assert.Equal(22,EmployeeCandidateForm.Fields.Length);
-        Assert.Contains("Fictional company",sheet.ToString());Assert.Equal("CandidateChoices18",sheet.Descendants(S+"formula1").Single().Value);
+        Assert.Contains("Fictional company",sheet.ToString());Assert.Equal("CandidateChoices19",sheet.Descendants(S+"formula1").Single().Value);
         using var stylesStream=zip.GetEntry("xl/styles.xml")!.Open();var styles=XDocument.Load(stylesStream).Root!.Element(S+"cellXfs")!.Elements().ToArray();
         foreach(var (_,row,_) in EmployeeCandidateForm.Fields) { var cell=sheet.Descendants(S+"c").Single(x=>(string?)x.Attribute("r")=="E"+row);Assert.Equal("0",(string?)styles[int.Parse(cell.Attribute("s")!.Value)].Element(S+"protection")?.Attribute("locked")); }
         Assert.Throws<EmployeeRuleException>(()=>EmployeeImportWorkbook.ReadSource(new MemoryStream(file)));
@@ -67,7 +67,7 @@ public sealed partial class EmployeeImportTests
         var count=await db.Employees.CountAsync();var id=await b.Service.UploadAsync("form.xlsx",new MemoryStream(form),default,allowMapping:true);
         var draft=await b.Service.PreviewAsync(id,default);Assert.True(draft.Mapping!.CandidateForm);Assert.False(draft.CanConfirm);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>b.Service.ConfirmAsync(id,Version(draft),true,default));
-        var hr=Enumerable.Repeat("",33).ToArray();foreach(var field in EmployeeCandidateForm.HrFields)hr[field]=values[field];
+        var hr=Enumerable.Repeat("",EmployeeImportWorkbook.Headers.Length).ToArray();foreach(var field in EmployeeCandidateForm.HrFields)hr[field]=values[field];
         var foreign=Services(db,seed with {Actor=seed.OtherActor});await Assert.ThrowsAsync<EmployeeRuleException>(()=>foreign.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));
         b.Nav.CanAddEmployees=false;await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>b.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));b.Nav.CanAddEmployees=true;
         hr[0]="Tampered";await Assert.ThrowsAsync<EmployeeRuleException>(()=>b.Service.ApplyHrDetailsAsync(id,Version(draft),hr,default));hr[0]="";

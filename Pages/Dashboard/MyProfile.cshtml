@@ -117,7 +117,8 @@
                     <div><dt>@L["Marital status"]</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.MaritalStatusId)</dd></div>
                     <div><dt>@L["Race"]</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.RaceId)</dd></div>
                     <div><dt>@L["Religion"]</dt><dd>@Model.ReferenceName(Model.PersonalProfile?.ReligionId)</dd></div>
-                    <div><dt>@L["Identity document"]</dt><dd><span data-sensitive-mask="@(Model.PersonalProfile?.EncryptedNricOrPassport?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.PersonalProfile?.EncryptedNricOrPassport)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
+                    <div><dt>@L["NRIC / IC number"]</dt><dd><span data-sensitive-mask="@(Model.PersonalProfile?.EncryptedNricOrPassport?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.PersonalProfile?.EncryptedNricOrPassport)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
+                    <div><dt>@L["Passport number"]</dt><dd><span data-sensitive-mask="@(Model.PersonalProfile?.EncryptedPassportNo?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.PersonalProfile?.EncryptedPassportNo)</span> <small>@L["Encrypted at rest; authorized reveal only"]</small></dd></div>
                     <div><dt>@L["Disability / OKU"]</dt><dd>@(Model.PersonalProfile?.DisabilityStatus == true ? Model.PersonalProfile.OkuRegistrationNumber ?? L["Declared"].Value : L["No"].Value)</dd></div>
                     @if (!string.IsNullOrWhiteSpace(Model.PersonalProfile?.AcademicHonors))
                     {
@@ -237,7 +238,6 @@
                 <dl class="my-profile-detail-grid">
                     <div><dt>@L["EPF number"]</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedEpfNumber)</span></dd></div>
                     <div><dt>@L["SOCSO number"]</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedSocsoNumber)</span></dd></div>
-                    <div><dt>@L["EIS number"]</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedEisNumber?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedEisNumber)</span></dd></div>
                     <div><dt>@L["Income tax number"]</dt><dd><span data-sensitive-mask="@(Model.StatutoryProfile?.EncryptedIncomeTaxNumber?.Length > 0 ? "•••• " + L["Protected record on file"].Value : L["Not provided"].Value)">@Model.ProtectedValue(Model.StatutoryProfile?.EncryptedIncomeTaxNumber)</span></dd></div>
                     <div><dt>@L["Tax residency"]</dt><dd>@Model.ReferenceName(Model.StatutoryProfile?.TaxResidencyId)</dd></div>
                     <div><dt>@L["Last reviewed"]</dt><dd>@(Model.StatutoryProfile?.UpdatedAt is { } updated ? Model.RuntimeParameters.FormatDateTime(updated) : L["Not recorded"].Value)</dd></div>
@@ -258,11 +258,6 @@
                                     <span>@L["SOCSO number"]</span>
                                     <input asp-for="Statutory.SocsoNumber" type="text" value="" autocomplete="off" maxlength="50"
                                            placeholder="@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter SOCSO number"].Value)" />
-                                </label>
-                                <label>
-                                    <span>@L["EIS number"]</span>
-                                    <input asp-for="Statutory.EisNumber" type="text" value="" autocomplete="off" maxlength="50"
-                                           placeholder="@(Model.StatutoryProfile?.EncryptedEisNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter EIS number"].Value)" />
                                 </label>
                                 <label>
                                     <span>@L["Income tax number"]</span>

@@ -16,6 +16,8 @@ public sealed class EmployeePersonalProfile : IEmployeeDetailAudit
     public long EmployeeId { get; set; }
     public byte[]? EncryptedNricOrPassport { get; set; }
     public byte[]? NricOrPassportBlindIndex { get; set; }
+    public byte[]? EncryptedPassportNo { get; set; }
+    public byte[]? PassportNoBlindIndex { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
 
     public string? WorkPassType { get; set; }
@@ -112,7 +114,6 @@ public sealed class EmployeeStatutoryProfile : IEmployeeDetailAudit
     public long EmployeeId { get; set; }
     public byte[]? EncryptedEpfNumber { get; set; }
     public byte[]? EncryptedSocsoNumber { get; set; }
-    public byte[]? EncryptedEisNumber { get; set; }
     public byte[]? EncryptedIncomeTaxNumber { get; set; }
     public long? TaxResidencyId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

@@ -24,7 +24,7 @@ public static class RecruitmentPublicValidation
             "EducationLevelId" => Loc.T("Education level"), "RelationshipId" => Loc.T("Relationship"), "ContactNo" => Loc.T("Phone number"),
             "SourceId" => Loc.T("Application source"), "ConsentObtained" => Loc.T("Referee consent"),
             "BankId" => Loc.T("Bank"), "BankName" => Loc.T("Bank"), "BankAccountNumber" => Loc.T("Bank account number"), "BankAccountHolderName" => Loc.T("Account holder name"),
-            "IdentityNumber" => Loc.T("NRIC / passport number"), "DateOfBirth" => Loc.T("Date of birth"),
+            "IdentityNumber" => Loc.T("NRIC / IC number"), "PassportNumber" => Loc.T("Passport number"), "DateOfBirth" => Loc.T("Date of birth"),
             _ => Regex.Replace(field.EndsWith("Id") ? field[..^2] : field, @"(?<=[a-z])([A-Z])", " $1")
         };
         if (!row.Success) return label;
@@ -186,8 +186,22 @@ public static class RecruitmentPublicValidation
         Require(state, "Input.PersonalEmail", !string.IsNullOrWhiteSpace(input.PersonalEmail) && new EmailAddressAttribute().IsValid(input.PersonalEmail), Loc.T("A valid personal email address is required."));
         Require(state, "Input.MobileNo", ValidPhone(input.MobileNo), Loc.T("A valid mobile phone number is required."));
         Require(state, "Input.Address", !string.IsNullOrWhiteSpace(input.Address), Loc.T("Residential address is required."));
-        Require(state, "Input.IdentityNumber", !string.IsNullOrWhiteSpace(input.IdentityNumber) && Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"), Loc.T("Identity card (New) / passport number (5–30 characters) is required."));
-        Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < DateOnly.FromDateTime(DateTime.UtcNow) && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1), Loc.T("A valid date of birth is required."));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (!input.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(input.IdentityNumber, today, out var fillUpDob))
+        {
+            input.DateOfBirth = fillUpDob;
+            if (!input.Age.HasValue)
+                input.Age = MalaysianNricParser.CalculateAge(fillUpDob, today);
+        }
+        var hasIc = !string.IsNullOrWhiteSpace(input.IdentityNumber);
+        var hasPassport = !string.IsNullOrWhiteSpace(input.PassportNumber);
+        if (!hasIc && !hasPassport)
+            Require(state, "Input.IdentityNumber", false, Loc.T("Provide at least an NRIC / IC number or a passport number."));
+        if (hasIc)
+            Require(state, "Input.IdentityNumber", Regex.IsMatch(input.IdentityNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"), Loc.T("NRIC / IC number must be 5–30 letters, digits or hyphens."));
+        if (hasPassport)
+            Require(state, "Input.PassportNumber", Regex.IsMatch(input.PassportNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"), Loc.T("Passport number must be 5–30 letters, digits or hyphens."));
+        Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < today && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1), Loc.T("A valid date of birth is required."));
 
         // Additional customizable personal fields
         if (formConfig != null)
@@ -250,9 +264,20 @@ public static class RecruitmentPublicValidation
         var combinedAddress = string.Join(", ", new[] { input.Address, input.AddressCity, input.AddressPostcode, input.AddressState, input.AddressCountry }.Where(x => !string.IsNullOrWhiteSpace(x)));
         Require(state, "Input.Address", combinedAddress.Length <= 500, Loc.T("The complete address must be 500 characters or fewer."));
 
-        Require(state, "Input.IdentityNumber", !string.IsNullOrWhiteSpace(input.IdentityNumber) && Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"),
-            Loc.T("Use 5–30 letters, numbers or hyphens for your identity number."));
-        Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < DateOnly.FromDateTime(DateTime.UtcNow) && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1),
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (!input.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(input.IdentityNumber, today, out var preHireDob))
+            input.DateOfBirth = preHireDob;
+        var hasIc = !string.IsNullOrWhiteSpace(input.IdentityNumber);
+        var hasPassport = !string.IsNullOrWhiteSpace(input.PassportNumber);
+        if (!hasIc && !hasPassport)
+            Require(state, "Input.IdentityNumber", false, Loc.T("Provide at least an NRIC / IC number or a passport number."));
+        if (hasIc)
+            Require(state, "Input.IdentityNumber", Regex.IsMatch(input.IdentityNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"),
+                Loc.T("Use 5–30 letters, numbers or hyphens for your NRIC / IC number."));
+        if (hasPassport)
+            Require(state, "Input.PassportNumber", Regex.IsMatch(input.PassportNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"),
+                Loc.T("Use 5–30 letters, numbers or hyphens for your passport number."));
+        Require(state, "Input.DateOfBirth", input.DateOfBirth.HasValue && input.DateOfBirth.Value < today && input.DateOfBirth.Value >= new DateOnly(1900, 1, 1),
             Loc.T("Enter a valid date of birth in the past."));
 
         // Enforce any customizable fields marked Required in FormConfig ("prehire")
@@ -268,8 +293,6 @@ public static class RecruitmentPublicValidation
                 Require(state, "Input.EpfNo", !string.IsNullOrWhiteSpace(input.EpfNo), Loc.T("Enter your EPF number."));
             if (formConfig.IsVisible("SocsoNo", true) && formConfig.IsRequired("SocsoNo"))
                 Require(state, "Input.SocsoNo", !string.IsNullOrWhiteSpace(input.SocsoNo), Loc.T("Enter your SOCSO number."));
-            if (formConfig.IsVisible("EisNo", true) && formConfig.IsRequired("EisNo"))
-                Require(state, "Input.EisNo", !string.IsNullOrWhiteSpace(input.EisNo), Loc.T("Enter your EIS number."));
             if (formConfig.IsVisible("IncomeTaxNo", true) && formConfig.IsRequired("IncomeTaxNo"))
                 Require(state, "Input.IncomeTaxNo", !string.IsNullOrWhiteSpace(input.IncomeTaxNo), Loc.T("Enter your income tax number."));
             if (formConfig.IsVisible("GenderId", true) && formConfig.IsRequired("GenderId"))
@@ -291,7 +314,6 @@ public static class RecruitmentPublicValidation
         {
             ("Input.EpfNo", input.EpfNo, "EPF number"),
             ("Input.SocsoNo", input.SocsoNo, "SOCSO number"),
-            ("Input.EisNo", input.EisNo, "EIS number"),
             ("Input.IncomeTaxNo", input.IncomeTaxNo, "Income tax number")
         })
         {
@@ -329,11 +351,12 @@ public static class RecruitmentPublicValidation
             }
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         for (var idx = 0; idx < input.Dependants.Count; idx++)
         {
             var dep = input.Dependants[idx];
             if (string.IsNullOrWhiteSpace(dep.FullName)) continue;
+            if (!dep.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(dep.IcOrPassport, today, out var depDob))
+                dep.DateOfBirth = depDob;
             Require(state, $"Input.Dependants[{idx}].RelationshipId", dep.RelationshipId.HasValue && dep.RelationshipId.Value > 0, Loc.T("Choose the dependant's relationship."));
             Require(state, $"Input.Dependants[{idx}].DateOfBirth", dep.DateOfBirth.HasValue && dep.DateOfBirth.Value <= today && dep.DateOfBirth.Value >= new DateOnly(1900, 1, 1), Loc.T("Enter a valid date of birth for this dependant."));
             if (!string.IsNullOrWhiteSpace(dep.IcOrPassport))
@@ -364,6 +387,9 @@ public static class RecruitmentPublicValidation
         ("Enter the bank account holder name.", "Input.BankAccountHolderName"),
         ("Add at least one emergency contact with a name, relationship, and valid phone number.", "Input.EmergencyContacts"),
         ("Use 5–30 letters, numbers or hyphens for your identity number.", "Input.IdentityNumber"),
+        ("Provide at least an NRIC / IC number or a passport number.", "Input.IdentityNumber"),
+        ("Passport number must be 5–30 letters, digits or hyphens.", "Input.PassportNumber"),
+        ("Use 5–30 letters, numbers or hyphens for your passport number.", "Input.PassportNumber"),
         ("Review your date of birth.", "Input.DateOfBirth"),
     ];
 

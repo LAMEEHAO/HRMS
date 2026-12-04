@@ -13,7 +13,7 @@ public sealed class EmployeeImportWorkbookTests
         var cells = Enumerable.Repeat("", EmployeeImportWorkbook.Headers.Length).ToArray();
         cells[0] = "Fictional Imported Employee"; cells[2] = "HQ"; cells[3] = "ENGINEER"; cells[4] = "BOSS";
         cells[5] = "2026-10-01"; cells[6] = "FULL_TIME"; cells[7] = "PROBATION"; cells[8] = "2027-01-01";
-        cells[10] = "3500.25"; cells[11] = identity; cells[12] = "1999-02-05"; cells[13] = "0123456789";
+        cells[10] = "3500.25"; cells[11] = identity; cells[13] = "1999-02-05"; cells[14] = "0123456789";
         return cells;
     }
     internal static byte[] Book(params string[][] rows) => EmployeeImportWorkbook.Write([new[] { "Field", "Code", "Description" }], rows.Select((r, i) => new EmployeeImportRow(i + 2, r)));
@@ -33,7 +33,7 @@ public sealed class EmployeeImportWorkbookTests
     [Fact]
     public void Template_round_trip_preserves_every_cell_including_leading_zeros_and_html_as_plain_text()
     {
-        var row = Cells(); row[15] = "<script>alert('x')</script>"; row[30] = "0012345678";
+        var row = Cells(); row[16] = "<script>alert('x')</script>"; row[30] = "0012345678";
         var decoded = Assert.Single(EmployeeImportWorkbook.Read(new MemoryStream(Book(row))));
         Assert.Equal(2, decoded.Number); Assert.Equal(row, decoded.Cells);
         using var zip = new ZipArchive(new MemoryStream(Book(row)));

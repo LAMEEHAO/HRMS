@@ -287,6 +287,8 @@ public sealed class ApplicantPersonalDetail
     public string? PreferredName { get; set; }
     public byte[]? EncryptedNricOrPassport { get; set; }
     public byte[]? NricOrPassportBlindIndex { get; set; }
+    public byte[]? EncryptedPassportNo { get; set; }
+    public byte[]? PassportNoBlindIndex { get; set; }
     public DateOnly? PassportExpiryDate { get; set; }
     public string? WorkPassType { get; set; }
     public DateOnly? WorkPassExpiryDate { get; set; }
@@ -393,7 +395,6 @@ public sealed class ApplicantStatutoryInfo
     public long ApplicationId { get; set; }
     public byte[]? EncryptedEpfNo { get; set; }
     public byte[]? EncryptedSocsoNo { get; set; }
-    public byte[]? EncryptedEisNo { get; set; }
     public byte[]? EncryptedIncomeTaxNo { get; set; }
     public long? TaxResidencyId { get; set; }
     public long? BankId { get; set; }

@@ -555,6 +555,11 @@ public sealed partial class HrmsDbContext(
                 .HasDatabaseName("IX_company_offer_letter_templates_company");
         });
         MapLifecycleEntity<ApplicantPersonalDetail>(builder, "applicant_personal_details");
+        builder.Entity<ApplicantPersonalDetail>(entity =>
+        {
+            entity.Property(x => x.NricOrPassportBlindIndex).HasMaxLength(64);
+            entity.Property(x => x.PassportNoBlindIndex).HasMaxLength(64);
+        });
         MapLifecycleEntity<ApplicantStatutoryInfo>(builder, "applicant_statutory_info");
         MapLifecycleEntity<ApplicantDeclaration>(builder, "applicant_declarations");
         MapLifecycleEntity<ApplicantEducation>(builder, "applicant_education");
@@ -1151,6 +1156,13 @@ public sealed partial class HrmsDbContext(
                 .Property(x => x.NricOrPassportBlindIndex)
                 .HasColumnName("nric_or_passport_blind_index")
                 .HasMaxLength(64);
+            entity
+                .Property(x => x.EncryptedPassportNo)
+                .HasColumnName("encrypted_passport_no");
+            entity
+                .Property(x => x.PassportNoBlindIndex)
+                .HasColumnName("passport_no_blind_index")
+                .HasMaxLength(64);
             entity.Property(x => x.PassportExpiryDate).HasColumnName("passport_expiry_date");
             entity.Property(x => x.WorkPassType).HasColumnName("work_pass_type").HasMaxLength(100);
             entity.Property(x => x.WorkPassExpiryDate).HasColumnName("work_pass_expiry_date");
@@ -1344,7 +1356,6 @@ public sealed partial class HrmsDbContext(
             entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
             entity.Property(x => x.EncryptedEpfNumber).HasColumnName("encrypted_epf_no");
             entity.Property(x => x.EncryptedSocsoNumber).HasColumnName("encrypted_socso_no");
-            entity.Property(x => x.EncryptedEisNumber).HasColumnName("encrypted_eis_no");
             entity
                 .Property(x => x.EncryptedIncomeTaxNumber)
                 .HasColumnName("encrypted_income_tax_no");

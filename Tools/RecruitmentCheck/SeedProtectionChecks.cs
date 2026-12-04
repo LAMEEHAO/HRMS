@@ -22,8 +22,8 @@ internal static class SeedProtectionChecks
         var bank = await db.EmployeeBankAccounts.AsNoTracking().Where(b => b.Id == 1 && b.EmployeeId == 1 && b.DeletedAt == null).SingleOrDefaultAsync();
         var statutory = await db.EmployeeStatutoryProfiles.AsNoTracking().Where(s => s.Id == 1 && s.EmployeeId == 1 && s.DeletedAt == null).SingleOrDefaultAsync();
         values.Add(personal?.EncryptedNricOrPassport); values.Add(bank?.EncryptedAccountNumber);
-        values.AddRange([statutory?.EncryptedEpfNumber, statutory?.EncryptedSocsoNumber, statutory?.EncryptedEisNumber, statutory?.EncryptedIncomeTaxNumber]);
-        string[] expected = ["TEST-NRIC-001", "TEST-BANK-0001", "TEST-EPF-001", "TEST-SOCSO-001", "TEST-EIS-001", "TEST-TAX-001"];
+        values.AddRange([statutory?.EncryptedEpfNumber, statutory?.EncryptedSocsoNumber, statutory?.EncryptedIncomeTaxNumber]);
+        string[] expected = ["TEST-NRIC-001", "TEST-BANK-0001", "TEST-EPF-001", "TEST-SOCSO-001", "TEST-TAX-001"];
         var raw = 0; var decryptedSeed = 0; var unavailable = 0;
         for (var i = 0; i < values.Count; i++)
         {
