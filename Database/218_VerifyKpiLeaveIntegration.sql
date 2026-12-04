@@ -17,6 +17,14 @@ IF NOT EXISTS (
 )
     THROW 57211, 'Calculation Guide must appear above Audit Trail under HR & Audit.', 1;
 
+IF NOT EXISTS (
+    SELECT 1 FROM dbo.module_actions AS action
+    JOIN dbo.modules AS module ON module.id = action.module_id
+    WHERE module.module_code = N'MY_PROFILE' AND module.workspace_scope = N'COMPANY'
+      AND action.action_code = N'appearance.change' AND action.is_active = 1 AND action.deleted_at IS NULL
+)
+    THROW 57215, 'The company Change appearance action is missing.', 1;
+
 IF EXISTS (
     SELECT 1 FROM dbo.module_actions AS action
     JOIN dbo.modules AS module ON module.id = action.module_id
@@ -36,8 +44,8 @@ IF COL_LENGTH(N'dbo.FiscalYearSettings', N'CarryElectionEnabled') IS NULL
     THROW 57213, 'Leave carry-forward elections are incomplete.', 1;
 
 IF OBJECT_ID(N'dbo.LeaveEntitlementCalculationRules', N'V') IS NULL
-    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.LeaveEntitlementCalculationRules')) NOT LIKE '%LeaveEntitlementTiers%'
-    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.fn_CarryForwardCalc')) NOT LIKE '%LeaveCarryForwardElections%'
-    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_EnsureLeaveBalances')) NOT LIKE '%fn_CarryForwardCalc%'
-    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_RecalculateCarryForward')) NOT LIKE '%fn_CarryForwardCalc%'
+    OR COALESCE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.LeaveEntitlementCalculationRules')), N'') NOT LIKE '%LeaveEntitlementTiers%'
+    OR COALESCE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.fn_CarryForwardCalc')), N'') NOT LIKE '%LeaveCarryForwardElections%'
+    OR COALESCE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_EnsureLeaveBalances')), N'') NOT LIKE '%fn_CarryForwardCalc%'
+    OR COALESCE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_RecalculateCarryForward')), N'') NOT LIKE '%fn_CarryForwardCalc%'
     THROW 57214, 'Leave balance calculations must handle legacy tiers and carry-forward elections.', 1;

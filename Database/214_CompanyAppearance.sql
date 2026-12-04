@@ -24,8 +24,8 @@ DECLARE @profileModuleId bigint = (
 IF @profileModuleId IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM dbo.module_actions WHERE module_id = @profileModuleId AND action_code = N'appearance.change' AND deleted_at IS NULL
 )
-    INSERT dbo.module_actions (module_id, action_code, label, description, sort_order)
+    INSERT dbo.module_actions (module_id, action_code, label, description, sort_order, is_active, created_at)
     VALUES (@profileModuleId, N'appearance.change', N'Change appearance',
-            N'Choose Light, Dark or Follow system for your account in this company.', 100);
+            N'Choose Light, Dark or Follow system for your account in this company.', 100, 1, SYSDATETIMEOFFSET());
 
 COMMIT TRANSACTION;

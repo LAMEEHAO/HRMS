@@ -20,9 +20,10 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Contains(items,i=>i.IsSection&&i.Title=="My Performance");
         Assert.Contains(items,i=>i.IsSection&&i.Title=="Team Reviews");
         Assert.DoesNotContain(items,i=>i.Slug=="appraisal-audit-trail"); // no audit grant was manufactured
-        foreach(var slug in AppraisalAuthorization.Slugs.Except(["self-assessment", "review-subordinates"]))
-            Assert.Contains(items,i=>!i.IsSection&&i.Slug==slug);
-        Assert.DoesNotContain(items, item => item.Slug is "self-assessment" or "review-subordinates");
+        string[] combinedRoutes = ["self-assessment", "review-subordinates", "my-scorecard", "team-scorecards"];
+        foreach (var slug in AppraisalAuthorization.Slugs.Except(combinedRoutes))
+            Assert.Contains(items, item => !item.IsSection && item.Slug == slug);
+        Assert.DoesNotContain(items, item => combinedRoutes.Contains(item.Slug));
         Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"self-assessment"));
         Assert.NotNull(await Navigation(db,http).GetModuleAccessAsync(http.HttpContext.User,"review-subordinates"));
         var mainIds = await db.Modules.Where(m => m.RouteSlug == "my-appraisal" || m.RouteSlug == "team-appraisals").Select(m => m.Id).ToListAsync();
