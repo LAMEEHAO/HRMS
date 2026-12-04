@@ -112,7 +112,6 @@ public sealed partial class HrmsDbContext(
     public DbSet<ApprovalFlowRequestStep> ApprovalFlowRequestSteps =>
         Set<ApprovalFlowRequestStep>();
     public DbSet<GeneralPayrollItem> GeneralPayrollItems { get; set; } = null!;
-    public DbSet<LeaveEntitlementTier> LeaveEntitlementTiers => Set<LeaveEntitlementTier>();
 
     //Accounting
     public DbSet<AccContact> AccContacts { get; set; } = null!;
@@ -425,10 +424,6 @@ public sealed partial class HrmsDbContext(
                 .IsUnique();
             entity.HasIndex(x => new { x.CompanyId, x.Status });
         });
-        builder
-            .Entity<LeaveEntitlementTier>()
-            .HasIndex(t => new { t.LeaveTypeID, t.MinYearsOfService })
-            .IsUnique();
         builder
             .Entity<LeaveBalance>()
             .HasIndex(b => new
@@ -1958,7 +1953,7 @@ public sealed partial class HrmsDbContext(
             entity.Property(e => e.StartDay).HasColumnType("tinyint").HasConversion<byte>();
         });
         builder.Entity<FiscalYearSetting>().HasIndex(x => x.CompanyId).IsUnique();
-        
+
         builder.Entity<LeaveCarryForwardElection>(e =>
         {
             e.HasIndex(x => new

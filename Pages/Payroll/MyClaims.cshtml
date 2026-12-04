@@ -85,7 +85,7 @@
                                             <a class="module-link" asp-page-handler="Receipt" asp-route-id="@c.Id" target="_blank"
                                                rel="noopener">
                                                 📎 @(string.IsNullOrEmpty(c.ReceiptFileName) ? L["Attachment"].Value :
-                                                                                                                                    c.ReceiptFileName)
+                                                                                                                                                                                                                                    c.ReceiptFileName)
                                             </a>
                                         }
                                     </td>
@@ -176,11 +176,26 @@
                         <small>@L["Enter the details of your purchase or expense."]</small>
                     </div>
                     <div class="module-field span-two">
-                        <label for="receipt">@L["Attachment"] <span class="optional">@L["Optional"]</span></label>
-                        <input id="receipt" name="receipt" type="file"
-                               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                               onchange="checkReceipt(this)" />
-                        <small>@L["PDF, JPG or PNG, up to 5 MB. Attach the receipt or invoice."]</small>
+                        <label for="receipt">
+                            @L["Attachment"]
+                            <span class="optional">@L["Optional"]</span>
+                        </label>
+
+                        <div class="claims-attachment-control">
+                            <input id="receipt" name="receipt" type="file"
+                                   accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                                   onchange="checkReceipt(this)" />
+
+                            <button type="button" id="removeReceipt" class="ms-mini-button sm danger"
+                                    onclick="removeReceiptFile()" hidden>
+                                <i class="bi bi-trash"></i>
+                                @L["Remove attachment"]
+                            </button>
+                        </div>
+
+                        <small id="receiptFileName" class="module-muted">
+                            @L["PDF, JPG or PNG, up to 5 MB. Attach the receipt or invoice."]
+                        </small>
                     </div>
                 </div>
 
@@ -198,9 +213,42 @@
 <script>
     function checkReceipt(input) {
         var file = input.files && input.files[0];
+        var removeButton = document.getElementById('removeReceipt');
+        var fileName = document.getElementById('receiptFileName');
+
         if (file && file.size > 5 * 1024 * 1024) {
             alert(@Json.Serialize(L["The attachment is larger than 5 MB."].Value));
+
             input.value = '';
+            removeButton.hidden = true;
+            fileName.textContent = @Json.Serialize(
+                L["PDF, JPG or PNG, up to 5 MB. Attach the receipt or invoice."].Value
+            );
+
+            return;
         }
+
+        if (file) {
+            removeButton.hidden = false;
+            fileName.textContent = file.name;
+        } else {
+            removeButton.hidden = true;
+            fileName.textContent = @Json.Serialize(
+                L["PDF, JPG or PNG, up to 5 MB. Attach the receipt or invoice."].Value
+            );
+        }
+    }
+
+    function removeReceiptFile() {
+        var input = document.getElementById('receipt');
+        var removeButton = document.getElementById('removeReceipt');
+        var fileName = document.getElementById('receiptFileName');
+
+        input.value = '';
+        removeButton.hidden = true;
+
+        fileName.textContent = @Json.Serialize(
+            L["PDF, JPG or PNG, up to 5 MB. Attach the receipt or invoice."].Value
+        );
     }
 </script>

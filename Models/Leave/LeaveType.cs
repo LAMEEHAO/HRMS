@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace HrmsLogin.Models;
 
@@ -9,8 +10,7 @@ public class LeaveType
 
     public long CompanyId { get; set; }
 
-    [Required]
-    [MaxLength(100)]
+    [Required, MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
     [MaxLength(500)]
@@ -19,58 +19,48 @@ public class LeaveType
     [Required]
     public int DefaultDays { get; set; }
 
-    // Leave classification
-    [Required]
-    [MaxLength(30)]
+    [Required, MaxLength(30)]
     public string Category { get; set; } = LeaveCategory.Company;
 
-    // How entitlement is granted
-    [Required]
-    [MaxLength(30)]
+    [Required, MaxLength(30)]
     public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;
 
-    // How the entitlement limit is applied
-    [Required]
-    [MaxLength(30)]
+    [Required, MaxLength(30)]
     public string EntitlementBasis { get; set; } = LeaveEntitlementBasis.Annual;
 
-    // Payment
     public bool IsPaid { get; set; } = true;
 
-    // Carry-forward
     public bool CarryForwardAllowed { get; set; }
 
     public int MaxCarryForwardDays { get; set; }
 
     public bool IsActive { get; set; } = true;
 
-    // Retained for compatibility with existing implementation
-    public bool IsStandardLeave { get; set; } = false;
+    public bool IsStandardLeave { get; set; }
 
     [MaxLength(7)]
     public string? ColorCode { get; set; }
 
-    /// <summary>
-    /// How salary is prorated when this unpaid leave is taken.
-    /// PayrollDefault, WorkingDays, FixedDays or CalendarDays.
-    /// </summary>
+    // Salary proration for unpaid leave.
     [MaxLength(30)]
     public string ProrationBasis { get; set; } = LeaveProrationBasis.PayrollDefault;
 
-    /// <summary>
-    /// Divisor used when ProrationBasis is FixedDays.
-    /// </summary>
     public int? ProrationFixedDays { get; set; }
 
     [Required, MaxLength(30)]
     public string AccrualSchedule { get; set; } = "EmploymentAnniversary";
-    public bool ProRateFirstYear { get; set; }
+
+    // Entitlement proration.
+    // Temporary mapping to the existing database column.
+    [Column("ProRateFirstYear")]
+    public bool IsProrated { get; set; } = true;
 
     [MaxLength(20)]
-    public string ProRateRounding { get; set; } = "NearestHalf"; // NearestHalf, Nearest, Up, Down
-    public bool RequiresAttachment { get; set; }
-    public int MinNoticeDays { get; set; }
+    public string ProRateRounding { get; set; } = "NearestHalf";
 
+    public bool RequiresAttachment { get; set; }
+
+    public int MinNoticeDays { get; set; }
 }
 
 // Leave categories
@@ -79,7 +69,7 @@ public static class LeaveCategory
     public const string Earned = "Earned";
     public const string Statutory = "Statutory";
     public const string Company = "Company";
-    public const string Unpaid = "Unpaid";
+    public static readonly string[] All = [Earned, Statutory, Company];
 }
 
 // Accrual methods

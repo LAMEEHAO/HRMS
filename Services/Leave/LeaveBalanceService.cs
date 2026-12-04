@@ -110,18 +110,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
         return Math.Max(0, years);
     }
 
-    public static decimal EntitlementFor(
-        IEnumerable<LeaveEntitlementTier> tiers,
-        int defaultDays,
-        int yearsOfService
-    ) =>
-        tiers
-            .Where(t => t.MinYearsOfService <= yearsOfService)
-            .OrderByDescending(t => t.MinYearsOfService)
-            .Select(t => t.Days)
-            .DefaultIfEmpty(defaultDays)
-            .First();
-
     // HR's Generate Balances operation. Returns the number of newly created rows.
     public async Task<int> GenerateForCompanyAsync(
         long companyId,
@@ -372,13 +360,13 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             .ThenByDescending(r => r.MinYearsService)
             .FirstOrDefault();
 
-    public static decimal ProRateFirstYear(
+    public static decimal ProRateEntitlement(
         decimal days,
         DateOnly joined,
         int year,
         string rounding
     ) =>
-        ProRateFirstYear(
+        ProRateEntitlement(
             days,
             joined,
             new DateOnly(year, 1, 1),
@@ -386,7 +374,7 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             rounding
         );
 
-    public static decimal ProRateFirstYear(
+    public static decimal ProRateEntitlement(
         decimal days,
         DateOnly joined,
         DateOnly yearStart,

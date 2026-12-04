@@ -14,7 +14,7 @@ public class LeaveEntitlementRule
     public decimal MinYearsService { get; set; }
 
     [Column(TypeName = "decimal(9,2)")]
-    public decimal? MaxYearsService { get; set; } // exclusive; null = no limit
+    public decimal? MaxYearsService { get; set; }
 
     [MaxLength(50)]
     public string? Grade { get; set; }

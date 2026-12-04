@@ -19,6 +19,7 @@ public class LeaveModel : PageModel
     private readonly ICurrentCompanyContext _currentCompany;
     private readonly ApprovalFlowService _approvals;
     private readonly LeaveCarryElectionService _carry;
+    private readonly LeaveYearService _years;
 
     public LeaveModel(
         HrmsDbContext context,
@@ -26,7 +27,8 @@ public class LeaveModel : PageModel
         ILeaveBalanceService leaveBalances,
         ICurrentCompanyContext currentCompany,
         ApprovalFlowService approvals,
-        LeaveCarryElectionService carry
+        LeaveCarryElectionService carry,
+        LeaveYearService years
     )
     {
         _context = context;
@@ -35,6 +37,7 @@ public class LeaveModel : PageModel
         _currentCompany = currentCompany;
         _approvals = approvals;
         _carry = carry;
+        _years = years;
     }
 
     // =====================================================
