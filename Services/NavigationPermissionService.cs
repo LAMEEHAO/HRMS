@@ -642,7 +642,12 @@ public sealed class NavigationPermissionService(
                 items) { ModuleCode = group.ModuleCode });
         }
 
-        if (modules.Any(module => module.ModuleCode == "APPRAISAL") &&
+        var routeOwners = await db.Modules.AsNoTracking().Where(m => m.RouteSlug != null || m.ModuleCode == "CALCULATION_GUIDE")
+            .Select(m => new { m.Id, m.RouteSlug, m.ModuleCode, m.DeletedAt }).ToListAsync(cancellationToken);
+        // Keep the old guide link available until the module migration is installed.
+        if (!routeOwners.Any(module => module.ModuleCode == "CALCULATION_GUIDE" ||
+                string.Equals(module.RouteSlug, "calculation-guide", StringComparison.OrdinalIgnoreCase)) &&
+            modules.Any(module => module.ModuleCode == "APPRAISAL") &&
             groups.SelectMany(group => group.Items).Any(item =>
                 AppraisalAuthorization.Slugs.Contains(item.Slug) || item.Slug == "appraisal-360"))
         {
@@ -686,8 +691,6 @@ public sealed class NavigationPermissionService(
             }
         }
 
-        var routeOwners = await db.Modules.AsNoTracking().Where(m => m.DeletedAt == null && m.RouteSlug != null)
-            .Select(m => new { m.Id, m.RouteSlug }).ToListAsync(cancellationToken);
         // Ensure all permitted modules with a route slug (including sub-page and setup modules)
         // are accessible via GetModuleAccessAsync.
         foreach (var m in modules.Where(m => rights.ContainsKey(m.Id)))
@@ -703,7 +706,7 @@ public sealed class NavigationPermissionService(
                 var alias = m.ModuleCode.ToLowerInvariant().Replace('_', '-');
                 // A legacy code alias must never impersonate another module's real route,
                 // including an inactive route. In particular global setup cannot authorize company setup.
-                if (!routeOwners.Any(owner => owner.Id != m.Id && string.Equals(owner.RouteSlug, alias, StringComparison.OrdinalIgnoreCase)))
+                if (!routeOwners.Any(owner => owner.DeletedAt == null && owner.Id != m.Id && string.Equals(owner.RouteSlug, alias, StringComparison.OrdinalIgnoreCase)))
                     access.TryAdd(alias, builtAccess);
             }
         }

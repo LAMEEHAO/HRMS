@@ -18,6 +18,7 @@ public sealed record EmployeeFeedback(string RoundName, string Kind, string Rati
     public bool Standalone { get; init; }
     public DateTimeOffset? ReleasedAt { get; init; }
 }
+public sealed record CycleFeedbackTotals(int Rounds, int Assigned, int Submitted, int Released);
 public sealed record CycleFeedbackProgress(long RoundId, string Name, string State, DateOnly Due, long EmployeeId, int Assigned, int Submitted, bool Released);
 
 public sealed class FeedbackTask
@@ -416,6 +417,23 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
         return (await db.Set<Appraisal>().Where(a => a.AppraisalCycleId == cycle && a.DeletedAt == null && a.WorkflowState != "CANCELLED" &&
             db.Set<AppraisalCycle>().Any(c => c.Id == a.AppraisalCycleId && c.CompanyId == actor.CompanyId)).Select(a => a.EmployeeId).ToListAsync(ct)).ToHashSet();
     }
+    internal async Task<(IReadOnlyDictionary<long, CycleFeedbackTotals> Totals, bool CanCreate)> CycleProgressTotalsAsync(long[] cycleIds, CancellationToken ct)
+    {
+        var actor = await Hr("view", ct);
+        var rounds = await VisibleRounds(actor)
+            .Where(round => cycleIds.Contains(round.CycleId) && round.Kind == "360" && round.State != "CANCELLED")
+            .Select(round => new
+            {
+                round.CycleId,
+                Assigned = db.Set<FeedbackAssignment>().Count(assignment => assignment.RoundId == round.Id),
+                Submitted = db.Set<FeedbackAssignment>().Count(assignment => assignment.RoundId == round.Id && assignment.SubmittedAt != null),
+                Released = db.Set<FeedbackSummary>().Count(summary => summary.RoundId == round.Id && summary.ReleasedAt != null)
+            }).ToListAsync(ct);
+        return (rounds.GroupBy(round => round.CycleId).ToDictionary(group => group.Key,
+            group => new CycleFeedbackTotals(group.Count(), group.Sum(round => round.Assigned),
+                group.Sum(round => round.Submitted), group.Sum(round => round.Released))), actor.Access.CanCreate);
+    }
+
     public async Task<List<CycleFeedbackProgress>> CycleProgress(long cycle, CancellationToken ct)
     {
         var actor = await Hr("view", ct);

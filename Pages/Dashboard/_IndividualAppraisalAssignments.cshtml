@@ -1,11 +1,28 @@
 @model HrmsLogin.Pages.Dashboard.AppraisalsModel
 @using HrmsLogin.Pages.Dashboard
+@{
+    var popupMode = Context.Request.Query["ManageAssignmentsPopup"].ToString();
+    var managementPopup = popupMode is "1" or "assign";
+    var showAssignForm = popupMode != "1";
+}
+<div data-assignment-management-content>
 <section class="content-card appraisal-panel">
+    @if (!managementPopup)
+    {
     <div class="appraisal-actions">
         <h2>@(Model.CanManageAssignment("assign") ? L["Assign appraisals"] : L["Manage existing assignments"])</h2>
         <a class="dashboard-button company-cancel-button" href="@Model.Link()">@L["Back to Individual Appraisals"]</a>
+        @if (Model.Id is long cycleId)
+        {
+            @if (Model.CanManageAssignment("assign"))
+            {
+                <a class="dashboard-button company-primary-button" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section, Mode = "assign", Id = cycleId, AssignmentWizard = true })"
+                   data-assignment-open data-assignment-cycle-id="@cycleId">@L["Assign employees"]</a>
+            }
+        }
     </div>
-    <form method="get" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" class="appraisal-filters">
+    }
+    <form method="get" data-management-cycle-form asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" class="appraisal-filters">
         <input type="hidden" name="Mode" value="assign" />
         <label>
             <span>@L["Appraisal cycle"]</span>
@@ -20,7 +37,7 @@
         <button class="dashboard-button company-cancel-button" type="submit">@L["Load cycle"]</button>
     </form>
 </section>
-    @if (!Model.AssignmentWizard && Model.Id.HasValue && Model.CanManageAssignment("assign"))
+    @if (showAssignForm && !Model.AssignmentWizard && Model.Id.HasValue && Model.CanManageAssignment("assign"))
     {
         var cycle = Model.Cycles.SingleOrDefault(x => x.Cycle.Id == Model.Id)?.Cycle;
         var employees = Model.People
@@ -32,10 +49,10 @@
             .ToList();
         if (cycle is { WorkflowVersion: 2, WorkflowState: "DRAFT" or "OPEN" })
         {
-            <section class="content-card appraisal-panel">
+            <section class="content-card appraisal-panel assignment-management-form-section">
                 <h2>@L["Assign employee"] · @cycle.CycleName</h2>
                 <p id="appraisal-assignment-help">@L["Select one or more employees (up to 100), then choose their reviewer and optional HR finalizer."]</p>
-                <form method="post" class="appraisal-form" data-confirm="@L["Assign all selected employees to this reviewer?"]">
+                <form method="post" class="appraisal-form" data-management-assign-form data-confirm="@L["Assign all selected employees to this reviewer?"]">
                     <input name="Input.CycleId" value="@cycle.Id" type="hidden" />
                     <input name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" type="hidden" />
                     <div>
@@ -86,7 +103,12 @@
             </section>
         }
     }
-@if (Model.Id.HasValue && !Model.AssignmentWizard)
+@if (Model.Id.HasValue)
 {
     @await Html.PartialAsync("_AppraisalParticipants", Model)
 }
+else if (managementPopup)
+{
+    <p class="assignment-management-empty">@L["Choose a cycle to see assigned employees and the actions available for each review."]</p>
+}
+</div>

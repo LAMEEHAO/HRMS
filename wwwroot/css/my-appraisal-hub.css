@@ -1,11 +1,11 @@
-.dashboard-main:has(.my-appraisal-hub) { background: #eef0f6; }
+.dashboard-main:has(.my-appraisal-hub) { background: light-dark(#eef0f6, var(--appearance-dark-subtle, #252e3d)); }
 .my-appraisal-hub .score-heading { margin-bottom: 14px; gap: 12px; }
 .kpi-appraisal-page .my-appraisal-hub-tabs { width: fit-content; max-width: 100%; margin: 0 0 16px; box-shadow: var(--score-shadow); }
 .my-appraisal-tab-count {
   z-index: 1; display: inline-grid; place-items: center; min-width: 20px; min-height: 20px; padding-inline: 4px;
   border-radius: 999px; background: var(--score-blue-soft); color: var(--score-blue-ink); font-size: 11px; font-variant-numeric: tabular-nums;
 }
-.my-appraisal-tab-count.is-empty { background: #edf0f4; color: var(--score-muted); }
+.my-appraisal-tab-count.is-empty { background: light-dark(#edf0f4, var(--appearance-dark-subtle, #252e3d)); color: var(--score-muted); }
 
 .appraisal-hub-hero {
   display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch;
@@ -18,7 +18,7 @@
 .appraisal-hub-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .appraisal-hub-next {
   min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 18px;
-  border: 1px solid var(--score-border); border-radius: 16px; background: #f5f8ff;
+  border: 1px solid var(--score-border); border-radius: 16px; background: light-dark(#f5f8ff, var(--appearance-dark-subtle, #252e3d));
 }
 .appraisal-hub-next-top { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .appraisal-hub-next-top .appraisal-hub-eyebrow { margin: 0 0 6px; }
@@ -27,7 +27,7 @@
 .appraisal-hub-ring strong small { font-size: 10px; }
 .appraisal-hub-next-hint { border-top: 1px solid var(--score-border); padding-top: 10px; font-size: 13px; }
 .appraisal-hub-next-hint p { margin: 3px 0 0; color: var(--score-muted); }
-.my-appraisal-hub .appraisal-hub-wait:disabled { background: #fff; border: 1px solid var(--score-border); color: var(--score-muted); cursor: default; opacity: 1; }
+.my-appraisal-hub .appraisal-hub-wait:disabled { background: light-dark(#fff, var(--appearance-dark-surface, #1b2230)); border: 1px solid var(--score-border); color: var(--score-muted); cursor: default; opacity: 1; }
 
 .appraisal-hub-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; width: 100%; margin: 0; padding: 0; list-style: none; }
 .appraisal-hub-steps.is-hero { margin-top: auto; padding-top: 7px; }
@@ -39,7 +39,7 @@
   content: ""; position: absolute; inset-inline-start: 50%; top: 9px; width: 100%; height: 2px; background: var(--score-border);
 }
 .appraisal-hub-steps li[data-state=done]::before { background: var(--score-green); }
-.appraisal-hub-step-dot { z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e3e7ee; }
+.appraisal-hub-step-dot { z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: light-dark(#e3e7ee, var(--appearance-dark-subtle, #252e3d)); }
 .appraisal-hub-steps li[data-state=done] .appraisal-hub-step-dot { background: var(--score-green); color: #fff; }
 .appraisal-hub-steps li[data-state=current] .appraisal-hub-step-dot { background: var(--score-blue); }
 .appraisal-hub-steps li[data-state=current] { font-weight: 700; color: var(--score-ink); }
@@ -49,9 +49,9 @@
 .appraisal-hub-filters .score-search { flex: 1 0 145px; }
 .my-scorecard-page .appraisal-hub-filters select { flex: 1 0 115px; max-width: 190px; }
 .appraisal-hub-stages { flex: 0 1 auto; }
-.appraisal-hub-stages a { padding: 5px 7px; background: #fff; border-color: var(--score-border); border-radius: 999px; }
+.appraisal-hub-stages a { padding: 5px 7px; background: light-dark(#fff, var(--appearance-dark-surface, #1b2230)); border-color: var(--score-border); border-radius: 999px; }
 .appraisal-hub-stages a span { padding-inline-start: 2px; font-variant-numeric: tabular-nums; }
-.appraisal-hub-stages a[data-empty=true]:not([aria-pressed=true]) { background: #f5f6f9; }
+.appraisal-hub-stages a[data-empty=true]:not([aria-pressed=true]) { background: light-dark(#f5f6f9, var(--appearance-dark-subtle, #252e3d)); }
 .appraisal-hub-filters .score-view { flex: none; }
 .appraisal-hub-filters .score-clear { text-decoration: underline; text-underline-offset: 2px; }
 .appraisal-hub-filters .score-clear[aria-disabled=true] { text-decoration: none; }
@@ -67,7 +67,7 @@
 .appraisal-hub-card .score-reviewer { margin: 5px 0 8px; }
 .appraisal-hub-card-action { margin-top: auto; }
 .appraisal-hub-workspace .dashboard-button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; min-height: 38px; font-size: 13px; }
-.appraisal-hub-workspace .company-cancel-button { background: #fff; border: 1px solid var(--score-border); color: var(--score-ink); }
+.appraisal-hub-workspace .company-cancel-button { background: light-dark(#fff, var(--appearance-dark-surface, #1b2230)); border: 1px solid var(--score-border); color: var(--score-ink); }
 .appraisal-hub-workspace .company-cancel-button:hover:not(:disabled) { background: var(--score-blue-soft); }
 .appraisal-hub-card-details { border-top: 1px solid var(--score-border); }
 .kpi-appraisal-page .appraisal-hub-workspace .appraisal-hub-card-details > summary {
@@ -128,13 +128,13 @@
 .self-help [role=tooltip] {
   position: absolute; z-index: 3; inset-block-start: 100%; inset-inline-end: -28px;
   width: min(240px, 66vw); padding: 8px 10px; visibility: hidden; border: 1px solid var(--score-border);
-  border-radius: 8px; background: #fff; box-shadow: var(--score-shadow); font-size: 12px;
+  border-radius: 8px; background: light-dark(#fff, var(--appearance-dark-surface, #1b2230)); box-shadow: var(--score-shadow); font-size: 12px;
 }
 .self-help:is(:hover, :focus-within) [role=tooltip] { visibility: visible; }
 .self-hero-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--score-muted); font-size: 12px; }
 .self-assessment-workspace .self-assessment-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .self-assessment-tiles .score-tile { min-height: 80px; }
-.self-assessment-tiles .score-icon[data-tone=neutral] { color: var(--score-muted); background: #edf0f4; }
+.self-assessment-tiles .score-icon[data-tone=neutral] { color: var(--score-muted); background: light-dark(#edf0f4, var(--appearance-dark-subtle, #252e3d)); }
 
 .self-assessment-results, .self-assessment-group { display: grid; gap: 10px; min-width: 0; }
 .self-assessment-group > :is(h3, summary) { margin: 0; color: var(--score-ink); font-size: 14px; font-weight: 700; }
@@ -146,7 +146,7 @@
 .self-assessment-group[open] > summary svg { transform: rotate(180deg); }
 .self-assessment-card { padding: 0 16px 14px; overflow: hidden; }
 .self-assessment-card > header { margin-inline: -16px; padding: 14px 16px 10px; }
-.self-assessment-card.is-overdue > header { background: #fff5f4; }
+.self-assessment-card.is-overdue > header { background: light-dark(#fff5f4, var(--appearance-dark-subtle, #252e3d)); }
 .self-assessment-card .appraisal-hub-card-action { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .self-assessment-card .appraisal-hub-card-action time { color: var(--score-muted); font-size: 12px; }
 .self-assessment-workspace .self-assessment-pagination {

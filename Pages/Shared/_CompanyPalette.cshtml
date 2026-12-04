@@ -1,0 +1,73 @@
+@model (HrmsLogin.Services.SystemThemeState Theme, long CompanyId, string DashboardSlug)
+@using HrmsLogin.Services
+<details class="company-palette-menu" data-company-palette-menu>
+    <summary aria-label="@L["Company colour palette"]" title="@L["Company colour palette"]">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.7a1.5 1.5 0 0 1 0-3h2.7A5.8 5.8 0 0 0 21 8.6C21 5.5 17 3 12 3Z"/>
+            <circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="6.8" r="1"/>
+            <circle cx="14.2" cy="6.6" r="1"/><circle cx="17" cy="9.4" r="1"/>
+        </svg>
+        <span class="company-palette-trigger-label">@L["Theme"]</span>
+        <span class="theme-current-swatch theme-swatch-@Model.Theme.Theme" data-current-palette aria-hidden="true"
+              style="@(Model.Theme.IsCustom ? $"background: {Model.Theme.CustomColor}" : null)"></span>
+    </summary>
+    <div class="company-palette-settings theme-dropdown">
+        <header class="theme-dropdown-heading">
+            <div><h2>@L["System theme"]</h2><p>@L["Applies to {0}", User.FindFirst(CompanyClaims.CompanyName)?.Value ?? L["the current company"].Value]</p></div>
+            <span>@L["Company palette"]</span>
+        </header>
+        <form method="post" asp-page="/Dashboard/SystemParameterSetup" asp-page-handler="SavePalette" asp-route-roleDashboard="@Model.DashboardSlug" asp-route-ParameterScope="company" class="company-palette-form" data-company-palette-form>
+            <input type="hidden" name="companyId" value="@Model.CompanyId" />
+            @foreach (var theme in SystemThemes.All)
+            {
+                var themeLabel = char.ToUpperInvariant(theme[0]) + theme[1..];
+                var isSelected = string.Equals(Model.Theme.Theme, theme, StringComparison.Ordinal);
+                <button type="submit" name="theme" value="@theme"
+                        class="theme-option @(isSelected ? "selected" : "")"
+                        aria-pressed="@isSelected.ToString().ToLowerInvariant()" data-theme-option>
+                    <span class="theme-preview theme-preview-@theme"
+                          aria-hidden="true"><i></i><b></b><em></em></span>
+                    <span><strong>@L[themeLabel]</strong><small>@(theme == "blue" ? L["Original HRMS palette"] : L["{0} preset", L[themeLabel].Value])</small></span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m7 12 3.2 3.2L17.5 8" />
+                    </svg>
+                </button>
+            }
+            <section class="theme-custom-panel">
+                <div class="theme-custom-heading">
+                    <div><strong>@L["Custom palette"]</strong><small>@L["Choose a coordinated system colour"]</small></div>
+                    <label class="theme-color-input" title="@L["Choose any colour"]">
+                        <span class="sr-only">@L["Custom system colour"]</span>
+                        <input type="color" name="customColor" value="@Model.Theme.CustomColor" />
+                    </label>
+                </div>
+                <div class="theme-palette" aria-label="@L["Suggested system colours"]">
+                    @foreach (var color in SystemThemes.Palette)
+                    {
+                        var isCurrentColor = Model.Theme.IsCustom &&
+                            string.Equals(Model.Theme.CustomColor, color, StringComparison.OrdinalIgnoreCase);
+                        <button type="button"
+                                class="theme-palette-color @(isCurrentColor ? "selected" : "")"
+                                style="--palette-color: @color" data-palette-color="@color"
+                                aria-label="@L["Choose {0}", color]"
+                                aria-pressed="@isCurrentColor.ToString().ToLowerInvariant()"></button>
+                    }
+                </div>
+                <div class="theme-custom-preview" style="--preview-color: @Model.Theme.CustomColor"
+                     data-theme-custom-preview>
+                    <i></i><span><b></b><em></em></span>
+                </div>
+                <button type="submit" name="theme" value="custom"
+                        class="theme-custom-apply @(Model.Theme.IsCustom ? "selected" : "")"
+                        aria-pressed="@Model.Theme.IsCustom.ToString().ToLowerInvariant()"
+                        data-theme-option>
+                    <span>@L["Apply custom colour"]</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m7 12 3.2 3.2L17.5 8" />
+                    </svg>
+                </button>
+            </section>
+            <p class="theme-save-status" role="status" aria-live="polite" data-company-palette-status></p>
+        </form>
+    </div>
+</details>

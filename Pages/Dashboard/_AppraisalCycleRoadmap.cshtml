@@ -3,6 +3,7 @@
 @using HrmsLogin.Pages.Dashboard
 @{
     var rows = Model.CycleRegister;
+    var clearLink = Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section });
     var filtered = !string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.State);
     var firstDate = rows.Count == 0 ? Model.Today : rows.Min(x => x.Cycle.PeriodStart);
     var lastDate = rows.Count == 0 ? Model.Today : rows.Max(x =>
@@ -20,40 +21,64 @@
     var showToday = Model.Today >= firstMonth && Model.Today <= lastDay;
     string[] phaseNames = [L["Goal agreement"].Value, L["Self-assessment"].Value, L["Manager review"].Value, L["HR finalization"].Value];
 }
+<nav class="cycle-summary-tiles appraisal-metric-grid" aria-label="@L["Cycle status filters"]">
+@foreach (var tile in new[]{ ("", "Total cycles"), ("DRAFT", "Draft"), ("OPEN", "Open"), ("CLOSED", "Closed") })
+{
+    var href = Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section, Model.Search, State = tile.Item1 });
+    <a class="appraisal-metric" href="@href" aria-current="@((Model.State ?? "") == tile.Item1 ? "true" : null)">
+        <span class="cycle-tile-icon appraisal-metric-icon" data-tone="@tile.Item1" aria-hidden="true">
+            @switch (tile.Item1)
+            {
+                case "DRAFT": <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4z"/></svg> break;
+                case "OPEN": <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"/></svg> break;
+                case "CLOSED": <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> break;
+                default: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM8 12h8m-8 4h8"/></svg> break;
+            }
+        </span>
+        <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[tile.Item2]</small><strong data-appraisal-count>@(tile.Item1 == "" ? Model.CycleCounts.Values.Sum() : Model.CycleCounts.GetValueOrDefault(tile.Item1))</strong></span>
+    </a>
+}
+</nav>
 <section data-today="@Model.Today.ToString("yyyy-MM-dd")" class="content-card appraisal-roadmap" aria-labelledby="cycle-roadmap-title">
     <header class="appraisal-roadmap-heading">
-        <div>
-
+        <div class="cycle-roadmap-title">
             <h2 id="cycle-roadmap-title">@L["Cycle roadmap"]</h2>
-            <p>@L["Select a cycle to see deadlines, progress and available actions."]</p>
+            <span class="appraisal-badge">@L["{0} records", Model.Total]</span>
         </div>
-        <span class="appraisal-badge">@L["{0} records", Model.Total]</span>
     </header>
     <form method="get" class="appraisal-filters">
-        <label><span>@L["Search cycles"]</span><span class="timeline-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input name="Search" value="@Model.Search" maxlength="150" placeholder="@L["Cycle name or code"]" /></span></label>
-        <label><span>@L["Stage"]</span><select name="State">
-            <option value="">@L["All stages"]</option>
+        <label><span class="timeline-search">@await Html.PartialAsync("_CorporateKpiIcon", "search")<input name="Search" value="@Model.Search" maxlength="150" aria-label="@L["Search cycles"]" placeholder="@L["Cycle name or code"]" /></span></label>
+        <label><select data-cycle-phase aria-label="@L["Schedule phase"]">
+            <option value="">@L["All phases"]</option>
+            @for (var index = 0; index < phaseNames.Length; index++) { <option value="@index">@phaseNames[index]</option> }
+            <option value="period">@L["Review period only"]</option>
+        </select></label>
+        <label><select name="State" aria-label="@L["Status"]">
+            <option value="">@L["All statuses"]</option>
             @foreach (var state in new[] { "DRAFT", "OPEN", "CLOSED", "LEGACY" })
             {
                 <option value="@state" selected="@(Model.State == state)">@(state == "LEGACY" ? L["Historical"].Value : AppraisalsModel.Label(state))</option>
             }
         </select></label>
         <div class="appraisal-actions">
-            @if (filtered)
-            {
-                <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = Model.Section })">@L["Clear"]</a>
-            }
+            <a data-clear-cycle-filters href="@clearLink">@L["Clear filters"]</a>
+            <noscript><button type="submit">@L["Search"]</button></noscript>
         </div>
     </form>
 
-    @if (rows.Count == 0)
-    {
-        <div class="appraisal-roadmap-empty">
-            <strong>@(filtered ? L["No cycles match your filters"] : L["No appraisal cycles yet"])</strong>
-            <p>@(filtered ? L["Try another search or stage."] : L["Cycles will appear here after they are created."])</p>
-        </div>
-    }
-    else
+    <div class="appraisal-roadmap-empty" data-timeline-empty hidden="@(rows.Count > 0)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM8 12h8m-8 4h8"/></svg>
+        <strong>@(filtered || rows.Count > 0 ? L["No cycles match your filters"] : L["No appraisal cycles yet"])</strong>
+        @if (filtered || rows.Count > 0)
+        {
+            <a class="dashboard-button company-cancel-button" href="@clearLink">@L["Clear filters"]</a>
+        }
+        else if (Model.CycleCounts.Values.Sum() == 0 && Model.Can("create", "cycle.manage"))
+        {
+            <a class="dashboard-button company-primary-button" data-appraisal-create="cycle" aria-haspopup="dialog" href="@Model.Link("cycle")">@L["Add cycle"]</a>
+        }
+    </div>
+    @if (rows.Count > 0)
     {
         <div class="appraisal-roadmap-scroll" tabindex="0" role="region" aria-label="@L["Scrollable cycle timeline"]">
             <div class="appraisal-roadmap-grid">
@@ -73,14 +98,22 @@
                     var drawerId = $"cycle-roadmap-{cycle.Id}";
                     DateOnly?[] deadlines = [cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue];
                     var showPhases = !legacy && deadlines.All(date => date.HasValue);
+                    var currentPhase = showPhases && Model.Today >= cycle.PeriodStart ? Array.FindIndex(deadlines, due => due >= Model.Today) : -1;
                     var end = showPhases && cycle.FinalizationDue > cycle.PeriodEnd
                         ? cycle.FinalizationDue.Value : cycle.PeriodEnd;
                     <div class="appraisal-roadmap-cycle" title="@cycle.CycleName">
                         <a href="@detailsLink" data-cycle-drawer="@drawerId">@cycle.CycleName</a>
-                        <small>@cycle.CycleCode</small>
-                        <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? L["Historical"].Value : AppraisalsModel.Label(stage))</span>
+                        <small>@cycle.CycleCode @if(currentPhase >= 0) { <span>· @L["Phase {0} of 4", currentPhase + 1]</span> }</small>
+                        <span class="appraisal-badge" data-cycle-stage="@stage">
+                            @if (stage == "CLOSED") { <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> }
+                            else if (legacy) { <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z"/></svg> }
+                            else { <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"/></svg> }
+                            @(legacy ? L["Historical"].Value : AppraisalsModel.Label(stage))
+                        </span>
+                        @if (showPhases && deadlines.Distinct().Count() < deadlines.Length)
+                        { <small class="cycle-unstaggered">@L["Deadlines not staggered"]</small> }
                     </div>
-                    <div class="appraisal-roadmap-lane" data-start="@cycle.PeriodStart.ToString("yyyy-MM-dd")" data-end="@end.ToString("yyyy-MM-dd")" data-historical="@(legacy ? "true" : "false")">
+                    <div class="appraisal-roadmap-lane" data-start="@cycle.PeriodStart.ToString("yyyy-MM-dd")" data-end="@end.ToString("yyyy-MM-dd")" data-period-end="@cycle.PeriodEnd.ToString("yyyy-MM-dd")" data-historical="@(legacy ? "true" : "false")">
                         @foreach (var date in ticks.Skip(1))
                         {
                             <span aria-hidden="true" class="appraisal-roadmap-gridline" style="--roadmap-start:@Position(date)"></span>
@@ -98,7 +131,7 @@
                                 @for (var i = 0; i < deadlines.Length; i++)
                                 {
                                     var next = Math.Clamp(deadlines[i]!.Value.DayNumber + 1, cursor, end.DayNumber + 1);
-                                    <span class="appraisal-roadmap-phase phase-@i" data-start="@DateOnly.FromDayNumber(cursor).ToString("yyyy-MM-dd")" data-end="@DateOnly.FromDayNumber(next).ToString("yyyy-MM-dd")" data-label="@phaseNames[i]" style="flex-grow:@(next - cursor)" aria-hidden="true">@phaseNames[i]</span>
+                                    <span class="appraisal-roadmap-phase phase-@i" data-start="@DateOnly.FromDayNumber(cursor).ToString("yyyy-MM-dd")" data-end="@DateOnly.FromDayNumber(next).ToString("yyyy-MM-dd")" data-deadline="@deadlines[i]!.Value.ToString("yyyy-MM-dd")" data-label="@phaseNames[i]" style="flex-grow:@(next - cursor)" aria-hidden="true">@phaseNames[i]</span>
                                     cursor = next;
                                 }
                             }

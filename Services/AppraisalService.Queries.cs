@@ -339,6 +339,40 @@ public sealed partial class AppraisalService
                           db.Set<AppraisalGoalVersion>().Where(p => p.Id == g.PublishedVersionId).Select(p => p.ParentVersionId).FirstOrDefault()
                           && parent.RollupMode == "RATE") }).Take(200).ToListAsync(ct);
     }
+    internal async Task<Dictionary<string, int>> SetupCycleCountsAsync(AppraisalActor actor, CancellationToken ct)
+        => await Cycles(actor.CompanyId).GroupBy(c => c.WorkflowState)
+            .Select(g => new { State = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.State, g => g.Count, ct);
+
+    private IQueryable<AppraisalFormVersion> SetupVersions(AppraisalActor actor)
+        => from version in db.Set<AppraisalFormVersion>()
+           join form in db.Set<AppraisalForm>() on version.AppraisalFormId equals form.Id
+           where form.CompanyId == actor.CompanyId && form.DeletedAt == null && version.DeletedAt == null
+           select version;
+
+    internal async Task<Dictionary<string, int>> SetupTemplateCountsAsync(AppraisalActor actor, CancellationToken ct)
+    {
+        var groups = await SetupVersions(actor)
+            .GroupBy(v => v.ScoringVersion == 1 ? "historical" : v.IsRetired ? "retired" : v.IsImmutable ? "published" : "draft")
+            .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
+        return groups.ToDictionary(g => g.Status, g => g.Count);
+    }
+
+    internal async Task<Dictionary<long, (int Sections, decimal Weight, int Cycles)>> SetupTemplateMetadataAsync(
+        AppraisalActor actor, long[] ids, CancellationToken ct)
+    {
+        if (ids.Length == 0) return [];
+        var cycles = Cycles(actor.CompanyId);
+        var versions = await SetupVersions(actor).Where(v => ids.Contains(v.Id))
+            .Select(v => new
+            {
+                v.Id,
+                Sections = db.Set<AppraisalFormSection>().Count(s => s.FormVersionId == v.Id),
+                Weight = db.Set<AppraisalFormSection>().Where(s => s.FormVersionId == v.Id).Sum(s => (decimal?)s.Weight) ?? 0,
+                Cycles = cycles.Count(c => c.TemplateVersionId == v.Id)
+            }).ToListAsync(ct);
+        return versions.ToDictionary(v => v.Id, v => (v.Sections, v.Weight, v.Cycles));
+    }
+
     public async Task<AppraisalRegister<AppraisalCycleRow>> CycleRegisterAsync(string slug, string? search, string? state, int page, CancellationToken ct = default)
     {
         var actor = await AccessAsync(slug, ct); if (slug != "appraisal-cycles") throw new UnauthorizedAccessException();
@@ -359,6 +393,8 @@ public sealed partial class AppraisalService
                 where f.CompanyId == actor.CompanyId && f.DeletedAt == null && v.DeletedAt == null && (search == null || search == "" || v.VersionName.Contains(search) || f.FormName.Contains(search) || f.FormCode.Contains(search))
                 where status != "published" || (v.ScoringVersion != 1 && v.IsImmutable && !v.IsRetired)
                 where status != "historical" || v.ScoringVersion == 1
+                where status != "draft" || (v.ScoringVersion != 1 && !v.IsImmutable && !v.IsRetired)
+                where status != "retired" || (v.ScoringVersion != 1 && v.IsRetired)
                 orderby f.FormName, v.VersionNo descending, v.Id descending
                 select new AppraisalTemplateRow(v, f.FormCode, f.FormName);
         var total = await q.CountAsync(ct); page = Math.Clamp(page, 1, Math.Max(1, (total + 24) / 25)); return new(await q.Skip((page - 1) * 25).Take(25).ToListAsync(ct), total, page);

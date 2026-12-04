@@ -79,7 +79,7 @@
         });
         page.querySelectorAll('[data-ms-archive-jump]').forEach(button => button.addEventListener('click', () => {
             const menu = page.querySelector('#ms-detail-menu');
-            if (menu.matches(':popover-open')) menu.hidePopover();
+            if (menu?.matches(':popover-open')) menu.hidePopover();
             const danger = page.querySelector('[data-ms-danger]');
             if (!danger) return;
             danger.open = true;
@@ -90,16 +90,38 @@
         const picker = page.querySelector('#ms-parent-picker');
         if (picker) {
             const search = picker.querySelector('[data-ms-parent-search]');
-            picker.addEventListener('toggle', event => {
-                if (event.newState === 'open') search.focus();
-            });
             const select = picker.querySelector('select');
+            const submit = picker.querySelector('button[type="submit"]');
+            const empty = picker.querySelector('[data-ms-parent-empty]');
             const options = [...select.options];
-            search.addEventListener('input', () => {
+            const more = page.querySelector('[data-ms-more-trigger]');
+            const initialSelection = select.options[select.selectedIndex];
+            let selection = initialSelection;
+
+            function filterParents() {
                 const term = search.value.trim().toLowerCase();
-                const value = select.value;
-                select.replaceChildren(...options.filter(option => option.value === value || option.textContent.toLowerCase().includes(term)));
-                if (value) select.value = value;
+                const matches = options.filter(option => option.textContent.toLowerCase().includes(term));
+                select.replaceChildren(...matches);
+                select.selectedIndex = matches.indexOf(selection);
+                empty.hidden = matches.length > 0;
+                submit.disabled = select.selectedIndex < 0;
+            }
+
+            page.querySelector('[data-ms-parent-open]').addEventListener('click', () => {
+                page.querySelector('#ms-detail-menu').hidePopover();
+                search.value = '';
+                selection = initialSelection;
+                filterParents();
+                picker.showModal();
+                search.focus();
+            });
+            picker.querySelectorAll('[data-ms-parent-close]').forEach(button =>
+                button.addEventListener('click', () => picker.close()));
+            picker.addEventListener('close', () => more?.focus({ preventScroll: true }));
+            search.addEventListener('input', filterParents);
+            select.addEventListener('change', () => {
+                selection = select.options[select.selectedIndex];
+                submit.disabled = select.selectedIndex < 0;
             });
         }
 

@@ -16,8 +16,8 @@
 .import-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 28px; border-bottom: 1px solid var(--import-line); }
 .import-section-heading p { margin: 0; font-size: .9rem; }
 .import-count, .import-status { display: inline-flex; border-radius: 99px; padding: 6px 12px; font-size: .8rem; font-weight: 700; background: var(--dash-blue-soft, #edefff); color: var(--dash-blue, #4652de); white-space: nowrap; }
-.import-status.is-ready { background: #e6f7ef; color: #167952; }
-.import-status.is-error { background: #fff0ee; color: #b83c32; }
+.import-status.is-ready { background: light-dark(#e6f7ef, color-mix(in srgb, #e6f7ef 12%, #161d29)); color: light-dark(#167952, color-mix(in srgb, #167952 29%, #edf1f8)); }
+.import-status.is-error { background: light-dark(#fff0ee, color-mix(in srgb, #fff0ee 12%, #161d29)); color: #b83c32; }
 .import-summary { display: flex; gap: 24px; flex-wrap: wrap; padding: 18px 28px; background: var(--dash-surface-alt, #f8f9fd); border-bottom: 1px solid var(--import-line); font-size: .9rem; }
 .import-error-text, .import-errors { color: #b83c32; }
 .import-explanation { margin: 0; padding: 18px 28px; font-size: .9rem; }
@@ -27,7 +27,7 @@
 .employee-import-page .company-table td { vertical-align: top; padding: 18px 24px; }
 .employee-import-page .company-table td > small { display: block; margin-top: 6px; color: var(--dash-muted, #718096); line-height: 1.5; }
 .import-errors { padding-left: 18px; font-size: .85rem; line-height: 1.5; margin: 10px 0 0; max-width: 300px; }
-.employee-import-page .import-warning { color: #8c6417; font-size: .85rem; max-width: 300px; }
+.employee-import-page .import-warning { color: light-dark(#8c6417, color-mix(in srgb, #8c6417 29%, #edf1f8)); font-size: .85rem; max-width: 300px; }
 .import-row-details summary { cursor: pointer; white-space: nowrap; color: var(--dash-blue, #4652de); font-weight: 600; border-radius: 8px; padding: 4px; }
 .import-row-details dl { min-width: 260px; margin: 12px 0 0; font-size: .8rem; }
 .import-row-details dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--import-line); }

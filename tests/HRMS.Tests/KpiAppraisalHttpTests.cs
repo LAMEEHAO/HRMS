@@ -38,7 +38,8 @@ public sealed partial class CompanyScopedAuthorizationTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult(SystemThemes.Normalize(http.HttpContext?.Request.Query["theme"].FirstOrDefault()??"blue"));
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState(SystemThemes.Normalize(http.HttpContext?.Request.Query["theme"].FirstOrDefault()??"blue"),SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
     [Fact]
     public async Task Kpi_Razor_pages_render_all_initial_routes_and_enforce_CSRF_role_scope_and_post_validation()

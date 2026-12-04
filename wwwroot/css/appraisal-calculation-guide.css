@@ -1,6 +1,7 @@
 .calculation-guide-page {
-    --guide-accent: var(--dash-blue-deep);
-    --guide-secondary: var(--dash-blue);
+    --guide-accent: var(--dash-blue);
+    --guide-ink: var(--dash-blue-dark);
+    --guide-secondary: color-mix(in srgb, #79c7bf 82%, var(--guide-accent));
     --guide-tint: var(--dash-blue-soft);
     --guide-line: var(--dash-border);
     --guide-track: var(--dash-accent-border);
@@ -21,12 +22,12 @@
 }
 .guide-info {
     display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-    background: var(--guide-tint); color: var(--guide-accent); border-radius: 12px;
+    background: var(--guide-tint); color: var(--guide-ink); border-radius: 12px;
 }
 .appraisal-guide .guide-info p { color: inherit; }
 .guide-icon {
     display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px;
-    background: var(--guide-tint); color: var(--guide-accent); border-radius: 10px;
+    background: var(--guide-tint); color: var(--guide-ink); border-radius: 10px;
 }
 .guide-sections {
     display: flex; position: sticky; top: var(--guide-sticky); z-index: 4; gap: 6px; padding: 6px 4px;
@@ -38,7 +39,7 @@
     color: var(--dash-ink); font-size: clamp(11px, 1.35vw, 14px); font-weight: 600;
     white-space: nowrap; text-decoration: none;
 }
-.guide-sections a[aria-current] { color: #fff; background: var(--guide-accent); }
+.guide-sections a[aria-current] { color: light-dark(#fff, #11151e); background: var(--guide-accent); }
 .guide-section-indicator {
     position: absolute; bottom: 1px; height: 2px; inset-inline-start: 0; width: var(--guide-indicator-width, 0);
     transform: translateX(var(--guide-indicator-left, 0)); background: var(--guide-accent);
@@ -81,7 +82,7 @@
 .guide-chip {
     display: inline-flex; align-items: center; gap: 4px; justify-self: start;
     padding: 3px 8px; border-radius: 999px; background: var(--guide-tint);
-    color: var(--guide-accent); font-size: 12px; font-weight: 650; white-space: nowrap;
+    color: var(--guide-ink); font-size: 12px; font-weight: 650; white-space: nowrap;
 }
 .appraisal-guide .guide-icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; }
 .appraisal-guide button svg { vertical-align: middle; }
@@ -91,7 +92,7 @@
     border-inline-start: 1px solid var(--guide-line); color: var(--dash-ink);
 }
 .appraisal-guide-result > span { color: var(--dash-muted); font-size: 13px; font-weight: 650; }
-.appraisal-guide-result strong { color: var(--guide-accent); font-size: 36px; line-height: 1.1; }
+.appraisal-guide-result strong { color: var(--guide-ink); font-size: 36px; line-height: 1.1; }
 .appraisal-guide-result strong small { font-size: 15px; }
 .guide-gauge {
     display: grid; place-items: center; justify-self: center; position: relative; width: 160px;
@@ -123,7 +124,7 @@
 [data-copy-status]:empty { display: none; }
 .guide-formula {
     display: flex; justify-content: space-between; align-items: center; gap: 4px;
-    padding: 7px 9px; border-radius: 8px; background: var(--guide-tint); color: var(--guide-accent);
+    padding: 7px 9px; border-radius: 8px; background: var(--guide-tint); color: var(--guide-ink);
     font-size: 13px; font-weight: 700; overflow-wrap: anywhere;
 }
 .appraisal-guide-toolbar { justify-content: flex-start; align-items: end; gap: 12px 16px; }
@@ -133,7 +134,7 @@
 }
 .appraisal-guide-toolbar [data-kpi-target] { width: 100%; min-width: 0; box-sizing: border-box; }
 .appraisal-guide-toolbar .guide-chip { min-height: 32px; box-sizing: border-box; margin-block-end: calc((2.8rem - 32px) / 2); }
-.appraisal-guide-toolbar [data-add-branch] { border: 1px solid var(--guide-control-line); color: var(--guide-accent); }
+.appraisal-guide-toolbar [data-add-branch] { border: 1px solid var(--guide-control-line); color: var(--guide-ink); }
 .appraisal-guide-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 202px), 1fr)); gap: 10px; }
 .appraisal-guide-branch {
     display: grid; gap: 9px; min-width: 0; padding: 10px;
@@ -150,7 +151,7 @@
 .guide-track[data-invalid]::after { display: none; }
 .guide-met { color: color-mix(in srgb, var(--dash-green) 35%, var(--dash-ink)); background: color-mix(in srgb, var(--dash-green) 12%, var(--dash-surface)); }
 .guide-missed { color: color-mix(in srgb, var(--dash-amber) 35%, var(--dash-ink)); background: color-mix(in srgb, var(--dash-amber) 16%, var(--dash-surface)); }
-.appraisal-guide :is([data-guide-validation], [data-zero-total], input[aria-invalid=true]) { color: #9e251c; font-size: 13px; }
+.appraisal-guide :is([data-guide-validation], [data-zero-total], input[aria-invalid=true]) { color: light-dark(#9e251c, color-mix(in srgb, #9e251c 29%, #edf1f8)); font-size: 13px; }
 .guide-rollups { border-top: 1px solid var(--guide-line); padding-top: 12px; }
 .guide-rollups summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 650; list-style: none; padding: 4px; }
 .guide-rollups summary::-webkit-details-marker { display: none; }

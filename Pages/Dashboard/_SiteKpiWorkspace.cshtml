@@ -23,12 +23,12 @@
     string ScoreState(decimal? score) => score is >= 100 ? "met" : score.HasValue ? "behind" : "missing";
 }
 <div class="site-workspace" data-site-workspace>
-    <div class="site-tiles" role="group" aria-label="@L["Filter objectives by status"]">
+    <div class="site-tiles appraisal-metric-grid" role="group" aria-label="@L["Filter objectives by status"]">
         @foreach (var (key, label, count, icon) in tiles)
         {
-            <button type="button" class="site-tile" data-site-status="@key" data-empty="@(count == 0 ? "true" : null)" aria-pressed="@(key == "all" ? "true" : "false")">
-                <span class="site-tile-icon" data-kpi-status="@icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-site-count="@key">@count</strong><small>@L[label]</small></span>
+            <button type="button" data-dashboard-press-card class="site-tile appraisal-metric" data-site-status="@key" data-empty="@(count == 0 ? "true" : null)" aria-pressed="@(key == "all" ? "true" : "false")">
+                <span class="site-tile-icon appraisal-metric-icon" data-kpi-status="@icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-site-count="@key">@count</strong></span>
             </button>
         }
     </div>

@@ -1,89 +1,286 @@
 @model (HrmsLogin.Pages.Dashboard.AppraisalsModel Page, HrmsLogin.Services.AppraisalCycleRow Row, string DrawerId)
+@using System.Globalization
 @using HrmsLogin.Pages.Dashboard
 @{
     var setup = Model.Page;
     var row = Model.Row;
     var cycle = row.Cycle;
     var legacy = cycle.WorkflowVersion == 1;
-    var active = cycle.WorkflowState is "DRAFT" or "OPEN";
+    var draft = !legacy && cycle.WorkflowState == "DRAFT";
+    var editable = !legacy && (cycle.WorkflowState is "DRAFT" or "OPEN") && setup.Can("edit", "cycle.manage");
+    var canDuplicate = !legacy && setup.Can("create", "cycle.manage");
     var stage = legacy ? "LEGACY" : cycle.WorkflowState;
     var titleId = Model.DrawerId + "-title";
+    var transitionId = Model.DrawerId + "-transition";
     var editLink = setup.Link("cycle", cycle.Id);
-    var operation = cycle.WorkflowState switch
+    var operation = legacy ? ("", "") : cycle.WorkflowState switch
     {
-        "DRAFT" when setup.Can("edit", "cycle.open") => ("open-cycle", L["Open cycle"].Value),
+        "DRAFT" when setup.Can("edit", "cycle.open") && cycle.CanOpenAs(setup.Actor.UserId) => ("open-cycle", L["Open cycle"].Value),
         "OPEN" when setup.Can("edit", "cycle.close") => ("close-cycle", L["Close cycle"].Value),
-        "CLOSED" when setup.Can("edit", "cycle.open") => ("reopen-cycle", L["Reopen cycle"].Value),
+        "CLOSED" when setup.Can("edit", "cycle.open") && cycle.CanOpenAs(setup.Actor.UserId) => ("reopen-cycle", L["Reopen cycle"].Value),
         _ => ("", "")
     };
+    var canOpen = operation.Item1 == "open-cycle";
+    var canAssign = !legacy && (stage is "DRAFT" or "OPEN") && row.Participants == 0
+        && setup.Can("edit", "assign") && setup.CanViewIndividualRegister;
+    var assignLink = Url.Page("/Dashboard/Appraisals", new { roleDashboard = setup.Definition.Slug,
+        section = "staff-scorecard", Mode = "assign", Id = cycle.Id, AssignmentWizard = true });
+    var primaryOpen = canOpen && row.Participants > 0;
+    var menuTransition = operation.Item1.Length > 0 && !primaryOpen;
+    var phases = new (string Field, string Label, DateOnly? Date)[] {
+        ("GoalsDue", "Goal agreement", cycle.GoalsDue), ("SelfDue", "Self-assessment", cycle.SelfDue),
+        ("ManagerDue", "Manager review", cycle.ManagerDue), ("FinalizationDue", "HR finalization", cycle.FinalizationDue)
+    };
+    var dates = new[] { ("PeriodStart", "Review period starts", (DateOnly?)cycle.PeriodStart), ("PeriodEnd", "Review period ends", (DateOnly?)cycle.PeriodEnd) }.Concat(phases).ToArray();
+    var dated = phases.Where(p => p.Date.HasValue).ToArray();
+    var duplicates = dated.GroupBy(p => p.Date!.Value).Where(g => g.Count() > 1).ToArray();
+    var shortStages = new HashSet<string>();
+    var previousDate = cycle.PeriodStart;
+    foreach (var phase in dated)
+    {
+        var gap = phase.Date!.Value.DayNumber - previousDate.DayNumber;
+        if (gap is >= 0 and < 3 || duplicates.Any(group => group.Key == phase.Date))
+            shortStages.Add(phase.Field);
+        previousDate = phase.Date.Value;
+    }
+    var schedule = dates.Where(date => !legacy || date.Item1 is "PeriodStart" or "PeriodEnd")
+        .OrderBy(date => date.Item3 ?? DateOnly.MaxValue)
+        .ThenBy(date => date.Item1 == "PeriodEnd");
+    string Display(DateOnly? value) => value?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) ?? L["Not scheduled"].Value;
 }
-<dialog class="appraisal-cycle-drawer appraisal-cycle-modal" id="@Model.DrawerId" aria-labelledby="@titleId">
-    <header>
-        <div>
-            <span class="cycle-modal-code">@cycle.CycleCode</span>
-            <h2 id="@titleId" tabindex="-1">@cycle.CycleName</h2>
-            <span class="appraisal-badge" data-cycle-stage="@stage">@(legacy ? L["Historical"].Value : AppraisalsModel.Label(stage))</span>
+<dialog class="appraisal-cycle-drawer appraisal-cycle-modal cycle-detail-dialog" id="@Model.DrawerId" aria-labelledby="@titleId">
+    <header class="cycle-detail-header">
+        <div class="cycle-detail-identity">
+            <code class="cycle-detail-chip">@cycle.CycleCode</code>
+            <h2 id="@titleId" tabindex="-1" title="@cycle.CycleName">@cycle.CycleName</h2>
+            <span class="appraisal-badge" data-cycle-stage="@stage">
+                @await Html.PartialAsync("_CorporateKpiIcon", stage switch { "DRAFT" => "draft", "OPEN" => "missing", "CLOSED" => "met", _ => "lock" })
+                @(legacy ? L["Historical"].Value : AppraisalsModel.Label(stage))
+            </span>
         </div>
-        <button class="cycle-modal-close" type="button" data-close-cycle-drawer aria-label="@L["Close cycle summary"]"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-    </header>
-    <section aria-label="@L["Cycle schedule"]">
-        <h3>@L["Schedule"]</h3>
-        <dl>
-            <div><dt>@L["Review period"]</dt><dd>@cycle.PeriodStart.ToString("dd MMM yyyy") – @cycle.PeriodEnd.ToString("dd MMM yyyy")</dd></div>
-            @if (!legacy)
+        <div class="cycle-detail-header-actions">
+            <a class="dashboard-button company-cancel-button" href="@editLink" data-appraisal-create="@(editable ? "cycle-edit" : null)" aria-haspopup="@(editable ? "dialog" : null)">@(editable ? L["Edit cycle"] : L["See details"])</a>
+            @if (canDuplicate || menuTransition)
             {
-                <div><dt>@L["Goal agreement"]</dt><dd>@(cycle.GoalsDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
-                <div><dt>@L["Self-assessment"]</dt><dd>@(cycle.SelfDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
-                <div><dt>@L["Manager review"]</dt><dd>@(cycle.ManagerDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
-                <div><dt>@L["HR finalization"]</dt><dd>@(cycle.FinalizationDue?.ToString("dd MMM yyyy") ?? L["Not scheduled"].Value)</dd></div>
+                <details class="cycle-detail-menu">
+                    <summary class="cycle-modal-close" aria-label="@L["Cycle actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</summary>
+                    <div>
+                        @if (canDuplicate) { <a href="@setup.CopySetupLink("cycle", cycle.Id)">@L["Duplicate"]</a> }
+                        @if (menuTransition) { <a href="#@transitionId" data-cycle-transition-link>@operation.Item2</a> }
+                    </div>
+                </details>
             }
-        </dl>
-    </section>
-    <section aria-label="@L["Participant progress"]">
-        <h3>@L["Participant progress"]</h3>
-        @if (legacy)
-        {
-            <p>@row.Participants historical appraisal(s)</p>
-        }
-        else
-        {
-            <p><strong>@L["{0} of {1}", row.Finalized, row.Participants]</strong> @L["finalized"] · @L["{0} awaiting acknowledgement", row.AwaitingAcknowledgement]</p>
-            @if (row.Participants > 0)
-            {
-                <progress value="@row.Finalized" max="@row.Participants" aria-label="@L["Finalized appraisals"]"></progress>
-            }
-        }
-    </section>
-    <div class="appraisal-actions">
-        <a class="dashboard-button company-cancel-button" href="@editLink">@L["See details"]</a>
+            <button class="cycle-modal-close" type="button" data-close-cycle-drawer aria-label="@L["Close cycle summary"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+        </div>
         @if (!legacy)
         {
-            <a class="dashboard-button company-cancel-button" href="@setup.Link("progress", cycle.Id)">@L["View participant progress"]</a>
+            <ol class="cycle-detail-lifecycle" aria-label="@L["Cycle lifecycle"]">
+                @foreach (var (key, name, help) in new[] { ("DRAFT", "Draft", "Prepare the schedule and choose cycle managers."), ("OPEN", "Open", "Participants can work through their appraisal stages."), ("CLOSED", "Closed", "The review cycle is closed.") })
+                {
+                    <li aria-current="@(stage == key ? "step" : null)" title="@L[help]">@L[name]</li>
+                }
+            </ol>
         }
-    </div>
-    @if (!legacy && active && setup.Can("edit", "cycle.manage"))
-    {
-        <section data-cycle-shift="@cycle.Id" aria-label="@L["Preview a date change"]" hidden>
-            <h3>@L["Shift schedule"]</h3>
-            <p>@L["Move all dates together by up to 30 days. Review the new dates before saving."]</p>
-            <label><span>@L["Days earlier or later"]</span><input type="range" min="-30" max="30" step="1" value="0" aria-valuetext="No change" /></label>
-            <output aria-hidden="true">@L["No change"]</output>
-            <a class="dashboard-button company-cancel-button" href="@editLink" data-smooth-navigation="off">@L["Review dates"]</a>
-        </section>
-    }
-    @if (!legacy && operation.Item1 == "open-cycle" && row.Participants == 0)
-    {
-        <p class="appraisal-muted">@L["Assign an eligible employee in Individual Appraisals while the cycle is still a draft. You can open the cycle after the first assignment."]</p>
+    </header>
 
-    }
-    else if (!legacy && operation.Item1.Length > 0)
+    @if (draft || canAssign)
     {
-        @if (operation.Item1 == "close-cycle") { <p class="cycle-feedback-warning">@L["Check linked feedback before closing. Feedback rounds are not automatically finished or cancelled."]</p><a class="dashboard-button company-cancel-button" href="@editLink">@L["Check cycle and feedback"]</a> }
-        <form method="post" class="appraisal-form appraisal-roadmap-transition" data-confirm="@L["Change this cycle's state? Participant and completion checks will run before saving."]">
+        <div class="cycle-detail-next">
+            @await Html.PartialAsync("_CorporateKpiIcon", "info")
+            <span>@(canAssign ? L["Assign employees to start this cycle."] : canOpen ? L["Ready to open"] : L["A selected cycle manager with Open cycle permission can open this cycle."])</span>
+        </div>
+    }
+    @if (canOpen || (!draft && operation.Item1.Length > 0))
+    {
+        <form id="@transitionId" method="post" action="@editLink" asp-antiforgery="true" class="appraisal-form cycle-detail-transition" hidden="@menuTransition" data-confirm="@L["Change this cycle's state? Participant and completion checks will run before saving."]">
             <input type="hidden" name="Input.Id" value="@cycle.Id" />
             <input type="hidden" name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" />
+            @if (operation.Item1 == "close-cycle")
+            {
+                <p>@L["Check linked feedback before closing. Feedback rounds are not automatically finished or cancelled."] <a href="@editLink">@L["Check cycle and feedback"]</a></p>
+            }
             <label><span>@L["Reason for changing stage"]</span><input name="Input.Reason" required maxlength="1000" /></label>
-            <button class="dashboard-button company-primary-button" name="operation" value="@operation.Item1">@operation.Item2</button>
+            @if (menuTransition) { <button class="dashboard-button company-primary-button" name="operation" value="@operation.Item1">@operation.Item2</button> }
         </form>
+    }
+
+    <div class="cycle-detail-body">
+        <section aria-label="@L["Cycle schedule"]">
+            <h3>@L["Schedule"]</h3>
+            @if (cycle.TemplateVersionId is long templateId)
+            {
+                <div class="cycle-detail-template">
+                    @if (setup.CycleTemplateCodes.TryGetValue(templateId, out var code)) { <code class="cycle-detail-chip">@code</code> }
+                    <a class="cycle-detail-ghost" href="@setup.Link("template", templateId)" data-appraisal-create="template-detail" aria-haspopup="dialog">@L["View template"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-up-right")</a>
+                </div>
+            }
+            <ol class="cycle-detail-phases" role="list">
+                @foreach (var (field, label, date) in schedule)
+                {
+                    var boundary = field is "PeriodStart" or "PeriodEnd";
+                    <li class="@(boundary ? "is-boundary" : null)">
+                        <strong>@L[label]</strong>
+                        <span>@Display(date)</span>
+                        @if (!boundary && date is DateOnly deadline)
+                        {
+                            var days = deadline.DayNumber - setup.Today.DayNumber;
+                            <small class="cycle-detail-chip @(shortStages.Contains(field) ? "is-warning" : null)" title="@(shortStages.Contains(field) ? L["This stage has a short gap or shares a deadline."] : null)">@(days == 0 ? L["Today"] : days == 1 ? L["Tomorrow"] : days == -1 ? L["Yesterday"] : days > 0 ? L["In {0} days", days] : L["{0} days ago", -days])</small>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (!legacy)
+            {
+                @foreach (var group in duplicates)
+                {
+                    <div class="cycle-detail-repeat"><span class="cycle-detail-chip is-warning">@(group.Count() == phases.Length ? L["All deadlines fall on {0}", Display(group.Key)] : L["{0} deadlines fall on {1}", group.Count(), Display(group.Key)])</span>
+                    @if (editable) { <a href="@editLink" data-appraisal-create="cycle-edit" data-editor-title="@L["Edit cycle"]" aria-haspopup="dialog">@L["Stagger dates"]</a> }</div>
+                }
+            }
+        </section>
+
+        <section class="cycle-detail-participants" aria-label="@L["Participant progress"]">
+                <h3>@L["Participant progress"]</h3>
+                @if (!legacy && setup.RoadmapFeedbackTotals != null)
+                {
+                    <h4 class="cycle-detail-progress-heading">@L["Individual appraisals"]</h4>
+                }
+                <dl class="cycle-detail-stats">
+                    @foreach (var (label, icon, value) in new[] { ("Participants", "user-check", row.Participants), ("Finalized", "met", row.Finalized), ("Awaiting ack.", "missing", row.AwaitingAcknowledgement) })
+                    {
+                        <div>
+                            <span class="cycle-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                            <dt title="@(icon == "missing" ? L["Awaiting acknowledgement"] : null)">@(icon == "missing" ? L["Awaiting ack."] : L[label])</dt>
+                            <dd>@value</dd>
+                        </div>
+                    }
+                </dl>
+                <p class="cycle-detail-progress-label">@L["{0} of {1} finalized", row.Finalized, row.Participants]</p>
+                <progress value="@row.Finalized" max="@Math.Max(1, row.Participants)" aria-label="@L["Finalized appraisals"]"></progress>
+                @if (row.Participants == 0)
+                {
+                    <div class="cycle-detail-empty">
+                        <span class="cycle-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user-check")</span>
+                        <div>
+                            <strong>@L["No participants yet"]</strong>
+                            @if (canAssign)
+                            {
+                                <p>@L["Assign employees to start this cycle."]</p>
+                                <a class="dashboard-button company-primary-button" href="@assignLink">@L["Assign employees"]</a>
+                            }
+                        </div>
+                    </div>
+                }
+                else if (!legacy)
+                {
+                    <a class="dashboard-button company-cancel-button" href="@setup.Link("progress", cycle.Id)">@L["View participant progress"]</a>
+                }
+                @if (!legacy && setup.RoadmapFeedbackTotals is { } totals)
+                {
+                    var canCreateRound = setup.CanCreateCycleFeedback && cycle.IsActive && stage != "CLOSED";
+                    var feedback = totals.GetValueOrDefault(cycle.Id) ?? new HrmsLogin.Services.CycleFeedbackTotals(0, 0, 0, 0);
+                    <section class="cycle-detail-feedback" aria-label="@L["360° feedback"]">
+                        <div class="cycle-detail-feedback-heading">
+                            <h4 class="cycle-detail-progress-heading">@L["360° feedback"]</h4>
+                            <a class="cycle-detail-ghost" href="@setup.FeedbackLink(cycle: cycle.Id)">@L["View 360° feedback"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+                        </div>
+                        @if (feedback.Rounds == 0)
+                        {
+                            <div class="cycle-detail-empty">
+                                <span class="cycle-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", "messages")</span>
+                                <div>
+                                    <strong>@L["No 360° feedback rounds yet"]</strong>
+                                    @if (canCreateRound)
+                                    {
+                                        <p>@L["Choose reviewees and reviewers for this cycle."]</p>
+                                        <a class="dashboard-button company-primary-button" href="@setup.FeedbackLink(create: true, cycle: cycle.Id)"><span class="appraisal-action-plus">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Create 360° round"]</a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <dl class="cycle-detail-stats">
+                                @foreach (var (label, icon, value) in new[]
+                                {
+                                    ("Rounds", "messages", feedback.Rounds.ToString()),
+                                    ("Responses submitted", "mail", $"{feedback.Submitted} / {feedback.Assigned}"),
+                                    ("Summaries released", "met", feedback.Released.ToString())
+                                })
+                                {
+                                    <div>
+                                        <span class="cycle-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                                        <dt>@L[label]</dt>
+                                        <dd>@value</dd>
+                                    </div>
+                                }
+                            </dl>
+                            @if (feedback.Assigned > 0)
+                            {
+                                <progress value="@feedback.Submitted" max="@feedback.Assigned" aria-label="@L["360° feedback responses submitted"]"></progress>
+                            }
+                        }
+                        @if (feedback.Rounds > 0 && canCreateRound)
+                        {
+                            <a class="dashboard-button company-cancel-button cycle-detail-create-feedback"
+                               href="@setup.FeedbackLink(create: true, cycle: cycle.Id)"><span class="appraisal-action-plus">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Create 360° round"]</a>
+                        }
+                    </section>
+                }
+            </section>
+            @if (editable)
+            {
+                <details class="cycle-detail-shift" data-cycle-shift="@cycle.Id" hidden>
+                    <summary>@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down") <strong>@L["Shift schedule"]</strong><small>@L["Move all dates by up to 30 days"]</small></summary>
+                    <label><span>@L["Days earlier or later"]</span><input type="range" min="-30" max="30" step="1" value="0" aria-valuetext="@L["No change"]" /></label>
+                    <div class="cycle-shift-ticks" aria-hidden="true"><span>−30</span><span>−15</span><span>0</span><span>+15</span><span>+30</span></div>
+                    <div class="cycle-shift-controls">
+                        <button type="button" data-shift-step="-1" class="cycle-modal-close" aria-label="@L["Shift one day earlier"]">−</button>
+                        <div class="cycle-shift-number">
+                            <input type="number" data-shift-number min="-30" max="30" step="1" value="0" aria-label="@L["Days to shift"]" />
+                            <span aria-hidden="true">@L["days"]</span>
+                        </div>
+                        <button type="button" data-shift-step="1" class="cycle-modal-close" aria-label="@L["Shift one day later"]">+</button>
+                        <output aria-live="polite">@L["No change"]</output>
+                    </div>
+                    <form method="post" action="@editLink" asp-antiforgery="true" data-shift-save data-confirm="@L["Apply these dates to the cycle?"]">
+                        <input type="hidden" name="Input.Id" value="@cycle.Id" />
+                        <input type="hidden" name="Input.Version" value="@Convert.ToBase64String(cycle.RowVersion)" />
+                        <input type="hidden" name="Input.Code" value="@cycle.CycleCode" />
+                        <input type="hidden" name="Input.Name" value="@cycle.CycleName" />
+                        <input type="hidden" name="Input.TemplateVersionId" value="@cycle.TemplateVersionId" />
+                        <p class="cycle-shift-hint" data-shift-hint>@L["Move the slider to preview new dates"]</p>
+                        <dl class="cycle-shift-preview" data-shift-preview hidden>
+                            @foreach (var (field, label, date) in dates)
+                            {
+                                var iso = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                                <div data-shift-date="@iso"><dt>@L[label]</dt><dd><del>@Display(date)</del> <span aria-hidden="true">→</span> <span data-shift-after>@Display(date)</span></dd>
+                                    <input type="hidden" name="Input.@field" value="@iso" />
+                                </div>
+                            }
+                        </dl>
+                        @if (stage == "OPEN")
+                        {
+                            <label data-shift-reason hidden><span>@L["Reason (required for open-cycle changes)"]</span><input name="Input.Reason" required maxlength="1000" disabled /></label>
+                        }
+                        <div class="appraisal-actions">
+                            <button type="submit" class="dashboard-button company-primary-button" name="operation" value="save-cycle" data-shift-apply hidden>@L["Apply shift"]</button>
+                            <button class="cycle-detail-ghost" type="button" data-shift-reset>@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Reset"]</button>
+                        </div>
+                    </form>
+                </details>
+            }
+            else if (!legacy && stage == "CLOSED")
+            {
+                <div class="cycle-detail-shift cycle-detail-shift-disabled" tabindex="0" aria-disabled="true" title="@L["Closed cycles are read-only."]">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "lock") <strong>@L["Shift schedule"]</strong><small>@L["Closed cycles are read-only."]</small>
+                </div>
+            }
+    </div>
+    @if (primaryOpen)
+    {
+        <footer class="cycle-detail-footer">
+            <button class="dashboard-button company-primary-button" form="@transitionId" name="operation" value="open-cycle">@L["Open cycle"]</button>
+        </footer>
     }
 </dialog>

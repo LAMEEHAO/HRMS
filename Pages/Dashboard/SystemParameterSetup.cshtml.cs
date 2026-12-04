@@ -98,6 +98,40 @@ public sealed class SystemParameterSetupModel(
         return Page();
     }
 
+    public async Task<IActionResult> OnPostSavePaletteAsync(
+        string roleDashboard, long companyId, string? theme, string? customColor,
+        [FromServices] ISystemThemeService themes, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        ResolveParameterScope();
+        if (!CanEdit || IsGlobalDefaults || ParameterCompanyId is not { } selectedCompanyId) return Forbid();
+        string? error = null;
+        if (companyId != selectedCompanyId)
+            error = Loc.T("Your active company changed. Reload this page before saving.");
+        else if (!SystemThemes.IsAllowed(theme) ||
+            (SystemThemes.Normalize(theme) == SystemThemes.Custom && !SystemThemes.IsValidColor(customColor)))
+            error = Loc.T("Choose an available palette and a valid custom colour.");
+
+        if (error is null)
+            await themes.SetCompanyThemeAsync(selectedCompanyId, theme!, customColor, CurrentUserId(), cancellationToken);
+
+        if (Request.Headers.Accept.Any(value => value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            if (error is not null) return BadRequest(new { message = error });
+            return new JsonResult(new
+            {
+                theme = SystemThemes.Normalize(theme),
+                customColor = SystemThemes.NormalizeColor(customColor),
+                message = Loc.T("Company palette updated.")
+            });
+        }
+
+        if (error is not null) ErrorMessage = error;
+        else SuccessMessage = Loc.T("Company palette updated.");
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = "company" });
+    }
+
     public async Task<IActionResult> OnPostSaveEmailSettingsAsync(
         string roleDashboard, CancellationToken cancellationToken)
     {

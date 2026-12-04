@@ -133,3 +133,8 @@
 {
     @await Html.PartialAsync("_CorporateKpiDrawer", (Model, row))
 }
+
+@if (Model.FocusedCorporateKpi is { } focused && !Model.Objectives.Any(row => row.Goal.Id == focused.Goal.Id))
+{
+    @await Html.PartialAsync("_CorporateKpiDrawer", (Model, focused))
+}

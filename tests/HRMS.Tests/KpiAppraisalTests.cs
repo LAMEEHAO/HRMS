@@ -35,6 +35,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var releaseMigration = await File.ReadAllTextAsync(Path.Combine(migration, "212_AppraisalResultRelease.sql"));
         await db.Database.ExecuteSqlRawAsync(releaseMigration);
         await db.Database.ExecuteSqlRawAsync(releaseMigration);
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "213_AppraisalCycleManagers.sql")));
     }
     private sealed record KpiScenario(long Company,long OtherCompany,long Role,long Employee,long Manager,long Hr,long EmployeeUser,long ManagerUser,long HrUser);
     private async Task<KpiScenario> KpiSeed()
@@ -62,11 +63,15 @@ public sealed partial class CompanyScopedAuthorizationTests
         var template=await hr.ExecuteAsync("appraisal-cycles","save-template",KpiTemplate());
         var v=await db.Set<AppraisalFormVersion>().SingleAsync(v=>v.Id==template);
         await hr.ExecuteAsync("appraisal-cycles","publish-template",new(){Id=v.Id,Version=Convert.ToBase64String(v.RowVersion),Reason="Approved synthetic scoring"});
-        var cycle=await hr.ExecuteAsync("appraisal-cycles","save-cycle",new(){Name="Fictional annual cycle",Code=Guid.NewGuid().ToString("N"),TemplateVersionId=template,PeriodStart=Today,PeriodEnd=Today.AddDays(30),GoalsDue=Today.AddDays(2),SelfDue=Today.AddDays(30),ManagerDue=Today.AddDays(35),FinalizationDue=Today.AddDays(40)});
+        var cycle=await hr.ExecuteAsync("appraisal-cycles","save-cycle",new(){Name="Fictional annual cycle",Code=Guid.NewGuid().ToString("N"),TemplateVersionId=template,SetCycleManagers=true,CycleManagerIds=[s.ManagerUser,s.HrUser],PeriodStart=Today,PeriodEnd=Today.AddDays(30),GoalsDue=Today.AddDays(2),SelfDue=Today.AddDays(30),ManagerDue=Today.AddDays(35),FinalizationDue=Today.AddDays(40)});
         var c=await db.Set<AppraisalCycle>().SingleAsync(c=>c.Id==cycle);
-        var appraisal=await hr.ExecuteAsync("appraisal-cycles","assign",new(){CycleId=cycle,Version=Convert.ToBase64String(c.RowVersion),EmployeeId=s.Employee,ReviewerId=s.Manager});
+        var open = new AppraisalEdit { Id = cycle, Version = Convert.ToBase64String(c.RowVersion), Reason = "Open synthetic cycle" };
+        var employee = KpiService(db, s.EmployeeUser, s.Company, out _);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => employee.ExecuteAsync("appraisal-cycles", "open-cycle", open));
+        var delegateManager = KpiService(db, s.ManagerUser, s.Company, out _);
+        await delegateManager.ExecuteAsync("appraisal-cycles", "open-cycle", open);
         c=await db.Set<AppraisalCycle>().SingleAsync(c=>c.Id==cycle);
-        await hr.ExecuteAsync("appraisal-cycles","open-cycle",new(){Id=cycle,Version=Convert.ToBase64String(c.RowVersion),Reason="Open synthetic cycle"});
+        var appraisal=await hr.ExecuteAsync("appraisal-cycles","assign",new(){CycleId=cycle,Version=Convert.ToBase64String(c.RowVersion),EmployeeId=s.Employee,ReviewerId=s.Manager});
         return(template,cycle,appraisal);
     }
     private static async Task<AppraisalEdit> KpiEdit(HrmsDbContext db,long id)=>new(){Id=id,Version=Convert.ToBase64String((await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==id)).RowVersion),Reason="Synthetic workflow decision"};

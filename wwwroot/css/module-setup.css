@@ -1,10 +1,10 @@
 .module-setup-redesign {
-    --ms-border: #e2e5ee;
+    --ms-border: light-dark(#e2e5ee, var(--appearance-dark-border, #3d485c));
     --ms-ink: var(--dash-blue-dark);
     --ms-tint: var(--dash-blue-soft);
     --ms-primary: var(--dash-blue-dark);
-    --ms-danger: #941f26;
-    --ms-danger-soft: #fff2f1;
+    --ms-danger: light-dark(#941f26, #ffb4bd);
+    --ms-danger-soft: light-dark(#fff2f1, #392830);
 }
 html[data-theme="custom"] .module-setup-redesign {
     --ms-ink: color-mix(in srgb, var(--dash-blue) 24%, var(--dash-ink));
@@ -32,7 +32,7 @@ html[data-theme="custom"] .module-setup-redesign {
 .module-setup-redesign .company-primary-button {
     background: var(--ms-primary);
     border-color: var(--ms-primary);
-    color: #fff;
+    color: light-dark(#fff, #11151e);
     box-shadow: none;
     display: inline-flex;
     align-items: center;
@@ -81,7 +81,7 @@ html[data-theme="custom"] .module-setup-redesign {
     min-width: 0;
     border: 1px solid var(--ms-border);
     border-radius: 12px;
-    background: #fff;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
 }
 .module-setup-redesign .ms-catalog-filters {
     display: flex;
@@ -115,7 +115,7 @@ html[data-theme="custom"] .module-setup-redesign {
 }
 .ms-status-chips small, .ms-child-count {
     color: var(--ms-ink);
-    background: color-mix(in srgb, var(--ms-tint), white 55%);
+    background: light-dark(color-mix(in srgb, var(--ms-tint), white 55%), var(--dash-surface));
     border-radius: 999px;
     padding: 1px 5px;
     font-size: 11px;
@@ -129,7 +129,7 @@ html[data-theme="custom"] .module-setup-redesign {
     padding: 3px 8px;
     padding-inline-start: calc(8px + var(--ms-depth) * var(--ms-indent));
 }
-.module-setup-redesign .ms-tree-row:hover { background: color-mix(in srgb, var(--ms-tint), white 45%); }
+.module-setup-redesign .ms-tree-row:hover { background: light-dark(color-mix(in srgb, var(--ms-tint), white 45%), var(--appearance-dark-hover)); }
 .module-setup-redesign .ms-tree-row.selected { background: var(--ms-tint); box-shadow: inset 2px 0 var(--ms-primary); }
 .module-setup-redesign .ms-tree-row.ancestor-hidden { opacity: 1; }
 .module-setup-redesign .ms-tree-item > .ms-tree-children { position: relative; }
@@ -198,6 +198,16 @@ html[data-theme="custom"] .module-setup-redesign {
     border: 0;
     align-items: baseline;
 }
+.module-setup-redesign .ms-module-detail .ms-detail-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin-bottom: 16px;
+}
+.module-setup-redesign .ms-module-detail .ms-detail-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.ms-detail-facts > .ms-detail-wide { grid-column: 1 / -1; }
+.ms-detail-facts code { font-size: 13px; }
+.ms-detail-facts .ms-copy-route { max-width: 100%; }
+.ms-detail-facts .ms-copy-route svg { flex: none; width: 14px; height: 14px; }
 .module-setup-redesign .ms-module-detail .company-details-list .span-two { grid-template-columns: minmax(0, 1fr); }
 .module-setup-redesign .company-details-list dt { margin: 0; color: var(--dash-muted); font-size: 14px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .module-setup-redesign .company-details-list dd { margin: 0; min-width: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
@@ -218,24 +228,68 @@ html[data-theme="custom"] .module-setup-redesign {
     position: sticky;
     bottom: 0;
     padding: 9px 12px;
-    background: #fff;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
     border-top: 1px solid var(--ms-border);
     z-index: 2;
 }
 .module-setup-redesign .ms-detail-actions > .ms-icon-button { flex: 0 0 34px; margin-inline-start: auto; }
 .ms-detail-actions .dashboard-button { white-space: nowrap; }
-.ms-more-actions, .module-setup-redesign #ms-parent-picker {
-    max-width: calc(100vw - 28px);
-    padding: 8px;
+.ms-more-actions {
+    width: min(200px, calc(100vw - 28px));
+    padding: 6px;
     border: 1px solid var(--ms-border);
     border-radius: 12px;
-    background: #fff;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
     box-shadow: 0 10px 24px rgb(24 34 45 / 16%);
 }
-.ms-more-actions:popover-open, .module-setup-redesign #ms-parent-picker:popover-open { display: grid; gap: 6px; }
-.ms-more-actions > form > button { width: 100%; }
-.module-setup-redesign #ms-parent-picker { width: min(360px, calc(100vw - 28px)); }
-.ms-move-parent label { display: grid; gap: 4px; font-size: 14px; }
+.ms-more-actions:popover-open { display: grid; gap: 3px; }
+.ms-more-actions :is(.dashboard-button, .ms-ghost) {
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+}
+.ms-more-actions :is(.dashboard-button, .ms-ghost):hover {
+    background: var(--dash-blue-soft);
+    transform: none;
+}
+@supports (position-area: block-start) {
+    .ms-more-actions {
+        position-area: block-start span-inline-start;
+        position-try-fallbacks: flip-block;
+        inset: auto;
+        margin: 0 0 8px;
+    }
+}
+.module-setup-redesign .ms-parent-dialog { width: min(460px, calc(100vw - 28px)); }
+.ms-parent-dialog > header,
+.ms-parent-form > footer { display: flex; align-items: center; gap: 8px; }
+.ms-parent-dialog > header { justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--ms-border); }
+.ms-parent-dialog > header h2 { margin: 0; font-size: 17px; }
+.ms-parent-form { display: grid; gap: 8px; padding: 16px 18px; }
+.ms-parent-form label { font-size: 14px; font-weight: 600; }
+.ms-parent-form :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--ms-border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    font: inherit;
+}
+.ms-parent-form input { min-height: 40px; }
+.ms-parent-form select { min-height: 120px; background-image: none; }
+.ms-parent-form > footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+.ms-parent-form [data-ms-parent-empty] { margin: 0; color: var(--dash-muted); font-size: 13px; }
 .module-setup-redesign .ms-danger-zone { color: var(--ms-danger); background: var(--ms-danger-soft); border-radius: 12px; }
 .ms-danger-zone summary { display: flex; align-items: center; gap: 6px; }
 .module-setup-redesign .ms-danger-text { color: var(--ms-danger); }
@@ -246,7 +300,7 @@ html[data-theme="custom"] .module-setup-redesign {
     width: min(780px, calc(100vw - 28px));
     max-height: calc(100dvh - 28px);
     padding: 0;
-    background: #fff;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
     color: var(--dash-ink);
     overflow: auto;
 }
@@ -255,9 +309,9 @@ html[data-theme="custom"] .module-setup-redesign {
 @keyframes ms-dialog-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 .module-setup-redesign .ms-module-dialog .ms-editor { position: static; box-shadow: none; border: 0; border-radius: 0; }
 .module-setup-redesign .ms-module-dialog .ms-editor > header {
-    position: sticky; top: 0; z-index: 3; background: #fff;
+    position: sticky; top: 0; z-index: 3; background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
 }
-.module-setup-redesign .ms-module-dialog .company-form > footer { position: sticky; bottom: 0; z-index: 2; background: #fff; }
+.module-setup-redesign .ms-module-dialog .company-form > footer { position: sticky; bottom: 0; z-index: 2; background: light-dark(#fff, var(--appearance-dark-surface, #1b2230)); }
 .ms-dialog-notice { padding: 12px 16px; }
 .ms-dialog-notice + button { margin: 0 12px 12px; }
 @media (max-width: 899px) {

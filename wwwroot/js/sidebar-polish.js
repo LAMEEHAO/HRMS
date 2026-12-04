@@ -81,7 +81,7 @@
 
  menu.addEventListener('toggle',()=>{
   if(!menu.open){close(false);return;}
-  document.querySelectorAll('details.profile-menu[open],details.theme-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+  document.querySelectorAll('details.profile-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
   document.querySelectorAll('[popover]:popover-open').forEach(other=>{if(other!==panel)other.hidePopover();});
   document.querySelectorAll('[data-header-panel]:not([hidden])').forEach(other=>document.querySelector(`[aria-controls="${other.id}"][data-header-panel-toggle]`)?.click());
   if(!panel.matches(':popover-open'))panel.showPopover();

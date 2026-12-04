@@ -58,9 +58,9 @@
   font-weight: 650;
   line-height: 1.5;
 }
-.recruitment-page .recruitment-history-state.is-positive { color: #176b46; background: #eaf7f0; }
-.recruitment-page .recruitment-history-state.is-negative { color: #a3364c; background: #fceef1; }
-.recruitment-page .recruitment-history-state.is-pending { color: #8b5a16; background: #fff6e6; }
+.recruitment-page .recruitment-history-state.is-positive { color: light-dark(#176b46, color-mix(in srgb, #176b46 29%, #edf1f8)); background: light-dark(#eaf7f0, var(--appearance-dark-subtle, #252e3d)); }
+.recruitment-page .recruitment-history-state.is-negative { color: light-dark(#a3364c, color-mix(in srgb, #a3364c 29%, #edf1f8)); background: light-dark(#fceef1, var(--appearance-dark-subtle, #252e3d)); }
+.recruitment-page .recruitment-history-state.is-pending { color: light-dark(#8b5a16, color-mix(in srgb, #8b5a16 29%, #edf1f8)); background: light-dark(#fff6e6, color-mix(in srgb, #fff6e6 12%, #161d29)); }
 .recruitment-page .recruitment-history-arrow { color: var(--dash-muted, #677287); }
 .recruitment-page .recruitment-history-actor { display: inline-flex; align-items: center; gap: 6px; color: var(--dash-muted, #677287); font-size: .75rem; line-height: 1.5; }
 .recruitment-page .recruitment-history-card .recruitment-history-metadata { margin: 0; color: var(--dash-muted, #677287); font-size: .75rem; line-height: 1.6; }

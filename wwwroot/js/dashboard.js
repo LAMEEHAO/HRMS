@@ -3,16 +3,53 @@
     if (!shell) return;
 
     // Give mouse and keyboard users the same temporary highlight on interactive cards.
-    const pressCardSelector = "button[data-dashboard-press-card]";
+    const pressCardSelector = "button[data-dashboard-press-card], .appraisal-metric-grid :is(a, button).appraisal-metric";
+    const metricSelector = ".appraisal-metric-grid > :is(a, button).appraisal-metric";
+    let pressedMetric;
+    const metricObserver = new MutationObserver(() => {
+        if (!pressedMetric || pressedMetric.element.isConnected) return;
+        if (location.pathname !== pressedMetric.path) {
+            clearMetricPress();
+            return;
+        }
+        const replacement = [...shell.querySelectorAll(metricSelector)].find(tile =>
+            tile.querySelector(".appraisal-metric-label")?.textContent === pressedMetric.label);
+        if (replacement) {
+            pressedMetric.element = replacement;
+            replacement.setAttribute("data-metric-pressed", "");
+        }
+    });
+    function clearMetricPress() {
+        pressedMetric?.element.removeAttribute("data-metric-pressed");
+        pressedMetric = null;
+        metricObserver.disconnect();
+    }
+
     shell.addEventListener("pointerdown", event => {
+        if (pressedMetric && !pressedMetric.element.contains(event.target)) clearMetricPress();
         const card = document.activeElement;
         if (card?.matches(pressCardSelector) && !card.contains(event.target)) card.blur();
     }, true);
     shell.addEventListener("click", event => {
-        if (!event.detail) return;
+        if (!event.detail || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const card = event.target.closest(pressCardSelector);
-        if (card && !card.disabled && document.activeElement !== card) card.focus({ preventScroll: true });
+        if (!card || card.disabled) return;
+        if (card.matches(metricSelector)) {
+            clearMetricPress();
+            pressedMetric = {
+                element: card,
+                label: card.querySelector(".appraisal-metric-label")?.textContent,
+                path: location.pathname
+            };
+            card.setAttribute("data-metric-pressed", "");
+            metricObserver.observe(shell, { childList: true, subtree: true });
+        }
+        if (document.activeElement !== card) card.focus({ preventScroll: true });
     }, true);
+    shell.addEventListener("keydown", event => {
+        if (event.key === "Escape" || event.key === "Tab") clearMetricPress();
+    }, true);
+    window.addEventListener("popstate", clearMetricPress);
 
     const collapseButton = shell.querySelector("[data-sidebar-collapse]");
     const openButton = shell.querySelector("[data-sidebar-open]");
@@ -160,105 +197,13 @@
 
     search?.addEventListener("input", () => filterNavigation(normalize(search.value)));
 
-    const themeMenu = shell.querySelector("[data-theme-menu]");
-    const themeForm = shell.querySelector("[data-theme-form]");
-    const themeStatus = shell.querySelector("[data-theme-status]");
-    const themeColorInput = themeForm?.querySelector("[data-theme-color]");
-    const themeCustomPreview = themeForm?.querySelector("[data-theme-custom-preview]");
-    const paletteColors = [...(themeForm?.querySelectorAll("[data-palette-color]") || [])];
-
-    const normalizeHex = (value) => /^#[0-9a-f]{6}$/i.test(value || "") ? value.toLowerCase() : "#4358ed";
-    const hexToRgb = (value) => {
-        const color = normalizeHex(value);
-        return [color.slice(1, 3), color.slice(3, 5), color.slice(5, 7)]
-            .map((part) => Number.parseInt(part, 16))
-            .join(", ");
-    };
-    const updateCustomPreview = (value) => {
-        const color = normalizeHex(value);
-        if (themeColorInput) themeColorInput.value = color;
-        themeCustomPreview?.style.setProperty("--preview-color", color);
-        paletteColors.forEach((option) => {
-            const selected = option.dataset.paletteColor?.toLowerCase() === color;
-            option.classList.toggle("selected", selected);
-            option.setAttribute("aria-pressed", selected.toString());
-        });
-    };
-
-    paletteColors.forEach((option) => {
-        option.addEventListener("click", () => updateCustomPreview(option.dataset.paletteColor));
-    });
-    themeColorInput?.addEventListener("input", () => updateCustomPreview(themeColorInput.value));
-
-    themeForm?.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const selectedButton = event.submitter?.closest("[data-theme-option]");
-        const selectedTheme = selectedButton?.value;
-        if (!selectedButton || !selectedTheme) return;
-
-        const options = [...themeForm.querySelectorAll("[data-theme-option]")];
-        options.forEach((option) => { option.disabled = true; });
-        if (themeStatus) {
-            themeStatus.classList.remove("is-error");
-            themeStatus.textContent = t('Applying theme…');
-        }
-
-        try {
-            const formData = new FormData(themeForm);
-            formData.set("theme", selectedTheme);
-            const response = await fetch(themeForm.action, {
-                method: "POST",
-                body: formData,
-                credentials: "same-origin",
-                headers: { "Accept": "application/json" }
-            });
-            if (!response.ok) throw new Error("Theme update failed");
-
-            const result = await response.json();
-            document.documentElement.dataset.theme = result.theme;
-            if (result.theme === "custom") {
-                const customColor = normalizeHex(result.customColor);
-                document.documentElement.style.setProperty("--custom-accent", customColor);
-                document.documentElement.style.setProperty("--custom-accent-rgb", hexToRgb(customColor));
-                updateCustomPreview(customColor);
-            }
-            options.forEach((option) => {
-                const active = option.value === result.theme;
-                option.classList.toggle("selected", active);
-                option.setAttribute("aria-pressed", active.toString());
-            });
-
-            const currentSwatch = themeMenu?.querySelector(".theme-current-swatch");
-            if (currentSwatch) {
-                currentSwatch.className = `theme-current-swatch theme-swatch-${result.theme}`;
-                currentSwatch.style.background = result.theme === "custom"
-                    ? normalizeHex(result.customColor)
-                    : "";
-            }
-
-            if (themeStatus) {
-                themeStatus.textContent = window.hrmsToast ? "" : t('Theme applied across HRMS.');
-            }
-            window.hrmsToast?.show({ type: "success", message: t('Theme applied across HRMS.') });
-            window.setTimeout(() => themeMenu?.removeAttribute("open"), 700);
-        } catch {
-            if (themeStatus) {
-                themeStatus.classList.add("is-error");
-                themeStatus.textContent = window.hrmsToast ? "" : t('Unable to save the theme. Please try again.');
-            }
-            window.hrmsToast?.show({ type: "error", message: t('Unable to save the theme. Please try again.') });
-        } finally {
-            options.forEach((option) => { option.disabled = false; });
-        }
-    });
-
     document.addEventListener("keydown", (event) => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
             event.preventDefault();
             search?.focus();
         }
         if (event.key === "Escape") {
-            document.querySelectorAll(".profile-menu[open], .theme-menu[open]").forEach((menu) => {
+            document.querySelectorAll(".profile-menu[open]").forEach((menu) => {
                 menu.removeAttribute("open");
             });
             setMobileOpen(false);
@@ -270,7 +215,7 @@
     });
 
     document.addEventListener("click", (event) => {
-        document.querySelectorAll(".profile-menu[open], .theme-menu[open]").forEach((menu) => {
+        document.querySelectorAll(".profile-menu[open]").forEach((menu) => {
             if (!menu.contains(event.target)) menu.removeAttribute("open");
         });
     });
@@ -658,8 +603,6 @@
 
                 syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
-                const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
-                if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
                 return true;
             };
 
@@ -776,6 +719,11 @@
             const scripts = collectPageScripts(nextDocument);
             nextContent.querySelectorAll("script").forEach((script) => script.remove());
 
+            if (!response.redirected && form.hasAttribute("data-appraisal-create-form") &&
+                !form.dispatchEvent(new CustomEvent("hrms:appraisal-create-invalid", {
+                    bubbles: true, cancelable: true, detail: { content: nextContent }
+                }))) return;
+
             const currentEditorPage = preserveContext ? pageContent.querySelector(".recruitment-page") : null;
             const nextEditorPage = nextContent.querySelector(".recruitment-page");
             const stayInEditor = preserveContext && responseUrl.pathname === requestedUrl.pathname
@@ -824,8 +772,6 @@
 
                 syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
-                const returnUrl = shell.querySelector("[data-theme-form] input[name='returnUrl']");
-                if (returnUrl) returnUrl.value = responseUrl.pathname + responseUrl.search;
             };
 
             if (!stayInEditor && document.startViewTransition && !reduceMotion.matches) {
@@ -867,6 +813,8 @@
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
         } catch (error) {
             if (error?.name === "AbortError" || sequence !== navigationSequence) return;
+            if (form.dataset.appraisalCreateForm === 'cycle-edit' && !form.dispatchEvent(
+                new CustomEvent('hrms:cycle-edit-save-failed', { cancelable: true }))) return;
             showNavigationNotice(
                 t('The server did not confirm the save. Your form is still here; check the record status before submitting again.'));
         } finally {

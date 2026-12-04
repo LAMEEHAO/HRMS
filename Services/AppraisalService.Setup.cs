@@ -8,6 +8,9 @@ public sealed partial class AppraisalService
 {
     private static void Setup(AppraisalActor a, string right, string action)
     { if (a.Access.RouteSlug != "appraisal-cycles") throw new UnauthorizedAccessException(); AppraisalAuthorization.Operation(a, right, action); }
+    internal Task<IReadOnlyDictionary<long, string>> CycleManagerChoicesAsync(AppraisalActor actor, CancellationToken ct)
+        => authorization.CycleManagerChoicesAsync(actor, ct);
+
     private async Task<long> SaveCycle(AppraisalActor actor, AppraisalEdit i, CancellationToken ct)
     {
         Setup(actor, i.Id == 0 ? "create" : "edit", "cycle.manage");
@@ -31,11 +34,25 @@ public sealed partial class AppraisalService
                 throw new AppraisalRuleException(Loc.T("A cycle's template cannot change after participants have been assigned."));
             Stamp(cycle, actor);
         }
-        var before = new { cycle.CycleCode, cycle.TemplateVersionId, cycle.CycleName, cycle.PeriodStart, cycle.PeriodEnd, cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue };
+        var previousManagers = cycle.CycleManagerIds;
+        if (i.SetCycleManagers)
+        {
+            if (cycle.CreatedBy != actor.UserId) throw new UnauthorizedAccessException();
+            var managers = i.CycleManagerIds.Distinct().Order().ToArray();
+            var eligible = await CycleManagerChoicesAsync(actor, ct);
+            if (managers.Length is < 1 or > 25 || managers.Any(id => !eligible.ContainsKey(id)))
+                throw new AppraisalRuleException(Loc.T("Select between 1 and 25 authorized cycle managers."));
+            cycle.CycleManagersJson = System.Text.Json.JsonSerializer.Serialize(managers);
+        }
+        else if (i.Id == 0)
+        {
+            cycle.CycleManagersJson = "[]";
+        }
+        var before = new { cycle.CycleCode, cycle.TemplateVersionId, cycle.CycleName, cycle.PeriodStart, cycle.PeriodEnd, cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue, CycleManagerIds = previousManagers };
         cycle.CycleCode = Required(i.Code, Loc.T("a cycle code"), 100); cycle.CycleName = Required(i.Name, Loc.T("a cycle name"), 200);
         cycle.PeriodStart = i.PeriodStart; cycle.PeriodEnd = i.PeriodEnd; cycle.GoalsDue = i.GoalsDue; cycle.SelfDue = i.SelfDue; cycle.ManagerDue = i.ManagerDue; cycle.FinalizationDue = i.FinalizationDue; cycle.TemplateVersionId = version.Id;
         await RefreshCycleNotificationDeadlines(cycle, ct);
-        await db.SaveChangesAsync(ct); Audit("AppraisalCycle", cycle.Id, i.Id == 0 ? "Create cycle" : "Update cycle", actor, before, new { cycle.CycleCode, cycle.TemplateVersionId, cycle.CycleName, cycle.PeriodStart, cycle.PeriodEnd, cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue, reason = i.Reason }); return cycle.Id;
+        await db.SaveChangesAsync(ct); Audit("AppraisalCycle", cycle.Id, i.Id == 0 ? "Create cycle" : "Update cycle", actor, before, new { cycle.CycleCode, cycle.TemplateVersionId, cycle.CycleName, cycle.PeriodStart, cycle.PeriodEnd, cycle.GoalsDue, cycle.SelfDue, cycle.ManagerDue, cycle.FinalizationDue, cycle.CycleManagerIds, reason = i.Reason }); return cycle.Id;
     }
     private async Task RefreshCycleNotificationDeadlines(AppraisalCycle cycle, CancellationToken ct)
     {
@@ -55,6 +72,7 @@ public sealed partial class AppraisalService
     {
         Setup(actor, "edit", op == "close-cycle" ? "cycle.close" : "cycle.open"); var c = await Cycle(i.Id, actor, ct); CheckVersion(c.RowVersion, i.Version);
         if (c.WorkflowVersion != 2) throw new AppraisalRuleException(Loc.T("Historical cycles are read-only."));
+        if (op != "close-cycle" && !c.CanOpenAs(actor.UserId)) throw new UnauthorizedAccessException();
         var reason = Required(i.Reason, Loc.T("a reason")); var before = c.WorkflowState;
         if (op == "reopen-cycle")
         {
@@ -67,8 +85,6 @@ public sealed partial class AppraisalService
             var template = await Template(c.TemplateVersionId ?? 0, actor, ct);
             if (!template.IsImmutable || template.IsRetired || template.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Publish the selected template before opening this cycle."));
             var participants = await Reviews(actor.CompanyId).Where(a => a.AppraisalCycleId == c.Id && a.WorkflowVersion == 2).ToListAsync(ct);
-            if (participants.Count == 0) throw new AppraisalRuleException(Loc.T("In Individual Appraisals, select Assign appraisals and assign at least one eligible employee to this draft cycle. Then return to Appraisal Cycles to open it."));
-            foreach (var a in participants) { await ActiveStaff(a.EmployeeId, actor.CompanyId, ct); await Reviewer(a.SupervisorId, a.EmployeeId, actor.CompanyId, ct); }
             c.WorkflowState = "OPEN";
             foreach (var appraisal in participants) db.NotificationEvents.Add(new() { OperationId = Guid.NewGuid(), EntityType = nameof(Appraisal), EntityId = appraisal.Id, State = $"{appraisal.ReviewRevision}:{appraisal.WorkflowState}", CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
         }
@@ -166,7 +182,10 @@ public sealed partial class AppraisalService
     private async Task<long> TemplateTransition(AppraisalActor actor, string op, AppraisalEdit i, CancellationToken ct)
     {
         Setup(actor, "edit", "template.publish"); var v = await Template(i.Id, actor, ct); CheckVersion(v.RowVersion, i.Version);
-        if (v.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Historical template versions are read-only.")); var reason = Required(i.Reason, Loc.T("a publication/retirement reason"));
+        if (v.ScoringVersion != 2) throw new AppraisalRuleException(Loc.T("Historical template versions are read-only."));
+        var reason = op == "publish-template" && string.IsNullOrWhiteSpace(i.Reason)
+            ? "Template published"
+            : Required(i.Reason, Loc.T("a publication/retirement reason"));
         if (op == "publish-template")
         {
             if (v.IsImmutable || v.IsRetired) throw new AppraisalRuleException(Loc.T("This version cannot be published again."));

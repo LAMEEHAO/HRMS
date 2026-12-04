@@ -23,6 +23,8 @@ public sealed class AppraisalEdit
     public long? HrFinalizerId { get; set; }
     public long ReviewerId { get; set; }
     public long CycleId { get; set; }
+    public bool SetCycleManagers { get; set; }
+    public List<long> CycleManagerIds { get; set; } = [];
     public long TemplateVersionId { get; set; }
     [StringLength(100)] public string? Code { get; set; } = "";
     [StringLength(200)] public string? Name { get; set; } = "";
@@ -80,7 +82,7 @@ public sealed partial class AppraisalService(HrmsDbContext db, AppraisalAuthoriz
 {
     public bool Enabled => config.GetValue<bool>("KpiAppraisal:Enabled");
     public async Task<bool> ReadyAsync(CancellationToken ct = default) => await db.Database.SqlQueryRaw<int>(
-        "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL OR OBJECT_ID('dbo.appraisal_kpi_measurements','U') IS NULL OR COL_LENGTH('dbo.appraisal_review_versions','requires_release') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
+        "SELECT CASE WHEN OBJECT_ID('dbo.kpi_workflow_migrations','U') IS NULL OR OBJECT_ID('dbo.appraisal_kpi_measurements','U') IS NULL OR COL_LENGTH('dbo.appraisal_review_versions','requires_release') IS NULL OR COL_LENGTH('dbo.appraisal_cycles','cycle_managers_json') IS NULL THEN 0 ELSE 1 END AS Value").SingleAsync(ct) == 1;
     public Task<AppraisalActor> AccessAsync(string slug, CancellationToken ct = default) => authorization.DemandAsync(slug, ct);
     // Individual Appraisals can reuse a reviewer's existing team grants for the assigned record.
     public async Task<AppraisalActor?> AssignedReviewerAccessAsync(AppraisalActor register, long id, bool submit, CancellationToken ct)

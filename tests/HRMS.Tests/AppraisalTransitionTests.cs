@@ -1,8 +1,34 @@
+using HrmsLogin.Data;
+using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Services;
 using Xunit;
 namespace HRMS.Tests;
 public sealed class AppraisalTransitionTests
 {
+    [Fact]
+    public void Cycle_query_uses_stored_manager_data_without_mapping_the_computed_list()
+    {
+        using var db = new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>()
+            .UseSqlServer("Server=localhost;Database=QueryTranslationOnly;Integrated Security=true").Options);
+
+        var sql = db.Set<AppraisalCycle>().AsNoTracking().ToQueryString();
+
+        Assert.Contains("[cycle_managers_json]", sql);
+        Assert.DoesNotContain("[cycle_manager_ids]", sql);
+    }
+
+    [Fact]
+    public void Explicit_cycle_managers_exclude_the_creator_until_selected()
+    {
+        var cycle = new AppraisalCycle { CreatedBy = 1, CycleManagersJson = "[2,3]" };
+        Assert.False(cycle.CanOpenAs(1));
+        Assert.True(cycle.CanOpenAs(2));
+        Assert.False(cycle.CanOpenAs(4));
+        cycle.CycleManagersJson = "[1,2]";
+        Assert.True(cycle.CanOpenAs(1));
+    }
+
     [Theory]
     [InlineData("submit-goals","GOAL_DRAFT",true)]
     [InlineData("agree-goals","GOALS_PENDING",true)]

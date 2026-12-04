@@ -353,6 +353,7 @@ builder.Services.AddScoped<ProfileImageService>();
 builder.Services.AddScoped<ProfileDisplayNameService>();
 builder.Services.AddSingleton<PasswordResetThrottle>();
 builder.Services.AddScoped<ISystemThemeService, SystemThemeService>();
+builder.Services.AddScoped<AppearanceService>();
 builder.Services.AddScoped<ICompanySchemaService, CompanySchemaService>();
 builder.Services.AddScoped<IBranchSiteSchemaService, BranchSiteSchemaService>();
 builder.Services.AddScoped<IDepartmentSchemaService, DepartmentSchemaService>();

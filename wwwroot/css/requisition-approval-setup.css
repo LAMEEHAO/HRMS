@@ -81,8 +81,8 @@
   font-size: .75rem;
   font-weight: 650;
 }
-.requisition-setup .route-status.is-active { background: #e9f8f0; color: #18764b; }
-.requisition-setup .route-status.is-inactive { background: #eef1f6; color: #5e6879; }
+.requisition-setup .route-status.is-active { background: light-dark(#e9f8f0, color-mix(in srgb, #e9f8f0 12%, #161d29)); color: light-dark(#18764b, color-mix(in srgb, #18764b 29%, #edf1f8)); }
+.requisition-setup .route-status.is-inactive { background: light-dark(#eef1f6, var(--appearance-dark-subtle, #252e3d)); color: light-dark(#5e6879, var(--appearance-dark-muted, #b4bed0)); }
 .requisition-setup .route-empty { padding: 24px; }
 .requisition-setup .route-empty p { margin: 8px 0 0; color: var(--dash-muted, #677287); line-height: 1.5; }
 .requisition-setup .route-sub-text {

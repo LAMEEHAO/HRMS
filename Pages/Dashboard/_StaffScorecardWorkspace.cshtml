@@ -19,12 +19,12 @@
     {
         <div class="company-alert"><p>@L["Viewing another employee's review requires a company-sensitive-content grant. Ask your company permissions administrator to configure the required access."]</p></div>
     }
-    <nav class="staff-tiles" aria-label="@L["Review status"]">
+    <nav class="staff-tiles appraisal-metric-grid" aria-label="@L["Review status"]">
         @foreach (var (key, label, icon, count) in tiles)
         {
-            <a href="@Link(key, null)" role="button" class="staff-tile" data-staff-link data-tone="@icon" data-empty="@(count == 0 ? "true" : "false")" aria-pressed="@(key == (Model.ReviewFilter ?? "") && string.IsNullOrEmpty(Model.State) ? "true" : "false")">
-                <span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-staff-count="@count">@count</strong><small>@L[label]</small></span>
+            <a href="@Link(key, null)" role="button" class="staff-tile appraisal-metric" data-staff-link data-tone="@icon" data-empty="@(count == 0 ? "true" : "false")" aria-pressed="@(key == (Model.ReviewFilter ?? "") && string.IsNullOrEmpty(Model.State) ? "true" : "false")">
+                <span class="staff-tile-icon appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-staff-count="@count">@count</strong></span>
             </a>
         }
     </nav>

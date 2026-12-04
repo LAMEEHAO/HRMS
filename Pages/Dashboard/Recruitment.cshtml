@@ -1251,8 +1251,8 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
         @if(!string.IsNullOrWhiteSpace(approvalState.OfferPdfFileKey)){
             var hrOfferInlineUrl = Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "offer", inline = true });
             var hrOfferDownloadUrl = Url.Page("/Dashboard/Recruitment", "OfferFile", new { roleDashboard = role, offerId = Model.Input.Id, kind = "offer" });
-            <details open="@(Model.Input.Status is "PENDING_APPROVAL" or "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:#ffffff;">
-                <summary style="cursor:pointer;font-weight:700;color:#0f172a;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <details open="@(Model.Input.Status is "PENDING_APPROVAL" or "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:var(--dash-surface,#fff);">
+                <summary style="cursor:pointer;font-weight:700;color:var(--dash-ink,#0f172a);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                     <span>@L["Formal Offer Letter PDF: {0}", approvalState.OfferPdfFileName ?? "OfferLetter.pdf"] @(approvalState.OfferPdfUploadedAt.HasValue ? $"· {approvalState.OfferPdfUploadedAt.Value.ToString("dd MMM yyyy HH:mm")}" : "")</span>
                     <a href="@hrOfferDownloadUrl" class="dashboard-button company-cancel-button" style="text-decoration:none;" onclick="event.stopPropagation();">@L["Download Formal PDF"]</a>
                 </summary>
@@ -1262,8 +1262,8 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
             </details>
         }
         else if(!string.IsNullOrWhiteSpace(Model.OfferPreviewHtml)){
-            <details open="@(Model.Input.Status is "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:#ffffff;">
-                <summary style="cursor:pointer;font-weight:700;color:#0f172a;">
+            <details open="@(Model.Input.Status is "APPROVED" or "SENT" ? "open" : null)" style="border:1px solid var(--dash-border,#cbd5e1);border-radius:12px;padding:16px;background:var(--dash-surface,#fff);">
+                <summary style="cursor:pointer;font-weight:700;color:var(--dash-ink,#0f172a);">
                     @(approvalState.LatestDocumentVersion != null ? L["Preserved Offer Letter Snapshot (Version {0} · Generated {1})", approvalState.LatestDocumentVersion.VersionNo, approvalState.LatestDocumentVersion.GeneratedAt.ToString("dd MMM yyyy HH:mm")] : L["Generated Offer Letter Preview"])
                 </summary>
                 <div style="margin-top:14px;padding-top:14px;border-top:1px solid #e2e8f0;">
@@ -1303,7 +1303,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
 
                 @if(Model.SelectedArchivedAt == null && !Model.IsOfferConverted && Model.Access.CanEdit && Model.Access.CanViewSensitive && Model.Input.Status == "ACCEPTED"){
                     <div style="margin-top:16px;padding-top:14px;border-top:1px solid #bbf7d0;display:grid;gap:14px;">
-                        <form method="post" asp-page-handler="ReplaceSignedOfferPdf" enctype="multipart/form-data" class="company-form" style="padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;">
+                        <form method="post" asp-page-handler="ReplaceSignedOfferPdf" enctype="multipart/form-data" class="company-form" style="padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:var(--dash-surface,#fff);">
                             <input type="hidden" name="RecordView" value="@Model.RecordView"/>
                             <input type="hidden" name="offerId" value="@Model.Input.Id"/>
                             <input type="hidden" name="rowVersion" value="@Model.Input.RowVersion"/>
@@ -1323,7 +1323,7 @@ else{<select asp-for="Input.RequisitionId" data-requisition-select><option value
                             </footer>
                         </form>
 
-                        <form method="post" asp-page-handler="RequestSignedOfferReupload" class="company-form" style="padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;">
+                        <form method="post" asp-page-handler="RequestSignedOfferReupload" class="company-form" style="padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:var(--dash-surface,#fff);">
                             <input type="hidden" name="RecordView" value="@Model.RecordView"/>
                             <input type="hidden" name="offerId" value="@Model.Input.Id"/>
                             <input type="hidden" name="rowVersion" value="@Model.Input.RowVersion"/>

@@ -131,21 +131,21 @@
         <span class="staff-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon) @AppraisalsModel.Label(d.State)</span>
     </div>
 
-    <div class="staff-tiles staff-detail-tiles" aria-label="@L["Review summary"]">
-        <div class="staff-tile"><span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", "target")</span><span><strong data-staff-review-count="@(score.HasValue ? Numeric(score.Value) : null)">@(score?.ToString("0.##") ?? "—")</strong><small>@L["Official score"]</small></span></div>
+    <div class="staff-tiles staff-detail-tiles appraisal-metric-grid" aria-label="@L["Review summary"]">
+        <div class="staff-tile appraisal-metric"><span class="staff-tile-icon appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", "target")</span><span class="appraisal-metric-copy"><strong data-staff-review-count="@(score.HasValue ? Numeric(score.Value) : null)">@(score?.ToString("0.##") ?? "—")</strong><small class="appraisal-metric-label">@L["Official score"]</small></span></div>
         @foreach (var (label, tileIcon, average) in averages)
         {
-            <div class="staff-tile"><span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", tileIcon)</span><span><strong><span data-staff-review-count="@(average.Value.HasValue ? Numeric(average.Value.Value) : null)">@(average.Value?.ToString("0.##") ?? "—")</span>@if(average.Maximum.HasValue){<small class="staff-score-max"> / @average.Maximum.Value.ToString("0.##")</small>}</strong><small>@L[label]</small></span></div>
+            <div class="staff-tile appraisal-metric"><span class="staff-tile-icon appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", tileIcon)</span><span class="appraisal-metric-copy"><strong><span data-staff-review-count="@(average.Value.HasValue ? Numeric(average.Value.Value) : null)">@(average.Value?.ToString("0.##") ?? "—")</span>@if(average.Maximum.HasValue){<small class="staff-score-max"> / @average.Maximum.Value.ToString("0.##")</small>}</strong><small class="appraisal-metric-label">@L[label]</small></span></div>
         }
-        <div class="staff-tile" data-tone="@(days < 0 ? "calendar" : tone == "green" ? "met" : null)"><span class="staff-tile-icon">@await Html.PartialAsync("_CorporateKpiIcon", "calendar")</span><span>
+        <div class="staff-tile appraisal-metric" data-tone="@(days < 0 ? "calendar" : tone == "green" ? "met" : null)"><span class="staff-tile-icon appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", "calendar")</span><span class="appraisal-metric-copy">
             @if (days.HasValue && days.Value != 0)
             {
                 var distance = Math.Abs(days.Value);
-                <strong data-staff-review-count="@distance">@distance</strong><small>@(days < 0 ? L["Days overdue"] : L["Days to deadline"])</small>
+                <strong data-staff-review-count="@distance">@distance</strong><small class="appraisal-metric-label">@(days < 0 ? L["Days overdue"] : L["Days to deadline"])</small>
             }
             else
             {
-                <strong class="staff-stage-value">@(days == 0 ? L["Due today"].Value : AppraisalsModel.Label(d.State))</strong><small>@L["Stage status"]</small>
+                <strong class="staff-stage-value">@(days == 0 ? L["Due today"].Value : AppraisalsModel.Label(d.State))</strong><small class="appraisal-metric-label">@L["Stage status"]</small>
             }
         </span></div>
     </div>

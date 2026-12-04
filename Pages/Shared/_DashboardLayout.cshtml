@@ -3,6 +3,7 @@
 @inject IRoleDashboardCatalog DashboardCatalog
 @inject INavigationPermissionService Navigation
 @inject ISystemThemeService ThemeService
+@inject AppearanceService Appearance
 @inject ISystemParameterService SystemParameters
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
@@ -25,7 +26,10 @@
     var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
     var initials = string.Concat(initialParts.Take(2).Select(x => char.ToUpperInvariant(x[0])));
     if (string.IsNullOrWhiteSpace(initials)) initials = "HQ";
-    var themeState = await ThemeService.GetThemeStateAsync(Context.RequestAborted);
+    var themeState = User.GetCompanyId() is { } themeCompanyId
+        ? await ThemeService.GetCompanyThemeAsync(themeCompanyId, Context.RequestAborted)
+        : await ThemeService.GetThemeStateAsync(Context.RequestAborted);
+    var appearance = await Appearance.GetAsync(User, Context.RequestAborted);
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(Context.RequestAborted);
     var systemName = runtimeParameters.SystemName;
     // Link only to a profile section this user may open. Some groups have only
@@ -93,7 +97,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
 }
 <!DOCTYPE html>
-<html lang="@AppCultures.HtmlLang" data-theme="@currentTheme" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
+<html lang="@AppCultures.HtmlLang" data-theme="@currentTheme" data-appearance="@appearance.Mode" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
       data-default-country="@runtimeParameters.DefaultCountry" data-default-currency="@runtimeParameters.DefaultCurrency"
       data-date-format="@runtimeParameters.DateFormat" data-default-page-size="@runtimeParameters.DefaultPageSize"
       data-session-timeout-minutes="@runtimeParameters.SessionTimeoutMinutes"
@@ -121,6 +125,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/module-pages.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/learning.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/select-controls.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/appearance.css" asp-append-version="true" />
 </head>
 
 <body class="dashboard-body">
@@ -145,7 +150,8 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                         </span>
                         <svg class="sb-profile-selector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
                     </summary>
-                    @await Html.PartialAsync("_DashboardProfileDropdown", profile)
+                    @await Html.PartialAsync("_DashboardProfileDropdown", profile,
+                        new ViewDataDictionary(ViewData) { ["Appearance"] = appearance })
                 </details>
 
                 </div>
@@ -322,85 +328,13 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 </span>
             }
         }
-        @if (isSystemDeveloper)
-        {
-            <details class="theme-menu" data-theme-menu>
-                <summary class="theme-trigger" aria-label="@L["Change the global HRMS colour theme"]"
-                         title="@L["System colour theme"]">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                        d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.7a1.5 1.5 0 0 1 0-3h2.7A5.8 5.8 0 0 0 21 8.6C21 5.5 17 3 12 3Z" />
-                        <circle cx="7.5" cy="10" r="1" />
-                        <circle cx="10" cy="6.8" r="1" />
-                        <circle cx="14.2" cy="6.6" r="1" />
-                        <circle cx="17" cy="9.4" r="1" />
-                    </svg>
-                    <span class="theme-trigger-copy">@L["Theme"]</span>
-                    <span class="theme-current-swatch theme-swatch-@currentTheme" aria-hidden="true"
-                          style="@(themeState.IsCustom ? $"background: {themeState.CustomColor}" : null)"></span>
-                </summary>
-                <div class="theme-dropdown">
-                    <div class="theme-dropdown-heading">
-                        <div><strong>@L["System theme"]</strong><small>@L["Applies to every HRMS page"]</small></div>
-                        <span>@L["Developer only"]</span>
-                    </div>
-                    <form method="post" asp-page="/Theme" data-theme-form>
-                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                        @foreach (var theme in SystemThemes.All)
-                        {
-                            var themeLabel = char.ToUpperInvariant(theme[0]) + theme[1..];
-                            var isSelected = string.Equals(currentTheme, theme, StringComparison.Ordinal);
-                            <button type="submit" name="theme" value="@theme"
-                                    class="theme-option @(isSelected ? "selected" : "")"
-                                    aria-pressed="@isSelected.ToString().ToLowerInvariant()" data-theme-option>
-                                <span class="theme-preview theme-preview-@theme"
-                                      aria-hidden="true"><i></i><b></b><em></em></span>
-                                <span><strong>@L[themeLabel]</strong><small>@(theme == "blue" ? L["Original {0}", systemName] : L["{0} preset", L[themeLabel].Value])</small></span>
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="m7 12 3.2 3.2L17.5 8" />
-                                </svg>
-                            </button>
-                        }
-                        <section class="theme-custom-panel" data-custom-theme-panel>
-                            <div class="theme-custom-heading">
-                                <div><strong>@L["Custom palette"]</strong><small>@L["Choose a coordinated system colour"]</small></div>
-                                    <label class="theme-color-input" title="@L["Choose any colour"]">
-                                        <span class="sr-only">@L["Custom system colour"]</span>
-                                        <input type="color" name="customColor" value="@themeState.CustomColor"
-                                               data-theme-color />
-                                    </label>
-                                </div>
-                                <div class="theme-palette" aria-label="@L["Suggested system colours"]">
-                                    @foreach (var color in SystemThemes.Palette)
-                                    {
-                                        var isCurrentColor = themeState.IsCustom &&
-                                string.Equals(themeState.CustomColor, color,
-                                StringComparison.OrdinalIgnoreCase);
-                                        <button type="button"
-                                                class="theme-palette-color @(isCurrentColor ? "selected" : "")"
-                                                style="--palette-color: @color" data-palette-color="@color"
-                                                aria-label="@L["Choose {0}", color]"
-                                                aria-pressed="@isCurrentColor.ToString().ToLowerInvariant()"></button>
-                                    }
-                                </div>
-                                <div class="theme-custom-preview" style="--preview-color: @themeState.CustomColor"
-                                     data-theme-custom-preview>
-                                    <i></i><span><b></b><em></em></span>
-                                </div>
-                                <button type="submit" name="theme" value="custom"
-                                        class="theme-custom-apply @(themeState.IsCustom ? "selected" : "")"
-                                        aria-pressed="@themeState.IsCustom.ToString().ToLowerInvariant()"
-                                        data-theme-option>
-                                    <span>@L["Apply custom colour"]</span>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                                        <path d="m7 12 3.2 3.2L17.5 8" />
-                                    </svg>
-                                </button>
-                            </section>
-                            <p class="theme-save-status" role="status" aria-live="polite" data-theme-status></p>
-                        </form>
-                    </div>
-                </details>
+            @if (activePictureCompany is { } paletteCompanyId && definition is not null &&
+                (Navigation.IsDatabaseDriven
+                    ? (await Navigation.GetModuleAccessAsync(User, PictureDb.CompanyAuthorizationEnabled
+                        ? "system-parameter-company" : "system-parameter-setup", Context.RequestAborted))?.CanEdit == true
+                    : roleCode is "SYSTEM_DEVELOPER" or "SUPER_ADMIN" or "HR_MANAGER"))
+            {
+                <partial name="_CompanyPalette" model="(themeState, paletteCompanyId, definition.Slug)" />
             }
             <div class="notification-bell header-panel-root" data-header-panel-root data-notification-root
                  data-notification-url="/Dashboard/@(definition?.Slug)/notifications"
@@ -473,6 +407,11 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     </button>
                     <script src="~/js/dashboard-back-to-top.js" asp-append-version="true"></script>
                     <script src="~/js/dashboard-toasts.js" asp-append-version="true"></script>
+                    @if (appearance.CanChange)
+                    {
+                        <partial name="_AppearanceDialog" model="appearance" />
+                    }
+                    <script src="~/js/appearance.js" asp-append-version="true"></script>
                     <script src="~/js/dashboard.js" asp-append-version="true"></script>
                     <script src="~/js/sidebar-menu-details.js" asp-append-version="true"></script>
                     <script src="~/js/dashboard-panels.js" asp-append-version="true"></script>

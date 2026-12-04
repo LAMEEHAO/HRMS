@@ -5,7 +5,7 @@
     var selectedCycle = Model.Input.CycleId > 0 ? Model.Input.CycleId : Model.Id;
     var manageLink = Model.CanManageAssignment("reassign") || Model.CanManageAssignment("cancel");
 }
-<dialog class="feedback-dialog feedback-create individual-assignment-dialog" data-assignment-dialog data-assignment-auto="@(Model.AssignmentWizard && !ViewData.ModelState.IsValid ? "true" : "false")"
+<dialog class="feedback-dialog feedback-create individual-assignment-dialog" data-assignment-dialog data-assignment-auto="@(Model.AssignmentWizard ? "true" : "false")"
         aria-labelledby="individual-assignment-title">
     <form method="post" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
           asp-route-section="staff-scorecard" asp-route-Mode="assign" asp-route-AssignmentWizard="true"
@@ -106,7 +106,7 @@
         <footer class="feedback-dialog-footer">
             @if (manageLink)
             {
-                <a class="button-secondary" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = "staff-scorecard", Mode = "assign", Model.Id })" data-smooth-navigation="off">@L["Manage existing assignments"]</a>
+                <a class="button-secondary" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = "staff-scorecard", Mode = "assign", Model.Id })" data-manage-assignments data-smooth-navigation="off" aria-haspopup="dialog">@L["Manage existing assignments"]</a>
             }
             <button type="button" class="button-secondary" data-assignment-back hidden>@L["Back"]</button>
             <button type="button" class="button-primary" data-assignment-next>@L["Continue"]</button>

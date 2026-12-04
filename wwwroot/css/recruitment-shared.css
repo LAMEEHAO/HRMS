@@ -26,9 +26,9 @@
 
 /* Neutral */
 .status-pill-neutral {
-  background-color: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #334155;
+  background-color: light-dark(#f1f5f9, var(--appearance-dark-subtle, #252e3d));
+  border-color: light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
+  color: light-dark(#334155, var(--appearance-dark-muted, #b4bed0));
 }
 .status-pill-neutral::before {
   background-color: #94a3b8;
@@ -36,8 +36,8 @@
 
 /* Info */
 .status-pill-info {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
+  background-color: light-dark(#eff6ff, var(--appearance-dark-subtle, #252e3d));
+  border-color: light-dark(#bfdbfe, var(--appearance-dark-border, #3d485c));
   color: #1d4ed8;
 }
 .status-pill-info::before {
@@ -46,9 +46,9 @@
 
 /* Warning */
 .status-pill-warning {
-  background-color: #fffbeb;
-  border-color: #fde68a;
-  color: #b45309;
+  background-color: light-dark(#fffbeb, color-mix(in srgb, #fffbeb 12%, #161d29));
+  border-color: light-dark(#fde68a, var(--appearance-dark-border, #3d485c));
+  color: light-dark(#b45309, color-mix(in srgb, #b45309 29%, #edf1f8));
 }
 .status-pill-warning::before {
   background-color: #f59e0b;
@@ -56,9 +56,9 @@
 
 /* Success */
 .status-pill-success {
-  background-color: #ecfdf5;
-  border-color: #a7f3d0;
-  color: #047857;
+  background-color: light-dark(#ecfdf5, color-mix(in srgb, #ecfdf5 12%, #161d29));
+  border-color: light-dark(#a7f3d0, var(--appearance-dark-border, #3d485c));
+  color: light-dark(#047857, color-mix(in srgb, #047857 29%, #edf1f8));
 }
 .status-pill-success::before {
   background-color: #10b981;
@@ -66,9 +66,9 @@
 
 /* Danger */
 .status-pill-danger {
-  background-color: #fef2f2;
-  border-color: #fecaca;
-  color: #b91c1c;
+  background-color: light-dark(#fef2f2, var(--appearance-dark-subtle, #252e3d));
+  border-color: light-dark(#fecaca, var(--appearance-dark-border, #3d485c));
+  color: light-dark(#b91c1c, color-mix(in srgb, #b91c1c 29%, #edf1f8));
 }
 .status-pill-danger::before {
   background-color: #ef4444;
@@ -244,8 +244,8 @@
 .action-icon-btn:focus-visible,
 .action-icon-btn.is-active {
   background: var(--dash-surface-soft, #f8fafc);
-  border-color: #cbd5e1;
-  color: #0f172a;
+  border-color: light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
   outline: none;
@@ -254,16 +254,16 @@
 /* Specific button variant styling */
 .action-icon-btn.is-publish:hover,
 .action-icon-btn.is-publish:focus-visible {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: #0f766e;
+  border-color: light-dark(#99f6e4, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#f0fdfa, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#0f766e, color-mix(in srgb, #0f766e 29%, #edf1f8));
 }
 
 .action-icon-btn.is-unpublish:hover,
 .action-icon-btn.is-unpublish:focus-visible {
-  border-color: #fde68a;
-  background: #fffbeb;
-  color: #b45309;
+  border-color: light-dark(#fde68a, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#fffbeb, color-mix(in srgb, #fffbeb 12%, #161d29));
+  color: light-dark(#b45309, color-mix(in srgb, #b45309 29%, #edf1f8));
 }
 
 .action-icon-btn.is-details:hover,
@@ -272,57 +272,57 @@
 .action-icon-btn.is-dossier:focus-visible,
 .action-icon-btn.is-prepare:hover,
 .action-icon-btn.is-prepare:focus-visible {
-  border-color: #bfdbfe;
-  background: #eff6ff;
+  border-color: light-dark(#bfdbfe, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#eff6ff, var(--appearance-dark-subtle, #252e3d));
   color: #2563eb;
 }
 
 .action-icon-btn.is-schedule:hover,
 .action-icon-btn.is-schedule:focus-visible {
-  border-color: #fed7aa;
-  background: #fff7ed;
-  color: #c2410c;
+  border-color: light-dark(#fed7aa, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#fff7ed, color-mix(in srgb, #fff7ed 12%, #161d29));
+  color: light-dark(#c2410c, color-mix(in srgb, #c2410c 29%, #edf1f8));
 }
 
 .action-icon-btn.is-preview:hover,
 .action-icon-btn.is-preview:focus-visible {
-  border-color: #ddd6fe;
-  background: #f5f3ff;
+  border-color: light-dark(#ddd6fe, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#f5f3ff, var(--appearance-dark-subtle, #252e3d));
   color: #7c3aed;
 }
 
 .action-icon-btn.is-copy:hover,
 .action-icon-btn.is-copy:focus-visible {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #16a34a;
+  border-color: light-dark(#bbf7d0, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#f0fdf4, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#16a34a, color-mix(in srgb, #16a34a 29%, #edf1f8));
 }
 
 .action-icon-btn.copy-success {
   border-color: #86efac !important;
-  background: #ecfdf5 !important;
-  color: #16a34a !important;
+  background: light-dark(#ecfdf5, color-mix(in srgb, #ecfdf5 12%, #161d29)) !important;
+  color: light-dark(#16a34a, color-mix(in srgb, #16a34a 29%, #edf1f8)) !important;
 }
 
 .action-icon-btn.is-manage:hover,
 .action-icon-btn.is-manage:focus-visible {
-  border-color: #cbd5e1;
-  background: #f1f5f9;
-  color: #0f172a;
+  border-color: light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#f1f5f9, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
 }
 
 .action-icon-btn.is-prepare:hover,
 .action-icon-btn.is-prepare:focus-visible {
-  border-color: #fde68a;
-  background: #fefce8;
-  color: #b45309;
+  border-color: light-dark(#fde68a, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#fefce8, color-mix(in srgb, #fefce8 12%, #161d29));
+  color: light-dark(#b45309, color-mix(in srgb, #b45309 29%, #edf1f8));
 }
 
 .action-icon-btn.is-convert:hover,
 .action-icon-btn.is-convert:focus-visible {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
+  border-color: light-dark(#bbf7d0, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#f0fdf4, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#15803d, color-mix(in srgb, #15803d 29%, #edf1f8));
 }
 
 /* Tooltip */

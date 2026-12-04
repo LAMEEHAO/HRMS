@@ -165,6 +165,10 @@ run_sql_file Database/209_Communications.sql
 run_sql_file Database/210_OfferLetterPdfAndTemplates.sql
 run_sql_file Database/211_CommunicationAudienceAndAcknowledgements.sql
 run_sql_file Database/212_AppraisalResultRelease.sql
+run_sql_file Database/213_AppraisalCycleManagers.sql
+run_sql_file Database/214_CompanyAppearance.sql
+run_sql_file Database/215_CalculationGuideModule.sql
+run_sql_file Database/216_MoveCalculationGuideToHrAudit.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

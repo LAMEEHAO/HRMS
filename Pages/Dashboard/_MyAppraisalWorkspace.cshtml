@@ -31,13 +31,13 @@
 }
 <div class="score-workspace appraisal-hub-workspace" data-score-workspace>
     @await Html.PartialAsync("_MyAppraisalHero", Model)
-    <nav class="score-tiles" aria-label="@L["Filter your appraisals by status"]">
+    <nav class="score-tiles appraisal-metric-grid" aria-label="@L["Filter your appraisals by status"]">
         @foreach (var (key, label, icon, count, tone) in tiles)
         {
             var selected = key == filter;
-            <a class="score-surface score-tile" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="tile-@key" role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
-                <span class="score-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-score-count="@count">@count</strong><small>@L[label]</small></span>
+            <a class="score-surface score-tile appraisal-metric" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="tile-@key" role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
+                <span class="score-icon appraisal-metric-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-score-count="@count">@count</strong></span>
             </a>
         }
     </nav>

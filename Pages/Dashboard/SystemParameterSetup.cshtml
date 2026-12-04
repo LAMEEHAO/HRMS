@@ -1,6 +1,8 @@
 @page "/Dashboard/{roleDashboard}/module/system-parameter-setup"
 @model HrmsLogin.Pages.Dashboard.SystemParameterSetupModel
 @inject HrmsLogin.Services.ISystemParameterService SystemParameters
+@inject HrmsLogin.Services.AppearanceService AppearanceService
+@using HrmsLogin.Services
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = Model.PageTitle;
@@ -43,6 +45,27 @@
         </summary>
         <div class="setup-guidance-body"><p>@(Model.IsGlobalDefaults ? L["These are platform-wide defaults. A company uses them until an explicit override is saved."] : L["These values apply to the selected company. Reset an override to inherit the Global default again."]) @L["Values are validated by data type and every change is audited without recording sensitive values."]</p></div>
     </details>
+
+    @if (!Model.IsGlobalDefaults && User.IsInRole("SYSTEM_DEVELOPER") && User.GetCompanyId() is { } appearanceCompanyId)
+    {
+        var appearance = await AppearanceService.GetAsync(User, HttpContext.RequestAborted);
+        <section class="content-card company-palette-settings company-appearance-settings">
+            <form method="post" asp-page="/Appearance" asp-page-handler="CompanyDefault" data-company-appearance-form>
+                <input type="hidden" name="companyId" value="@appearanceCompanyId" />
+                <label for="company-appearance-mode">@L["Company default appearance"]</label>
+                <div class="appearance-company-controls">
+                    <select id="company-appearance-mode" name="appearanceMode" aria-describedby="company-appearance-hint">
+                        <option value="light" selected="@(appearance.CompanyDefault == "light")">@L["Light"]</option>
+                        <option value="dark" selected="@(appearance.CompanyDefault == "dark")">@L["Dark"]</option>
+                        <option value="system" selected="@(appearance.CompanyDefault == "system")">@L["Follow system"]</option>
+                    </select>
+                    <button class="appearance-secondary" type="submit">@L["Save default"]</button>
+                </div>
+                <small id="company-appearance-hint">@L["For users without a personal appearance choice in this company."]</small>
+                <p class="appearance-error" role="alert" data-appearance-error hidden></p>
+            </form>
+        </section>
+    }
 
     <section class="company-metric-grid" aria-label="@L["Parameter summary"]">
         <article><span class="company-metric-icon total">SP</span><div><strong>@Model.TotalCount</strong><small>@L["Visible parameters"]</small></div></article>

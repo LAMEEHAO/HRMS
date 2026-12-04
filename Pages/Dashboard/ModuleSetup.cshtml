@@ -414,12 +414,11 @@
                 </div>
                 <section id="ms-detail-general" data-ms-panel="details" role="tabpanel" aria-labelledby="ms-tab-details">
                 <h3>@L["General"]</h3>
-                <dl class="company-details-list">
-                    <div><dt>@L["Code"]</dt><dd>@selected.ModuleCode</dd></div>
-                    <div><dt>@L["Type"]</dt><dd>@(isGroup ? L["Group"] : L["Page"])</dd></div>
+                <dl class="company-details-list ms-detail-facts">
+                    <div class="ms-detail-wide"><dt>@L["Code"]</dt><dd><code>@selected.ModuleCode</code></dd></div>
                     @if (!isGroup)
                     {
-                        <div><dt>@L["Route slug"]</dt><dd>
+                        <div class="ms-detail-wide"><dt>@L["Route slug"]</dt><dd>
                             @if (!string.IsNullOrEmpty(selected.RouteSlug))
                             {
                                 <button type="button" class="ms-copy-route" data-ms-copy="@selected.RouteSlug" aria-label="@L["Copy route slug"]" title="@L["Copy route slug"]"><code>@selected.RouteSlug</code> @await Html.PartialAsync("_ModuleSetupIcon", "copy")</button>
@@ -427,11 +426,12 @@
                             else { <span>—</span> }
                         </dd></div>
                     }
+                    <div><dt>@L["Type"]</dt><dd>@(isGroup ? L["Group"] : L["Page"])</dd></div>
                     <div><dt>@L["Sort order"]</dt><dd>@selected.SortOrder</dd></div>
-                    <div><dt>@L["Parent"]</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? L["Unavailable parent"].Value : L["Top level"].Value))</dd></div>
+                    <div class="ms-detail-wide"><dt>@L["Parent"]</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? L["Unavailable parent"].Value : L["Top level"].Value))</dd></div>
                 </dl>
                 <h3>@L["Ownership"]</h3>
-                <dl class="company-details-list">
+                <dl class="company-details-list ms-detail-facts">
                     <div><dt>@L["Page ownership"]</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
                     <div><dt>@L["Data scope"]</dt><dd>@selected.DataScope.Replace('_', ' ')</dd></div>
                 </dl>
@@ -538,7 +538,7 @@
 
                         }
 
-                        <button class="ms-icon-button" type="button" popovertarget="ms-detail-menu" aria-label="@L["More module actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                        <button class="ms-icon-button" type="button" data-ms-more-trigger popovertarget="ms-detail-menu" aria-label="@L["More module actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
                         <div id="ms-detail-menu" class="ms-more-actions" popover>
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
@@ -553,19 +553,7 @@
 
                         @if (canStructure)
                         {
-                            <button type="button" class="ms-ghost" popovertarget="ms-parent-picker">@L["Move to…"]</button>
-                            <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-move-parent" id="ms-parent-picker" popover>
-                                <label><span>@L["Search parents"]</span><input type="search" data-ms-parent-search /></label>
-                                <input type="hidden" name="id" value="@selected.Id" />
-                                <select name="newParentId" size="5" aria-label="@L["Destination parent"]">
-                                    <option value="">@L["— Top level —"]</option>
-                                    @foreach (var option in Model.ParentOptions)
-                                    {
-                                        <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
-                                    }
-                                </select>
-                                <button type="submit" class="dashboard-button company-cancel-button">@L["Move to parent"]</button>
-                            </form>
+                            <button type="button" class="ms-ghost" data-ms-parent-open aria-haspopup="dialog" aria-controls="ms-parent-picker">@L["Move to…"]</button>
                         }
 
                         @if (canArchive && selected.ProtectionReason is null)
@@ -576,6 +564,37 @@
                     }
 
                 </div>
+
+                @if (canEdit && canStructure && !selected.IsArchived)
+                {
+                    <dialog class="ms-module-dialog ms-parent-dialog" id="ms-parent-picker" aria-labelledby="ms-parent-title">
+                        <header>
+                            <h2 id="ms-parent-title">@L["Move module"]</h2>
+                            <button type="button" class="ms-icon-button" data-ms-parent-close aria-label="@L["Close"]">
+                                @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+                            </button>
+                        </header>
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent"
+                              asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-parent-form">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <label for="ms-parent-search">@L["Search parents"]</label>
+                            <input id="ms-parent-search" type="search" data-ms-parent-search />
+                            <label for="ms-parent-destination">@L["Destination parent"]</label>
+                            <select id="ms-parent-destination" name="newParentId" size="5">
+                                <option value="" selected="@(!selected.ParentModuleId.HasValue)">@L["— Top level —"]</option>
+                                @foreach (var option in Model.ParentOptions)
+                                {
+                                    <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
+                                }
+                            </select>
+                            <p data-ms-parent-empty role="status" hidden>@L["No matching parents"]</p>
+                            <footer>
+                                <button type="button" class="dashboard-button company-cancel-button" data-ms-parent-close>@L["Cancel"]</button>
+                                <button type="submit" class="dashboard-button company-primary-button">@L["Move to parent"]</button>
+                            </footer>
+                        </form>
+                    </dialog>
+                }
 
                 @if (!selected.IsArchived && selected.ProtectionReason is not null)
                 {

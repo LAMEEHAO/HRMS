@@ -55,18 +55,15 @@ public interface ISystemThemeService
 {
     Task<string> GetThemeAsync(CancellationToken cancellationToken = default);
     Task<SystemThemeState> GetThemeStateAsync(CancellationToken cancellationToken = default);
-    Task SetThemeAsync(
+    Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken cancellationToken = default);
+    Task SetCompanyThemeAsync(
+        long companyId,
         string theme,
         string? customColor,
         long? userId,
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Persists the active visual theme as a global HRMS setting. The value is
-/// deliberately server-side so anonymous pages (including Login) receive the
-/// same theme and no authentication state is kept in browser storage.
-/// </summary>
 public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 {
     private const string SettingKey = "ui.theme";
@@ -74,7 +71,13 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
     public async Task<string> GetThemeAsync(CancellationToken cancellationToken = default) =>
         (await GetThemeStateAsync(cancellationToken)).Theme;
 
-    public async Task<SystemThemeState> GetThemeStateAsync(CancellationToken cancellationToken = default)
+    public Task<SystemThemeState> GetThemeStateAsync(CancellationToken cancellationToken = default) =>
+        GetThemeAsync(null, cancellationToken);
+
+    public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken cancellationToken = default) =>
+        GetThemeAsync(companyId, cancellationToken);
+
+    private async Task<SystemThemeState> GetThemeAsync(long? companyId, CancellationToken cancellationToken)
     {
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != ConnectionState.Open;
@@ -87,13 +90,15 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
             command.CommandText = """
                 SELECT TOP (1) value_json
                 FROM dbo.system_settings
-                WHERE company_id IS NULL
+                WHERE (company_id = @companyId OR company_id IS NULL)
                   AND setting_key = @settingKey
                   AND is_active = 1
                   AND deleted_at IS NULL
-                ORDER BY COALESCE(updated_at, created_at) DESC, id DESC;
+                ORDER BY CASE WHEN company_id IS NULL THEN 1 ELSE 0 END, COALESCE(updated_at, created_at) DESC, id DESC;
                 """;
             command.Parameters.Add(new SqlParameter("@settingKey", SettingKey));
+
+            command.Parameters.Add(new SqlParameter("@companyId", SqlDbType.BigInt) { Value = (object?)companyId ?? DBNull.Value });
 
             var storedValue = await command.ExecuteScalarAsync(cancellationToken) as string;
             if (string.IsNullOrWhiteSpace(storedValue)) return DefaultState();
@@ -142,7 +147,8 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
         }
     }
 
-    public async Task SetThemeAsync(
+    public async Task SetCompanyThemeAsync(
+        long companyId,
         string theme,
         string? customColor,
         long? userId,
@@ -183,7 +189,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 
                 SELECT TOP (1) @settingId = id
                 FROM dbo.system_settings WITH (UPDLOCK, HOLDLOCK)
-                WHERE company_id IS NULL
+                WHERE company_id = @companyId
                   AND setting_key = @settingKey
                   AND deleted_at IS NULL
                 ORDER BY COALESCE(updated_at, created_at) DESC, id DESC;
@@ -194,15 +200,15 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
                         (company_id, setting_key, value_json, description, is_sensitive,
                          is_active, created_at, updated_at, created_by, updated_by, deleted_at)
                     VALUES
-                        (NULL, @settingKey, @valueJson,
-                         N'Global HRMS visual theme selected by a System Developer.', 0,
+                        (@companyId, @settingKey, @valueJson,
+                         N'Colour palette for this company.', 0,
                          1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), @userId, @userId, NULL);
                 END
                 ELSE
                 BEGIN
                     UPDATE dbo.system_settings
                     SET value_json = @valueJson,
-                        description = N'Global HRMS visual theme selected by a System Developer.',
+                        description = N'Colour palette for this company.',
                         is_active = 1,
                         updated_at = SYSDATETIMEOFFSET(),
                         updated_by = @userId
@@ -211,6 +217,7 @@ public sealed class SystemThemeService(HrmsDbContext db) : ISystemThemeService
 
                 """;
             command.Parameters.Add(new SqlParameter("@settingKey", SettingKey));
+            command.Parameters.Add(new SqlParameter("@companyId", SqlDbType.BigInt) { Value = companyId });
             command.Parameters.Add(new SqlParameter("@valueJson", valueJson));
             command.Parameters.Add(new SqlParameter("@userId", (object?)userId ?? DBNull.Value));
 
