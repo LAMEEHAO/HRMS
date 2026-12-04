@@ -51,10 +51,11 @@ public sealed partial class CompanyScopedAuthorizationTests
             data["__RequestVerificationToken"]=WebUtility.HtmlDecode(Regex.Match(html,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
             using var request=new HttpRequestMessage(HttpMethod.Post,url);request.Headers.Add("X-Kpi-Actor",actor);request.Content=new FormUrlEncodedContent(data);return await client.SendAsync(request);
         }
-        var bridge=await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?Mode=assign&Id={cycle}");
-        Assert.Contains("Create feedback round",bridge);Assert.Contains("summaries released",bridge);
+        var bridge = WebUtility.HtmlDecode(await Get($"/Dashboard/kpi-tester/appraisal/appraisal-cycles?FocusCycleId={cycle}"));
+        Assert.Contains("360° feedback", bridge);
+        Assert.Contains("/feedback/appraisal-360", bridge);
         var prefilled=await Get(path+$"appraisal-360?CycleFilter={cycle}&Create=true");
-        Assert.Contains("Appraisal participant",prefilled);Assert.Contains("Standalone developmental feedback",prefilled);
+        Assert.Contains("Appraisal participant",prefilled);Assert.Contains("A formal appraisal is optional",prefilled);
         Assert.Contains("data-feedback-auto=\"true\"",prefilled);
         foreach(var slug in new[]{"360-appraisal","appraisal-360","assigned-peer-reviews","assigned-360-reviews"})
         {
@@ -64,7 +65,8 @@ public sealed partial class CompanyScopedAuthorizationTests
             Assert.DoesNotContain("not available",await response.Content.ReadAsStringAsync(),StringComparison.OrdinalIgnoreCase);
         }
         var register=await Get(path+"appraisal-360");Assert.Contains("data-feedback-wizard",register);Assert.Contains("Feedback rounds",register);
-        Assert.DoesNotContain("data-menu-info=\"assigned-peer-reviews\"",register);Assert.DoesNotContain("data-menu-info=\"appraisal-360\"",register);
+        Assert.Contains("/module/assigned-peer-reviews", register);
+        Assert.DoesNotContain("/module/assigned-360-reviews", register);
         foreach(var tab in new[]{"assignments","summary","settings"}) Assert.Contains("feedback.css",await Get(path+$"appraisal-360?Id={round}&Tab={tab}"));
         Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync(path+$"appraisal-360?Id={round}",new FormUrlEncodedContent(new Dictionary<string,string>{{"operation","open"}}))).StatusCode);
         var opened=await Post(path+$"appraisal-360?Id={round}","hr",new(){{"operation","open"},{"Input.Version",await FeedbackVersion(db,round)}});Assert.Equal(HttpStatusCode.Redirect,opened.StatusCode);
@@ -102,8 +104,8 @@ public sealed partial class CompanyScopedAuthorizationTests
         Assert.Contains("Works thoughtfully with colleagues",released);Assert.DoesNotContain("Raw private response",released);Assert.DoesNotContain("PRIVATE synthetic draft",released);
         var overview=await Get("/Dashboard/kpi-tester/appraisal/my-appraisal","employee");
         Assert.Contains("Official appraisals",overview);Assert.Contains("Released feedback",overview);
-        Assert.Contains("my-review-hero",overview);Assert.Contains("my-compact-review",overview);
-        Assert.Contains("data-my-disclosure",overview);Assert.Contains("popovertarget=\"my-guidance\"",overview);
+        Assert.Contains("data-score-results", overview);
+        Assert.Contains("popovertarget=\"my-appraisal-guidance\"", overview);
         Assert.DoesNotContain("COLLEAGUES’ PERSPECTIVES",overview);
         Assert.Contains("Works thoughtfully with colleagues",overview);Assert.DoesNotContain("Raw private response",overview);
         Assert.DoesNotContain("Page 1 of 1",overview);
