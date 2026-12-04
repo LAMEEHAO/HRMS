@@ -507,7 +507,7 @@ public class LeaveSetupModel : PageModel
                 );
             }
         }
-        
+
     }
 
     private async Task ValidateLeaveTypeColorAsync(long companyId)
