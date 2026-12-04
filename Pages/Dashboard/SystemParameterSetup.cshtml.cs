@@ -34,6 +34,10 @@ public sealed class SystemParameterSetupModel(
         .Where(value => !IsHrManager || parameters.HrCategories.Contains(value)).ToArray();
     public SystemParameterView? SelectedParameter { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
+    public IReadOnlyList<TimeZoneOption> TimeZoneOptions =>
+        CompanyTimeService.GetSelectableOptions(SelectedParameter?.DataType == "Time Zone"
+            ? (string.IsNullOrWhiteSpace(Input.Value) ? SelectedParameter.Value : Input.Value)
+            : null);
     public bool CanEdit { get; private set; }
     public bool CanViewGlobalParameters { get; private set; }
     public bool CanViewCompanyParameters { get; private set; }
@@ -96,6 +100,40 @@ public sealed class SystemParameterSetupModel(
         }
 
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostSavePaletteAsync(
+        string roleDashboard, long companyId, string? theme, string? customColor,
+        [FromServices] ISystemThemeService themes, CancellationToken cancellationToken)
+    {
+        var access = await ValidateDashboardAccessAsync(roleDashboard, cancellationToken);
+        if (access is not null) return access;
+        ResolveParameterScope();
+        if (!CanEdit || IsGlobalDefaults || ParameterCompanyId is not { } selectedCompanyId) return Forbid();
+        string? error = null;
+        if (companyId != selectedCompanyId)
+            error = Loc.T("Your active company changed. Reload this page before saving.");
+        else if (!SystemThemes.IsAllowed(theme) ||
+            (SystemThemes.Normalize(theme) == SystemThemes.Custom && !SystemThemes.IsValidColor(customColor)))
+            error = Loc.T("Choose an available palette and a valid custom colour.");
+
+        if (error is null)
+            await themes.SetCompanyThemeAsync(selectedCompanyId, theme!, customColor, CurrentUserId(), cancellationToken);
+
+        if (Request.Headers.Accept.Any(value => value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            if (error is not null) return BadRequest(new { message = error });
+            return new JsonResult(new
+            {
+                theme = SystemThemes.Normalize(theme),
+                customColor = SystemThemes.NormalizeColor(customColor),
+                message = Loc.T("Company palette updated.")
+            });
+        }
+
+        if (error is not null) ErrorMessage = error;
+        else SuccessMessage = Loc.T("Company palette updated.");
+        return RedirectToPage("/Dashboard/SystemParameterSetup", new { roleDashboard, parameterScope = "company" });
     }
 
     public async Task<IActionResult> OnPostSaveEmailSettingsAsync(
@@ -284,16 +322,61 @@ public sealed class SystemParameterSetupModel(
             return Page();
         }
 
+        var savedAt = DateTimeOffset.UtcNow;
+        var userId = CurrentUserId();
         var oldValue = parameter.Value;
         var normalized = parameters.NormalizeValue(parameter, Input.Value);
         setting.ValueJson = parameters.ReplaceValue(setting, normalized);
         setting.IsOverride = !IsGlobalDefaults;
         setting.IsActive = parameter.IsActive;
-        setting.UpdatedAt = DateTimeOffset.UtcNow;
-        setting.UpdatedBy = CurrentUserId();
+        setting.UpdatedAt = savedAt;
+        setting.UpdatedBy = userId;
         audit.Record("SystemSetting", AuditAction.Update, setting.Id,
             $"Updated safe system parameter {parameter.Code}.",
             new { parameter.Code, OldValue = oldValue, NewValue = normalized, parameter.Category });
+
+        if (parameter.Code == SystemParameterService.TimeZoneCode)
+        {
+            if (!IsGlobalDefaults && ParameterCompanyId is { } targetCompanyId)
+            {
+                if (setting.IsActive)
+                {
+                    var company = await db.Companies.FirstOrDefaultAsync(
+                        c => c.Id == targetCompanyId && c.DeletedAt == null,
+                        cancellationToken);
+                    if (company is not null)
+                    {
+                        company.Timezone = normalized;
+                        company.UpdatedAt = savedAt;
+                        company.UpdatedBy = userId;
+                    }
+                }
+            }
+            else if (IsGlobalDefaults && setting.IsActive)
+            {
+                var overriddenCompanyIds = await db.SystemSettings.AsNoTracking()
+                    .Where(s => s.CompanyId != null
+                        && s.SettingKey == SystemParameterService.TimeZoneSettingKey
+                        && s.IsOverride
+                        && s.DeletedAt == null)
+                    .Select(s => s.CompanyId!.Value)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                var inheritingCompanies = await db.Companies
+                    .Where(c => c.DeletedAt == null && !overriddenCompanyIds.Contains(c.Id))
+                    .ToListAsync(cancellationToken);
+                foreach (var company in inheritingCompanies)
+                {
+                    if (string.IsNullOrWhiteSpace(company.Timezone)
+                        || string.Equals(company.Timezone.Trim(), oldValue, StringComparison.OrdinalIgnoreCase))
+                    {
+                        company.Timezone = normalized;
+                        company.UpdatedAt = savedAt;
+                        company.UpdatedBy = userId;
+                    }
+                }
+            }
+        }
 
         try
         {
@@ -353,6 +436,22 @@ public sealed class SystemParameterSetupModel(
         audit.Record("SystemSetting", AuditAction.Update, setting.Id,
             $"{(setting.IsActive ? "Activated" : "Deactivated")} safe system parameter {parameter.Code}.",
             new { parameter.Code, IsActive = setting.IsActive, parameter.Category });
+        if (!IsGlobalDefaults
+            && parameter.Code == SystemParameterService.TimeZoneCode
+            && ParameterCompanyId is { } targetCompanyId)
+        {
+            var company = await db.Companies.FirstOrDefaultAsync(
+                c => c.Id == targetCompanyId && c.DeletedAt == null,
+                cancellationToken);
+            if (company is not null)
+            {
+                company.Timezone = setting.IsActive
+                    ? CompanyTimeService.NormalizeTimeZoneId(parameter.Value)
+                    : await parameters.GetGlobalTimeZoneAsync(cancellationToken);
+                company.UpdatedAt = setting.UpdatedAt;
+                company.UpdatedBy = setting.UpdatedBy;
+            }
+        }
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -390,6 +489,20 @@ public sealed class SystemParameterSetupModel(
         setting.IsOverride = false;
         setting.UpdatedAt = DateTimeOffset.UtcNow;
         setting.UpdatedBy = CurrentUserId();
+        if (parameter.Code == SystemParameterService.TimeZoneCode && ParameterCompanyId is { } targetCompanyId)
+        {
+            var globalTz = await parameters.GetGlobalTimeZoneAsync(cancellationToken);
+            setting.ValueJson = parameters.ReplaceValue(setting, globalTz);
+            var company = await db.Companies.FirstOrDefaultAsync(
+                c => c.Id == targetCompanyId && c.DeletedAt == null,
+                cancellationToken);
+            if (company is not null)
+            {
+                company.Timezone = globalTz;
+                company.UpdatedAt = setting.UpdatedAt;
+                company.UpdatedBy = setting.UpdatedBy;
+            }
+        }
         audit.Record("SystemSetting", AuditAction.Update, setting.Id,
             $"Reset safe system parameter {parameter.Code} to its Global value.",
             new { parameter.Code, parameter.Category, Scope = "InheritedFromGlobal" });

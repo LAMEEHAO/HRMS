@@ -1,0 +1,342 @@
+.module-setup-redesign {
+    --ms-border: light-dark(#e2e5ee, var(--appearance-dark-border, #3d485c));
+    --ms-ink: var(--dash-blue-dark);
+    --ms-tint: var(--dash-blue-soft);
+    --ms-primary: var(--dash-blue-dark);
+    --ms-danger: light-dark(#941f26, #ffb4bd);
+    --ms-danger-soft: light-dark(#fff2f1, #392830);
+}
+html[data-theme="custom"] .module-setup-redesign {
+    --ms-ink: color-mix(in srgb, var(--dash-blue) 24%, var(--dash-ink));
+    --ms-primary: var(--ms-ink);
+}
+.module-setup-redesign [hidden] { display: none !important; }
+.module-setup-redesign :is(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--ms-ink);
+    outline-offset: 2px;
+}
+.module-setup-redesign .ms-page-heading { padding-block: 0 14px; margin-bottom: 12px; gap: 12px; }
+.module-setup-redesign .ms-page-heading h1 { margin-top: 0; }
+.ms-header-actions, .module-setup-redesign .ms-tree-card > header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.module-setup-redesign .ms-tree-card > header {
+    justify-content: space-between;
+    min-height: 0;
+    padding: 14px 16px;
+}
+.module-setup-redesign .ms-tree-card > header h2 { font-size: 17px; margin: 0; }
+.module-setup-redesign .company-primary-button {
+    background: var(--ms-primary);
+    border-color: var(--ms-primary);
+    color: light-dark(#fff, #11151e);
+    box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.module-setup-redesign .company-primary-button:hover { background: color-mix(in srgb, var(--ms-primary) 85%, var(--dash-ink)); }
+.module-setup-redesign .ms-ghost,
+.module-setup-redesign .ms-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 8px;
+    padding: 6px 8px;
+    background: transparent;
+    color: var(--ms-ink);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    text-decoration: none;
+}
+.module-setup-redesign .ms-ghost:hover,
+.module-setup-redesign .ms-icon-button:hover { background: var(--ms-tint); }
+.module-setup-redesign .ms-icon-button { width: 34px; height: 34px; padding: 0; }
+.module-setup-redesign .ms-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 10px;
+    margin: 0 0 16px;
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    background: var(--ms-tint);
+    color: var(--ms-ink);
+    font-size: 14px;
+}
+.ms-notice > span { flex: 1 1 175px; }
+.ms-notice > p { flex-basis: 100%; margin: 0; padding: 4px 8px 8px 24px; }
+.module-setup-redesign .ms-workspace.editor-open {
+    grid-template-columns: minmax(0, 1.2fr) minmax(328px, 440px);
+    gap: 16px;
+}
+.module-setup-redesign :is(.ms-tree-card, .ms-editor) {
+    min-width: 0;
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
+}
+.module-setup-redesign .ms-catalog-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ms-border);
+}
+.module-setup-redesign .ms-search { flex: 1 1 150px; min-width: 0; }
+.module-setup-redesign .ms-search input { min-width: 0; width: 100%; }
+.ms-status-chips, .ms-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ms-status-chips button, .ms-detail-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 4px 7px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--dash-muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.ms-status-chips button[aria-pressed="true"], .ms-detail-tabs button[aria-selected="true"] {
+    background: var(--ms-tint);
+    color: var(--ms-ink);
+    font-weight: 600;
+}
+.ms-status-chips small, .ms-child-count {
+    color: var(--ms-ink);
+    background: light-dark(color-mix(in srgb, var(--ms-tint), white 55%), var(--dash-surface));
+    border-radius: 999px;
+    padding: 1px 5px;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+.module-setup-redesign .ms-tree-row {
+    --ms-indent: 14px;
+    gap: 4px;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 3px 8px;
+    padding-inline-start: calc(8px + var(--ms-depth) * var(--ms-indent));
+}
+.module-setup-redesign .ms-tree-row:hover { background: light-dark(color-mix(in srgb, var(--ms-tint), white 45%), var(--appearance-dark-hover)); }
+.module-setup-redesign .ms-tree-row.selected { background: var(--ms-tint); box-shadow: inset 2px 0 var(--ms-primary); }
+.module-setup-redesign .ms-tree-row.ancestor-hidden { opacity: 1; }
+.module-setup-redesign .ms-tree-item > .ms-tree-children { position: relative; }
+.module-setup-redesign .ms-tree-item > .ms-tree-children::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(19px + var(--ms-guide-depth, 0) * 14px);
+    width: 1px;
+    background: var(--ms-border);
+    pointer-events: none;
+    z-index: 1;
+}
+.module-setup-redesign .ms-tree-link { flex-wrap: nowrap; gap: 5px; min-width: 0; }
+.module-setup-redesign .ms-tree-name { font-size: 14px; font-weight: 500; min-width: 0; }
+.module-setup-redesign .ms-tree-icon { color: var(--ms-ink); background: var(--ms-tint); width: 28px; height: 28px; }
+.ms-row-flags { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; margin-inline-start: auto; flex-shrink: 0; }
+.ms-row-flag { display: inline-flex; color: var(--ms-ink); }
+.ms-row-flag svg { width: 13px; height: 13px; }
+.module-setup-redesign .ms-tree-row .ms-badge { font-size: 10px; padding: 2px 4px; gap: 2px; }
+.module-setup-redesign .ms-tree-row .ms-badge svg { width: 11px; height: 11px; }
+.module-setup-redesign .ms-tree-toggle { width: 22px; height: 24px; }
+.ms-drag-handle { display: inline-flex; width: 16px; color: var(--dash-muted); opacity: 0; cursor: grab; }
+.ms-tree-row:hover .ms-drag-handle, .ms-tree-row:focus-within .ms-drag-handle { opacity: 1; }
+.ms-tree-row[data-ms-drop="up"] { border-top: 2px solid var(--ms-primary); }
+.ms-tree-row[data-ms-drop="down"] { border-bottom: 2px solid var(--ms-primary); }
+.ms-sidebar-preview {
+    display: grid;
+    gap: 3px;
+    list-style: none;
+    margin: 10px 12px;
+    padding: 8px;
+    border-radius: 10px;
+    background: var(--sidebar-end);
+    color: #fff;
+    max-height: 60vh;
+    overflow: auto;
+}
+.ms-sidebar-preview li, .ms-live-form-preview .ms-sidebar-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    padding-inline-start: calc(8px + var(--ms-depth, 0) * 12px);
+    font-size: 14px;
+}
+.ms-sidebar-preview svg { flex: none; }
+.ms-live-form-preview .ms-sidebar-preview { margin: 6px 0 0; padding: 9px; }
+.module-setup-redesign .ms-module-detail { position: sticky; top: calc(var(--topbar-h, 80px) + 12px); }
+.ms-detail-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ms-detail-identity h2 { margin: 0; overflow-wrap: anywhere; }
+.ms-detail-identity code, .ms-copy-route { overflow-wrap: anywhere; color: var(--ms-ink); }
+.ms-detail-identity code, .ms-supported-actions .ms-badge, .ms-copy-route { background: var(--ms-tint); border-radius: 7px; padding: 2px 6px; }
+.module-setup-redesign .ms-detail-badges { padding-block: 8px; }
+.ms-detail-tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--ms-border); }
+.ms-detail-tabs button { padding-inline: 10px; }
+.ms-module-detail [data-ms-panel] { padding: 12px 14px; }
+.ms-module-detail [data-ms-panel] h3 { margin: 0 0 6px; font-size: 14px; }
+.ms-module-detail [data-ms-panel] p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.module-setup-redesign .ms-module-detail .company-details-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; }
+.module-setup-redesign .ms-module-detail .company-details-list > div {
+    display: grid;
+    grid-template-columns: minmax(85px, .75fr) minmax(0, 1.25fr);
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    align-items: baseline;
+}
+.module-setup-redesign .ms-module-detail .ms-detail-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin-bottom: 16px;
+}
+.module-setup-redesign .ms-module-detail .ms-detail-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.ms-detail-facts > .ms-detail-wide { grid-column: 1 / -1; }
+.ms-detail-facts code { font-size: 13px; }
+.ms-detail-facts .ms-copy-route { max-width: 100%; }
+.ms-detail-facts .ms-copy-route svg { flex: none; width: 14px; height: 14px; }
+.module-setup-redesign .ms-module-detail .company-details-list .span-two { grid-template-columns: minmax(0, 1fr); }
+.module-setup-redesign .company-details-list dt { margin: 0; color: var(--dash-muted); font-size: 14px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.module-setup-redesign .company-details-list dd { margin: 0; min-width: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.ms-copy-route { display: inline-flex; align-items: center; gap: 5px; border: 0; cursor: pointer; text-align: start; }
+.ms-supported-actions, .ms-named-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-named-actions { flex-direction: column; }
+.ms-named-action { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--ms-border); border-radius: 8px; }
+.ms-action-code { color: var(--ms-ink); margin-inline-start: 5px; }
+.ms-named-action-add summary { list-style: none; }
+.ms-named-action-add summary::-webkit-details-marker { display: none; }
+.ms-named-action-form { display: grid; gap: 8px; padding: 8px 0; }
+.ms-named-action-form button { justify-self: start; }
+.module-setup-redesign .ms-detail-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    position: sticky;
+    bottom: 0;
+    padding: 9px 12px;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
+    border-top: 1px solid var(--ms-border);
+    z-index: 2;
+}
+.module-setup-redesign .ms-detail-actions > .ms-icon-button { flex: 0 0 34px; margin-inline-start: auto; }
+.ms-detail-actions .dashboard-button { white-space: nowrap; }
+.ms-more-actions {
+    width: min(200px, calc(100vw - 28px));
+    padding: 6px;
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+    box-shadow: 0 10px 24px rgb(24 34 45 / 16%);
+}
+.ms-more-actions:popover-open { display: grid; gap: 3px; }
+.ms-more-actions :is(.dashboard-button, .ms-ghost) {
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+}
+.ms-more-actions :is(.dashboard-button, .ms-ghost):hover {
+    background: var(--dash-blue-soft);
+    transform: none;
+}
+@supports (position-area: block-start) {
+    .ms-more-actions {
+        position-area: block-start span-inline-start;
+        position-try-fallbacks: flip-block;
+        inset: auto;
+        margin: 0 0 8px;
+    }
+}
+.module-setup-redesign .ms-parent-dialog { width: min(460px, calc(100vw - 28px)); }
+.ms-parent-dialog > header,
+.ms-parent-form > footer { display: flex; align-items: center; gap: 8px; }
+.ms-parent-dialog > header { justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--ms-border); }
+.ms-parent-dialog > header h2 { margin: 0; font-size: 17px; }
+.ms-parent-form { display: grid; gap: 8px; padding: 16px 18px; }
+.ms-parent-form label { font-size: 14px; font-weight: 600; }
+.ms-parent-form :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--ms-border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    font: inherit;
+}
+.ms-parent-form input { min-height: 40px; }
+.ms-parent-form select { min-height: 120px; background-image: none; }
+.ms-parent-form > footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+.ms-parent-form [data-ms-parent-empty] { margin: 0; color: var(--dash-muted); font-size: 13px; }
+.module-setup-redesign .ms-danger-zone { color: var(--ms-danger); background: var(--ms-danger-soft); border-radius: 12px; }
+.ms-danger-zone summary { display: flex; align-items: center; gap: 6px; }
+.module-setup-redesign .ms-danger-text { color: var(--ms-danger); }
+.ms-module-dialog {
+    box-sizing: border-box;
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    width: min(780px, calc(100vw - 28px));
+    max-height: calc(100dvh - 28px);
+    padding: 0;
+    background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
+    color: var(--dash-ink);
+    overflow: auto;
+}
+.ms-module-dialog::backdrop { background: rgb(18 28 45 / 48%); }
+.ms-module-dialog[open] { animation: ms-dialog-in 160ms ease-out; }
+@keyframes ms-dialog-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.module-setup-redesign .ms-module-dialog .ms-editor { position: static; box-shadow: none; border: 0; border-radius: 0; }
+.module-setup-redesign .ms-module-dialog .ms-editor > header {
+    position: sticky; top: 0; z-index: 3; background: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
+}
+.module-setup-redesign .ms-module-dialog .company-form > footer { position: sticky; bottom: 0; z-index: 2; background: light-dark(#fff, var(--appearance-dark-surface, #1b2230)); }
+.ms-dialog-notice { padding: 12px 16px; }
+.ms-dialog-notice + button { margin: 0 12px 12px; }
+@media (max-width: 899px) {
+    .module-setup-redesign .ms-workspace.editor-open { grid-template-columns: minmax(0, 1fr); }
+    .ms-detail-dialog { inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh; width: min(440px, 100vw); }
+}
+@media (max-width: 540px) {
+    .module-setup-redesign .ms-tree-row { --ms-indent: 9px; padding-inline-start: calc(4px + var(--ms-depth) * 9px); }
+    .module-setup-redesign .ms-tree-item > .ms-tree-children::before { inset-inline-start: calc(15px + var(--ms-guide-depth, 0) * 9px); }
+    .ms-drag-handle { display: none; }
+    .module-setup-redesign .ms-tree-row .ms-row-flag { display: none; }
+    .module-setup-redesign .ms-module-dialog .company-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ms-module-dialog[open] { animation: none; }
+    .module-setup-redesign .ms-tree-row { animation: none; transition: none; }
+}
+
+.ms-action-description { display: block; color: var(--dash-muted); }
+html[data-theme="custom"] .module-setup-redesign .ms-sidebar-preview {
+    background: color-mix(in srgb, var(--sidebar-end) 75%, var(--dash-ink));
+}
+.module-setup-redesign .ms-sidebar-preview svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+}

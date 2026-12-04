@@ -4,7 +4,7 @@
 @using System.Globalization
 @{
     var d = Model.Detail!;
-    var version = d.ReleasedVersions.FirstOrDefault(v => v.Kind == "FINAL");
+    var version = d.ReleasedVersions.FirstOrDefault(v => v.Kind == "FINAL" && v.Revision == d.Revision);
     var payload = AppraisalsModel.Payload(version);
     var score = payload?.GetProperty("total").GetDecimal() ?? (d.Legacy || d.ReleasedAt.HasValue ? d.ReleasedScore : null);
 }
@@ -16,8 +16,8 @@
         <progress value="@score.Value.ToString(CultureInfo.InvariantCulture)" max="100" aria-label="@L["Official score"]"></progress>
         @if (version != null)
         {
-            <p class="staff-muted">@L["Released result · revision {0}", version.Revision]</p>
-            @if (version.Revision != d.Revision) { <p>@L["A newer review revision is in progress. This previously released result is retained."]</p> }
+            <p class="staff-muted">@(d.ReleasedAt.HasValue ? L["Released result · revision {0}", version.Revision] : L["Finalized result · revision {0}", version.Revision])</p>
+
         }
     </section>
 }

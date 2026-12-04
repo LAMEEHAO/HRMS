@@ -13,6 +13,10 @@
     var canEdit = Model.CanEdit;
     var canArchive = Model.CanArchive;
     var selected = Model.Selected;
+    var addParent = selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived ? selected : null;
+    var activeCount = Model.CatalogRows.Count(n => !n.IsArchived && n.IsActive && !n.EffectivelyHidden);
+    var inactiveCount = Model.CatalogRows.Count(n => !n.IsArchived) - activeCount;
+    var archiveCount = Model.CatalogRows.Count(n => n.IsArchived);
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(HttpContext.RequestAborted);
 }
 
@@ -23,12 +27,12 @@
         var isGroup = node.ModuleType == HrmsLogin.Services.ModuleSetupConstants.TypeGroup;
         var isSelected = Model.SelectedId == node.Id;
         var searchText = $"{node.ModuleName} {node.ModuleCode} {node.RouteSlug}".Trim();
-        <li class="ms-tree-item" role="treeitem" aria-expanded="@(node.Children.Count > 0 ? "true" : null)">
+        <li class="ms-tree-item" role="treeitem" aria-selected="@(isSelected ? "true" : "false")" aria-expanded="@(node.Children.Count > 0 ? "true" : null)">
             <div class="ms-tree-row @(isSelected ? "selected" : "") @(node.EffectivelyHidden ? "ancestor-hidden" : "")"
-                 data-ms-search="@searchText.ToLowerInvariant()" style="--ms-depth: @node.Depth;">
+                 data-ms-search="@searchText.ToLowerInvariant()" data-ms-id="@node.Id" data-ms-parent="@node.ParentModuleId" data-ms-kind="@node.ModuleType" style="--ms-depth: @node.Depth;">
                 @if (node.Children.Count > 0)
                 {
-                    <button type="button" class="ms-tree-toggle" data-ms-toggle aria-label="@L["Expand or collapse"]">⌄</button>
+                    <button type="button" class="ms-tree-toggle" data-ms-toggle aria-label="@L["Expand or collapse {0}", L[node.ModuleName]]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
                 }
                 else
                 {
@@ -36,44 +40,40 @@
                 }
                 <a class="ms-tree-link" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@slug"
                    asp-route-selectedId="@node.Id" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
-                    @if (node.Depth == 0 && !string.IsNullOrWhiteSpace(node.IconKey))
-                    {
-                        <span class="ms-tree-icon">@await Html.PartialAsync("_DashboardIcon", node.IconKey)</span>
-                    }
-                    <span class="ms-tree-name">@L[node.ModuleName]</span>
-                    @if (node.RouteSlug == "assigned-360-reviews") { <small class="ms-tree-hint">@L["360° permission within Assigned Reviews"]</small> }
-                    @if (node.RouteSlug is "self-assessment" or "review-subordinates")
-                    {
-                        <small class="ms-tree-hint">@L["Tab in {0}", node.RouteSlug == "self-assessment" ? L["My Appraisal"].Value : L["Team Appraisals"].Value]</small>
-                    }
-                    <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? L["Group"] : L["Page"])</span>
+                    <span class="ms-tree-icon">@await Html.PartialAsync("_ModuleSetupIcon", isGroup ? "folder" : "page")</span>
+                    <span class="ms-tree-name" title="@L[node.ModuleName]">@L[node.ModuleName]</span>
+                    @if (isGroup) { <span class="ms-child-count" title="@L["Child modules"]">@Model.ChildCounts.GetValueOrDefault(node.Id)</span> }
+                    <span class="ms-row-flags">
                     @if (node.IsSystem)
                     {
-                        <span class="ms-badge ms-badge-system" title="@L["Seeded system module"]">@L["System"]</span>
+                        <span class="ms-row-flag" title="@L["Seeded system module"]" role="img" aria-label="@L["Seeded system module"]">@await Html.PartialAsync("_CorporateKpiIcon", "lock")</span>
                     }
-                    <span class="ms-badge ms-badge-system" title="@L["Workspace availability"]">@node.WorkspaceScope.Replace('_', ' ')</span>
+                    @if (node.WorkspaceScope == ModuleSetupConstants.ScopeCompany)
+                    {
+                        <span class="ms-row-flag" title="@L["Company-only"]" role="img" aria-label="@L["Company-only"]">@await Html.PartialAsync("_ModuleSetupIcon", "company")</span>
+                    }
                     @if (node.IsSensitive)
                     {
-                        <span class="ms-badge ms-badge-sensitive" title="@L["Shows sensitive data"]">@L["Sensitive"]</span>
+                        <span class="ms-badge ms-badge-sensitive" title="@L["Shows sensitive data"]">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Sensitive"]</span>
                     }
                     @if (node.IsArchived)
                     {
                         <span class="ms-badge ms-badge-archived">@L["Archived"]</span>
                     }
-                    else if (!node.IsActive)
+                    else if (!node.IsActive || node.EffectivelyHidden)
                     {
-                        <span class="ms-badge ms-badge-inactive">@L["Disabled"]</span>
+                        <span class="ms-badge ms-badge-inactive">@L["Inactive"]</span>
                     }
-                    @if (node.IsFilterContext) { <small class="ms-tree-hint">@L["parent context"]</small> }
-                    @if (node.EffectivelyHidden && !node.IsArchived)
-                    {
-                        <small class="ms-tree-hint">@L["unavailable through parent"]</small>
-                    }
+                    </span>
                 </a>
+                @if (Model.CanEdit && !node.IsArchived)
+                {
+                    <span class="ms-drag-handle" draggable="true" data-ms-drag title="@L["Drag to an adjacent module of the same type"]" aria-hidden="true">@await Html.PartialAsync("_ModuleSetupIcon", "grip")</span>
+                }
             </div>
             @if (node.Children.Count > 0)
             {
-                <ul class="ms-tree-children" role="group">
+                <ul class="ms-tree-children" role="group" style="--ms-guide-depth:@node.Depth">
                     @foreach (var child in node.Children)
                     {
                         await RenderNodeAsync(child);
@@ -84,7 +84,9 @@
     }
 }
 
-<div class="dashboard-enter setup-page it-setup-page">
+<link rel="stylesheet" href="~/css/module-setup.css" asp-append-version="true" />
+<div class="dashboard-enter setup-page it-setup-page module-setup-redesign" data-module-setup-page
+     data-ms-catalog="@System.Text.Json.JsonSerializer.Serialize(Model.CatalogRows.Select(n => new { n.Id, n.ParentModuleId, n.ModuleType, n.SortOrder, n.IsArchived, n.ModuleCode, n.RouteSlug }))">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">@L["Dashboard"]</a>
         <span>›</span><span>@L["System Setup"]</span><span>›</span><span>@L["IT Setup"]</span><span>›</span><strong>@L["Module Setup"]</strong>
@@ -92,42 +94,44 @@
 
     <header class="page-heading company-page-heading ms-page-heading">
         <div>
-            <span class="page-kicker">@L["IT Setup"]</span>
             <h1>@L["Module Setup"]</h1>
             <p>@L["Define the module tree that drives the live sidebar, page visibility and access matrix."]</p>
         </div>
-        <span class="access-badge">@(canCreate || canEdit || canArchive ? L["Manage"] : L["View only"])</span>
+        <div class="ms-header-actions">
+            <button class="ms-ghost" type="button" data-ms-guidance>@await Html.PartialAsync("_CorporateKpiIcon", "info") @L["Read guidance"]</button>
+            @if (canCreate)
+            {
+                <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
+                   asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="add" asp-route-selectedId="@addParent?.Id"
+                   title="@(addParent == null ? L["Adds at top level. Select a group first to add inside it."] : L["Adds under {0}.", L[addParent.ModuleName]])"
+                   data-ms-editor-open data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add module"]</a>
+            }
+        </div>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
     {
-        <div class="company-alert success" role="status"><span>✓</span><p>@Model.SuccessMessage</p></div>
+        <div class="company-alert success" role="status" data-toast="success"><span>✓</span><p>@Model.SuccessMessage</p></div>
     }
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
         <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div>
     }
 
-    <details class="company-support-note setup-guidance" open>
-        <summary>
-            <span class="setup-guidance-trigger">@L["Read Guidance"]</span>
-            <span class="setup-guidance-icon" aria-hidden="true">i</span>
-            <span class="setup-guidance-heading">
-                <strong>@L["Changes here shape navigation and access"]</strong>
-                <small>@L["How module changes affect the rest of HRMS"]</small>
-            </span>
-            <span class="setup-guidance-action"><span>@L["Close"]</span><span aria-hidden="true">X</span></span>
-        </summary>
-        <div class="setup-guidance-body">
-            <p>@L["Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deactivate temporarily blocks a branch. Archive retires unwanted items and keeps their saved permissions. Restore brings items back as disabled for review before activation."]</p>
-        </div>
-    </details>
+    <section class="ms-notice" data-ms-notice>
+        @await Html.PartialAsync("_CorporateKpiIcon", "info")
+        <span>@L["Changes here shape navigation and access."]</span>
+        <button type="button" class="ms-ghost" aria-expanded="false" aria-controls="ms-guidance-details" data-ms-learn>@L["Learn more"]</button>
+        <button type="button" class="ms-icon-button" data-ms-dismiss aria-label="@L["Dismiss notice"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+        <p id="ms-guidance-details" hidden>@L["Module names, order, activation, sensitivity and supported actions are shared by the live sidebar and Access Right Setup. Deactivate temporarily blocks a branch. Archive retires unwanted items and keeps their saved permissions. Restore brings items back as disabled for review before activation."]</p>
+    </section>
 
     @* Keep the details/empty panel beside the tree at all times. *@
     <div class="ms-workspace editor-open" data-ms-root>
         <section class="content-card ms-tree-card">
             <header class="company-card-header">
-                <div><span>@L["Module tree"]</span><h2>@L["Modules"]</h2></div>
+                <h2>@L["Modules"]</h2>
+                <button type="button" class="ms-ghost" aria-pressed="false" data-ms-preview>@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Sidebar preview"]</button>
             </header>
 
             <form method="get" class="ms-tree-toolbar ms-catalog-filters">
@@ -136,41 +140,39 @@
                     <span class="sr-only">@L["Search modules"]</span>
                     <input type="search" name="q" value="@Model.Q" placeholder="@L["Search by name, code or route"]" data-ms-filter autocomplete="off" />
                 </label>
-                <label class="ms-status-filter"><span>@L["Status"]</span>
-                    <select name="status" data-ms-status>
-                        <option value="active" selected="@(Model.Status == "active")">@L["Active"]</option>
-                        <option value="disabled" selected="@(Model.Status == "disabled")">@L["Disabled"]</option>
-                        <option value="archived" selected="@(Model.Status == "archived")">@L["Archived"]</option>
-                        <option value="all" selected="@(Model.Status == "all")">@L["All"]</option>
-                    </select>
-                </label>
-                <button type="submit" class="ms-mini-button">@L["Apply"]</button>
+                <div class="ms-status-chips" aria-label="@L["Filter by status"]">
+                    @foreach (var (key, label, count) in new[] { ("active", "Active", activeCount), ("disabled", "Inactive", inactiveCount), ("archived", "Archived", archiveCount), ("all", "All", Model.CatalogRows.Count) })
+                    {
+                        <button type="submit" name="status" value="@key" aria-pressed="@(Model.Status == key ? "true" : "false")">@L[label] <small>@count</small></button>
+                    }
+                </div>
                 <div class="ms-toolbar-actions">
-                    <button type="button" class="ms-mini-button" data-ms-expand-all>@L["Expand all"]</button>
-                    <button type="button" class="ms-mini-button" data-ms-collapse-all>@L["Collapse all"]</button>
+                    <button type="button" class="ms-icon-button" data-ms-expand-all aria-label="@L["Expand all"]" title="@L["Expand all"]">@await Html.PartialAsync("_ModuleSetupIcon", "expand")</button>
+                    <button type="button" class="ms-icon-button" data-ms-collapse-all aria-label="@L["Collapse all"]" title="@L["Collapse all"]">@await Html.PartialAsync("_ModuleSetupIcon", "collapse")</button>
                 </div>
             </form>
-
-            @if (canCreate)
+            @if (canEdit)
             {
-                <div class="ms-add-bar">
-                    <a class="ms-mini-button primary" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q"
-                       asp-route-mode="add"
-                       asp-route-selectedId="@(selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived ? selected?.Id : null)">
-                        <span aria-hidden="true">＋</span> @L["Add module"]
-                    </a>
-                    <span class="ms-add-hint">
-                        @if (selected?.ModuleType == ModuleSetupConstants.TypeGroup && !selected.IsArchived)
+                <form method="post" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" data-ms-drag-form hidden>
+                    <input type="hidden" name="id" /><input type="hidden" name="direction" />
+                </form>
+            }
+            <ul class="ms-sidebar-preview" data-ms-sidebar-preview hidden aria-label="@L["Sidebar preview"]">
+                @foreach (var node in Model.CatalogRows.Where(n => n.IsActive && !n.IsArchived && !n.EffectivelyHidden))
+                {
+                    <li style="--ms-depth:@node.Depth">
+                        @if (node.Depth == 0 && !string.IsNullOrWhiteSpace(node.IconKey))
                         {
-                            <text>@L["Adds under"] <strong>@L[selected.ModuleName]</strong>. @L["Choose Group or Page in the form."]</text>
+                            @await Html.PartialAsync("_DashboardIcon", node.IconKey)
                         }
                         else
                         {
-                            <text>@L["Adds at top level. Select a group first to add inside it."]</text>
+                            @await Html.PartialAsync("_ModuleSetupIcon", node.ModuleType == ModuleSetupConstants.TypeGroup ? "folder" : "page")
                         }
-                    </span>
-                </div>
-            }
+                        <span>@L[node.ModuleName]</span>
+                    </li>
+                }
+            </ul>
 
             <div class="ms-tree-scroll" data-smooth-scroll-key="module-tree">
                 @if (Model.Tree.Count == 0)
@@ -195,14 +197,14 @@
             var isAdd = Model.SelectedMode == "add";
             var isGroupForm = string.Equals(Model.Input.ModuleType, ModuleSetupConstants.TypeGroup, StringComparison.OrdinalIgnoreCase);
             var isTopLevelForm = Model.Input.ParentModuleId is null;
-            <aside class="content-card company-editor ms-editor" aria-label="@(isAdd ? L["Add module"] : L["Edit module"])">
+            <aside class="content-card company-editor ms-editor" data-ms-editor aria-label="@(isAdd ? L["Add module"] : L["Edit module"])">
                 <header>
                     <div>
                         <span>@(isAdd ? L["New module"].Value : Model.Input.ModuleCode)</span>
                         <h2>@(isAdd ? L["Add module"] : L["Edit module"])</h2>
                     </div>
                     <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q"
-                       asp-route-selectedId="@Model.Input.Id" aria-label="@L["Close form"]">×</a>
+                       asp-route-selectedId="@Model.Input.Id" data-ms-editor-close aria-label="@L["Close form"]">×</a>
                 </header>
 
                 <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Save"
@@ -230,6 +232,7 @@
                                 <input asp-for="Input.ModuleCode" autocomplete="off" readonly />
                             }
                             <span class="field-validation-message" asp-validation-for="Input.ModuleCode"></span>
+                            <small class="field-validation-message" data-ms-duplicate hidden>@L["This code is already in use."]</small>
                         </label>
 
                         <label>
@@ -316,6 +319,7 @@
                                 <input asp-for="Input.RouteSlug" readonly />
                             }
                             <span class="field-validation-message" asp-validation-for="Input.RouteSlug"></span>
+                            <small class="field-validation-message" data-ms-duplicate hidden>@L["This slug is already in use."]</small>
                         </label>
 
                         <label class="span-two" data-ms-icon-field hidden="@(isGroupForm && isTopLevelForm ? null : "hidden")">
@@ -374,8 +378,12 @@
                         <p><strong>@L["Active"]</strong><small>@L["Disabled modules and their descendants are unavailable in navigation and direct links. Saved permissions are retained."]</small></p>
                     </label>
 
+                    <div class="ms-live-form-preview">
+                        <strong>@L["Sidebar preview"]</strong>
+                        <div class="ms-sidebar-preview"><span data-ms-preview-page>@await Html.PartialAsync("_ModuleSetupIcon", "page")</span><span hidden data-ms-preview-group>@await Html.PartialAsync("_ModuleSetupIcon", "folder")</span><span data-ms-preview-name>@L["Module name"]</span></div>
+                    </div>
                     <footer>
-                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ModuleSetup"
+                        <a class="dashboard-button company-cancel-button" data-ms-editor-close asp-page="/Dashboard/ModuleSetup"
                            asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@Model.Input.Id">@L["Cancel"]</a>
                         <button class="dashboard-button company-primary-button" type="submit">@(isAdd ? L["Add module"] : L["Save changes"])</button>
                     </footer>
@@ -385,9 +393,10 @@
         else if (Model.SelectedMode == "details" && selected is not null)
         {
             var isGroup = selected.ModuleType == ModuleSetupConstants.TypeGroup;
-            <aside class="content-card company-editor ms-editor" aria-label="@L["Module details"]">
+            var impact = L["{0} child item(s) and {1} saved permission row(s). Permissions will be retained.", selected.DescendantCount, selected.ReferencingPermissionCount].Value;
+            <aside class="content-card company-editor ms-editor ms-module-detail" data-ms-detail aria-label="@L["Module details"]">
                 <header>
-                    <div><span>@selected.ModuleCode</span><h2>@L[selected.ModuleName]</h2></div>
+                    <div class="ms-detail-identity"><span class="ms-tree-icon">@await Html.PartialAsync("_ModuleSetupIcon", isGroup ? "folder" : "page")</span><div><h2>@L[selected.ModuleName]</h2><code>@selected.ModuleCode</code></div></div>
                     <a asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" aria-label="@L["Close details"]">×</a>
                 </header>
 
@@ -395,21 +404,42 @@
                     <span class="ms-badge ms-badge-type @(isGroup ? "group" : "page")">@(isGroup ? L["Group"] : L["Page"])</span>
                     @if (selected.IsSystem) { <span class="ms-badge ms-badge-system">@L["System"]</span> }
                     @if (selected.IsSensitive) { <span class="ms-badge ms-badge-sensitive">@L["Sensitive"]</span> }
-                    <span class="ms-badge @(selected.IsArchived ? "ms-badge-archived" : selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@(selected.IsArchived ? L["Archived"] : selected.IsActive ? L["Active"] : L["Disabled"])</span>
+                    <span class="ms-badge @(selected.IsArchived ? "ms-badge-archived" : selected.IsActive ? "ms-badge-active" : "ms-badge-inactive")">@await Html.PartialAsync("_CorporateKpiIcon", selected.IsArchived ? "archived" : selected.IsActive ? "met" : "missing") @(selected.IsArchived ? L["Archived"] : selected.IsActive ? L["Active"] : L["Inactive"])</span>
                 </div>
 
-                <dl class="company-details-list">
-                    <div><dt>@L["Code"]</dt><dd>@selected.ModuleCode</dd></div>
-                    <div><dt>@L["Type"]</dt><dd>@(isGroup ? L["Group"] : L["Page"])</dd></div>
-                    <div><dt>@L["Page ownership"]</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
-                    <div><dt>@L["Data scope"]</dt><dd>@selected.DataScope.Replace('_', ' ')</dd></div>
+                <div class="ms-detail-tabs" role="tablist" aria-label="@L["Module information"]">
+                    <button type="button" role="tab" id="ms-tab-details" aria-controls="ms-detail-general" data-ms-tab="details" aria-selected="true">@L["Details"]</button>
+                    <button type="button" role="tab" id="ms-tab-access" aria-controls="ms-detail-access" data-ms-tab="access" aria-selected="false">@L["Access"]</button>
+                    <button type="button" role="tab" id="ms-tab-activity" aria-controls="ms-detail-activity" data-ms-tab="activity" aria-selected="false">@L["Activity"]</button>
+                </div>
+                <section id="ms-detail-general" data-ms-panel="details" role="tabpanel" aria-labelledby="ms-tab-details">
+                <h3>@L["General"]</h3>
+                <dl class="company-details-list ms-detail-facts">
+                    <div class="ms-detail-wide"><dt>@L["Code"]</dt><dd><code>@selected.ModuleCode</code></dd></div>
                     @if (!isGroup)
                     {
-                        <div><dt>@L["Route slug"]</dt><dd>@(selected.RouteSlug ?? "—")</dd></div>
+                        <div class="ms-detail-wide"><dt>@L["Route slug"]</dt><dd>
+                            @if (!string.IsNullOrEmpty(selected.RouteSlug))
+                            {
+                                <button type="button" class="ms-copy-route" data-ms-copy="@selected.RouteSlug" aria-label="@L["Copy route slug"]" title="@L["Copy route slug"]"><code>@selected.RouteSlug</code> @await Html.PartialAsync("_ModuleSetupIcon", "copy")</button>
+                            }
+                            else { <span>—</span> }
+                        </dd></div>
                     }
+                    <div><dt>@L["Type"]</dt><dd>@(isGroup ? L["Group"] : L["Page"])</dd></div>
                     <div><dt>@L["Sort order"]</dt><dd>@selected.SortOrder</dd></div>
-                    <div><dt>@L["Parent"]</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? L["Unavailable parent"].Value : L["Top level"].Value))</dd></div>
-                    @if (selected.DeletedAt is { } archivedAt) { <div><dt>@L["Archived"]</dt><dd>@runtimeParameters.FormatDateTime(archivedAt)</dd></div> }
+                    <div class="ms-detail-wide"><dt>@L["Parent"]</dt><dd>@(selected.ParentName ?? (selected.ParentModuleId.HasValue ? L["Unavailable parent"].Value : L["Top level"].Value))</dd></div>
+                </dl>
+                <h3>@L["Ownership"]</h3>
+                <dl class="company-details-list ms-detail-facts">
+                    <div><dt>@L["Page ownership"]</dt><dd>@selected.WorkspaceScope.Replace('_', ' ')</dd></div>
+                    <div><dt>@L["Data scope"]</dt><dd>@selected.DataScope.Replace('_', ' ')</dd></div>
+                </dl>
+                <h3>@L["Description"]</h3>
+                <p>@(selected.Description ?? "—")</p>
+                </section>
+                <section id="ms-detail-access" data-ms-panel="access" role="tabpanel" aria-labelledby="ms-tab-access">
+                <dl class="company-details-list">
                     @if (!isGroup)
                     {
                         <div><dt>@L["Supported actions"]</dt>
@@ -420,11 +450,10 @@
                                 if (selected.SupportsDelete) acts.Add(L["Delete"]);
                                 if (selected.SupportsApprove) acts.Add(L["Approve"]);
                                 if (selected.SupportsExport) acts.Add(L["Export"]);
-                            }@string.Join(", ", acts)</dd>
+                            }<span class="ms-supported-actions">@foreach (var act in acts) { <span class="ms-badge">@act</span> }</span></dd>
                         </div>
                     }
-                    <div><dt>@L["Used by roles"]</dt><dd>@(selected.UsedByRoleCount == 1 ? L["{0} role (view)", selected.UsedByRoleCount] : L["{0} roles (view)", selected.UsedByRoleCount])</dd></div>
-                    <div class="span-two"><dt>@L["Description"]</dt><dd>@(selected.Description ?? "—")</dd></div>
+                    <div><dt>@L["Used by roles"]</dt><dd><a asp-page="/Dashboard/AccessRightSetup" asp-route-roleDashboard="@roleDashboard">@(selected.UsedByRoleCount == 1 ? L["{0} role (view)", selected.UsedByRoleCount] : L["{0} roles (view)", selected.UsedByRoleCount])</a></dd></div>
                     <div class="span-two">
                         <dt>@L["Named actions ({0})", selected.Actions.Count]</dt>
                         <dd>
@@ -434,16 +463,16 @@
                             }
                             else
                             {
-                                <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+                                <div class="ms-named-actions">
                                     @foreach (var act in selected.Actions)
                                     {
-                                        <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:#f8f9fc; border:1px solid #e1e6f0; border-radius:8px;">
+                                        <div class="ms-named-action">
                                             <div>
                                                 <strong>@act.Label</strong>
-                                                <code style="margin-left:6px; font-size:12px; color:#4354e8;">@act.ActionCode</code>
+                                                <code class="ms-action-code">@act.ActionCode</code>
                                                 @if (!string.IsNullOrWhiteSpace(act.Description))
                                                 {
-                                                    <small style="display:block; color:#677287;">@act.Description</small>
+                                                    <small class="ms-action-description">@act.Description</small>
                                                 }
                                             </div>
                                             @if (canEdit && !selected.IsArchived)
@@ -459,70 +488,113 @@
                             }
                             @if (canEdit && !selected.IsArchived && !isGroup)
                             {
-                                <details style="margin-top:10px;">
-                                    <summary style="cursor:pointer; font-size:13px; font-weight:600; color:#4354e8;">+ @L["Add named action"]</summary>
-                                    <form method="post" asp-page-handler="AddAction" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@selected.Id" style="display:grid; gap:8px; margin-top:8px; padding:10px; background:#f8f9fc; border:1px solid #e1e6f0; border-radius:8px;">
+                                <details class="ms-named-action-add">
+                                    <summary class="ms-ghost">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add named action"]</summary>
+                                    <form method="post" asp-page-handler="AddAction" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-selectedId="@selected.Id" class="ms-named-action-form">
                                         <input type="hidden" name="moduleId" value="@selected.Id" />
                                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                                            <input name="actionCode" placeholder="@L["action_code (e.g. candidates.archive)"]" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
-                                            <input name="label" placeholder="@L["Action Label"]" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                            <input name="actionCode" placeholder="@L["Action code (e.g. candidates.archive)"]" aria-label="@L["Action code"]" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                            <input name="label" placeholder="@L["Action label"]" aria-label="@L["Action label"]" required style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
                                         </div>
-                                        <input name="description" placeholder="@L["Description (optional)"]" style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
+                                        <input name="description" placeholder="@L["Description (optional)"]" aria-label="@L["Description (optional)"]" style="font-size:13px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;" />
                                         <button type="submit" class="dashboard-button company-primary-button" style="justify-self:start; font-size:12px; padding:6px 14px;">@L["Add action"]</button>
                                     </form>
                                 </details>
                             }
                         </dd>
                     </div>
+                </dl>
+                </section>
+                <section id="ms-detail-activity" data-ms-panel="activity" role="tabpanel" aria-labelledby="ms-tab-activity">
+                <dl class="company-details-list">
+                    @if (selected.DeletedAt is { } archivedAt) { <div><dt>@L["Archived"]</dt><dd>@runtimeParameters.FormatDateTime(archivedAt)</dd></div> }
                     <div><dt>@L["Created"]</dt><dd>@runtimeParameters.FormatDateTime(selected.CreatedAt)</dd></div>
                     <div><dt>@L["Updated"]</dt><dd>@(selected.UpdatedAt.HasValue ? runtimeParameters.FormatDateTime(selected.UpdatedAt.Value) : L["Not updated"].Value)</dd></div>
                 </dl>
 
+                </section>
                 <div class="ms-detail-actions">
                     @if (canEdit && !selected.IsArchived)
                     {
                         <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup"
-                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="edit" asp-route-selectedId="@selected.Id">@L["Edit"]</a>
+                           asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="edit" asp-route-selectedId="@selected.Id" data-ms-editor-open data-smooth-navigation="off" aria-haspopup="dialog">@L["Edit"]</a>
 
+                        @if (selected.IsActive)
+                        {
+                            <button type="button" class="dashboard-button company-cancel-button" data-ms-archive-jump
+                                    disabled="@(selected.ProtectionReason is not null)">@L["Deactivate"]</button>
+                        }
+                        else
+                        {
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
                             <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
                             <button type="submit" class="dashboard-button company-cancel-button"
-                                    disabled="@(selected.IsActive && selected.ProtectionReason is not null)" data-ms-confirm="@((selected.IsActive ? L["Deactivate \"{0}\"?", selected.ModuleName].Value : L["Activate \"{0}\"?", selected.ModuleName].Value) + " " + (selected.IsActive && selected.HasChildren ? L["Every page below it will be unavailable until this group is activated. Individual child states and permissions are preserved."].Value : L["This updates live navigation immediately."].Value))">
+                                    disabled="@(selected.IsActive && selected.ProtectionReason is not null)" data-ms-confirm="@(impact + " " + (selected.IsActive ? L["Deactivate \"{0}\"?", selected.ModuleName].Value : L["Activate \"{0}\"?", selected.ModuleName].Value) + " " + (selected.IsActive && selected.HasChildren ? L["Every page below it will be unavailable until this group is activated. Individual child states and permissions are preserved."].Value : L["This updates live navigation immediately."].Value))">
                                 @(selected.IsActive ? L["Deactivate"] : L["Activate"])
                             </button>
                         </form>
 
+                        }
+
+                        <button class="ms-icon-button" type="button" data-ms-more-trigger popovertarget="ms-detail-menu" aria-label="@L["More module actions"]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                        <div id="ms-detail-menu" class="ms-more-actions" popover>
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="direction" value="up" />
-                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Move up"]">@L["↑ Up"]</button>
+                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Move up"]">@L["Move up"]</button>
                         </form>
                         <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
                             <input type="hidden" name="id" value="@selected.Id" />
                             <input type="hidden" name="direction" value="down" />
-                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Move down"]">@L["↓ Down"]</button>
+                            <button type="submit" class="dashboard-button company-cancel-button" aria-label="@L["Move down"]">@L["Move down"]</button>
                         </form>
 
                         @if (canStructure)
                         {
-                            <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-move-parent">
-                                <input type="hidden" name="id" value="@selected.Id" />
-                                <select name="newParentId">
-                                    <option value="">@L["— Top level —"]</option>
-                                    @foreach (var option in Model.ParentOptions)
-                                    {
-                                        <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
-                                    }
-                                </select>
-                                <button type="submit" class="dashboard-button company-cancel-button">@L["Move to parent"]</button>
-                            </form>
+                            <button type="button" class="ms-ghost" data-ms-parent-open aria-haspopup="dialog" aria-controls="ms-parent-picker">@L["Move to…"]</button>
                         }
 
+                        @if (canArchive && selected.ProtectionReason is null)
+                        {
+                            <button type="button" class="ms-ghost ms-danger-text" data-ms-archive-jump>@L["Archive"]</button>
+                        }
+                        </div>
                     }
 
                 </div>
+
+                @if (canEdit && canStructure && !selected.IsArchived)
+                {
+                    <dialog class="ms-module-dialog ms-parent-dialog" id="ms-parent-picker" aria-labelledby="ms-parent-title">
+                        <header>
+                            <h2 id="ms-parent-title">@L["Move module"]</h2>
+                            <button type="button" class="ms-icon-button" data-ms-parent-close aria-label="@L["Close"]">
+                                @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+                            </button>
+                        </header>
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="MoveToParent"
+                              asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" class="ms-parent-form">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <label for="ms-parent-search">@L["Search parents"]</label>
+                            <input id="ms-parent-search" type="search" data-ms-parent-search />
+                            <label for="ms-parent-destination">@L["Destination parent"]</label>
+                            <select id="ms-parent-destination" name="newParentId" size="5">
+                                <option value="" selected="@(!selected.ParentModuleId.HasValue)">@L["— Top level —"]</option>
+                                @foreach (var option in Model.ParentOptions)
+                                {
+                                    <option value="@option.Id" selected="@(selected.ParentModuleId == option.Id)">@option.Label</option>
+                                }
+                            </select>
+                            <p data-ms-parent-empty role="status" hidden>@L["No matching parents"]</p>
+                            <footer>
+                                <button type="button" class="dashboard-button company-cancel-button" data-ms-parent-close>@L["Cancel"]</button>
+                                <button type="submit" class="dashboard-button company-primary-button">@L["Move to parent"]</button>
+                            </footer>
+                        </form>
+                    </dialog>
+                }
 
                 @if (!selected.IsArchived && selected.ProtectionReason is not null)
                 {
@@ -530,9 +602,22 @@
                 }
                 else if (canArchive && !selected.IsArchived)
                 {
-                    <details class="ms-lifecycle-panel">
-                        <summary>@(isGroup ? L["Archive this group"] : L["Archive this page"])</summary>
-                        <p>@L["{0} child item(s) and {1} saved permission row(s) are associated with this branch. Permissions will be retained.", selected.DescendantCount, selected.ReferencingPermissionCount]</p>
+                    <details class="ms-lifecycle-panel ms-danger-zone" data-ms-danger>
+                        <summary>@await Html.PartialAsync("_CorporateKpiIcon", "info") @L["Danger zone"]</summary>
+                        <p>@impact</p>
+                        @if (canEdit && selected.IsActive)
+                        {
+                        <form method="post" asp-page="/Dashboard/ModuleSetup" asp-page-handler="ToggleActive" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q">
+                            <input type="hidden" name="id" value="@selected.Id" />
+                            <input type="hidden" name="rowVersion" value="@selected.RowVersion" />
+                            <input type="hidden" name="activate" value="@((!selected.IsActive).ToString().ToLowerInvariant())" />
+                            <button type="submit" class="dashboard-button ms-archive-button"
+                                    disabled="@(selected.IsActive && selected.ProtectionReason is not null)" data-ms-confirm="@(impact + " " + (selected.IsActive ? L["Deactivate \"{0}\"?", selected.ModuleName].Value : L["Activate \"{0}\"?", selected.ModuleName].Value) + " " + (selected.IsActive && selected.HasChildren ? L["Every page below it will be unavailable until this group is activated. Individual child states and permissions are preserved."].Value : L["This updates live navigation immediately."].Value))">
+                                @(selected.IsActive ? L["Deactivate"] : L["Activate"])
+                            </button>
+                        </form>
+
+                        }
                         @if (selected.AffectedModules.Count > 0)
                         {
                             <ul class="ms-affected-list">
@@ -559,7 +644,7 @@
                                 }
                             }
                             <button type="submit" class="dashboard-button ms-archive-button"
-                                    data-ms-confirm="@L["Archive \"{0}\" using the selected option? Affected items will be unavailable, and saved permissions will remain for restoration.", selected.ModuleName]">@L["Archive"]</button>
+                                    data-ms-confirm="@(impact + " " + L["Archive {0} using the selected option?", selected.ModuleName].Value)">@L["Archive"]</button>
                         </form>
                     </details>
                 }
@@ -603,13 +688,25 @@
         {
             <aside class="content-card company-editor ms-editor ms-empty-editor" aria-label="@L["No module selected"]">
                 <div class="ms-empty-state">
-                    <span aria-hidden="true">☰</span>
+                    <span class="ms-tree-icon">@await Html.PartialAsync("_ModuleSetupIcon", "folder")</span>
                     <strong>@L["Select a module"]</strong>
-                    <p>@(canCreate ? L["Pick a module from the tree to view its details, or use Add module to create a new group or page."] : L["Pick a module from the tree to view its details."])</p>
+                    <p>@L["Pick a module from the tree to view its details."]</p>
+                    @if (canCreate)
+                    {
+                        <a class="dashboard-button company-primary-button" asp-page="/Dashboard/ModuleSetup" asp-route-roleDashboard="@roleDashboard"
+                           asp-route-status="@Model.Status" asp-route-q="@Model.Q" asp-route-mode="add" data-ms-editor-open data-smooth-navigation="off"
+                           aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add module"]</a>
+                    }
                 </div>
             </aside>
         }
     </div>
+    <dialog class="ms-module-dialog" data-ms-editor-dialog aria-label="@L["Module editor"]"
+            data-close="@L["Close"]" data-loading="@L["Loading module editor…"]" data-error="@L["Could not load the module editor."]"></dialog>
+    <dialog class="ms-module-dialog ms-detail-dialog" data-ms-detail-dialog aria-label="@L["Module details"]"></dialog>
+    <span class="sr-only" role="status" data-ms-announcement data-copied="@L["Route slug copied"]"></span>
 </div>
 
 <script src="~/js/module-setup.js" asp-append-version="true"></script>
+
+<script src="~/js/module-setup-redesign.js" asp-append-version="true"></script>

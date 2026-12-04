@@ -432,12 +432,13 @@ public sealed partial class NotificationTests(SqlServerFixture fixture) : IClass
         public bool Edit { get; set; } = true;
         public bool Approve { get; set; } = true;
         public string? OnlyModule { get; set; }
+        public IReadOnlySet<string> AllowedActions { get; set; } = new HashSet<string>();
         public bool IsDatabaseDriven => true;
         public IReadOnlyList<string> SystemRoleCodes => [];
         public bool IsSystemRoleCode(string? code) => false;
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(false);
         public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult(Menu ?? new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
-        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed && (OnlyModule == null || slug == OnlyModule) ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, Approve, false, Sensitive) : null);
+        public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal u, string? slug, CancellationToken ct = default) => Task.FromResult<ModuleAccess?>(Allowed && (OnlyModule == null || slug == OnlyModule) ? new ModuleAccess(1, "TEST", "Test", slug!, "Test", true, Edit, false, Approve, false, Sensitive) { AllowedActions = AllowedActions } : null);
         public Task<IReadOnlyDictionary<long, ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal u, CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<long, ModuleAccess>?>(null);
     }
     public sealed class FakeHub : IHubContext<NotificationHub>, IHubClients, IGroupManager, IClientProxy

@@ -23,7 +23,7 @@
 .profile-settings-form input:not([type="hidden"]) { min-width: 0; width: 100%; border: 1px solid var(--dash-border); border-radius: 12px; background: var(--dash-surface, #fff); color: var(--dash-ink); padding: 12px 14px; font: inherit; font-size: .88rem; }
 .profile-settings-form > input { max-width: 620px; }
 .profile-settings-form > small { display: block; margin-top: 9px; font-size: .76rem; }
-.profile-settings-form .field-validation-message { color: #b42318; font-size: .78rem; font-weight: 400; }
+.profile-settings-form .field-validation-message { color: light-dark(#b42318, color-mix(in srgb, #b42318 29%, #edf1f8)); font-size: .78rem; font-weight: 400; }
 .profile-settings-form .field-validation-message:empty { display: none; }
 .profile-settings-record { display: flex; flex-wrap: wrap; gap: 20px 36px; margin-top: 20px; padding: 15px 18px; border-radius: 12px; background: var(--dash-background, #f7f8fc); }
 .profile-settings-record span { display: grid; gap: 5px; color: var(--dash-muted); font-size: .73rem; overflow-wrap: anywhere; }

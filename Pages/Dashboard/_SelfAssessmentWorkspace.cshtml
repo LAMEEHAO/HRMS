@@ -13,7 +13,7 @@
     {
         "" => true,
         "GOALS" => facet.Stage is "GOAL_DRAFT" or "GOALS_PENDING",
-        "FINALIZED" => facet.Stage is "FINALIZED" or "ACKNOWLEDGED",
+        "FINALIZED" => facet.Stage is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED",
         _ => facet.Stage == stage
     };
     var stageFacets = facets.Where(MatchesStage).ToArray();
@@ -41,13 +41,13 @@
         ("GOALS", "Goals", CountStages("GOAL_DRAFT", "GOALS_PENDING")),
         ("SELF_ASSESSMENT", "Self assessment", CountStages("SELF_ASSESSMENT")),
         ("MANAGER_REVIEW", "Manager review", CountStages("MANAGER_REVIEW")),
-        ("FINALIZED", "Finalized", CountStages("FINALIZED", "ACKNOWLEDGED"))
+        ("FINALIZED", "Finalized", CountStages("FINALIZED", "RELEASED", "ACKNOWLEDGED"))
     };
     if (stage.Length > 0 && !stages.Any(item => item.Item1 == stage))
         stages = [.. stages, (stage, AppraisalsModel.Label(stage), CountStages(stage))];
 
     string TaskGroup(AppraisalListRow row) => row.NeedsSelfAssessment ? "Needs your action" :
-        row.State is "FINALIZED" or "ACKNOWLEDGED" ? "Completed" :
+        row.State is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" ? "Completed" :
         row.State == "SELF_ASSESSMENT" ? "Waiting" : "Submitted · waiting";
     var mixed = Model.Rows.Select(TaskGroup).Distinct().Skip(1).Any();
     var groups = mixed ? Model.Rows.GroupBy(row => row.Due < Model.Today ? "Overdue" : TaskGroup(row)).ToArray() : [];
@@ -91,14 +91,14 @@
         </div>
     </section>
 
-    <nav class="score-tiles self-assessment-tiles" aria-label="@L["Filter self-assessment tasks by status"]">
+    <nav class="score-tiles self-assessment-tiles appraisal-metric-grid" aria-label="@L["Filter self-assessment tasks by status"]">
         @foreach (var (key, label, icon, count, tone) in tiles)
         {
             var selected = key == filter;
-            <a class="score-surface score-tile" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="tile-@key"
+            <a class="score-surface score-tile appraisal-metric" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="tile-@key"
                role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
-                <span class="score-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-score-count="@count">@count</strong><small>@L[label]</small></span>
+                <span class="score-icon appraisal-metric-icon" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-score-count="@count">@count</strong></span>
             </a>
         }
     </nav>

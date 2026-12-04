@@ -40,9 +40,9 @@ public sealed class LeavePayrollMigrationTests(SqlServerFixture fixture) : IClas
                 """);
             for (var pass = 0; pass < 2; pass++)
             {
-                await Execute(db, "091_PayrollDisputesClaimsShifts.sql");
-                await Execute(db, "092_BranchEpfShifts.sql");
-                await Execute(db, "092_CompanyCalendarShifts.sql");
+                await Execute(db, "Payroll/091_PayrollDisputesClaimsShifts.sql");
+                await Execute(db, "Payroll/092_BranchEpfShifts.sql");
+                await Execute(db, "Leave/092_CompanyCalendarShifts.sql");
             }
             var day = await db.CompanyWorkingDays.AsNoTracking().SingleAsync(x => x.CompanyId == company.Id);
             Assert.Equal(7.5m, day.WorkingHours);
@@ -60,7 +60,7 @@ public sealed class LeavePayrollMigrationTests(SqlServerFixture fixture) : IClas
             new CompanyWorkingDay { CompanyId = company.Id, DayOfWeek = DayOfWeek.Tuesday, IsWorkingDay = true, WorkingHours = 8 },
             new CompanyWorkingDay { CompanyId = company.Id, DayOfWeek = DayOfWeek.Tuesday, IsWorkingDay = false, WorkingHours = 0 });
         await db.SaveChangesAsync();
-        var error = await Assert.ThrowsAsync<SqlException>(() => Execute(db, "092_CompanyCalendarShifts.sql"));
+        var error = await Assert.ThrowsAsync<SqlException>(() => Execute(db, "Leave/092_CompanyCalendarShifts.sql"));
         Assert.Equal(51000, error.Number);
         Assert.Equal(2, await db.CompanyWorkingDays.CountAsync(x => x.CompanyId == company.Id));
         // Only remove this test's rows so other tests can verify valid migrations.

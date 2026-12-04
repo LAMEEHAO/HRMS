@@ -1298,5 +1298,10 @@
   "{0} was updated and archived.": "{0} telah dikemas kini dan diarkibkan.",
   "Infrastructure secrets remain in secure server configuration. Sensitive email credentials are encrypted and always masked.": "Rahsia infrastruktur kekal dalam konfigurasi pelayan yang selamat. Kelayakan e-mel sensitif disulitkan dan sentiasa disembunyikan.",
   "These are platform-wide defaults. A company uses them until an explicit override is saved.": "Ini ialah tetapan lalai seluruh platform. Syarikat menggunakannya sehingga tetapan khusus disimpan.",
-  "Organisational section from Module Setup": "Bahagian organisasi daripada Tetapan Modul"
+  "Organisational section from Module Setup": "Bahagian organisasi daripada Tetapan Modul",
+  "Time Zone": "Zon Masa",
+  "Time Zone is required.": "Zon Masa diperlukan.",
+  "Select a valid time zone.": "Pilih zon masa yang sah.",
+  "Choose a valid time zone.": "Pilih zon masa yang sah.",
+  "Used for company business dates, schedules, and audit timestamps. Synced with Company System Parameters.": "Digunakan untuk tarikh perniagaan syarikat, jadual, dan cap masa audit. Disegerakkan dengan Parameter Sistem Syarikat."
 }

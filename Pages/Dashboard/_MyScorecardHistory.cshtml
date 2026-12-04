@@ -18,7 +18,7 @@
         {
             "GOALS_PENDING" or "MANAGER_REVIEW" => ("submission", "arrow-up-right", "Submission"),
             "SELF_ASSESSMENT" or "HR_REVIEW" => ("review", "user-check", "Review"),
-            "FINALIZED" or "ACKNOWLEDGED" => ("final", "met", "Finalization"),
+            "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" => ("final", "met", "Finalization"),
             _ => ("other", "circle", "Workflow change")
         };
         <li>

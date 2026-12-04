@@ -44,11 +44,13 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         var t=new LeaveType{CompanyId=c.Id,Name="Compatibility leave",DefaultDays=12,IsPaid=true,IsActive=true,AccrualMethod="Upfront"};db.Add(t);await db.SaveChangesAsync();
         db.LeaveEntitlementTiers.Add(new(){LeaveTypeID=t.LeaveTypeID,MinYearsOfService=0,Days=14});await db.SaveChangesAsync();
         for(var i=0;i<2;i++){
-            await Script(db,"143_LeaveAccrualTransactions.sql");
-            await Script(db,"179_MergedLeaveAccountingCompatibility.sql");
-            await Script(db,"StoredProcedures/Leave/03_LeaveBalanceProcedures.sql");
-            await Script(db,"AccountingV2.sql");
-            await Script(db,"180_VerifyMergedLeaveAccountingCompatibility.sql");
+            await Script(db,"Leave/143_LeaveAccrualTransactions.sql");
+            await Script(db,"Leave/179_MergedLeaveAccountingCompatibility.sql");
+            await Script(db,"Leave/181_LeaveCarryForwardElections.sql");
+            await Script(db,"Leave/StoredProcedures/Leave/EntitledLeavesCalcRules.sql");
+            await Script(db,"Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql");
+            await Script(db,"Accounting/AccountingV2.sql");
+            await Script(db,"Leave/180_VerifyMergedLeaveAccountingCompatibility.sql");
         }
         foreach(var p in new[]{"usp_GetLeaveEntitlement","usp_EnsureLeaveBalances","usp_GetLeaveBalances","usp_AdjustLeaveBalance"})
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_refreshsqlmodule {"dbo."+p}");
@@ -58,6 +60,51 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         Assert.Equal(20,await Entitlement(db,e.Id,t.LeaveTypeID));
         await svc.EnsureBalancesAsync(e.Id,2026);
         Assert.NotEmpty(await svc.GetBalancesAsync(e.Id,2026));
+
+        t.CarryForwardAllowed = true;
+        t.MaxCarryForwardDays = 5;
+        var previous = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.Year == 2026);
+        previous.TotalDays = 12;
+        previous.UsedDays = 4;
+        db.FiscalYearSettings.Add(new FiscalYearSetting
+        {
+            CompanyId = c.Id,
+            CarryElectionEnabled = true,
+            CarryDefaultChoice = "Forfeit"
+        });
+        await db.SaveChangesAsync();
+
+        await svc.EnsureBalancesAsync(e.Id, 2027);
+        var next = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.Year == 2027);
+        Assert.Equal(0, next.CarriedForwardDays);
+        Assert.Equal(8, next.ForfeitedDays);
+
+        var election = new LeaveCarryForwardElection
+        {
+            CompanyId = c.Id,
+            EmployeeId = e.Id,
+            LeaveTypeId = t.LeaveTypeID,
+            FromYear = 2026,
+            Choice = "Carry",
+            ElectedAt = DateTime.UtcNow,
+            UnusedDays = 8,
+            CapDays = 5
+        };
+        db.LeaveCarryForwardElections.Add(election);
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"EXEC dbo.usp_RecalculateCarryForward @Year = {2027}, @CompanyId = {c.Id}, @EmployeeId = {e.Id}");
+        await db.Entry(next).ReloadAsync();
+        Assert.Equal(5, next.CarriedForwardDays);
+        Assert.Equal(3, next.ForfeitedDays);
+
+        election.Choice = "Forfeit";
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"EXEC dbo.usp_RecalculateCarryForward @Year = {2027}, @CompanyId = {c.Id}, @EmployeeId = {e.Id}");
+        await db.Entry(next).ReloadAsync();
+        Assert.Equal(0, next.CarriedForwardDays);
+        Assert.Equal(8, next.ForfeitedDays);
         Assert.Equal(1,await db.Modules.CountAsync(x=>x.RouteSlug=="acc-delivery-orders"));
         Assert.True(await db.Modules.AnyAsync(x=>x.ModuleCode=="LEGACY_ACC_DO"));
         Assert.Equal(1,await db.Employees.CountAsync(x=>x.Id==e.Id));

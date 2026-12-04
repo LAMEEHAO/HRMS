@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -20,7 +21,7 @@ public sealed record MyProfileTab(string Key, string Label, string Slug, bool Al
 }
 
 [Authorize]
-public sealed class MyProfileModel(
+public sealed partial class MyProfileModel(
     HrmsDbContext db,
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver,
@@ -58,6 +59,12 @@ public sealed class MyProfileModel(
     private const long MaximumDocumentBytes = 10 * 1024 * 1024;
     private static readonly HashSet<string> AllowedDocumentExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".png", ".jpg", ".jpeg" };
+
+    [GeneratedRegex("^[0-9 -]+$")]
+    private static partial Regex BankAccountPattern();
+
+    [GeneratedRegex("^[A-Za-z0-9 /-]{1,50}$")]
+    private static partial Regex StatutoryNumberPattern();
     private static readonly (string Key, string Label, string Slug)[] SectionDefinitions =
     [
         ("employment", "Employment Information", "my-employment-information"),
@@ -93,6 +100,7 @@ public sealed class MyProfileModel(
     public IReadOnlyList<ReferenceValue> MaritalStatusOptions { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> RelationshipOptions { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> BankOptions { get; private set; } = [];
+    public IReadOnlyList<ReferenceValue> TaxResidencyOptions { get; private set; } = [];
     public IReadOnlyList<ReferenceValue> DocumentTypeOptions { get; private set; } = [];
     public string Section { get; private set; } = "employment";
     public bool HasEmployee => Employee is not null;
@@ -116,6 +124,7 @@ public sealed class MyProfileModel(
     public PersonalForm Personal { get; private set; } = new();
     public ContactForm Contact { get; private set; } = new();
     public BankForm Bank { get; private set; } = new();
+    public StatutoryForm Statutory { get; private set; } = new();
 
     [TempData]
     public string? SuccessMessage { get; set; }
@@ -480,39 +489,238 @@ public sealed class MyProfileModel(
     {
         var result = await PrepareAsync(roleDashboard, "bank", cancellationToken, loadInputs: false);
         if (result is not null) return result;
-        if (!CanEditCurrent || Employee is null || !bank.Id.HasValue) return Forbid();
+        if (!CanEditCurrent || Employee is null) return Forbid();
+
+        EmployeeBankAccount? account;
+        if (bank.Id.HasValue)
+        {
+            account = await db.EmployeeBankAccounts.FirstOrDefaultAsync(
+                value => value.Id == bank.Id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
+                cancellationToken);
+            if (account is null) return NotFound();
+        }
+        else
+        {
+            account = await db.EmployeeBankAccounts
+                .Where(value => value.EmployeeId == Employee.Id && value.DeletedAt == null)
+                .OrderByDescending(value => value.IsPrimary)
+                .ThenBy(value => value.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
 
         await ValidateReferenceAsync(bank.BankNameId, "BANK", nameof(bank.BankNameId), cancellationToken);
+        if (string.IsNullOrWhiteSpace(bank.AccountHolderName)
+            && ModelState[nameof(bank.AccountHolderName)]?.Errors.Count is not > 0
+            && ModelState[$"{nameof(Bank)}.{nameof(bank.AccountHolderName)}"]?.Errors.Count is not > 0)
+        {
+            ModelState.AddModelError(nameof(bank.AccountHolderName), HrmsLogin.Services.Localization.Loc.T("Account holder name is required."));
+        }
+
         if (bank.ValidFrom.HasValue && bank.ValidUntil.HasValue && bank.ValidUntil < bank.ValidFrom)
             ModelState.AddModelError(nameof(bank.ValidUntil), HrmsLogin.Services.Localization.Loc.T("Valid until must be on or after valid from."));
+
+        var rawAccountNumber = Normalize(bank.AccountNumber);
+        string? digits = null;
+        var needsAccountNumber = account is null || account.EncryptedAccountNumber is not { Length: > 0 };
+        if (rawAccountNumber is null)
+        {
+            if (needsAccountNumber)
+                ModelState.AddModelError(nameof(bank.AccountNumber), HrmsLogin.Services.Localization.Loc.T("Account number is required."));
+        }
+        else
+        {
+            digits = string.Concat(rawAccountNumber.Where(char.IsDigit));
+            if (rawAccountNumber.Length > 60 || !BankAccountPattern().IsMatch(rawAccountNumber) || digits.Length is < 4 or > 40)
+                ModelState.AddModelError(nameof(bank.AccountNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid bank account number."));
+        }
+
         if (!ModelState.IsValid)
         {
-            Bank = bank;
+            Bank = new BankForm
+            {
+                Id = bank.Id ?? account?.Id,
+                BankNameId = bank.BankNameId,
+                AccountHolderName = bank.AccountHolderName ?? string.Empty,
+                ValidFrom = bank.ValidFrom,
+                ValidUntil = bank.ValidUntil
+            };
             return Page();
         }
 
-        var account = await db.EmployeeBankAccounts.FirstOrDefaultAsync(
-            value => value.Id == bank.Id && value.EmployeeId == Employee.Id && value.DeletedAt == null,
-            cancellationToken);
-        if (account is null) return NotFound();
+        var userId = CurrentUserId();
+        var now = DateTimeOffset.UtcNow;
+        var action = AuditAction.Update;
+        var trimmedHolder = bank.AccountHolderName!.Trim();
+        var bankChangesList = new List<string>();
+        if (account is null)
+        {
+            // UX_employee_bank_primary is unfiltered, so demote any soft-deleted primary row first.
+            var stalePrimary = await db.EmployeeBankAccounts
+                .Where(value => value.EmployeeId == Employee.Id && value.IsPrimary)
+                .ToListAsync(cancellationToken);
+            foreach (var stale in stalePrimary)
+            {
+                stale.IsPrimary = false;
+                stale.UpdatedAt = now;
+                stale.UpdatedBy = userId;
+            }
 
-        var bankChanges = ChangedFields(
-            ("bank", account.BankNameId, bank.BankNameId),
-            ("accountHolderName", account.AccountHolderName, bank.AccountHolderName.Trim()),
-            ("validFrom", account.ValidFrom, bank.ValidFrom),
-            ("validUntil", account.ValidUntil, bank.ValidUntil));
+            account = new EmployeeBankAccount
+            {
+                Id = await NextIdAsync("seq_employee_bank_accounts", cancellationToken),
+                EmployeeId = Employee.Id,
+                IsPrimary = true,
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+            db.EmployeeBankAccounts.Add(account);
+            action = AuditAction.Create;
+            if (bank.BankNameId.HasValue) bankChangesList.Add("bank");
+            bankChangesList.Add("accountHolderName");
+            if (bank.ValidFrom.HasValue) bankChangesList.Add("validFrom");
+            if (bank.ValidUntil.HasValue) bankChangesList.Add("validUntil");
+        }
+        else
+        {
+            bankChangesList.AddRange(ChangedFields(
+                ("bank", account.BankNameId, bank.BankNameId),
+                ("accountHolderName", account.AccountHolderName, trimmedHolder),
+                ("validFrom", account.ValidFrom, bank.ValidFrom),
+                ("validUntil", account.ValidUntil, bank.ValidUntil)));
+        }
 
         account.BankNameId = bank.BankNameId;
-        account.AccountHolderName = bank.AccountHolderName.Trim();
+        account.AccountHolderName = trimmedHolder;
         account.ValidFrom = bank.ValidFrom;
         account.ValidUntil = bank.ValidUntil;
-        account.UpdatedAt = DateTimeOffset.UtcNow;
-        account.UpdatedBy = CurrentUserId();
-        audit.Record("EmployeeBankAccount", AuditAction.Update, account.Id, "Employee updated non-secret fields on their own bank account.",
-            new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = bankChanges });
+        if (digits is not null)
+        {
+            account.EncryptedAccountNumber = personalDataProtector.Encrypt(digits);
+            account.AccountNumberLast4 = digits[^4..];
+            bankChangesList.Add("accountNumber");
+        }
+
+        account.UpdatedAt = now;
+        account.UpdatedBy = userId;
+        audit.Record(
+            "EmployeeBankAccount",
+            action,
+            account.Id,
+            action == AuditAction.Create
+                ? "Employee added their own bank account."
+                : "Employee updated their own bank account.",
+            new
+            {
+                employeeId = Employee.Id,
+                companyId = Employee.CompanyId,
+                changedFields = bankChangesList.ToArray(),
+                accountNumberChanged = digits is not null
+            });
         await db.SaveChangesAsync(cancellationToken);
-        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Bank information saved. The protected account number was not changed.");
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Bank information saved.");
         return RedirectToProfile(roleDashboard, "bank");
+    }
+
+    public async Task<IActionResult> OnPostSaveStatutoryAsync(
+        string roleDashboard,
+        StatutoryForm statutory,
+        CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(roleDashboard, "statutory", cancellationToken, loadInputs: false);
+        if (result is not null) return result;
+        if (!CanEditCurrent || Employee is null) return Forbid();
+
+        await ValidateReferenceAsync(statutory.TaxResidencyId, "TAX_RESIDENCY", nameof(statutory.TaxResidencyId), cancellationToken);
+
+        var entries = new (string FieldName, string AuditKey, string? Value, Action<EmployeeStatutoryProfile, byte[]> Apply)[]
+        {
+            (nameof(statutory.EpfNumber), "epfNumber", Normalize(statutory.EpfNumber), (p, bytes) => p.EncryptedEpfNumber = bytes),
+            (nameof(statutory.SocsoNumber), "socsoNumber", Normalize(statutory.SocsoNumber), (p, bytes) => p.EncryptedSocsoNumber = bytes),
+            (nameof(statutory.EisNumber), "eisNumber", Normalize(statutory.EisNumber), (p, bytes) => p.EncryptedEisNumber = bytes),
+            (nameof(statutory.IncomeTaxNumber), "incomeTaxNumber", Normalize(statutory.IncomeTaxNumber), (p, bytes) => p.EncryptedIncomeTaxNumber = bytes)
+        };
+
+        foreach (var entry in entries)
+        {
+            if (entry.Value is not null && !StatutoryNumberPattern().IsMatch(entry.Value))
+            {
+                ModelState.AddModelError(
+                    entry.FieldName,
+                    HrmsLogin.Services.Localization.Loc.T("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens."));
+            }
+        }
+
+        if (!ModelState.IsValid)
+        {
+            Statutory = new StatutoryForm { TaxResidencyId = statutory.TaxResidencyId };
+            return Page();
+        }
+
+        var userId = CurrentUserId();
+        var now = DateTimeOffset.UtcNow;
+        // UQ_employee_statutory_employee is unfiltered, so match any existing row (including soft-deleted).
+        var profile = await db.EmployeeStatutoryProfiles.FirstOrDefaultAsync(
+            value => value.EmployeeId == Employee.Id,
+            cancellationToken);
+        var action = AuditAction.Update;
+        var isNewOrRevived = false;
+        if (profile is null)
+        {
+            profile = new EmployeeStatutoryProfile
+            {
+                Id = await NextIdAsync("seq_employee_statutory_profiles", cancellationToken),
+                EmployeeId = Employee.Id,
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+            db.EmployeeStatutoryProfiles.Add(profile);
+            action = AuditAction.Create;
+            isNewOrRevived = true;
+        }
+        else if (profile.DeletedAt != null)
+        {
+            profile.DeletedAt = null;
+            profile.EncryptedEpfNumber = null;
+            profile.EncryptedSocsoNumber = null;
+            profile.EncryptedEisNumber = null;
+            profile.EncryptedIncomeTaxNumber = null;
+            profile.TaxResidencyId = null;
+            profile.CreatedAt = now;
+            profile.CreatedBy = userId;
+            action = AuditAction.Create;
+            isNewOrRevived = true;
+        }
+
+        var changed = new List<string>();
+        foreach (var entry in entries)
+        {
+            if (entry.Value is null) continue;
+            entry.Apply(profile, personalDataProtector.Encrypt(entry.Value)!);
+            changed.Add(entry.AuditKey);
+        }
+
+        if (isNewOrRevived ? statutory.TaxResidencyId.HasValue : profile.TaxResidencyId != statutory.TaxResidencyId)
+            changed.Add("taxResidency");
+
+        profile.TaxResidencyId = statutory.TaxResidencyId;
+        profile.UpdatedAt = now;
+        profile.UpdatedBy = userId;
+        audit.Record(
+            "EmployeeStatutoryProfile",
+            action,
+            profile.Id,
+            action == AuditAction.Create
+                ? "Employee created their own statutory information."
+                : "Employee updated their own statutory information.",
+            new
+            {
+                employeeId = Employee.Id,
+                companyId = Employee.CompanyId,
+                changedFields = changed.ToArray()
+            });
+        await db.SaveChangesAsync(cancellationToken);
+        SuccessMessage = HrmsLogin.Services.Localization.Loc.T("Statutory information saved.");
+        return RedirectToProfile(roleDashboard, "statutory");
     }
 
     public async Task<IActionResult> OnPostUploadDocumentAsync(
@@ -937,6 +1145,7 @@ public sealed class MyProfileModel(
         MaritalStatusOptions = Options(references, "MARITAL_STATUS");
         RelationshipOptions = Options(references, "RELATIONSHIP");
         BankOptions = Options(references, "BANK");
+        TaxResidencyOptions = Options(references, "TAX_RESIDENCY");
         DocumentTypeOptions = Options(references, "DOCUMENT_TYPE");
     }
 
@@ -979,6 +1188,14 @@ public sealed class MyProfileModel(
                 AccountHolderName = BankAccount.AccountHolderName,
                 ValidFrom = BankAccount.ValidFrom,
                 ValidUntil = BankAccount.ValidUntil
+            };
+        }
+
+        if (StatutoryProfile is not null)
+        {
+            Statutory = new StatutoryForm
+            {
+                TaxResidencyId = StatutoryProfile.TaxResidencyId
             };
         }
     }
@@ -1077,6 +1294,8 @@ public sealed class MyProfileModel(
             "seq_employee_contact_details" => "SELECT NEXT VALUE FOR dbo.seq_employee_contact_details AS [Value]",
             "seq_employee_emergency_contacts" => "SELECT NEXT VALUE FOR dbo.seq_employee_emergency_contacts AS [Value]",
             "seq_employee_dependents" => "SELECT NEXT VALUE FOR dbo.seq_employee_dependents AS [Value]",
+            "seq_employee_bank_accounts" => "SELECT NEXT VALUE FOR dbo.seq_employee_bank_accounts AS [Value]",
+            "seq_employee_statutory_profiles" => "SELECT NEXT VALUE FOR dbo.seq_employee_statutory_profiles AS [Value]",
             "seq_employee_documents" => "SELECT NEXT VALUE FOR dbo.seq_employee_documents AS [Value]",
             _ => throw new InvalidOperationException("Unsupported employee sequence.")
         };
@@ -1093,7 +1312,7 @@ public sealed class MyProfileModel(
         NumberStyles.Integer,
         CultureInfo.InvariantCulture);
 
-    private static bool SupportsEdit(string section) => section is "personal" or "contact" or "emergency" or "bank" or "dependants" or "documents";
+    private static bool SupportsEdit(string section) => section is "personal" or "contact" or "emergency" or "bank" or "statutory" or "dependants" or "documents";
     private static bool SupportsCreate(string section) => section is "emergency" or "dependants" or "documents";
 
     private static string NormalizeSection(string? value) =>
@@ -1156,8 +1375,18 @@ public sealed class MyProfileModel(
         public long? Id { get; set; }
         public long? BankNameId { get; set; }
         [Required, StringLength(200)] public string AccountHolderName { get; set; } = string.Empty;
+        [StringLength(60)] public string? AccountNumber { get; set; }
         [DataType(DataType.Date)] public DateOnly? ValidFrom { get; set; }
         [DataType(DataType.Date)] public DateOnly? ValidUntil { get; set; }
+    }
+
+    public sealed class StatutoryForm
+    {
+        [StringLength(50)] public string? EpfNumber { get; set; }
+        [StringLength(50)] public string? SocsoNumber { get; set; }
+        [StringLength(50)] public string? EisNumber { get; set; }
+        [StringLength(50)] public string? IncomeTaxNumber { get; set; }
+        public long? TaxResidencyId { get; set; }
     }
 
     public sealed class DocumentForm

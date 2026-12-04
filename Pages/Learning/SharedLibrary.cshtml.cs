@@ -8,6 +8,7 @@ using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Learning;
@@ -165,8 +166,23 @@ public sealed class SharedLibraryModel(
         || !string.IsNullOrEmpty(NormalizedAuditAction);
 
     public int TotalAuditRecords { get; private set; }
-    public int AuditTotalPages => Math.Max(1, (int)Math.Ceiling(TotalAuditRecords / (double)AuditPageSize));
+    public int AuditTotalPages => Math.Max(1, (int)Math.Ceiling(TotalAuditRecords / (double)(Filter.PageSize is 10 or 25 or 50 or 100 ? Filter.PageSize : AuditPageSize)));
     public string AuditTimeZoneDisplay { get; private set; } = "UTC";
+
+    [BindProperty(Name = nameof(Filter), SupportsGet = true)]
+    public AuditTrailFilter Filter { get; set; } = new();
+
+    public string? AuditFilterError { get; private set; }
+    public LearningAuditTrailView? PlatformAuditView { get; private set; }
+
+    private static readonly AuditTrailModule PlatformAuditModule = new(
+        "shared-course-library",
+        "SHARED_COURSE_LIBRARY",
+        "LEARNING",
+        "Shared Course Library",
+        ["SharedCourse"],
+        "Track authoring, versioning, publishing, audience rules, and lifecycle changes across all shared courses."
+    );
 
     public int TotalLearnerRecords { get; private set; }
     public int LearnerTotalPages => Math.Max(1, (int)Math.Ceiling(TotalLearnerRecords / (double)LearnerPageSize));
@@ -321,19 +337,14 @@ public sealed class SharedLibraryModel(
         }
         else if (CurrentTab == "audit")
         {
+            Response.Headers.CacheControl = "no-store, private";
+            Response.Headers.Pragma = "no-cache";
+
             var allCourses = await sharedLibrary.ListCoursesAsync(null, null, ct);
             SetKpiSummary(allCourses);
             Courses = allCourses;
 
-            var (entries, rawLogs, tzLabel) = await LoadPlatformAuditEntriesAsync(courseId, q, NormalizedAuditAction, ct);
-            AuditTimeZoneDisplay = tzLabel;
-            AuditLogs = rawLogs;
-            TotalAuditRecords = entries.Count;
-            AuditPageNumber = Math.Clamp(AuditPageNumber, 1, AuditTotalPages);
-            AuditEntries = entries
-                .Skip((AuditPageNumber - 1) * AuditPageSize)
-                .Take(AuditPageSize)
-                .ToList();
+            await LoadPlatformAuditTrailViewAsync(courseId, q, NormalizedAuditAction, ct);
         }
         else
         {
@@ -489,7 +500,10 @@ public sealed class SharedLibraryModel(
         if (access is null || !access.CanExport) return Forbid();
 
         AuditActionFilter = auditActionFilter;
-        var (entries, _, tzLabel) = await LoadPlatformAuditEntriesAsync(courseId, q, NormalizedAuditAction, ct);
+        MergeLegacyPlatformAuditQuery(courseId, q);
+        if (!TryValidatePlatformAuditFilter(out _)) return BadRequest();
+
+        var (entries, _, _, _, _, tzLabel, _) = await QueryPlatformAuditAsync(NormalizedAuditAction, ct);
 
         var sb = new StringBuilder();
         sb.AppendLine($"Audit ID,Date & Time ({tzLabel}),Actor,Action,Course ID,Summary,Details");
@@ -503,15 +517,184 @@ public sealed class SharedLibraryModel(
         return File(bytes, "text/csv", $"Shared_Course_Audit_Trail_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv");
     }
 
-    private async Task<(List<PlatformAuditEntryView> Entries, List<AuditLog> RawLogs, string TimeZoneLabel)> LoadPlatformAuditEntriesAsync(
-        long? courseId,
-        string? search,
-        string actionFilter,
-        CancellationToken ct)
+    public string AuditLink(int page = 1, bool clear = false, string? remove = null,
+        string? action = null, DateOnly? day = null, bool? ascending = null, string? view = null)
     {
-        var rawLogs = await sharedLibrary.GetPlatformAuditLogsAsync(ct);
+        var values = new Dictionary<string, string?> { ["tab"] = "audit" };
+        if (!clear)
+        {
+            values["Filter.From"] = Filter.From?.ToString("yyyy-MM-dd");
+            values["Filter.To"] = Filter.To?.ToString("yyyy-MM-dd");
+            values["Filter.ActivityDay"] = (day ?? Filter.ActivityDay)?.ToString("yyyy-MM-dd");
+            values["Filter.Area"] = Filter.Area;
+            values["Filter.Action"] = Filter.Action;
+            values["Filter.Actor"] = Filter.Actor?.ToString();
+            values["Filter.Search"] = Filter.Search;
+            values["Filter.PageNumber"] = page.ToString();
+            if (remove is not null)
+            {
+                if (remove == "Dates") { values.Remove("Filter.From"); values.Remove("Filter.To"); }
+                else values.Remove("Filter." + remove);
+            }
+            if (action is not null) values["Filter.Action"] = action;
+        }
+        values["Filter.PageSize"] = Filter.PageSize is 10 or 50 or 100 ? Filter.PageSize.ToString() : null;
+        values["Filter.View"] = (view ?? Filter.View) == "table" ? "table" : null;
+        values["Filter.Ascending"] = (ascending ?? Filter.Ascending) ? "true" : null;
+        var basePath = Request?.Path.HasValue == true ? (Request.PathBase + Request.Path).Value! : "/Learning/SharedLibrary";
+        return QueryHelpers.AddQueryString(basePath, values);
+    }
 
-        // Resolve display timezone from user's active company (or HQ/first company fallback)
+    private void MergeLegacyPlatformAuditQuery(long? courseId, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(Filter.Area) && courseId.HasValue && courseId.Value > 0)
+            Filter.Area = courseId.Value.ToString();
+        if (string.IsNullOrWhiteSpace(Filter.Search) && !string.IsNullOrWhiteSpace(search))
+            Filter.Search = search.Trim();
+        if (Filter.PageNumber == 1 && AuditPageNumber > 1)
+            Filter.PageNumber = AuditPageNumber;
+    }
+
+    private bool TryValidatePlatformAuditFilter(out string? error)
+    {
+        var invalidArea = !string.IsNullOrEmpty(Filter.Area) && (!long.TryParse(Filter.Area, out var areaId) || areaId <= 0);
+        if (Filter.From is { Year: < 1900 or > 9998 }
+            || Filter.To is { Year: < 1900 or > 9998 }
+            || Filter.ActivityDay is { Year: < 1900 or > 9998 }
+            || Filter.From > Filter.To
+            || Filter.Actor is <= 0
+            || Filter.Search?.Length > 100
+            || invalidArea
+            || (!string.IsNullOrEmpty(Filter.Action) && !AuditTrailReadService.Actions.Any(a => a.Key == Filter.Action))
+            || Filter.PageSize is not (10 or 25 or 50 or 100)
+            || Filter.View is not (null or "" or "timeline" or "table"))
+        {
+            error = Loc.T("Use a valid date range, area, recorded action, positive user ID and search of up to 100 characters.");
+            return false;
+        }
+        error = null;
+        return true;
+    }
+
+    private async Task LoadPlatformAuditTrailViewAsync(long? courseId, string? search, string legacyActionFilter, CancellationToken ct)
+    {
+        MergeLegacyPlatformAuditQuery(courseId, search);
+        var courseOptions = Courses
+            .Select(c => new LearningAuditAreaOption(c.Id.ToString(), c.Title))
+            .ToList();
+        var courseTitleById = Courses.ToDictionary(c => c.Id, c => c.Title);
+        string? activeAreaLabel = long.TryParse(Filter.Area, out var selectedAreaId) && courseTitleById.TryGetValue(selectedAreaId, out var areaTitle)
+            ? areaTitle
+            : null;
+        var hiddenFields = new Dictionary<string, string> { ["tab"] = "audit" };
+
+        var hasFilterModelError = ModelState.Any(kv =>
+            kv.Key.StartsWith("Filter.", StringComparison.OrdinalIgnoreCase) && kv.Value?.Errors.Count > 0);
+
+        string? validationError = null;
+        if (hasFilterModelError || !TryValidatePlatformAuditFilter(out validationError))
+        {
+            var (_, tzLabel, today) = await ResolvePlatformAuditTimeZoneAsync(ct);
+            AuditTimeZoneDisplay = tzLabel;
+            AuditFilterError = hasFilterModelError
+                ? Loc.T("Some filter values are invalid. Clear the filters and try again.")
+                : validationError;
+            TotalAuditRecords = 0;
+            AuditPageNumber = 1;
+            AuditEntries = [];
+            var emptyResult = new AuditTrailResult(
+                PlatformAuditModule, [], 0, 1, true, false, Loc.T("All Companies"), tzLabel, true)
+            {
+                PageSize = AuditPageSize,
+                Today = today,
+                ActionCounts = new Dictionary<string, int>(),
+                Activity = []
+            };
+            PlatformAuditView = new LearningAuditTrailView(
+                emptyResult, Filter, AuditFilterError, "All Shared Courses", courseOptions, AuditLink, hiddenFields, null, activeAreaLabel);
+            Response.StatusCode = 400;
+            return;
+        }
+
+        var (entries, matchedLogs, rawLogs, actionCounts, activity, tzLabelOk, todayOk) =
+            await QueryPlatformAuditAsync(legacyActionFilter, ct);
+
+        AuditTimeZoneDisplay = tzLabelOk;
+        AuditLogs = rawLogs;
+        TotalAuditRecords = entries.Count;
+
+        var pageSize = Filter.PageSize;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(TotalAuditRecords / (double)pageSize));
+        var page = Math.Clamp(Filter.PageNumber, 1, totalPages);
+        AuditPageNumber = page;
+
+        AuditEntries = entries
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
+        var pagedLogs = matchedLogs
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
+        var (zone, _, _) = await ResolvePlatformAuditTimeZoneAsync(ct);
+        var entryById = AuditEntries.ToDictionary(e => e.Id);
+        var rows = pagedLogs
+            .Select(log =>
+            {
+                var actorName = entryById.TryGetValue(log.Id, out var e) ? e.ActorName : null;
+                return AuditTrailDisplay.Render(log, zone, actorName, sensitive: true);
+            })
+            .ToList();
+
+        var rowTargetLabels = new Dictionary<long, string>();
+        foreach (var log in pagedLogs)
+        {
+            if (log.EntityId.HasValue && courseTitleById.TryGetValue(log.EntityId.Value, out var title))
+                rowTargetLabels[log.Id] = title;
+        }
+
+        var isFiltered = Filter.From.HasValue
+            || Filter.To.HasValue
+            || Filter.ActivityDay.HasValue
+            || Filter.Actor.HasValue
+            || !string.IsNullOrEmpty(Filter.Area)
+            || !string.IsNullOrEmpty(Filter.Action)
+            || !string.IsNullOrWhiteSpace(Filter.Search)
+            || !string.IsNullOrEmpty(legacyActionFilter);
+
+        var result = new AuditTrailResult(
+            PlatformAuditModule,
+            rows,
+            TotalAuditRecords,
+            page,
+            Sensitive: true,
+            CanViewGlobal: false,
+            Loc.T("All Companies"),
+            tzLabelOk,
+            isFiltered)
+        {
+            PageSize = pageSize,
+            Today = todayOk,
+            ActionCounts = actionCounts,
+            Activity = activity
+        };
+
+        PlatformAuditView = new LearningAuditTrailView(
+            result,
+            Filter,
+            AuditFilterError,
+            "All Shared Courses",
+            courseOptions,
+            AuditLink,
+            hiddenFields,
+            rowTargetLabels,
+            activeAreaLabel);
+    }
+
+    private async Task<(TimeZoneInfo Zone, string TzLabel, DateOnly Today)> ResolvePlatformAuditTimeZoneAsync(CancellationToken ct)
+    {
         var userCompanyId = User.GetCompanyId();
         string? tzId = null;
         if (userCompanyId.HasValue)
@@ -533,6 +716,21 @@ public sealed class SharedLibraryModel(
         }
         var zone = CompanyTimeService.Resolve(tzId);
         var tzLabel = string.IsNullOrWhiteSpace(tzId) ? "UTC" : tzId;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+        return (zone, tzLabel, today);
+    }
+
+    private async Task<(
+        List<PlatformAuditEntryView> Entries,
+        List<AuditLog> MatchedLogs,
+        List<AuditLog> RawLogs,
+        Dictionary<string, int> ActionCounts,
+        IReadOnlyList<AuditTrailDay> Activity,
+        string TimeZoneLabel,
+        DateOnly Today)> QueryPlatformAuditAsync(string legacyActionFilter, CancellationToken ct)
+    {
+        var rawLogs = await sharedLibrary.GetPlatformAuditLogsAsync(ct);
+        var (zone, tzLabel, today) = await ResolvePlatformAuditTimeZoneAsync(ct);
 
         var actorUserIds = rawLogs
             .Where(l => l.UserId.HasValue)
@@ -556,42 +754,104 @@ public sealed class SharedLibraryModel(
                 }
             ).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
 
-        IEnumerable<AuditLog> filtered = rawLogs;
-        if (courseId.HasValue && courseId.Value > 0)
+        IEnumerable<(AuditLog Log, PlatformAuditEntryView Entry)> paired = rawLogs
+            .Select(l => (Log: l, Entry: ParsePlatformAuditEntry(l, zone, actorMap)));
+
+        if (Filter.From.HasValue)
         {
-            filtered = filtered.Where(l => l.EntityId == courseId.Value);
+            var start = AuditTrailReadService.Boundary(Filter.From.Value, zone);
+            paired = paired.Where(x => x.Log.CreatedAt >= start);
         }
-
-        var parsed = filtered.Select(l => ParsePlatformAuditEntry(l, zone, actorMap)).ToList();
-
-        if (!string.IsNullOrEmpty(actionFilter))
+        if (Filter.To.HasValue)
         {
-            parsed = actionFilter switch
+            var end = AuditTrailReadService.Boundary(Filter.To.Value.AddDays(1), zone);
+            paired = paired.Where(x => x.Log.CreatedAt < end);
+        }
+        if (long.TryParse(Filter.Area, out var areaCourseId) && areaCourseId > 0)
+        {
+            paired = paired.Where(x => x.Log.EntityId == areaCourseId);
+        }
+        if (Filter.Actor.HasValue)
+        {
+            paired = paired.Where(x => x.Log.UserId == Filter.Actor.Value);
+        }
+        if (!string.IsNullOrEmpty(legacyActionFilter))
+        {
+            paired = legacyActionFilter switch
             {
-                "created" => parsed.Where(p => p.ActionLabel is "Created" or "New Draft").ToList(),
-                "updated" => parsed.Where(p => p.ActionLabel == "Updated").ToList(),
-                "published" => parsed.Where(p => p.ActionLabel == "Published").ToList(),
-                "submitted" => parsed.Where(p => p.ActionLabel == "Submitted").ToList(),
-                "audience" => parsed.Where(p => p.ActionLabel == "Audience").ToList(),
-                "archived" => parsed.Where(p => p.ActionLabel is "Archived" or "Restored" or "Retired").ToList(),
-                "discarded" => parsed.Where(p => p.ActionLabel is "Discarded" or "Deleted").ToList(),
-                _ => parsed
+                "created" => paired.Where(x => x.Entry.ActionLabel is "Created" or "New Draft"),
+                "updated" => paired.Where(x => x.Entry.ActionLabel == "Updated"),
+                "published" => paired.Where(x => x.Entry.ActionLabel == "Published"),
+                "submitted" => paired.Where(x => x.Entry.ActionLabel == "Submitted"),
+                "audience" => paired.Where(x => x.Entry.ActionLabel == "Audience"),
+                "archived" => paired.Where(x => x.Entry.ActionLabel is "Archived" or "Restored" or "Retired"),
+                "discarded" => paired.Where(x => x.Entry.ActionLabel is "Discarded" or "Deleted"),
+                _ => paired
             };
         }
-
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!string.IsNullOrWhiteSpace(Filter.Search))
         {
-            var term = search.Trim();
-            parsed = parsed.Where(p =>
-                p.Summary.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || p.ActorName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || p.ActionLabel.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || p.DetailChips.Any(c => c.Contains(term, StringComparison.OrdinalIgnoreCase))
-                || (p.CourseId.HasValue && p.CourseId.Value.ToString() == term)
-            ).ToList();
+            var term = Filter.Search.Trim();
+            paired = paired.Where(x =>
+                x.Entry.Summary.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.Entry.ActorName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.Entry.ActionLabel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.Entry.DetailChips.Any(c => c.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || x.Log.Id.ToString() == term
+                || (x.Log.EntityId.HasValue && x.Log.EntityId.Value.ToString() == term)
+                || (x.Log.UserId.HasValue && x.Log.UserId.Value.ToString() == term)
+                || (x.Log.MetadataJson != null && x.Log.MetadataJson.Contains(term, StringComparison.OrdinalIgnoreCase)));
         }
 
-        return (parsed, rawLogs, tzLabel);
+        var beforeAction = paired.ToList();
+
+        var actionCounts = AuditTrailReadService.Actions.ToDictionary(
+            a => a.Key,
+            a => a.Code.HasValue
+                ? beforeAction.Count(x => x.Log.ActionTypeId == a.Code)
+                : beforeAction.Count(x => x.Log.ActionTypeId is not (158 or 159 or 160)));
+
+        var selectedAction = AuditTrailReadService.Actions.FirstOrDefault(a => a.Key == Filter.Action);
+        var afterAction = selectedAction is null
+            ? beforeAction
+            : selectedAction.Code is long actionCode
+                ? beforeAction.Where(x => x.Log.ActionTypeId == actionCode).ToList()
+                : beforeAction.Where(x => x.Log.ActionTypeId is not (158 or 159 or 160)).ToList();
+
+        const int daysWindow = 14;
+        var firstDay = today.AddDays(1 - daysWindow);
+        var dayBuckets = new Dictionary<DateOnly, int>();
+        foreach (var item in afterAction)
+        {
+            var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(item.Log.CreatedAt, zone).DateTime);
+            if (localDate >= firstDay && localDate <= today)
+                dayBuckets[localDate] = dayBuckets.GetValueOrDefault(localDate) + 1;
+        }
+        var activity = Enumerable.Range(0, daysWindow)
+            .Select(i => firstDay.AddDays(i))
+            .Select(d => new AuditTrailDay(d, dayBuckets.GetValueOrDefault(d)))
+            .ToArray();
+
+        var finalList = afterAction;
+        if (Filter.ActivityDay is DateOnly activityDay)
+        {
+            var start = AuditTrailReadService.Boundary(activityDay, zone);
+            var end = AuditTrailReadService.Boundary(activityDay.AddDays(1), zone);
+            finalList = finalList.Where(x => x.Log.CreatedAt >= start && x.Log.CreatedAt < end).ToList();
+        }
+
+        finalList = Filter.Ascending
+            ? finalList.OrderBy(x => x.Log.CreatedAt).ThenBy(x => x.Log.Id).ToList()
+            : finalList.OrderByDescending(x => x.Log.CreatedAt).ThenByDescending(x => x.Log.Id).ToList();
+
+        return (
+            finalList.Select(x => x.Entry).ToList(),
+            finalList.Select(x => x.Log).ToList(),
+            rawLogs,
+            actionCounts,
+            activity,
+            tzLabel,
+            today);
     }
 
     private static PlatformAuditEntryView ParsePlatformAuditEntry(

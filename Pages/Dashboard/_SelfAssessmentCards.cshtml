@@ -5,7 +5,7 @@
     {
         var overdue = row.Due < Model.Page.Today;
         var draft = row.NeedsSelfAssessment && row.HasSelfDraft;
-        var completed = row.State is "FINALIZED" or "ACKNOWLEDGED";
+        var completed = row.State is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED";
         var (label, tone, icon) = row.NeedsSelfAssessment ? ("Needs action", "soon", "draft") :
             completed ? ("Completed", "complete", "met") :
             row.State == "MANAGER_REVIEW" ? ("Submitted · waiting on manager", "active", "missing") :

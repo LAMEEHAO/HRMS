@@ -1,19 +1,19 @@
 .asset-page {
   --asset-positive: #16815a;
-  --asset-positive-bg: #eaf8f1;
-  --asset-positive-border: #cfeedd;
+  --asset-positive-bg: light-dark(#eaf8f1, var(--appearance-dark-subtle, #252e3d));
+  --asset-positive-border: light-dark(#cfeedd, var(--appearance-dark-border, #3d485c));
   --asset-info: #4167b2;
-  --asset-info-bg: #edf3ff;
-  --asset-info-border: #d7e3fb;
+  --asset-info-bg: light-dark(#edf3ff, var(--appearance-dark-subtle, #252e3d));
+  --asset-info-border: light-dark(#d7e3fb, var(--appearance-dark-border, #3d485c));
   --asset-warning: #a46a13;
-  --asset-warning-bg: #fff7e5;
-  --asset-warning-border: #f5e3ba;
+  --asset-warning-bg: light-dark(#fff7e5, color-mix(in srgb, #fff7e5 12%, #161d29));
+  --asset-warning-border: light-dark(#f5e3ba, var(--appearance-dark-border, #3d485c));
   --asset-danger: #b94b4b;
-  --asset-danger-bg: #fff0f0;
-  --asset-danger-border: #f3d1d1;
+  --asset-danger-bg: light-dark(#fff0f0, color-mix(in srgb, #fff0f0 12%, #161d29));
+  --asset-danger-border: light-dark(#f3d1d1, var(--appearance-dark-border, #3d485c));
   --asset-neutral: #6a7180;
-  --asset-neutral-bg: #f3f4f6;
-  --asset-neutral-border: #e2e5ea;
+  --asset-neutral-bg: light-dark(#f3f4f6, var(--appearance-dark-subtle, #252e3d));
+  --asset-neutral-border: light-dark(#e2e5ea, var(--appearance-dark-border, #3d485c));
 }
 .asset-page .visually-hidden {
   position: absolute !important;

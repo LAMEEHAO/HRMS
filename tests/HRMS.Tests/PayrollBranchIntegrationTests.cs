@@ -23,7 +23,7 @@ public sealed partial class LeavePayrollMergeTests
     public async Task Opening_payroll_does_not_recalculate_save_or_lock_any_payroll_items()
     {
         await using var db=fixture.NewContext();var c=Company();db.Add(c);await db.SaveChangesAsync();
-        var run=new PayrollRun{PayPeriod="2026-10",Status="Calculated",TotalGross=999,TotalNetPayout=888};db.Add(run);await db.SaveChangesAsync();
+        var run=new PayrollRun{CompanyId=c.Id,PayPeriod="2026-10",Status="Calculated",TotalGross=999,TotalNetPayout=888};db.Add(run);await db.SaveChangesAsync();
         var item=new PayrollItem{PayrollRunId=run.PayrollRunID,EmployeeId=99999,BasicSalary=999,GrossSalary=999,NetSalary=888};db.Add(item);await db.SaveChangesAsync();
         var model=RunPage(db,c.Id);await InitializePermissions(model);await model.OnGetAsync();
         Assert.True(model.CanManagePayroll);Assert.Equal(999,(await db.PayrollItems.AsNoTracking().SingleAsync(x=>x.Id==item.Id)).GrossSalary);
@@ -36,7 +36,7 @@ public sealed partial class LeavePayrollMergeTests
     public async Task Merged_approval_accepts_prepared_and_legacy_validated_runs_and_keeps_validation(string status)
     {
         await using var db=fixture.NewContext();var c=Company();db.Add(c);await db.SaveChangesAsync();
-        var run=new PayrollRun{PayPeriod="2026-10",Status=status};db.Add(run);await db.SaveChangesAsync();
+        var run=new PayrollRun{CompanyId=c.Id,PayPeriod="2026-10",Status=status};db.Add(run);await db.SaveChangesAsync();
         var item=new PayrollItem{PayrollRunId=run.PayrollRunID,EmployeeId=99999,BasicSalary=1000,GrossSalary=1000,NetSalary=-1};db.Add(item);await db.SaveChangesAsync();
         var model=RunPage(db,c.Id);await InitializePermissions(model);await model.OnPostApproveBatchAsync(run.PayrollRunID);
         Assert.Equal(status,(await db.PayrollRuns.AsNoTracking().SingleAsync(x=>x.PayrollRunID==run.PayrollRunID)).Status);
@@ -56,20 +56,20 @@ public sealed partial class LeavePayrollMergeTests
     public void Age60_Epf_rates_use_company_configuration_and_keep_employee_overrides_and_exemptions()
     {
         var calculator=new EpfCalculator();var settings=new PayrollSetup{EpfEmployeeRate=.11m,EpfEmployeeRateAge60Plus=.01m,EpfEmployerRateAge60Plus=.05m,EpfEmployerRateBelowThreshold=.13m};
-        var senior=calculator.Calculate(3000,true,false,settings);Assert.Equal(30,senior.Employee);Assert.Equal(150,senior.Employer);
-        var junior=calculator.Calculate(3000,true,true,settings);Assert.Equal(330,junior.Employee);Assert.Equal(390,junior.Employer);
-        var individual=calculator.Calculate(3000,true,false,settings,new EmployeeEpfSetting{EmployeeRateOverride=.02m,EmployerRateOverride=.06m});Assert.Equal(60,individual.Employee);Assert.Equal(180,individual.Employer);
-        var exempt=calculator.Calculate(3000,true,false,settings,new EmployeeEpfSetting{IsExempt=true});Assert.Equal(0,exempt.Employee);Assert.Equal(0,exempt.Employer);
+        var senior=calculator.Calculate(3000,true,Age60Above:true,settings);Assert.Equal(30,senior.Employee);Assert.Equal(150,senior.Employer);
+        var junior=calculator.Calculate(3000,true,Age60Above:false,settings);Assert.Equal(330,junior.Employee);Assert.Equal(390,junior.Employer);
+        var individual=calculator.Calculate(3000,true,Age60Above:true,settings,new EmployeeEpfSetting{EmployeeRateOverride=.02m,EmployerRateOverride=.06m});Assert.Equal(60,individual.Employee);Assert.Equal(180,individual.Employer);
+        var exempt=calculator.Calculate(3000,true,Age60Above:true,settings,new EmployeeEpfSetting{IsExempt=true});Assert.Equal(0,exempt.Employee);Assert.Equal(0,exempt.Employer);
     }
     [Fact]
     public async Task Age60_schema_upgrade_is_approved_idempotent_and_preserves_existing_rates()
     {
         await using var db=fixture.NewContext();await db.Database.ExecuteSqlRawAsync("ALTER TABLE dbo.PayrollSetup DROP COLUMN EpfEmployeeRateAge60Plus,EpfEmployerRateAge60Plus;");
-        var root=ModuleAuditNavigationMigrationTests.Root();var sql=await File.ReadAllTextAsync(Path.Combine(root,"Database/139_PayrollAge60EpfSettings.sql"));await db.Database.OpenConnectionAsync();
+        var root=ModuleAuditNavigationMigrationTests.Root();var sql=await File.ReadAllTextAsync(Path.Combine(root,"Database/Payroll/139_PayrollAge60EpfSettings.sql"));await db.Database.OpenConnectionAsync();
         Assert.Equal(56240,(await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(()=>db.Database.ExecuteSqlRawAsync(sql))).Number);
         await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApprovePayrollAge60EpfSettings',@value=1;");await db.Database.ExecuteSqlRawAsync(sql);
         var setting=new PayrollSetup{EpfEmployeeRateAge60Plus=.02m,EpfEmployerRateAge60Plus=.07m};db.Add(setting);await db.SaveChangesAsync();
-        await db.Database.ExecuteSqlRawAsync(sql);await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(root,"Database/140_VerifyPayrollAge60EpfSettings.sql")));
+        await db.Database.ExecuteSqlRawAsync(sql);await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(root,"Database/Payroll/140_VerifyPayrollAge60EpfSettings.sql")));
         var saved=await db.PayrollSetup.AsNoTracking().SingleAsync(x=>x.Id==setting.Id);Assert.Equal(.02m,saved.EpfEmployeeRateAge60Plus);Assert.Equal(.07m,saved.EpfEmployerRateAge60Plus);
     }
     [Fact]
@@ -77,7 +77,7 @@ public sealed partial class LeavePayrollMergeTests
     {
         await using var db=fixture.NewContext();var c=Company();db.Add(c);await db.SaveChangesAsync();
         var employee=new Employee{CompanyId=c.Id,EmployeeNo=Guid.NewGuid().ToString("N"),FullName="Synthetic PDF employee",IsActive=true};db.Add(employee);await db.SaveChangesAsync();
-        var run=new PayrollRun{PayPeriod="2026-10",Status="Bank File Generated"};db.Add(run);await db.SaveChangesAsync();
+        var run=new PayrollRun{CompanyId=c.Id,PayPeriod="2026-10",Status="Bank File Generated"};db.Add(run);await db.SaveChangesAsync();
         db.Add(new PayrollItem{PayrollRunId=run.PayrollRunID,EmployeeId=employee.Id,EmployeeNumber=employee.EmployeeNo,EmployeeName=employee.FullName,NetSalary=1000});await db.SaveChangesAsync();
         var page=RunPage(db,c.Id,new MergeNavigation(Grant("payroll-run") with{CanExport=true}));await InitializePermissions(page);
         var file=Assert.IsType<FileContentResult>(await page.OnGetDownloadBankPdfAsync(run.PayrollRunID));Assert.Equal("application/pdf",file.ContentType);Assert.True(file.FileContents.AsSpan().StartsWith("%PDF-"u8));

@@ -36,6 +36,7 @@ public sealed class CompanyModel(
     [BindProperty] public long? CopySourceCompanyId { get; set; }
     public Company? SelectedCompany { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
+    public IReadOnlyList<TimeZoneOption> TimeZoneOptions => CompanyTimeService.GetSelectableOptions(Input.Timezone);
     public bool CanCreate { get; private set; }
     public bool CanEdit { get; private set; }
     public bool CanManage => CanCreate || CanEdit;
@@ -85,7 +86,12 @@ public sealed class CompanyModel(
         if (SelectedMode == "add")
         {
             if (!CanCreate) return Forbid();
-            Input = new CompanyInput { IsActive = true, Country = _runtimeParameters.DefaultCountry };
+            Input = new CompanyInput
+            {
+                IsActive = true,
+                Country = _runtimeParameters.DefaultCountry,
+                Timezone = await systemParameters.GetGlobalTimeZoneAsync(cancellationToken)
+            };
         }
         else if (SelectedMode is "edit" or "details")
         {
@@ -121,6 +127,12 @@ public sealed class CompanyModel(
             if (AccessInitialization == "copy" && !CopySourceCompanyId.HasValue) ModelState.AddModelError(nameof(CopySourceCompanyId), Loc.T("Choose an authorized source company."));
         }
         ValidateLogoUrl();
+        if (!string.IsNullOrWhiteSpace(Input.Timezone)
+                ? !CompanyTimeService.IsValidTimeZoneId(Input.Timezone)
+                : !ModelState.ContainsKey("Input.Timezone"))
+        {
+            ModelState.AddModelError("Input.Timezone", Loc.T("Select a valid time zone."));
+        }
         if (ProfileImageService.IsManaged(Input.LogoUrl) && (!Input.Id.HasValue || !await db.Companies.AnyAsync(x => x.Id == Input.Id && x.LogoUrl == Input.LogoUrl && x.DeletedAt == null, cancellationToken)))
             ModelState.AddModelError("Input.LogoUrl", Loc.T("Upload a logo for this company using Change logo; managed images cannot be copied between companies."));
 
@@ -167,7 +179,7 @@ public sealed class CompanyModel(
                 CreatedAt = now,
                 CreatedBy = userId,
                 DefaultCurrencyCode = _runtimeParameters.DefaultCurrency,
-                Timezone = "Asia/Kuala_Lumpur"
+                Timezone = Input.Timezone
             };
             db.Companies.Add(company);
             if (userId.HasValue)
@@ -197,6 +209,24 @@ public sealed class CompanyModel(
         ApplyInput(company);
         company.UpdatedAt = now;
         company.UpdatedBy = userId;
+
+        if (!isNew)
+        {
+            var existingTzSetting = await db.SystemSettings.FirstOrDefaultAsync(
+                s => s.CompanyId == company.Id
+                    && s.SettingKey == SystemParameterService.TimeZoneSettingKey
+                    && s.DeletedAt == null,
+                cancellationToken);
+            if (existingTzSetting is not null)
+            {
+                var globalTz = await systemParameters.GetGlobalTimeZoneAsync(cancellationToken);
+                existingTzSetting.ValueJson = systemParameters.ReplaceValue(existingTzSetting, company.Timezone);
+                existingTzSetting.IsOverride = !string.Equals(company.Timezone, globalTz, StringComparison.OrdinalIgnoreCase);
+                existingTzSetting.IsActive = true;
+                existingTzSetting.UpdatedAt = now;
+                existingTzSetting.UpdatedBy = userId;
+            }
+        }
 
         try
         {
@@ -429,6 +459,11 @@ public sealed class CompanyModel(
         Input.Address = Input.Address?.Trim() ?? string.Empty;
         Input.Country = Input.Country?.Trim() ?? string.Empty;
         Input.State = Input.State?.Trim() ?? string.Empty;
+        Input.Timezone = Input.Timezone?.Trim() ?? string.Empty;
+        if (CompanyTimeService.IsValidTimeZoneId(Input.Timezone))
+        {
+            Input.Timezone = CompanyTimeService.NormalizeTimeZoneId(Input.Timezone);
+        }
         Input.Phone = Input.Phone?.Trim() ?? string.Empty;
         Input.Email = Input.Email?.Trim().ToLowerInvariant() ?? string.Empty;
         Input.Website = string.IsNullOrWhiteSpace(Input.Website) ? null : Input.Website.Trim();
@@ -444,6 +479,7 @@ public sealed class CompanyModel(
         company.Address = Input.Address;
         company.Country = Input.Country;
         company.State = Input.State;
+        company.Timezone = Input.Timezone;
         company.Phone = Input.Phone;
         company.Email = Input.Email;
         company.Website = Input.Website;
@@ -516,6 +552,10 @@ public sealed class CompanyModel(
         [StringLength(100)]
         public string State { get; set; } = string.Empty;
 
+        [Required(ErrorMessage = "Time Zone is required.")]
+        [StringLength(100)]
+        public string Timezone { get; set; } = CompanyTimeService.DefaultTimeZoneId;
+
         [Required(ErrorMessage = "Phone is required.")]
         [StringLength(50)]
         [RegularExpression("^[0-9+().\\s-]{7,50}$", ErrorMessage = "Enter a valid phone number.")]
@@ -547,6 +587,9 @@ public sealed class CompanyModel(
             Address = company.Address ?? string.Empty,
             Country = company.Country ?? string.Empty,
             State = company.State ?? string.Empty,
+            Timezone = string.IsNullOrWhiteSpace(company.Timezone)
+                ? CompanyTimeService.DefaultTimeZoneId
+                : CompanyTimeService.NormalizeTimeZoneId(company.Timezone),
             Phone = company.Phone ?? string.Empty,
             Email = company.Email ?? string.Empty,
             Website = company.Website,

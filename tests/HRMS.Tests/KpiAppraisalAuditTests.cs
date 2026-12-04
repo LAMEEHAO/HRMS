@@ -13,8 +13,11 @@ public sealed partial class CompanyScopedAuthorizationTests
         const string slug="appraisal-audit-trail";var module=await db.Modules.SingleAsync(m=>m.RouteSlug==slug);
         var grant=new RoleModulePermission{CompanyId=s.Company,RoleId=s.Role,ModuleId=module.Id,CanView=true};db.Add(grant);await db.SaveChangesAsync();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>reader.ReadAsync(http.HttpContext!.User,slug,new()));
-        grant.CanViewSensitive=true;await db.SaveChangesAsync();var result=await reader.ReadAsync(http.HttpContext!.User,slug,new());Assert.True(result.Sensitive);Assert.NotEmpty(result.Rows);
+        grant.CanViewSensitive=true;await db.SaveChangesAsync();
+        http.HttpContext = Http(s.HrUser, s.Company).HttpContext;
+        var result=await reader.ReadAsync(http.HttpContext!.User,slug,new());Assert.True(result.Sensitive);Assert.NotEmpty(result.Rows);
         await db.RoleModulePermissions.Where(p=>p.Id==grant.Id).ExecuteUpdateAsync(set=>set.SetProperty(p=>p.CanViewSensitive,false));
+        http.HttpContext = Http(s.HrUser, s.Company).HttpContext;
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>reader.ReadAsync(http.HttpContext!.User,slug,new()));
         await using var legacy=fixture.NewContext();var old=new AuditTrailReadService(legacy,Navigation(legacy,http),new CompanyContextService(legacy),new CompanyTimeService(legacy,new CurrentCompanyContext(http)));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>old.ReadAsync(http.HttpContext!.User,slug,new()));

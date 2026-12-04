@@ -4,7 +4,7 @@
 @{
     var row = Model.Row;
     var scorecard = Model.Page;
-    var done = row.State is "FINALIZED" or "ACKNOWLEDGED";
+    var done = row.State is "RELEASED" or "ACKNOWLEDGED";
     var tracked = !row.Legacy && row.State != "CANCELLED";
     var due = tracked && !done ? row.Due : null;
     var days = due.HasValue ? due.Value.DayNumber - scorecard.Today.DayNumber : (int?)null;
@@ -16,7 +16,7 @@
     var step = row.State switch
     {
         "GOAL_DRAFT" or "GOALS_PENDING" => 0, "SELF_ASSESSMENT" => 1,
-        "MANAGER_REVIEW" => 2, "HR_REVIEW" => 3, "FINALIZED" => 4, "ACKNOWLEDGED" => 5, _ => -1
+        "MANAGER_REVIEW" => 2, "HR_REVIEW" => 3, "FINALIZED" or "RELEASED" => 4, "ACKNOWLEDGED" => 5, _ => -1
     };
     var initials = string.Concat(row.Reviewer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
     var feedback = scorecard.ScorecardFeedback.GetValueOrDefault(row.Id);

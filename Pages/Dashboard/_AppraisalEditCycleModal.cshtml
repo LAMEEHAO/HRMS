@@ -1,0 +1,157 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var cycle = Model.Cycles.Single().Cycle;
+    var canManage = cycle.CreatedBy == Model.Actor.UserId;
+    var open = cycle.WorkflowState == "OPEN";
+    var dates = new[]
+    {
+        ("GoalsDue", "Goal agreement", "Employees agree goals by this date.", "target", Model.Input.GoalsDue),
+        ("SelfDue", "Self-assessment", "Employees submit their self-assessment by this date.", "draft", Model.Input.SelfDue),
+        ("ManagerDue", "Manager review", "Reviewers submit their ratings by this date.", "user-check", Model.Input.ManagerDue),
+        ("FinalizationDue", "HR finalization", "HR finalizes appraisals by this date.", "met", Model.Input.FinalizationDue)
+    };
+}
+<section class="content-card appraisal-panel appraisal-setup-editor edit-cycle-editor cycle-edit-modal-editor">
+    <div data-edit-cycle-identity hidden>
+        <span>@cycle.CycleName</span>
+        <span class="appraisal-badge" data-cycle-stage="@cycle.WorkflowState">@await Html.PartialAsync("_CorporateKpiIcon", open ? "missing" : "draft") @AppraisalsModel.Label(cycle.WorkflowState)</span>
+    </div>
+    <form method="post" class="appraisal-form" data-edit-cycle-form asp-antiforgery="true">
+        <input type="hidden" asp-for="Input.Id" /><input type="hidden" asp-for="Input.Version" />
+        <div class="cycle-wizard-body" data-cycle-body>
+            <div class="cycle-edit-save-error" data-edit-save-error hidden role="alert">
+                <span>@L["Couldn't save changes."]</span>
+                <button type="button" class="cycle-wizard-link cycle-wizard-ghost" data-edit-retry>@L["Try again"]</button>
+            </div>
+            <div class="cycle-edit-layout">
+                <div class="cycle-edit-fields">
+                    @if (open)
+                    {
+                        <p class="cycle-edit-notice">@await Html.PartialAsync("_CorporateKpiIcon", "info") @L["This cycle is open. Changing deadlines updates outstanding appraisal reminders."]</p>
+                    }
+                    <section>
+                        <h3>@L["Details"]</h3>
+                        <div class="appraisal-grid">
+                            <label><span>@L["Cycle code"] <span aria-hidden="true">*</span></span><input asp-for="Input.Code" required maxlength="100" data-edit-label="@L["Cycle code"]" /><small>@L["Use a unique code for this cycle."]</small></label>
+                            <label><span>@L["Cycle name"] <span aria-hidden="true">*</span></span><input asp-for="Input.Name" required maxlength="200" data-edit-label="@L["Cycle name"]" /><small>@L["Use a name employees will recognise."]</small></label>
+                        </div>
+                    </section>
+                    <section>
+                        <h3>@L["Review period"]</h3>
+                        <div class="cycle-period-row">
+                            <div class="cycle-date-grid cycle-period-fields">
+                                <label><span>@L["Review period starts"]</span><input asp-for="Input.PeriodStart" type="date" required data-edit-label="@L["Review period starts"]" /></label>
+                                <span class="cycle-period-arrow">@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</span>
+                                <label><span>@L["Review period ends"]</span><input asp-for="Input.PeriodEnd" type="date" required data-edit-label="@L["Review period ends"]" aria-describedby="edit-period-error" /></label>
+                            </div>
+                            <output class="cycle-length-chip" data-edit-cycle-length></output>
+                        </div>
+                        <p class="cycle-field-error" id="edit-period-error" data-edit-period-error hidden role="status"></p>
+                    </section>
+                    <section>
+                        <h3>@L["Cycle managers"] @if (canManage) { <span aria-hidden="true">*</span> }</h3>
+                        @if (canManage)
+                        {
+                            <input type="hidden" name="Input.SetCycleManagers" value="true" />
+                            <div class="cycle-manager-options" data-edit-managers data-edit-label="@L["Cycle managers"]">
+                                <small data-edit-manager-hint role="status">@L["Select at least one manager."]</small>
+                                <div class="cycle-manager-chips" data-manager-chips aria-label="@L["Selected managers"]"></div>
+                                <input type="search" data-manager-search placeholder="@L["Search managers"]" aria-label="@L["Search managers"]" />
+                                <div class="cycle-manager-list">
+                                    @foreach (var manager in Model.CycleManagerChoices)
+                                    {
+                                        var parts = manager.Value.Split(" · ", 2, StringSplitOptions.None);
+                                        var name = parts[0];
+                                        var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => part[0])).ToUpperInvariant();
+                                        <label class="cycle-manager-row" data-manager-row>
+                                            <span class="cycle-manager-avatar" aria-hidden="true">@initials</span>
+                                            <span class="cycle-manager-identity"><strong data-manager-name>@name</strong><small>@parts.ElementAtOrDefault(1)</small></span>
+                                            <input type="checkbox" name="Input.CycleManagerIds" value="@manager.Key" checked="@Model.Input.CycleManagerIds.Contains(manager.Key)" />
+                                        </label>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="cycle-edit-lock" title="@L["Only the cycle creator can change cycle managers."]">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Only the cycle creator can change cycle managers."]</p>
+                        }
+                    </section>
+                    <section>
+                        <h3>@L["Template and deadlines"]</h3>
+                        @if (Model.EditCycleTemplateLocked)
+                        {
+                            <input type="hidden" name="Input.TemplateVersionId" value="@cycle.TemplateVersionId" />
+                        }
+                        else
+                        {
+                            <input type="hidden" asp-for="Input.TemplateVersionId" data-edit-label="@L["Template version"]" />
+                        }
+                        <div class="cycle-edit-template">
+                            <div data-edit-template-summary></div>
+                            @if (Model.EditCycleTemplateLocked)
+                            {
+                                <span class="cycle-edit-lock" tabindex="0" title="@L["The template is locked because participants have been assigned."]">@await Html.PartialAsync("_CorporateKpiIcon", "lock") @L["Template locked"]</span>
+                            }
+                            else
+                            {
+                                <button class="cycle-wizard-link cycle-wizard-ghost" type="button" data-edit-template-open>@L["Change"]</button>
+                            }
+                        </div>
+                        <small>@(Model.EditCycleTemplateLocked ? L["The template is locked because participants have been assigned."] : L["Changing the template updates the scoring sections used by this cycle."])</small>
+                        <dialog class="cycle-edit-template-picker" data-edit-template-picker aria-label="@L["Choose a template"]">
+                            <div class="cycle-edit-template-heading">
+                                <h3>@L["Choose a template"]</h3>
+                                <button class="cycle-modal-close" data-edit-template-close type="button" aria-label="@L["Close template picker"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+                            </div>
+                            @foreach (var choice in Model.Templates.Where(t => t.Version.Id == cycle.TemplateVersionId || (t.Version.IsImmutable && !t.Version.IsRetired && t.Version.ScoringVersion == 2)))
+                            {
+                                var stats = Model.TemplateMetadata.GetValueOrDefault(choice.Version.Id);
+                                <button type="button" class="cycle-edit-template-option" data-edit-template-choice="@choice.Version.Id" data-template-name="@choice.FormName">
+                                    <strong>@choice.FormName</strong>
+                                    <span class="cycle-template-meta"><code>@choice.Code</code><span>v@(choice.Version.VersionNo)</span><span>@(stats.Sections == 1 ? L["1 section"] : L["{0} sections", stats.Sections])</span><span>@L["Weights {0}%", stats.Weight.ToString("0.##")]</span></span>
+                                </button>
+                            }
+                        </dialog>
+                        <div class="cycle-edit-deadlines">
+                            <div>
+                                @foreach (var (field, title, helper, icon, date) in dates)
+                                {
+                                    var value = ViewData.ModelState[$"Input.{field}"]?.AttemptedValue ?? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                                    <label class="cycle-edit-deadline">
+                                        <span class="cycle-stage-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                                        <span>@L[title]</span>
+                                        <input name="Input.@field" value="@value" type="date" required data-edit-deadline data-edit-label="@L[title]" aria-describedby="edit-help-@field edit-error-@field" />
+                                        <small id="edit-help-@field">@L[helper]</small>
+                                        <small class="cycle-field-error" id="edit-error-@field" data-edit-stage-error hidden></small>
+                                    </label>
+                                }
+                            </div>
+                            <div><h4>@L["Schedule timeline"]</h4><ol class="cycle-wizard-timeline" data-edit-timeline></ol></div>
+                        </div>
+                        @if (open)
+                        {
+                            <label><span>@L["Reason (required for open-cycle changes)"]</span><input asp-for="Input.Reason" required maxlength="1000" /></label>
+                        }
+                    </section>
+                </div>
+                <aside class="cycle-edit-changes" aria-label="@L["Changes"]">
+                    <div class="cycle-edit-template-heading"><h3>@L["Changes"]</h3><button type="button" class="cycle-wizard-link cycle-wizard-ghost" data-edit-reset-all hidden>@L["Discard all"]</button></div>
+                    <p data-edit-no-changes>@L["No changes yet"]</p>
+                    <dl data-edit-diff></dl>
+                </aside>
+            </div>
+        </div>
+        <footer class="appraisal-actions appraisal-cycle-actions cycle-edit-footer">
+            <a class="cycle-wizard-link" href="@Model.Link()">@L["Back to cycles"]</a>
+            <div class="cycle-edit-footer-actions">
+                <a class="cycle-wizard-link cycle-wizard-ghost" href="@Model.Link("progress", cycle.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "user-check") @L["View participant progress"]</a>
+                <button type="button" class="dashboard-button company-cancel-button" data-create-cancel>@L["Cancel"]</button>
+                <span data-editor-tooltip title="@L["No changes yet"]"><button name="operation" value="save-cycle" class="dashboard-button company-primary-button" data-edit-save disabled>
+                    <span class="cycle-edit-save-label">@L["Save changes"]</span><span class="cycle-edit-saving-label" role="status"><i aria-hidden="true"></i>@L["Saving changes…"]</span>
+                </button></span>
+            </div>
+        </footer>
+    </form>
+</section>

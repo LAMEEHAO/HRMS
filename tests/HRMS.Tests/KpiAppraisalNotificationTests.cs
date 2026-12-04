@@ -25,7 +25,9 @@ public sealed partial class CompanyScopedAuthorizationTests
         await PublishDirect(db,s.HrUser,"NOTIFICATION_APPRAISAL_UPDATE",s.Company,"Later wording");Assert.Equal(companyVersion,(await db.NotificationDeliveries.AsNoTracking().SingleAsync(d=>d.Id==email.Id)).EmailTemplateVersionId);
         Assert.True(await access.CanViewAsync(r,default));Assert.True(await access.IsOpenAsync(r,default));Assert.Contains("/appraisal/my-appraisal?Mode=view&Id=",NotificationAccess.RecordUrl(r,"kpi-tester"));
         var module=await db.Modules.SingleAsync(m=>m.RouteSlug==r.ModuleSlug);var action=await db.ModuleActions.SingleAsync(a=>a.ModuleId==module.Id&&a.ActionCode=="appraisal.self.submit");
-        await db.RoleModuleActionPermissions.Where(p=>p.RoleId==s.Role&&p.CompanyId==s.Company&&p.ModuleActionId==action.Id).ExecuteUpdateAsync(set=>set.SetProperty(p=>p.IsAllowed,false));access.Reset();
+        await db.RoleModuleActionPermissions.Where(p=>p.RoleId==s.Role&&p.CompanyId==s.Company&&p.ModuleActionId==action.Id).ExecuteUpdateAsync(set=>set.SetProperty(p=>p.IsAllowed,false));
+        http.HttpContext = Http(s.HrUser, s.Company).HttpContext;
+        access.Reset();
         Assert.False(await access.IsOpenAsync(r,default));r.CompanyId=s.OtherCompany;access.Reset();Assert.False(await access.CanViewAsync(r,default));
     }
 }

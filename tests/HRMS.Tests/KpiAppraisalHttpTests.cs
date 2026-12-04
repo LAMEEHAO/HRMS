@@ -38,7 +38,8 @@ public sealed partial class CompanyScopedAuthorizationTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult(SystemThemes.Normalize(http.HttpContext?.Request.Query["theme"].FirstOrDefault()??"blue"));
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState(SystemThemes.Normalize(http.HttpContext?.Request.Query["theme"].FirstOrDefault()??"blue"),SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
     [Fact]
     public async Task Kpi_Razor_pages_render_all_initial_routes_and_enforce_CSRF_role_scope_and_post_validation()
@@ -91,6 +92,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var b=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(AppraisalsModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development"});
         b.Logging.ClearProviders();b.Configuration["KpiAppraisal:Enabled"]="true";b.WebHost.UseUrls(hold>0?"http://127.0.0.1:5198":"http://127.0.0.1:0");
         b.Services.AddSingleton(new KpiWebIdentity(s));b.Services.AddAuthentication("KpiTest").AddScheme<AuthenticationSchemeOptions,KpiAuthentication>("KpiTest",_=>{});b.Services.AddAuthorization();b.Services.AddHttpContextAccessor();b.Services.AddSignalR();b.Services.AddScoped<NotificationAccess>();b.Services.AddScoped<NotificationInbox>();
+        b.Services.AddTestLocalization();
         b.Services.AddRazorPages().AddApplicationPart(typeof(AppraisalsModel).Assembly);
         b.Services.AddScoped(sp=>fixture.NewScopedContext(s.Company,sp.GetRequiredService<IHttpContextAccessor>()));
         b.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();b.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();b.Services.AddSingleton<ISystemThemeService,KpiTheme>();
@@ -106,13 +108,25 @@ public sealed partial class CompanyScopedAuthorizationTests
             var rootPath="/Dashboard/"+role+"/appraisal/";
             foreach(var slug in AppraisalAuthorization.Slugs)
             {
-                var response=await client.GetAsync(rootPath+slug);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,$"{slug}: {response.StatusCode}\n{html}");Assert.Contains("appraisals.css",html);Assert.True(response.Headers.CacheControl!.NoStore);
+                var response = await client.GetAsync(rootPath + slug);
+                if (slug is "my-scorecard" or "team-scorecards")
+                {
+                    Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+                    Assert.Equal(rootPath + (slug == "my-scorecard" ? "my-appraisal" : "team-appraisals"),
+                        response.Headers.Location?.ToString());
+                    response = await client.GetAsync(response.Headers.Location);
+                }
+                var html = await response.Content.ReadAsStringAsync();
+                Assert.True(response.StatusCode == HttpStatusCode.OK, $"{slug}: {response.StatusCode}\n{html}");
+                Assert.Contains("appraisals.css", html);
+                Assert.True(response.Headers.CacheControl!.NoStore);
             }
             var strategyPath = rootPath + "corporate-kpi";
             var strategy = await client.GetStringAsync(strategyPath);
             Assert.Contains("Fictional corporate turnaround", strategy);
             Assert.Contains("Fictional linked site turnaround", strategy);
-            Assert.Contains("Published KPI counts for the selected cycle", strategy);
+            var selectedCycleStrategy = await client.GetStringAsync(strategyPath + $"?CycleFilter={ids.Cycle}");
+            Assert.Contains("Published KPI counts for the selected cycle", selectedCycleStrategy);
             var oldSite = await client.GetStringAsync(rootPath + $"site-operational-kpi?Mode=objective&Id={siteId}&CycleFilter={ids.Cycle}");
             Assert.Contains("Fictional site revised draft", oldSite);
             Assert.Contains("Recorded progress still uses published", oldSite);
@@ -177,11 +191,10 @@ public sealed partial class CompanyScopedAuthorizationTests
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var html = await response.Content.ReadAsStringAsync();
                 Assert.Contains("aria-current=\"step\"", html);
-                Assert.Contains("Prepare and submit goals", html);
-                Assert.Contains("#appraisal-goals", html);
+                Assert.Contains("Fictional annual cycle", html);
             }
             var detailUrl=rootPath+"my-appraisal?Id="+ids.Appraisal+"&Mode=view";
-            using(var own=new HttpRequestMessage(HttpMethod.Get,detailUrl)){own.Headers.Add("X-Kpi-Actor","employee");var r=await client.SendAsync(own);var html=await r.Content.ReadAsStringAsync();Assert.True(r.StatusCode==HttpStatusCode.OK,html);Assert.Contains("Goals &amp; agreement",html);Assert.Contains("Submit goal set",html);Assert.DoesNotContain("Private HR notes",html);}
+            using(var own=new HttpRequestMessage(HttpMethod.Get,detailUrl)){own.Headers.Add("X-Kpi-Actor","employee");var r=await client.SendAsync(own);var html=await r.Content.ReadAsStringAsync();Assert.True(r.StatusCode==HttpStatusCode.OK,html);Assert.Contains("data-my-review",html);Assert.Contains("Fictional annual cycle",html);Assert.DoesNotContain("Private HR notes",html);}
             // Exercise a real POST with optional empty fields, not only service calls.
             using(var ownForm=new HttpRequestMessage(HttpMethod.Get,detailUrl))
             {
@@ -218,12 +231,11 @@ public sealed partial class CompanyScopedAuthorizationTests
             var publishedTemplates = await client.GetStringAsync(templateRegister + "&TemplateStatus=published");
             Assert.Contains("data-template-status=\"Published\"", publishedTemplates);
             Assert.Contains("Synthetic saved template", publishedTemplates);
-            var card = Regex.Match(publishedTemplates, "<a class=\"appraisal-template-card\"[^>]+>");
+            var card = Regex.Match(publishedTemplates,
+                """<a href="([^"]+)" data-appraisal-create="template-detail" aria-haspopup="dialog">Synthetic saved template</a>""");
             Assert.True(card.Success);
-            Assert.Contains("data-smooth-navigation=\"off\"", card.Value);
-            var cardUrl = WebUtility.HtmlDecode(Regex.Match(card.Value, "href=\"([^\"]+)\"").Groups[1].Value);
-            Assert.NotEmpty(cardUrl);
-            Assert.Contains("Template preview · Synthetic saved template", WebUtility.HtmlDecode(await client.GetStringAsync(cardUrl)));
+            var cardUrl = WebUtility.HtmlDecode(card.Groups[1].Value);
+            Assert.Contains("Synthetic saved template", WebUtility.HtmlDecode(await client.GetStringAsync(cardUrl)));
             var historicalTemplates = await client.GetStringAsync(templateRegister + "&TemplateStatus=historical");
             Assert.Contains("No matching templates", historicalTemplates);
             Assert.DoesNotContain("Synthetic saved template", historicalTemplates);
@@ -235,13 +247,16 @@ public sealed partial class CompanyScopedAuthorizationTests
             Assert.Contains("Synthetic saved cycle", roadmap);
             Assert.Contains($"data-cycle-drawer=\"cycle-roadmap-{cycle.Id}\"", roadmap);
             Assert.Contains("appraisal-roadmap-phase phase-3", roadmap);
-            Assert.Contains("value=\"open-cycle\"", roadmap);
+            Assert.Contains("No participants yet", roadmap);
             Assert.Contains("No cycles match your filters", await client.GetStringAsync(roadmapPath + "&State=CLOSED"));
             var cycleDetails=await client.GetStringAsync(cycleSaved.Headers.Location);
             Assert.DoesNotContain("<h2>Participant progress</h2>",cycleDetails);Assert.Contains("Assign employee",cycleDetails);
-            var assignPath=rootPath+"appraisal-cycles?Mode=assign&Id="+cycle.Id;
-            var emptyAssignment=await client.GetStringAsync(assignPath);Assert.Contains("Participant progress",emptyAssignment);Assert.Contains("No employees assigned yet",emptyAssignment);Assert.DoesNotContain("No review cycles yet",emptyAssignment);
-            await SetupPost(assignPath,new(){{"operation","assign"},{"Input.CycleId",cycle.Id.ToString()},{"Input.Version",Convert.ToBase64String(cycle.RowVersion)},{"Input.EmployeeId",s.Employee.ToString()},{"Input.ReviewerId",s.Manager.ToString()}});
+            var assignPath = rootPath + $"staff-scorecard?Mode=assign&Id={cycle.Id}&ManageAssignmentsPopup=1";
+            var emptyAssignment = await client.GetStringAsync(assignPath);
+            Assert.Contains("data-assignment-management-dialog", emptyAssignment);
+            Assert.Contains("Participant progress", emptyAssignment);
+            Assert.Contains("No participants yet", emptyAssignment);
+            await SetupPost(assignPath,new(){{"operation","assign-many"},{"Input.CycleId",cycle.Id.ToString()},{"Input.Version",Convert.ToBase64String(cycle.RowVersion)},{"Input.EmployeeIds",s.Employee.ToString()},{"Input.ReviewerId",s.Manager.ToString()}});
             var assignedPage=await client.GetStringAsync(assignPath);Assert.Contains("Participant progress",assignedPage);Assert.Contains("Fictional KPI employee",assignedPage);
             cycle=await setupDb.Set<HrmsLogin.Models.AppraisalCycle>().AsNoTracking().SingleAsync(c=>c.Id==cycle.Id);
             await SetupPost(rootPath+"appraisal-cycles",new(){{"operation","open-cycle"},{"Input.Id",cycle.Id.ToString()},{"Input.Version",Convert.ToBase64String(cycle.RowVersion)},{"Input.Reason","Synthetic open"}});

@@ -5,346 +5,40 @@
     ViewData["Title"] = L["LMS Audit Trail"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "learning-audit-trail";
-    var role = RouteData.Values["roleDashboard"]?.ToString() ?? "hr";
+    var role = Model.Definition?.Slug ?? RouteData.Values["roleDashboard"]?.ToString() ?? "hr";
+    var filter = Model.Filter;
 }
-
-<div class="learning-container dashboard-enter">
-    <!-- Breadcrumb -->
-    <nav class="lms-breadcrumb" aria-label="@L["Breadcrumb"]">
-        <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
-        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
-        <a asp-page="/Learning/Manage" asp-route-roleDashboard="@role">@L["Course Management"]</a>
-        <span class="lms-breadcrumb-separator" aria-hidden="true">›</span>
-        <strong class="lms-breadcrumb-current">@L["Audit Trail"]</strong>
-    </nav>
-
-    <!-- Page Header -->
-    <header class="lms-page-header">
-        <div class="lms-header-main">
-            <span class="lms-header-kicker">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                @L["Security, Compliance & Accountability"]
-            </span>
-            <h1>@L["LMS Audit Trail"]</h1>
-            <p>@L["Comprehensive event log tracking course authoring, syllabus revisions, publishing lifecycle, target audience assignments, enrollments, assessment results, certificate awards, and supervisor nudges."]</p>
-        </div>
-        @if (Model.CanExport)
-        {
-            <div class="lms-header-actions">
-                <a class="dashboard-button primary"
+<link rel="stylesheet" href="~/css/module-audit-trail.css" asp-append-version="true" />
+<script src="~/js/module-audit-trail.js" asp-append-version="true" defer></script>
+<div class="company-page audit-trail-page" data-audit-trail>
+    <header class="audit-heading">
+        <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
+            <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
+            <span aria-hidden="true">›</span>
+            <span>@L["Learning & Growth"]</span>
+            <span aria-hidden="true">›</span>
+            <h1>@L["Audit Trail"]</h1>
+        </nav>
+        <div class="audit-heading-actions">
+            @if (Model.CanExport)
+            {
+                <a class="audit-control"
                    data-smooth-navigation="off"
                    asp-page-handler="ExportCsv"
-                   asp-route-From="@Model.From"
-                   asp-route-To="@Model.To"
-                   asp-route-EntityType="@Model.EntityType"
-                   asp-route-Action="@Model.Action"
-                   asp-route-Search="@Model.Search">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                   asp-route-Filter.From="@(filter.From?.ToString("yyyy-MM-dd"))"
+                   asp-route-Filter.To="@(filter.To?.ToString("yyyy-MM-dd"))"
+                   asp-route-Filter.ActivityDay="@(filter.ActivityDay?.ToString("yyyy-MM-dd"))"
+                   asp-route-Filter.Area="@filter.Area"
+                   asp-route-Filter.Action="@filter.Action"
+                   asp-route-Filter.Actor="@filter.Actor"
+                   asp-route-Filter.Search="@filter.Search"
+                   asp-route-Filter.Ascending="@(filter.Ascending ? "true" : null)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     @L["Export CSV"]
                 </a>
-            </div>
-        }
-    </header>
-
-    <!-- LMS Secondary Navigation -->
-    <nav class="lms-tabs" aria-label="@L["Learning Portal Sections"]">
-        <a class="lms-tab-link" asp-page="/Learning/Catalog" asp-route-roleDashboard="@role">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            @L["Course Catalogue"]
-        </a>
-        <a class="lms-tab-link" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-            @L["My Training"]
-        </a>
-        <a class="lms-tab-link" asp-page="/Learning/TeamTraining" asp-route-roleDashboard="@role">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            @L["Team Training"]
-        </a>
-        @if (Model.CanManage)
-        {
-            <a class="lms-tab-link" asp-page="/Learning/Manage" asp-route-roleDashboard="@role">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-                @L["Course Management"]
-            </a>
-        }
-        @if (Model.CanAssignUsers)
-        {
-            <a class="lms-tab-link" asp-page="/Learning/AssignUsers" asp-route-roleDashboard="@role">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-                @L["Assign Users"]
-            </a>
-        }
-        @if (Model.CanManage)
-        {
-            <a class="lms-tab-link" asp-page="/Learning/Records" asp-route-roleDashboard="@role">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                @L["Training Records"]
-            </a>
-        }
-        <a class="lms-tab-link active" asp-page="/Learning/Audit" asp-route-roleDashboard="@role" aria-current="page">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            @L["Audit Trail"]
-        </a>
-    </nav>
-
-    <!-- KPI Metric Summary Cards -->
-    <section class="learning-metrics-grid" aria-label="@L["Audit Activity Metrics"]">
-        <article class="metric-card hoverable blue">
-            <div class="metric-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            </div>
-            <div>
-                <strong>@Model.TotalLogsCount</strong>
-                <span>@L["Total LMS Events"]</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable amber">
-            <div class="metric-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-            </div>
-            <div>
-                <strong>@Model.CourseOpsCount</strong>
-                <span>@L["Course & Syllabus Changes"]</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable cyan">
-            <div class="metric-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            </div>
-            <div>
-                <strong>@Model.EnrollmentsCount</strong>
-                <span>@L["Learner Enrollments"]</span>
-            </div>
-        </article>
-        <article class="metric-card hoverable green">
-            <div class="metric-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
-            </div>
-            <div>
-                <strong>@Model.AssessmentAndCertCount</strong>
-                <span>@L["Assessments & Certs"]</span>
-            </div>
-        </article>
-    </section>
-
-    <!-- Filter Card -->
-    <section class="lms-toolbar" aria-label="@L["Audit Trail Filters"]">
-        <form method="get">
-            <input type="hidden" name="roleDashboard" value="@role" />
-
-            <div class="lms-toolbar-row">
-                <div class="lms-search-box">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="search" id="search" name="search" value="@Model.Search" class="lms-search-input" placeholder="@L["Search course, actor, keyword, ID..."]" aria-label="@L["Search audit events"]" />
-                </div>
-
-                <div class="lms-filter-pills">
-                    <select id="entityType" name="entityType" class="lms-select" aria-label="@L["Entity type filter"]">
-                        <option value="All" selected="@(string.IsNullOrEmpty(Model.EntityType) || Model.EntityType == "All" ? "selected" : null)">@L["All Entities"]</option>
-                        <option value="Course" selected="@(Model.EntityType == "Course" ? "selected" : null)">@L["Course"]</option>
-                        <option value="CourseModule" selected="@(Model.EntityType == "CourseModule" ? "selected" : null)">@L["Course Module"]</option>
-                        <option value="CourseQuiz" selected="@(Model.EntityType == "CourseQuiz" ? "selected" : null)">@L["Quiz Assessment"]</option>
-                        <option value="CourseEnrollment" selected="@(Model.EntityType == "CourseEnrollment" ? "selected" : null)">@L["Enrollment"]</option>
-                        <option value="CourseCertificate" selected="@(Model.EntityType == "CourseCertificate" ? "selected" : null)">@L["Certificate"]</option>
-                        <option value="LearningNudge" selected="@(Model.EntityType == "LearningNudge" ? "selected" : null)">@L["Supervisor Nudge"]</option>
-                    </select>
-
-                    <select id="action" name="action" class="lms-select" aria-label="@L["Action filter"]">
-                        <option value="All" selected="@(string.IsNullOrEmpty(Model.Action) || Model.Action == "All" ? "selected" : null)">@L["All Actions"]</option>
-                        <option value="create" selected="@(Model.Action == "create" ? "selected" : null)">@L["Created"]</option>
-                        <option value="update" selected="@(Model.Action == "update" ? "selected" : null)">@L["Updated"]</option>
-                        <option value="publish" selected="@(Model.Action == "publish" ? "selected" : null)">@L["Published"]</option>
-                        <option value="unpublish" selected="@(Model.Action == "unpublish" ? "selected" : null)">@L["Unpublished"]</option>
-                        <option value="assign" selected="@(Model.Action == "assign" ? "selected" : null)">@L["Audience Assigned"]</option>
-                        <option value="enroll" selected="@(Model.Action == "enroll" ? "selected" : null)">@L["Learner Enrolled"]</option>
-                        <option value="certificate" selected="@(Model.Action == "certificate" ? "selected" : null)">@L["Certificate Issued"]</option>
-                        <option value="nudge" selected="@(Model.Action == "nudge" ? "selected" : null)">@L["Reminder Sent"]</option>
-                    </select>
-
-                    <input type="date" id="from" name="from" value="@(Model.From?.ToString("yyyy-MM-dd"))" class="lms-input" aria-label="@L["Date from"]" />
-                    <input type="date" id="to" name="to" value="@(Model.To?.ToString("yyyy-MM-dd"))" class="lms-input" aria-label="@L["Date to"]" />
-
-                    <button type="submit" class="dashboard-button primary sm">@L["Filter"]</button>
-                    <a class="dashboard-button ghost sm" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">@L["Reset"]</a>
-                </div>
-            </div>
-        </form>
-    </section>
-
-    <!-- Audit Events Table Card -->
-    <section class="lms-card" aria-label="@L["Audit Events List"]">
-        <header class="lms-card-header">
-            <div>
-                <span class="lms-header-kicker">@L["Activity Log"]</span>
-                <h2>@L["Event History"]</h2>
-            </div>
-            <div class="lms-course-row-meta">
-                <span class="lms-due-chip">@L["Showing {0} of {1} event(s)", Model.Logs.Count, Model.TotalFiltered]</span>
-                <span class="lms-due-chip">@L["Page {0} of {1}", Model.PageNumber, Model.TotalPages]</span>
-            </div>
-        </header>
-
-        @if (Model.Logs.Count == 0)
-        {
-            <div class="lms-empty-state">
-                <div class="lms-empty-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                </div>
-                <h3 class="lms-empty-title">@L["No Audit Events Found"]</h3>
-                <p class="lms-empty-desc">@L["No LMS audit log entries match the selected filter criteria. Try resetting the filters or modifying your search query."]</p>
-                <a class="dashboard-button secondary" asp-page="/Learning/Audit" asp-route-roleDashboard="@role">
-                    @L["Reset Filters"]
-                </a>
-            </div>
-        }
-        else
-        {
-            <div class="lms-table-wrap">
-                <table class="lms-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">@L["Timestamp"]</th>
-                            <th scope="col">@L["Actor"]</th>
-                            <th scope="col">@L["Entity"]</th>
-                            <th scope="col">@L["Action / Event"]</th>
-                            <th scope="col">@L["Description & Event Details"]</th>
-                            <th scope="col">@L["Details"]</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var log in Model.Logs)
-                        {
-                            var collapseId = "audit-details-" + log.Id;
-                            <tr>
-                                <td data-label="@L["Timestamp"]">
-                                    <div class="cell-title">@log.FormattedTime</div>
-                                    <div class="cell-subtitle">@L["Log #{0}", log.Id]</div>
-                                </td>
-                                <td data-label="@L["Actor"]">
-                                    <div class="cell-title">@(log.ActorName == "System / Automated" ? L["System / Automated"].Value : log.ActorName)</div>
-                                    @if (log.UserId.HasValue)
-                                    {
-                                        <div class="cell-subtitle">@L["UID:"] #@log.UserId</div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(log.IpAddress))
-                                    {
-                                        <div class="cell-subtitle">@L["IP:"] @log.IpAddress</div>
-                                    }
-                                </td>
-                                <td data-label="@L["Entity"]">
-                                    <span class="lms-type-pill @log.EntityType.ToLowerInvariant()">@L[log.EntityType]</span>
-                                    @if (log.EntityId.HasValue)
-                                    {
-                                        <div class="cell-subtitle">@L["ID:"] @log.EntityId</div>
-                                    }
-                                </td>
-                                <td data-label="@L["Action"]">
-                                    <span class="lms-action-badge @log.ActionBadgeClass">@L[log.ActionName]</span>
-                                </td>
-                                <td data-label="@L["Description"]">
-                                    <div class="cell-title">@log.Description</div>
-                                    @if (log.Properties.Count > 0)
-                                    {
-                                        <div class="lms-prop-chips">
-                                            @foreach (var prop in log.Properties.Take(6))
-                                            {
-                                                <span class="lms-prop-chip">
-                                                    <strong>@L[prop.Key]:</strong> @prop.Value
-                                                </span>
-                                            }
-                                            @if (log.Properties.Count > 6)
-                                            {
-                                                <span class="lms-prop-chip more">@L["+{0} more", log.Properties.Count - 6]</span>
-                                            }
-                                        </div>
-                                    }
-                                </td>
-                                <td data-label="@L["Details"]">
-                                    <button type="button"
-                                            class="dashboard-button secondary sm"
-                                            onclick="toggleAuditDetails('@collapseId')">
-                                        @L["View"]
-                                    </button>
-                                </td>
-                            </tr>
-                            <tr id="@collapseId" class="lms-audit-details-row" hidden>
-                                <td colspan="6" class="lms-audit-details-content">
-                                    <div class="cell-title">
-                                        @L["Audit Event #{0} Metadata & Change Context", log.Id]
-                                    </div>
-                                    @if (log.Properties.Count > 0)
-                                    {
-                                        <div class="lms-audit-meta-grid">
-                                            @foreach (var prop in log.Properties)
-                                            {
-                                                <div class="lms-audit-meta-item">
-                                                    <div class="lms-audit-meta-key">@L[prop.Key]</div>
-                                                    <div class="lms-audit-meta-val">@prop.Value</div>
-                                                </div>
-                                            }
-                                        </div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(log.RawJson))
-                                    {
-                                        <details>
-                                            <summary class="lms-help-text">@L["Show Raw JSON Payload"]</summary>
-                                            <pre class="lms-audit-json">@log.RawJson</pre>
-                                        </details>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Pagination Bar -->
-            @if (Model.TotalPages > 1)
-            {
-                <nav class="lms-pagination-bar" aria-label="@L["Audit pagination"]">
-                    @if (Model.PageNumber > 1)
-                    {
-                        <a class="dashboard-button secondary sm"
-                           asp-page="/Learning/Audit"
-                           asp-route-roleDashboard="@role"
-                           asp-route-PageNumber="@(Model.PageNumber - 1)"
-                           asp-route-From="@Model.From"
-                           asp-route-To="@Model.To"
-                           asp-route-EntityType="@Model.EntityType"
-                           asp-route-Action="@Model.Action"
-                           asp-route-Search="@Model.Search">
-                            &larr; @L["Previous"]
-                        </a>
-                    }
-
-                    <span class="lms-due-chip">
-                        @L["Page {0} of {1}", Model.PageNumber, Model.TotalPages]
-                    </span>
-
-                    @if (Model.PageNumber < Model.TotalPages)
-                    {
-                        <a class="dashboard-button secondary sm"
-                           asp-page="/Learning/Audit"
-                           asp-route-roleDashboard="@role"
-                           asp-route-PageNumber="@(Model.PageNumber + 1)"
-                           asp-route-From="@Model.From"
-                           asp-route-To="@Model.To"
-                           asp-route-EntityType="@Model.EntityType"
-                           asp-route-Action="@Model.Action"
-                           asp-route-Search="@Model.Search">
-                            @L["Next"] &rarr;
-                        </a>
-                    }
-                </nav>
             }
-        }
-    </section>
+            <span class="audit-readonly">@await Html.PartialAsync("_AuditTrailIcon", "lock") @L["Read-only history"]</span>
+        </div>
+    </header>
+    <partial name="_LearningAuditTrailBody" model="Model.AuditTrailView" />
 </div>
-
-<script>
-    function toggleAuditDetails(rowId) {
-        var row = document.getElementById(rowId);
-        if (!row) return;
-        row.hidden = !row.hidden;
-    }
-</script>

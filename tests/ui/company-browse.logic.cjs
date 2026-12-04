@@ -39,7 +39,7 @@ test('company controls have complete theme-aware styling instead of native butto
   const css=read('wwwroot/css/company-browse.css');
   const buttons=css.match(/\.company-browse \.dashboard-button\s*\{([^}]+)\}/)?.[1];
   assert.ok(buttons);
-  for(const rule of [/appearance:none/,/border:1px solid transparent/,/background:var\(--dash-blue-dark/,/color:#fff/,/gap:9px/,/min-height:46px/,/border-radius:12px/]) assert.match(buttons,rule);
+  for(const rule of [/appearance:none/,/border:1px solid transparent/,/background:var\(--dash-blue-dark/,/color:light-dark\(#fff,/,/gap:9px/,/min-height:46px/,/border-radius:12px/]) assert.match(buttons,rule);
   const input=css.match(/\.company-browse-filters \.dashboard-input\s*\{([^}]+)\}/)?.[1];
   assert.ok(input);
   for(const rule of [/border:1px solid var\(--dash-border/,/border-radius:12px/,/font-weight:400/,/background:var\(--dash-surface/]) assert.match(input,rule);

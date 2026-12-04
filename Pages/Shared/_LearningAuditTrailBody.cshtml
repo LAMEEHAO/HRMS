@@ -1,0 +1,242 @@
+@model HrmsLogin.Models.LearningAuditTrailView
+@using HrmsLogin.Services
+@using System.Globalization
+@{
+    var result = Model.Result;
+    var filter = Model.Filter;
+    var actions = AuditTrailReadService.Actions;
+    var tableView = filter.View == "table";
+    var dateFormat = "yyyy-MM-dd";
+    var dateLabel = filter.From == filter.To && filter.From.HasValue ? filter.From.Value.ToString("dd MMM yyyy") :
+        $"{filter.From?.ToString("dd MMM yyyy") ?? "…"} – {filter.To?.ToString("dd MMM yyyy") ?? "…"}";
+    var hasDates = filter.From.HasValue || filter.To.HasValue;
+    var maxActivity = Math.Max(1, result.Activity.Select(x => x.Count).DefaultIfEmpty().Max());
+    var facetTotal = result.ActionCounts.Values.Sum();
+    var visibleActions = actions.Where(a => a.Code.HasValue || result.ActionCounts.GetValueOrDefault(a.Key) > 0 || filter.Action == a.Key).ToArray();
+    var groups = result.Rows.GroupBy(x => DateOnly.FromDateTime(x.When.DateTime));
+    var firstRow = result.Total == 0 ? 0 : (result.PageNumber - 1) * result.PageSize + 1;
+    var lastRow = result.Total == 0 ? 0 : firstRow + result.Rows.Count - 1;
+    var firstPage = Math.Max(1, Math.Min(result.PageNumber - 2, result.Pages - 4));
+    var lastPage = Math.Min(result.Pages, firstPage + 4);
+    string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpper();
+    string AreaTone(string name) => name is "CourseCertificate" or "CourseQuiz" or "QuizAttempt" ? "feedback" :
+        name is "CourseEnrollment" or "LearningNudge" ? "task" :
+        name is "Course" or "CourseModule" or "SharedCourse" ? "appraisal" : "";
+    AuditTrailAction Action(AuditTrailRow row) => actions.FirstOrDefault(a => a.Code.HasValue && a.Code == row.RecordedActionCode) ?? actions[^1];
+    string Moment(AuditTrailRow row) => $"{row.When:dd MMM yyyy, HH:mm:ss zzz} · {result.TimeZone} · {row.Source} #{row.Id}";
+    string TargetLabel(AuditTrailRow row) => Model.RowTargetLabels != null && Model.RowTargetLabels.TryGetValue(row.Id, out var label) && !string.IsNullOrWhiteSpace(label)
+        ? label
+        : row.EntityType;
+    string Link(int page = 1, bool clear = false, string? remove = null, string? action = null, DateOnly? day = null, bool? ascending = null, string? view = null)
+        => Model.BuildLink(page, clear, remove, action, day, ascending, view);
+    var activeAreaDisplay = string.IsNullOrWhiteSpace(filter.Area) ? null : (Model.ActiveAreaLabel ?? filter.Area);
+}
+<div class="audit-context" aria-label="@L["Audit context"]">
+    <span>@await Html.PartialAsync("_AuditTrailIcon", "building") <small>@L["Viewing"]</small> <strong>@result.Company</strong></span>
+    <span>@await Html.PartialAsync("_AuditTrailIcon", "missing") <small>@L["Time zone"]</small> <strong>@result.TimeZone</strong></span>
+    <span>@await Html.PartialAsync("_AuditTrailIcon", "shield") <small>@L["Detail access"]</small> <strong>@(result.Sensitive ? L["Permitted fields"] : L["Summaries only"])</strong></span>
+</div>
+<details class="audit-coverage">
+    <summary>@await Html.PartialAsync("_AuditTrailIcon", "info") <strong>@L["Coverage notice"]</strong><span class="audit-coverage-summary">@L[result.Module.Coverage]</span><span class="audit-read-more">@L["Read more"] @await Html.PartialAsync("_AuditTrailIcon", "chevron-down")</span></summary>
+    <p>@L[result.Module.Coverage]</p>
+    <p>@L["Rows with conflicting or unproven company ownership are excluded. This is not a complete record of every system operation."]</p>
+</details>
+
+<nav class="audit-tiles" aria-label="@L["Event totals and action filters"]">
+    <a href="@Link(action: "")" data-audit-link role="button" class="audit-tile" aria-pressed="@(string.IsNullOrEmpty(filter.Action) ? "true" : "false")" data-empty="@(facetTotal == 0 ? "true" : "false")">
+        <span class="audit-event-icon">@await Html.PartialAsync("_AuditTrailIcon", "all")</span><span><strong data-audit-count="@facetTotal">@facetTotal</strong><small>@L["Total events"]</small></span>
+    </a>
+    @foreach (var action in visibleActions)
+    {
+        var count = result.ActionCounts.GetValueOrDefault(action.Key);
+        var active = filter.Action == action.Key;
+        <a href="@Link(action: active ? "" : action.Key)" data-audit-link role="button" class="audit-tile" aria-pressed="@(active ? "true" : "false")" data-empty="@(count == 0 ? "true" : "false")">
+            <span class="audit-event-icon" data-tone="@action.Key">@await Html.PartialAsync("_AuditTrailIcon", action.Icon)</span>
+            <span><strong data-audit-count="@count">@count</strong><small>@L[action.Key == "Other" ? "Other types" : action.Key]</small></span>
+        </a>
+    }
+</nav>
+
+@if (result.Activity.Count > 0)
+{
+    <section class="audit-activity" aria-labelledby="audit-activity-title">
+        <div><h2 id="audit-activity-title">@L["14-day activity"]</h2><small>@L["Select a day to filter"]</small></div>
+        <div class="audit-chart">
+            @foreach (var day in result.Activity)
+            {
+                var tooltip = L["{0} · {1} events", day.Date.ToString("dd MMM yyyy"), day.Count];
+                var selectedDay = filter.ActivityDay == day.Date;
+                <a href="@(selectedDay ? Link(remove: "ActivityDay") : Link(day: day.Date))" role="button" data-audit-link data-audit-day="@day.Date.ToString(dateFormat)" title="@tooltip" aria-label="@tooltip" aria-pressed="@(selectedDay ? "true" : "false")">
+                    <span class="audit-chart-track"><i style="--audit-bar-height:@((day.Count * 100m / maxActivity).ToString("0.##", CultureInfo.InvariantCulture))%"></i></span><small>@day.Date.Day</small>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+<form method="get" action="@(Context.Request.PathBase + Context.Request.Path)" class="audit-filters" aria-label="@L["Filter audit history"]" data-audit-form>
+    @if (Model.HiddenFields is not null)
+    {
+        @foreach (var field in Model.HiddenFields)
+        {
+            <input type="hidden" name="@field.Key" value="@field.Value" />
+        }
+    }
+    <input type="hidden" name="Filter.Scope" value="@filter.Scope" />
+    <input type="hidden" name="Filter.Action" value="@filter.Action" />
+    <input type="hidden" name="Filter.View" value="@filter.View" />
+    <input type="hidden" name="Filter.Ascending" value="@(filter.Ascending ? "true" : "false")" />
+    <input type="hidden" name="Filter.PageSize" value="@filter.PageSize" />
+    <input type="hidden" name="Filter.ActivityDay" value="@(filter.ActivityDay?.ToString(dateFormat))" />
+    <button type="button" class="audit-control audit-date-toggle" popovertarget="audit-dates">@await Html.PartialAsync("_AuditTrailIcon", "calendar") @(hasDates ? dateLabel : L["All dates"].Value) @await Html.PartialAsync("_AuditTrailIcon", "chevron-down")</button>
+    <div id="audit-dates" popover class="audit-filter-popover">
+        <div class="audit-presets">
+            @foreach (var (days, label) in new[] { (1, "Today"), (7, "7 days"), (30, "30 days") })
+            {
+                var from = result.Today.AddDays(1 - days);
+                <button type="button" data-audit-from="@from.ToString(dateFormat)" data-audit-to="@result.Today.ToString(dateFormat)" aria-pressed="@(filter.From == from && filter.To == result.Today ? "true" : "false")">@L[label]</button>
+            }
+            <button type="button" data-audit-custom>@L["Custom"]</button>
+        </div>
+        <label>@L["From date"]<input name="Filter.From" type="date" value="@(filter.From?.ToString(dateFormat))" /></label>
+        <label>@L["To date"]<input name="Filter.To" type="date" value="@(filter.To?.ToString(dateFormat))" /></label>
+    </div>
+    <select name="Filter.Area" aria-label="@L["Event area"]">
+        <option value="">@L[Model.AreaPlaceholder]</option>
+        @foreach (var option in Model.AreaOptions)
+        {
+            <option value="@option.Value" selected="@(filter.Area == option.Value)">@option.Label</option>
+        }
+    </select>
+    <nav class="audit-action-filters" aria-label="@L["Recorded action"]">
+        <a href="@Link(action: "")" role="button" data-audit-link aria-pressed="@(string.IsNullOrEmpty(filter.Action) ? "true" : "false")">@L["All"]</a>
+        @foreach (var action in visibleActions)
+        {
+            <a href="@Link(action: action.Key)" data-audit-link role="button" aria-pressed="@(filter.Action == action.Key ? "true" : "false")">@L[action.Key]</a>
+        }
+    </nav>
+    <label class="audit-search">
+        @await Html.PartialAsync("_AuditTrailIcon", "search")
+        <input name="Filter.Search" type="search" value="@filter.Search" maxlength="100" aria-label="@L["Search audit events"]" placeholder="@L["Search user, record ID or area"]" />
+    </label>
+    <button type="button" class="audit-control" popovertarget="audit-advanced">@L["Advanced"] @await Html.PartialAsync("_AuditTrailIcon", "chevron-down")</button>
+    <div id="audit-advanced" popover class="audit-filter-popover">
+        <label>@L["Performed by user ID"]<input name="Filter.Actor" type="number" min="1" value="@filter.Actor" placeholder="@L["For example: 1"]" /></label>
+    </div>
+    <noscript><button type="submit" class="audit-control">@L["Search"]</button></noscript>
+</form>
+
+@if (result.Filtered)
+{
+    <nav class="audit-active" aria-label="@L["Active filters"]">
+        @foreach (var (key, value) in new[] { ("Dates", hasDates ? dateLabel : null), ("ActivityDay", filter.ActivityDay?.ToString("dd MMM yyyy")), ("Area", activeAreaDisplay), ("Action", string.IsNullOrEmpty(filter.Action) ? null : L[filter.Action].Value), ("Actor", filter.Actor.HasValue ? L["User #{0}", filter.Actor].Value : null), ("Search", filter.Search) })
+        {
+            if (string.IsNullOrWhiteSpace(value)) { continue; }
+            <a data-audit-link href="@Link(remove: key)" aria-label="@L["Remove filter {0}", value]">@value @await Html.PartialAsync("_AuditTrailIcon", "clear")</a>
+        }
+        <a class="audit-clear" data-audit-link href="@Link(clear: true)">@L["Clear all"]</a>
+    </nav>
+}
+
+@if (Model.FilterError != null) { <p class="audit-error" role="alert">@Model.FilterError</p> }
+<p class="audit-error" data-audit-error role="alert" hidden>@L["Could not load audit events."] <button type="button" data-audit-retry>@L["Retry"]</button></p>
+
+<section class="audit-events" aria-labelledby="audit-events-heading">
+    <header class="audit-results-heading">
+        <div><h2 id="audit-events-heading">@L["Recorded events"]</h2><p>@L["Names are current labels; user IDs are recorded."]</p></div>
+        <nav class="audit-view" aria-label="@L["Event view"]">
+            <a href="@Link(result.PageNumber, view: "timeline")" data-audit-link role="button" aria-pressed="@(!tableView ? "true" : "false")">@L["Timeline"]</a>
+            <a href="@Link(result.PageNumber, view: "table")" data-audit-link role="button" aria-pressed="@(tableView ? "true" : "false")">@L["Table"]</a>
+        </nav>
+    </header>
+    <div class="audit-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="audit-results">
+        @if (result.Rows.Count == 0)
+        {
+            <div class="audit-empty">@await Html.PartialAsync("_AuditTrailIcon", "search")
+                <h3>@(result.Filtered ? L["No events match these filters"] : L["No recorded events yet"])</h3>
+                @if (result.Filtered) { <a data-audit-link class="audit-control" href="@Link(clear: true)">@L["Clear filters"]</a> }
+                else { <p>@L["No safely attributable events are available in this scope. See the coverage notice above."]</p> }
+            </div>
+        }
+        else if (tableView)
+        {
+            <div class="audit-table-scroll" role="region" aria-label="@L["Audit events"]" tabindex="0">
+                <table class="audit-table"><thead><tr>
+                    <th scope="col" aria-sort="@(filter.Ascending ? "ascending" : "descending")"><a href="@Link(ascending: !filter.Ascending)" data-audit-link>@L["Time"] <span aria-hidden="true">@(filter.Ascending ? "↑" : "↓")</span></a></th>
+                    <th scope="col">@L["Area"]</th><th scope="col">@L["Action"]</th><th scope="col">@L["User"]</th><th scope="col">@L["Record"]</th><th scope="col">@L["Details"]</th>
+                </tr></thead><tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        var action = Action(row);
+                        <tr data-audit-key="@row.Key">
+                            <td><time datetime="@row.When.ToString("O")" title="@Moment(row)">@row.When.ToString("dd MMM, HH:mm")</time></td>
+                            <td><span class="audit-area" data-tone="@AreaTone(row.EntityType)">@TargetLabel(row)</span></td>
+                            <td><span class="audit-action" data-tone="@action.Key">@await Html.PartialAsync("_AuditTrailIcon", action.Icon) @row.Action</span></td>
+                            <td><span class="audit-person"><span class="audit-avatar" aria-hidden="true">@Initials(row.ActorLabel)</span>@row.ActorLabel</span></td>
+                            <td>@L["Record {0}", row.EntityId?.ToString() ?? L["not recorded"].Value]</td>
+                            <td><button type="button" data-audit-open class="audit-details-button" aria-label="@L["View event {0} details", row.Id]">@L["Details"] @await Html.PartialAsync("_AuditTrailIcon", "chevron-down")</button></td>
+                        </tr>
+                    }
+                </tbody></table>
+            </div>
+        }
+        else
+        {
+            <div class="audit-timeline" role="region" aria-label="@L["Audit events"]" tabindex="0">
+                @foreach (var group in groups)
+                {
+                    var day = group.Key == result.Today ? L["Today"].Value : group.Key == result.Today.AddDays(-1) ? L["Yesterday"].Value : group.Key.ToString("dd MMM yyyy");
+                    <section class="audit-day">
+                        <h3><time datetime="@group.Key.ToString(dateFormat)">@day</time><span>@(group.Count() == 1 ? L["{0} event", group.Count()] : L["{0} events", group.Count()])</span></h3>
+                        <ol>
+                            @foreach (var row in group)
+                            {
+                                var action = Action(row);
+                                var verb = action.Code.HasValue && row.Action == L[action.Key].Value ? L[action.Verb].Value : row.Action;
+                                <li data-audit-key="@row.Key" class="audit-event">
+                                    <span class="audit-event-icon" data-tone="@action.Key" title="@row.Action" aria-label="@row.Action">@await Html.PartialAsync("_AuditTrailIcon", action.Icon)</span>
+                                    <div class="audit-event-copy">
+                                        <div><strong>@row.ActorLabel</strong> @verb <strong>@TargetLabel(row)</strong> <span class="audit-muted">· @L["Record {0}", row.EntityId?.ToString() ?? L["not recorded"].Value]</span></div>
+                                        <div class="audit-event-meta"><span class="audit-avatar" aria-hidden="true">@Initials(row.ActorLabel)</span><time datetime="@row.When.ToString("O")" title="@Moment(row)">@row.When.ToString("HH:mm")</time><span class="audit-area" data-tone="@AreaTone(row.EntityType)">@row.EntityType</span></div>
+                                    </div>
+                                    <div class="audit-event-actions">
+                                        @if (row.Outcome != L["Not recorded"].Value) { <span class="audit-outcome">@row.Outcome</span> }
+                                        <button type="button" data-audit-open class="audit-details-button" aria-label="@L["View event {0} details", row.Id]">@L["Details"] @await Html.PartialAsync("_AuditTrailIcon", "chevron-down")</button>
+                                    </div>
+                                </li>
+                            }
+                        </ol>
+                    </section>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+<footer class="audit-pagination">
+    <span role="status">@L["Showing {0}–{1} of {2}", firstRow, lastRow, result.Total]</span>
+    <div>
+        <select data-audit-size aria-label="@L["Events per page"]">
+            @foreach (var size in new[] { 10, 25, 50, 100 }) { <option value="@size" selected="@(result.PageSize == size)">@L["{0} per page", size]</option> }
+        </select>
+        <nav aria-label="@L["Audit history pages"]">
+            @if (result.PageNumber > 1) { <a data-audit-link data-audit-prev-page href="@Link(result.PageNumber - 1)">@L["Previous"]</a> }
+            @for (var page = firstPage; page <= lastPage; page++) { <a data-audit-link href="@Link(page)" aria-current="@(result.PageNumber == page ? "page" : null)">@(page)</a> }
+            @if (result.PageNumber < result.Pages) { <a data-audit-link data-audit-next-page href="@Link(result.PageNumber + 1)">@L["Next"]</a> }
+        </nav>
+    </div>
+</footer>
+
+<dialog class="audit-drawer" data-audit-drawer aria-labelledby="audit-drawer-title">
+    <header><h2 id="audit-drawer-title">@L["Event details"]</h2><form method="dialog"><button class="audit-icon-button" aria-label="@L["Close"]">@await Html.PartialAsync("_AuditTrailIcon", "clear")</button></form></header>
+    <div class="audit-drawer-body" data-audit-drawer-body></div>
+    <footer><button type="button" class="audit-control" data-audit-move="-1">@await Html.PartialAsync("_AuditTrailIcon", "arrow-left") @L["Previous event"]</button><button type="button" class="audit-control" data-audit-move="1">@L["Next event"] @await Html.PartialAsync("_AuditTrailIcon", "arrow-right")</button></footer>
+    <p class="visually-hidden" role="status" data-audit-copy-status data-copied="@L["Audit event ID copied"]" data-failed="@L["Could not copy the audit event ID"]"></p>
+</dialog>
+
+@foreach (var row in result.Rows)
+{
+    @await Html.PartialAsync("_AuditTrailEventDetails", (row, Action(row), result.Sensitive, Initials(row.ActorLabel), result.TimeZone, AreaTone(row.EntityType)))
+}

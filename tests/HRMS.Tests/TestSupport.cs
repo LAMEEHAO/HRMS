@@ -2,12 +2,24 @@ using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HRMS.Tests;
+
+internal static class TestLocalization
+{
+    public static void AddTestLocalization(this IServiceCollection services)
+    {
+        services.AddLocalization();
+        services.AddSingleton(new TranslationCatalog(
+            Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Resources", "i18n")));
+    }
+}
 
 /// <summary>Records every message instead of sending it. No SMTP is ever contacted.</summary>
 public sealed class RecordingEmailSender : IHrmsEmailSender

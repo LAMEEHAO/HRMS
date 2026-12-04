@@ -401,6 +401,29 @@ public sealed class LearningDatabaseIntegrationTests(SqlServerFixture fixture) :
     }
 
     [Fact]
+    public void AuditTrailDisplay_renders_shared_course_platform_events_cleanly()
+    {
+        var log = new AuditLog
+        {
+            Id = 8890,
+            ActionTypeId = 159,
+            EntityType = "SharedCourse",
+            EntityId = 707,
+            ActionDescription = "Published shared course 'Group Safety Policy' (Version 2)",
+            MetadataJson = "{\"courseId\":707,\"title\":\"Group Safety Policy\",\"versionNo\":2,\"status\":\"Published\",\"mode\":\"ASSIGNED_ONLY\",\"scope\":\"ALL\"}",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        var row = AuditTrailDisplay.Render(log, TimeZoneInfo.Utc, "Platform Admin", true);
+
+        Assert.Equal("Published", row.Action);
+        Assert.Equal("SharedCourse", row.EntityType);
+        Assert.Equal(707L, row.EntityId);
+        Assert.Contains(row.Changes, c => c.Field == "versionNo" && c.After == "2");
+        Assert.Contains(row.Changes, c => c.Field == "mode" && c.After == "ASSIGNED_ONLY");
+    }
+
+    [Fact]
     public async Task Lms_audit_events_are_recorded_and_queryable_in_database()
     {
         await using var db = fixture.NewContext();

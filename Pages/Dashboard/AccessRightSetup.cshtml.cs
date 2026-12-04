@@ -12,7 +12,8 @@ public sealed class AccessRightSetupModel(
     IAccessRightSetupService accessRightService,
     INavigationPermissionService navigation,
     IRoleDashboardResolver dashboardResolver,
-    HrmsLogin.Data.HrmsDbContext? db = null) : PageModel
+    HrmsLogin.Data.HrmsDbContext? db = null,
+    INavigationCacheSignal? navigationCache = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
 

@@ -31,7 +31,8 @@ public sealed partial class AssetExitClearanceTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState("blue",SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
     [Fact]
     public async Task Real_Razor_sidebar_list_detail_and_CSRF_protected_POST_enforce_permissions()
@@ -66,7 +67,8 @@ public sealed partial class AssetExitClearanceTests
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(new ClearanceIdentity(s.Admin.User,denied.User));
         builder.Services.AddAuthentication("ClearanceFixture").AddScheme<AuthenticationSchemeOptions,ClearanceAuthentication>("ClearanceFixture",_=>{});builder.Services.AddAuthorization();
-        builder.Services.AddHttpContextAccessor();builder.Services.AddRazorPages().AddApplicationPart(typeof(AssetExitClearanceModel).Assembly);
+        builder.Services.AddHttpContextAccessor();builder.Services.AddTestLocalization();
+        builder.Services.AddRazorPages().AddApplicationPart(typeof(AssetExitClearanceModel).Assembly);
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();builder.Services.AddSingleton<ISystemThemeService,ClearanceTheme>();
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();

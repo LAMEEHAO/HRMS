@@ -1,0 +1,101 @@
+html[data-theme] {
+    --appraisal-button-height: 44px;
+    --appraisal-button-radius: 13px;
+    --appraisal-button-fill: var(--dash-blue);
+    --appraisal-button-hover: light-dark(var(--dash-blue-dark), color-mix(in srgb, var(--dash-blue) 84%, white));
+    --appraisal-button-label: light-dark(#fff, #11151e);
+}
+
+html[data-theme="custom"] {
+    --appraisal-button-fill: light-dark(var(--appearance-light-action), var(--dash-blue));
+    --appraisal-button-hover: light-dark(color-mix(in srgb, var(--appearance-light-action) 86%, black), color-mix(in srgb, var(--dash-blue) 84%, white));
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button:not(.guide-icon-button), .button-primary, .button-secondary, .detail-danger) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--appraisal-button-height);
+    padding: 8px 17px;
+    border-radius: var(--appraisal-button-radius);
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+    box-shadow: none;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-primary-button, .dashboard-button.primary, .button-primary) {
+    color: var(--appraisal-button-label);
+    background: var(--appraisal-button-fill);
+    border: 1px solid transparent;
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-primary-button, .dashboard-button.primary, .button-primary):hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--appraisal-button-label);
+    background: var(--appraisal-button-hover);
+    box-shadow: none;
+    transform: none;
+    filter: none;
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-cancel-button, .dashboard-button.secondary, .button-secondary):not(.guide-icon-button, .cycle-danger-button) {
+    color: var(--dash-blue-dark);
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-border);
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-cancel-button, .dashboard-button.secondary, .button-secondary):not(.guide-icon-button, .cycle-danger-button):hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--dash-blue-dark);
+    background: var(--dash-blue-soft);
+    border-color: var(--dash-accent-border);
+    box-shadow: none;
+    transform: none;
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button, .button-primary, .button-secondary):focus-visible {
+    outline: 2px solid var(--appearance-focus);
+    outline-offset: 3px;
+}
+
+.company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button, .button-primary, .button-secondary):is(:disabled, [aria-disabled="true"]) {
+    opacity: .55;
+    cursor: default;
+    box-shadow: none;
+}
+
+.company-page.kpi-appraisal-page :is(.dashboard-button, .button-primary, .button-secondary) .appraisal-action-plus { margin-inline-end: 0; }
+.company-page.kpi-appraisal-page :is(.dashboard-button, .button-primary, .button-secondary) .appraisal-action-plus svg { width: 16px; height: 16px; }
+
+.company-page.kpi-appraisal-page .appraisal-icon-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    border: 1px solid var(--dash-border);
+    border-radius: 10px;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    cursor: pointer;
+}
+.company-page.kpi-appraisal-page .appraisal-icon-button > svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+.company-page.kpi-appraisal-page .appraisal-icon-button:hover { background: var(--dash-blue-soft); }
+.company-page.kpi-appraisal-page .appraisal-icon-button:focus-visible {
+    outline: 2px solid var(--appearance-focus);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button, .button-primary, .button-secondary, .detail-danger) { transition: none; }
+}

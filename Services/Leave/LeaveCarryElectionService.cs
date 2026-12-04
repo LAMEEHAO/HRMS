@@ -68,7 +68,7 @@ public sealed class LeaveCarryElectionService(
 
         var elections = await db.Set<LeaveCarryForwardElection>()
             .AsNoTracking()
-            .Where(e => e.EmployeeId == employeeId && e.FromYear == period.Label)
+            .Where(e => e.CompanyId == companyId && e.EmployeeId == employeeId && e.FromYear == period.Label)
             .ToListAsync(ct);
 
         foreach (
@@ -124,71 +124,78 @@ public sealed class LeaveCarryElectionService(
         if (card == null)
             return (false, "That leave type has no unused days that can be carried forward.");
 
-        var existing = await db.Set<LeaveCarryForwardElection>()
-            .FirstOrDefaultAsync(
-                e =>
-                    e.EmployeeId == employeeId
-                    && e.LeaveTypeId == leaveTypeId
-                    && e.FromYear == w.Label,
-                ct
-            );
-        var before = existing?.Choice;
-        var creating = existing == null;
-        if (existing == null)
-        {
-            existing = new LeaveCarryForwardElection
-            {
-                CompanyId = companyId,
-                EmployeeId = employeeId,
-                LeaveTypeId = leaveTypeId,
-                FromYear = w.Label,
-            };
-            db.Add(existing);
-        }
-        existing.Choice = choice;
-        existing.UnusedDays = card.Unused;
-        existing.CapDays = card.Cap;
-        existing.ElectedAt = DateTime.UtcNow;
-        existing.ElectedBy = userId;
-
         try
         {
-            await db.SaveChangesAsync(ct);
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                var existing = await db.Set<LeaveCarryForwardElection>()
+                    .FirstOrDefaultAsync(
+                        e =>
+                            e.CompanyId == companyId
+                            && e.EmployeeId == employeeId
+                            && e.LeaveTypeId == leaveTypeId
+                            && e.FromYear == w.Label,
+                        ct
+                    );
+                var before = existing?.Choice;
+                var creating = existing == null;
+                if (existing == null)
+                {
+                    existing = new LeaveCarryForwardElection
+                    {
+                        CompanyId = companyId,
+                        EmployeeId = employeeId,
+                        LeaveTypeId = leaveTypeId,
+                        FromYear = w.Label,
+                    };
+                    db.Add(existing);
+                }
+                existing.Choice = choice;
+                existing.UnusedDays = card.Unused;
+                existing.CapDays = card.Cap;
+                existing.ElectedAt = DateTime.UtcNow;
+                existing.ElectedBy = userId;
+
+                await db.SaveChangesAsync(ct);
+
+                audit.RecordChanges(
+                    "LeaveCarryForwardElection",
+                    creating ? AuditAction.Create : AuditAction.Update,
+                    existing.Id,
+                    $"{card.LeaveType}: chose to {(choice == Carry ? "carry forward" : "forfeit")} unused days from {w.Label}.",
+                    "Leave Carry-Forward",
+                    new List<AuditChange>
+                    {
+                        new()
+                        {
+                            Field = "Choice",
+                            OldValue = before,
+                            NewValue = choice,
+                        },
+                        new()
+                        {
+                            Field = "Unused days",
+                            OldValue = null,
+                            NewValue = card.Unused,
+                        },
+                    }
+                );
+                await db.SaveChangesAsync(ct);
+
+                // If next year's balance already exists (generated early), bring it in line.
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"EXEC dbo.usp_RecalculateCarryForward @Year = {w.NextLabel}, @CompanyId = {companyId}, @EmployeeId = {employeeId}",
+                    ct
+                );
+
+                await transaction.CommitAsync(ct);
+            });
         }
         catch (DbUpdateException)
         {
             return (false, "Your choice could not be saved. Please try again.");
         }
-
-        audit.RecordChanges(
-            "LeaveCarryForwardElection",
-            creating ? AuditAction.Create : AuditAction.Update,
-            existing.Id,
-            $"{card.LeaveType}: chose to {(choice == Carry ? "carry forward" : "forfeit")} unused days from {w.Label}.",
-            "Leave Carry-Forward",
-            new List<AuditChange>
-            {
-                new()
-                {
-                    Field = "Choice",
-                    OldValue = before,
-                    NewValue = choice,
-                },
-                new()
-                {
-                    Field = "Unused days",
-                    OldValue = null,
-                    NewValue = card.Unused,
-                },
-            }
-        );
-        await db.SaveChangesAsync(ct);
-
-        // If next year's balance already exists (generated early), bring it in line.
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"EXEC dbo.usp_RecalculateCarryForward @Year = {w.NextLabel}, @CompanyId = {companyId}, @EmployeeId = {employeeId}",
-            ct
-        );
 
         return (
             true,

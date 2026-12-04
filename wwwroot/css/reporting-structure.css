@@ -22,7 +22,7 @@
 .reporting-toggle { border:1px solid var(--dash-border,#e4e8f1);border-radius:9px;padding:.5rem .7rem;background:transparent;color:var(--dash-blue,#4b55ed);font:inherit;font-size:12px;cursor:pointer; }
 .reporting-person p { margin:.65rem 0 0;font-size:13px;line-height:1.5; }
 .reporting-person p span { color:var(--dash-muted,#6b7280); }
-.reporting-issue { display:inline-block;margin-top:.75rem;padding:.4rem .65rem;border-radius:8px;background:#fff3dd;color:#815418;font-size:12px; }
+.reporting-issue { display:inline-block;margin-top:.75rem;padding:.4rem .65rem;border-radius:8px;background:light-dark(#fff3dd, color-mix(in srgb, #fff3dd 12%, #161d29));color:light-dark(#815418, color-mix(in srgb, #815418 29%, #edf1f8));font-size:12px; }
 .reporting-note { padding:1.25rem 1.5rem;border-top:1px solid var(--dash-border,#e4e8f1); }
 .reporting-empty { padding:2rem 1.5rem; }
 .reporting-page [hidden] { display:none!important; }
@@ -47,7 +47,7 @@
 .reporting-org-chart .reporting-person { width:220px;box-sizing:border-box;padding:0;border:1px solid var(--dash-border,#e4e8f1);border-radius:14px;background:var(--dash-surface,#fff);box-shadow:0 5px 16px rgba(25,40,65,.06);overflow:hidden;position:relative;text-align:center; }
 .reporting-org-chart .reporting-person-heading { display:flex;flex-direction:column;gap:.65rem;padding:1.1rem .85rem .9rem;background:color-mix(in srgb,var(--dash-blue,#4b55ed) 9%,var(--dash-surface,#fff));border-top:4px solid var(--dash-blue,#4b55ed); }
 .reporting-org-chart .reporting-person-heading strong { display:block;font-size:14px;line-height:1.45; }
-.reporting-org-chart .reporting-avatar { width:44px;height:44px;background:var(--dash-blue,#4b55ed);color:#fff;border:3px solid var(--dash-surface,#fff);border-radius:50%;font-size:14px;box-sizing:content-box; }
+.reporting-org-chart .reporting-avatar { width:44px;height:44px;background:var(--dash-blue,#4b55ed);color:light-dark(#fff, #11151e);border:3px solid var(--dash-surface,#fff);border-radius:50%;font-size:14px;box-sizing:content-box; }
 .reporting-org-chart small { margin-top:.25rem;font-size:11px; }
 .reporting-department { display:block;margin-top:.25rem; }
 .reporting-level-label { font-size:10px;font-weight:700;color:var(--dash-blue,#4b55ed);border:1px solid color-mix(in srgb,var(--dash-blue,#4b55ed) 20%,transparent);border-radius:999px;padding:.25rem .5rem; }

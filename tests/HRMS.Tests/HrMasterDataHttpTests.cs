@@ -27,14 +27,16 @@ public sealed partial class HrMasterDataFixTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState("blue",SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
     [Fact]
     public async Task Real_Razor_master_forms_validate_csrf_rights_and_versions_and_create_without_runtime_migrations()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(PositionModel).Assembly.GetName().Name,ContentRootPath=ModuleAuditNavigationMigrationTests.Root(),EnvironmentName="Development"});builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton(s);builder.Services.AddAuthentication("MasterFixture").AddScheme<AuthenticationSchemeOptions,Auth>("MasterFixture",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();builder.Services.AddRazorPages().AddApplicationPart(typeof(PositionModel).Assembly);
+        builder.Services.AddSingleton(s);builder.Services.AddAuthentication("MasterFixture").AddScheme<AuthenticationSchemeOptions,Auth>("MasterFixture",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();builder.Services.AddTestLocalization();
+        builder.Services.AddRazorPages().AddApplicationPart(typeof(PositionModel).Assembly);
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();builder.Services.AddSingleton<INavigationPermissionService>(s.Nav);builder.Services.AddSingleton<ISystemThemeService,Theme>();
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();builder.Services.AddScoped<HrSetupWriteService>();
         builder.Services.AddScoped<IBranchSiteSchemaService,BranchSiteSchemaService>();builder.Services.AddScoped<IDepartmentSchemaService,DepartmentSchemaService>();builder.Services.AddScoped<IPositionSchemaService,PositionSchemaService>();

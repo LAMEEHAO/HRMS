@@ -1,0 +1,50 @@
+@model HrmsLogin.Services.AppearanceState
+@using HrmsLogin.Services
+@{
+    var labels = new[] { L["Light"], L["Dark"], L["Follow system"] };
+    var selected = Model.HasPersonalChoice ? Model.Mode : AppearanceState.Company;
+}
+<dialog class="appearance-dialog" id="appearance-dialog" aria-labelledby="appearance-title" data-appearance-dialog>
+    <form method="post" asp-page="/Appearance" data-appearance-form>
+        <input type="hidden" name="companyId" value="@User.GetCompanyId()" />
+        <header class="appearance-header">
+            <div>
+                <h2 id="appearance-title">@L["Appearance"]</h2>
+                <p>@L["Choose how HRMS looks for you in this company."]</p>
+            </div>
+            <button type="button" class="appearance-close" data-appearance-close aria-label="@L["Close appearance"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </header>
+        <fieldset class="appearance-options">
+            <legend class="sr-only">@L["Appearance mode"]</legend>
+            @for (var index = 0; index < AppearanceState.Modes.Count; index++)
+            {
+                var mode = AppearanceState.Modes[index];
+                <label class="appearance-option">
+                    <input type="radio" name="appearanceMode" value="@mode" checked="@(selected == mode)" />
+                    <span class="appearance-preview appearance-preview--@mode" aria-hidden="true">
+                        <span class="appearance-preview-half"><i></i><b></b></span>
+                        @if (mode == "system")
+                        {
+                            <span class="appearance-preview-half"><i></i><b></b></span>
+                        }
+                    </span>
+                    <span class="appearance-option-label">@labels[index]</span>
+                </label>
+            }
+            <label class="appearance-company-option">
+                <input type="radio" name="appearanceMode" value="company" checked="@(selected == AppearanceState.Company)" />
+                <span>@L["Use company default"]</span>
+                <span class="appearance-default-chip" data-appearance-default-label>
+                    @(Model.CompanyDefault == "dark" ? L["Dark"] : Model.CompanyDefault == "system" ? L["Follow system"] : L["Light"])
+                </span>
+            </label>
+        </fieldset>
+        <p class="appearance-error" role="alert" data-appearance-error hidden></p>
+        <footer class="appearance-footer">
+            <button type="button" class="appearance-secondary" data-appearance-close>@L["Cancel"]</button>
+            <button type="submit" class="appearance-primary">@L["Apply appearance"]</button>
+        </footer>
+    </form>
+</dialog>

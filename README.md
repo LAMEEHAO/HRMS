@@ -1,10 +1,7 @@
 # HQ HRMS Login (.NET 10 Razor Pages)
 
-<<<<<<< HEAD
 Employee lifecycle and recruitment changes, database notes and the acceptance checklist are documented in [the implementation and testing guide](docs/employee-lifecycle-and-recruitment.md).
 
-=======
->>>>>>> origin/hqhrms-upload
 This is a focused, merge-ready authentication implementation for the existing SQL Server HRMS schema. It maps `dbo.users` directly and does **not** create a second users table.
 
 ## Database relationships used
@@ -17,7 +14,6 @@ This is a focused, merge-ready authentication implementation for the existing SQ
 
 The mappings were checked against the connected HRMS database. In particular, `dbo.user_roles.valid_from` and `valid_until` are SQL `date` columns and are mapped as `DateOnly`; `dbo.user_roles` does not have a `deleted_at` column.
 
-<<<<<<< HEAD
 ## Existing Microsoft SQL Server (recommended for this branch)
 
 The setup script now uses the same `ConnectionStrings:HRMS` user secret as the web application. Configure it once from the repository folder, using straight quotation marks and your own SQL Server password:
@@ -41,9 +37,6 @@ Open `http://localhost:7248/Login`. The installer does not print or commit the c
 `verify-system-setup.sh` is a read-only functional check. It compiles the application, confirms that all five IT Setup and six HR Setup pages have their required database handlers, and validates their schema, routes, permission invariants, and safe system-parameter records against the configured database.
 
 ## One-command Docker development database
-=======
-## One-command development database
->>>>>>> origin/hqhrms-upload
 
 The repository includes the complete bigint SQL Server schema and the same development data used by the current application: two companies, fourteen employees, the five role accounts, role assignments, reference data, and the existing recruitment and appraisal examples. Passwords are stored only as ASP.NET Core hashes.
 
@@ -59,11 +52,7 @@ Docker is the simplest setup for a teammate pulling this branch:
 2. Create/start SQL Server and install or upgrade the database:
 
    ```bash
-<<<<<<< HEAD
    ./scripts/setup-database.sh --docker
-=======
-   ./scripts/setup-database.sh
->>>>>>> origin/hqhrms-upload
    ```
 
    The setup is repeatable. It creates only missing objects/data, upgrades legacy string identifiers when found, validates every relationship, and does not replace a populated database. It uses the `hqhrms-sqlserver` container and port `1434` by default; both can be changed in `.env`.
@@ -86,11 +75,7 @@ The same installer can target an already-running SQL Server container, including
 export MSSQL_SA_PASSWORD='YOUR_LOCAL_PASSWORD'
 export HRMS_SQL_CONTAINER='Test_Server'
 export HRMS_DATABASE='HRMS'
-<<<<<<< HEAD
 ./scripts/setup-database.sh --docker
-=======
-./scripts/setup-database.sh
->>>>>>> origin/hqhrms-upload
 ```
 
 The database sources are:
@@ -99,7 +84,6 @@ The database sources are:
 - `Database/002_BaselineSchema.sql` — complete idempotent bigint schema.
 - `Database/003_DevelopmentSeed.sql` — current development data; runs only when companies and users are empty.
 - `Database/004_VerifyDatabase.sql` — bigint/FK/data integrity checks.
-<<<<<<< HEAD
 - `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
 - `Database/DepartmentSupport.sql` — repeatable extension of the existing `dbo.departments` table for the Department master page.
 - `Database/PositionSupport.sql` — repeatable extension of the existing `dbo.positions` table for the Position master page.
@@ -136,10 +120,6 @@ System parameters use Global defaults with optional company overrides. A Global
 change immediately affects every company still marked “Inherited from Global”.
 Editing a value inside a company creates an explicit override; “Reset to Global”
 removes that precedence without duplicating or exposing secure server settings.
-=======
-- `Database/006_PayrollModuleSchema.sql` — payroll runs, items, payslips and setup tables.
-- `Database/BranchSiteSupport.sql` — repeatable extension of the existing `dbo.branches` table for the Branch / Site master page.
->>>>>>> origin/hqhrms-upload
 
 ## Demonstration logins
 
@@ -237,10 +217,19 @@ Successful sign-in creates the role claim from the primary, currently valid `dbo
 
 The shared dashboard layout provides the collapsible/mobile sidebar, module search, profile menu and sign-out action. The current role's menu groups are rendered server-side; hidden links are not treated as authorization. As real modules are added, keep the page-level role/policy checks and replace individual placeholders with their production Razor Pages.
 
-## Global colour themes
+## Company themes and appearance
 
-<<<<<<< HEAD
-The System Developer dashboard includes a protected theme picker in the header with Blue, Green, Brown and Black presets plus a coordinated custom-colour palette and native colour picker. Blue is the original fallback default and the four presets keep their original colour values. A selection, including the custom accent when used, is saved as the global `ui.theme` value in the existing `dbo.system_settings` table and is applied to all role dashboards and anonymous authentication pages. The picker and its POST endpoint are restricted to the `SYSTEM_DEVELOPER` role.
+The top-bar Theme menu offers Blue, Green, Brown and Black presets and a custom colour picker for the active company. Users with Edit access to Company Settings can change that company's palette. Each company stores its own `ui.theme` value. Companies without a saved palette inherit the existing default.
+
+The separate Change appearance action under My Profile in Company Permissions allows users to choose Light, Dark or Follow system for their account in the current company.
+
+## KPI and leave integration database update
+
+On an existing database with the KPI and e-Leave modules installed, use the scoped setup command to apply and verify the integration migrations. Add `--rehearse` to run the same migration and verification in a transaction that rolls back, or `--verify-only` to check an installed database.
+
+```sh
+dotnet run --project Tools/DatabaseSetup/Hrms.DatabaseSetup.csproj -- --kpi-leave-integration
+```
 
 ## IT Setup and database-driven access
 
@@ -267,15 +256,6 @@ Access Right Setup edits SYSTEM permissions and current-company permissions in o
 `System Administration -> Company` is the organisation directory. It reuses `dbo.companies` and the existing `dbo.seq_companies` sequence.
 
 - Roles granted the Company module's organisation-level create/edit rights can view and manage their authorised companies.
-=======
-The System Developer dashboard includes a protected theme picker in the header with Blue, Green, Brown and Black presets. Blue is the original default. A selection is saved as the global `ui.theme` value in the existing `dbo.system_settings` table and is immediately applied to all role dashboards and anonymous authentication pages. The picker and its POST endpoint are restricted to the `SYSTEM_DEVELOPER` role.
-
-## Company master
-
-`HR Setup -> Company` is implemented for System Developer, Super Admin, and HR Manager. It reuses `dbo.companies`, the existing `dbo.seq_companies` sequence, and the role claims created during sign-in.
-
-- Super Admin and HR Manager can view, add, edit, activate, and deactivate companies.
->>>>>>> origin/hqhrms-upload
 - System Developer has technical support/read-only access.
 - Company codes are unique, and new primary keys are database-generated `bigint` values.
 - The company logo is a link (absolute `http`/`https` URL, up to 500 characters) to an image hosted elsewhere; files are no longer uploaded.
@@ -294,7 +274,6 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - Search, company/status filtering, details, add/edit, activate/deactivate, duplicate code validation, audit dates, and optimistic concurrency are included.
 
 `Database/BranchSiteSupport.sql` adds only missing nullable site-master columns and an optional manager foreign key to the existing `dbo.branches` table. It is idempotent and is run by `scripts/setup-database.sh`; it never creates a second branch table.
-<<<<<<< HEAD
 
 ## Department master
 
@@ -344,5 +323,3 @@ The page runs the same idempotent schema extension contained in `Database/Compan
 - The generic values are ready for Employee Management and other module dropdowns.
 
 `Database/ReferenceDataSupport.sql` adds only the missing value-description column, reconciles existing sequences, and enforces the per-type code uniqueness rule on the existing table.
-=======
->>>>>>> origin/hqhrms-upload

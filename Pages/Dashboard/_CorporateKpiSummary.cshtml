@@ -13,13 +13,20 @@
     var scoreStatus = score is >= 100 ? "met" : score.HasValue ? "behind" : "missing";
     @if (summary.Rows.Count > 0)
     {
-    <div class="corporate-kpi-metrics" aria-label="@L["Published KPI counts for the selected cycle"]">
-        <div><span class="corporate-kpi-stat-icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "all")</span><strong>@summary.Rows.Count</strong><span>@L["Published"]</span>
-            @if (summary.TotalCount > summary.Rows.Count) { <small>@L["of {0} total", summary.TotalCount]</small> }
-        </div>
-        <div><span class="corporate-kpi-stat-icon" data-kpi-status="met" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "met")</span><strong>@summary.Rows.Count(row => row.Attainment == 100)</strong><span>@L["Target met"]</span></div>
-        <div><span class="corporate-kpi-stat-icon" data-kpi-status="behind" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "behind")</span><strong>@below.Count</strong><span>@L["Below target"]</span></div>
-        <div><span class="corporate-kpi-stat-icon" data-kpi-status="missing" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "missing")</span><strong>@summary.Rows.Count(row => !row.Attainment.HasValue)</strong><span>@L["No actual yet"]</span></div>
+    <div class="corporate-kpi-metrics appraisal-metric-grid" role="group" aria-label="@L["Published KPI counts for the selected cycle"]">
+        @foreach (var (key, label, icon, count) in new[] {
+            ("all", "Published", "all", summary.Rows.Count),
+            ("met", "Target met", "met", summary.Rows.Count(row => row.Attainment == 100)),
+            ("behind", "Below target", "behind", below.Count),
+            ("missing", "No actual yet", "missing", summary.Rows.Count(row => !row.Attainment.HasValue))
+        })
+        {
+            <button type="button" class="appraisal-metric" data-dashboard-press-card data-corporate-metric="@key" aria-pressed="@(key == "all" ? "true" : "false")" aria-controls="corporate-kpi-breakdown">
+                <span class="appraisal-metric-icon" data-tone="@icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-appraisal-count>@count</strong>
+                @if (key == "all" && summary.TotalCount > summary.Rows.Count) { <small>@L["of {0} total", summary.TotalCount]</small> }</span>
+            </button>
+        }
     </div>
     }
     <section class="content-card corporate-kpi-summary" aria-labelledby="corporate-score-title">
@@ -145,7 +152,7 @@
                         <tbody>
                             @foreach (var row in summary.Rows)
                             {
-                                <tr><td><a href="@Model.Link("objective", row.Id)">@row.Title</a></td>
+                                <tr data-corporate-breakdown-row="@(!row.Attainment.HasValue ? "missing" : row.Attainment == 100 ? "met" : "behind")"><td><a href="@Model.Link("objective", row.Id)">@row.Title</a></td>
                                     <td>@CorporateKpiDisplay.Number(row.Weight)%</td>
                                     <td>@(row.Attainment.HasValue ? CorporateKpiDisplay.Number(row.Attainment.Value) + "%" : row.Required ? L["Required actual missing"] : L["Optional actual missing"])</td>
                                     <td>@if (score.HasValue && row.Contribution is decimal part)
@@ -156,6 +163,7 @@
                                         else { <span>@L["Unavailable"]</span> }
                                     </td></tr>
                             }
+                            <tr data-corporate-breakdown-empty hidden><td colspan="4">@L["No matching KPIs"]</td></tr>
                         </tbody>
                         <tfoot><tr><th scope="row">@L["Total"]</th><td>@CorporateKpiDisplay.Number(summary.Weight)%</td><td></td><td>@(score.HasValue ? L["{0} points", CorporateKpiDisplay.Number(score.Value)].Value : L["Incomplete"].Value)</td></tr></tfoot>
                     </table>

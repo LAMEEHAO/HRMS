@@ -32,6 +32,10 @@ public sealed partial class CompanyScopedAuthorizationTests
         var migration = Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Database");
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "175_CorporateKpiStrategy.sql")));
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "176_VerifyCorporateKpiStrategy.sql")));
+        var releaseMigration = await File.ReadAllTextAsync(Path.Combine(migration, "212_AppraisalResultRelease.sql"));
+        await db.Database.ExecuteSqlRawAsync(releaseMigration);
+        await db.Database.ExecuteSqlRawAsync(releaseMigration);
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(migration, "213_AppraisalCycleManagers.sql")));
     }
     private sealed record KpiScenario(long Company,long OtherCompany,long Role,long Employee,long Manager,long Hr,long EmployeeUser,long ManagerUser,long HrUser);
     private async Task<KpiScenario> KpiSeed()
@@ -59,11 +63,15 @@ public sealed partial class CompanyScopedAuthorizationTests
         var template=await hr.ExecuteAsync("appraisal-cycles","save-template",KpiTemplate());
         var v=await db.Set<AppraisalFormVersion>().SingleAsync(v=>v.Id==template);
         await hr.ExecuteAsync("appraisal-cycles","publish-template",new(){Id=v.Id,Version=Convert.ToBase64String(v.RowVersion),Reason="Approved synthetic scoring"});
-        var cycle=await hr.ExecuteAsync("appraisal-cycles","save-cycle",new(){Name="Fictional annual cycle",Code=Guid.NewGuid().ToString("N"),TemplateVersionId=template,PeriodStart=Today,PeriodEnd=Today.AddDays(30),GoalsDue=Today.AddDays(2),SelfDue=Today.AddDays(30),ManagerDue=Today.AddDays(35),FinalizationDue=Today.AddDays(40)});
+        var cycle=await hr.ExecuteAsync("appraisal-cycles","save-cycle",new(){Name="Fictional annual cycle",Code=Guid.NewGuid().ToString("N"),TemplateVersionId=template,SetCycleManagers=true,CycleManagerIds=[s.ManagerUser,s.HrUser],PeriodStart=Today,PeriodEnd=Today.AddDays(30),GoalsDue=Today.AddDays(2),SelfDue=Today.AddDays(30),ManagerDue=Today.AddDays(35),FinalizationDue=Today.AddDays(40)});
         var c=await db.Set<AppraisalCycle>().SingleAsync(c=>c.Id==cycle);
-        var appraisal=await hr.ExecuteAsync("appraisal-cycles","assign",new(){CycleId=cycle,Version=Convert.ToBase64String(c.RowVersion),EmployeeId=s.Employee,ReviewerId=s.Manager});
+        var open = new AppraisalEdit { Id = cycle, Version = Convert.ToBase64String(c.RowVersion), Reason = "Open synthetic cycle" };
+        var employee = KpiService(db, s.EmployeeUser, s.Company, out _);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => employee.ExecuteAsync("appraisal-cycles", "open-cycle", open));
+        var delegateManager = KpiService(db, s.ManagerUser, s.Company, out _);
+        await delegateManager.ExecuteAsync("appraisal-cycles", "open-cycle", open);
         c=await db.Set<AppraisalCycle>().SingleAsync(c=>c.Id==cycle);
-        await hr.ExecuteAsync("appraisal-cycles","open-cycle",new(){Id=cycle,Version=Convert.ToBase64String(c.RowVersion),Reason="Open synthetic cycle"});
+        var appraisal=await hr.ExecuteAsync("appraisal-cycles","assign",new(){CycleId=cycle,Version=Convert.ToBase64String(c.RowVersion),EmployeeId=s.Employee,ReviewerId=s.Manager});
         return(template,cycle,appraisal);
     }
     private static async Task<AppraisalEdit> KpiEdit(HrmsDbContext db,long id)=>new(){Id=id,Version=Convert.ToBase64String((await db.Set<Appraisal>().AsNoTracking().SingleAsync(a=>a.Id==id)).RowVersion),Reason="Synthetic workflow decision"};
@@ -100,26 +108,44 @@ public sealed partial class CompanyScopedAuthorizationTests
         var self=await KpiEdit(db,ids.Appraisal);self.Inputs=[new(){GoalVersionId=goal.Id,Value=10},new(){CriterionId=criterion.Id,Value=5}];self.Comments="Employee reflection";
         await employee.ExecuteAsync("my-appraisal","submit-self",self);
         var mi=await KpiEdit(db,ids.Appraisal);mi.Inputs=[new(){GoalVersionId=goal.Id,Value=8},new(){CriterionId=criterion.Id,Value=4}];mi.Comments="Manager feedback awaiting release";
-        await manager.ExecuteAsync("team-appraisals","submit-manager",mi);
+        await manager.ExecuteAsync("staff-scorecard","submit-manager",mi);
         var hr=KpiService(db,s.HrUser,s.Company,out _);var privateNote=await KpiEdit(db,ids.Appraisal);privateNote.Comments="PRIVATE HR narrative must not leak";await hr.ExecuteAsync("staff-scorecard","private-note",privateNote);
         var before=await employee.DetailAsync("my-appraisal",ids.Appraisal);Assert.Null(before.PrivateNote);Assert.Null(before.ManagerComments);Assert.Empty(before.ManagerInputs);Assert.Null(before.ReleasedScore);
         Assert.Empty(await employee.MyScorecardFeedbackAsync([ids.Appraisal], default));
         var selfApproval=await KpiEdit(db,ids.Appraisal);await Assert.ThrowsAsync<AppraisalRuleException>(()=>manager.ExecuteAsync("staff-scorecard","finalize",selfApproval));
         var assignment=await KpiEdit(db,ids.Appraisal);assignment.HrFinalizerId=s.Hr;await hr.ExecuteAsync("appraisal-cycles","assign-finalizer",assignment);
+        await Assert.ThrowsAsync<AppraisalRuleException>(async () => await hr.ExecuteAsync(
+            "staff-scorecard", "release-result", await KpiEdit(db, ids.Appraisal)));
         var final=await KpiEdit(db,ids.Appraisal);final.Comments="Released development feedback";await hr.ExecuteAsync("staff-scorecard","finalize",final);
         var participant=Assert.Single(await hr.ParticipantsAsync("appraisal-cycles",ids.Cycle));Assert.Equal(s.Hr,participant.AssignedHrId);Assert.Equal("Fictional independent HR",participant.FinalizedByName);Assert.NotNull(participant.FinalizedAt);
         // Retrying the same committed operation creates no extra snapshot/history.
         var history=await db.Set<AppraisalStatusHistory>().CountAsync(x=>x.AppraisalId==ids.Appraisal);await hr.ExecuteAsync("staff-scorecard","finalize",final);Assert.Equal(history,await db.Set<AppraisalStatusHistory>().CountAsync(x=>x.AppraisalId==ids.Appraisal));
+        var pending = await employee.DetailAsync("my-appraisal", ids.Appraisal);
+        Assert.Equal("FINALIZED", pending.State);
+        Assert.Null(pending.ReleasedAt);
+        Assert.Null(pending.ReleasedScore);
+        Assert.Null(pending.FinalFeedback);
+        Assert.Empty(pending.ReleasedVersions);
+        Assert.Null((await employee.DetailAsync("staff-scorecard", ids.Appraisal)).ReleasedScore);
+        Assert.Empty(await employee.MyScorecardFeedbackAsync([ids.Appraisal], default));
+        await Assert.ThrowsAsync<AppraisalRuleException>(async () => await employee.ExecuteAsync(
+            "my-appraisal", "acknowledge", await KpiEdit(db, ids.Appraisal)));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await employee.ExecuteAsync(
+            "my-appraisal", "release-result", await KpiEdit(db, ids.Appraisal)));
+        var release = await KpiEdit(db, ids.Appraisal);
+        await hr.ExecuteAsync("staff-scorecard", "release-result", release);
+        await hr.ExecuteAsync("staff-scorecard", "release-result", release);
+        Assert.Equal(1, await db.Set<AppraisalReviewVersion>().CountAsync(v => v.AppraisalId == ids.Appraisal && v.Kind == "RELEASE"));
         var after=await employee.DetailAsync("my-appraisal",ids.Appraisal);Assert.Equal(80,after.ReleasedScore);Assert.Null(after.PrivateNote);Assert.DoesNotContain("PRIVATE HR",System.Text.Json.JsonSerializer.Serialize(after));Assert.Contains("Manager feedback",after.ReleasedVersions.First(x=>x.Kind=="FINAL").PayloadJson);
         Assert.Equal(mi.Comments, (await employee.MyScorecardFeedbackAsync([ids.Appraisal], default))[ids.Appraisal]);
         Assert.Empty(await manager.MyScorecardFeedbackAsync([ids.Appraisal], default));
         var releasedOverview = await employee.MyScorecardOverviewAsync(Today, default);
-        Assert.Equal("FINALIZED", releasedOverview.Next?.State);
+        Assert.Equal("RELEASED", releasedOverview.Next?.State);
         Assert.Empty(releasedOverview.UpcomingDeadlines);
         Assert.Equal(80m,await db.Set<AppraisalScore>().Where(x=>x.AppraisalId==ids.Appraisal).SumAsync(x=>x.WeightedScore));
         var ack=await KpiEdit(db,ids.Appraisal);ack.Comments="Read; disagreement does not alter scores";await employee.ExecuteAsync("my-appraisal","acknowledge",ack);
         var done=await db.Set<Appraisal>().AsNoTracking().SingleAsync(x=>x.Id==ids.Appraisal);Assert.Equal("ACKNOWLEDGED",done.WorkflowState);Assert.NotNull(done.AcknowledgedAt);
-        var snapshots=await db.Set<AppraisalReviewVersion>().Where(x=>x.AppraisalId==ids.Appraisal).ToListAsync();Assert.Equal(new[]{s.EmployeeUser,s.ManagerUser,s.HrUser,s.EmployeeUser},snapshots.OrderBy(x=>x.Id).Select(x=>x.CreatedBy));
+        var snapshots=await db.Set<AppraisalReviewVersion>().Where(x=>x.AppraisalId==ids.Appraisal).ToListAsync();Assert.Equal(new[]{s.EmployeeUser,s.ManagerUser,s.HrUser,s.HrUser,s.EmployeeUser},snapshots.OrderBy(x=>x.Id).Select(x=>x.CreatedBy));
         Assert.True(await db.AuditLogs.AnyAsync(a=>a.EntityType=="Appraisal"&&a.CompanyId==s.Company&&a.UserId==s.HrUser));Assert.True(await db.NotificationEvents.AnyAsync(e=>e.EntityType==nameof(Appraisal)&&e.EntityId==ids.Appraisal));
         await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(()=>db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.appraisal_review_versions SET payload_json=N'{{}}' WHERE appraisal_id={ids.Appraisal}"));
         var completedCycle=await db.Set<AppraisalCycle>().AsNoTracking().SingleAsync(c=>c.Id==ids.Cycle);
@@ -127,7 +153,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         completedCycle=await db.Set<AppraisalCycle>().AsNoTracking().SingleAsync(c=>c.Id==ids.Cycle);
         await hr.ExecuteAsync("appraisal-cycles","reopen-cycle",new(){Id=ids.Cycle,Version=Convert.ToBase64String(completedCycle.RowVersion),Reason="Authorized result reconsideration"});
         await hr.ExecuteAsync("staff-scorecard","reopen",await KpiEdit(db,ids.Appraisal));
-        var reopened=await employee.DetailAsync("my-appraisal",ids.Appraisal);Assert.Equal(2,reopened.Revision);Assert.Equal(80,reopened.ReleasedScore);Assert.Null(reopened.AcknowledgedAt);Assert.Contains(reopened.ReleasedVersions,v=>v.Kind=="ACKNOWLEDGEMENT"&&v.Revision==1);
+        var reopened=await employee.DetailAsync("my-appraisal",ids.Appraisal);Assert.Equal(2,reopened.Revision);Assert.Null(reopened.ReleasedScore);Assert.Null(reopened.AcknowledgedAt);Assert.Contains(reopened.ReleasedVersions,v=>v.Kind=="ACKNOWLEDGEMENT"&&v.Revision==1);Assert.Contains(reopened.ReleasedVersions,v=>v.Kind=="FINAL"&&v.Revision==1);
         await employee.ExecuteAsync("my-appraisal","submit-self",await KpiEdit(db,ids.Appraisal));
         await manager.ExecuteAsync("team-appraisals","return-self",await KpiEdit(db,ids.Appraisal));
         await employee.ExecuteAsync("my-appraisal","submit-self",await KpiEdit(db,ids.Appraisal));
@@ -137,6 +163,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         await hr.ExecuteAsync("staff-scorecard","finalize",await KpiEdit(db,ids.Appraisal));
         completedCycle=await db.Set<AppraisalCycle>().AsNoTracking().SingleAsync(c=>c.Id==ids.Cycle);
         await hr.ExecuteAsync("appraisal-cycles","close-cycle",new(){Id=ids.Cycle,Version=Convert.ToBase64String(completedCycle.RowVersion),Reason="Finalized, acknowledgement remains available"});
+        await hr.ExecuteAsync("staff-scorecard", "release-result", await KpiEdit(db, ids.Appraisal));
         await employee.ExecuteAsync("my-appraisal","acknowledge",await KpiEdit(db,ids.Appraisal));
         Assert.Equal(2,await db.Set<AppraisalReviewVersion>().CountAsync(v=>v.AppraisalId==ids.Appraisal&&v.Kind=="FINAL"));
 

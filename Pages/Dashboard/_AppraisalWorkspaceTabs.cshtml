@@ -8,7 +8,7 @@
            aria-current="@(tab.Slug == Model.Section ? "page" : null)">@tab.Label
 @if(Model.Section=="my-appraisal"){
 var count=tab.Slug=="my-appraisal"?Model.Total:Model.SelfAssessmentTaskCount;
-var needed=tab.Slug=="my-appraisal"?Model.Rows.Any(r=>r.CycleState=="OPEN"&&r.State is "GOAL_DRAFT" or "SELF_ASSESSMENT" or "FINALIZED"):Model.SelfAssessmentTaskCount>0;
+var needed=tab.Slug=="my-appraisal"?Model.Rows.Any(r=>r.CycleState=="OPEN"&&r.State is "GOAL_DRAFT" or "SELF_ASSESSMENT" or "RELEASED"):Model.SelfAssessmentTaskCount>0;
 <span class="my-tab-count" title="@(tab.Slug=="my-appraisal"? L["Matching official reviews"] : L["Pending self-assessment tasks in the selected cycle"])">@count</span>@if(needed&&Model.Can("edit")){<span class="my-action-dot" role="img" aria-label="@L["Action may be available"]"></span>}
 }</a>
     }

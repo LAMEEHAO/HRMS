@@ -104,6 +104,8 @@ public sealed class FeedbackModel(FeedbackService service, INavigationPermission
         try
         {
             await Initialize(ct);
+            if (IsHr && Tab == "calculation-guide")
+                return RedirectToPage("/Dashboard/CalculationGuide", new { roleDashboard = Definition.Slug });
             if (roleDashboard != Definition.Slug) return RedirectToPage(new { roleDashboard = Definition.Slug, section = Section, Id, Review, Tab, Kind, CycleFilter, Create });
             await Load(true, ct); return Page();
         }

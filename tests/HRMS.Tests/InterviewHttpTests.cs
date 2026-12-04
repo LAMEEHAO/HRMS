@@ -45,7 +45,8 @@ public sealed partial class InterviewWorkflowTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult("brown");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState("brown",SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
     private sealed class TestFiles:IRecruitmentFileStorage
     {

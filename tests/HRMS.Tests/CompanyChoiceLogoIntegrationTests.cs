@@ -30,7 +30,8 @@ public sealed class CompanyChoiceLogoIntegrationTests(SqlServerFixture fixture) 
     {
         public Task<string> GetThemeAsync(CancellationToken ct = default) => Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct = default) => Task.FromResult(new SystemThemeState("blue", SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme, string? color, long? user, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme, string? color, long? user, CancellationToken ct = default) => throw new NotSupportedException();
     }
     [Fact]
     public async Task Chooser_loads_each_authorized_company_logo_without_changing_membership_default_or_switch_controls()
@@ -51,7 +52,8 @@ public sealed class CompanyChoiceLogoIntegrationTests(SqlServerFixture fixture) 
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, "301"), new(ClaimTypes.Role, "EMPLOYEE"), new(CompanyClaims.CompanyId, "101")], "LogoFixture"));
         var root = ModuleAuditNavigationMigrationTests.Root(); var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(ChooseCompanyModel).Assembly.GetName().Name, ContentRootPath = root, WebRootPath = Path.Combine(root, "wwwroot"), EnvironmentName = "Development" });
         builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Services.AddSingleton(new TestUser(principal));
-        builder.Services.AddAuthentication("LogoFixture").AddScheme<AuthenticationSchemeOptions, Authentication>("LogoFixture", _ => { }); builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddRazorPages().AddApplicationPart(typeof(ChooseCompanyModel).Assembly);
+        builder.Services.AddAuthentication("LogoFixture").AddScheme<AuthenticationSchemeOptions, Authentication>("LogoFixture", _ => { }); builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddTestLocalization();
+        builder.Services.AddRazorPages().AddApplicationPart(typeof(ChooseCompanyModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>(); builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>(); builder.Services.AddSingleton<ISystemThemeService, Theme>();
         builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>(); builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>(); builder.Services.AddScoped<ICompanyContextService, CompanyContextService>(); builder.Services.AddScoped<ISystemParameterService, SystemParameterService>(); builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();

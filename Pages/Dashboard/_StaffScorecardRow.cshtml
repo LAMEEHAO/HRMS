@@ -8,7 +8,7 @@
         "GOAL_DRAFT" or "GOALS_PENDING" => ("neutral", "draft", 0, "Continue"),
         "SELF_ASSESSMENT" => ("blue", "circle", 1, "Continue"),
         "MANAGER_REVIEW" or "HR_REVIEW" => ("purple", "missing", 2, "Review"),
-        "ACKNOWLEDGED" or "FINALIZED" => ("green", "met", 3, "View"),
+        "ACKNOWLEDGED" or "FINALIZED" or "RELEASED" => ("green", "met", 3, "View"),
         "CANCELLED" => ("red", "x-circle", -1, "View"),
         _ => ("neutral", "lock", -1, "View")
     };

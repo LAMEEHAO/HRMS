@@ -35,7 +35,8 @@ public sealed partial class ExistingEmployeeLoginTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState("blue",SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
 
     [Fact]
@@ -56,6 +57,7 @@ public sealed partial class ExistingEmployeeLoginTests
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(EmployeeListModel).Assembly.GetName().Name,ContentRootPath=root.FullName,WebRootPath=Path.Combine(root.FullName,"wwwroot"),EnvironmentName="Development"});
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");builder.Services.AddSingleton(new LoginIdentity(s,ordinary));
         builder.Services.AddAuthentication("LoginFixture").AddScheme<AuthenticationSchemeOptions,LoginAuthentication>("LoginFixture",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
+        builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(EmployeeListModel).Assembly);builder.Services.AddScoped(_=>fixture.NewContext());
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<ISystemThemeService,LoginTheme>();
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();

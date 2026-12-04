@@ -6,10 +6,11 @@
     var definition = row.PublishedDefinition ?? row.Version;
     var status = CorporateKpiDisplay.Status(row, page.Today);
     var drawerId = $"corporate-kpi-{row.Goal.Id}";
+    var focused = page.FocusedCorporateKpi?.Goal.Id == row.Goal.Id;
     var cycle = page.Cycles.FirstOrDefault(item => item.Cycle.Id == row.Goal.CycleId)?.Cycle;
     var canEdit = row.Goal.ArchivedAt == null && page.Can("edit") && cycle is { WorkflowVersion: 2, WorkflowState: not "CLOSED" };
 }
-<dialog id="@drawerId" class="appraisal-cycle-drawer corporate-kpi-drawer corporate-kpi-modal" aria-labelledby="@(drawerId + "-title")">
+<dialog id="@drawerId" class="appraisal-cycle-drawer corporate-kpi-drawer corporate-kpi-modal" aria-labelledby="@(drawerId + "-title")" data-kpi-drawer-auto="@(focused ? "true" : null)">
     <header>
         <div>
             <span class="corporate-kpi-modal-label">@L["Corporate KPI"]</span>
@@ -18,6 +19,14 @@
         </div>
         <button type="button" class="corporate-kpi-close" data-close-cycle-drawer aria-label="@L["Close KPI details"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
     </header>
+    @if (focused)
+    {
+        @if (page.Message is { } message)
+        {
+            <div class="company-alert success" role="status"><p>@message</p></div>
+        }
+        <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
+    }
     <div class="corporate-kpi-detail-overview">
     <section class="corporate-kpi-comparison" data-kpi-status="@status.Code" aria-label="@L["Target and actual"]">
         <h3>@L["Performance"]</h3>

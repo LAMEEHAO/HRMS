@@ -89,7 +89,7 @@ public sealed class ChooseCompanyModel(
             new { FromCompanyId = previousCompanyId, ToCompanyId = selected.Id });
         await db.SaveChangesAsync(cancellationToken);
 
-        return LocalRedirect(SafeReturnUrl());
+        return LocalRedirect(ResolveDestination(previousCompanyId, selected.Id));
     }
 
     private Task<IReadOnlyList<CompanyChoice>> LoadAsync(CancellationToken cancellationToken) =>
@@ -100,7 +100,9 @@ public sealed class ChooseCompanyModel(
             ? id
             : throw new InvalidOperationException("The signed-in account has no user identifier.");
 
-    private string SafeReturnUrl() =>
+    // A local URL may still contain record IDs from the previous company.
+    internal string ResolveDestination(long? previousCompanyId, long selectedCompanyId) =>
+        previousCompanyId == selectedCompanyId &&
         !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl)
             ? ReturnUrl
             : dashboardResolver.Resolve(User.FindFirstValue(ClaimTypes.Role) ?? string.Empty);

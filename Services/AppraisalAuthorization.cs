@@ -35,6 +35,40 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
         if (!db.CompanyAuthorizationEnabled || user.Identity?.IsAuthenticated != true || (!Slugs.Contains(slug) && !FeedbackSlugs.Contains(slug) && slug != "compensation-reviews" && !AppraisalTaskService.IsCalendar(slug))
             || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) || user.GetCompanyId() is not long company)
             throw new UnauthorizedAccessException();
+        return await DemandForAccountAsync(slug, id, company, ct);
+    }
+
+    internal async Task<IReadOnlyDictionary<long, string>> CycleManagerChoicesAsync(AppraisalActor actor, CancellationToken ct)
+    {
+        if (actor.Access.RouteSlug != "appraisal-cycles") throw new UnauthorizedAccessException();
+        var today = await time.GetTodayAsync(ct);
+        var candidates = await (from membership in db.UserRoles
+                                join grant in db.RoleModuleActionPermissions on membership.RoleId equals grant.RoleId
+                                join action in db.ModuleActions on grant.ModuleActionId equals action.Id
+                                join account in db.Users on membership.UserId equals account.Id
+                                where membership.CompanyId == actor.CompanyId && grant.CompanyId == actor.CompanyId
+                                    && membership.ValidFrom <= today && (membership.ValidUntil == null || membership.ValidUntil >= today)
+                                    && grant.IsAllowed && action.ModuleId == actor.Access.ModuleId && action.ActionCode == "appraisal.cycle.open"
+                                    && action.IsActive && action.DeletedAt == null && account.IsActive && account.LockedAt == null
+                                    && account.DeletedAt == null
+                                select new { account.Id, account.DisplayName, account.Email }).Distinct().ToListAsync(ct);
+        var result = new Dictionary<long, string>();
+        foreach (var candidate in candidates.OrderBy(candidate => candidate.Email))
+        {
+            try
+            {
+                var manager = await DemandForAccountAsync("appraisal-cycles", candidate.Id, actor.CompanyId, ct);
+                Operation(manager, "edit", "cycle.open");
+                result.Add(candidate.Id, string.IsNullOrWhiteSpace(candidate.DisplayName)
+                    ? candidate.Email : $"{candidate.DisplayName} · {candidate.Email}");
+            }
+            catch (UnauthorizedAccessException) { /* Omit accounts without current cycle-opening access. */ }
+        }
+        return result;
+    }
+
+    private async Task<AppraisalActor> DemandForAccountAsync(string slug, long id, long company, CancellationToken ct)
+    {
         var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct)
             ?? throw new UnauthorizedAccessException();
         if (!(await companies.GetAllowedAsync(id, ct)).Any(c => c.Id == company)) throw new UnauthorizedAccessException();

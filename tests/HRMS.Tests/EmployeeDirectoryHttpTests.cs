@@ -30,7 +30,8 @@ public sealed partial class EmployeeDirectoryOrganizationTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct=default)=>Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct=default)=>Task.FromResult(new SystemThemeState("blue",SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
 
     [Fact]
@@ -44,6 +45,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         builder.Logging.ClearProviders();builder.WebHost.UseUrls(hold>0?"http://127.0.0.1:5198":"http://127.0.0.1:0");
         builder.Services.AddSingleton(new DirectoryIdentity(s.Company.Id,s.Current.Id));
         builder.Services.AddAuthentication("DirectoryTest").AddScheme<AuthenticationSchemeOptions,DirectoryAuthentication>("DirectoryTest",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
+        builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(HrmsLogin.Pages.Dashboard.EmployeeListModel).Assembly);
         builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();

@@ -19,23 +19,30 @@
 <section class="content-card appraisal-panel performance-intro">
     <span class="page-kicker">@(scorecard?L["Goals & targets"]:tasks? L["Your assessment tasks"] : L["Review overview"])</span>
     <h2>@(self ? L["Self assessment"].Value : Model.Section == "review-subordinates" ? L["Review tasks"].Value : Model.Title)</h2><p>@description</p>
-    <div class="performance-metrics">
-        <div><span>@L["Matching reviews"]</span><strong>@Model.Total</strong></div>
-        <div><span>@(scorecard?L["Goals on this page"]:tasks? L["Awaiting your action on this page"] : L["Released on this page"])</span><strong>@(scorecard?Model.Rows.Sum(r=>r.GoalCount):tasks?pending:Model.Rows.Count(r=>r.ReleasedScore.HasValue))</strong></div>
-        <div><span>@L["Overdue on this page"]</span><strong>@Model.Rows.Count(r=>r.Due<Model.Today)</strong></div>
-    </div>
 </section>
+<div class="performance-metrics appraisal-metric-grid" aria-label="@L["Review summary"]">
+    @foreach (var (key, label, icon, count) in new[] {
+        ("all", "Matching reviews", "all", Model.Total),
+        ("activity", scorecard ? "Goals on this page" : tasks ? "Awaiting your action on this page" : "Released on this page", "target", scorecard ? Model.Rows.Sum(r => r.GoalCount) : tasks ? pending : Model.Rows.Count(r => r.ReleasedScore.HasValue)),
+        ("overdue", "Overdue on this page", "calendar", Model.Rows.Count(r => r.Due < Model.Today))
+    })
+    {
+        <button type="button" class="appraisal-metric" data-dashboard-press-card data-review-metric="@key" aria-pressed="@(key == "all" ? "true" : "false")" aria-controls="team-review-records"><span class="appraisal-metric-icon" data-tone="@icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span><span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-appraisal-count>@count</strong></span></button>
+    }
+</div>
+
 }
 @if(!Model.IsOwn&&!Model.Actor.Access.CanViewSensitive){<div class="company-alert"><p>@L["A company sensitive-content permission is required to view employee reviews."]</p></div>}
 <section class="content-card appraisal-panel">
     <form method="get" class="appraisal-filters">
         <label for="workspace-search"><span>@L["Search"]</span><input id="workspace-search" name="Search" value="@Model.Search" maxlength="150" placeholder="@(personal ? L["Cycle name"] : L["Employee or cycle"])" /></label>
         <label for="workspace-cycle"><span>@L["Cycle"]</span><select id="workspace-cycle" name="CycleFilter"><option value="">@L["All cycles"]</option>@foreach(var c in Model.Cycles){<option value="@c.Cycle.Id" selected="@(Model.CycleFilter==c.Cycle.Id)">@c.Cycle.CycleName</option>}</select></label>
-        <label for="workspace-state"><span>@L["Stage"]</span><select id="workspace-state" name="State"><option value="">@L["All stages"]</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
+        <label for="workspace-state"><span>@L["Stage"]</span><select id="workspace-state" name="State"><option value="">@L["All stages"]</option>@foreach(var stage in new[]{"GOAL_DRAFT","GOALS_PENDING","SELF_ASSESSMENT","MANAGER_REVIEW","HR_REVIEW","FINALIZED","RELEASED","ACKNOWLEDGED","CANCELLED"}){<option value="@stage" selected="@(Model.State==stage)">@AppraisalsModel.Label(stage)</option>}</select></label>
         <div class="appraisal-actions"><button class="dashboard-button company-primary-button">@L["Search"]</button><a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/Appraisals",new{roleDashboard=Model.Definition.Slug,section=Model.Section})">@L["Clear"]</a></div>
     </form>
     @if(!Model.IsMyAppraisalHub && Model.Can("export")){<div class="appraisal-toolbar"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Appraisals" asp-page-handler="Export" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section" asp-route-CycleFilter="@Model.CycleFilter" asp-route-Search="@Model.Search" asp-route-State="@Model.State">@L["Export register"]</a></div>}
-    <div class="performance-records">
+    <div class="performance-records" id="team-review-records">
+        <p data-review-metric-empty hidden>@L["No matching reviews on this page"]</p>
     @foreach(var row in Model.Rows){
         if (personal)
         {
@@ -45,7 +52,7 @@
             if (feedback.Count>0) { @await Html.PartialAsync("_FeedbackSummaryList",feedback) }
             continue;
         }
-        <article class="performance-record">
+        <article class="performance-record" data-review-metric-row data-activity="@((scorecard ? row.GoalCount > 0 : tasks ? (self ? row.State == "SELF_ASSESSMENT" : row.State is "GOALS_PENDING" or "MANAGER_REVIEW") : row.ReleasedScore.HasValue).ToString().ToLowerInvariant())" data-overdue="@((row.Due < Model.Today).ToString().ToLowerInvariant())">
             <div class="performance-record-heading"><div><span class="page-kicker">@row.EmployeeNo</span><h3>@(Model.IsOwn?row.Cycle:row.Employee)</h3><p>@(Model.IsOwn?L["Reviewer: {0}", row.Reviewer].Value:row.Cycle+" · "+L["Reviewer: {0}", row.Reviewer])</p></div><span class="appraisal-badge">@AppraisalsModel.Label(row.State)</span></div>
             <dl class="performance-facts">
                 @if(scorecard){<div><dt>@L["KPI goals"]</dt><dd>@row.GoalCount</dd></div><div><dt>@L["Total goal weight"]</dt><dd>@row.GoalWeight.ToString("0.##")%</dd></div>}

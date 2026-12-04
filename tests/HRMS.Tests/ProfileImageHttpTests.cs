@@ -32,7 +32,8 @@ public sealed partial class ProfileImageTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct = default) => Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct = default) => Task.FromResult(new SystemThemeState("blue", SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme, string? color, long? user, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme, string? color, long? user, CancellationToken ct = default) => throw new NotSupportedException();
     }
     [Fact]
     public async Task Real_pages_upload_CSRF_image_authorization_replacement_and_company_logo_rendering()
