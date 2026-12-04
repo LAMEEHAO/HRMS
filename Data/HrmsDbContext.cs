@@ -112,7 +112,6 @@ public sealed partial class HrmsDbContext(
     public DbSet<ApprovalFlowRequestStep> ApprovalFlowRequestSteps =>
         Set<ApprovalFlowRequestStep>();
     public DbSet<GeneralPayrollItem> GeneralPayrollItems { get; set; } = null!;
-    public DbSet<LeaveEntitlementTier> LeaveEntitlementTiers => Set<LeaveEntitlementTier>();
 
     //Accounting
     public DbSet<AccContact> AccContacts { get; set; } = null!;
@@ -150,6 +149,8 @@ public sealed partial class HrmsDbContext(
     public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
 
     public DbSet<FiscalYearSetting> FiscalYearSettings => Set<FiscalYearSetting>();
+    public DbSet<LeaveCarryForwardElection> LeaveCarryForwardElections =>
+        Set<LeaveCarryForwardElection>();
     public DbSet<PcbTaxYear> PcbTaxYears { get; set; } = null!;
     public DbSet<ApprovalBackup> ApprovalBackups => Set<ApprovalBackup>();
     public DbSet<EpfSchedule> EpfSchedules => Set<EpfSchedule>();
@@ -423,10 +424,6 @@ public sealed partial class HrmsDbContext(
                 .IsUnique();
             entity.HasIndex(x => new { x.CompanyId, x.Status });
         });
-        builder
-            .Entity<LeaveEntitlementTier>()
-            .HasIndex(t => new { t.LeaveTypeID, t.MinYearsOfService })
-            .IsUnique();
         builder
             .Entity<LeaveBalance>()
             .HasIndex(b => new
@@ -1957,6 +1954,18 @@ public sealed partial class HrmsDbContext(
         });
         builder.Entity<FiscalYearSetting>().HasIndex(x => x.CompanyId).IsUnique();
 
+        builder.Entity<LeaveCarryForwardElection>(e =>
+        {
+            e.HasIndex(x => new
+                {
+                    x.EmployeeId,
+                    x.LeaveTypeId,
+                    x.FromYear,
+                })
+                .IsUnique();
+            e.Property(x => x.UnusedDays).HasPrecision(18, 2);
+            e.Property(x => x.Choice).HasMaxLength(10);
+        });
         builder.Entity<DepartmentShift>(entity =>
         {
             entity

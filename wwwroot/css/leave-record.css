@@ -3668,27 +3668,51 @@
     box-shadow 0.2s ease;
 }
 #start-run-form #runYear {
-    width: 150px !important;
-    min-width: 150px;
-    max-width: 150px;
-    height: 42px;
-    box-sizing: border-box;
-    padding: 0 12px;
-    border: 1px solid #d1d5db;
-    border-radius: 8px;
-    background-color: #fff;
-    color: #1f2937;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    outline: none;
-    cursor: text;
-    appearance: auto;
-    -moz-appearance: auto;
+  width: 150px !important;
+  min-width: 150px;
+  max-width: 150px;
+  height: 42px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #1f2937;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  cursor: text;
+  appearance: auto;
+  -moz-appearance: auto;
 }
 #start-run-form #runMonth:focus,
 #start-run-form #runYear:focus {
   border-color: #4f46e5;
   box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
 }
-
+.carry-election-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+}
+.carry-election-info {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+}
+.carry-election-options {
+  flex: 2 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.carry-election-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}

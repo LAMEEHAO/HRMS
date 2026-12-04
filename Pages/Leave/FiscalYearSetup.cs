@@ -37,6 +37,8 @@ public class FiscalYearModel(
         string LeaveType,
         decimal Remaining,
         int Cap,
+        string Choice,
+        string Source,
         decimal Carry,
         decimal Forfeit
     );
@@ -297,6 +299,82 @@ public class FiscalYearModel(
         );
     }
 
+    public async Task<IActionResult> OnPostSaveCarryAsync(
+        bool enabled,
+        int openDays,
+        string? defaultChoice
+    )
+    {
+        if (!CanEdit)
+            return Forbid();
+        if (openDays is < 7 or > 180)
+            return Back(
+                "The window must open between 7 and 180 days before the leave year ends.",
+                false
+            );
+        if (defaultChoice is not ("Carry" or "Forfeit"))
+            return Back("Choose what happens when an employee does not choose.", false);
+
+        var company = companyContext.RequireCompanyId();
+        var rule = await years.GetSettingsAsync(company);
+        var row = await db.Set<FiscalYearSetting>()
+            .FirstOrDefaultAsync(x => x.CompanyId == company);
+        var wasEnabled = row?.CarryElectionEnabled ?? false;
+
+        if (row == null)
+        {
+            // Keep what the page already showed: seed from the effective fiscal year.
+            var seed = Effective(null, rule, company);
+            db.Add(
+                row = new FiscalYearSetting
+                {
+                    CompanyId = company,
+                    StartMonth = seed.StartMonth,
+                    StartDay = seed.StartDay,
+                    LabelBy = seed.LabelBy,
+                    LeaveCycle = seed.LeaveCycle,
+                }
+            );
+        }
+        row.CarryElectionEnabled = enabled;
+        row.CarryElectionOpenDays = openDays;
+        row.CarryDefaultChoice = defaultChoice;
+        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedBy = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "System";
+        await db.SaveChangesAsync();
+
+        audit.RecordChanges(
+            "FiscalYearSetting",
+            AuditAction.Update,
+            row.Id,
+            "Changed carry-forward election settings.",
+            "Fiscal Year",
+            new List<AuditChange>
+            {
+                new()
+                {
+                    Field = "Elections on",
+                    OldValue = wasEnabled,
+                    NewValue = enabled,
+                },
+                new()
+                {
+                    Field = "Window (days before year end)",
+                    OldValue = null,
+                    NewValue = openDays,
+                },
+                new()
+                {
+                    Field = "Default when no choice",
+                    OldValue = null,
+                    NewValue = defaultChoice,
+                },
+            }
+        );
+        await db.SaveChangesAsync();
+        return Back("Carry-forward election settings saved.", true);
+    }
+
     public async Task<IActionResult> OnPostRecalculateCarryAsync(int label)
     {
         if (!CanGenerate)
@@ -370,6 +448,8 @@ public class FiscalYearModel(
         }
     }
 
+    public int NoChoiceCount => CarryPreview.Count(r => r.Source == "Default");
+
     private async Task LoadCarryPreviewAsync(long company, int fromLabel)
     {
         var rows = await (
@@ -386,6 +466,8 @@ public class FiscalYearModel(
                 && lt.CarryForwardAllowed
             select new
             {
+                b.EmployeeID,
+                b.LeaveTypeID,
                 e.FullName,
                 e.EmployeeNo,
                 lt.Name,
@@ -395,16 +477,32 @@ public class FiscalYearModel(
             }
         ).ToListAsync();
 
+        var elections = await db.Set<LeaveCarryForwardElection>()
+            .AsNoTracking()
+            .Where(x => x.CompanyId == company && x.FromYear == fromLabel)
+            .ToListAsync();
+        var on = Fiscal.CarryElectionEnabled;
+
         CarryPreview = rows.Select(x =>
             {
                 var rem = Math.Max(0m, x.TotalDays - x.UsedDays);
-                var carry = Math.Min(rem, x.MaxCarryForwardDays);
+                var el = elections.FirstOrDefault(e =>
+                    e.EmployeeId == x.EmployeeID && e.LeaveTypeId == x.LeaveTypeID
+                );
+                var choice = !on ? "Carry" : el?.Choice ?? Fiscal.CarryDefaultChoice;
+                var source =
+                    !on ? ""
+                    : el != null ? "Elected"
+                    : "Default";
+                var carry = choice == "Carry" ? Math.Min(rem, x.MaxCarryForwardDays) : 0m;
                 return new CarryRow(
                     x.FullName ?? "",
                     x.EmployeeNo ?? "",
                     x.Name,
                     rem,
                     x.MaxCarryForwardDays,
+                    choice,
+                    source,
                     carry,
                     rem - carry
                 );

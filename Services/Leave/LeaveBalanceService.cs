@@ -53,6 +53,8 @@ public sealed class LeaveBalanceRecord
     public decimal TotalDays { get; set; }
     public decimal UsedDays { get; set; }
     public decimal RemainingDays { get; set; }
+    public decimal? CarriedForwardDays { get; set; }
+    public decimal? ForfeitedDays { get; set; }
     public bool IsManuallyAdjusted { get; set; }
     public string? AdjustedBy { get; set; }
     public DateTime? AdjustedAt { get; set; }
@@ -107,18 +109,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
 
         return Math.Max(0, years);
     }
-
-    public static decimal EntitlementFor(
-        IEnumerable<LeaveEntitlementTier> tiers,
-        int defaultDays,
-        int yearsOfService
-    ) =>
-        tiers
-            .Where(t => t.MinYearsOfService <= yearsOfService)
-            .OrderByDescending(t => t.MinYearsOfService)
-            .Select(t => t.Days)
-            .DefaultIfEmpty(defaultDays)
-            .First();
 
     // HR's Generate Balances operation. Returns the number of newly created rows.
     public async Task<int> GenerateForCompanyAsync(
@@ -212,6 +202,8 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             var totalDays = reader.GetOrdinal("TotalDays");
             var usedDays = reader.GetOrdinal("UsedDays");
             var remainingDays = reader.GetOrdinal("RemainingDays");
+            var carriedForwardDays = reader.GetOrdinal("CarriedForwardDays");
+            var forfeitedDays = reader.GetOrdinal("ForfeitedDays");
             var isManuallyAdjusted = reader.GetOrdinal("IsManuallyAdjusted");
             var adjustedBy = reader.GetOrdinal("AdjustedBy");
             var adjustedAt = reader.GetOrdinal("AdjustedAt");
@@ -249,6 +241,13 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                         TotalDays = reader.GetDecimal(totalDays),
                         UsedDays = reader.GetDecimal(usedDays),
                         RemainingDays = reader.GetDecimal(remainingDays),
+                        CarriedForwardDays = reader.IsDBNull(carriedForwardDays)
+                            ? null
+                            : reader.GetDecimal(carriedForwardDays),
+
+                        ForfeitedDays = reader.IsDBNull(forfeitedDays)
+                            ? null
+                            : reader.GetDecimal(forfeitedDays),
                         IsManuallyAdjusted = reader.GetBoolean(isManuallyAdjusted),
                         AdjustedBy = reader.IsDBNull(adjustedBy)
                             ? null
@@ -361,13 +360,13 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             .ThenByDescending(r => r.MinYearsService)
             .FirstOrDefault();
 
-    public static decimal ProRateFirstYear(
+    public static decimal ProRateEntitlement(
         decimal days,
         DateOnly joined,
         int year,
         string rounding
     ) =>
-        ProRateFirstYear(
+        ProRateEntitlement(
             days,
             joined,
             new DateOnly(year, 1, 1),
@@ -375,7 +374,7 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             rounding
         );
 
-    public static decimal ProRateFirstYear(
+    public static decimal ProRateEntitlement(
         decimal days,
         DateOnly joined,
         DateOnly yearStart,

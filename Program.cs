@@ -437,6 +437,7 @@ builder
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<LeaveYearService>();
+builder.Services.AddScoped<LeaveCarryElectionService>();
 builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
 builder.Services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();

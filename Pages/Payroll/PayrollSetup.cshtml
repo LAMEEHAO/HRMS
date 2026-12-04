@@ -475,7 +475,9 @@
                         </div>
                         <div>
                             <h3>@L["EPF Calculation Method"]</h3>
-                            <p><p>@L["Percentage rates used in Formula mode, and for wages above the top band in Schedule mode."]</p></p>
+                            <p>
+                                <p>@L["Percentage rates used in Formula mode, and for wages above the top band in Schedule mode."]</p>
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -990,7 +992,22 @@
                         </div>
 
                     </div>
+                    <div class="setting-item">
+                        <label class="setting-label">
+                            @L["PCB Tax Tables"]
+                        </label>
 
+                        <div class="setting-description">
+                            @L["Manage the tax brackets used by the PCB calculation."]
+                        </div>
+
+                        <div class="setting-control">
+                            <a asp-page="/Payroll/TaxTables" asp-route-scope="Full"
+                               class="dashboard-button company-primary-button">
+                                @L["Manage PCB Tax Tables"]
+                            </a>
+                        </div>
+                    </div>
                 </div>
 
             </section>
