@@ -488,7 +488,7 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
     public async Task<List<string>> ExitDependenciesAsync(long id, CancellationToken ct)
     {
         var result = await db.Employees.Where(e => e.CompanyId == CompanyId && e.SuperiorId == id && e.IsActive && e.DeletedAt == null)
-            .Select(e => Loc.T("Reports to employee: ") + e.FullName + " (" + e.EmployeeNo + ")").ToListAsync(ct);
+            .Select(e => Loc.T("Subordinate Employees: ") + e.FullName + " (" + e.EmployeeNo + ")").ToListAsync(ct);
         result.AddRange(await db.Departments.Where(d => d.CompanyId == CompanyId && d.DepartmentHeadId == id && d.DeletedAt == null).Select(d => Loc.T("Department head: ") + d.DepartmentName).ToListAsync(ct));
         result.AddRange(await db.BranchSites.Where(b => b.CompanyId == CompanyId && b.SiteManagerId == id && b.DeletedAt == null).Select(b => Loc.T("Site manager: ") + b.SiteName).ToListAsync(ct));
         return result;
