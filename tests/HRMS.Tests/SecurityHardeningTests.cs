@@ -98,7 +98,11 @@ public sealed class SecurityHardeningTests(SqlServerFixture fixture) : IClassFix
     {
         var http = new DefaultHttpContext();
         var context = new PageContext(new ActionContext(http, new RouteData(), new PageActionDescriptor()));
-        var navigation = new NotificationTests.TestNavigation { OnlyModule = "employee-leave-balances" };
+        var navigation = new NotificationTests.TestNavigation
+        {
+            OnlyModule = "employee-leave-balances",
+            AllowedActions = new HashSet<string> { "leave.emp_leave_bal" }
+        };
         var page = new LeaveSetupModel(null!, null!, null!, null!, navigation) { PageContext = context };
         var handler = new PageHandlerExecutingContext(context, [], null, new Dictionary<string, object?>(), page);
 
@@ -111,7 +115,7 @@ public sealed class SecurityHardeningTests(SqlServerFixture fixture) : IClassFix
         Assert.IsType<ForbidResult>(await page.OnPostSaveAsync());
         Assert.IsType<ForbidResult>(await page.OnPostDeleteAsync(1));
 
-        navigation.Edit = false;
+        navigation.AllowedActions = new HashSet<string>();
         await page.OnPageHandlerExecutionAsync(handler,
             () => Task.FromResult(new PageHandlerExecutedContext(context, [], null, page)));
         Assert.IsType<ForbidResult>(await page.OnPostGenerateAsync(2026));
@@ -139,12 +143,12 @@ public sealed class SecurityHardeningTests(SqlServerFixture fixture) : IClassFix
         try
         {
             var root = ModuleAuditNavigationMigrationTests.Root();
-            var migration = await File.ReadAllTextAsync(Path.Combine(root, "Database/173_PayrollSettingsAndLoginHardening.sql"));
+            var migration = await File.ReadAllTextAsync(Path.Combine(root, "Database/Payroll/173_PayrollSettingsAndLoginHardening.sql"));
             await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => db.Database.ExecuteSqlRawAsync(migration));
             await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context @key=N'ApprovePayrollSettingsAndLoginHardening', @value=1;");
             await db.Database.ExecuteSqlRawAsync(migration);
             await db.Database.ExecuteSqlRawAsync(migration);
-            await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(root, "Database/174_VerifyPayrollSettingsAndLoginHardening.sql")));
+            await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(root, "Database/Payroll/174_VerifyPayrollSettingsAndLoginHardening.sql")));
             var preserved = await db.PayrollSetup.AsNoTracking().SingleAsync(x => x.Id == shared.Id);
             Assert.Null(preserved.SettingsCompanyId);
             Assert.Equal(shared.EpfEmployeeRate, preserved.EpfEmployeeRate);

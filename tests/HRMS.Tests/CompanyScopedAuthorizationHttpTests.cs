@@ -55,6 +55,7 @@ public sealed partial class CompanyScopedAuthorizationTests
             o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
         });
         builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor();
+        builder.Services.AddLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(CompanyModel).Assembly);
         builder.Services.AddScoped(sp => fixture.NewScopedContext(http: sp.GetRequiredService<IHttpContextAccessor>()));
         builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());

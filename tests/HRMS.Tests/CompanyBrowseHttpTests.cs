@@ -37,7 +37,8 @@ public sealed partial class CompanyBrowseTests
             o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
             o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
         });
-        builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddRazorPages().AddApplicationPart(typeof(MyCompaniesModel).Assembly);
+        builder.Services.AddAuthorization(); builder.Services.AddHttpContextAccessor(); builder.Services.AddLocalization();
+        builder.Services.AddRazorPages().AddApplicationPart(typeof(MyCompaniesModel).Assembly);
         builder.Services.AddScoped(_ => fixture.NewContext()); builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddMemoryCache(); builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
         builder.Services.Configure<NavigationOptions>(o => { o.DatabaseDriven = true; o.CacheSeconds = 60; o.BypassRoleCodes = []; });

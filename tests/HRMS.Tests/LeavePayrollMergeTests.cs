@@ -292,7 +292,10 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
     )
     {
         await using var db = fixture.NewContext();
-        var run = new PayrollRun { PayPeriod = "TEST", Status = "Calculated" };
+        var company = Company();
+        db.Add(company);
+        await db.SaveChangesAsync();
+        var run = new PayrollRun { CompanyId = company.Id, PayPeriod = "TEST", Status = "Calculated" };
         db.PayrollRuns.Add(run);
         await db.SaveChangesAsync();
         var http = Context(role);

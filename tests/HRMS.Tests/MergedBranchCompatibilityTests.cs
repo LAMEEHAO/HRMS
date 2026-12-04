@@ -44,13 +44,13 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         var t=new LeaveType{CompanyId=c.Id,Name="Compatibility leave",DefaultDays=12,IsPaid=true,IsActive=true,AccrualMethod="Upfront"};db.Add(t);await db.SaveChangesAsync();
         db.LeaveEntitlementTiers.Add(new(){LeaveTypeID=t.LeaveTypeID,MinYearsOfService=0,Days=14});await db.SaveChangesAsync();
         for(var i=0;i<2;i++){
-            await Script(db,"143_LeaveAccrualTransactions.sql");
-            await Script(db,"179_MergedLeaveAccountingCompatibility.sql");
-            await Script(db,"181_LeaveCarryForwardElections.sql");
-            await Script(db,"StoredProcedures/Leave/EntitledLeavesCalcRules.sql");
-            await Script(db,"StoredProcedures/Leave/03_LeaveBalanceProcedures.sql");
-            await Script(db,"AccountingV2.sql");
-            await Script(db,"180_VerifyMergedLeaveAccountingCompatibility.sql");
+            await Script(db,"Leave/143_LeaveAccrualTransactions.sql");
+            await Script(db,"Leave/179_MergedLeaveAccountingCompatibility.sql");
+            await Script(db,"Leave/181_LeaveCarryForwardElections.sql");
+            await Script(db,"Leave/StoredProcedures/Leave/EntitledLeavesCalcRules.sql");
+            await Script(db,"Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql");
+            await Script(db,"Accounting/AccountingV2.sql");
+            await Script(db,"Leave/180_VerifyMergedLeaveAccountingCompatibility.sql");
         }
         foreach(var p in new[]{"usp_GetLeaveEntitlement","usp_EnsureLeaveBalances","usp_GetLeaveBalances","usp_AdjustLeaveBalance"})
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_refreshsqlmodule {"dbo."+p}");

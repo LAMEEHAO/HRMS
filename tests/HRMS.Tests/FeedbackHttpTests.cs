@@ -22,6 +22,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var b=WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName=typeof(FeedbackModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development" });
         b.Configuration["KpiAppraisal:Enabled"]="true";b.WebHost.UseUrls("http://127.0.0.1:"+port);b.Logging.ClearProviders();
         b.Services.AddSingleton(new KpiWebIdentity(s));b.Services.AddAuthentication("KpiTest").AddScheme<AuthenticationSchemeOptions,KpiAuthentication>("KpiTest",_=>{});b.Services.AddAuthorization();b.Services.AddHttpContextAccessor();b.Services.AddSignalR();
+        b.Services.AddLocalization();
         b.Services.AddRazorPages().AddApplicationPart(typeof(FeedbackModel).Assembly);
         b.Services.AddScoped(sp=>fixture.NewScopedContext(s.Company,sp.GetRequiredService<IHttpContextAccessor>()));
         b.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();b.Services.AddSingleton<IRoleDashboardResolver,RoleDashboardResolver>();b.Services.AddSingleton<ISystemThemeService,KpiTheme>();
