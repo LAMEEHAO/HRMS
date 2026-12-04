@@ -66,6 +66,11 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
 
         if (string.Equals(moduleSlug, "360-appraisal", StringComparison.OrdinalIgnoreCase)) moduleSlug = "appraisal-360";
 
+        // The read-only guide checks the user's appraisal access on its own page.
+        // Keep links from older sidebar renders working during an app update.
+        if (protectedPage == "/Dashboard/Module" && moduleSlug == "calculation-guide" && HttpMethods.IsGet(context.Request.Method))
+            moduleSlug = null;
+
         if (context.RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()?.CompanyAuthorizationEnabled == true)
         {
             async Task<string> PostedScope(string name, string fallback)

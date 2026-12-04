@@ -3,11 +3,11 @@
 @using Microsoft.AspNetCore.Mvc.ViewFeatures
 @{
     var cycle = Model.Cycles.FirstOrDefault(item => item.Cycle.Id == Model.Id)?.Cycle;
-    var stages = new[] { "Goals", "Self-assessment", "Manager review", "HR finalization" };
+    var stages = new[] { "Goals", "Self-assessment", "Manager review", "HR finalization", "Result release" };
     var filters = new[] { ("all", "All"), ("unassigned", "Needs HR Finalizer"), ("overdue", "Overdue"), ("active", "In progress"), ("complete", "Completed"), ("cancelled", "Cancelled") };
     var rows = Model.Participants.Select(row =>
     {
-        var complete = row.State is "FINALIZED" or "ACKNOWLEDGED";
+        var complete = row.State is "RELEASED" or "ACKNOWLEDGED";
         var cancelled = row.State == "CANCELLED";
         var due = row.State switch
         {
@@ -18,14 +18,14 @@
             _ => null
         };
         var overdue = due < Model.Today;
-        var missing = !row.Legacy && !complete && !cancelled && !row.AssignedHrId.HasValue;
-        var stage = row.State switch { "SELF_ASSESSMENT" => 2, "MANAGER_REVIEW" => 3, "HR_REVIEW" or "FINALIZED" or "ACKNOWLEDGED" => 4, "GOAL_DRAFT" or "GOALS_PENDING" => 1, _ => 0 };
+        var missing = !row.Legacy && !complete && !cancelled && row.State != "FINALIZED" && !row.AssignedHrId.HasValue;
+        var stage = row.State switch { "SELF_ASSESSMENT" => 2, "MANAGER_REVIEW" => 3, "HR_REVIEW" => 4, "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" => 5, "GOAL_DRAFT" or "GOALS_PENDING" => 1, _ => 0 };
         return (Row: row, Stage: stage, Complete: complete, Cancelled: cancelled, Missing: missing, Overdue: overdue,
             Active: !complete && !cancelled && !row.Legacy, Due: due);
     }).ToList();
     var feedback = Model.CycleFeedback.Where(entry => entry.State != "CANCELLED").ToLookup(entry => entry.EmployeeId);
-    var canReassign = Model.Can("edit", "reassign");
-    var canCancel = Model.Can("edit", "cancel");
+    var canReassign = Model.IsAssignmentWorkspace && Model.CanManageAssignment("reassign");
+    var canCancel = Model.IsAssignmentWorkspace && Model.CanManageAssignment("cancel");
 }
 <section class="content-card appraisal-panel cycle-participants" data-cycle-participants aria-labelledby="cycle-participants-title">
     <header class="cycle-section-heading">
@@ -33,7 +33,12 @@
             <h2 id="cycle-participants-title">@L["Participant progress"]</h2>
             <span class="appraisal-badge">@(rows.Count == 1 ? L["1 participant"] : L["{0} participants", rows.Count])</span>
             <button type="button" class="cycle-icon-button" popovertarget="cycle-participant-access" aria-label="@L["Your access"]">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
-            <div id="cycle-participant-access" popover class="my-review-popover">@L["Assignment metadata only. Assessment content requires the separate scorecard permissions."]</div>
+            <div id="cycle-participant-access" popover class="my-review-popover">@L["Track cycle progress here. Manage employee assignments and complete ratings in Individual Appraisals."]</div>
+            @if (Model.CanViewIndividualRegister)
+            {
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
+                   asp-route-section="staff-scorecard" asp-route-CycleFilter="@Model.Id">@L["Open Individual Appraisals"]</a>
+            }
         </div>
         @if (rows.Count > 0)
         {
@@ -73,16 +78,20 @@
         <div class="cycle-participant-table-wrap">
             <table class="company-table cycle-participant-table" data-feedback-column="@(Model.CanViewCycleFeedback ? "true" : "false")">
                 <thead><tr>
-                    <th scope="col">@L["Employee"]</th><th scope="col">@L["Reviewer"]</th><th scope="col">@L["HR Finalizer"]</th>
+                    <th scope="col">@L["Employee"]</th>
+                    @if (Model.IsAssignmentWorkspace)
+                    {
+                        <th scope="col">@L["Reviewer"]</th><th scope="col">@L["HR Finalizer"]</th>
+                    }
                     <th scope="col" class="cycle-stage-column">@L["Stage"]</th>
                     @if (Model.CanViewCycleFeedback) { <th scope="col">@L["Feedback"]</th> }
-                    <th scope="col" class="cycle-actions-column">@L["Actions"]</th>
+                    @if (canReassign || canCancel) { <th scope="col" class="cycle-actions-column">@L["Actions"]</th> }
                 </tr></thead>
                 <tbody>
                 @foreach (var (item, index) in rows.Select((value, index) => (value, index)))
                 {
                     var row = item.Row;
-                    var manageable = item.Active && (canReassign || canCancel);
+                    var manageable = item.Active && row.State != "FINALIZED" && (canReassign || canCancel);
                     var tone = item.Cancelled ? "neutral" : item.Complete ? "success" : item.Overdue ? "danger" : item.Missing ? "warning" : "brand";
                     var progress = feedback[row.OwnerEmployeeId.GetValueOrDefault()];
                     var submitted = progress.Sum(entry => entry.Submitted);
@@ -92,19 +101,22 @@
                         data-search="@row.Employee @row.EmployeeNo @row.Reviewer @row.HrFinalizer"
                         data-tone="@tone" style="--cycle-delay:@(Math.Min(index * 50, 300))ms">
                         <td data-label="@L["Employee"]"><div class="cycle-employee-identity"><strong>@row.Employee</strong><span class="appraisal-badge cycle-employee-chip">@row.EmployeeNo</span></div></td>
-                        <td data-label="@L["Reviewer"]"><span>@row.Reviewer</span></td>
-                        <td data-label="@L["HR Finalizer"]">
-                            @if (row.HrFinalizer is { } finalizer)
-                            {
-                                <strong>@finalizer</strong>
-                            }
-                            else
-                            {
-                                <span class="appraisal-badge cycle-tone" data-tone="warning">@await Html.PartialAsync("_CorporateKpiIcon", "missing") @L["Not assigned"]</span>
-                                @if (manageable && canReassign) { <button type="button" class="cycle-text-button" data-cycle-open="cycle-manage-@row.Id" data-cycle-focus="finalizer">@L["Assign"]</button> }
-                            }
-                            @if (row.FinalizedAt is { } finalized) { <small>@L["Finalized by {0}", row.FinalizedByName ?? L["Recorded user"].Value] · @Model.Local(finalized)</small> }
-                        </td>
+                        @if (Model.IsAssignmentWorkspace)
+                        {
+                            <td data-label="@L["Reviewer"]"><span>@row.Reviewer</span></td>
+                            <td data-label="@L["HR Finalizer"]">
+                                @if (row.HrFinalizer is { } finalizer)
+                                {
+                                    <strong>@finalizer</strong>
+                                }
+                                else
+                                {
+                                    <span class="appraisal-badge cycle-tone" data-tone="warning">@await Html.PartialAsync("_CorporateKpiIcon", "missing") @L["Not assigned"]</span>
+                                    @if (manageable && canReassign) { <button type="button" class="cycle-text-button" data-cycle-open="cycle-manage-@row.Id" data-cycle-focus="finalizer">@L["Assign"]</button> }
+                                }
+                                @if (row.FinalizedAt is { } finalized) { <small>@L["Finalized by {0}", row.FinalizedByName ?? L["Recorded user"].Value] · @Model.Local(finalized)</small> }
+                            </td>
+                        }
                         <td class="cycle-stage-cell" data-label="@L["Stage"]">
                             <div class="cycle-stage-line">
                                 <span class="appraisal-badge cycle-tone cycle-stage-pill" data-tone="@tone">
@@ -114,7 +126,7 @@
                                 @if (item.Stage > 0)
                                 {
                                     <div class="cycle-stepper">
-                                        @for (var step = 1; step <= 4; step++)
+                                        @for (var step = 1; step <= stages.Length; step++)
                                         {
                                             var status = item.Complete || step < item.Stage ? "Complete" : step == item.Stage ? "Current" : "Not started";
                                             var description = $"{L[stages[step - 1]]} · {L[status]}";
@@ -141,6 +153,8 @@
                                 else { <span class="appraisal-muted">@L["No feedback"]</span> }
                             </td>
                         }
+                        @if (canReassign || canCancel)
+                        {
                         <td class="cycle-actions-cell" data-label="@L["Actions"]">
                             @if (manageable)
                             {
@@ -159,13 +173,14 @@
                             }
                             else { <span aria-hidden="true">—</span> }
                         </td>
+                        }
                     </tr>
                 }
                 </tbody>
             </table>
         </div>
         <p class="cycle-empty appraisal-muted" data-cycle-no-results hidden role="status">@L["No matching participants"]</p>
-        @foreach (var item in rows.Where(item => item.Active && (canReassign || canCancel)))
+        @foreach (var item in rows.Where(item => item.Active && item.Row.State != "FINALIZED" && (canReassign || canCancel)))
         {
             @await Html.PartialAsync("_AppraisalParticipantManage", item.Row, new ViewDataDictionary(ViewData) { ["Appraisals"] = Model })
         }

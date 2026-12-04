@@ -40,4 +40,10 @@ WHERE
     AND (
         NULLIF(LTRIM(RTRIM(r.EmploymentType)), '') IS NULL
         OR e.id IS NOT NULL
-    );
+    )
+
+-- Retain lower-priority tiers used by leave types created before the rules editor.
+UNION ALL
+SELECT -tier.Id, tier.LeaveTypeID, tier.MinYearsOfService, NULL, tier.Days,
+       CAST(1 AS bit), CAST(NULL AS bigint), CAST(NULL AS bigint), 0
+FROM dbo.LeaveEntitlementTiers AS tier;

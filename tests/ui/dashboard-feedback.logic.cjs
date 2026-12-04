@@ -10,8 +10,8 @@ const toastScript = fs.readFileSync(path.join(root, 'wwwroot/js/dashboard-toasts
 const toastCss = fs.readFileSync(path.join(root, 'wwwroot/css/dashboard-toasts.css'), 'utf8');
 
 test('feedback restores the original full green/red banner colors without changing positioning or motion', () => {
-    assert.match(toastCss, /\.hrms-toast-success\s*\{[^}]*--toast-color: #0d7042;[^}]*--toast-background: #eaf9f1;[^}]*--toast-border: #ccefdc;/);
-    assert.match(toastCss, /\.hrms-toast-error\s*\{[^}]*--toast-color: #a93a34;[^}]*--toast-background: #fff0ef;[^}]*--toast-border: #f5d0cd;/);
+    assert.match(toastCss, /\.hrms-toast-success\s*\{[^}]*--toast-color: #0d7042;[^}]*--toast-background: light-dark\(#eaf9f1,[^}]*--toast-border: light-dark\(#ccefdc,/);
+    assert.match(toastCss, /\.hrms-toast-error\s*\{[^}]*--toast-color: #a93a34;[^}]*--toast-background: light-dark\(#fff0ef,[^}]*--toast-border: light-dark\(#f5d0cd,/);
     assert.match(toastCss, /\.hrms-toast-icon\s*\{\s*display: none;/);
     assert.doesNotMatch(toastCss, /border-left:/);
     assert.match(toastCss, /\.hrms-toast-region\s*\{[^}]*position: fixed;[^}]*right:[^}]*bottom:/);
@@ -154,6 +154,7 @@ function dashboardFixture({ requisition = true, interview = false, redirected = 
     };
     vm.runInNewContext(dashboardScript, {
         window, document, URL, URLSearchParams, HTMLFormElement: Form, AbortController,
+        MutationObserver: class { observe() {} disconnect() {} },
         DOMParser: class { parseFromString() { return nextDocument; } }, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
         FormData: class extends Map { constructor() { super([['__RequestVerificationToken', 'test-token']]); } append(k, v) { this.set(k, v); } }
     });

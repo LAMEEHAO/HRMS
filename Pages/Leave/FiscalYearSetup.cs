@@ -380,9 +380,10 @@ public class FiscalYearModel(
         if (!CanGenerate)
             return Forbid();
         var company = companyContext.RequireCompanyId();
-        var updated = await db.Database.ExecuteSqlInterpolatedAsync(
+        var updates = await db.Database.SqlQuery<int>(
             $"EXEC dbo.usp_RecalculateCarryForward @Year = {label}, @CompanyId = {company}"
-        );
+        ).ToListAsync();
+        var updated = updates.Single();
         audit.RecordChanges(
             "LeaveBalance",
             AuditAction.Update,

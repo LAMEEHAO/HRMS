@@ -17,7 +17,7 @@
     {
         <div asp-validation-summary="All" class="appraisal-error" role="alert"></div>
     }
-    @if (page.Can("edit", "reassign"))
+    @if (page.CanManageAssignment("reassign"))
     {
         <section class="cycle-manage-section" data-cycle-section="finalizer" data-cycle-section-title="@L["Assign HR Finalizer"]">
             <h3>@await Html.PartialAsync("_CorporateKpiIcon", "user-check") @L["Assign HR Finalizer"]</h3>
@@ -57,7 +57,7 @@
             </form>
         </section>
     }
-    @if (page.Can("edit", "cancel"))
+    @if (page.CanManageAssignment("cancel"))
     {
         <section class="cycle-manage-section cycle-danger-zone" data-cycle-section="cancel" data-cycle-section-title="@L["Cancel appraisal"]">
             <h3>@await Html.PartialAsync("_CorporateKpiIcon", "x-circle") @L["Danger zone"]</h3>

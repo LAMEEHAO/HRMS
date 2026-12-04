@@ -30,16 +30,17 @@
         const reviewee = addReviewer.elements['Input.Employee'];
         const reviewer = addReviewer.elements['Input.Reviewer'];
         const perspective = addReviewer.elements['Input.Perspective'];
+        const peerRound = addReviewer.dataset.feedbackKind === 'PEER';
         const updateReviewerOptions = () => {
             let available = 0;
             for (const option of reviewer.options) {
                 if (!option.value) continue;
                 option.hidden = option.disabled = option.value === reviewee.value ||
-                    (perspective.value === 'PEER' && !shareManager(reviewee.selectedOptions[0], option));
+                    (peerRound && !shareManager(reviewee.selectedOptions[0], option));
                 if (option.disabled && option.selected) reviewer.value = '';
                 if (!option.disabled) available++;
             }
-            addReviewer.querySelector('[data-feedback-no-peers]').hidden = perspective.value !== 'PEER' || available > 0;
+            addReviewer.querySelector('[data-feedback-no-peers]').hidden = !peerRound || available > 0;
         };
         reviewee.addEventListener('change', updateReviewerOptions);
         perspective.addEventListener('change', updateReviewerOptions);
@@ -65,8 +66,7 @@
         updateParticipantBadges();
         const selected = name => [...wizard.querySelectorAll(`input[name="Input.${name}"]:checked`)];
         const perspective = wizard.elements['Input.Perspective'];
-        const canReview = (reviewee, reviewer) =>
-            reviewee.value !== reviewer.value && (perspective.value !== 'PEER' || shareManager(reviewee, reviewer));
+        const canReview = (reviewee, reviewer) => reviewee.value !== reviewer.value;
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const localNumber = new Intl.NumberFormat(document.documentElement.lang || undefined);
         const localDate = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
@@ -162,9 +162,7 @@
         };
         const updateReviewerChoices = () => {
             const reviewees = selected('Employees');
-            const choosingPeers = perspective.value === 'PEER';
             const names = people => people.map(person => person.dataset.feedbackName).join(', ');
-            let available = 0;
             for (const reviewer of wizard.querySelectorAll('input[name="Input.Reviewers"]')) {
                 const matches = reviewees.filter(reviewee => canReview(reviewee, reviewer));
                 reviewer.disabled = matches.length === 0;
@@ -173,7 +171,7 @@
                 const assignment = row.querySelector('[data-feedback-reviewee-matches]');
                 assignment.hidden = reviewer.disabled;
                 assignment.querySelector('span').textContent = reviewer.disabled ? '' :
-                    t(choosingPeers ? 'Peer of {0}' : 'Reviews {0}', names(matches));
+                    t('Reviews {0}', names(matches));
 
                 const reporting = row.querySelector('[data-feedback-reporting-matches]');
                 const reportingMatches = perspective.value === 'MANAGER'
@@ -186,9 +184,7 @@
                     t(perspective.value === 'MANAGER' ? 'Direct manager of {0}' : 'Reports directly to {0}', names(reportingMatches));
 
                 if (reviewer.disabled) reviewer.checked = false;
-                else available++;
             }
-            wizard.querySelector('[data-feedback-no-peers]').hidden = perspective.value !== 'PEER' || available > 0;
         };
         perspective.addEventListener('change', updateReviewerChoices);
         next.addEventListener('click', () => {

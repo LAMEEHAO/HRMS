@@ -56,9 +56,9 @@
 .recruitment-page .candidate-document-metadata { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .recruitment-page .candidate-document-metadata time { color: var(--dash-muted, #677287); font-size: .75rem; line-height: 1.5; }
 .recruitment-page .candidate-file-state { padding: 4px 8px; border-radius: 6px; font-size: .72rem; font-weight: 650; line-height: 1.5; }
-.recruitment-page .candidate-file-state.is-clean { color: #176b46; background: #eaf7f0; }
-.recruitment-page .candidate-file-state.is-missing { color: #a3364c; background: #fceef1; }
-.recruitment-page .candidate-file-state.is-quarantined { color: #8b5a16; background: #fff6e6; }
+.recruitment-page .candidate-file-state.is-clean { color: light-dark(#176b46, color-mix(in srgb, #176b46 29%, #edf1f8)); background: light-dark(#eaf7f0, var(--appearance-dark-subtle, #252e3d)); }
+.recruitment-page .candidate-file-state.is-missing { color: light-dark(#a3364c, color-mix(in srgb, #a3364c 29%, #edf1f8)); background: light-dark(#fceef1, var(--appearance-dark-subtle, #252e3d)); }
+.recruitment-page .candidate-file-state.is-quarantined { color: light-dark(#8b5a16, color-mix(in srgb, #8b5a16 29%, #edf1f8)); background: light-dark(#fff6e6, color-mix(in srgb, #fff6e6 12%, #161d29)); }
 .recruitment-page .candidate-document-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .recruitment-page .candidate-document-actions .dashboard-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 10px 12px; white-space: nowrap; }
 .recruitment-page .candidate-document-unavailable { max-width: 200px; color: var(--dash-muted, #677287); font-size: .78rem; line-height: 1.5; }
@@ -97,13 +97,13 @@
 }
 
 .recruitment-page .prehire-overview-card:hover {
-  border-color: #cbd5e1;
+  border-color: light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
   box-shadow: 0 8px 28px -4px rgba(15, 23, 42, 0.08), 0 3px 8px -2px rgba(15, 23, 42, 0.04);
 }
 
 .recruitment-page .prehire-header {
   padding: 20px 24px;
-  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  background: linear-gradient(180deg, light-dark(#f8fafc, var(--appearance-dark-subtle, #252e3d)) 0%, light-dark(#ffffff, var(--appearance-dark-surface, #1b2230)) 100%);
   border-bottom: 1px solid var(--dash-border, #e2e8f0);
   display: flex;
   justify-content: space-between;
@@ -153,9 +153,9 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 9999px;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #065f46;
+  background: light-dark(#ecfdf5, color-mix(in srgb, #ecfdf5 12%, #161d29));
+  border: 1px solid light-dark(#a7f3d0, var(--appearance-dark-border, #3d485c));
+  color: light-dark(#065f46, color-mix(in srgb, #065f46 29%, #edf1f8));
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -194,20 +194,20 @@
   gap: 7px;
   padding: 6px 12px;
   border-radius: 8px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#f1f5f9, var(--appearance-dark-subtle, #252e3d));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   font-size: 0.8rem;
-  color: #475569;
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-timestamp-pill svg {
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
   width: 14px;
   height: 14px;
 }
 
 .recruitment-page .prehire-timestamp-pill strong {
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
   font-weight: 600;
 }
 
@@ -220,8 +220,8 @@
 }
 
 .recruitment-page .prehire-column-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#f8fafc, var(--appearance-dark-subtle, #252e3d));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   border-radius: 12px;
   padding: 18px 20px;
   display: flex;
@@ -230,8 +230,8 @@
 }
 
 .recruitment-page .prehire-column-card:hover {
-  border-color: #cbd5e1;
-  background: #fcfdfe;
+  border-color: light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#fcfdfe, var(--appearance-dark-surface, #1b2230));
 }
 
 .recruitment-page .prehire-column-header {
@@ -240,7 +240,7 @@
   gap: 10px;
   margin-bottom: 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
 }
 
 .recruitment-page .prehire-icon-badge {
@@ -254,17 +254,17 @@
 }
 
 .recruitment-page .prehire-icon-badge.personal {
-  background: #eff6ff;
+  background: light-dark(#eff6ff, var(--appearance-dark-subtle, #252e3d));
   color: #2563eb;
 }
 
 .recruitment-page .prehire-icon-badge.payroll {
-  background: #ecfdf5;
-  color: #059669;
+  background: light-dark(#ecfdf5, color-mix(in srgb, #ecfdf5 12%, #161d29));
+  color: light-dark(#059669, color-mix(in srgb, #059669 29%, #edf1f8));
 }
 
 .recruitment-page .prehire-icon-badge.emergency {
-  background: #f5f3ff;
+  background: light-dark(#f5f3ff, var(--appearance-dark-subtle, #252e3d));
   color: #7c3aed;
 }
 
@@ -274,7 +274,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #1e293b;
+  color: light-dark(#1e293b, var(--appearance-dark-ink, #edf1f8));
 }
 
 /* Data Tiles */
@@ -291,7 +291,7 @@
   align-items: baseline;
   gap: 12px;
   padding: 6px 0;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid light-dark(#f1f5f9, var(--appearance-dark-border, #3d485c));
 }
 
 .recruitment-page .prehire-data-row:last-child {
@@ -310,7 +310,7 @@
 }
 
 .recruitment-page .prehire-data-label {
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
   font-size: 0.78rem;
   font-weight: 500;
   text-transform: uppercase;
@@ -319,7 +319,7 @@
 }
 
 .recruitment-page .prehire-data-value {
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
   font-weight: 600;
   text-align: right;
   word-break: break-word;
@@ -329,11 +329,11 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.88rem;
   font-weight: 600;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  border: 1px solid light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
   padding: 2px 7px;
   border-radius: 5px;
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
   letter-spacing: 0.04em;
   display: inline-flex;
   align-items: center;
@@ -445,12 +445,12 @@
 }
 
 .recruitment-page .prehire-data-row .prehire-copy-btn {
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-data-row .prehire-copy-btn:hover {
-  color: #0f172a;
-  background: #e2e8f0;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
+  background: light-dark(#e2e8f0, var(--appearance-dark-subtle, #252e3d));
 }
 
 /* Chips / Badges */
@@ -466,28 +466,28 @@
 
 .recruitment-page .prehire-chip.emerald {
   background: #d1fae5;
-  color: #065f46;
+  color: light-dark(#065f46, color-mix(in srgb, #065f46 29%, #edf1f8));
 }
 
 .recruitment-page .prehire-chip.blue {
-  background: #dbeafe;
-  color: #1e40af;
+  background: light-dark(#dbeafe, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#1e40af, color-mix(in srgb, #1e40af 29%, #edf1f8));
 }
 
 .recruitment-page .prehire-chip.purple {
-  background: #ede9fe;
+  background: light-dark(#ede9fe, var(--appearance-dark-subtle, #252e3d));
   color: #6d28d9;
 }
 
 .recruitment-page .prehire-chip.slate {
-  background: #f1f5f9;
-  color: #475569;
+  background: light-dark(#f1f5f9, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
 }
 
 /* Mini Cards for Emergency & Dependants */
 .recruitment-page .prehire-contact-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   border-radius: 9px;
   padding: 10px 12px;
   display: flex;
@@ -505,7 +505,7 @@
 
 .recruitment-page .prehire-contact-top strong {
   font-size: 0.88rem;
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
 }
 
 .recruitment-page .prehire-contact-meta {
@@ -513,13 +513,13 @@
   align-items: center;
   gap: 10px;
   font-size: 0.82rem;
-  color: #475569;
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-contact-meta svg {
   width: 14px;
   height: 14px;
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
 }
 
 @media(max-width: 900px) {
@@ -533,7 +533,7 @@
    ========================================================================== */
 .recruitment-page .prehire-preferred-tag {
   font-weight: 500;
-  color: #475569;
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
   font-size: 0.96rem;
 }
 
@@ -550,11 +550,11 @@
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#f8fafc, var(--appearance-dark-subtle, #252e3d));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   font-size: 0.78rem;
   font-weight: 600;
-  color: #334155;
+  color: light-dark(#334155, var(--appearance-dark-muted, #b4bed0));
   max-width: 100%;
 }
 
@@ -575,15 +575,15 @@
   align-items: center;
   gap: 8px;
   padding: 12px 24px;
-  background: #f8fafc;
+  background: light-dark(#f8fafc, var(--appearance-dark-subtle, #252e3d));
   border-bottom: 1px solid var(--dash-border, #e2e8f0);
 }
 
 .recruitment-page .prehire-tab-btn {
   appearance: none;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #475569;
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
   border-radius: 999px;
   padding: 7px 14px;
   font-size: 0.8rem;
@@ -597,9 +597,9 @@
 }
 
 .recruitment-page .prehire-tab-btn:hover {
-  border-color: #cbd5e1;
-  background: #f1f5f9;
-  color: #0f172a;
+  border-color: light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
+  background: light-dark(#f1f5f9, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
 }
 
 .recruitment-page .prehire-tab-btn.is-active {
@@ -617,8 +617,8 @@
   height: 18px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #e2e8f0;
-  color: #334155;
+  background: light-dark(#e2e8f0, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#334155, var(--appearance-dark-muted, #b4bed0));
   font-size: 0.7rem;
   font-weight: 700;
 }
@@ -654,8 +654,8 @@
 }
 
 .recruitment-page .prehire-kv-item {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   border-radius: 10px;
   padding: 9px 12px;
   min-width: 0;
@@ -673,13 +673,13 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-kv-val {
   font-size: 0.87rem;
   font-weight: 600;
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
   overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
@@ -701,8 +701,8 @@
 }
 
 .recruitment-page .prehire-address-box {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   border-radius: 10px;
   padding: 10px 12px;
   display: flex;
@@ -714,7 +714,7 @@
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.5;
-  color: #1e293b;
+  color: light-dark(#1e293b, var(--appearance-dark-ink, #edf1f8));
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -727,8 +727,8 @@
 }
 
 .recruitment-page .prehire-mini-stat {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  border: 1px solid light-dark(#e2e8f0, var(--appearance-dark-border, #3d485c));
   border-radius: 10px;
   padding: 8px 11px;
   display: flex;
@@ -741,13 +741,13 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-mini-stat strong {
   font-size: 0.88rem;
   font-weight: 700;
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
 }
 
 .recruitment-page .prehire-contact-meta-grid {
@@ -755,7 +755,7 @@
   flex-wrap: wrap;
   gap: 6px 12px;
   font-size: 0.8rem;
-  color: #475569;
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-dossier-extra > .fillup-eval-card:first-child {
@@ -781,7 +781,7 @@
 
 .recruitment-page .prehire-settings-header {
   padding: 16px 22px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: linear-gradient(180deg, light-dark(#f8fafc, var(--appearance-dark-subtle, #252e3d)) 0%, light-dark(#f1f5f9, var(--appearance-dark-subtle, #252e3d)) 100%);
   border-bottom: 1px solid var(--dash-border, #e2e8f0);
   display: flex;
   align-items: center;
@@ -794,13 +794,13 @@
   margin: 0;
   font-size: 1rem;
   font-weight: 750;
-  color: #0f172a;
+  color: light-dark(#0f172a, var(--appearance-dark-ink, #edf1f8));
 }
 
 .recruitment-page .prehire-settings-header p {
   margin: 3px 0 0;
   font-size: 0.82rem;
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
 }
 
 .recruitment-page .prehire-settings-body {

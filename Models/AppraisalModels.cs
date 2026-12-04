@@ -15,6 +15,17 @@ public sealed class AppraisalCycle
     public int WorkflowVersion { get; set; } = 1;
     [MaxLength(30)] public string WorkflowState { get; set; } = "LEGACY";
     public long? TemplateVersionId { get; set; }
+    public string? CycleManagersJson { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public IReadOnlyList<long> CycleManagerIds => CycleManagersJson == null ? [] :
+        System.Text.Json.JsonSerializer.Deserialize<long[]>(CycleManagersJson) ?? [];
+
+    public bool CanOpenAs(long userId)
+    {
+        if (CycleManagersJson == null) return true;
+        var managers = CycleManagerIds;
+        return managers.Count == 0 ? CreatedBy == userId : managers.Contains(userId);
+    }
     public DateOnly? GoalsDue { get; set; }
     public DateOnly? SelfDue { get; set; }
     public DateOnly? ManagerDue { get; set; }
@@ -257,6 +268,7 @@ public sealed class AppraisalReviewInput
 
 public sealed class AppraisalReviewVersion
 {
+    public bool RequiresRelease { get; set; }
     public long Id { get; set; }
     public long AppraisalId { get; set; }
     public int Revision { get; set; }

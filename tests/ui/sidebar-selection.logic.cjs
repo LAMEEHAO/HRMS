@@ -23,9 +23,14 @@ function fixture(slugs) {
     }
     return { slug, href: `http://localhost/Dashboard/system-developer${slug ? '/module/' + slug : ''}`, classList: classes(), attrs: {}, closest: () => groups.get(parent), setAttribute(k,v) { this.attrs[k]=v; }, removeAttribute(k) { delete this.attrs[k]; } };
   });
-  const shell = { classList: classes(), querySelectorAll: selector => selector.includes('a[href]') ? links : [...groups.values()].map(g => g.summary) };
+  const shell = {
+    classList: classes(),
+    querySelectorAll: selector => selector.includes('a[href]') ? links
+      : selector === '.nav-group-summary' ? [...groups.values()].map(g => g.summary) : []
+  };
   const source = (slug, dashboard = false) => ({ querySelector: () => ({ dataset: { sidebarCurrentModule: slug, sidebarIsDashboard: String(dashboard) } }) });
-  const context = { URL, shell, pageContent: source(''), window: { location: { origin: 'http://localhost' } }, revealActiveNavLink() {} };
+  const accordionWorkspace = script.match(/const accordionWorkspace = '([^']+)'/)[1];
+  const context = { URL, shell, accordionWorkspace, pageContent: source(''), window: { location: { origin: 'http://localhost' } }, revealActiveNavLink() {} };
   vm.createContext(context);
   vm.runInContext(script.slice(start, finish) + '\nthis.select = syncSidebarSelection;', context);
   return { links, groups, source, select: (url, slug, dashboard) => context.select(new URL(url, 'http://localhost'), source(slug,dashboard)) };

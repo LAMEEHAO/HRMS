@@ -104,7 +104,7 @@ public sealed partial class AppraisalService
             "return-goals" => ("approve", "goals.return", team),
             "submit-self" => ("edit", "self.submit", own),
             "submit-manager" => ("approve", "manager.submit", team),
-            "finalize" => ("approve", "finalize", hr),
+            "finalize" or "release-result" => ("approve", "finalize", hr),
             "acknowledge" => ("edit", "acknowledge", own),
             "return-self" => ("approve", "return", hr || team),
             "return-manager" => ("approve", "return", hr),
@@ -117,9 +117,9 @@ public sealed partial class AppraisalService
         };
         Demand(permission.Item1, permission.Item2, permission.Item3);
         NewWorkflow(a); CheckVersion(a.RowVersion, i.Version);
-        if (!AppraisalTransitions.Allows(op, a.WorkflowState)) throw new AppraisalRuleException(Loc.T("This workflow action is not available at the current stage."));
+        if (!AppraisalTransitions.Allows(op, AppraisalTransitions.Stage(a.WorkflowState, a.ReleasedAt))) throw new AppraisalRuleException(Loc.T("This workflow action is not available at the current stage."));
         var cycle = await Cycle(a.AppraisalCycleId, actor, ct);
-        if (cycle.WorkflowState != "OPEN" && !(op == "acknowledge" && cycle.WorkflowState == "CLOSED") && !(setup && cycle.WorkflowState == "DRAFT")) throw new AppraisalRuleException(Loc.T("This action requires an open cycle."));
+        if (cycle.WorkflowState != "OPEN" && !((op is "acknowledge" or "release-result") && cycle.WorkflowState == "CLOSED") && !(setup && cycle.WorkflowState == "DRAFT")) throw new AppraisalRuleException(Loc.T("This action requires an open cycle."));
         string Reason() => Required(i.Reason, Loc.T("a reason"));
         switch (op)
         {
@@ -167,7 +167,7 @@ public sealed partial class AppraisalService
                 var appraisalSubtotal = AppraisalScoring.Round(scored.Score.Total * appraisalWeight);
                 a.TotalScore = taskPerformance?.Blend(scored.Score.Total) ?? scored.Score.Total;
                 var contributions = await PersistOfficial(a, scored.Official, appraisalWeight, appraisalSubtotal, actor, ct);
-                a.FinalFeedback = i.Comments; a.FinalizedBy = actor.UserId; a.ReleasedAt = DateTimeOffset.UtcNow; a.HrReviewedAt = a.ReleasedAt;
+                a.FinalFeedback = i.Comments; a.FinalizedBy = actor.UserId; a.ReleasedAt = null; a.HrReviewedAt = DateTimeOffset.UtcNow;
                 await Snapshot(a, "FINAL", i, actor, new
                 {
                     total = a.TotalScore,
@@ -188,9 +188,18 @@ public sealed partial class AppraisalService
                     managerSubmittedBy = a.ManagerSubmittedBy
                 }, ct);
                 await SetState(a, "FINALIZED", actor, Reason(), ct); break;
+            case "release-result":
+                AppraisalAuthorization.Independent(actor, a, true);
+                await ValidateFinalizer(a.AssignedHrEmployeeId, a.EmployeeId, a.SupervisorId, actor.CompanyId, ct);
+                if (a.ReleasedAt.HasValue || !a.TotalScore.HasValue || !a.FinalizedBy.HasValue ||
+                    !await db.Set<AppraisalReviewVersion>().AnyAsync(v => v.AppraisalId == a.Id && v.Revision == a.ReviewRevision && v.Kind == "FINAL", ct))
+                    throw new AppraisalRuleException(Loc.T("Finalize the current review before releasing its result."));
+                a.ReleasedAt = DateTimeOffset.UtcNow;
+                await Snapshot(a, "RELEASE", i, actor, new { releasedAt = a.ReleasedAt }, ct);
+                await SetState(a, "RELEASED", actor, "HR released the finalized result", ct); break;
             case "acknowledge":
                 Demand("edit", "acknowledge", own);
-                if (a.WorkflowState != "FINALIZED") throw new AppraisalRuleException(Loc.T("Only the current finalized result can be acknowledged."));
+                if (!a.ReleasedAt.HasValue) throw new AppraisalRuleException(Loc.T("Only the current released result can be acknowledged."));
                 await Snapshot(a, "ACKNOWLEDGEMENT", i, actor, new { meaning = "I have read this result; acknowledgement does not indicate agreement.", comment = i.Comments }, ct);
                 a.AcknowledgedAt = DateTimeOffset.UtcNow; await SetState(a, "ACKNOWLEDGED", actor, "Employee acknowledged reading the result", ct); break;
             case "return-self":
@@ -204,14 +213,17 @@ public sealed partial class AppraisalService
             case "reopen":
             case "change-goals":
                 Demand(op == "reopen" ? "approve" : "edit", op == "reopen" ? "reopen" : "goals.change", hr); AppraisalAuthorization.Independent(actor, a, true);
-                if (op == "reopen" && a.WorkflowState is not ("FINALIZED" or "ACKNOWLEDGED")) throw new AppraisalRuleException(Loc.T("Only a finalized result can be reopened."));
-                if (op == "change-goals" && a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Reopen the result before changing agreed goals."));
                 var reopenReason = Reason(); await AdvanceRevision(a, actor, ct); a.SelfSubmittedAt = null; a.SupervisorSubmittedAt = null; a.ManagerSubmittedBy = null;
+                if (op == "reopen")
+                {
+                    a.ReleasedAt = null; a.TotalScore = null; a.FinalFeedback = null;
+                    a.FinalizedBy = null; a.HrReviewedAt = null;
+                }
                 if (op == "change-goals") await NewAgreement(a, actor, ct);
                 await SetState(a, op == "reopen" ? "SELF_ASSESSMENT" : "GOAL_DRAFT", actor, reopenReason, ct); break;
             case "reassign":
                 Demand("edit", "reassign", hr || setup);
-                if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("A finalized or cancelled appraisal cannot be reassigned."));
+                if (a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("A finalized or cancelled appraisal cannot be reassigned."));
                 if (i.ReviewerId == a.SupervisorId) throw new AppraisalRuleException(Loc.T("Choose a different reviewer."));
                 if(i.ReviewerId==a.AssignedHrEmployeeId)throw new AppraisalRuleException(Loc.T("Reviewer must differ from the assigned HR finalizer."));
                 await Reviewer(i.ReviewerId, a.EmployeeId, actor.CompanyId, ct); var previous = a.SupervisorId; a.SupervisorId = i.ReviewerId;
@@ -221,10 +233,10 @@ public sealed partial class AppraisalService
                 Audit("Appraisal", a.Id, "Reviewer reassignment", actor, new { reviewerId = previous }, new { reviewerId = a.SupervisorId, reason = reassignmentReason }); break;
             case "cancel":
                 Demand("edit", "cancel", hr || setup); AppraisalAuthorization.Independent(actor, a);
-                if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Finalized, acknowledged and cancelled appraisals cannot be cancelled."));
+                if (a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Finalized, acknowledged and cancelled appraisals cannot be cancelled."));
                 await SetState(a, "CANCELLED", actor, Reason(), ct); break;
             case "private-note":
-                Demand("edit", "private_notes", hr); if (a.WorkflowState is "FINALIZED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Reopen the review before editing private notes."));
+                Demand("edit", "private_notes", hr); if (a.WorkflowState is "FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED") throw new AppraisalRuleException(Loc.T("Reopen the review before editing private notes."));
                 AppraisalAuthorization.Independent(actor, a); a.HrComments = i.Comments; Stamp(a, actor); Audit("Appraisal", a.Id, "Update private HR note", actor, after: new { privateNoteChanged = true, revision = a.ReviewRevision }); break;
             default: throw new AppraisalRuleException(Loc.T("Unknown appraisal action."));
         }

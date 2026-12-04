@@ -24,6 +24,7 @@
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/appraisal-buttons.css" asp-append-version="true" />
 <div class="company-page kpi-appraisal-page task-calendar-page task-compact-workspace @(Model.Team ? "task-team-workspace" : null)" data-task-calendar data-calendar-view="@Model.View">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@(Model.Team ? L["My Team"] : L["My Space"])</span><span>›</span><span>@L["Performance"]</span><span>›</span><strong>@heading</strong></nav>
     @if (Model.Message != null) { <div class="company-alert" role="status">@L[Model.Message]</div> }

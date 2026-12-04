@@ -9,26 +9,26 @@
     var workspace = appraisal ? "My Appraisal" : "My Scorecard";
     var cycleOpen = !appraisal || review.CycleState == "OPEN";
     var waitingForCycle = appraisal && review.State == "GOAL_DRAFT" && review.CycleState == "DRAFT";
-    var stepLabels = new[] { "Prepare", "Agree", "Self", "Manager", "HR", "Released", "Acknowledged" };
-    var stepNames = new[] { "Prepare goals", "Goal agreement", "Self-assessment", "Manager review", "HR finalization", "Results released", "Acknowledged" };
+    var stepLabels = new[] { "Prepare", "Agree", "Self", "Manager", "HR", "Finalized", "Released", "Acknowledged" };
+    var stepNames = new[] { "Prepare goals", "Goal agreement", "Self-assessment", "Manager review", "HR finalization", "Finalized", "Results released", "Acknowledged" };
     var historyPreview = appraisal ? 4 : 3;
     var stages = new (string State, DateOnly? Due)[]
     {
         ("GOAL_DRAFT", review.GoalsDue), ("GOALS_PENDING", review.GoalsDue),
         ("SELF_ASSESSMENT", review.SelfDue), ("MANAGER_REVIEW", review.ManagerDue),
-        ("HR_REVIEW", review.FinalizationDue), ("FINALIZED", null), ("ACKNOWLEDGED", null)
+        ("HR_REVIEW", review.FinalizationDue), ("FINALIZED", null), ("RELEASED", null), ("ACKNOWLEDGED", null)
     };
     var current = Array.FindIndex(stages, stage => stage.State == review.State);
     var due = current >= 0 ? stages[current].Due : null;
     var days = due?.DayNumber - Model.Today.DayNumber;
     var tone = days < 0 ? "overdue" : days < 3 ? "soon" : "neutral";
     var equalDeadlines = !appraisal && current >= 0 && stages.Take(5).All(stage => stage.Due.HasValue && stage.Due == review.GoalsDue);
-    var released = AppraisalsModel.Payload(review.ReleasedVersions.FirstOrDefault(version => version.Kind == "FINAL"));
+    var released = AppraisalsModel.Payload(review.ReleasedVersions.FirstOrDefault(version => version.Kind == "FINAL" && version.Revision == review.Revision));
     var score = released?.GetProperty("total").GetDecimal() ?? review.ReleasedScore;
     var canPrepareGoals = cycleOpen && !review.Legacy && review.State == "GOAL_DRAFT" && Model.Can("edit");
     var canSubmitGoals = cycleOpen && !review.Legacy && review.State == "GOAL_DRAFT" && Model.Can("edit", "goals.submit");
     var canAssess = cycleOpen && !review.Legacy && review.State == "SELF_ASSESSMENT" && Model.Can("edit");
-    var canAcknowledge = (cycleOpen || review.CycleState == "CLOSED") && !review.Legacy && review.State == "FINALIZED" && Model.Can("edit", "acknowledge");
+    var canAcknowledge = (cycleOpen || review.CycleState == "CLOSED") && !review.Legacy && review.State == "RELEASED" && Model.Can("edit", "acknowledge");
     var assessmentUnlocked = current >= 2;
     var resultUnlocked = released.HasValue || review.Legacy && (score.HasValue || review.LegacyScores.Count > 0);
     var defaultTab = Model.Mode == "goal" ? "goals" :
@@ -62,8 +62,9 @@
         "GOALS_PENDING" => "Waiting for the assigned reviewer to agree the goals.",
         "MANAGER_REVIEW" => appraisal ? "Your manager is completing the review." : "The assigned reviewer is completing the manager assessment.",
         "HR_REVIEW" => "Waiting for independent HR finalization.",
-        "FINALIZED" when appraisal && !canAcknowledge => "Your appraisal result is available.",
-        "FINALIZED" => "Results are released. You can acknowledge reading them.",
+        "RELEASED" when appraisal && !canAcknowledge => "Your appraisal result is available.",
+        "FINALIZED" => "HR has finalized this review. Your result will be available after release.",
+        "RELEASED" => "Results are released. You can acknowledge reading them.",
         "ACKNOWLEDGED" => "You have acknowledged reading the result.",
         "SELF_ASSESSMENT" when appraisal && !canAssess => "Your self-assessment is read-only.",
         "SELF_ASSESSMENT" => "Complete your self-assessment before manager review.",
@@ -268,7 +269,7 @@
             @if (resultUnlocked)
             {
                 <section id="my-panel-result" class="my-detail-panel" data-my-panel>
-                    @if (!review.Legacy && (review.State is "FINALIZED" or "ACKNOWLEDGED"))
+                    @if (!review.Legacy && (review.State is "RELEASED" or "ACKNOWLEDGED"))
                     {
                         var compensationAccess = await CompensationNavigation.GetModuleAccessAsync(User, "compensation-reviews");
                         if (compensationAccess is { CanCreate: true, CanViewSensitive: true })

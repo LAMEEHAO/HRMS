@@ -1,0 +1,15 @@
+{
+  "Use company default": "使用公司默认设置",
+  "Company default appearance": "公司默认外观",
+  "Save default": "保存默认设置",
+  "For users without a personal appearance choice in this company.": "适用于尚未在本公司选择个人外观的用户。",
+  "Choose how HRMS looks for you in this company.": "选择您在本公司使用 HRMS 时的外观。",
+  "Appearance mode": "外观模式",
+  "Close appearance": "关闭外观设置",
+  "Apply appearance": "应用外观",
+  "Your active company changed. Reload this page before saving.": "当前公司已更改。请刷新此页面后再保存。",
+  "You don’t have permission to change appearance in this company.": "您没有权限更改本公司的外观。",
+  "Choose an available appearance.": "请选择可用的外观。",
+  "Change appearance": "更改外观",
+  "Choose Light, Dark or Follow system for your account in this company.": "为您在本公司的账户选择浅色、深色或跟随系统。"
+}

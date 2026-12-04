@@ -1,0 +1,118 @@
+<div class="appraisal-guide" data-appraisal-guide data-copy-success="@L["Formula copied."]" data-copy-selected="@L["Formula selected. Use the copy shortcut to copy it."]">
+    <div class="guide-info"><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "info")</span><p>@L["Try example values. Changes here never affect scores, measurements or cycle settings."]</p></div>
+    <nav class="guide-sections" data-guide-nav aria-label="@L["Guide sections"]">
+        <span class="guide-section-indicator" aria-hidden="true"></span>
+        <a data-guide-anchor data-smooth-navigation="off" href="#guide-appraisal" aria-current="location">@L["Final appraisal score"]</a>
+        <a data-guide-anchor data-smooth-navigation="off" href="#guide-corporate">@L["Corporate and site KPI"]</a>
+        <a data-guide-anchor data-smooth-navigation="off" href="#guide-feedback">@L["360° feedback"]</a>
+    </nav>
+    <section class="content-card appraisal-panel appraisal-calculator" id="guide-appraisal" aria-labelledby="guide-appraisal-title">
+        <div class="appraisal-guide-heading">
+            <h2 id="guide-appraisal-title" tabindex="-1">@L["Final appraisal score calculator"]</h2>
+            <div class="guide-actions"><span class="guide-chip">@L["Example only"]</span>
+                <button type="button" class="dashboard-button company-cancel-button" data-guide-reset="appraisal">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Reset example"]</button></div>
+        </div>
+        <div class="guide-columns">
+        <div class="appraisal-guide-controls">
+            @foreach (var (key, label, initial, hint) in new[]
+            {
+                ("individual", "Individual appraisal score", 54, "The weighted score from the formal manager appraisal."),
+                ("tasks", "Task performance score", 100, "The score calculated from eligible tasks and their configured signals."),
+                ("weight", "Task contribution weight", 85, "The share of the final score reserved for task performance. The remainder is the individual appraisal share.")
+            })
+            {
+                <div class="appraisal-guide-input">
+                    <label for="guide-@key">@L[label]</label>
+                    <div class="guide-slider-row">
+                        <div class="guide-slider">
+                            <input id="guide-@key" aria-valuetext="@(initial)%" type="range" min="0" max="100" step="0.1" value="@initial" data-score-range="@key" />
+                            <div class="guide-ticks" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+                        </div>
+                        <input type="number" min="0" max="100" step="0.1" value="@initial" aria-label="@L[label] (%)" data-score-number="@key" /> <span aria-hidden="true">%</span>
+                    </div>
+                    <small>@L[hint]</small>
+                    @if (key == "weight") { <small class="guide-chip">@L["Individual"] <output data-individual-share>15%</output> · @L["Tasks"] <output data-task-share>85%</output></small> }
+                </div>
+            }
+        </div>
+        <div class="appraisal-guide-result" aria-live="polite">
+            <span>@L["Result"]</span>
+            <div class="guide-gauge" data-score-gauge><strong><output data-final-score>93.1</output><span data-score-animation hidden aria-hidden="true"></span><small> / 100</small></strong></div>
+            <div class="appraisal-guide-bar" aria-hidden="true"><i data-individual-bar></i><i data-task-bar></i></div>
+            <table class="guide-contributions">
+                <thead><tr><th scope="col">@L["Contribution"]</th><th scope="col">@L["Weight"]</th><th scope="col">@L["Points"]</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">@L["Individual appraisal"]</th><td><output data-individual-weight>15</output>%</td><td><output data-individual-points>8.1</output></td></tr>
+                    <tr><th scope="row">@L["Tasks"]</th><td><output data-task-weight>85</output>%</td><td><output data-task-points>85</output></td></tr>
+                </tbody>
+            </table>
+            <div class="guide-formula"><output data-score-formula>54 × 15% + 100 × 85% = 93.1</output>
+                <button type="button" class="dashboard-button company-cancel-button guide-icon-button" data-copy-formula aria-label="@L["Copy formula"]" title="@L["Copy formula"]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div>
+            <span data-copy-status role="status"></span>
+        </div>
+        </div>
+    </section>
+    <section class="content-card appraisal-panel appraisal-calculator" id="guide-corporate" aria-labelledby="guide-corporate-title">
+        <div class="appraisal-guide-heading">
+            <h2 id="guide-corporate-title" tabindex="-1">@L["Corporate KPI and site KPI calculator"]</h2>
+            <div class="guide-actions"><span class="guide-chip">@L["Example only"]</span>
+                <button type="button" class="dashboard-button company-cancel-button" data-guide-reset="corporate">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Reset example"]</button></div>
+        </div>
+        <p class="appraisal-muted">@L["For rates, add all branch numerators and denominators first. Branches with more measurements then contribute proportionally."]</p>
+        <div class="guide-columns">
+        <div class="guide-branch-inputs">
+        <div class="appraisal-guide-toolbar">
+            <label>@L["Company target (%)"] <input type="number" min="0" max="100" step="0.1" value="90" data-kpi-target /></label>
+            <span class="guide-chip"><output data-branch-count>2</output> @L["branches"]</span>
+            <button type="button" class="dashboard-button company-cancel-button" data-add-branch>@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add branch"]</button>
+        </div>
+        <div class="appraisal-guide-branches" data-guide-branches></div>
+        <template data-guide-branch>
+            <div class="appraisal-guide-branch" data-branch>
+                <div class="appraisal-guide-branch-result">
+                    <strong data-branch-label>@L["Branch"]</strong>
+                    <button type="button" class="dashboard-button company-cancel-button guide-icon-button" data-remove-branch aria-label="@L["Remove branch"]" title="@L["Remove branch"]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/></svg></button>
+                </div>
+                <div class="guide-branch-fields">
+                    <label>@L["Actual count"] <input type="number" min="0" max="1000000000" step="1" required data-numerator /></label>
+                    <label>@L["Total count"] <input type="number" min="1" max="1000000000" step="1" required data-denominator /></label>
+                </div>
+                <p data-zero-total role="status" hidden>@L["Total count must be greater than zero."]</p>
+                <div class="appraisal-guide-branch-result"><div class="guide-track" data-rate-track aria-hidden="true"><i></i></div><output class="guide-chip" data-branch-result>—</output></div>
+            </div>
+        </template>
+        <p data-guide-validation hidden role="status">@L["Enter valid values for every branch. The total must be greater than zero and the actual count cannot exceed it. The company target must be between 0% and 100%."]</p>
+        </div>
+        <div class="appraisal-guide-result" aria-live="polite">
+            <span>@L["Result"]</span>
+            <strong><output data-kpi-actual>85%</output></strong>
+            <div class="guide-track" data-kpi-track aria-hidden="true"><i></i></div>
+            <dl>
+                <div><dt>@L["Company target"]</dt><dd><output data-kpi-target-result>90%</output></dd></div>
+                <div><dt>@L["Difference from target"]</dt><dd><output data-kpi-difference>−5</output> <abbr title="@L["percentage points"]">pp</abbr></dd></div>
+                <div><dt>@L["Target status"]</dt><dd><span class="guide-chip guide-met" data-kpi-met hidden>@await Html.PartialAsync("_CorporateKpiIcon", "met") @L["Target achieved"]</span><span class="guide-chip guide-missed" data-kpi-missed>@await Html.PartialAsync("_CorporateKpiIcon", "info") @L["Below target"]</span></dd></div>
+                <div><dt title="@L["Higher is better"]">@L["Target achievement score"]</dt><dd><output data-kpi-attainment>94.44%</output></dd></div>
+            </dl>
+            <div class="guide-formula"><output data-kpi-formula>170 ÷ 200 × 100% = 85%</output></div>
+        </div>
+        </div>
+        <details class="guide-rollups">
+            <summary aria-expanded="false">@L["How corporate KPI rollups work"] @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</summary>
+            <dl class="appraisal-guide-methods">
+                <div><dt><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "draft")</span>@L["Manual entry"]</dt><dd>@L["Enter the company-wide actual directly. Branch measurements do not change it."]</dd></div>
+                <div><dt><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "plus")</span>@L["Summation"]</dt><dd>@L["Add branch actuals for additive measures such as sales or units processed."]</dd></div>
+                <div><dt><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "target")</span>@L["Combined rate"]</dt><dd>@L["Divide the combined actual count by the combined total count, then multiply by 100."]</dd></div>
+            </dl>
+            <div class="guide-info"><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "info")</span><p>@L["The actual rate describes what happened. The achievement score compares it with the target and is capped at 100%. A zero target has no achievement score in this example."]</p></div>
+        </details>
+    </section>
+    <section class="content-card appraisal-panel appraisal-calculator" id="guide-feedback" aria-labelledby="guide-feedback-title">
+        <h2 id="guide-feedback-title" tabindex="-1">@L["360° feedback"]</h2>
+        <ol class="guide-feedback-steps">
+            <li><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "target")</span><h3>@L["Average by perspective"]</h3><p>@L["Each reviewer perspective is averaged separately."]</p><span class="guide-chip">@L["3, 4, 5 → 4 out of 5"]</span></li>
+            <li><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user-check")</span><h3>@L["Minimum 3 submitted reviews per perspective"]</h3><p>@L["A perspective needs at least 3 submitted reviews to appear."]</p></li>
+            <li><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "lock")</span><h3>@L["Shown only in the confidential summary"]</h3><p>@L["Averages appear only in the confidential summary."]</p></li>
+        </ol>
+        <div class="guide-info"><span class="guide-icon">@await Html.PartialAsync("_CorporateKpiIcon", "info")</span><p>@L["Corporate KPI and 360° feedback are separate from the official individual appraisal score."]</p></div>
+    </section>
+</div>

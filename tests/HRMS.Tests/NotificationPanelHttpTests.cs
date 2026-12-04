@@ -33,7 +33,8 @@ public sealed partial class NotificationTests
     {
         public Task<string> GetThemeAsync(CancellationToken ct = default) => Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct = default) => Task.FromResult(new SystemThemeState("blue", SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme, string? color, long? user, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme, string? color, long? user, CancellationToken ct = default) => throw new NotSupportedException();
     }
     [Fact]
     public async Task Real_notification_page_renders_both_panels_and_preserves_paging_ownership_CSRF_and_read_only_open()

@@ -69,7 +69,8 @@ public sealed class CompanyTimezoneSettingsTests(SqlServerFixture fixture) : ICl
         public Task<string> GetThemeAsync(CancellationToken ct = default) => Task.FromResult("blue");
         public Task<SystemThemeState> GetThemeStateAsync(CancellationToken ct = default) =>
             Task.FromResult(new SystemThemeState("blue", SystemThemes.DefaultCustomColor));
-        public Task SetThemeAsync(string theme, string? color, long? user, CancellationToken ct = default) =>
+        public Task<SystemThemeState> GetCompanyThemeAsync(long companyId, CancellationToken ct = default) => GetThemeStateAsync(ct);
+        public Task SetCompanyThemeAsync(long companyId, string theme, string? color, long? user, CancellationToken ct = default) =>
             throw new NotSupportedException();
     }
 
@@ -452,6 +453,7 @@ public sealed class CompanyTimezoneSettingsTests(SqlServerFixture fixture) : ICl
         builder.Services.AddScoped<ICurrentCompanyContext>(_ => new CurrentCompanyContext(http));
         builder.Services.AddScoped<ICompanyContextService, CompanyContextService>();
         builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
+        builder.Services.AddScoped<AppearanceService>();
         builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
         builder.Services.AddScoped<IHrmsAuditWriter>(sp => new HrmsAuditWriter(sp.GetRequiredService<HrmsDbContext>(), http));
         builder.Services.AddScoped<HrSetupWriteService>();

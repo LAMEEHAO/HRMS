@@ -47,11 +47,6 @@ public sealed class AccessRightSetupModel(
             && !string.Equals(RouteData.Values["permissionEditor"]?.ToString(), CurrentModuleSlug, StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Dashboard/AccessRightSetup", new { roleDashboard, permissionEditor = CurrentModuleSlug, groupId = GroupId });
 
-        if (db is not null && (!db.CompanyAuthorizationEnabled || CurrentModuleSlug == "platform-access-rights"))
-        {
-            await SystemThemeAccess.EnsureActionSeededAsync(db, navigationCache, cancellationToken);
-        }
-
         await LoadAsync(cancellationToken);
         return Page();
     }

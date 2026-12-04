@@ -2,7 +2,7 @@
 @{
     var review = Model.Detail!;
     var canRead = !review.Legacy && Model.Actor.EmployeeId != review.EmployeeId && Model.Actor.Access.AllowedActions.Contains("appraisal.private_notes");
-    var canEdit = canRead && !review.Legacy && review.State is not ("FINALIZED" or "ACKNOWLEDGED" or "CANCELLED")
+    var canEdit = canRead && !review.Legacy && review.State is not ("FINALIZED" or "RELEASED" or "ACKNOWLEDGED" or "CANCELLED")
         && Model.Can("edit", "private_notes");
 }
 <section class="staff-detail-card staff-private-note">

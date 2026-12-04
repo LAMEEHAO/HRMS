@@ -13,15 +13,15 @@
     var facets = Model.StaffFacets;
     var tiles = new[]
     {
-        ("progress", "Active", "list", facets.Where(x => x.Stage is not ("FINALIZED" or "ACKNOWLEDGED" or "CANCELLED" or "HISTORICAL")).Sum(x => x.Count)),
+        ("progress", "Active", "list", facets.Where(x => x.Stage is not ("RELEASED" or "ACKNOWLEDGED" or "CANCELLED" or "HISTORICAL")).Sum(x => x.Count)),
         ("action", "Needs action", "draft", facets.Where(x => x.Actionable).Sum(x => x.Count)),
         ("overdue", "Overdue", "overdue", facets.Where(x => x.Overdue).Sum(x => x.Count)),
-        ("completed", "Completed", "met", facets.Where(x => x.Stage is "FINALIZED" or "ACKNOWLEDGED").Sum(x => x.Count))
+        ("completed", "Completed", "met", facets.Where(x => x.Stage is "RELEASED" or "ACKNOWLEDGED").Sum(x => x.Count))
     };
     var stages = new (string Key, string Label)[]
     {
         ("", "All"), ("GOALS", "Goals"), ("SELF_ASSESSMENT", "Self Assessment"),
-        ("MANAGER_REVIEW", "Manager Review"), ("FINALIZED", "Finalized"), ("ACKNOWLEDGED", "Acknowledged")
+        ("MANAGER_REVIEW", "Manager Review"), ("RELEASED", "Finalized"), ("ACKNOWLEDGED", "Acknowledged")
     };
     if (!stages.Any(item => item.Key == stage) && stage.Length > 0)
         stages = [.. stages, (stage, AppraisalsModel.Label(stage))];
@@ -32,7 +32,7 @@
     {
         "GOAL_DRAFT" => Model.Can("edit", "goals.submit"),
         "SELF_ASSESSMENT" => Model.Can("edit", "self.submit"),
-        "FINALIZED" => Model.Can("edit", "acknowledge"),
+        "RELEASED" => Model.Can("edit", "acknowledge"),
         _ => false
     });
     string Action(AppraisalListRow row) => row.State switch
@@ -40,8 +40,8 @@
         "GOAL_DRAFT" when CanAct(row) => "Continue goal setting",
         "GOAL_DRAFT" or "GOALS_PENDING" => "View goals",
         "SELF_ASSESSMENT" when CanAct(row) => "Continue self-assessment",
-        "FINALIZED" when CanAct(row) => "Acknowledge result",
-        "FINALIZED" or "ACKNOWLEDGED" => "View result",
+        "RELEASED" when CanAct(row) => "Acknowledge result",
+        "RELEASED" or "ACKNOWLEDGED" => "View result",
         "HISTORICAL" when row.ReleasedScore.HasValue => "View result",
         _ => "View scorecard"
     };
@@ -49,8 +49,8 @@
     {
         "GOAL_DRAFT" or "GOALS_PENDING" => "#appraisal-goals",
         "SELF_ASSESSMENT" when CanAct(row) => "#appraisal-self",
-        "FINALIZED" when CanAct(row) => "#appraisal-action-acknowledge",
-        "FINALIZED" or "ACKNOWLEDGED" => "#appraisal-result",
+        "RELEASED" when CanAct(row) => "#appraisal-action-acknowledge",
+        "RELEASED" or "ACKNOWLEDGED" => "#appraisal-result",
         _ => ""
     });
 }
@@ -65,7 +65,7 @@
                     {
                         <span class="score-pill" data-tone="@tone">@await Html.PartialAsync("_CorporateKpiIcon", urgency < 0 ? "overdue" : "calendar") @(urgency == -1 ? L["1 day overdue"] : urgency < 0 ? L["{0} days overdue", -urgency] : L["Due {0}", $"{focus.Due:dd MMM yyyy}"])</span>
                     }
-                    <h2 id="score-focus-title">@(L[focus.State switch { "GOAL_DRAFT" => "Finalise your goals", "FINALIZED" => "Acknowledge result", _ => "Complete self-assessment" }].Value.Replace('-', '‑'))</h2>
+                    <h2 id="score-focus-title">@(L[focus.State switch { "GOAL_DRAFT" => "Finalise your goals", "RELEASED" => "Acknowledge result", _ => "Complete self-assessment" }].Value.Replace('-', '‑'))</h2>
                     <p>@focus.Cycle</p>
                     <a class="dashboard-button company-primary-button" data-smooth-navigation="off" href="@Open(focus)">@L[Action(focus)] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
                 }
@@ -140,13 +140,13 @@
         </div>
     </section>
 
-    <nav class="score-tiles" aria-label="@L["Filter scorecards by priority"]">
+    <nav class="score-tiles appraisal-metric-grid" aria-label="@L["Filter scorecards by priority"]">
         @foreach (var (key, label, icon, count) in tiles)
         {
             var selected = key == filter;
-            <a class="score-surface score-tile" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="@key" role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
-                <span class="score-icon" data-tone="@key">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
-                <span><strong data-score-count="@count">@count</strong><small>@L[label]</small></span>
+            <a class="score-surface score-tile appraisal-metric" href="@Model.MyScorecardLink(selected ? null : key, stage)" data-score-link data-score-control="@key" role="button" aria-pressed="@selected.ToString().ToLowerInvariant()" data-empty="@((count == 0).ToString().ToLowerInvariant())">
+                <span class="score-icon appraisal-metric-icon" data-tone="@key">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L[label]</small><strong data-score-count="@count">@count</strong></span>
             </a>
         }
     </nav>

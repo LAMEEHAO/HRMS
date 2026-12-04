@@ -9,7 +9,8 @@
         ("SELF_ASSESSMENT", L["Self-assessment"].Value),
         ("MANAGER_REVIEW", L["Manager review"].Value),
         ("HR_REVIEW", L["HR finalization"].Value),
-        ("FINALIZED", L["Results released"].Value),
+        ("FINALIZED", L["Finalized"].Value),
+        ("RELEASED", L["Results released"].Value),
         ("ACKNOWLEDGED", L["Acknowledged"].Value)
     };
     var current = Model.Legacy ? -1 : Array.FindIndex(stages, stage => stage.State == Model.State);
@@ -26,8 +27,8 @@
         (_, "SELF_ASSESSMENT") when cycleOpen && pageModel.Can("edit") => (L["Record your achievements and complete your self-assessment."].Value, L["Open self-assessment"].Value, "#appraisal-self"),
         (_, "MANAGER_REVIEW") => (L["Your manager is completing the review."].Value, L["View appraisal"].Value, ""),
         (_, "HR_REVIEW") => (L["Your review is with HR for finalization."].Value, L["View appraisal"].Value, ""),
-        (_, "FINALIZED") when (cycleOpen || Model.CycleState == "CLOSED") && pageModel.Can("edit", "acknowledge") => (L["Read the released result, then acknowledge it."].Value, L["Review and acknowledge"].Value, "#appraisal-result"),
-        (_, "FINALIZED") => (L["Your appraisal result is available."].Value, L["View result"].Value, ""),
+        (_, "RELEASED") when (cycleOpen || Model.CycleState == "CLOSED") && pageModel.Can("edit", "acknowledge") => (L["Read the released result, then acknowledge it."].Value, L["Review and acknowledge"].Value, "#appraisal-result"),
+        (_, "RELEASED") => (L["Your appraisal result is available."].Value, L["View result"].Value, ""),
         (_, "ACKNOWLEDGED") => (L["You have acknowledged your result."].Value, L["View appraisal"].Value, ""),
         (_, "CANCELLED") => (L["This review was cancelled."].Value, L["View appraisal"].Value, ""),
         _ => (L["Open your appraisal to see the recorded details."].Value, L["View appraisal"].Value, "")

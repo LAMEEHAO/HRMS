@@ -44,18 +44,18 @@
 .hrms-toast.is-visible { opacity: 1; transform: translate3d(0, 0, 0); }
 .hrms-toast-success {
     --toast-color: #0d7042;
-    --toast-background: #eaf9f1;
-    --toast-border: #ccefdc;
+    --toast-background: light-dark(#eaf9f1, color-mix(in srgb, #eaf9f1 12%, #161d29));
+    --toast-border: light-dark(#ccefdc, var(--appearance-dark-border, #3d485c));
 }
 .hrms-toast-error {
     --toast-color: #a93a34;
-    --toast-background: #fff0ef;
-    --toast-border: #f5d0cd;
+    --toast-background: light-dark(#fff0ef, color-mix(in srgb, #fff0ef 12%, #161d29));
+    --toast-border: light-dark(#f5d0cd, var(--appearance-dark-border, #3d485c));
 }
 .hrms-toast-warning {
     --toast-color: #aa6925;
-    --toast-background: #fff7e8;
-    --toast-border: #f2dfbd;
+    --toast-background: light-dark(#fff7e8, color-mix(in srgb, #fff7e8 12%, #161d29));
+    --toast-border: light-dark(#f2dfbd, var(--appearance-dark-border, #3d485c));
 }
 .hrms-toast-icon {
     display: none;

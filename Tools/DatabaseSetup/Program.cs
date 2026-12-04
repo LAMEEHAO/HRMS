@@ -12,6 +12,7 @@ const string UserSecretsId = "hqhrms-local-development";
 
 var projectDirectory = ReadArgument(args, "--project-dir") ?? Directory.GetCurrentDirectory();
 projectDirectory = Path.GetFullPath(projectDirectory);
+var kpiLeaveIntegration = args.Contains("--kpi-leave-integration", StringComparer.OrdinalIgnoreCase);
 var verifyOnly = args.Contains("--verify-only", StringComparer.OrdinalIgnoreCase);
 var recruitmentOnly = args.Contains("--recruitment-only", StringComparer.OrdinalIgnoreCase);
 var sharedDocumentsOnly = args.Contains("--shared-documents-only", StringComparer.OrdinalIgnoreCase);
@@ -166,7 +167,7 @@ verificationScripts = verificationScripts.Append("Database/120_VerifyInterviewOn
 setupScripts = setupScripts.Append("Database/121_OfferApprovalDepartmentRouting.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/121_VerifyOfferApprovalDepartmentRouting.sql").ToArray();
 setupScripts = setupScripts.Append("Database/122_RetireOnboarding.sql").Append("Database/133_RecruitmentFormVersioning.sql").Append("Database/181_RecruitmentFillUpSyncExtensions.sql").Append("Database/183_RestoreVacancyApprovalCapability.sql").Append("Database/185_OfferLetterTemplatesModule.sql").Append("Database/189_UserLanguagePreference.sql").Append("Database/190_EmailTemplateLanguages.sql").Append("Database/187_RecruitmentRestrictedRolesModule.sql").Append("Database/190_RelocateOnboardingUserGroupsAndEmailDeliveryToSystemSetup.sql").Append("Database/195_EmailTemplateImages.sql").ToArray();
-setupScripts = setupScripts.Append("Database/208_UseEmployeeListCreatePermission.sql").Append("Database/209_Communications.sql").Append("Database/210_OfferLetterPdfAndTemplates.sql").Append("Database/211_CommunicationAudienceAndAcknowledgements.sql").Append("Database/214_EnableMyStatutorySelfEdit.sql").ToArray();
+setupScripts = setupScripts.Append("Database/208_UseEmployeeListCreatePermission.sql").Append("Database/209_Communications.sql").Append("Database/210_OfferLetterPdfAndTemplates.sql").Append("Database/211_CommunicationAudienceAndAcknowledgements.sql").Append("Database/212_AppraisalResultRelease.sql").Append("Database/213_AppraisalCycleManagers.sql").Append("Database/214_CompanyAppearance.sql").Append("Database/215_CalculationGuideModule.sql").Append("Database/216_MoveCalculationGuideToHrAudit.sql").Append("Database/214_EnableMyStatutorySelfEdit.sql").Append("Database/217_RetireGlobalPalettePermission.sql").ToArray();
 verificationScripts = verificationScripts.Append("Database/122_VerifyRetireOnboarding.sql").Append("Database/134_VerifyRecruitmentFormVersioning.sql").Append("Database/182_VerifyRecruitmentFillUpSyncExtensions.sql").Append("Database/184_VerifyVacancyApprovalCapability.sql").Append("Database/186_VerifyOfferLetterTemplatesModule.sql").Append("Database/188_VerifyRecruitmentRestrictedRolesModule.sql").Append("Database/191_VerifyRelocateOnboardingUserGroupsAndEmailDeliveryToSystemSetup.sql").Append("Database/215_VerifyMyStatutorySelfEdit.sql").ToArray();
 // Interview changes are deliberately opt-in; normal setup must not deploy them implicitly.
 if(interviewOnly)
@@ -190,9 +191,36 @@ if (systemNameRetirementOnly && string.IsNullOrWhiteSpace(customScript)) scripts
 if (assetIconOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("087_") || Path.GetFileName(path).StartsWith("088_"));
 if (notificationsOnly && string.IsNullOrWhiteSpace(customScript)) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("089_") || Path.GetFileName(path).StartsWith("090_"));
 if (recruitmentArchiveOnly) scripts = scripts.Where(path => Path.GetFileName(path).StartsWith("091_") || Path.GetFileName(path).StartsWith("092_"));
-if (rehearsal && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly && string.IsNullOrWhiteSpace(customScript))
+if (kpiLeaveIntegration)
+{
+    if (recruitmentOnly || sharedDocumentsOnly || systemNameRetirementOnly || assetIconOnly
+        || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly
+        || hrReviewOnly || !string.IsNullOrWhiteSpace(customScript))
+        throw new InvalidOperationException("KPI and leave integration must run on its own.");
+
+    string[] integrationVerification =
+    [
+        "Database/215_VerifyMyStatutorySelfEdit.sql",
+        "Database/218_VerifyKpiLeaveIntegration.sql"
+    ];
+    string[] integrationSetup =
+    [
+        "Database/212_AppraisalResultRelease.sql",
+        "Database/213_AppraisalCycleManagers.sql",
+        "Database/214_CompanyAppearance.sql",
+        "Database/215_CalculationGuideModule.sql",
+        "Database/216_MoveCalculationGuideToHrAudit.sql",
+        "Database/214_EnableMyStatutorySelfEdit.sql",
+        "Database/217_RetireGlobalPalettePermission.sql",
+        "Database/Leave/181_LeaveCarryForwardElections.sql",
+        "Database/Leave/StoredProcedures/Leave/EntitledLeavesCalcRules.sql",
+        "Database/Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql"
+    ];
+    scripts = verifyOnly ? integrationVerification : integrationSetup.Concat(integrationVerification);
+}
+if (rehearsal && !kpiLeaveIntegration && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly && string.IsNullOrWhiteSpace(customScript))
     throw new InvalidOperationException("Rehearsal requires a scoped setup option.");
-await using var rehearsalTransaction = rehearsal || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly || hrReviewOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+await using var rehearsalTransaction = rehearsal || kpiLeaveIntegration || systemNameRetirementOnly || assetIconOnly || notificationsOnly || recruitmentArchiveOnly || interviewOnly || combinedRequisitionOnly || hrReviewOnly ? (SqlTransaction)await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
 if (hrReviewOnly && !verifyOnly)
 {
     await using var approve = new SqlCommand("EXEC sys.sp_set_session_context @key=N'HRMS_HrReviewApproved',@value=1", connection, rehearsalTransaction);
@@ -295,7 +323,7 @@ if (rehearsalTransaction is not null)
     else await rehearsalTransaction.CommitAsync();
 }
 
-if (!verifyOnly && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly)
+if (!verifyOnly && !kpiLeaveIntegration && !recruitmentOnly && !sharedDocumentsOnly && !systemNameRetirementOnly && !assetIconOnly && !notificationsOnly && !recruitmentArchiveOnly && !interviewOnly && !combinedRequisitionOnly && !hrReviewOnly)
 {
     var services = new ServiceCollection();
     services.AddLogging();

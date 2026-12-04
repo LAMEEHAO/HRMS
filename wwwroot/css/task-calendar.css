@@ -14,7 +14,7 @@
 .task-day.is-outside { background: var(--dash-canvas); color: var(--dash-muted); }
 .task-day.is-today, .task-day.is-drop-target { background: var(--dash-blue-soft); }
 .task-day-number { display: inline-grid; place-items: center; color: inherit; min-width: 24px; height: 25px; font-weight: 700; }
-a.task-day-number:hover, .is-today .task-day-number { color: white; background: var(--dash-blue); border-radius: 7px; }
+a.task-day-number:hover, .is-today .task-day-number { color: light-dark(white, #11151e); background: var(--dash-blue); border-radius: 7px; }
 .task-today { color: var(--dash-blue-dark); font-size: .68rem; font-weight: 700; }
 .task-chip { display: flex; align-items: center; gap: 5px; margin: 4px 0; padding: 5px; border-radius: 7px; color: var(--dash-blue-dark); background: var(--dash-blue-soft); min-width: 0; font-size: .74rem; transition: filter 200ms ease-out; }
 .task-chip:hover { filter: brightness(.94); }

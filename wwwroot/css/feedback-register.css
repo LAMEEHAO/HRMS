@@ -1,14 +1,13 @@
 /* Theme accents and shared light surfaces for 360° Appraisal. */
 :root {
-    --fb-register-canvas: color-mix(in srgb, var(--dash-canvas) 94%, var(--dash-blue));
-    --fb-register-surface: #fff;
-    --fb-register-border: #e2e5ee;
+    --fb-register-surface: light-dark(#fff, var(--appearance-dark-surface, #1b2230));
+    --fb-register-border: light-dark(#e2e5ee, var(--appearance-dark-border, #3d485c));
     --fb-register-shadow: 0 1px 3px rgb(16 24 40 / .08);
-    --fb-register-ink: #182230;
-    --fb-register-muted: #626b7a;
-    --fb-register-disabled: #6b7280;
-    --fb-register-header: #f4f6fa;
-    --fb-register-divider: #eef0f5;
+    --fb-register-ink: light-dark(#182230, var(--appearance-dark-ink, #edf1f8));
+    --fb-register-muted: light-dark(#626b7a, var(--appearance-dark-muted, #b4bed0));
+    --fb-register-disabled: light-dark(#6b7280, var(--appearance-dark-muted, #b4bed0));
+    --fb-register-header: light-dark(#f4f6fa, var(--appearance-dark-subtle, #252e3d));
+    --fb-register-divider: light-dark(#eef0f5, var(--appearance-dark-border, #3d485c));
     --fb-register-hover: color-mix(in srgb, var(--dash-blue) 4%, var(--fb-register-surface));
     --fb-register-accent: var(--dash-blue-dark);
     --fb-register-glow: 0 0 0 3px color-mix(in srgb, var(--dash-blue) 15%, transparent);
@@ -17,17 +16,17 @@
     --fb-register-accent-fill: color-mix(in srgb, var(--dash-blue) 16%, var(--fb-register-surface));
     --fb-register-accent-text: color-mix(in srgb, var(--fb-register-accent) 78%, var(--fb-register-ink));
     --fb-register-accent-border: color-mix(in srgb, var(--dash-blue) 34%, var(--fb-register-surface));
-    --fb-register-green-fill: #dcf4e8;
-    --fb-register-green-text: #145638;
-    --fb-register-green-border: #a6d4bb;
-    --fb-register-gray-fill: #f0f2f6;
-    --fb-register-gray-text: #374151;
-    --fb-register-gray-border: #c9cfd9;
-    --fb-register-red-fill: #fde9e8;
-    --fb-register-red-text: #8a211c;
-    --fb-register-red-border: #eeb8b4;
-    --fb-register-amber-fill: #fff0d4;
-    --fb-register-amber-text: #744209;
+    --fb-register-green-fill: light-dark(#dcf4e8, color-mix(in srgb, #dcf4e8 12%, #161d29));
+    --fb-register-green-text: light-dark(#145638, color-mix(in srgb, #145638 29%, #edf1f8));
+    --fb-register-green-border: light-dark(#a6d4bb, var(--appearance-dark-border, #3d485c));
+    --fb-register-gray-fill: light-dark(#f0f2f6, var(--appearance-dark-subtle, #252e3d));
+    --fb-register-gray-text: light-dark(#374151, var(--appearance-dark-muted, #b4bed0));
+    --fb-register-gray-border: light-dark(#c9cfd9, var(--appearance-dark-border, #3d485c));
+    --fb-register-red-fill: light-dark(#fde9e8, color-mix(in srgb, #fde9e8 12%, #161d29));
+    --fb-register-red-text: light-dark(#8a211c, color-mix(in srgb, #8a211c 29%, #edf1f8));
+    --fb-register-red-border: light-dark(#eeb8b4, var(--appearance-dark-border, #3d485c));
+    --fb-register-amber-fill: light-dark(#fff0d4, color-mix(in srgb, #fff0d4 12%, #161d29));
+    --fb-register-amber-text: light-dark(#744209, color-mix(in srgb, #744209 29%, #edf1f8));
     --fb-register-amber-border: #e8cb90;
 }
 
@@ -36,7 +35,7 @@ html[data-theme="custom"] {
     --fb-register-accent: color-mix(in srgb, var(--dash-blue) 32%, var(--fb-register-ink));
 }
 
-.dashboard-main:has(.feedback-register) { background: var(--fb-register-canvas); }
+.dashboard-main:has(.feedback-register) { background: var(--dash-canvas); }
 
 .feedback-page.feedback-register {
     --dash-blue: var(--fb-register-accent);

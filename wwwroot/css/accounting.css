@@ -16,7 +16,7 @@
 }
 .module-page .acc-danger-button {
   color: #b23a34;
-  border-color: #f2cfcc;
+  border-color: light-dark(#f2cfcc, var(--appearance-dark-border, #3d485c));
 }
 .module-page .acc-danger-button:hover {
   color: #fff;
@@ -140,7 +140,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  background: #fafbfe;
+  background: light-dark(#fafbfe, var(--appearance-dark-surface, #1b2230));
   border: 1px solid var(--dash-border);
   border-radius: 10px;
 }
@@ -168,7 +168,7 @@
   padding: 10px 12px;
   color: var(--dash-ink);
   text-decoration: none;
-  background: #fafbfe;
+  background: light-dark(#fafbfe, var(--appearance-dark-surface, #1b2230));
   border: 1px solid var(--dash-border);
   border-radius: 10px;
 }
@@ -217,8 +217,8 @@
   width: 100%;
   margin: 0 0 20px;
   padding: 0;
-  background: #ffffff;
-  border: 1px solid #dbe2ee;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  border: 1px solid light-dark(#dbe2ee, var(--appearance-dark-border, #3d485c));
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.035);
@@ -234,8 +234,8 @@
   min-height: 54px;
   cursor: pointer;
   list-style: none;
-  background: #f8fafc;
-  color: #1e293b;
+  background: light-dark(#f8fafc, var(--appearance-dark-subtle, #252e3d));
+  color: light-dark(#1e293b, var(--appearance-dark-ink, #edf1f8));
   transition: background 0.2s ease;
 }
 
@@ -252,7 +252,7 @@
   height: 26px;
   flex-shrink: 0;
   border-radius: 7px;
-  background: #eef2ff;
+  background: light-dark(#eef2ff, var(--appearance-dark-subtle, #252e3d));
   color: #4f46e5;
   font-size: 20px;
   font-weight: 600;
@@ -261,8 +261,8 @@
 }
 
 .acc-import[open] > summary {
-  background: #f1f5ff;
-  border-bottom: 1px solid #dbe2ee;
+  background: light-dark(#f1f5ff, var(--appearance-dark-subtle, #252e3d));
+  border-bottom: 1px solid light-dark(#dbe2ee, var(--appearance-dark-border, #3d485c));
 }
 
 .acc-import[open] > summary::after {
@@ -270,26 +270,26 @@
 }
 
 .acc-import > summary:hover {
-  background: #eef2ff;
+  background: light-dark(#eef2ff, var(--appearance-dark-subtle, #252e3d));
 }
 
 .acc-import > summary strong {
   font-size: 14px;
   font-weight: 650;
-  color: #334155;
+  color: light-dark(#334155, var(--appearance-dark-muted, #b4bed0));
 }
 
 /* Instructions */
 .acc-import > .module-note {
   margin: 0;
   padding: 16px 20px 12px;
-  color: #64748b;
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
   font-size: 13px;
   line-height: 1.7;
 }
 
 .acc-import .module-note strong {
-  color: #334155;
+  color: light-dark(#334155, var(--appearance-dark-muted, #b4bed0));
   font-weight: 600;
 }
 
@@ -324,10 +324,10 @@
   min-width: 200px;
   min-height: 42px;
   padding: 9px 34px 9px 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
   border-radius: 8px;
-  background-color: #ffffff;
-  color: #334155;
+  background-color: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  color: light-dark(#334155, var(--appearance-dark-muted, #b4bed0));
   font-family: inherit;
   font-size: 13px;
   outline: none;
@@ -347,10 +347,10 @@
   min-width: 200px;
   min-height: 42px;
   padding: 5px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid light-dark(#cbd5e1, var(--appearance-dark-border, #3d485c));
   border-radius: 8px;
-  background: #ffffff;
-  color: #64748b;
+  background: light-dark(#ffffff, var(--appearance-dark-surface, #1b2230));
+  color: light-dark(#64748b, var(--appearance-dark-muted, #b4bed0));
   font-family: inherit;
   font-size: 12px;
 }
@@ -360,7 +360,7 @@
   padding: 7px 12px;
   border: none;
   border-radius: 6px;
-  background: #eef2ff;
+  background: light-dark(#eef2ff, var(--appearance-dark-subtle, #252e3d));
   color: #4338ca;
   font-size: 12px;
   font-weight: 600;
@@ -369,7 +369,7 @@
 }
 
 .acc-import form input[type="file"]::file-selector-button:hover {
-  background: #e0e7ff;
+  background: light-dark(#e0e7ff, var(--appearance-dark-subtle, #252e3d));
 }
 
 .acc-import form input[type="file"]:focus,
@@ -385,7 +385,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: #475569;
+  color: light-dark(#475569, var(--appearance-dark-muted, #b4bed0));
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
@@ -444,7 +444,7 @@
 .acc-import .module-alert-list {
   margin: 10px 0 0;
   padding-left: 20px;
-  color: #991b1b;
+  color: light-dark(#991b1b, color-mix(in srgb, #991b1b 29%, #edf1f8));
   font-size: 12px;
   line-height: 1.7;
 }

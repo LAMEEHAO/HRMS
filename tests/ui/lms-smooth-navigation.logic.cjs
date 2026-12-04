@@ -157,6 +157,7 @@ test('sidebar navigation redirecting from /Dashboard/.../module/courses-training
         URLSearchParams,
         HTMLFormElement: DomElement,
         AbortController,
+        MutationObserver: class { observe() {} disconnect() {} },
         DOMParser: class { parseFromString() { return nextDocument; } },
         CustomEvent: class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } },
         FormData

@@ -1,6 +1,7 @@
 (() => {
-    function attach() {
-        const participants = document.querySelector('[data-cycle-participants]');
+    function attach(event) {
+        const root = event?.type === 'hrms:assignment-management-ready' ? event.target : document;
+        const participants = root.querySelector('[data-cycle-participants]');
         if (!participants || participants.dataset.attached) return;
         participants.dataset.attached = 'true';
 
@@ -29,7 +30,7 @@
         }
 
         for (const trigger of participants.querySelectorAll('.cycle-more-actions')) {
-            const menu = document.getElementById(trigger.getAttribute('aria-controls'));
+            const menu = participants.querySelector('#' + CSS.escape(trigger.getAttribute('aria-controls')));
             const items = [...menu.querySelectorAll('[role="menuitem"]')];
             let focusLast = false;
             const position = () => {
@@ -93,7 +94,7 @@
             const trigger = event.target.closest('[data-cycle-open]');
             const row = event.target.closest('[data-dialog]');
             if (!trigger && (!row || event.target.closest('button,a,input,select,[popover]'))) return;
-            const dialog = document.getElementById(trigger?.dataset.cycleOpen ?? row.dataset.dialog);
+            const dialog = participants.querySelector('#' + CSS.escape(trigger?.dataset.cycleOpen ?? row.dataset.dialog));
             if (!dialog?.showModal || dialog.open) return;
             const openMenu = trigger?.closest('.cycle-actions-menu');
             if (openMenu) {
@@ -122,6 +123,7 @@
             refresh();
         }
 
+        if (participants.closest('[data-assignment-management-dialog]')) return;
         const saveKey = 'appraisal-participant-save:' + location.pathname + location.search;
         try {
             const savedId = sessionStorage.getItem(saveKey);
@@ -146,4 +148,5 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
     else attach();
     document.addEventListener('hrms:page-ready', attach);
+    document.addEventListener('hrms:assignment-management-ready', attach);
 })();

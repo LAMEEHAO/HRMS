@@ -1,0 +1,190 @@
+.calculation-guide-page {
+    --guide-accent: var(--dash-blue);
+    --guide-ink: var(--dash-blue-dark);
+    --guide-secondary: color-mix(in srgb, #79c7bf 82%, var(--guide-accent));
+    --guide-tint: var(--dash-blue-soft);
+    --guide-line: var(--dash-border);
+    --guide-track: var(--dash-accent-border);
+    --guide-control-line: color-mix(in srgb, var(--dash-muted) 60%, var(--dash-surface));
+    --guide-sticky: var(--topbar-height, 80px);
+}
+.guide-page-heading { margin: 14px 0 18px; }
+.guide-page-heading h1 { margin: 0 0 4px; font-size: clamp(26px, 3vw, 38px); }
+.guide-page-heading p { margin: 0; color: var(--dash-muted); }
+.appraisal-guide { display: grid; gap: 22px; width: 100%; min-width: 0; }
+.appraisal-guide [hidden] { display: none !important; }
+.appraisal-guide :is(h2, h3, p, dl, ol, dd) { margin: 0; }
+.appraisal-guide svg { width: 17px; height: 17px; flex: none; }
+.appraisal-guide .appraisal-calculator {
+    display: grid; gap: 20px; width: 100%; min-width: 0; box-sizing: border-box;
+    border: 1px solid var(--guide-line); background: var(--dash-surface);
+    padding: clamp(14px, 2.2vw, 28px); scroll-margin-top: calc(var(--guide-sticky) + 60px);
+}
+.guide-info {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+    background: var(--guide-tint); color: var(--guide-ink); border-radius: 12px;
+}
+.appraisal-guide .guide-info p { color: inherit; }
+.guide-icon {
+    display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px;
+    background: var(--guide-tint); color: var(--guide-ink); border-radius: 10px;
+}
+.guide-sections {
+    display: flex; position: sticky; top: var(--guide-sticky); z-index: 4; gap: 6px; padding: 6px 4px;
+    justify-self: stretch; width: 100%; box-sizing: border-box;
+    border-bottom: 1px solid var(--guide-line); background: var(--dash-canvas);
+}
+.guide-sections a {
+    position: relative; z-index: 1; padding: 7px clamp(5px, 1.2vw, 13px); border-radius: 8px;
+    color: var(--dash-ink); font-size: clamp(11px, 1.35vw, 14px); font-weight: 600;
+    white-space: nowrap; text-decoration: none;
+}
+.guide-sections a[aria-current] { color: light-dark(#fff, #11151e); background: var(--guide-accent); }
+.guide-section-indicator {
+    position: absolute; bottom: 1px; height: 2px; inset-inline-start: 0; width: var(--guide-indicator-width, 0);
+    transform: translateX(var(--guide-indicator-left, 0)); background: var(--guide-accent);
+    border-radius: 8px; transition: transform 180ms ease-out, width 180ms ease-out;
+}
+.appraisal-guide-heading, .guide-actions, .appraisal-guide-toolbar, .appraisal-guide-branch-result {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.appraisal-guide .appraisal-guide-heading h2 { margin: 0; }
+.guide-columns { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; min-width: 0; }
+.appraisal-guide-controls, .appraisal-guide-input, .guide-branch-inputs { display: grid; gap: 7px; min-width: 0; }
+.guide-branch-inputs { gap: 16px; }
+.appraisal-guide-controls { gap: 8px; }
+.appraisal-guide-input { gap: 3px; --guide-percent-width: 72px; }
+.guide-slider-row { display: flex; align-items: center; gap: 6px; }
+.guide-slider { display: grid; flex: 1; min-width: 0; }
+.calculation-guide-page .guide-slider-row input[data-score-number] {
+    flex: 0 0 var(--guide-percent-width); width: var(--guide-percent-width);
+    min-height: 32px; padding: 4px 6px; text-align: center;
+    appearance: textfield; font-variant-numeric: tabular-nums;
+}
+.guide-slider-row input[data-score-number]::-webkit-inner-spin-button,
+.guide-slider-row input[data-score-number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.appraisal-guide-input label, .appraisal-guide-toolbar label { font-weight: 650; }
+.appraisal-guide small { color: var(--dash-muted); font-size: 12px; }
+.appraisal-guide input { min-width: 0; max-width: 100%; accent-color: var(--guide-accent); }
+.appraisal-guide input[type=number] {
+    width: 100%; box-sizing: border-box; border: 1px solid var(--guide-control-line); border-radius: 8px;
+    background: var(--dash-surface); color: var(--dash-ink); padding: 6px 8px;
+}
+.calculation-guide-page .guide-slider input[type=range] { border: 0; border-radius: 0; padding: 0; min-height: 0; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+.guide-slider input::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(to right, var(--guide-accent) var(--guide-range, 0%), var(--guide-track) 0); }
+.guide-slider input::-webkit-slider-thumb {
+    appearance: none; margin-top: -5px; width: 18px; height: 18px;
+    border: 2px solid var(--dash-surface); border-radius: 50%; background: var(--guide-accent); box-shadow: 0 0 0 1px var(--guide-accent);
+}
+.guide-slider input::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(to right, var(--guide-accent) var(--guide-range, 0%), var(--guide-track) 0); }
+.guide-slider input::-moz-range-thumb { width: 15px; height: 15px; border: 2px solid var(--dash-surface); border-radius: 50%; background: var(--guide-accent); box-shadow: 0 0 0 1px var(--guide-accent); }
+.guide-ticks { display: flex; justify-content: space-between; color: var(--dash-muted); font-size: 11px; }
+.guide-chip {
+    display: inline-flex; align-items: center; gap: 4px; justify-self: start;
+    padding: 3px 8px; border-radius: 999px; background: var(--guide-tint);
+    color: var(--guide-ink); font-size: 12px; font-weight: 650; white-space: nowrap;
+}
+.appraisal-guide .guide-icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; }
+.appraisal-guide button svg { vertical-align: middle; }
+.appraisal-guide-result {
+    position: sticky; top: calc(var(--guide-sticky) + 60px); align-self: start;
+    display: grid; gap: 11px; min-width: 0; padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--guide-line); color: var(--dash-ink);
+}
+.appraisal-guide-result > span { color: var(--dash-muted); font-size: 13px; font-weight: 650; }
+.appraisal-guide-result strong { color: var(--guide-ink); font-size: 36px; line-height: 1.1; }
+.appraisal-guide-result strong small { font-size: 15px; }
+.guide-gauge {
+    display: grid; place-items: center; justify-self: center; position: relative; width: 160px;
+    aspect-ratio: 1; border-radius: 50%;
+    background: conic-gradient(var(--guide-accent) var(--guide-gauge, 93.1%), var(--guide-track) 0);
+}
+.guide-gauge::before { content: ""; position: absolute; inset: 12px; border-radius: inherit; background: var(--dash-surface); }
+.guide-gauge strong { position: relative; font-size: 32px; text-align: center; font-variant-numeric: tabular-nums; }
+.guide-gauge strong small { display: block; margin-top: 4px; font-size: 14px; }
+.guide-gauge.is-counting [data-final-score] { position: absolute; clip-path: inset(50%); }
+.appraisal-guide-result dl > div {
+    display: flex; justify-content: space-between; align-items: center; gap: 5px;
+    padding: 5px 0; border-bottom: 1px solid var(--guide-line); white-space: nowrap; font-size: clamp(11px, 1.4vw, 14px);
+}
+.appraisal-guide-result dd { font-weight: 650; text-align: end; }
+.appraisal-guide-bar, .guide-track { display: flex; height: 8px; border-radius: 999px; background: var(--guide-track); }
+.appraisal-guide-bar { overflow: hidden; }
+.appraisal-guide-bar i:first-child, .guide-track i { background: var(--guide-accent); }
+.appraisal-guide-bar i:last-child { background: var(--guide-secondary); }
+.guide-contributions { width: 100%; border-collapse: collapse; white-space: nowrap; font-size: clamp(11px, 1.4vw, 14px); }
+.guide-contributions :is(th, td) { padding: 6px 4px; border-bottom: 1px solid var(--guide-line); text-align: end; }
+.guide-contributions th:first-child { text-align: start; padding-inline-start: 0; }
+.guide-contributions thead { color: var(--dash-muted); }
+.guide-contributions tbody th::before {
+    content: ""; display: inline-block; width: 8px; height: 8px;
+    margin-inline-end: 5px; border-radius: 50%; background: var(--guide-accent);
+}
+.guide-contributions tbody tr:last-child th::before { background: var(--guide-secondary); }
+[data-copy-status]:empty { display: none; }
+.guide-formula {
+    display: flex; justify-content: space-between; align-items: center; gap: 4px;
+    padding: 7px 9px; border-radius: 8px; background: var(--guide-tint); color: var(--guide-ink);
+    font-size: 13px; font-weight: 700; overflow-wrap: anywhere;
+}
+.appraisal-guide-toolbar { justify-content: flex-start; align-items: end; gap: 12px 16px; }
+.appraisal-guide .appraisal-guide-toolbar label {
+    display: grid; flex: 0 1 160px; gap: 6px; min-width: 0;
+    margin: 0; white-space: nowrap;
+}
+.appraisal-guide-toolbar [data-kpi-target] { width: 100%; min-width: 0; box-sizing: border-box; }
+.appraisal-guide-toolbar .guide-chip { min-height: 32px; box-sizing: border-box; margin-block-end: calc((2.8rem - 32px) / 2); }
+.appraisal-guide-toolbar [data-add-branch] { border: 1px solid var(--guide-control-line); color: var(--guide-ink); }
+.appraisal-guide-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 202px), 1fr)); gap: 10px; }
+.appraisal-guide-branch {
+    display: grid; gap: 9px; min-width: 0; padding: 10px;
+    border: 1px solid var(--guide-line); border-radius: 10px; background: var(--dash-canvas);
+}
+.guide-branch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.guide-branch-fields label { display: grid; gap: 4px; font-size: 13px; }
+.guide-track { position: relative; flex: 1; min-width: 0; }
+.guide-track i { width: var(--guide-rate, 0%); border-radius: inherit; }
+.guide-track::after {
+    content: ""; position: absolute; inset-block: -2px; left: var(--guide-target, 90%);
+    width: 2px; background: color-mix(in srgb, var(--dash-amber) 55%, var(--dash-ink)); transform: translateX(-1px);
+}
+.guide-track[data-invalid]::after { display: none; }
+.guide-met { color: color-mix(in srgb, var(--dash-green) 35%, var(--dash-ink)); background: color-mix(in srgb, var(--dash-green) 12%, var(--dash-surface)); }
+.guide-missed { color: color-mix(in srgb, var(--dash-amber) 35%, var(--dash-ink)); background: color-mix(in srgb, var(--dash-amber) 16%, var(--dash-surface)); }
+.appraisal-guide :is([data-guide-validation], [data-zero-total], input[aria-invalid=true]) { color: light-dark(#9e251c, color-mix(in srgb, #9e251c 29%, #edf1f8)); font-size: 13px; }
+.guide-rollups { border-top: 1px solid var(--guide-line); padding-top: 12px; }
+.guide-rollups summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 650; list-style: none; padding: 4px; }
+.guide-rollups summary::-webkit-details-marker { display: none; }
+.guide-rollups summary svg { transition: transform 180ms ease-out; }
+.guide-rollups[open] summary svg { transform: rotate(180deg); }
+.appraisal-guide-methods, .guide-feedback-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.appraisal-guide .appraisal-guide-methods { margin: 12px 0; }
+.guide-feedback-steps { list-style: none; padding: 0; }
+.appraisal-guide-methods > div, .guide-feedback-steps li {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px 10px; align-content: start;
+    padding: 16px; border: 1px solid var(--guide-line); border-radius: 12px; background: var(--dash-surface);
+}
+.appraisal-guide-methods dt { display: flex; align-items: center; gap: 10px; grid-column: 1 / -1; }
+.appraisal-guide-methods dt, .guide-feedback-steps h3 { font-weight: 700; font-size: 15px; }
+.guide-feedback-steps h3 { align-self: center; }
+.appraisal-guide-methods dd, .guide-feedback-steps :is(p, .guide-chip) { grid-column: 1 / -1; }
+.appraisal-guide-methods dd, .appraisal-guide .guide-feedback-steps p, .appraisal-guide .guide-info p { font-size: 14px; }
+.appraisal-guide-methods dd, .appraisal-guide .guide-feedback-steps p { color: var(--dash-muted); }
+.appraisal-guide :focus-visible { outline: 2px solid var(--guide-accent); outline-offset: 2px; }
+
+@media (max-width: 1050px) {
+    .guide-columns { grid-template-columns: minmax(0, 1fr) minmax(240px, 360px); }
+}
+@media (max-width: 899px) {
+    .guide-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .appraisal-guide-result { position: static; padding: 14px 0 0; border: 0; border-top: 1px solid var(--guide-line); }
+}
+@media (max-width: 540px) {
+    .appraisal-guide-methods, .guide-feedback-steps { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    .appraisal-guide { gap: 12px; }
+    .guide-sections { justify-self: stretch; justify-content: space-between; gap: 0; }
+    .guide-sections a { padding-inline: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .guide-section-indicator, .guide-rollups summary svg { transition: none; }
+}

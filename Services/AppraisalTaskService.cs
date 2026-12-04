@@ -116,7 +116,7 @@ public sealed class AppraisalTaskService(HrmsDbContext db, ICompanyTimeService t
             if (employees.Contains(a.SupervisorId) && a.SupervisorId != a.EmployeeId && c.ManagerDue is { } managerDue)
                 result.Add(new(a.Id, c.Id, a.SupervisorId, "Manager review", managerDue, a.SupervisorSubmittedAt, "team-appraisals"));
             if (a.AssignedHrEmployeeId is long hr && hr != a.EmployeeId && employees.Contains(hr) && c.FinalizationDue is { } finalDue)
-                result.Add(new(a.Id, c.Id, hr, "HR finalization", finalDue, a.ReleasedAt, "staff-scorecard"));
+                result.Add(new(a.Id, c.Id, hr, "HR finalization", finalDue, a.HrReviewedAt ?? a.ReleasedAt, "staff-scorecard"));
         }
         return result;
     }

@@ -110,6 +110,8 @@ public static class AppraisalMapping
         var e = b.Entity<T>(); e.ToTable(table, "dbo", t => t.UseSqlOutputClause(false)); e.HasKey("Id");
         foreach (var p in typeof(T).GetProperties())
         {
+            if (p.IsDefined(typeof(System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute), inherit: true))
+                continue;
             var name = System.Text.RegularExpressions.Regex.Replace(p.Name, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();
             var property = e.Property(p.Name).HasColumnName(name);
             if (p.PropertyType == typeof(decimal) || p.PropertyType == typeof(decimal?)) property.HasPrecision(18, 6);

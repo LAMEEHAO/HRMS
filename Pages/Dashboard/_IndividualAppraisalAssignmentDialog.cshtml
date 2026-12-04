@@ -1,0 +1,116 @@
+@model HrmsLogin.Pages.Dashboard.AppraisalsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var steps = new[] { "Cycle", "Employees", "Reviewer", "Review" };
+    var selectedCycle = Model.Input.CycleId > 0 ? Model.Input.CycleId : Model.Id;
+    var manageLink = Model.CanManageAssignment("reassign") || Model.CanManageAssignment("cancel");
+}
+<dialog class="feedback-dialog feedback-create individual-assignment-dialog" data-assignment-dialog data-assignment-auto="@(Model.AssignmentWizard ? "true" : "false")"
+        aria-labelledby="individual-assignment-title">
+    <form method="post" asp-page="/Dashboard/Appraisals" asp-route-roleDashboard="@Model.Definition.Slug"
+          asp-route-section="staff-scorecard" asp-route-Mode="assign" asp-route-AssignmentWizard="true"
+          data-assignment-form data-smooth-navigation="off" novalidate
+          data-employee-error="@L["Select 1–100 employees."]"
+          data-reviewer-error="@L["The reviewer cannot review their own appraisal."]"
+          data-finalizer-error="@L["Choose an HR finalizer who differs from the selected employees and reviewer."]">
+        <input type="hidden" name="operation" value="assign-many" />
+        <input type="hidden" name="Input.Version" data-assignment-version />
+        <header class="feedback-dialog-header">
+            <h2 id="individual-assignment-title">@L["Assign appraisals"]</h2>
+            <button type="button" class="feedback-icon-button" data-assignment-close aria-label="@L["Close assignment dialog"]">
+                @await Html.PartialAsync("_CorporateKpiIcon", "clear")
+            </button>
+        </header>
+        <ol class="feedback-steps" aria-label="@L["Assignment steps"]">
+            @foreach (var (label, index) in steps.Select((label, index) => (label, index)))
+            {
+                <li aria-current="@(index == 0 ? "step" : null)">
+                    <button type="button" data-assignment-edit="@index" disabled>
+                        <span class="feedback-step-marker" aria-hidden="true"><span>@(index + 1)</span>@await Html.PartialAsync("_CorporateKpiIcon", "met")</span>
+                        @L[label]
+                    </button>
+                </li>
+            }
+        </ol>
+        <div class="feedback-dialog-body">
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div asp-validation-summary="All" class="feedback-wizard-error" role="alert"></div>
+            }
+            <fieldset class="feedback-step" data-assignment-step>
+                <legend tabindex="-1">@L["Choose an appraisal cycle"]</legend>
+                <div class="field">
+                    <label for="assignment-cycle">@L["Appraisal cycle"]</label>
+                    <select id="assignment-cycle" name="Input.CycleId" data-assignment-cycle required>
+                        <option value="">@L["Choose a cycle"]</option>
+                        @foreach (var row in Model.WizardCycles)
+                        {
+                            <option value="@row.Cycle.Id" selected="@(selectedCycle == row.Cycle.Id)"
+                                    data-version="@Convert.ToBase64String(row.Cycle.RowVersion)">@row.Cycle.CycleName · @AppraisalsModel.Label(row.Cycle.WorkflowState)</option>
+                        }
+                    </select>
+                    @if (Model.WizardCycles.Count == 0) { <p>@L["Create a draft appraisal cycle before assigning appraisals."]</p> }
+                </div>
+            </fieldset>
+            <fieldset class="feedback-step" data-assignment-step hidden>
+                <legend tabindex="-1">@L["Select employees"]</legend>
+                <p>@L["Choose up to 100 eligible employees. Employees already assigned to this cycle are excluded."]</p>
+                <div class="feedback-choice-list">
+                    @foreach (var person in Model.People.Where(p => p.Eligible).OrderBy(p => p.Name))
+                    {
+                        <label data-assignment-employee data-assigned-cycles="@string.Join(",", Model.WizardParticipantCycles.GetValueOrDefault(person.Id) ?? [])">
+                            <input type="checkbox" name="Input.EmployeeIds" value="@person.Id" checked="@Model.Input.EmployeeIds.Contains(person.Id)" />
+                            <span class="feedback-avatar" aria-hidden="true">@FeedbackModel.Initials(person.Name)</span>
+                            <span data-employee-name>@person.Number · @person.Name</span>
+                        </label>
+                    }
+                </div>
+                <p data-assignment-no-employees hidden>@L["No eligible employees are available for this cycle."]</p>
+            </fieldset>
+            <fieldset class="feedback-step" data-assignment-step hidden>
+                <legend tabindex="-1">@L["Choose a reviewer and finalizer"]</legend>
+                <div class="feedback-fields">
+                    <div class="field">
+                        <label for="assignment-reviewer">@L["Independent reviewer"]</label>
+                        <select id="assignment-reviewer" name="Input.ReviewerId" data-assignment-reviewer required>
+                            <option value="">@L["Choose an authorized reviewer"]</option>
+                            @foreach (var person in Model.People.Where(p => Model.ReviewerIds.Contains(p.Id)))
+                            {
+                                <option value="@person.Id" selected="@(Model.Input.ReviewerId == person.Id)">@person.Number · @person.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="assignment-finalizer">@L["HR Finalizer (optional)"]</label>
+                        <select id="assignment-finalizer" name="Input.HrFinalizerId" data-assignment-finalizer>
+                            <option value="">@L["Not assigned"]</option>
+                            @foreach (var person in Model.People.Where(p => Model.HrFinalizerIds.Contains(p.Id)))
+                            {
+                                <option value="@person.Id" selected="@(Model.Input.HrFinalizerId == person.Id)">@person.Number · @person.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </fieldset>
+            <fieldset class="feedback-step" data-assignment-step hidden>
+                <legend tabindex="-1">@L["Review the assignments"]</legend>
+                <dl class="feedback-wizard-summary">
+                    <dt>@L["Appraisal cycle"]</dt><dd data-assignment-summary-cycle></dd>
+                    <dt>@L["Employees"]</dt><dd><ul data-assignment-summary-employees></ul></dd>
+                    <dt>@L["Reviewer"]</dt><dd data-assignment-summary-reviewer></dd>
+                    <dt>@L["HR Finalizer"]</dt><dd data-assignment-summary-finalizer></dd>
+                </dl>
+            </fieldset>
+            <p class="feedback-wizard-error" role="alert" data-assignment-error></p>
+        </div>
+        <footer class="feedback-dialog-footer">
+            @if (manageLink)
+            {
+                <a class="button-secondary" href="@Url.Page("/Dashboard/Appraisals", new { roleDashboard = Model.Definition.Slug, section = "staff-scorecard", Mode = "assign", Model.Id })" data-manage-assignments data-smooth-navigation="off" aria-haspopup="dialog">@L["Manage existing assignments"]</a>
+            }
+            <button type="button" class="button-secondary" data-assignment-back hidden>@L["Back"]</button>
+            <button type="button" class="button-primary" data-assignment-next>@L["Continue"]</button>
+            <button type="submit" class="button-primary" data-assignment-submit hidden>@L["Assign appraisals"]</button>
+        </footer>
+    </form>
+</dialog>
