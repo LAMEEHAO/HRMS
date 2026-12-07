@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -344,8 +344,9 @@ public class PayslipModel : PageModel
 
         if (payroll == null)
         {
-            TempData["Error"] =
-                Loc.T("There is currently no approved payroll available for payslip generation.");
+            TempData["Error"] = Loc.T(
+                "There is currently no approved payroll available for payslip generation."
+            );
 
             return RedirectToPage();
         }
@@ -360,7 +361,9 @@ public class PayslipModel : PageModel
 
         if (payrollItem == null)
         {
-            TempData["Error"] = Loc.T("Payroll information for your employee record could not be found.");
+            TempData["Error"] = Loc.T(
+                "Payroll information for your employee record could not be found."
+            );
 
             return RedirectToPage();
         }
@@ -375,7 +378,10 @@ public class PayslipModel : PageModel
 
         if (existingPayslip != null)
         {
-            TempData["Info"] = Loc.T("Your payslip for {0} has already been generated.", payroll.PayPeriod);
+            TempData["Info"] = Loc.T(
+                "Your payslip for {0} has already been generated.",
+                payroll.PayPeriod
+            );
 
             return RedirectToPage();
         }
@@ -428,7 +434,10 @@ public class PayslipModel : PageModel
         // 8. SUCCESS
         // ---------------------------------------------------------
 
-        TempData["Success"] = Loc.T("Payslip for {0} has been generated successfully.", payroll.PayPeriod);
+        TempData["Success"] = Loc.T(
+            "Payslip for {0} has been generated successfully.",
+            payroll.PayPeriod
+        );
 
         return RedirectToPage();
     }
@@ -487,7 +496,16 @@ public class PayslipModel : PageModel
                 page.Margin(40);
 
                 // Fallback fonts render Chinese labels when the host has a CJK font installed.
-                page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", "SimSun"));
+                page.DefaultTextStyle(x =>
+                    x.FontSize(10)
+                        .FontFamily(
+                            "Arial",
+                            "Noto Sans CJK SC",
+                            "Noto Sans SC",
+                            "Microsoft YaHei",
+                            "SimSun"
+                        )
+                );
 
                 // =================================================
                 // HEADER
@@ -538,16 +556,19 @@ public class PayslipModel : PageModel
                                 });
 
                                 table.Cell().Text(Loc.T("Employee")).Bold();
-
                                 table.Cell().Text($"{payslip.EmployeeName} ({payslip.EmployeeId})");
 
+                                table.Cell().Text(Loc.T("Department")).Bold();
+                                table.Cell().Text(payslip.Department);
+
                                 table.Cell().Text(Loc.T("Position")).Bold();
+                                table.Cell().Text($"{payslip.Position}");
 
-                                table.Cell().Text($"{payslip.Position} · {payslip.Location}");
+                                table.Cell().Text(Loc.T("Bank Name")).Bold();
+                                table.Cell().Text(payslip.BankName);
 
-                                table.Cell().Text(Loc.T("Bank")).Bold();
-
-                                table.Cell().Text(payslip.Bank);
+                                table.Cell().Text(Loc.T("Bank Account Number")).Bold();
+                                table.Cell().Text(payslip.BankAccountNumber);
                             });
 
                         // =================================================
@@ -629,7 +650,12 @@ public class PayslipModel : PageModel
                         // DEDUCTIONS
                         // =================================================
 
-                        column.Item().PaddingTop(25).Text(Loc.T("Deductions")).Bold().FontSize(13);
+                        column
+                            .Item()
+                            .PaddingTop(25)
+                            .Text(Loc.T("Deductions"))
+                            .Bold()
+                            .FontSize(13);
 
                         column
                             .Item()
@@ -663,7 +689,10 @@ public class PayslipModel : PageModel
                                     table
                                         .Cell()
                                         .Text(
-                                            Loc.T("Unpaid Leave ({0} day(s))", payslip.UnpaidLeaveDays.ToString("0.##"))
+                                            Loc.T(
+                                                "Unpaid Leave ({0} day(s))",
+                                                payslip.UnpaidLeaveDays.ToString("0.##")
+                                            )
                                         );
 
                                     table
@@ -737,7 +766,6 @@ public class PayslipModel : PageModel
                             .FontSize(8)
                             .FontColor("#64748B");
 
-                        
                         // PCB
                         if (payslip.TaxablePay > 0m)
                             column
@@ -882,6 +910,46 @@ public class PayslipModel : PageModel
         if (employee == null)
             return null;
 
+        var departmentName = await _context
+            .Departments.AsNoTracking()
+            .Where(d =>
+                d.Id == employee.DepartmentId
+                && d.CompanyId == employee.CompanyId
+                && d.DeletedAt == null
+            )
+            .Select(d => d.DepartmentName)
+            .FirstOrDefaultAsync();
+
+        var bankAccount = await (
+            from b in _context.EmployeeBankAccounts.AsNoTracking()
+            join rv in _context.ReferenceValues.AsNoTracking().Where(r => r.DeletedAt == null)
+                on b.BankNameId equals (long?)rv.Id
+                into bankNames
+            from rv in bankNames.DefaultIfEmpty()
+            where b.EmployeeId == employee.Id && b.IsPrimary && b.DeletedAt == null
+            select new
+            {
+                BankName = rv != null ? rv.ValueName : null,
+                AccountNumberLast4 = b.AccountNumberLast4,
+            }
+        ).FirstOrDefaultAsync();
+
+        var employeeInfo = await (
+            from e in _context.Employees.AsNoTracking()
+            join p in _context.Positions.AsNoTracking() on e.PositionId equals p.Id into positions
+            from p in positions.DefaultIfEmpty()
+            join d in _context.Departments.AsNoTracking()
+                on e.DepartmentId equals d.Id
+                into departments
+            from d in departments.DefaultIfEmpty()
+            where e.Id == employee.Id && e.CompanyId == employee.CompanyId
+            select new
+            {
+                Position = p != null ? p.PositionTitle : null,
+                Department = d != null ? d.DepartmentName : null,
+            }
+        ).FirstOrDefaultAsync();
+
         // ---------------------------------------------------------
         // 4. FIND PAYROLL ITEM
         // ---------------------------------------------------------
@@ -958,11 +1026,16 @@ public class PayslipModel : PageModel
 
             EmployeeId = employee.EmployeeNo ?? "",
 
-            Position = "",
+            Department = employeeInfo?.Department ?? Loc.T("N/A"),
 
-            Location = Loc.T("N/A"),
+            Position = employeeInfo?.Position ?? Loc.T("N/A"),
 
-            Bank = Loc.T("N/A"),
+            BankName = bankAccount?.BankName ?? Loc.T("N/A"),
+
+            BankAccountNumber =
+                bankAccount == null
+                    ? Loc.T("N/A")
+                    : $"********{bankAccount.AccountNumberLast4 ?? "****"}",
 
             BasicSalary = payslip.BasicSalary,
 
@@ -1065,10 +1138,9 @@ public class PayslipModel : PageModel
 
         public string Position { get; set; } = "";
 
-        public string Location { get; set; } = "";
+        public string BankName { get; set; } = "";
 
-        public string Bank { get; set; } = "";
-
+        public string BankAccountNumber { get; set; } = "";
         public decimal BasicSalary { get; set; }
 
         public decimal FixedAllowance { get; set; }
@@ -1121,6 +1193,7 @@ public class PayslipModel : PageModel
         public decimal TaxableDeductions { get; set; }
         public decimal NonTaxableDeductions { get; set; }
         public decimal TaxablePay { get; set; }
+        public string Department { get; set; } = "";
     }
 
     private static decimal GetEmployerEpfRate(PayrollSetup? setup, decimal epfWage)

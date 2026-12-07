@@ -20,9 +20,6 @@
         </div>
         <div class="company-heading-actions">
             <span class="access-badge">@L["HR Manager / Super Admin"]</span>
-            <button type="button" class="dashboard-button company-cancel-button" onclick="openBulkModal()">
-                @L["Bulk add"]
-            </button>
             <button type="button" class="dashboard-button company-primary-button" onclick="openGeneralModal()">
                 <span aria-hidden="true">＋</span> @L["Add general item"]
             </button>
@@ -432,119 +429,6 @@
                                 onclick="closeGeneralModal()">@L["Cancel"]</button>
                         <button type="submit" class="dashboard-button company-primary-button"
                                 id="generalSubmitButton">@L["Save general item"]</button>
-                    </footer>
-                </form>
-            </aside>
-
-            <!-- BULK ADD PANEL -->
-            <aside id="bulkModal" class="content-cards company-editor module-panel is-toggled" data-module-panel
-                   aria-label="@L["Bulk add"]" aria-hidden="true">
-                <header>
-                    <div><span>@L["Bulk add"]</span>
-                        <h2>@L["Add to multiple employees"]</h2>
-                    </div>
-                    <button type="button" onclick="closeBulkModal()" data-module-panel-close
-                            aria-label="@L["Close"]">×</button>
-                </header>
-
-                <form method="post" id="bulkForm" asp-page-handler="BulkAdd" class="company-form"
-                      onsubmit="return confirmBulk()">
-                    @Html.AntiForgeryToken()
-
-                    <div class="company-support-note general-form-note">
-                        <span aria-hidden="true">i</span>
-                        <p>
-                            @L["Bulk add creates a separate item for each employee. To define one item and edit it once for everyone, use"] <strong>@L["Add general item"]</strong> @L["instead."]
-                        </p>
-                    </div>
-
-                    <div class="company-form-grid">
-
-                        <div class="module-field">
-                            <label>@L["Type"]</label>
-                            <div class="module-form-row">
-                                <label class="module-check">
-                                    <input type="radio" name="itemType" value="Allowance" checked
-                                           onchange="updateBulkType()" />
-                                    <span>@L["Allowance"]</span>
-                                </label>
-                                <label class="module-check">
-                                    <input type="radio" name="itemType" value="Deduction" onchange="updateBulkType()" />
-                                    <span>@L["Deduction"]</span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="module-field">
-                            <label for="bulkName">@L["Name"]</label>
-                            <input type="text" id="bulkName" name="itemName" maxlength="150"
-                                   placeholder="@L["e.g. Phone Allowance"]" required />
-                        </div>
-
-                        <div class="module-form-row">
-                           <div class="module-field">
-                                <label for="bulkAmount">@L["Amount (RM)"]</label>
-                                <input type="number" id="bulkAmount" name="amount" min="0.01" step="0.01" placeholder="0.00" required />
-                            </div>
-                        @await Html.PartialAsync("_RecurrenceField", "bulk")
-                        </div>
-
-                        <div class="module-form-row">
-                            <div class="module-field">
-                                <label for="bulkFrom">@L["Effective From"]</label>
-                                <input type="date" id="bulkFrom" name="effectiveFrom" required />
-                            </div>
-                            <div class="module-field">
-                                <label for="bulkTo">@L["Effective To"] </label>
-                                <input type="date" id="bulkTo" name="effectiveTo" />
-                                <span class="optional">@L["Optional"]</span>
-                            </div>
-                        </div>
-
-                       <label class="company-status-toggle">
-                            <input type="checkbox" name="isTaxable" value="true" />
-                            <span><i></i></span>
-                            <p><strong>@L["Taxable"]</strong><small id="bulkTaxableHint"></small></p>
-                        </label>
-
-                        <div class="module-field" id="bulkReasonRow" style="display:none;">
-                            <label for="bulkReason">@L["Reason"] <span class="optional">@L["Optional"]</span></label>
-                            <textarea id="bulkReason" name="reason" maxlength="500" rows="3"
-                                      placeholder="@L["Reason for this deduction..."]"></textarea>
-                        </div>
-
-                        <div class="module-field">
-                            <label>@L["Apply to"]</label>
-                            <label class="module-check">
-                                <input type="radio" name="scope" value="All" checked onchange="updateBulkScope()" />
-                                <span>@L["All active employees ({0})", Model.ActiveEmployeeCount]</span>
-                            </label>
-                            <label class="module-check">
-                                <input type="radio" name="scope" value="Departments" onchange="updateBulkScope()" />
-                                <span>@L["Selected departments"]</span>
-                            </label>
-                        </div>
-
-                        <div class="module-field" id="bulkDepartments" style="display:none;">
-                            @if (!Model.DepartmentOptions.Any())
-                            {
-                                <small class="module-muted">@L["No active departments found."]</small>
-                            }
-                            @foreach (var dept in Model.DepartmentOptions)
-                            {
-                                <label class="module-check">
-                                    <input type="checkbox" name="departmentIds" value="@dept.Id" data-name="@dept.Name" />
-                                    <span>@dept.Name (@dept.EmployeeCount)</span>
-                                </label>
-                            }
-                        </div>
-
-                    </div>
-
-                    <footer>
-                        <button type="button" class="dashboard-button company-cancel-button"
-                                onclick="closeBulkModal()">@L["Cancel"]</button>
-                        <button type="submit" class="dashboard-button company-primary-button">@L["Add to employees"]</button>
                     </footer>
                 </form>
             </aside>
@@ -1530,79 +1414,6 @@ document.addEventListener("change", function (event) {
     function closeDeductionModal() {
         hideModal("deductionModal");
     }
-
-
-    // ============================================================
-    // BULK ADD
-    // ============================================================
-
-    function openBulkModal() {
-        document.getElementById("bulkForm").reset();
-        setFrequency("bulk", "Monthly");
-        document.getElementById("bulkFrom").value = new Date().toISOString().split("T")[0];
-        updateBulkType();
-        updateBulkScope();
-        showModal("bulkModal");
-    }
-
-    function closeBulkModal() {
-        hideModal("bulkModal");
-    }
-
-    function updateBulkType() {
-        const isAllowance =
-            document.querySelector("#bulkForm input[name='itemType']:checked").value === "Allowance";
-
-        document.getElementById("bulkReasonRow").style.display = isAllowance ? "none" : "";
-        document.getElementById("bulkTaxableHint").textContent =
-            isAllowance ? TAXABLE_HINT_ALLOWANCE : TAXABLE_HINT_DEDUCTION;
-        document.getElementById("bulkName").placeholder =
-            isAllowance ? t("e.g. Phone Allowance") : t("e.g. Parking Fee");
-    }
-
-    function updateGeneralType() {
-        const isAllowance =
-            document.querySelector("#generalForm input[name='itemType']:checked").value === "Allowance";
-
-        document.getElementById("generalReasonRow").style.display = isAllowance ? "none" : "";
-        document.getElementById("generalTaxableHint").textContent =
-            isAllowance ? TAXABLE_HINT_ALLOWANCE : TAXABLE_HINT_DEDUCTION;
-        document.getElementById("generalName").placeholder =
-            isAllowance ? t("e.g. Transport Allowance") : t("e.g. Parking Fee");
-    }
-
-    function updateBulkScope() {
-        const departments =
-            document.querySelector("#bulkForm input[name='scope']:checked").value === "Departments";
-
-        document.getElementById("bulkDepartments").style.display = departments ? "" : "none";
-    }
-
-    function confirmBulk() {
-        const type = document.querySelector("#bulkForm input[name='itemType']:checked").value;
-        const name = document.getElementById("bulkName").value.trim();
-        const amount = Number(document.getElementById("bulkAmount").value || 0).toFixed(2);
-        const scope = document.querySelector("#bulkForm input[name='scope']:checked").value;
-
-        let who = t("ALL active employees");
-        if (scope === "Departments") {
-            const picked = Array.from(
-                document.querySelectorAll("#bulkForm input[name='departmentIds']:checked")
-            ).map(x => x.dataset.name);
-
-            if (picked.length === 0) {
-                alert(t("Select at least one department."));
-                return false;
-            }
-
-            who = t("employees in: {0}", picked.join(", "));
-        }
-
-        return confirm(type === "Allowance"
-            ? t('Add allowance "{0}" (RM {1}) to {2}?', name, amount, who)
-            : t('Add deduction "{0}" (RM {1}) to {2}?', name, amount, who));
-    }
-
 
     // ============================================================
     // GENERAL ALLOWANCE / DEDUCTION
