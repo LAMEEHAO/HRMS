@@ -10,7 +10,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 namespace HrmsLogin.Pages.Payroll;
 
 [Authorize]
@@ -26,6 +28,7 @@ public sealed class BonusesModel : PageModel
     public Dictionary<long, SalaryInfo> CurrentSalaries { get; private set; } = new();
 
     public sealed record SalaryChangeRow(
+        long EmployeeId,
         string EmployeeNo,
         string EmployeeName,
         decimal? Previous,
@@ -37,6 +40,18 @@ public sealed class BonusesModel : PageModel
     );
 
     public List<SalaryChangeRow> SalaryChanges { get; private set; } = new();
+
+    [BindProperty(SupportsGet = true, Name = "salaryYear")]
+    public int? SalaryYear { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "salaryEmployee")]
+    public long? SalaryEmployeeId { get; set; }
+
+    public List<int> SalaryYears { get; private set; } = new();
+    public List<EmployeeOption> SalaryEmployees { get; private set; } = new();
+    public int SalaryChangesTotal { get; private set; }
+    public bool HasSalaryFilter => SalaryYear.HasValue || SalaryEmployeeId.HasValue;
+    public string SalaryFilterSummary { get; private set; } = "";
 
     public BonusesModel(
         HrmsDbContext context,
@@ -242,6 +257,7 @@ public sealed class BonusesModel : PageModel
 
                     rowsOut.Add(
                         new SalaryChangeRow(
+                            current.EmployeeId,
                             p?.EmployeeNo ?? "",
                             p?.Name ?? $"Employee {current.EmployeeId}",
                             previous.BasicSalary,
@@ -255,9 +271,230 @@ public sealed class BonusesModel : PageModel
                 }
             }
 
-            SalaryChanges = rowsOut.OrderByDescending(r => r.ChangedAt).ToList();
+            var allChanges = rowsOut.OrderByDescending(r => r.ChangedAt).ToList();
+
+            SalaryChangesTotal = allChanges.Count;
+            SalaryYears = allChanges
+                .Select(r => r.EffectiveFrom.Year)
+                .Distinct()
+                .OrderByDescending(y => y)
+                .ToList();
+            SalaryEmployees = allChanges
+                .Select(r => r.EmployeeId)
+                .Distinct()
+                .Where(people.ContainsKey)
+                .Select(id => people[id])
+                .OrderBy(p => p.Name)
+                .ToList();
+
+            IEnumerable<SalaryChangeRow> filtered = allChanges;
+            if (SalaryYear is int year)
+                filtered = filtered.Where(r => r.EffectiveFrom.Year == year);
+            if (SalaryEmployeeId is long employeeId)
+                filtered = filtered.Where(r => r.EmployeeId == employeeId);
+
+            SalaryChanges = filtered.ToList();
+            var parts = new List<string>();
+            if (SalaryEmployeeId is long fe)
+            {
+                people.TryGetValue(fe, out var fp);
+                parts.Add(
+                    Loc.T(
+                        "Employee: {0}",
+                        fp != null ? $"{fp.EmployeeNo} - {fp.Name}" : fe.ToString()
+                    )
+                );
+            }
+            if (SalaryYear is int fy)
+                parts.Add(Loc.T("Effective year: {0}", fy));
+            SalaryFilterSummary =
+                parts.Count == 0 ? Loc.T("All salary changes") : string.Join("  |  ", parts);
         }
     }
+
+    public async Task<IActionResult> OnGetSalaryHistoryPdfAsync()
+    {
+        if (!CanAssignSalary)
+            return Forbid();
+
+        await LoadPageAsync(); // applies the same salaryYear / salaryEmployee filters as the page
+
+        var companyId = _companyContext.RequireCompanyId();
+        var companyName =
+            await _context
+                .Companies.AsNoTracking()
+                .Where(c => c.Id == companyId)
+                .Select(c => c.CompanyName)
+                .FirstOrDefaultAsync()
+            ?? "";
+
+        var rows = SalaryChanges;
+        var printedBy = CurrentActor;
+
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
+        var pdf = Document
+            .Create(document =>
+            {
+                document.Page(page =>
+                {
+                    page.Size(PageSizes.A4.Landscape());
+                    page.Margin(30);
+                    page.DefaultTextStyle(x => x.FontSize(9).FontFamily(PdfFonts.Families));
+
+                    page.Header()
+                        .Column(col =>
+                        {
+                            col.Item().Text(companyName).Bold().FontSize(14);
+                            col.Item()
+                                .Text(Loc.T("Salary Change History"))
+                                .FontSize(11)
+                                .FontColor(Colors.Grey.Darken2);
+                            col.Item()
+                                .PaddingTop(4)
+                                .Text(
+                                    $"{SalaryFilterSummary}  |  {Loc.T("{0} record(s)", rows.Count)}"
+                                )
+                                .FontSize(8)
+                                .FontColor(Colors.Grey.Darken1);
+                            col.Item().Height(8);
+                        });
+
+                    page.Content()
+                        .Column(col =>
+                        {
+                            if (rows.Count == 0)
+                            {
+                                col.Item().Text(Loc.T("No salary changes match these filters."));
+                                return;
+                            }
+
+                            col.Item()
+                                .Table(table =>
+                                {
+                                    table.ColumnsDefinition(c =>
+                                    {
+                                        c.RelativeColumn(3); // Employee
+                                        c.ConstantColumn(75); // Previous
+                                        c.ConstantColumn(75); // New
+                                        c.ConstantColumn(75); // Effective from
+                                        c.RelativeColumn(2); // Changed by
+                                        c.ConstantColumn(95); // Changed on
+                                        c.RelativeColumn(3); // Reason
+                                    });
+
+                                    table.Header(h =>
+                                    {
+                                        h.Cell().Element(HeaderCell).Text(Loc.T("Employee")).Bold();
+                                        h.Cell()
+                                            .Element(HeaderCell)
+                                            .AlignRight()
+                                            .Text(Loc.T("Previous (RM)"))
+                                            .Bold();
+                                        h.Cell()
+                                            .Element(HeaderCell)
+                                            .AlignRight()
+                                            .Text(Loc.T("New (RM)"))
+                                            .Bold();
+                                        h.Cell()
+                                            .Element(HeaderCell)
+                                            .Text(Loc.T("Effective from"))
+                                            .Bold();
+                                        h.Cell()
+                                            .Element(HeaderCell)
+                                            .Text(Loc.T("Changed by"))
+                                            .Bold();
+                                        h.Cell()
+                                            .Element(HeaderCell)
+                                            .Text(Loc.T("Changed on"))
+                                            .Bold();
+                                        h.Cell().Element(HeaderCell).Text(Loc.T("Reason")).Bold();
+                                    });
+
+                                    foreach (var r in rows)
+                                    {
+                                        table
+                                            .Cell()
+                                            .Element(BodyCell)
+                                            .Column(c =>
+                                            {
+                                                c.Item().Text(r.EmployeeName).Bold();
+                                                c.Item()
+                                                    .Text(r.EmployeeNo)
+                                                    .FontSize(7)
+                                                    .FontColor(Colors.Grey.Darken1);
+                                            });
+                                        table
+                                            .Cell()
+                                            .Element(BodyCell)
+                                            .AlignRight()
+                                            .Text(r.Previous?.ToString("N2") ?? "-");
+                                        table
+                                            .Cell()
+                                            .Element(BodyCell)
+                                            .AlignRight()
+                                            .Text(r.NewSalary.ToString("N2"))
+                                            .Bold();
+                                        table
+                                            .Cell()
+                                            .Element(BodyCell)
+                                            .Text(r.EffectiveFrom.ToString("dd MMM yyyy"));
+                                        table.Cell().Element(BodyCell).Text(r.ChangedBy);
+                                        table
+                                            .Cell()
+                                            .Element(BodyCell)
+                                            .Text(
+                                                r.ChangedAt.ToLocalTime()
+                                                    .ToString("dd MMM yyyy, HH:mm")
+                                            );
+                                        table
+                                            .Cell()
+                                            .Element(BodyCell)
+                                            .Text(
+                                                string.IsNullOrWhiteSpace(r.Reason) ? "-" : r.Reason
+                                            );
+                                    }
+                                });
+                        });
+
+                    page.Footer()
+                        .Row(row =>
+                        {
+                            row.RelativeItem()
+                                .Text(
+                                    Loc.T(
+                                        "Printed {0} by {1}. Confidential: contains salary information.",
+                                        DateTime.Now.ToString("dd MMM yyyy HH:mm"),
+                                        printedBy
+                                    )
+                                )
+                                .FontSize(7)
+                                .FontColor(Colors.Grey.Darken1);
+                            row.AutoItem()
+                                .Text(t =>
+                                {
+                                    t.DefaultTextStyle(x => x.FontSize(8));
+                                    t.Span(Loc.T("Page") + " ");
+                                    t.CurrentPageNumber();
+                                    t.Span(" " + Loc.T("of") + " ");
+                                    t.TotalPages();
+                                });
+                        });
+                });
+            })
+            .GeneratePdf();
+
+        return File(pdf, "application/pdf", $"SALARY_CHANGES_{DateTime.Today:yyyyMMdd}.pdf");
+    }
+
+    private static IContainer HeaderCell(IContainer c) =>
+        c.Background(Colors.Grey.Lighten3)
+            .BorderBottom(0.5f)
+            .BorderColor(Colors.Grey.Medium)
+            .Padding(4);
+
+    private static IContainer BodyCell(IContainer c) =>
+        c.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).Padding(4);
 
     public async Task<IActionResult> OnPostAssignSalaryAsync()
     {
