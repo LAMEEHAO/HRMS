@@ -10,6 +10,7 @@
     ViewData["CurrentModule"] = Model.Definition.Groups.SelectMany(group => group.Items).Any(item => item.Slug == workspaceSlug) ? workspaceSlug : Model.Section;
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/appraisal-cycle-progress.css" asp-append-version="true" />
 @if (Model.TaskPerformance != null) { <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" /> }
 @if (Model.FeedbackSummaries.Count > 0 || Model.IsStaffRegister || Model.IsAssignmentWorkspace || Model.ShowObjectiveDialog)

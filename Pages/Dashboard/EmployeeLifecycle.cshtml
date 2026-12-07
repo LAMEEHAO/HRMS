@@ -5,16 +5,53 @@
     ViewData["Title"] = Model.Title;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.SourceModule ?? (Model.Action switch { "history" => "team-assignment-history", "exit" or "reactivate" => "employee-exit", _ => "employment-management" });
+    var isExit = Model.Action == "exit";
     var role = Model.Definition.Slug;
     var today = DateOnly.FromDateTime(DateTime.Today);
 }
-<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page lifecycle-page">
+<link rel="stylesheet" href="~/css/assignment-history.css" asp-append-version="true" />
+<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page lifecycle-page assignment-history-page">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
-    <header class="page-heading company-page-heading"><div><span class="page-kicker">@(Model.IsExitWorkflow ? L["Employee exit"] : L["Employment management"])</span><h1>@Model.Title</h1><p>@(Model.IsExitWorkflow ? L["Record notice or finalize an employee's departure, then review their complete exit history."] : L["Change an employee's assignment and review the complete assignment history in one place."])</p></div><span class="access-badge">@(Model.CanEdit ? L["View / Manage"] : L["Read only"])</span></header>
-    <section class="content-card lifecycle-selector">
-        <header class="company-card-header"><div><span>@L["Current company"]</span><h2>@L["Select an employee"]</h2></div></header>
-        <form method="get" class="company-filter-bar"><input asp-for="SourceModule" type="hidden"/><label class="lifecycle-employee-field"><span>@L["Employee"]</span><select name="id"><option value="">@L["Select employee"]</option>@foreach(var e in Model.Employees){<option value="@e.Id" selected="@(e.Id == Model.Employee?.Id)">@e.EmployeeNo · @e.FullName</option>}</select></label><button class="company-filter-button">@L["Open employee"]</button></form>
-    </section>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">@(Model.IsExitWorkflow ? L["Employee exit"] : L["Employment management"])</span><h1>@Model.Title</h1><p>@(Model.IsExitWorkflow ? L["Record notice or finalize an employee's departure, then review their complete exit history."] : L["Change an employee's assignment and review the complete assignment history in one place."])</p></div><span class="access-badge">@await Html.PartialAsync("_DirectoryIcon", "access")@(Model.CanEdit ? L["View / Manage"] : L["Read only"])</span></header>
+    <form method="get" class="assignment-picker content-card" data-assignment-picker>
+        <input asp-for="SourceModule" type="hidden" />
+        <label data-assignment-native>@L["Employee"]
+            <select name="id" required>
+                <option value="">@L["Select employee"]</option>
+                @foreach (var item in Model.Employees)
+                {
+                    <option value="@item.Id" selected="@(item.Id == Model.Employee?.Id)">@item.FullName · @item.EmployeeNo</option>
+                }
+            </select>
+        </label>
+        <details class="assignment-picker-menu" hidden>
+            <summary>
+                <span class="assignment-initials" data-assignment-picked-avatar aria-hidden="true" hidden="@(Model.Employee is null)">@Initials(Model.Employee?.FullName)</span>
+                <span class="assignment-picker-identity"><strong data-assignment-picked>@(Model.Employee?.FullName ?? L["Select employee"].Value)</strong><small data-assignment-picked-id>@Model.Employee?.EmployeeNo</small></span>
+                @await Html.PartialAsync("_DirectoryIcon", "chevron")
+            </summary>
+            <div class="assignment-picker-panel">
+                <div class="assignment-picker-search">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+                    <input type="search" aria-label="@L["Search employees"]" placeholder="@L["Search name or employee ID"]" />
+                </div>
+                <div class="assignment-picker-options">
+                    @foreach (var item in Model.Employees)
+                    {
+                        var name = item.FullName ?? L["Employee"].Value;
+                        var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+                        <button type="button" data-assignment-pick="@item.Id" data-name="@name" data-number="@item.EmployeeNo" aria-pressed="@(item.Id == Model.Employee?.Id ? "true" : "false")">
+                            <span class="assignment-initials" aria-hidden="true">@initials</span>
+                            <span class="assignment-picker-result"><strong>@name</strong><small>@item.EmployeeNo</small></span>
+                            <svg class="assignment-picker-check" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                        </button>
+                    }
+                    <p data-assignment-no-results hidden>@L["No matching employees"]</p>
+                </div>
+            </div>
+        </details>
+        <button class="dashboard-button company-primary-button">@L["Open employee"]</button>
+    </form>
     @if(Model.Employee == null)
     {
         <section class="content-card workflow-empty"><span aria-hidden="true">◎</span><div><h2>@(Model.Employees.Count == 0 ? L["No employees available"] : L["Start with an employee"])</h2><p>@(Model.Employees.Count == 0 ? L["There are no employee records available within your current access."] : L["Choose an employee above to view their history and available employment actions."])</p></div></section>
@@ -27,28 +64,126 @@
         var canReactivateOnSelectedDate = Model.Action != "reactivate"
             || ((!earliestReactivationDate.HasValue || Model.Input.EffectiveDate >= earliestReactivationDate.Value)
                 && Model.Input.EffectiveDate <= today);
+        var supervisor = Model.Employees.FirstOrDefault(item => item.Id == employee.SuperiorId);
+        var employeeName = string.IsNullOrWhiteSpace(employee.FullName) ? (employee.EmployeeNo ?? L["Employee"].Value) : employee.FullName;
+        var supervisorLabel = L["{0}’s supervisor", employeeName].Value;
+        var supervisorName = supervisor?.FullName ?? (employee.SuperiorId is null ? L["None (company leader)"].Value : L["Unavailable"].Value);
+        var tenureEnd = employee.LastWorkingDate is { } lastDay && lastDay < today ? lastDay : today;
+        var months = Math.Max(0, (tenureEnd.Year - employee.DateOfJoining.Year) * 12 + tenureEnd.Month - employee.DateOfJoining.Month);
+        if (months > 0 && employee.DateOfJoining.AddMonths(months) > tenureEnd) { months--; }
+        var facts = new (string Icon, string Label, string? Value)[]
+        {
+            ("building", "Branch", employee.Branch?.SiteName),
+            ("briefcase", "Position", employee.Position?.PositionTitle),
+            ("users", "Department", employee.Department?.DepartmentName),
+            ("layers", "Grade", employee.JobGrade?.GradeCode),
+            ("user-check", "Supervisor", supervisorName),
+            ("calendar", "Join date", employee.DateOfJoining.ToString("dd MMM yyyy"))
+        };
         <section class="content-card lifecycle-employee-card">
-            <header class="company-card-header"><div><span>@employee.EmployeeNo</span><h2>@employee.FullName</h2></div><span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatus?.ValueName</span></header>
+            <header class="assignment-summary">
+                @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName ?? L["Employee"].Value, "assignment-avatar", employee.Id))
+                <div>
+                    <h2>@employee.FullName</h2>
+                    <div class="assignment-summary-meta">
+                        <span class="assignment-chip">@employee.EmployeeNo</span>
+                        <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@(employee.EmploymentStatus?.ValueName ?? (employee.IsActive ? L["Active"].Value : L["Inactive"].Value))</span>
+                        <span>@L["{0}y {1}m with company", months / 12, months % 12]</span>
+                    </div>
+                </div>
+            </header>
+            <dl class="assignment-facts">
+                @foreach (var fact in facts)
+                {
+                    <div><dt>@await Html.PartialAsync("_DirectoryIcon", fact.Icon) @(fact.Label == "Supervisor" ? supervisorLabel : L[fact.Label].Value)</dt><dd title="@fact.Value">@(fact.Value ?? "—")</dd></div>
+                }
+            </dl>
             @if(Model.Action != "history" && Model.CanEdit && (Model.Action != "exit" || employee.IsActive))
             {
-                <form method="post" class="company-form" data-smooth-submit data-employee-lifecycle-form data-workflow="@Model.Action" data-today="@today.ToString("yyyy-MM-dd")" data-earliest-reactivation="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))">
+                <form method="post" class="company-form assignment-form" data-smooth-submit data-employee-lifecycle-form data-workflow="@Model.Action" data-current-branch="@employee.BranchId" data-current-position="@employee.PositionId"
+                      data-current-supervisor="@employee.SuperiorId" data-current-branch-label="@employee.Branch?.SiteName"
+                      data-current-position-label="@employee.Position?.PositionTitle" data-current-date="@(Model.History.FirstOrDefault(h => h.To == null)?.From.ToString("yyyy-MM-dd"))"
+                      data-current-supervisor-label="@(Model.Employees.FirstOrDefault(item => item.Id == employee.SuperiorId)?.FullName ?? L["Company leader"].Value)" data-today="@today.ToString("yyyy-MM-dd")" data-earliest-reactivation="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))">
+                    <div class="assignment-form-content">
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.EmployeeId" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
                     <input asp-for="SourceModule" type="hidden"/>
-                    @if(Model.Dependencies.Count > 0)
+                    @if (!isExit || Model.Dependencies.Count > 0)
                     {
-                        <details class="company-support-note lifecycle-support-note lifecycle-review" open>
-                            <summary>
-                                <span class="lifecycle-review-icon" aria-hidden="true">i</span>
-                                <strong>@L["Reporting and responsibility review"]</strong>
-                                <span class="lifecycle-review-toggle" aria-hidden="true"><span class="when-open">@L["Hide review"]</span><span class="when-closed">@L["Show review"]</span><i></i></span>
-                            </summary>
-                            <div class="lifecycle-review-body">
-                                <ul>@foreach(var item in Model.Dependencies){<li>@item</li>}</ul>
-                                <p>@(Model.Action == "exit" ? L["Reassign these responsibilities before finalizing exit. A company leader's named successor can be promoted in the same transaction."] : L["Subordinates retain their reporting relationship, including across departments."])</p>
+                        var reportPrefix = HrmsLogin.Services.Localization.Loc.T("Reports to employee: ");
+                        var responsibilities = Model.Dependencies.Select(item =>
+                        {
+                            var separator = item.IndexOf(':');
+                            return (
+                                Label: separator >= 0 ? item[..separator] : L["Responsibility"].Value,
+                                Value: separator >= 0 ? item[(separator + 1)..].Trim() : item,
+                                IsDirectReport: item.StartsWith(reportPrefix, StringComparison.Ordinal)
+                            );
+                        }).ToList();
+                        var directReports = responsibilities.Where(item => item.IsDirectReport).ToList();
+                        var otherResponsibilities = responsibilities.Where(item => !item.IsDirectReport).ToList();
+                        <section class="assignment-review" data-assignment-review>
+                            <h3><button type="button" class="assignment-review-header" aria-expanded="true" aria-controls="assignment-review-body">
+                                <span class="assignment-review-icon" data-review-normal>@await Html.PartialAsync("_DirectoryIcon", "shield-check")</span>
+                                <span class="assignment-review-icon" data-review-warning hidden>@await Html.PartialAsync("_DirectoryIcon", "warning")</span>
+                                <span class="assignment-review-heading"><strong>@L["Reporting and responsibility review"]</strong><small>@(Model.Dependencies.Count == 0 ? L["1 item to review"] : L["{0} items to review", Model.Dependencies.Count + 1])</small></span>
+                                <span class="assignment-review-toggle" aria-hidden="true"><span class="when-open">@L["Hide review"]</span><span class="when-closed">@L["Show review"]</span>@await Html.PartialAsync("_DirectoryIcon", "chevron")</span>
+                            </button></h3>
+                            <div id="assignment-review-body" class="assignment-review-body">
+                                <div class="assignment-review-clip">
+                                    <div class="assignment-review-content">
+                                        <dl class="assignment-review-grid">
+                                            <div class="assignment-review-relationship">
+                                                <dt>@supervisorLabel</dt>
+                                                <dd class="assignment-review-person">
+                                                    <span class="assignment-initials" aria-hidden="true">@(employee.SuperiorId is null ? "—" : Initials(supervisorName))</span>
+                                                    <span>@supervisorName</span>
+                                                </dd>
+                                            </div>
+                                            <div class="assignment-review-relationship">
+                                                <dt>@L["Who reports to {0}", employeeName]</dt>
+                                                @foreach (var report in directReports)
+                                                {
+                                                    var idStart = report.Value.LastIndexOf(" (", StringComparison.Ordinal);
+                                                    var reportName = idStart >= 0 ? report.Value[..idStart] : report.Value;
+                                                    <dd class="assignment-review-person">
+                                                        <span class="assignment-initials" aria-hidden="true">@Initials(reportName)</span>
+                                                        <span>@reportName
+                                                            @if (idStart >= 0)
+                                                            {
+                                                                <small class="assignment-review-id">@report.Value[(idStart + 2)..].TrimEnd(')')</small>
+                                                            }
+                                                        </span>
+                                                    </dd>
+                                                }
+                                                @if (directReports.Count == 0)
+                                                {
+                                                    <dd class="assignment-review-empty">@L["No direct reports"]</dd>
+                                                }
+                                            </div>
+                                        </dl>
+                                        @if (otherResponsibilities.Count > 0)
+                                        {
+                                            <div class="assignment-review-duties">
+                                                <span class="assignment-review-icon" aria-hidden="true">@await Html.PartialAsync("_DirectoryIcon", "organisation")</span>
+                                                <dl>
+                                                    @foreach (var item in otherResponsibilities)
+                                                    {
+                                                        <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                                                    }
+                                                </dl>
+                                            </div>
+                                        }
+                                        <p class="assignment-review-note">@await Html.PartialAsync("_DirectoryIcon", "info") <span>@(isExit ? L["Reassign these responsibilities before finalizing exit. A company leader's named successor can be promoted in the same transaction."] : L["Employees who report to this person keep the same supervisor, even across departments."])</span></p>
+                                    </div>
+                                </div>
                             </div>
-                        </details>
+                        </section>
                     }
+                    <header class="assignment-form-heading">
+                        <h2 id="assignment-form-heading">@(isExit ? L["Employee exit details"] : Model.Action == "reactivate" ? Model.PrimaryActionLabel : L["Change assignment"])</h2>
+                        <p>@(isExit ? L["Enter the notice and last working dates, then save the notice or complete the exit."] : Model.Action == "reactivate" ? L["Choose the assignment and date for the employee’s return."] : L["Update the employee’s assignment and review changes before saving."])</p>
+                    </header>
                     <div class="company-form-grid">
                         @if(Model.Action is "assignment" or "reactivate")
                         {
@@ -59,10 +194,18 @@
                                 g.PositionId == selectedReportsToPosId.Value
                                 && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                             var canBeCompanyLeader = !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
+                            <h3 class="assignment-group span-two">@L["Assignment"]</h3>
                             <label><span>@L["Branch / Site"]</span><select asp-for="Input.BranchId">@foreach(var b in Model.Branches){<option value="@b.Id">@b.SiteName</option>}</select></label>
-                            <label><span>@L["Position → Department / Grade"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>@L["Department and grade are set from this position."]</small></label>
+                            <label><span>@L["Position"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-headcount="@Model.AssignmentHeadcounts.GetValueOrDefault(p.Id)" data-headcount-limit="@p.MaximumHeadcount" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>@L["Department and grade are set from this position."]</small></label>
+                            <h3 class="assignment-group span-two">@L["Reporting"]</h3>
                             <label>
-                                <span data-lifecycle-supervisor-label>@(canBeCompanyLeader ? L["Supervisor (blank only for the company leader)"] : L["Supervisor *"])</span>
+                                <span class="assignment-supervisor-label">
+                                    <span data-lifecycle-supervisor-label>@(canBeCompanyLeader ? L["Supervisor"] : L["Supervisor *"])</span>
+                                    @if (!Model.IsExitWorkflow)
+                                    {
+                                        <span class="assignment-info" tabindex="0" title="@L["Eligible supervisors depend on position and grade. Only the company leader can have no supervisor."]" aria-label="@L["Eligible supervisors depend on position and grade. Only the company leader can have no supervisor."]">@await Html.PartialAsync("_DirectoryIcon", "info")</span>
+                                    }
+                                </span>
                                 <select asp-for="Input.SuperiorId"
                                         data-lifecycle-supervisor
                                         data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
@@ -92,7 +235,7 @@
                                         </optgroup>
                                     }
                                 </select>
-                                <small>@L["Grouped by position. Supervisors with a higher grade level (excluding subordinates) are listed; same tier is allowed only for the highest active job grade."]</small>
+                                <small class="@(Model.IsExitWorkflow ? null : "assignment-supervisor-help")">@L["Grouped by position. Supervisors with a higher grade level (excluding subordinates) are listed; same tier is allowed only for the highest active job grade."]</small>
                             </label>
                             @if (Model.Action == "reactivate")
                             {
@@ -105,14 +248,34 @@
                         }
                         else
                         {
+                            <h3 class="assignment-group span-two">@L["Notice period"]</h3>
                             <label><span>@L["Notice date"]</span><input asp-for="Input.NoticeDate" type="date" max="@today.ToString("yyyy-MM-dd")"/><small>@L["The date notice was received; it cannot be later than today."]</small></label><label><span>@L["Last working date"]</span><input asp-for="Input.LastWorkingDate" type="date" data-last-working-date/><small>@L["A future date saves a notice period. The exit can be completed on or after this date."]</small></label>
-                            <label><span>@L["Exit type"]</span><select asp-for="Input.ExitTypeId"><option value="">@L["Select exit type"]</option>@foreach(var r in Model.ExitTypes){<option value="@r.Id">@r.ValueName</option>}</select></label>
-                            @if(employee.SuperiorId == null){<label><span>@L["Company leader successor"]</span><select asp-for="Input.SuccessorId"><option value="">@L["Select successor"]</option>@foreach(var e in Model.Employees.Where(e => e.IsActive && e.Id != employee.Id)){<option value="@e.Id">@e.FullName (@e.EmployeeNo)</option>}</select></label>}
                         }
-                        <label><span>@L["Reason"]</span><select asp-for="Input.ReasonId"><option value="">@L["Select reason"]</option>@foreach(var r in Model.Reasons){<option value="@r.Id">@r.ValueName</option>}</select></label>
-                        <label class="span-two"><span>@L["Remarks"]</span><textarea asp-for="Input.Remarks" rows="3" maxlength="1000"></textarea></label>
+                        <h3 class="assignment-group span-two">@L["Details"]</h3>
+                        @if (isExit)
+                        {
+                            <label><span>@L["Exit type"]</span><select asp-for="Input.ExitTypeId"><option value="">@L["Select exit type"]</option>@foreach(var r in Model.ExitTypes){<option value="@r.Id">@r.ValueName</option>}</select></label>
+                        }
+                        <label class="@(isExit ? null : "span-two")"><span>@L["Reason"]</span><select asp-for="Input.ReasonId"><option value="">@L["Select reason"]</option>@foreach(var r in Model.Reasons){<option value="@r.Id">@r.ValueName</option>}</select></label>
+                        @if (isExit && employee.SuperiorId == null)
+                        {
+                            <label class="span-two"><span>@L["Company leader successor"]</span><select asp-for="Input.SuccessorId"><option value="">@L["Select successor"]</option>@foreach(var e in Model.Employees.Where(e => e.IsActive && e.Id != employee.Id)){<option value="@e.Id">@e.FullName (@e.EmployeeNo)</option>}</select></label>
+                        }
+                        <label class="span-two"><span>@L["Remarks"]</span><textarea asp-for="Input.Remarks" rows="3" maxlength="1000"></textarea><small class="assignment-counter" data-assignment-counter>0 / 1000</small></label>
                     </div>
-                    @if(Model.Action != "exit"){<label class="company-status-toggle lifecycle-acknowledgement"><input asp-for="Input.AcknowledgeWarning"/><span><i></i></span><p>@L["I have reviewed reporting responsibilities and any headcount warning."]</p></label>}
+                    @if (Model.Action == "assignment")
+                    {
+                        <section class="assignment-preview" data-assignment-preview hidden aria-live="polite">
+                            <h3>@L["Current → New"]</h3>
+                            <dl data-assignment-differences></dl>
+                        </section>
+                        <div class="assignment-confirm">
+                            <p class="assignment-headcount" data-assignment-headcount role="status" hidden>@L["The selected position would exceed its headcount limit."]</p>
+                            <label><input asp-for="Input.AcknowledgeWarning" /> <span>@L["I understand that this assignment exceeds the position’s headcount limit."]</span></label>
+                            <p id="assignment-confirm-error" role="alert" hidden>@L["Acknowledge the headcount warning before saving."]</p>
+                        </div>
+                    }
+                    else if(Model.Action != "exit"){<label class="company-status-toggle lifecycle-acknowledgement"><input asp-for="Input.AcknowledgeWarning"/><span><i></i></span><p>@L["I have reviewed reporting responsibilities and any headcount warning."]</p></label>}
                     @if (Model.Action == "reactivate" && earliestReactivationDate.HasValue)
                     {
                         <div class="exit-finalize-guidance" data-reactivation-guidance role="status">
@@ -128,6 +291,7 @@
                             <span data-finalize-guidance-text>@L["Select a last working date on or before today, or save a future departure as a notice period."]</span>
                         </div>
                     }
+                    </div>
                     <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role">@L["Cancel"]</a>
                         @if(Model.Action == "exit")
                         {
@@ -139,7 +303,12 @@
                         {
                             <button class="dashboard-button company-primary-button" type="submit" data-reactivate-employee disabled="@(!canReactivateOnSelectedDate)">@Model.PrimaryActionLabel</button>
                         }
-                        else{<button class="dashboard-button company-primary-button" type="submit">@Model.PrimaryActionLabel</button>}
+                        else
+                        {
+                            <span class="assignment-save-wrap" tabindex="0">
+                                <button class="dashboard-button company-primary-button" type="submit" data-assignment-save><span>@L["Save assignment change"]</span><span class="assignment-saving">@L["Saving…"]</span></button>
+                            </span>
+                        }
                     </footer>
                 </form>
             }
@@ -149,24 +318,78 @@
             }
             @if (Model.IsExitWorkflow)
             {
-                <header class="company-card-header"><div><span>@L["Departure record"]</span><h2>@L["Employee exit history"]</h2></div>@if(Model.CanViewAssetClearance){<a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-Search="@employee.EmployeeNo">@L["Review asset clearance"]</a>}<small>@Model.Exits.Count record@(Model.Exits.Count == 1 ? "" : "s")</small></header>
-                <p class="company-support-note">@L["Overall employee clearance is separate from asset clearance. Asset returns and missing-item approvals are managed in Asset Management → Exit Clearance."]</p>
-                <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Exit dates"]</th><th>@L["Type and reason"]</th><th>@L["Overall clearance"]</th><th>@L["Status"]</th><th>@L["Notes"]</th></tr></thead><tbody>
-                @foreach(var x in Model.Exits){<tr><td><strong>@(x.NoticeDate?.ToString("dd MMM yyyy") ?? L["Not recorded"].Value)</strong><small>@L["Last day: {0}", x.LastWorkingDate?.ToString("dd MMM yyyy") ?? L["Not recorded"].Value]</small></td><td><strong>@(x.ExitType ?? L["Not provided"].Value)</strong><small>@(x.Reason ?? L["No reason recorded"].Value)</small></td><td>@(x.ClearanceStatus is null ? L["Not started"] : L[x.ClearanceStatus])</td><td><span class="company-status @(x.CompletedAt.HasValue ? "inactive" : "active")"><i></i>@(x.CompletedAt.HasValue ? L["Finalized"] : L["Notice recorded"])</span></td><td>@(string.IsNullOrWhiteSpace(x.Notes) ? "—" : x.Notes)</td></tr>}
-                @if(Model.Exits.Count == 0){<tr><td colspan="5"><div class="company-empty"><span>◎</span><strong>@L["No exit history"]</strong><small>@L["No notice or finalized exit has been recorded for this employee."]</small></div></td></tr>}
-                </tbody></table></div>
+                <section class="assignment-history" aria-labelledby="exit-history-heading">
+                    <header class="exit-history-heading">
+                        <h2 id="exit-history-heading">@L["Employee exit history"]</h2>
+                        @if (Model.CanViewAssetClearance)
+                        {
+                            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-Search="@employee.EmployeeNo">@L["Review asset clearance"]</a>
+                        }
+                    </header>
+                    @if (Model.CanViewAssetClearance)
+                    {
+                        <p class="exit-history-help">@L["Manage asset returns and missing-item approvals in Asset Clearance. Overall clearance is shown below."]</p>
+                    }
+                    @if (Model.Exits.Count == 0)
+                    {
+                        <div class="company-empty lifecycle-history-empty"><strong>@L["No exit history"]</strong><small>@L["No notice or finalized exit has been recorded for this employee."]</small></div>
+                    }
+                    else
+                    {
+                        <ol class="assignment-timeline">
+                            @foreach (var entry in Model.Exits)
+                            {
+                                <li>
+                                    <div class="assignment-timeline-header">
+                                        <strong>@(entry.ExitType ?? L["Not provided"].Value)</strong>
+                                        <span class="assignment-chip @(entry.CompletedAt.HasValue ? "assignment-past" : "assignment-current")">@(entry.CompletedAt.HasValue ? L["Finalized"] : L["Notice recorded"])</span>
+                                    </div>
+                                    <p>@(entry.Reason ?? L["No reason recorded"].Value)</p>
+                                    <dl class="assignment-timeline-footer exit-history-facts">
+                                        <div><dt>@L["Notice date"]</dt><dd>@(entry.NoticeDate?.ToString("dd MMM yyyy") ?? L["Not recorded"].Value)</dd></div>
+                                        <div><dt>@L["Last working date"]</dt><dd>@(entry.LastWorkingDate?.ToString("dd MMM yyyy") ?? L["Not recorded"].Value)</dd></div>
+                                        <div><dt>@L["Overall clearance"]</dt><dd>@(entry.ClearanceStatus is null ? L["Not started"] : L[entry.ClearanceStatus])</dd></div>
+                                    </dl>
+                                    @if (!string.IsNullOrWhiteSpace(entry.Notes))
+                                    {
+                                        <p class="assignment-timeline-remarks">@entry.Notes</p>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    }
+                </section>
             }
             else
             {
-                <header class="company-card-header"><div><span>@L["Employment record"]</span><h2>@L["Assignment history"]</h2></div></header>
-                <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Effective dates"]</th><th>@L["Assignment"]</th><th>@L["Supervisor"]</th><th>@L["Remarks"]</th></tr></thead><tbody>
-                @foreach(var h in Model.History){<tr><td>@h.From.ToString("dd MMM yyyy")<small>to @(h.To?.ToString("dd MMM yyyy") ?? L["Current"].Value)</small></td><td>@h.Position · @h.Grade<small>@h.Department · @h.Branch</small></td><td>@(h.Supervisor ?? L["Company leader"].Value)</td><td>@(h.Remarks ?? "—")</td></tr>}
-                @if(Model.History.Count == 0){<tr><td colspan="4"><div class="company-empty lifecycle-history-empty"><span>◎</span><strong>@L["No assignment history"]</strong><small>@L["No assignment change has been recorded for this employee."]</small></div></td></tr>}
-                </tbody></table></div>
+                <section class="assignment-history" aria-labelledby="assignment-history-heading">
+                <h2 id="assignment-history-heading">@L["Assignment history"]</h2>
+                @if (Model.History.Count == 0)
+                {
+                    <div class="company-empty lifecycle-history-empty"><strong>@L["No assignment history"]</strong><small>@L["No assignment change has been recorded for this employee."]</small></div>
+                }
+                else
+                {
+                    <ol class="assignment-timeline">
+                        @foreach (var entry in Model.History.Take(5)) { @await Html.PartialAsync("_AssignmentTimelineRow", entry) }
+                    </ol>
+                    @if (Model.History.Count > 5)
+                    {
+                        <details class="assignment-more"><summary>@L["Show more"]</summary><ol class="assignment-timeline">
+                            @foreach (var entry in Model.History.Skip(5)) { @await Html.PartialAsync("_AssignmentTimelineRow", entry) }
+                        </ol></details>
+                    }
+                }
+                </section>
             }
         </section>
     }
 </div>
+
+@functions {
+    private static string Initials(string? name) =>
+        string.Concat((name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+}
 
 @section Scripts {
     <script src="~/js/employee-lifecycle.js" asp-append-version="true"></script>

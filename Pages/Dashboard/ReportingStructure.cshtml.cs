@@ -25,6 +25,8 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
     public bool CanExport { get; private set; }
     public string CompanyName { get; private set; } = "";
     public string? CompanyLogoUrl { get; private set; }
+    public bool InPopup => Request.Query["popup"] == "1";
+    public string? PopupRoute => InPopup ? "1" : null;
     public int Total { get; private set; }
     public int Issues { get; private set; }
     public async Task<IActionResult> OnGetAsync(string roleDashboard,string scope,CancellationToken ct)
@@ -34,7 +36,7 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
         Definition=(await navigation.GetDefinitionAsync(User,ct))!;
         if(Definition is null)return Forbid();
         if(!string.Equals(roleDashboard,Definition.Slug,StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage(new{roleDashboard=Definition.Slug,scope,Search,Department,View});
+            return RedirectToPage(new{roleDashboard=Definition.Slug,scope,Search,Department,View,popup=PopupRoute});
         var access=await navigation.GetModuleAccessAsync(User,scope=="team"?"team-employee-list":"employee-list",ct);
         if(access is null)return Forbid();
         CanExport=access.CanExport;

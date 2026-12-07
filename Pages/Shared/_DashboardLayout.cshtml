@@ -130,7 +130,16 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/appearance.css" asp-append-version="true" />
 </head>
 
-<body class="dashboard-body">
+<body class="dashboard-body @(ViewData["EmbeddedForm"] is true ? "dashboard-embedded-form" : null)">
+    @if (ViewData["EmbeddedForm"] is true)
+    {
+        @RenderBody()
+        <script src="~/js/picture-editor.js" asp-append-version="true"></script>
+        @await RenderSectionAsync("Scripts", required: false)
+    }
+    else
+    {
+
     <div class="dashboard-shell" data-dashboard-shell data-navigation-user="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value">
         <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="@L["HRMS navigation"]">
             <div class="sidebar-head">
@@ -427,6 +436,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     @await RenderSectionAsync("Scripts", required: false)
                 <script src="~/js/sidebar-polish.js" asp-append-version="true"></script>
                 <script src="~/js/my-space-navigation.js" asp-append-version="true"></script>
+    }
 </body>
 
             </html>

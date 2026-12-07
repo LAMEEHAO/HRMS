@@ -10,6 +10,7 @@
     ViewData["CurrentModule"] = Model.IsHr ? "appraisal-360" : (Model.Definition.Groups.SelectMany(g => g.Items).Any(i => i.Slug == "assigned-peer-reviews") ? "assigned-peer-reviews" : "assigned-360-reviews");
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/feedback.css" asp-append-version="true" />
 @if (Model.IsHr) { <link rel="stylesheet" href="~/css/feedback-register.css" asp-append-version="true" /> }
 <link rel="stylesheet" href="~/css/appraisal-buttons.css" asp-append-version="true" />

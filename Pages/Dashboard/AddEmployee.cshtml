@@ -1,7 +1,15 @@
 @page "/Dashboard/{roleDashboard}/add-employee"
 @model HrmsLogin.Pages.Dashboard.AddEmployeeModel
 @{
+    if (Model.PopupDestination is { } destination)
+    {
+        Layout = null;
+        <a href="@destination" data-add-employee-result>@L["View employee"]</a>
+        return;
+    }
+
     Layout = "_DashboardLayout";
+    ViewData["EmbeddedForm"] = Model.InPopup;
     ViewData["Title"] = L["Add Employee"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "employee-list";
@@ -11,7 +19,14 @@
     var educationLevels = Model.Ref("EDUCATION_LEVEL").ToList();
 }
 
+@if (Model.InPopup)
+{
+    <link rel="stylesheet" href="~/css/employee-directory.css" asp-append-version="true" />
+}
 <div class="dashboard-enter company-page setup-page employee-management-page add-employee-page">
+    @if (!Model.InPopup)
+    {
+
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
         <span>›</span><span>@L["Employee Management"]</span>
@@ -35,6 +50,7 @@
             </div>
         }
     </header>
+    }
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
     {
@@ -379,7 +395,7 @@
         <footer class="add-employee-footer">
             @if (Model.CanOpenEmployeeList)
             {
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">@L["Cancel"]</a>
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company" data-employee-popup-close>@L["Cancel"]</a>
             }
             else
             {

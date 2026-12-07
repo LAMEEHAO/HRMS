@@ -23,6 +23,7 @@
     string CardLink(CalendarCard c) => Model.Link(id: c.Id, milestone: c.Milestone);
 }
 <link rel="stylesheet" href="~/css/appraisals.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/task-calendar.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/appraisal-buttons.css" asp-append-version="true" />
 <div class="company-page kpi-appraisal-page task-calendar-page task-compact-workspace @(Model.Team ? "task-team-workspace" : null)" data-task-calendar data-calendar-view="@Model.View">

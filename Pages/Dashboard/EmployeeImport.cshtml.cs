@@ -16,6 +16,8 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public EmployeeImportPreview? Preview { get; private set; }
     public List<EmployeeImportBatch> History { get; private set; } = [];
+    public bool InPopup => Request.Query["popup"] == "1";
+    public string? PopupRoute => InPopup ? "1" : null;
     public bool CanOpenEmployeeList { get; private set; }
     public TimeZoneInfo TimeZone { get; private set; } = CompanyTimeService.Resolve(null);
     public DateTimeOffset DisplayTime(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, TimeZone);
@@ -29,6 +31,9 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
     [TempData] public string? ErrorMessage { get; set; }
     public IReadOnlyList<EmployeeImportResult> Results => Preview == null ? [] : EmployeeImportService.Results(Preview.Batch);
 
+    private RedirectToPageResult ReturnToImport(Guid? id = null) =>
+        RedirectToPage(new { roleDashboard = Definition.Slug, id, popup = PopupRoute });
+
     private async Task<IActionResult?> AuthorizeAsync(string roleDashboard, CancellationToken ct)
     {
         try { await imports.DemandAccessAsync(ct); }
@@ -36,7 +41,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
         Definition = (await navigation.GetDefinitionAsync(User, ct))!;
         if (Definition == null) return Forbid();
         if (!Definition.Slug.Equals(roleDashboard, StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage(new { roleDashboard = Definition.Slug });
+            return ReturnToImport();
         Response.Headers.CacheControl = "no-store";
         CanOpenEmployeeList = await navigation.GetModuleAccessAsync(User, "employee-list", ct) != null;
         if (companyTime != null) TimeZone = await companyTime.GetTimeZoneAsync(ct);
@@ -63,14 +68,14 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
     {
         var denied=await AuthorizeAsync(roleDashboard,ct); if(denied!=null)return denied;
         try { return File(await imports.CandidateTemplateAsync(ct),EmployeeImportWorkbook.ContentType,"Employee-information-form.xlsx"); }
-        catch(EmployeeRuleException ex) { ErrorMessage=ex.Message; return RedirectToPage(new {roleDashboard=Definition.Slug}); }
+        catch(EmployeeRuleException ex) { ErrorMessage=ex.Message; return ReturnToImport(); }
     }
     public async Task<IActionResult> OnPostHrDetailsAsync(string roleDashboard, CancellationToken ct)
     {
         var denied=await AuthorizeAsync(roleDashboard,ct); if(denied!=null)return denied;
         try { await imports.ApplyHrDetailsAsync(BatchId,RowVersion,HrValues,ct); }
         catch(EmployeeRuleException ex) { ErrorMessage=ex.Message; }
-        return RedirectToPage(new {roleDashboard=Definition.Slug,id=BatchId});
+        return ReturnToImport(BatchId);
     }
     public async Task<IActionResult> OnPostUploadAsync(string roleDashboard, CancellationToken ct)
     {
@@ -81,9 +86,9 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
                 throw new EmployeeRuleException(Loc.T("Choose an .xlsx workbook between 1 byte and 2 MB."));
             using var stream = Workbook.OpenReadStream();
             var id = await imports.UploadAsync(Workbook.FileName, stream, ct, allowMapping: true);
-            return RedirectToPage(new { roleDashboard = Definition.Slug, id });
+            return ReturnToImport(id);
         }
-        catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; return RedirectToPage(new { roleDashboard = Definition.Slug }); }
+        catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; return ReturnToImport(); }
     }
     public async Task<IActionResult> OnPostMappingAsync(string roleDashboard, CancellationToken ct)
     {
@@ -94,7 +99,7 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
             await imports.ApplyMappingAsync(BatchId, RowVersion, ColumnMap, ct);
         }
         catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; }
-        return RedirectToPage(new { roleDashboard = Definition.Slug, id = BatchId });
+        return ReturnToImport(BatchId);
     }
     public async Task<IActionResult> OnPostConfirmAsync(string roleDashboard, CancellationToken ct)
     {
@@ -102,13 +107,13 @@ public sealed class EmployeeImportModel(EmployeeImportService imports, INavigati
         try { await imports.ConfirmAsync(BatchId, RowVersion, ConfirmReviewed, ct); }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; }
-        return RedirectToPage(new { roleDashboard = Definition.Slug, id = BatchId });
+        return ReturnToImport(BatchId);
     }
     public async Task<IActionResult> OnPostCancelAsync(string roleDashboard, CancellationToken ct)
     {
         var denied = await AuthorizeAsync(roleDashboard, ct); if (denied != null) return denied;
         try { await imports.CancelAsync(BatchId, RowVersion, ct); }
         catch (EmployeeRuleException ex) { ErrorMessage = ex.Message; }
-        return RedirectToPage(new { roleDashboard = Definition.Slug, id = BatchId });
+        return ReturnToImport(BatchId);
     }
 }

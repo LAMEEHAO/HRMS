@@ -1,0 +1,19 @@
+@model HrmsLogin.Pages.Dashboard.EmployeeLifecycleModel.HistoryRow
+@{
+    var supervisor = Model.Supervisor ?? L["Company leader"].Value;
+    var initials = string.Concat(supervisor.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+}
+<li>
+    <div class="assignment-timeline-header">
+        <strong>@Model.Position · @Model.Grade</strong>
+        <div class="assignment-timeline-date">
+            <span><time datetime="@Model.From.ToString("yyyy-MM-dd")">@Model.From.ToString("dd MMM yyyy")</time> → @if (Model.To is { } end) { <time datetime="@end.ToString("yyyy-MM-dd")">@end.ToString("dd MMM yyyy")</time> } else { @L["Present"] }</span>
+            <span class="assignment-chip @(Model.To is null ? "assignment-current" : "assignment-past")">@(Model.To is null ? L["Current"] : L["Past"])</span>
+        </div>
+    </div>
+    <p>@Model.Department · @Model.Branch</p>
+    <div class="assignment-timeline-footer">
+        <div class="assignment-timeline-supervisor"><span class="assignment-initials" aria-hidden="true">@initials</span><span><small>@L["Supervisor"]</small>@supervisor</span></div>
+        @if (!string.IsNullOrWhiteSpace(Model.Remarks)) { <p class="assignment-timeline-remarks">@Model.Remarks</p> }
+    </div>
+</li>

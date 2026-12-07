@@ -2,6 +2,7 @@
 @model HrmsLogin.Pages.Dashboard.ReportingStructureModel
 @{
     Layout="_DashboardLayout";
+    ViewData["EmbeddedForm"] = Model.InPopup;
     var positionView = Model.View == "position";
     var positionBands = Model.Rows.GroupBy(row => row.Person.GradeLevel)
         .OrderByDescending(band => band.Key);
@@ -11,14 +12,13 @@
 }
 <link rel="stylesheet" href="~/css/reporting-structure.css" asp-append-version="true" />
 <div class="company-page setup-page reporting-page">
-    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["Reporting Structure"]</strong></nav>
-    <header class="page-heading company-page-heading"><div><span class="page-kicker">@L["Employee Management"]</span><h1>@(positionView ? L["Position hierarchy"] : L["Reporting Structure"])</h1><p>@(Model.TeamOnly? L["Your reporting hierarchy, including direct and indirect reports."] : L["Explore your company by reporting line or position grade."])</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">@(Model.TeamOnly? L["Back to My Team"] : L["Back to Employee List"])</a></header>
-    @if(Model.CanExport && Model.Rows.Count > 0){
-        <div class="reporting-export-actions">
-            <button type="button" class="dashboard-button company-cancel-button" data-reporting-print>@L["Download PDF"]</button>
-            <span>@(Model.View=="hierarchy"?L["Downloads the current expanded hierarchy."]:positionView ? L["Downloads the current position hierarchy."] : L["Downloads the current filtered list."])</span>
-            <span role="status" data-reporting-print-status></span>
-        </div>
+    @if (!Model.InPopup)
+    {
+        <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["Reporting Structure"]</strong></nav>
+        <header class="page-heading company-page-heading">
+            <div><h1>@L["Reporting Structure"]</h1><p>@(Model.TeamOnly ? L["Your reporting hierarchy, including direct and indirect reports."] : L["Explore your company by reporting line or position grade."])</p></div>
+            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope">@(Model.TeamOnly ? L["Back to My Team"] : L["Back to Employee List"])</a>
+        </header>
     }
     <template data-reporting-print-brand>
         <header class="reporting-print-brand">
@@ -30,13 +30,17 @@
     <section class="content-card reporting-register">
         <nav class="reporting-view-switch" aria-label="@L["Organisation chart view"]">
             <a asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope"
-               asp-route-View="hierarchy" asp-route-Search="@Model.Search" asp-route-Department="@Model.Department"
+               asp-route-popup="@Model.PopupRoute" asp-route-View="hierarchy" asp-route-Search="@Model.Search" asp-route-Department="@Model.Department"
                aria-current="@(!positionView ? "page" : null)">@L["Reporting lines"]</a>
             <a asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope"
-               asp-route-View="position" asp-route-Search="@Model.Search" asp-route-Department="@Model.Department"
+               asp-route-popup="@Model.PopupRoute" asp-route-View="position" asp-route-Search="@Model.Search" asp-route-Department="@Model.Department"
                aria-current="@(positionView ? "page" : null)">@L["Position hierarchy"]</a>
         </nav>
         <form method="get" class="reporting-filters @(positionView ? "reporting-position-filters" : null)">
+            @if (Model.InPopup)
+            {
+                <input type="hidden" name="popup" value="1" />
+            }
             <label><span>@L["Search employees"]</span><input name="Search" value="@Model.Search" placeholder="@L["Name or employee number"]" maxlength="150" /></label>
             <label><span>@L["Department"]</span><select name="Department"><option value="">@L["All departments"]</option>@foreach(var d in Model.Departments){<option value="@d" selected="@(d==Model.Department)">@d</option>}</select></label>
             @if (positionView)
@@ -47,12 +51,24 @@
             {
             <label><span>@L["View"]</span><select name="View"><option value="hierarchy" selected="@(Model.View=="hierarchy")">@L["Hierarchy"]</option><option value="list" selected="@(Model.View=="list")">@L["List"]</option></select></label>
             }
-            <div class="reporting-actions"><button class="dashboard-button company-primary-button">@L["Apply"]</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope" asp-route-View="@(positionView ? "position" : null)">@L["Clear"]</a></div>
+            <div class="reporting-actions"><button class="dashboard-button company-primary-button">@L["Apply"]</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-scope="@Model.Scope" asp-route-popup="@Model.PopupRoute" asp-route-View="@(positionView ? "position" : null)">@L["Clear"]</a></div>
         </form>
-        <div class="reporting-intro"><h2>@(Model.View=="list"? L["Reporting list"] : positionView ? L["Position hierarchy"] : L["Reporting hierarchy"])</h2><p>@L["{0} employees shown. Employees without login accounts are included.", Model.Rows.Count] @if(Model.View=="hierarchy"){<span>@L["Managers appear above their teams. Scroll across the chart to explore each branch."]</span>}</p></div>
+        <div class="reporting-intro">
+            <div>
+                <h2>@(Model.View == "list" ? L["Reporting list"] : positionView ? L["Position hierarchy"] : L["Reporting hierarchy"])</h2>
+                <p>@L["{0} employees shown. Employees without login accounts are included.", Model.Rows.Count]</p>
+            </div>
+            @if (Model.CanExport && Model.Rows.Count > 0)
+            {
+                <div class="reporting-export-actions">
+                    <button type="button" class="dashboard-button company-cancel-button" data-reporting-print>@await Html.PartialAsync("_DirectoryIcon", "download") @L["Download PDF"]</button>
+                    <span role="status" data-reporting-print-status></span>
+                </div>
+            }
+        </div>
         @if(Model.Rows.Count==0){<div class="reporting-empty">@L["No employees match this view."]</div>}
         else if(Model.View=="list"){
-            <div class="company-table-wrap"><table class="company-table"><thead><tr><th>@L["Employee"]</th><th>@L["Department / Position"]</th><th>@L["Reports to"]</th><th>@L["Review"]</th></tr></thead><tbody>
+            <div class="company-table-wrap reporting-list-scroll" role="region" tabindex="0" aria-label="@L["Reporting list"]"><table class="company-table"><thead><tr><th>@L["Employee"]</th><th>@L["Department / Position"]</th><th>@L["Reports to"]</th><th>@L["Review"]</th></tr></thead><tbody>
             @foreach(var row in Model.Rows){<tr><td><strong>@row.Person.Name</strong><small>@row.Person.Number</small></td><td>@row.Person.Department<small>@row.Person.Position</small></td><td>@row.ReportsTo</td><td>@(row.Issue??"—")</td></tr>}
             </tbody></table></div>
         }

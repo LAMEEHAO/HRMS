@@ -21,6 +21,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public List<ReferenceValue> Reasons { get; private set; } = [];
     public List<ReferenceValue> ExitTypes { get; private set; } = [];
     public List<string> Dependencies { get; private set; } = [];
+    public Dictionary<long, int> AssignmentHeadcounts { get; private set; } = [];
     public List<HistoryRow> History { get; private set; } = [];
     public List<ExitHistoryRow> Exits { get; private set; } = [];
     public bool CanEdit { get; private set; }
@@ -149,13 +150,21 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         var scoped = db.Employees.AsNoTracking().Where(e => e.CompanyId == _company && e.DeletedAt == null);
         if (_allowedEmployees != null) scoped = scoped.Where(e => _allowedEmployees.Contains(e.Id));
         Employees = await scoped.OrderBy(e => e.FullName).ToListAsync(ct);
-        Employee = await scoped.Include(e => e.EmploymentStatus).SingleOrDefaultAsync(e => e.Id == id, ct);
+        Employee = await scoped.Include(e => e.EmploymentStatus)
+            .Include(e => e.Branch).Include(e => e.Position).Include(e => e.Department).Include(e => e.JobGrade)
+            .SingleOrDefaultAsync(e => e.Id == id, ct);
         Branches = await db.BranchSites.AsNoTracking().Where(b => b.CompanyId == _company && b.IsActive && b.DeletedAt == null).OrderBy(b => b.SiteName).ToListAsync(ct);
         Positions = await db.Positions.AsNoTracking().Include(p => p.Department).Include(p => p.JobGrade).Where(p => p.CompanyId == _company && p.IsActive && p.DeletedAt == null).OrderBy(p => p.PositionTitle).ToListAsync(ct);
         Reasons = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == (Action == "exit" ? "EXIT_REASON" : "EMPLOYEE_CHANGE_REASON")
             && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).OrderBy(r => r.SortOrder).ToListAsync(ct);
         ExitTypes = await db.ReferenceValues.AsNoTracking().Where(r => r.ReferenceType.TypeCode == "EXIT_TYPE" && (r.CompanyId == null || r.CompanyId == _company) && r.IsActive && r.DeletedAt == null).ToListAsync(ct);
         if (Employee == null) return;
+        if (Action == "assignment" && CanEdit)
+        {
+            AssignmentHeadcounts = await db.Employees.AsNoTracking()
+                .Where(e => e.CompanyId == _company && e.IsActive && e.DeletedAt == null && e.Id != id)
+                .GroupBy(e => e.PositionId).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
+        }
         Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
         var downlineIds = (await lifecycle.DownlineAsync(Employee.Id, ct)).ToHashSet();
         var otherLeader = await db.Employees.AsNoTracking()

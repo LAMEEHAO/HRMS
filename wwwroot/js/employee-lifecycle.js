@@ -3,6 +3,72 @@
 (function () {
     "use strict";
 
+    const t = window.t ?? ((message, ...args) => message.replace(/\{(\d+)\}/g, (match, index) => args[index] ?? match));
+
+    const picker = document.querySelector("[data-assignment-picker]:not([data-picker-ready])");
+    if (picker) {
+        picker.dataset.pickerReady = "true";
+        const menu = picker.querySelector("details");
+        const select = picker.querySelector("select");
+        const nativeLabel = picker.querySelector("[data-assignment-native]");
+        const search = menu.querySelector("input");
+        const options = [...menu.querySelectorAll("[data-assignment-pick]")];
+        const openEmployee = picker.querySelector("button:not([type])");
+        nativeLabel.hidden = true;
+        menu.hidden = false;
+        openEmployee.disabled = !select.value;
+        menu.addEventListener("toggle", () => {
+            if (menu.open) search.focus();
+        });
+        search.addEventListener("input", () => {
+            const query = search.value.trim().toLocaleLowerCase();
+            options.forEach(option => { option.hidden = !option.textContent.toLocaleLowerCase().includes(query); });
+            menu.querySelector("[data-assignment-no-results]").hidden = options.some(option => !option.hidden);
+        });
+        menu.addEventListener("click", event => {
+            const option = event.target.closest("[data-assignment-pick]");
+            if (!option) return;
+            select.value = option.dataset.assignmentPick;
+            openEmployee.disabled = false;
+            menu.querySelector("[data-assignment-picked]").textContent = option.dataset.name;
+            menu.querySelector("[data-assignment-picked-id]").textContent = option.dataset.number;
+            const avatar = menu.querySelector("[data-assignment-picked-avatar]");
+            avatar.textContent = option.querySelector(".assignment-initials").textContent;
+            avatar.hidden = false;
+            options.forEach(item => item.setAttribute("aria-pressed", String(item === option)));
+            menu.open = false;
+            menu.querySelector("summary").focus();
+        });
+        picker.addEventListener("keydown", event => {
+            if (!menu.open) return;
+            if (event.key === "Escape") {
+                event.preventDefault();
+                menu.open = false;
+                menu.querySelector("summary").focus();
+                return;
+            }
+            if (event.target === search && event.key === "Enter") {
+                event.preventDefault();
+                options.find(option => !option.hidden)?.click();
+                return;
+            }
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            const visible = [search, ...options.filter(option => !option.hidden)];
+            const index = visible.indexOf(event.target);
+            if (index === -1) return;
+            event.preventDefault();
+            const next = index + (event.key === "ArrowDown" ? 1 : -1);
+            visible[Math.max(0, Math.min(next, visible.length - 1))].focus();
+        });
+        const pickerEvents = new AbortController();
+        document.addEventListener("click", event => {
+            if (!picker.contains(event.target)) menu.open = false;
+        }, { signal: pickerEvents.signal });
+        document.addEventListener("hrms:page-ready", () => {
+            if (!picker.isConnected) pickerEvents.abort();
+        }, { signal: pickerEvents.signal });
+    }
+
     var form = document.querySelector("[data-employee-lifecycle-form]:not([data-lifecycle-ready])");
     if (!form) return;
     form.dataset.lifecycleReady = "true";
@@ -175,7 +241,7 @@
             }
             if (labelSpan) {
                 labelSpan.textContent = canBeLeader
-                    ? t("Supervisor (blank only for the company leader)")
+                    ? t(form.dataset.workflow === "assignment" ? "Supervisor" : "Supervisor (blank only for the company leader)")
                     : t("Supervisor *");
             }
             supervisorSelect.required = !canBeLeader;
@@ -186,7 +252,148 @@
         syncSupervisors();
     }
 
+    const reviewButton = form.querySelector("[data-assignment-review] button");
+    if (reviewButton) {
+        const reviewPreference = form.dataset.workflow === "assignment" ? "hrms.assignment.review.expanded" : "hrms.exit.review.expanded";
+
+        function setReviewExpanded(expanded) {
+            reviewButton.setAttribute("aria-expanded", String(expanded));
+        }
+
+        try {
+            setReviewExpanded(sessionStorage.getItem(reviewPreference) !== "false");
+        } catch {
+            // The review starts open when session storage is unavailable.
+        }
+        reviewButton.addEventListener("click", () => {
+            const expanded = reviewButton.getAttribute("aria-expanded") !== "true";
+            setReviewExpanded(expanded);
+            try { sessionStorage.setItem(reviewPreference, String(expanded)); } catch { /* Optional preference. */ }
+        });
+    }
+
+    const remarks = form.elements["Input.Remarks"];
+    const counter = form.querySelector("[data-assignment-counter]");
+    if (remarks && counter) {
+        const updateCounter = () => { counter.textContent = remarks.value.length + " / " + remarks.maxLength; };
+        remarks.addEventListener("input", updateCounter);
+        updateCounter();
+    }
+
+    function setupAssignmentPreview() {
+        const fields = [
+            ["BranchId", "Branch", form.dataset.currentBranch, form.dataset.currentBranchLabel],
+            ["PositionId", "Position", form.dataset.currentPosition, form.dataset.currentPositionLabel],
+            ["SuperiorId", "Supervisor", form.dataset.currentSupervisor ?? "", form.dataset.currentSupervisorLabel],
+            ["EffectiveDate", "Effective date", today, form.dataset.currentDate ? formatDate(form.dataset.currentDate) : formatDate(today)],
+            ["ReasonId", "Reason", "", ""],
+            ["Remarks", "Remarks", "", ""]
+        ];
+        const preview = form.querySelector("[data-assignment-preview]");
+        const differences = form.querySelector("[data-assignment-differences]");
+        const save = form.querySelector("[data-assignment-save]");
+        const confirm = form.querySelector('input[type="checkbox"][name="Input.AcknowledgeWarning"]');
+        const warning = form.querySelector("[data-assignment-headcount]");
+
+        const review = form.querySelector("[data-assignment-review]");
+        const confirmRow = confirm.closest(".assignment-confirm");
+        const confirmError = confirmRow.querySelector("[role=alert]");
+        let exceedsLimit = false;
+        let reviewedPosition;
+
+        function clearConfirmationError() {
+            confirmError.hidden = true;
+            confirm.removeAttribute("aria-invalid");
+            confirm.removeAttribute("aria-describedby");
+        }
+
+        function showConfirmationError() {
+            confirmError.hidden = false;
+            confirm.setAttribute("aria-invalid", "true");
+            confirm.setAttribute("aria-describedby", confirmError.id);
+            confirm.focus();
+        }
+
+        function refreshPreview() {
+            const changes = [];
+            fields.forEach(([name, label, baseline, current]) => {
+                const input = form.elements["Input." + name];
+                const field = input.closest("label");
+                const value = input === remarks ? input.value.trim() : input.value;
+                const changed = value !== baseline;
+                field.classList.toggle("assignment-changed", changed);
+                field.querySelector(".assignment-changed-pill").hidden = !changed;
+                if (!changed) return;
+                const next = input.type === "date" && value ? formatDate(value)
+                    : input.selectedOptions?.[0]?.textContent.trim() ?? value;
+                changes.push([t(label), current || "—", next || "—"]);
+            });
+            const changed = changes.length > 0;
+            differences.replaceChildren(...changes.map(([label, current, next]) => {
+                const row = document.createElement("div");
+                const term = document.createElement("dt");
+                const value = document.createElement("dd");
+                const previous = document.createElement("del");
+                const arrow = document.createElement("span");
+                const updated = document.createElement("strong");
+                term.textContent = label;
+                previous.textContent = current;
+                arrow.textContent = "→";
+                updated.textContent = next;
+                value.append(previous, arrow, updated);
+                row.append(term, value);
+                return row;
+            }));
+            preview.hidden = changes.length === 0;
+            const position = form.querySelector("[data-lifecycle-position]").selectedOptions[0];
+            exceedsLimit = Boolean(position?.dataset.headcountLimit && Number(position.dataset.headcount) + 1 > Number(position.dataset.headcountLimit));
+            if (reviewedPosition !== undefined && reviewedPosition !== position?.value) confirm.checked = false;
+            reviewedPosition = position?.value;
+            confirmRow.hidden = !exceedsLimit;
+            confirm.disabled = !exceedsLimit;
+            warning.hidden = !exceedsLimit;
+            review.classList.toggle("assignment-warning", exceedsLimit);
+            review.querySelector("[data-review-warning]").hidden = !exceedsLimit;
+            review.querySelector("[data-review-normal]").hidden = exceedsLimit;
+
+            save.disabled = !changed;
+            save.setAttribute("aria-disabled", String(!changed || (exceedsLimit && !confirm.checked)));
+            save.parentElement.tabIndex = changed ? -1 : 0;
+            save.parentElement.title = !changed ? t("Change an assignment field to continue.")
+                : exceedsLimit && !confirm.checked ? t("Acknowledge the headcount warning before saving.") : "";
+            save.title = save.parentElement.title;
+            if (!exceedsLimit || confirm.checked || !changed) clearConfirmationError();
+        }
+
+        fields.forEach(([name]) => {
+            const label = form.elements["Input." + name].closest("label").firstElementChild;
+            const pill = document.createElement("span");
+            pill.className = "assignment-changed-pill";
+            pill.textContent = t("Changed");
+            pill.hidden = true;
+            label.append(pill);
+        });
+
+        // Keep the confirmation gate while allowing an attempted save to explain it.
+        save.addEventListener("click", event => {
+            if (!exceedsLimit || confirm.checked) return;
+            event.preventDefault();
+            showConfirmationError();
+        });
+        form.addEventListener("submit", event => {
+            if (!save.disabled && (!exceedsLimit || confirm.checked)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!save.disabled) showConfirmationError();
+        }, true);
+
+        form.addEventListener("input", refreshPreview);
+        form.addEventListener("change", refreshPreview);
+        refreshPreview();
+    }
+
     if (form.dataset.workflow === "assignment" || form.dataset.workflow === "reactivate") setupSupervisorFilter();
+    if (form.dataset.workflow === "assignment") setupAssignmentPreview();
     if (form.dataset.workflow === "exit") setupExit();
     if (form.dataset.workflow === "reactivate") setupReactivation();
 })();

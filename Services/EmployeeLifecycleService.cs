@@ -411,9 +411,8 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             var wasCompanyLeader = e.SuperiorId == null;
             var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct, allowReplaceCompanyLeader: true);
             var warning = await HeadcountWarningAsync(p.Id, e.Id, ct);
-            var hasReports = await db.Employees.AnyAsync(r => r.CompanyId == CompanyId && r.SuperiorId == e.Id && r.IsActive && r.DeletedAt == null, ct);
-            if (!input.AcknowledgeWarning && (warning != null || hasReports))
-                throw new EmployeeRuleException((warning ?? Loc.T("This employee has subordinates, whose reporting relationship will be retained.")) + " " + Loc.T("Confirm the warning to continue."));
+            if (warning != null && !input.AcknowledgeWarning)
+                throw new EmployeeRuleException(warning + " " + Loc.T("Confirm the warning to continue."));
             if (e.BranchId == input.BranchId && e.PositionId == p.Id && e.SuperiorId == input.SuperiorId && e.JobGradeId == p.JobGradeId && e.DepartmentId == p.DepartmentId)
                 throw new EmployeeRuleException(Loc.T("Choose a different assignment before saving."));
             var before = new { e.BranchId, e.DepartmentId, e.PositionId, e.JobGradeId, e.SuperiorId };

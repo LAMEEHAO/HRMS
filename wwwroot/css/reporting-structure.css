@@ -108,3 +108,42 @@
 .reporting-position-chart .reporting-person { max-width:100%; }
 .reporting-position-chart .reporting-role { padding:.75rem; }
 @media(min-width:951px){.reporting-position-filters { grid-template-columns:2fr 1fr auto; }}
+
+.dashboard-body.dashboard-embedded-form { min-width: 0; overflow: auto; background: var(--dash-surface); }
+.dashboard-embedded-form .reporting-page { box-sizing: border-box; margin: 0; padding: 16px 20px; }
+.reporting-page { gap: 16px; }
+.reporting-page .content-card { border-radius: 14px; }
+.reporting-page .reporting-metrics section { padding: 16px; gap: 6px; }
+.reporting-page .reporting-metrics strong { font-variant-numeric: tabular-nums; }
+.reporting-page .reporting-intro {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 16px 24px;
+}
+.reporting-intro h2 { margin-bottom: 4px; }
+.reporting-intro p { margin: 0; }
+.reporting-export-actions { justify-content: flex-end; }
+.reporting-export-actions [role=status]:empty { display: none; }
+.reporting-page .dashboard-button {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--dash-border);
+  border-radius: 10px; font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.reporting-page .company-primary-button {
+  background: var(--dash-blue-dark); border-color: transparent;
+  color: light-dark(#fff, #11151e); box-shadow: none;
+}
+.reporting-page .company-primary-button:hover {
+  background: color-mix(in srgb, var(--dash-blue-dark) 88%, light-dark(#000, #fff));
+}
+.reporting-page .company-cancel-button { background: var(--dash-surface); }
+.reporting-page .company-cancel-button:hover { background: var(--dash-blue-soft); }
+.reporting-page .reporting-filters :is(input,select) { height: 40px; min-height: 40px; border-radius: 10px; }
+.reporting-page .reporting-list-scroll { overflow-x: auto; }
+.reporting-page .reporting-list-scroll table { min-width: 520px; }
+.reporting-page .reporting-list-scroll:focus-visible { outline: 2px solid var(--dash-blue); outline-offset: -2px; }
+@media (max-width: 550px) {
+  .dashboard-embedded-form .reporting-page { padding-inline: 12px; }
+  .reporting-page .reporting-intro { padding-inline: 16px; }
+  .reporting-page .reporting-view-switch { margin-inline: 16px; }
+  .reporting-page .reporting-chart-hint { flex-wrap: wrap; padding-inline: 16px; }
+}
