@@ -61,7 +61,6 @@ public sealed class LeaveBalanceRecord
     public string? AdjustmentRemark { get; set; }
     public bool? LeaveTypeIsActive { get; set; }
     public string? AccrualMethod { get; set; }
-    public string? EntitlementBasis { get; set; }
     public int? MaxCarryForwardDays { get; set; }
     public int? DefaultDays { get; set; }
     public string? AccrualSchedule { get; set; }
@@ -210,7 +209,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             var adjustmentRemark = reader.GetOrdinal("AdjustmentRemark");
             var leaveTypeIsActive = reader.GetOrdinal("LeaveTypeIsActive");
             var accrualMethod = reader.GetOrdinal("AccrualMethod");
-            var entitlementBasis = reader.GetOrdinal("EntitlementBasis");
             var maxCarryForwardDays = reader.GetOrdinal("MaxCarryForwardDays");
             var defaultDays = reader.GetOrdinal("DefaultDays");
             var accrualSchedule = reader.GetOrdinal("AccrualSchedule");
@@ -265,10 +263,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                         AccrualMethod = reader.IsDBNull(accrualMethod)
                             ? null
                             : reader.GetString(accrualMethod),
-
-                        EntitlementBasis = reader.IsDBNull(entitlementBasis)
-                            ? null
-                            : reader.GetString(entitlementBasis),
 
                         MaxCarryForwardDays = reader.IsDBNull(maxCarryForwardDays)
                             ? null

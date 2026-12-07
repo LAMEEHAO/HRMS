@@ -23,10 +23,7 @@ public class LeaveType
     public string Category { get; set; } = LeaveCategory.Company;
 
     [Required, MaxLength(30)]
-    public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;
-
-    [Required, MaxLength(30)]
-    public string EntitlementBasis { get; set; } = LeaveEntitlementBasis.Annual;
+    public string AccrualMethod { get; set; } = LeaveAccrualMethod.Upfront;
 
     public bool IsPaid { get; set; } = true;
 
@@ -75,28 +72,11 @@ public static class LeaveCategory
 // Accrual methods
 public static class LeaveAccrualMethod
 {
-    // No automatic accrual
-    public const string None = "None";
 
     // Entitlement accumulates monthly
     public const string Monthly = "Monthly";
-
-    // Entitlement is granted annually
-    public const string Annually = "Annually";
 
     // Full entitlement is granted upfront
     public const string Upfront = "Upfront";
 }
 
-// Entitlement basis
-public static class LeaveEntitlementBasis
-{
-    // Entitlement is calculated per calendar year
-    public const string Annual = "Annual";
-
-    // Entitlement is granted for each qualifying occurrence
-    public const string PerOccurrence = "PerOccurrence";
-
-    // Entitlement is granted once during employment
-    public const string OncePerEmployment = "OncePerEmployment";
-}

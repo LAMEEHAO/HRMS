@@ -66,405 +66,678 @@
         <div class="company-workspace @(Model.RulesFor != null ? "editor-open" : "")">
             <section class="content-cards company-list-card">
                 <header class="company-card-header">
-                    <div><span>@L["Leave policies"]</span>
+                    <div>
+                        <span>@L["Leave policies"]</span>
                         <h2>@L["Leave types"]</h2>
                     </div>
-                    <small>@(Model.LeaveTypes.Count() == 1 ? L["{0} type", Model.LeaveTypes.Count()] : L["{0} types",
-                                                                                                                                                                                                                                                                                                                                                                                                                    Model.LeaveTypes.Count()])</small>
-                    </header>
+                    <small>
+                        @(Model.LeaveTypes.Count() == 1 ? L["{0} type", Model.LeaveTypes.Count()] : L["{0} types",
+                    Model.LeaveTypes.Count()])
+                    </small>
+                </header>
 
-                    <div class="company-table-wrap">
-                        <table class="company-table leave-setup-table">
-                            <thead>
+                <div class="company-table-wrap">
+                    <table class="company-table leave-setup-table">
+                        <thead>
+                            <tr>
+                                <th>@L["Leave Name"]</th>
+                                <th>@L["Default Entitlement"]</th>
+                                <th>@L["Accrual Method"]</th>
+                                <th>@L["Paid / Unpaid"]</th>
+                                <th>@L["Salary Deduction"]</th>
+                                <th>@L["Carry Forward"]</th>
+                                <th>@L["Status"]</th>
+                                <th class="num">@L["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.LeaveTypes.Any())
+                            {
                                 <tr>
-                                    <th>@L["Leave Name"]</th>
-                                    <th>@L["Default Entitlement"]</th>
-                                    <th>@L["Accrual Method"]</th>
-                                    <th>@L["Entitlement Basis"]</th>
-                                    <th>@L["Paid / Unpaid"]</th>
-                                    <th>@L["Salary Proration"]</th>
-                                    <th>@L["Carry Forward"]</th>
-                                    <th>@L["Status"]</th>
-                                    <th class="num">@L["Actions"]</th>
+                                    <td colspan="9">
+                                        <div class="company-empty"><span>⌕</span><strong>@L["No leave types yet"]</strong><small>@L["Click “Add Leave Type” to create one."]</small>
+                                        </div>
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                @if (!Model.LeaveTypes.Any())
-                                {
-                                    <tr>
-                                        <td colspan="9">
-                                            <div class="company-empty"><span>⌕</span><strong>@L["No leave types yet"]</strong><small>@L["Click “Add Leave Type” to create one."]</small>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                }
-                                @foreach (var leave in Model.LeaveTypes)
-                                {
-                                    <tr>
-                                        <td>
-                                            <strong class="company-cell-primary">@L[leave.Name]</strong>
-                                            <small>@leave.Description</small>
-                                        </td>
+                            }
+                            @foreach (var leave in Model.LeaveTypes)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong class="company-cell-primary">@L[leave.Name]</strong>
+                                        <small>@leave.Description</small>
+                                    </td>
 
-                                        <td class="nowrap">
-                                            @L["{0} Days", leave.DefaultDays]
-                                        </td>
-                                        <td>@L[leave.AccrualMethod ?? ""]</td>
-                                        <td>
-                                            @(leave.EntitlementBasis switch
-                                            {
-                                                "Annual" => L["Annual"].Value,
-                                                "PerOccurrence" => L["Per occurrence"].Value,
-                                                "OncePerEmployment" => L["Once per employment"].Value,
-                                                _ => leave.EntitlementBasis
-                                            })
-                                        </td>
-                                        <td>
-                                            @if (leave.IsPaid)
-                                            {
-                                                <span class="company-status approved"><i></i>@L["Paid"]</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="company-status warn"><i></i>@L["Unpaid"]</span>
-                                            }
-                                        </td>
-
-                                        <td>
-                                      
-                                            @if (leave.IsPaid)
-                                            {
-                                                <span class="module-muted">—</span>
-                                            }
-                                            else
-                                            {
-                                                <span>@L[LeaveProrationBasis.Label(leave.ProrationBasis)]</span>
-                                                @if (LeaveProrationBasis.Normalize(leave.ProrationBasis) ==
-                                        LeaveProrationBasis.FixedDays)
-                                                {
-                                                    <small>@L["({0} days)", leave.ProrationFixedDays]</small>
-                                                }
-                                            }
-                                        </td>
-
-                                        <td>
-                                            @if (leave.CarryForwardAllowed)
-                                            {
-                                                <span>@L["Up to {0} Days", leave.MaxCarryForwardDays]</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="module-muted">—</span>
-                                            }
-                                        </td>
-
-                                        <td>
-                                            @if (leave.IsActive)
-                                            {
-                                                <span class="company-status active"><i></i>@L["Active"]</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="company-status inactive"><i></i>@L["Inactive"]</span>
-                                            }
-                                        </td>
-
-                                        <td class="num actions">
-                                            @if (Model.CanEditTypes)
-                                            {
-                                                <a class="ms-mini-button sm" asp-page="./LeaveSetup" asp-route-tab="types"
-                                                   asp-route-rules="@leave.LeaveTypeID">
-                                                    @L["Rules ({0})", Model.RuleCounts.GetValueOrDefault(leave.LeaveTypeID)]
-                                                </a>
-                                                <div class="module-actions end" style="display:flex; flex-direction:column;">
-                                                    <button type="button" class="ms-mini-button sm btn-edit"
-                                                            data-id="@leave.LeaveTypeID" data-name="@leave.Name"
-                                                            data-description="@leave.Description" data-days="@leave.DefaultDays"
-                                                            data-is-paid="@leave.IsPaid.ToString().ToLower()"
-                                                            data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
-                                                            data-max-carry-forward="@leave.MaxCarryForwardDays"
-                                                            data-is-standard="@leave.IsStandardLeave.ToString().ToLower()"
-                                                            data-color="@leave.ColorCode"
-                                                            data-proration-basis="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
-                                                            data-proration-days="@leave.ProrationFixedDays"
-                                                            data-accrual-method="@leave.AccrualMethod"
-                                                            data-entitlement-basis="@leave.EntitlementBasis"
-                                                            data-notice="@leave.MinNoticeDays"
-                                                            data-prorate="@leave.IsProrated.ToString().ToLower()"
-                                                            data-prorate-rounding="@leave.ProRateRounding"
-                                                            data-attachment="@leave.RequiresAttachment.ToString().ToLower()">
-                                                        @L["Edit"]
-                                                    </button>
-
-                                                    @if (leave.IsActive)
-                                                    {
-                                                        <form method="post" asp-page-handler="Delete"
-                                                              onsubmit='return confirm(@Json.Serialize(L["Are you sure you want to deactivate this leave type?"].Value));'>
-                                                            <input type="hidden" name="id" value="@leave.LeaveTypeID" />
-                                                            <button type="submit" class="ms-mini-button sm danger btn-delete">
-                                                                @L["Deactivate"]
-                                                            </button>
-                                                        </form>
-                                                    }
-                                                    else
-                                                    {
-                                                        <form method="post" asp-page-handler="Delete"
-                                                              onsubmit='return confirm(@Json.Serialize(L["Are you sure you want to reactivate this leave type?"].Value));'>
-                                                            <input type="hidden" name="id" value="@leave.LeaveTypeID" />
-                                                            <button type="submit" class="ms-mini-button sm success btn-edit">
-                                                                @L["Reactivate"]
-                                                            </button>
-                                                        </form>
-                                                    }
-                                                </div>
-
-                                            }
-                                            else
-                                            {
-                                                <div style="text-align: center;">—</div>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-
-                <!-- ADD / EDIT LEAVE TYPE PANEL -->
-                <aside id="leavePopup" class="content-cards company-editor module-panel" data-module-panel
-                       aria-label="@L["Leave type"]" style="display:none;">
-                    <header>
-                        <div><span>@L["Leave type"]</span>
-                            <h2 id="popupTitle">@L["Add Leave Type"]</h2>
-                        </div>
-                        <button type="button" onclick="closePopup()" data-module-panel-close
-                                aria-label="@L["Close leave type panel"]">×</button>
-                    </header>
-
-                    <form method="post" asp-page-handler="Save" id="leaveTypeForm" class="company-form">
-                        <!-- Hidden ID field. 0 = Create, >0 = Update -->
-                        <input type="hidden" asp-for="Input.LeaveTypeID" id="Input_LeaveTypeID" value="0" />
-
-                        <div class="company-form-grid">
-                            <div class="module-field span-two">
-                                <label asp-for="Input.Name">@L["Leave Name"]</label>
-                                <input asp-for="Input.Name" id="Input_Name" placeholder="@L["e.g. Annual Leave"]" required />
-                                <span asp-validation-for="Input.Name" class="text-danger"></span>
-                            </div>
-                            <div class="module-field">
-                                <label asp-for="Input.MinNoticeDays">@L["Minimum notice (days)"]</label>
-                                <input asp-for="Input.MinNoticeDays" id="Input_MinNoticeDays" type="number" min="0" max="365" />
-                            </div>
-                            <div class="module-field">
-                                <label asp-for="Input.ProRateRounding">@L["Entitlement proration rounding"]</label>
-                                <select asp-for="Input.ProRateRounding" id="Input_ProRateRounding">
-                                    <option value="NearestHalf">@L["Nearest half day"]</option>
-                                    <option value="Nearest">@L["Nearest whole day"]</option>
-                                    <option value="Up">@L["Round up"]</option>
-                                    <option value="Down">@L["Round down"]</option>
-                                </select>
-                            </div>
-                            <div class="module-field span-two">
-                                <label asp-for="Input.Description">@L["Description (Optional)"]</label>
-                                <input asp-for="Input.Description" id="Input_Description"
-                                       placeholder="@L["Brief description of policy"]" />
-                            </div>
-
-                            <div class="module-field span-two">
-                                <label asp-for="Input.DefaultDays">@L["Default Entitlement (Days)"]</label>
-                                <input asp-for="Input.DefaultDays" id="Input_DefaultDays" type="number" min="0" required />
-                            </div>
-
-                            <div class="module-field">
-                                <label asp-for="Input.AccrualMethod">@L["Accrual Method"]</label>
-                                <select asp-for="Input.AccrualMethod" id="Input_AccrualMethod">
-                                    <option value="None">@L["No automatic accrual"]</option>
-                                    <option value="Monthly">@L["Monthly"]</option>
-                                    <option value="Annually">@L["Annually"]</option>
-                                    <option value="Upfront">@L["Upfront"]</option>
-                                </select>
-                            </div>
-
-                            <div class="module-field">
-                                <label asp-for="Input.EntitlementBasis">@L["Entitlement Basis"]</label>
-                                <select asp-for="Input.EntitlementBasis" id="Input_EntitlementBasis">
-                                    <option value="Annual">@L["Annual"]</option>
-                                    <option value="PerOccurrence">@L["Per occurrence"]</option>
-                                    <option value="OncePerEmployment">@L["Once per employment"]</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="module-toggle-group">
-                            <!--set as paid leave toggle-->
-                            <label class="company-status-toggle">
-                                <input asp-for="Input.IsPaid" type="checkbox" id="Input_IsPaid" checked />
-                                <span><i></i></span>
-                                <p><strong>@L["Paid Leave"]</strong><small>@L["Unpaid leave is deducted from salary using the basis below."]</small>
-                                </p>
-                            </label>
-
-                            <!--salary proration (unpaid leave only)-->
-                            <div id="prorationDiv" class="module-subpanel" style="display:none;">
-                                <div class="module-field">
-                                    <label asp-for="Input.ProrationBasis">@L["Salary Deduction Basis"]</label>
-                                    <select asp-for="Input.ProrationBasis" id="Input_ProrationBasis"
-                                            onchange="toggleProration()">
-                                        <option value="PayrollDefault">@L["Payroll default (follow Payroll Setup)"]</option>
-                                        <option value="WorkingDays">@L["Working days (employee's shift, excl. rest days & holidays)"]</option>
-                                        <option value="FixedDays">@L["Fixed days"]</option>
-                                        <option value="CalendarDays">@L["Calendar days (all days in the month)"]</option>
-                                    </select>
-                                    <small>
-                                        @L["Daily rate = monthly salary ÷ the days above. Each day of this leave is deducted at that daily rate. Rest days / holidays inside the leave follow the employee's department shift."]
-                                    </small>
-                                </div>
-
-                                <div class="module-field" id="prorationFixedDaysDiv" style="display:none;">
-                                    <label asp-for="Input.ProrationFixedDays">@L["Fixed Days Per Month"]</label>
-                                    <input asp-for="Input.ProrationFixedDays" id="Input_ProrationFixedDays" type="number"
-                                           min="1" max="31" placeholder="@L["e.g. 26"]" />
-                                    <span asp-validation-for="Input.ProrationFixedDays" class="text-danger"></span>
-                                </div>
-                            </div>
-                            <label class="company-status-toggle">
-                                <input asp-for="Input.IsProrated" type="checkbox" id="Input_IsProrated" />
-                                <span><i></i></span>
-                                <p>
-                                    <strong>@L["Prorate entitlement"]</strong>
-                                    <small>
-                                        @L["Entitlement is adjusted proportionately according to the applicable proration rules. Turn this off to grant the full entitlement."]
-                                    </small>
-                                </p>
-                            </label>
-                            <label class="company-status-toggle">
-                                <input asp-for="Input.RequiresAttachment" type="checkbox" id="Input_RequiresAttachment" />
-                                <span><i></i></span>
-                                <p>
-                                    <strong>@L["Needs a supporting document"]</strong><small>@L["Applications for this leave must include an attachment."]</small>
-                                </p>
-                            </label>
-                            <!--set as standard leave toggle-->
-                            <label class="company-status-toggle">
-                                <input asp-for="Input.IsStandardLeave" type="checkbox" id="Input_IsStandardLeave"
-                                       onchange="toggleStandardLeave()" />
-                                <span><i></i></span>
-                                <p>
-                                    <strong>@L["Standard Leave"]</strong><small>@L["Standard leaves are displayed as individual leave balance cards. Non-standard paid leaves are grouped under Other Leaves."]</small>
-                                </p>
-                            </label>
-
-                            <!--color selector for standard leaves-->
-                            <div class="module-field" id="standardLeaveColorDiv" style="display:none;">
-                                <label asp-for="Input.ColorCode">@L["Leave Color"]</label>
-                                <div class="module-actions">
-                                    <input asp-for="Input.ColorCode" id="Input_ColorCode" type="color"
-                                           class="module-color-input" value="#7C3AED" title="@L["Choose leave color"]" />
-                                    <span id="colorCodeText" style="display: none;">#7C3AED</span>
-                                </div>
-                                <small>@L["This color will be used for the leave balance card."]</small>
-                            </div>
-
-                            <label class="company-status-toggle">
-                                <input asp-for="Input.CarryForwardAllowed" type="checkbox" id="Input_CarryForwardAllowed"
-                                       onchange="toggleCarryForward()" />
-                                <span><i></i></span>
-                                <p><strong>@L["Allow Carry Forward"]</strong><small>@L["Unused days can be carried over to the next year."]</small>
-                                </p>
-                            </label>
-
-                            <div class="module-field" id="carryForwardDaysDiv" style="display: none;">
-                                <label asp-for="Input.MaxCarryForwardDays">@L["Max Carry Forward Days"]</label>
-                                <input asp-for="Input.MaxCarryForwardDays" id="Input_MaxCarryForwardDays" type="number"
-                                       min="0" />
-                            </div>
-                        </div>
-
-                        <footer>
-                            <button type="button" class="dashboard-button company-cancel-button" onclick="closePopup()">
-                                @L["Cancel"]
-                            </button>
-                            <button type="submit" class="dashboard-button company-primary-button" id="saveButton">
-                                @L["Save Leave Type"]
-                            </button>
-                        </footer>
-                    </form>
-                </aside>
-
-                <!-- ENTITLEMENT RULES SIDE PANEL -->
-                @if (Model.RulesFor != null)
-                {
-                    <aside id="rulesPanel" class="content-cards company-editor module-panel" data-module-panel
-                           aria-label="@L["Entitlement rules"]">
-
-                        <header>
-                            <div>
-                                <span>@L["Entitlement rules"]</span>
-                                <h2>@L[Model.RulesFor.Name]</h2>
-                            </div>
-
-                            <a class="module-close" asp-page="./LeaveSetup" asp-route-tab="types" aria-label="@L["Close"]">
-                                &times;
-                            </a>
-                        </header>
-
-                        <div class="module-panel-body">
-
-                            <p class="module-note module-note-flush">
-                                @L["The first matching rule decides, most specific first: a rule naming the grade, then the contract, then the band that starts latest. With no match, the default of {0} days applies. A band includes its lower figure and excludes its upper one.", Model.RulesFor.DefaultDays]
-                            </p>
-
-                            <!-- EXISTING RULES -->
-                            <div class="company-table-wrap">
-                                <table class="company-table">
-                                    <thead>
-                                        <tr>
-                                            <th>@L["Service (yrs)"]</th>
-                                            <th>@L["Grade"]</th>
-                                            <th>@L["Contract"]</th>
-                                            <th class="num">@L["Days"]</th>
-                                            <th></th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody>
-                                        @foreach (var r in Model.Rules)
+                                    <td class="nowrap">
+                                        @L["{0} Days", leave.DefaultDays]
+                                    </td>
+                                    <td>@L[leave.AccrualMethod ?? ""]</td>
+                                    <td>
+                                        @if (leave.IsPaid)
                                         {
-                                            <tr class="@(r.IsActive ? "" : "row-muted")">
-                                                <td>
-                                                    @r.MinYearsService.ToString("0.##")
-                                                    –
-                                                    @(r.MaxYearsService?.ToString("0.##") ?? L["no limit"].Value)
-                                                </td>
+                                            <span class="company-status approved"><i></i>@L["Paid"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="company-status warn"><i></i>@L["Unpaid"]</span>
+                                        }
+                                    </td>
 
-                                                <td>@(r.Grade ?? L["any"].Value)</td>
+                                    <td>
+                                        @if (leave.IsPaid)
+                                        {
+                                            <span class="module-muted">—</span>
+                                        }
+                                        else
+                                        {
+                                            <span>@L[LeaveProrationBasis.Label(leave.ProrationBasis)]</span>
+                                            @if (LeaveProrationBasis.Normalize(leave.ProrationBasis) ==
+                                LeaveProrationBasis.FixedDays)
+                                            {
+                                                <small>
+                                                    @L["({0} days)", leave.ProrationFixedDays]
+                                                </small>
+                                            }
+                                        }
+                                    </td>
 
-                                                <td>@(r.EmploymentType ?? L["any"].Value)</td>
+                                    <td>
+                                        @if (leave.CarryForwardAllowed)
+                                        {
+                                            <span>@L["Up to {0} Days", leave.MaxCarryForwardDays]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="module-muted">—</span>
+                                        }
+                                    </td>
 
-                                                <td class="num">@r.Days.ToString("0.##")</td>
+                                    <td>
+                                        @if (leave.IsActive)
+                                        {
+                                            <span class="company-status active"><i></i>@L["Active"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="company-status inactive"><i></i>@L["Inactive"]</span>
+                                        }
+                                    </td>
 
-                                                <td class="num">
-                                                    <form method="post" asp-page-handler="DeleteRule"
-                                                          onsubmit='return confirm(@Json.Serialize(L["Remove this rule?"].Value));'>
+                                    <td class="num actions">
+                                        @if (Model.CanEditTypes)
+                                        {
+                                            <a class="ms-mini-button sm" asp-page="./LeaveSetup" asp-route-tab="types"
+                                               asp-route-rules="@leave.LeaveTypeID">
+                                                @L["Rules ({0})", Model.RuleCounts.GetValueOrDefault(leave.LeaveTypeID)]
+                                            </a>
+                                            <div class="module-actions end" style="display:flex; flex-direction:column;">
+                                                <button type="button" class="ms-mini-button sm btn-edit"
+                                                        data-id="@leave.LeaveTypeID" data-name="@leave.Name"
+                                                        data-description="@leave.Description" data-days="@leave.DefaultDays"
+                                                        data-is-paid="@leave.IsPaid.ToString().ToLower()"
+                                                        data-carry-forward="@leave.CarryForwardAllowed.ToString().ToLower()"
+                                                        data-max-carry-forward="@leave.MaxCarryForwardDays"
+                                                        data-is-standard="@leave.IsStandardLeave.ToString().ToLower()"
+                                                        data-color="@leave.ColorCode"
+                                                        data-proration-basis="@LeaveProrationBasis.Normalize(leave.ProrationBasis)"
+                                                        data-proration-days="@leave.ProrationFixedDays"
+                                                        data-accrual-method="@leave.AccrualMethod" data-notice="@leave.MinNoticeDays"
+                                                        data-prorate="@leave.IsProrated.ToString().ToLower()"
+                                                        data-prorate-rounding="@leave.ProRateRounding"
+                                                        data-attachment="@leave.RequiresAttachment.ToString().ToLower()">
+                                                    @L["Edit"]
+                                                </button>
 
-                                                        <input type="hidden" name="leaveTypeId" value="@Model.RulesFor.LeaveTypeID" />
-
-                                                        <input type="hidden" name="ruleId" value="@r.Id" />
-
-                                                        <button type="submit" class="ms-mini-button sm danger">
-                                                            @L["Remove"]
+                                                @if (leave.IsActive)
+                                                {
+                                                    <form method="post" asp-page-handler="Delete"
+                                                          onsubmit='return confirm(@Json.Serialize(L["Are you sure you want to deactivate this leave type?"].Value));'>
+                                                        <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+                                                        <button type="submit" class="ms-mini-button sm danger btn-delete">
+                                                            @L["Deactivate"]
                                                         </button>
                                                     </form>
-                                                </td>
-                                            </tr>
-                                        }
+                                                }
+                                                else
+                                                {
+                                                    <form method="post" asp-page-handler="Delete"
+                                                          onsubmit='return confirm(@Json.Serialize(L["Are you sure you want to reactivate this leave type?"].Value));'>
+                                                        <input type="hidden" name="id" value="@leave.LeaveTypeID" />
+                                                        <button type="submit" class="ms-mini-button sm success btn-edit">
+                                                            @L["Reactivate"]
+                                                        </button>
+                                                    </form>
+                                                }
+                                            </div>
 
-                                        @if (!Model.Rules.Any())
+                                        }
+                                        else
                                         {
+                                            <div style="text-align: center;">—</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ADD / EDIT LEAVE TYPE PANEL -->
+            <aside id="leavePopup" class="content-cards company-editor module-panel" data-module-panel
+                   aria-label="@L["Leave type"]" style="display:none;">
+                <header>
+                    <div><span>@L["Leave type"]</span>
+                        <h2 id="popupTitle">@L["Add Leave Type"]</h2>
+                    </div>
+                    <button type="button" onclick="closePopup()" data-module-panel-close
+                            aria-label="@L["Close leave type panel"]">×</button>
+                </header>
+
+                <form method="post" asp-page-handler="Save" id="leaveTypeForm" class="company-form">
+                    <!-- Hidden ID field. 0 = Create, >0 = Update -->
+                    <input type="hidden" asp-for="Input.LeaveTypeID" id="Input_LeaveTypeID" value="0" />
+
+                    <div class="company-form-grid">
+                        <div class="module-field span-two">
+                            <label asp-for="Input.Name">@L["Leave Name"]</label>
+                            <input asp-for="Input.Name" id="Input_Name" placeholder="@L["e.g. Annual Leave"]" required />
+                            <span asp-validation-for="Input.Name" class="text-danger"></span>
+                        </div>
+                        <div class="module-field">
+                            <label asp-for="Input.MinNoticeDays">@L["Minimum notice (days)"]</label>
+                            <input asp-for="Input.MinNoticeDays" id="Input_MinNoticeDays" type="number" min="0" max="365" />
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.AccrualMethod">@L["Accrual Method"]</label>
+                            <select asp-for="Input.AccrualMethod" id="Input_AccrualMethod">
+                                <option value="Monthly">@L["Monthly"]</option>
+                                <option value="Upfront">@L["Upfront"]</option>
+                            </select>
+                        </div>
+
+                        <div class="module-field">
+                            <label asp-for="Input.ProRateRounding">@L["Entitlement proration rounding"]</label>
+                            <select asp-for="Input.ProRateRounding" id="Input_ProRateRounding">
+                                <option value="NearestHalf">@L["Nearest half day"]</option>
+                                <option value="Nearest">@L["Nearest whole day"]</option>
+                                <option value="Up">@L["Round up"]</option>
+                                <option value="Down">@L["Round down"]</option>
+                            </select>
+                        </div>
+                        <div class="module-field span-two">
+                            <label asp-for="Input.Description">@L["Description (Optional)"]</label>
+                            <input asp-for="Input.Description" id="Input_Description"
+                                   placeholder="@L["Brief description of policy"]" />
+                        </div>
+
+                        <div class="module-field span-two">
+                            <label asp-for="Input.DefaultDays">@L["Default Entitlement (Days)"]</label>
+                            <input asp-for="Input.DefaultDays" id="Input_DefaultDays" type="number" min="0" required />
+                        </div>
+                        
+                    </div>
+
+                    <div class="module-toggle-group">
+                        <!--set as paid leave toggle-->
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.IsPaid" type="checkbox" id="Input_IsPaid" checked />
+                            <span><i></i></span>
+                            <p><strong>@L["Paid Leave"]</strong><small>@L["Unpaid leave is deducted from salary using the basis below."]</small>
+                            </p>
+                        </label>
+
+                        <!--salary proration (unpaid leave only)-->
+                        <div id="prorationDiv" class="module-subpanel" style="display:none;">
+                            <div class="module-field">
+                                <label asp-for="Input.ProrationBasis">@L["Salary Deduction Basis"]</label>
+                                <select asp-for="Input.ProrationBasis" id="Input_ProrationBasis"
+                                        onchange="toggleProration()">
+                                    <option value="PayrollDefault">@L["Payroll default (follow Payroll Setup)"]</option>
+                                    <option value="WorkingDays">@L["Working days (employee's shift, excl. rest days & holidays)"]</option>
+                                    <option value="FixedDays">@L["Fixed days"]</option>
+                                    <option value="CalendarDays">@L["Calendar days (all days in the month)"]</option>
+                                </select>
+                                <small>
+                                    @L["Daily rate = monthly salary ÷ the days above. Each day of this leave is deducted at that daily rate. Rest days / holidays inside the leave follow the employee's department shift."]
+                                </small>
+                            </div>
+
+                            <div class="module-field" id="prorationFixedDaysDiv" style="display:none;">
+                                <label asp-for="Input.ProrationFixedDays">@L["Fixed Days Per Month"]</label>
+                                <input asp-for="Input.ProrationFixedDays" id="Input_ProrationFixedDays" type="number"
+                                       min="1" max="31" placeholder="@L["e.g. 26"]" />
+                                <span asp-validation-for="Input.ProrationFixedDays" class="text-danger"></span>
+                            </div>
+                        </div>
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.IsProrated" type="checkbox" id="Input_IsProrated" />
+                            <span><i></i></span>
+                            <p>
+                                <strong>@L["Prorate entitlement"]</strong>
+                                <small>
+                                    @L["Entitlement is adjusted proportionately according to the applicable proration rules. Turn this off to grant the full entitlement."]
+                                </small>
+                            </p>
+                        </label>
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.RequiresAttachment" type="checkbox" id="Input_RequiresAttachment" />
+                            <span><i></i></span>
+                            <p>
+                                <strong>@L["Needs a supporting document"]</strong><small>@L["Applications for this leave must include an attachment."]</small>
+                            </p>
+                        </label>
+                        <!--set as standard leave toggle-->
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.IsStandardLeave" type="checkbox" id="Input_IsStandardLeave"
+                                   onchange="toggleStandardLeave()" />
+                            <span><i></i></span>
+                            <p>
+                                <strong>@L["Standard Leave"]</strong><small>@L["Standard leaves are displayed as individual leave balance cards. Non-standard paid leaves are grouped under Other Leaves."]</small>
+                            </p>
+                        </label>
+
+                        <!--color selector for standard leaves-->
+                        <div class="module-field" id="standardLeaveColorDiv" style="display:none;">
+                            <label asp-for="Input.ColorCode">@L["Leave Color"]</label>
+                            <div class="module-actions">
+                                <input asp-for="Input.ColorCode" id="Input_ColorCode" type="color"
+                                       class="module-color-input" value="#7C3AED" title="@L["Choose leave color"]" />
+                                <span id="colorCodeText" style="display: none;">#7C3AED</span>
+                            </div>
+                            <small>@L["This color will be used for the leave balance card."]</small>
+                        </div>
+
+                        <label class="company-status-toggle">
+                            <input asp-for="Input.CarryForwardAllowed" type="checkbox" id="Input_CarryForwardAllowed"
+                                   onchange="toggleCarryForward()" />
+                            <span><i></i></span>
+                            <p><strong>@L["Allow Carry Forward"]</strong><small>@L["Unused days can be carried over to the next year."]</small>
+                            </p>
+                        </label>
+
+                        <div class="module-field" id="carryForwardDaysDiv" style="display: none;">
+                            <label asp-for="Input.MaxCarryForwardDays">@L["Max Carry Forward Days"]</label>
+                            <input asp-for="Input.MaxCarryForwardDays" id="Input_MaxCarryForwardDays" type="number"
+                                   min="0" />
+                        </div>
+                    </div>
+
+                    <footer>
+                        <button type="button" class="dashboard-button company-cancel-button" onclick="closePopup()">
+                            @L["Cancel"]
+                        </button>
+                        <button type="submit" class="dashboard-button company-primary-button" id="saveButton">
+                            @L["Save Leave Type"]
+                        </button>
+                    </footer>
+                </form>
+            </aside>
+
+            <!-- ENTITLEMENT RULES SIDE PANEL -->
+            @if (Model.RulesFor != null)
+            {
+                <aside id="rulesPanel" class="content-cards company-editor module-panel" data-module-panel
+                       aria-label="@L["Entitlement rules"]">
+
+                    <header>
+                        <div>
+                            <span>@L["Entitlement rules"]</span>
+                            <h2>@L[Model.RulesFor.Name]</h2>
+                        </div>
+
+                        <a class="module-close" asp-page="./LeaveSetup" asp-route-tab="types" aria-label="@L["Close"]">
+                            &times;
+                        </a>
+                    </header>
+
+                    <div class="module-panel-body">
+
+                        <p class="module-note module-note-flush">
+                            @L["The first matching rule decides, most specific first: a rule naming the grade, then the contract, then the band that starts latest. With no match, the default of {0} days applies. A band includes its lower figure and excludes its upper one.", Model.RulesFor.DefaultDays]
+                        </p>
+
+                        <!-- EXISTING RULES -->
+                        <div class="company-table-wrap">
+                            <table class="company-table">
+                                <thead>
+                                    <tr>
+                                        <th>@L["Service (yrs)"]</th>
+                                        <th>@L["Grade"]</th>
+                                        <th>@L["Contract"]</th>
+                                        <th class="num">@L["Days"]</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    @foreach (var r in Model.Rules)
+                                    {
+                                        <tr class="@(r.IsActive ? "" : "row-muted")">
+                                            <td>
+                                                @r.MinYearsService.ToString("0.##")
+                                                –
+                                                @(r.MaxYearsService?.ToString("0.##") ?? L["no limit"].Value)
+                                            </td>
+
+                                            <td>@(r.Grade ?? L["any"].Value)</td>
+
+                                            <td>@(r.EmploymentType ?? L["any"].Value)</td>
+
+                                            <td class="num">@r.Days.ToString("0.##")</td>
+
+                                            <td class="num">
+                                                <form method="post" asp-page-handler="DeleteRule"
+                                                      onsubmit='return confirm(@Json.Serialize(L["Remove this rule?"].Value));'>
+
+                                                    <input type="hidden" name="leaveTypeId" value="@Model.RulesFor.LeaveTypeID" />
+
+                                                    <input type="hidden" name="ruleId" value="@r.Id" />
+
+                                                    <button type="submit" class="ms-mini-button sm danger">
+                                                        @L["Remove"]
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    }
+
+                                    @if (!Model.Rules.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="5" class="module-muted">
+                                                @L["No rules. Everyone gets the default."]
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="module-divider"></div>
+
+                        <!-- ADD NEW RULE -->
+                        <form method="post" asp-page-handler="SaveRule" class="company-form">
+
+                            <input type="hidden" name="leaveTypeId" value="@Model.RulesFor.LeaveTypeID" />
+
+                            <input type="hidden" name="ruleId" value="0" />
+                            <input type="hidden" name="isActive" value="true" />
+
+                            <div class="company-form-grid">
+
+                                <div class="module-field">
+                                    <label>@L["From (years of service)"]</label>
+                                    <input type="number" name="minYears" step="0.5" min="0" value="0" required />
+                                </div>
+
+                                <div class="module-field">
+                                    <label>@L["Up to (blank for no limit)"]</label>
+                                    <input type="number" name="maxYears" step="0.5" min="0" />
+                                </div>
+
+                                <div class="module-field">
+                                    <label>@L["Grade"]</label>
+                                    <select name="grade">
+                                        <option value="">@L["Any grade"]</option>
+
+                                        @foreach (var grade in Model.GradeOptions)
+                                        {
+                                            <option value="@grade.Value">
+                                                @grade.Text
+                                            </option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="module-field">
+                                    <label>@L["Contract"]</label>
+                                    <select name="employmentType">
+                                        <option value="">@L["Any contract"]</option>
+
+                                        @foreach (var employmentType in Model.EmploymentTypeOptions)
+                                        {
+                                            <option value="@employmentType.Value">
+                                                @employmentType.Text
+                                            </option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="module-field">
+                                    <label>@L["Entitlement (days)"]</label>
+                                    <input type="number" name="days" step="0.5" min="0" max="365"
+                                           value="@Model.RulesFor.DefaultDays" required />
+                                </div>
+
+                                <div class="module-field span-two">
+                                    <label>@L["Note"]</label>
+                                    <input name="notes" maxlength="200" placeholder="@L["Optional note"]" />
+                                </div>
+
+                            </div>
+
+                            <footer>
+                                <button type="submit" class="dashboard-button company-primary-button">
+                                    @L["Add rule"]
+                                </button>
+                            </footer>
+
+                        </form>
+                    </div>
+                </aside>
+            }
+        </div>
+    }
+    else if (!Model.CanViewBalances)
+    {
+        <div class="company-support-note">
+            <span aria-hidden="true">!</span>
+            <p><strong>@L["Access required"]</strong>@L["You do not have access to employee leave balances."]</p>
+        </div>
+    }
+    else
+    {
+        <section class="company-metric-grid" aria-label="@L["Employee balance summary"]">
+            <article><span class="company-metric-icon total">EM</span>
+                <div><strong>@Model.Total</strong><small>@(Model.Total == 1 ? L["Employee"] : L["Employees"])</small></div>
+            </article>
+            <article><span class="company-metric-icon info">@(Model.Year % 100)</span>
+                <div><strong>@Model.Year</strong><small>@L["Leave year"]</small></div>
+            </article>
+            <article><span class="company-metric-icon active">LT</span>
+                <div><strong>@Model.LeaveTypes.Count(x => x.IsActive)</strong><small>@L["Active leave types"]</small></div>
+            </article>
+        </section>
+
+        <div class="company-workspace panel-wide @(Model.Selected != null ? "editor-open" : "")">
+            <!-- EMPLOYEE LIST -->
+            <section class="content-cards company-list-card">
+                <header class="company-card-header">
+                    <div><span>@L["{0} employee(s)", Model.Total]</span>
+                        <h2>@L["Employee leave balances"]</h2>
+                    </div>
+                    <div class="module-card-actions">
+                        <small>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</small>
+                        @if (Model.CanEditBalances)
+                        {
+                            <form method="post" asp-page-handler="Generate" class="module-inline-form"
+                                  onsubmit='return confirm(@Json.Serialize(L["Generate leave balances for all active employees for this year? Existing balances are not changed."].Value));'>
+                                <input type="number" name="year" value="@Model.Year" min="2000" max="2100"
+                                       class="module-cell-input" style="width:90px" aria-label="@L["Year"]" />
+                                <button type="submit" class="ms-mini-button sm">
+                                    @L["Generate balances"]
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </header>
+
+                <form method="get" class="company-filter-bar module-filter-bar">
+                    <input type="hidden" name="tab" value="balances" />
+                    <input type="hidden" name="PageNumber" value="1" />
+                    <label class="company-search-field span-2">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7" />
+                            <path d="m20 20-4-4" />
+                        </svg>
+                        <span class="sr-only">@L["Search"]</span>
+                        <input type="search" name="Search" value="@Model.Search" maxlength="100"
+                               placeholder="@L["Name or employee number"]" />
+                    </label>
+                    <label>
+                        <span class="sr-only">@L["Department"]</span>
+                        <select name="DepartmentId" onchange="this.form.PageNumber.value=1; this.form.submit()">
+                            <option value="">@L["All departments"]</option>
+                            @foreach (var d in Model.Departments)
+                            {
+                                <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.DepartmentName</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        <span class="sr-only">@L["Leave year"]</span>
+                        <input type="number" name="Year" value="@Model.Year" min="2000" max="2100"
+                               aria-label="@L["Leave year"]" />
+                    </label>
+                    <div class="company-filter-actions">
+                        <button type="submit" class="company-filter-button">@L["Search"]</button>
+                        <a class="company-clear-filter" asp-page="./LeaveSetup" asp-route-tab="balances">@L["Clear"]</a>
+                    </div>
+                </form>
+
+                <div class="company-table-wrap">
+                    <table class="company-table">
+                        <thead>
+                            <tr>
+                                <th>@L["Employee"]</th>
+                                <th class="num">@L["Action"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var e in Model.Rows)
+                            {
+                                <tr class="@(Model.SelectedEmployeeId == e.Id ? "is-selected" : "")">
+                                    <td>
+                                        <strong class="company-cell-primary">@e.Name</strong><small>@e.No</small>
+                                    </td>
+                                    <td class="num actions">
+                                        <a class="ms-mini-button sm primary" asp-page="./LeaveSetup" asp-route-tab="balances"
+                                           asp-route-employee="@e.Id" asp-route-Year="@Model.Year"
+                                           asp-route-Search="@Model.Search" asp-route-DepartmentId="@Model.DepartmentId"
+                                           asp-route-PageNumber="@Model.PageNumber">@L["View"]</a>
+                                    </td>
+                                </tr>
+                            }
+                            @if (!Model.Rows.Any())
+                            {
+                                <tr>
+                                    <td colspan="2">
+                                        <div class="company-empty"><span>⌕</span><strong>@L["No employees found"]</strong><small>@L["No active employees match these filters."]</small>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (Model.Pages > 1)
+                {
+                    <footer class="company-pagination" aria-label="@L["Employee pages"]">
+                        <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
+                        <div>
+                            <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./LeaveSetup"
+                               asp-route-tab="balances" asp-route-Search="@Model.Search"
+                               asp-route-DepartmentId="@Model.DepartmentId" asp-route-Year="@Model.Year"
+                               asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber - 1)"
+                               aria-label="@L["Previous page"]">‹</a>
+                            <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./LeaveSetup"
+                               asp-route-tab="balances" asp-route-Search="@Model.Search"
+                               asp-route-DepartmentId="@Model.DepartmentId" asp-route-Year="@Model.Year"
+                               asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber + 1)"
+                               aria-label="@L["Next page"]">›</a>
+                        </div>
+                    </footer>
+                }
+            </section>
+
+            <!-- SELECTED EMPLOYEE: LEAVE BALANCES (side panel) -->
+            <aside id="balancePanel" class="content-cards company-editor module-panel" data-module-panel
+                   aria-label="@L["Employee leave balances"]" hidden="@(Model.Selected == null)">
+                <header>
+                    <div>
+                        <span>@(Model.Selected?.No) · @Model.Year</span>
+                        <h2>@(Model.Selected?.Name ?? L["Employee"].Value)</h2>
+                    </div>
+                    <a class="module-close" asp-page="./LeaveSetup" asp-route-tab="balances" asp-route-Year="@Model.Year"
+                       asp-route-Search="@Model.Search" asp-route-DepartmentId="@Model.DepartmentId"
+                       asp-route-PageNumber="@Model.PageNumber" aria-label="@L["Close"]">&times;</a>
+                </header>
+
+                @if (Model.Selected != null)
+                {
+                    @if (!Model.Balances.Any())
+                    {
+                        <div class="module-panel-body">
+                            <p class="module-note module-note-flush">@L["No {0} balances yet for this employee.", Model.Year]</p>
+                            @if (Model.CanEditBalances)
+                            {
+                                <form method="post" asp-page-handler="CreateMissing">
+                                    <input type="hidden" name="employeeId" value="@Model.Selected.Id" />
+                                    <input type="hidden" name="year" value="@Model.Year" />
+                                    <input type="hidden" name="Search" value="@Model.Search" />
+                                    <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                                    <button type="submit" class="dashboard-button company-primary-button">@L["Create balances"]</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="SaveBalances" class="company-form">
+                            <input type="hidden" name="employeeId" value="@Model.Selected.Id" />
+                            <input type="hidden" name="year" value="@Model.Year" />
+                            <input type="hidden" name="Search" value="@Model.Search" />
+                            <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
+                            <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+
+                            <div class="company-table-wrap">
+                                <table class="company-table compact">
+                                    <thead>
+                                        <tr>
+                                            <th>@L["Leave type"]</th>
+                                            <th class="num">@L["Total"]</th>
+                                            <th class="num">@L["Used"]</th>
+                                            <th class="num">@L["Remaining"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var i = 0; i < Model.Balances.Count; i++)
+                                        {
+                                            var b = Model.Balances[i];
                                             <tr>
-                                                <td colspan="5" class="module-muted">
-                                                    @L["No rules. Everyone gets the default."]
+                                                <td>
+                                                    @L[b.LeaveName ?? ""]
+                                                    @if (b.Adjusted)
+                                                    {
+                                                        <small title="@b.Remark">
+                                                            @L["Edited"]@(string.IsNullOrWhiteSpace(b.Remark) ? "" : ": " + b.Remark)
+                                                        </small>
+                                                    }
+                                                </td>
+                                                <td class="num">
+                                                    <input type="hidden" name="items[@i].BalanceID" value="@b.BalanceID" />
+                                                    <input type="number" name="items[@i].TotalDays" class="module-cell-input"
+                                                           value="@b.Total.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                                           min="0" max="365" step="0.5" style="width:84px"
+                                                           disabled="@(!Model.CanEditBalances)" />
+                                                </td>
+                                                <td class="num">@b.Used.ToString("0.##")</td>
+                                                <td class="num @((b.Total - b.Used) < 0 ? "module-negative" : "module-positive")">
+                                                    @((b.Total - b.Used).ToString("0.##"))
                                                 </td>
                                             </tr>
                                         }
@@ -472,325 +745,34 @@
                                 </table>
                             </div>
 
-                            <div class="module-divider"></div>
-
-                            <!-- ADD NEW RULE -->
-                            <form method="post" asp-page-handler="SaveRule" class="company-form">
-
-                                <input type="hidden" name="leaveTypeId" value="@Model.RulesFor.LeaveTypeID" />
-
-                                <input type="hidden" name="ruleId" value="0" />
-                                <input type="hidden" name="isActive" value="true" />
-
-                                <div class="company-form-grid">
-
-                                    <div class="module-field">
-                                        <label>@L["From (years of service)"]</label>
-                                        <input type="number" name="minYears" step="0.5" min="0" value="0" required />
-                                    </div>
-
-                                    <div class="module-field">
-                                        <label>@L["Up to (blank for no limit)"]</label>
-                                        <input type="number" name="maxYears" step="0.5" min="0" />
-                                    </div>
-
-                                    <div class="module-field">
-                                        <label>@L["Grade"]</label>
-                                        <select name="grade">
-                                            <option value="">@L["Any grade"]</option>
-
-                                            @foreach (var grade in Model.GradeOptions)
-                                            {
-                                                <option value="@grade.Value">
-                                                    @grade.Text
-                                                </option>
-                                            }
-                                        </select>
-                                    </div>
-
-                                    <div class="module-field">
-                                        <label>@L["Contract"]</label>
-                                        <select name="employmentType">
-                                            <option value="">@L["Any contract"]</option>
-
-                                            @foreach (var employmentType in Model.EmploymentTypeOptions)
-                                            {
-                                                <option value="@employmentType.Value">
-                                                    @employmentType.Text
-                                                </option>
-                                            }
-                                        </select>
-                                    </div>
-
-                                    <div class="module-field">
-                                        <label>@L["Entitlement (days)"]</label>
-                                        <input type="number" name="days" step="0.5" min="0" max="365"
-                                               value="@Model.RulesFor.DefaultDays" required />
-                                    </div>
-
-                                    <div class="module-field span-two">
-                                        <label>@L["Note"]</label>
-                                        <input name="notes" maxlength="200" placeholder="@L["Optional note"]" />
-                                    </div>
-
-                                </div>
-
-                                <footer>
-                                    <button type="submit" class="dashboard-button company-primary-button">
-                                        @L["Add rule"]
-                                    </button>
-                                </footer>
-
-                            </form>
-                        </div>
-                    </aside>
-                }
-            </div>
-        }
-    else if (!Model.CanViewBalances)
-        {
-            <div class="company-support-note">
-                <span aria-hidden="true">!</span>
-                <p><strong>@L["Access required"]</strong>@L["You do not have access to employee leave balances."]</p>
-            </div>
-        }
-        else
-        {
-            <section class="company-metric-grid" aria-label="@L["Employee balance summary"]">
-                <article><span class="company-metric-icon total">EM</span>
-                    <div><strong>@Model.Total</strong><small>@(Model.Total == 1 ? L["Employee"] : L["Employees"])</small></div>
-                </article>
-                <article><span class="company-metric-icon info">@(Model.Year % 100)</span>
-                    <div><strong>@Model.Year</strong><small>@L["Leave year"]</small></div>
-                </article>
-                <article><span class="company-metric-icon active">LT</span>
-                    <div><strong>@Model.LeaveTypes.Count(x => x.IsActive)</strong><small>@L["Active leave types"]</small></div>
-                </article>
-            </section>
-
-            <div class="company-workspace panel-wide @(Model.Selected != null ? "editor-open" : "")">
-                <!-- EMPLOYEE LIST -->
-                <section class="content-cards company-list-card">
-                    <header class="company-card-header">
-                        <div><span>@L["{0} employee(s)", Model.Total]</span>
-                            <h2>@L["Employee leave balances"]</h2>
-                        </div>
-                        <div class="module-card-actions">
-                            <small>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</small>
                             @if (Model.CanEditBalances)
                             {
-                                <form method="post" asp-page-handler="Generate" class="module-inline-form"
-                                      onsubmit='return confirm(@Json.Serialize(L["Generate leave balances for all active employees for this year? Existing balances are not changed."].Value));'>
-                                    <input type="number" name="year" value="@Model.Year" min="2000" max="2100"
-                                           class="module-cell-input" style="width:90px" aria-label="@L["Year"]" />
-                                    <button type="submit" class="ms-mini-button sm">
-                                        @L["Generate balances"]
-                                    </button>
-                                </form>
-                            }
-                        </div>
-                    </header>
-
-                    <form method="get" class="company-filter-bar module-filter-bar">
-                        <input type="hidden" name="tab" value="balances" />
-                        <input type="hidden" name="PageNumber" value="1" />
-                        <label class="company-search-field span-2">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <circle cx="11" cy="11" r="7" />
-                                <path d="m20 20-4-4" />
-                            </svg>
-                            <span class="sr-only">@L["Search"]</span>
-                            <input type="search" name="Search" value="@Model.Search" maxlength="100"
-                                   placeholder="@L["Name or employee number"]" />
-                        </label>
-                        <label>
-                            <span class="sr-only">@L["Department"]</span>
-                            <select name="DepartmentId" onchange="this.form.PageNumber.value=1; this.form.submit()">
-                                <option value="">@L["All departments"]</option>
-                                @foreach (var d in Model.Departments)
-                                {
-                                    <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.DepartmentName</option>
-                                }
-                            </select>
-                        </label>
-                        <label>
-                            <span class="sr-only">@L["Leave year"]</span>
-                            <input type="number" name="Year" value="@Model.Year" min="2000" max="2100"
-                                   aria-label="@L["Leave year"]" />
-                        </label>
-                        <div class="company-filter-actions">
-                            <button type="submit" class="company-filter-button">@L["Search"]</button>
-                            <a class="company-clear-filter" asp-page="./LeaveSetup" asp-route-tab="balances">@L["Clear"]</a>
-                        </div>
-                    </form>
-
-                    <div class="company-table-wrap">
-                        <table class="company-table">
-                            <thead>
-                                <tr>
-                                    <th>@L["Employee"]</th>
-                                    <th class="num">@L["Action"]</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var e in Model.Rows)
-                                {
-                                    <tr class="@(Model.SelectedEmployeeId == e.Id ? "is-selected" : "")">
-                                        <td>
-                                            <strong class="company-cell-primary">@e.Name</strong><small>@e.No</small>
-                                        </td>
-                                        <td class="num actions">
-                                            <a class="ms-mini-button sm primary" asp-page="./LeaveSetup" asp-route-tab="balances"
-                                               asp-route-employee="@e.Id" asp-route-Year="@Model.Year"
-                                               asp-route-Search="@Model.Search" asp-route-DepartmentId="@Model.DepartmentId"
-                                               asp-route-PageNumber="@Model.PageNumber">@L["View"]</a>
-                                        </td>
-                                    </tr>
-                                }
-                                @if (!Model.Rows.Any())
-                                {
-                                    <tr>
-                                        <td colspan="2">
-                                            <div class="company-empty"><span>⌕</span><strong>@L["No employees found"]</strong><small>@L["No active employees match these filters."]</small>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-
-                    @if (Model.Pages > 1)
-                    {
-                        <footer class="company-pagination" aria-label="@L["Employee pages"]">
-                            <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
-                            <div>
-                                <a class="@(Model.PageNumber > 1 ? "" : "disabled")" asp-page="./LeaveSetup"
-                                   asp-route-tab="balances" asp-route-Search="@Model.Search"
-                                   asp-route-DepartmentId="@Model.DepartmentId" asp-route-Year="@Model.Year"
-                                   asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber - 1)"
-                                   aria-label="@L["Previous page"]">‹</a>
-                                <a class="@(Model.PageNumber < Model.Pages ? "" : "disabled")" asp-page="./LeaveSetup"
-                                   asp-route-tab="balances" asp-route-Search="@Model.Search"
-                                   asp-route-DepartmentId="@Model.DepartmentId" asp-route-Year="@Model.Year"
-                                   asp-route-employee="@Model.SelectedEmployeeId" asp-route-PageNumber="@(Model.PageNumber + 1)"
-                                   aria-label="@L["Next page"]">›</a>
-                            </div>
-                        </footer>
-                    }
-                </section>
-
-                <!-- SELECTED EMPLOYEE: LEAVE BALANCES (side panel) -->
-                <aside id="balancePanel" class="content-cards company-editor module-panel" data-module-panel
-                       aria-label="@L["Employee leave balances"]" hidden="@(Model.Selected == null)">
-                    <header>
-                        <div>
-                            <span>@(Model.Selected?.No) · @Model.Year</span>
-                            <h2>@(Model.Selected?.Name ?? L["Employee"].Value)</h2>
-                        </div>
-                        <a class="module-close" asp-page="./LeaveSetup" asp-route-tab="balances" asp-route-Year="@Model.Year"
-                           asp-route-Search="@Model.Search" asp-route-DepartmentId="@Model.DepartmentId"
-                           asp-route-PageNumber="@Model.PageNumber" aria-label="@L["Close"]">&times;</a>
-                    </header>
-
-                    @if (Model.Selected != null)
-                    {
-                        @if (!Model.Balances.Any())
-                        {
-                            <div class="module-panel-body">
-                                <p class="module-note module-note-flush">@L["No {0} balances yet for this employee.", Model.Year]</p>
-                                @if (Model.CanEditBalances)
-                                {
-                                    <form method="post" asp-page-handler="CreateMissing">
-                                        <input type="hidden" name="employeeId" value="@Model.Selected.Id" />
-                                        <input type="hidden" name="year" value="@Model.Year" />
-                                        <input type="hidden" name="Search" value="@Model.Search" />
-                                        <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                                        <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-                                        <button type="submit" class="dashboard-button company-primary-button">@L["Create balances"]</button>
-                                    </form>
-                                }
-                            </div>
-                        }
-                        else
-                        {
-                            <form method="post" asp-page-handler="SaveBalances" class="company-form">
-                                <input type="hidden" name="employeeId" value="@Model.Selected.Id" />
-                                <input type="hidden" name="year" value="@Model.Year" />
-                                <input type="hidden" name="Search" value="@Model.Search" />
-                                <input type="hidden" name="DepartmentId" value="@Model.DepartmentId" />
-                                <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
-
-                                <div class="company-table-wrap">
-                                    <table class="company-table compact">
-                                        <thead>
-                                            <tr>
-                                                <th>@L["Leave type"]</th>
-                                                <th class="num">@L["Total"]</th>
-                                                <th class="num">@L["Used"]</th>
-                                                <th class="num">@L["Remaining"]</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @for (var i = 0; i < Model.Balances.Count; i++)
-                                            {
-                                                var b = Model.Balances[i];
-                                                <tr>
-                                                    <td>
-                                                        @L[b.LeaveName ?? ""]
-                                                        @if (b.Adjusted)
-                                                        {
-                                                            <small title="@b.Remark">
-                                                                @L["Edited"]@(string.IsNullOrWhiteSpace(b.Remark) ? "" : ": " + b.Remark)
-                                                            </small>
-                                                        }
-                                                    </td>
-                                                    <td class="num">
-                                                        <input type="hidden" name="items[@i].BalanceID" value="@b.BalanceID" />
-                                                        <input type="number" name="items[@i].TotalDays" class="module-cell-input"
-                                                               value="@b.Total.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                                               min="0" max="365" step="0.5" style="width:84px"
-                                                               disabled="@(!Model.CanEditBalances)" />
-                                                    </td>
-                                                    <td class="num">@b.Used.ToString("0.##")</td>
-                                                    <td class="num @((b.Total - b.Used) < 0 ? "module-negative" : "module-positive")">
-                                                        @((b.Total - b.Used).ToString("0.##"))
-                                                    </td>
-                                                </tr>
-                                            }
-                                        </tbody>
-                                    </table>
-                                </div>
-
-                                @if (Model.CanEditBalances)
-                                {
-                                    <div class="company-form-grid">
-                                        <div class="module-field span-two">
-                                            <label>@L["Reason for change"] <span class="optional">@L["Optional"]</span></label>
-                                            <input type="text" name="remark" maxlength="500"
-                                                   placeholder="@L["e.g. Granted 2 extra days for long service"]" />
-                                        </div>
+                                <div class="company-form-grid">
+                                    <div class="module-field span-two">
+                                        <label>@L["Reason for change"] <span class="optional">@L["Optional"]</span></label>
+                                        <input type="text" name="remark" maxlength="500"
+                                               placeholder="@L["e.g. Granted 2 extra days for long service"]" />
                                     </div>
-                                    <footer>
-                                        <a class="dashboard-button company-cancel-button" asp-page="./LeaveSetup" asp-route-tab="balances"
-                                           asp-route-Year="@Model.Year" asp-route-Search="@Model.Search"
-                                           asp-route-DepartmentId="@Model.DepartmentId"
-                                           asp-route-PageNumber="@Model.PageNumber">@L["Cancel"]</a>
-                                        <button type="submit" class="dashboard-button company-primary-button">@L["Save"] </button>
-                                    </footer>
-                                }
-                            </form>
-                        }
+                                </div>
+                                <footer>
+                                    <a class="dashboard-button company-cancel-button" asp-page="./LeaveSetup" asp-route-tab="balances"
+                                       asp-route-Year="@Model.Year" asp-route-Search="@Model.Search"
+                                       asp-route-DepartmentId="@Model.DepartmentId"
+                                       asp-route-PageNumber="@Model.PageNumber">@L["Cancel"]</a>
+                                    <button type="submit" class="dashboard-button company-primary-button">@L["Save"] </button>
+                                </footer>
+                            }
+                        </form>
                     }
-                </aside>
-            </div>
-        }
-    </div>
+                }
+            </aside>
+        </div>
+    }
+</div>
 
-    @section Scripts {
-        <partial name="_ValidationScriptsPartial" />
+<partial name="_ValidationScriptsPartial" />
 
-        <script>
+<script>
         function closePopup() {
             document.getElementById('leavePopup').style.display = 'none';
         }
@@ -834,8 +816,8 @@
                     <text>
                             {id: @leave.LeaveTypeID, color: "@leave.ColorCode!.ToUpperInvariant()" },
                     </text>
-                                                                                                                                                                                                                                                                                                                                    }
-                                                                                                                                                                                                                                                                                                                                ]; return usedColors.some(x =>
+                }
+]; return usedColors.some(x =>
                     x.id !== currentLeaveId && x.color === normalizedColor);
         }
 
@@ -876,7 +858,6 @@
             prorationBasis = 'PayrollDefault',
             prorationDays = '',
             accrualMethod = 'Upfront',
-            entitlementBasis = 'Annual',
             notice = 0,
             proRate = true,
             proRateRounding = 'NearestHalf',
@@ -901,7 +882,6 @@
             document.getElementById('Input_ProrationBasis').value = prorationBasis;
             document.getElementById('Input_ProrationFixedDays').value = prorationDays;
             document.getElementById('Input_AccrualMethod').value = accrualMethod;
-            document.getElementById('Input_EntitlementBasis').value = entitlementBasis;
             
             document.getElementById('Input_MinNoticeDays').value = notice;
             document.getElementById('Input_ProRateRounding').value = proRateRounding;
@@ -934,7 +914,6 @@
                         this.dataset.prorationBasis || 'PayrollDefault',
                         this.dataset.prorationDays || '',
                         this.dataset.accrualMethod || 'None',
-                        this.dataset.entitlementBasis || 'Annual',
                         parseInt(this.dataset.notice, 10) || 0,
                         this.dataset.prorate === 'true',
                         this.dataset.prorateRounding || 'NearestHalf',
@@ -990,5 +969,4 @@
                 });
             }
         });
-        </script>
-    }
+</script>

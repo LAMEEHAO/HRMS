@@ -157,10 +157,7 @@ public class LeaveSetupModel : PageModel
         public int DefaultDays { get; set; }
 
         [Required, MaxLength(30)]
-        public string AccrualMethod { get; set; } = LeaveAccrualMethod.None;
-
-        [Required, MaxLength(30)]
-        public string EntitlementBasis { get; set; } = LeaveEntitlementBasis.Annual;
+        public string AccrualMethod { get; set; } = LeaveAccrualMethod.Upfront;
 
         public bool IsPaid { get; set; } = true;
 
@@ -438,8 +435,6 @@ public class LeaveSetupModel : PageModel
 
         ValidateCarryForward();
 
-        ValidateAccrualSettings();
-
         if (!ModelState.IsValid)
         {
             IsSuccess = false;
@@ -598,75 +593,6 @@ public class LeaveSetupModel : PageModel
         }
     }
 
-    private void ValidateAccrualSettings()
-    {
-        var validAccrualMethods = new[]
-        {
-            LeaveAccrualMethod.None,
-            LeaveAccrualMethod.Monthly,
-            LeaveAccrualMethod.Annually,
-            LeaveAccrualMethod.Upfront,
-        };
-
-        var validEntitlementBases = new[]
-        {
-            LeaveEntitlementBasis.Annual,
-            LeaveEntitlementBasis.PerOccurrence,
-            LeaveEntitlementBasis.OncePerEmployment,
-        };
-
-        var validRoundingOptions = new[] { "NearestHalf", "Nearest", "Up", "Down" };
-        if (!Input.IsPaid)
-        {
-            Input.AccrualMethod = LeaveAccrualMethod.None; // unpaid types never accrue
-        }
-        else
-        {
-            var combo = (Input.AccrualMethod, Input.EntitlementBasis);
-            var creditsDays =
-                combo
-                is
-                    (LeaveAccrualMethod.Monthly, LeaveEntitlementBasis.Annual)
-                    or
-                    (LeaveAccrualMethod.Annually, LeaveEntitlementBasis.Annual)
-                    or
-                    (LeaveAccrualMethod.Upfront, LeaveEntitlementBasis.Annual)
-                    or
-                    (LeaveAccrualMethod.Upfront, LeaveEntitlementBasis.OncePerEmployment);
-            if (!creditsDays && Input.AccrualMethod != LeaveAccrualMethod.None)
-                ModelState.AddModelError(
-                    "Input.AccrualMethod",
-                    Loc.T(
-                        "This accrual method and entitlement basis combination does not credit any days. Use Upfront or Annually with Annual, Monthly with Annual, or Upfront with Once per employment."
-                    )
-                );
-        }
-
-        if (!validAccrualMethods.Contains(Input.AccrualMethod))
-        {
-            ModelState.AddModelError(
-                "Input.AccrualMethod",
-                Loc.T("Select a valid accrual method.")
-            );
-        }
-
-        if (!validEntitlementBases.Contains(Input.EntitlementBasis))
-        {
-            ModelState.AddModelError(
-                "Input.EntitlementBasis",
-                Loc.T("Select a valid entitlement basis.")
-            );
-        }
-
-        if (!validRoundingOptions.Contains(Input.ProRateRounding))
-        {
-            ModelState.AddModelError(
-                "Input.ProRateRounding",
-                Loc.T("Select a valid entitlement proration rounding option.")
-            );
-        }
-    }
-
     private async Task CreateLeaveTypeAsync(long companyId, string trimmedName)
     {
         var newLeave = new LeaveType
@@ -684,7 +610,6 @@ public class LeaveSetupModel : PageModel
             ProrationBasis = Input.ProrationBasis,
             ProrationFixedDays = Input.ProrationFixedDays,
             AccrualMethod = Input.AccrualMethod,
-            EntitlementBasis = Input.EntitlementBasis,
             IsProrated = Input.IsProrated,
             ProRateRounding = Input.ProRateRounding,
             RequiresAttachment = Input.RequiresAttachment,
@@ -734,7 +659,6 @@ public class LeaveSetupModel : PageModel
         existing.ProrationFixedDays = Input.ProrationFixedDays;
 
         existing.AccrualMethod = Input.AccrualMethod;
-        existing.EntitlementBasis = Input.EntitlementBasis;
         existing.IsProrated = Input.IsProrated;
         existing.ProRateRounding = Input.ProRateRounding;
         existing.RequiresAttachment = Input.RequiresAttachment;
@@ -1468,7 +1392,6 @@ public class LeaveSetupModel : PageModel
             ProrationBasis = x.ProrationBasis,
             ProrationFixedDays = x.ProrationFixedDays,
             AccrualMethod = x.AccrualMethod,
-            EntitlementBasis = x.EntitlementBasis,
             IsProrated = x.IsProrated,
             ProRateRounding = x.ProRateRounding,
             RequiresAttachment = x.RequiresAttachment,
@@ -1518,8 +1441,6 @@ public class LeaveSetupModel : PageModel
         Add("Salary proration fixed days", before?.ProrationFixedDays, after.ProrationFixedDays);
 
         Add("Accrual method", before?.AccrualMethod, after.AccrualMethod);
-
-        Add("Entitlement basis", before?.EntitlementBasis, after.EntitlementBasis);
 
         Add("Entitlement prorated", before?.IsProrated, after.IsProrated);
 
