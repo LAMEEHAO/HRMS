@@ -554,6 +554,27 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
         return true;
     }, ct);
 
+    public async Task<DateOnly> EarliestReactivationDateAsync(Employee employee, CancellationToken ct)
+    {
+        if (employee.IsActive) return employee.DateOfJoining;
+
+        var completedAt = await db.EmployeeExits.AsNoTracking()
+            .Where(exit => exit.EmployeeId == employee.Id && exit.CompletedAt.HasValue && exit.DeletedAt == null)
+            .OrderByDescending(exit => exit.CompletedAt)
+            .Select(exit => exit.CompletedAt)
+            .FirstOrDefaultAsync(ct);
+
+        var earliest = employee.LastWorkingDate ?? employee.DateOfJoining;
+        if (completedAt is { } timestamp)
+        {
+            var zone = companyTime is null ? TimeZoneInfo.Utc : await companyTime.GetTimeZoneAsync(ct);
+            var completedDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timestamp, zone).DateTime);
+            if (completedDate > earliest) earliest = completedDate;
+        }
+
+        return earliest > employee.DateOfJoining ? earliest : employee.DateOfJoining;
+    }
+
     public async Task ReactivateAsync(LifecycleInput input, CancellationToken ct)
     {
         var (employeeId, companyId) = await TransactionAsync(async () =>
@@ -564,13 +585,9 @@ public sealed class EmployeeLifecycleService(HrmsDbContext db, IHrmsAuditWriter 
             if (e.IsActive && status != "NOTICE") throw new EmployeeRuleException(Loc.T("Only employees on notice or employees who left can be reactivated."));
             if (input.EffectiveDate > today)
                 throw new EmployeeRuleException(Loc.T("The reactivation date cannot be after today ({0}).", today.ToString("dd MMM yyyy")));
-            if (input.EffectiveDate < e.DateOfJoining)
-                throw new EmployeeRuleException(Loc.T("The reactivation date cannot be before the employee's hire date ({0}).", e.DateOfJoining.ToString("dd MMM yyyy")));
-            if (!e.IsActive && e.LastWorkingDate.HasValue && input.EffectiveDate <= e.LastWorkingDate)
-            {
-                var earliestReactivationDate = e.LastWorkingDate.Value.AddDays(1);
-                throw new EmployeeRuleException(Loc.T("The reactivation date must be after the previous last working date ({0}). The earliest valid date is {1}.", $"{e.LastWorkingDate:dd MMM yyyy}", $"{earliestReactivationDate:dd MMM yyyy}"));
-            }
+            var earliest = await EarliestReactivationDateAsync(e, ct);
+            if (input.EffectiveDate < earliest)
+                throw new EmployeeRuleException(Loc.T("The earliest valid reactivation date is {0}.", earliest.ToString("dd MMM yyyy")));
             await ValidateReferenceAsync(input.ReasonId, "EMPLOYEE_CHANGE_REASON", ct);
             var p = await ValidateAssignmentAsync(e.Id, new(input.BranchId, input.PositionId, input.SuperiorId), true, ct);
             if (await HeadcountWarningAsync(p.Id, e.Id, ct) is { } warning && !input.AcknowledgeWarning)

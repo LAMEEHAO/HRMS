@@ -249,8 +249,12 @@ public sealed class EmployeeListModel(
 
     [BindProperty] public EmployeeInput Input { get; set; } = new();
 
+    public bool InPopup => Request.Query["popup"] == "1";
+    public string? PopupDestination { get; private set; }
+
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
+    [TempData] public bool LoginUpdatedInPopup { get; set; }
 
     public async Task<IActionResult> OnGetAsync(
         string roleDashboard,
@@ -405,6 +409,11 @@ public sealed class EmployeeListModel(
             SelectedEmployee = await FindRowAsync(Input.Id, cancellationToken);
             return Page();
         }
+        if (InPopup)
+        {
+            PopupDestination = Url.Page("/Dashboard/EmployeeList", DirectoryRoutes());
+            if (PopupDestination is not null) return Page();
+        }
         return RedirectToDirectory(roleDashboard, scope);
     }
 
@@ -420,6 +429,7 @@ public sealed class EmployeeListModel(
         try
         {
             var result = await existingLogins.CreateAsync(id, CreateLogin, User, cancellationToken);
+            LoginUpdatedInPopup = InPopup;
             SuccessMessage = Loc.T("Login account created for {0} in group {1}.", result.Email, result.GroupName)
                 + (result.Setup == SetupLinkResult.Sent ? " " + Loc.T("A password setup link, valid for 48 hours, was sent to that address.") : string.Empty);
             if (result.Setup != SetupLinkResult.Sent)
@@ -448,6 +458,7 @@ public sealed class EmployeeListModel(
         try
         {
             await accountAdministration.SetEnabledAsync(id, enabled, User, cancellationToken);
+            LoginUpdatedInPopup = InPopup;
             SuccessMessage = enabled ? Loc.T("The login account is active and unlocked.") : Loc.T("The login account is disabled.");
         }
         catch (EmployeeRuleException exception)
@@ -491,6 +502,7 @@ public sealed class EmployeeListModel(
         try
         {
             await accountAdministration.UnlockAsync(id, User, cancellationToken);
+            LoginUpdatedInPopup = InPopup;
             SuccessMessage = Loc.T("The login account is unlocked.");
         }
         catch (EmployeeRuleException exception)
@@ -503,6 +515,7 @@ public sealed class EmployeeListModel(
     private IActionResult RedirectToLoginCard(long id)
     {
         var routes = DirectoryRoutes();
+        if (InPopup) routes["popup"] = "1";
         routes["mode"] = "details";
         routes["id"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return RedirectToPage("/Dashboard/EmployeeList", null, routes, "employee-login");

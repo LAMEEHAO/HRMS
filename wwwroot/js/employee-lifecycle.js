@@ -135,11 +135,9 @@
             if (!selectedDate) {
                 guidanceText.textContent = t("Choose an effective date before reactivating this employee.");
             } else if (beforeEarliest) {
-                guidanceText.textContent = t("The selected date overlaps the previous employment period. The earliest valid reactivation date is {0}.", formatDate(earliest));
+                guidanceText.textContent = t("The earliest valid reactivation date is {0}.", formatDate(earliest));
             } else if (future) {
-                guidanceText.textContent = earliest > today
-                    ? t("The earliest valid date is {0}. Reactivation will be available on that date.", formatDate(earliest))
-                    : t("A reactivation cannot be future-dated. Choose today or an earlier valid date.");
+                guidanceText.textContent = t("Return on or after {0} and select this date again to complete reactivation.", formatDate(selectedDate));
             } else {
                 guidanceText.textContent = t("The employee will return to active employment from {0}.", formatDate(selectedDate));
             }
@@ -158,6 +156,8 @@
         if (!positionSelect || !supervisorSelect) return;
 
         var labelSpan = form.querySelector("[data-lifecycle-supervisor-label]");
+        var guidance = form.querySelector("[data-lifecycle-supervisor-guidance]");
+        var canReplaceLeader = form.dataset.workflow === "assignment";
         var leaderOption = supervisorSelect.querySelector("[data-company-leader-option]");
         var hasOtherLeader = supervisorSelect.dataset.hasOtherLeader === "true";
         var leaderGradeLevel = Number(supervisorSelect.dataset.leaderGradeLevel || 0);
@@ -197,27 +197,16 @@
             var posGrade = Number(posOption ? posOption.dataset.gradeLevel : 0);
             var reportsToPosId = (posOption && posOption.dataset.reportsToPositionId) || "";
 
-            var hasReportsToMatch = false;
-            if (reportsToPosId) {
-                for (var i = 0; i < groupCatalog.length; i++) {
-                    if (groupCatalog[i].positionId === reportsToPosId && isGradeEligible(groupCatalog[i].gradeLevel, posGrade)) {
-                        hasReportsToMatch = true;
-                        break;
-                    }
-                }
-            }
-
             var currentGroups = supervisorSelect.querySelectorAll("optgroup");
             for (var r = 0; r < currentGroups.length; r++) {
                 supervisorSelect.removeChild(currentGroups[r]);
             }
 
-            var valueStillEligible = false;
+            var eligibleOptions = [];
             for (var g = 0; g < groupCatalog.length; g++) {
                 var entry = groupCatalog[g];
-                var eligible = hasReportsToMatch
-                    ? entry.positionId === reportsToPosId
-                    : isGradeEligible(entry.gradeLevel, posGrade);
+                var eligible = (!reportsToPosId || entry.positionId === reportsToPosId)
+                    && isGradeEligible(entry.gradeLevel, posGrade);
 
                 if (!eligible) continue;
 
@@ -226,14 +215,12 @@
                 for (var o = 0; o < entry.options.length; o++) {
                     entry.options[o].hidden = false;
                     entry.options[o].disabled = false;
-                    if (previousValue && entry.options[o].value === previousValue) {
-                        valueStillEligible = true;
-                    }
+                    eligibleOptions.push(entry.options[o]);
                 }
                 supervisorSelect.appendChild(entry.element);
             }
 
-            var canBeLeader = !reportsToPosId && (!hasOtherLeader || posGrade >= leaderGradeLevel);
+            var canBeLeader = !reportsToPosId && (!hasOtherLeader || (canReplaceLeader && posGrade >= leaderGradeLevel));
             if (leaderOption) {
                 leaderOption.textContent = canBeLeader
                     ? (leaderLabel ? t("Company leader (no supervisor — replaces {0} as top leader)", leaderLabel) : t("Company leader (one per company)"))
@@ -245,7 +232,23 @@
                     : t("Supervisor *");
             }
             supervisorSelect.required = !canBeLeader;
-            supervisorSelect.value = valueStillEligible ? previousValue : "";
+            if (eligibleOptions.some(option => option.value === previousValue)) {
+                supervisorSelect.value = previousValue;
+            } else {
+                supervisorSelect.value = !canBeLeader && eligibleOptions.length === 1 ? eligibleOptions[0].value : "";
+            }
+
+            if (!guidance) return;
+            var reportingPosition = posOption?.dataset.reportsToPositionName;
+            if (!canBeLeader && eligibleOptions.length === 0) {
+                guidance.textContent = reportingPosition
+                    ? t("No eligible supervisor holds the required position: {0}.", reportingPosition)
+                    : t("No eligible supervisor is available for this position.");
+            } else if (reportingPosition) {
+                guidance.textContent = t("Required supervisor position: {0}.", reportingPosition);
+            } else {
+                guidance.textContent = "";
+            }
         }
 
         positionSelect.addEventListener("change", syncSupervisors);

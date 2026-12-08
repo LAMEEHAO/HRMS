@@ -251,6 +251,7 @@
         });
 
         const dragForm = page.querySelector('[data-ms-drag-form]');
+        const parentForm = page.querySelector('[data-ms-drag-parent-form]');
         let dragged;
         let marked;
         function targetDirection(row) {
@@ -263,6 +264,18 @@
             if (String(siblings[index + 1]?.Id) === row.dataset.msId) return 'down';
             return '';
         }
+        function dropTarget(row) {
+            const direction = targetDirection(row);
+            if (direction) return { direction };
+            if (!parentForm || !row || row === dragged || dragged?.dataset.msKind !== 'PAGE') return null;
+            const target = catalog.find(node => String(node.Id) === row.dataset.msId);
+            if (!target || target.IsArchived) return null;
+            if (target.ModuleType === 'GROUP' && row.dataset.msId !== dragged.dataset.msParent)
+                return { direction: 'inside', parentId: target.Id };
+            if (target.ModuleType === 'PAGE' && target.ParentModuleId != null && row.dataset.msParent !== dragged.dataset.msParent)
+                return { direction: 'down', parentId: target.ParentModuleId, afterId: target.Id };
+            return null;
+        }
         if (dragForm) {
             tree.addEventListener('dragstart', event => {
                 const handle = event.target.closest('[data-ms-drag]');
@@ -273,21 +286,28 @@
             });
             tree.addEventListener('dragover', event => {
                 const row = event.target.closest('.ms-tree-row');
-                const direction = targetDirection(row);
+                const destination = dropTarget(row);
                 marked?.removeAttribute('data-ms-drop');
                 marked = null;
-                if (!direction) return;
+                if (!destination) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = 'move';
-                row.dataset.msDrop = direction;
+                row.dataset.msDrop = destination.direction;
                 marked = row;
             });
             tree.addEventListener('drop', event => {
-                const direction = targetDirection(event.target.closest('.ms-tree-row'));
-                if (!direction) return;
+                const destination = dropTarget(event.target.closest('.ms-tree-row'));
+                if (!destination) return;
                 event.preventDefault();
+                if (destination.parentId != null) {
+                    parentForm.elements.namedItem('id').value = dragged.dataset.msId;
+                    parentForm.elements.namedItem('newParentId').value = destination.parentId;
+                    parentForm.elements.namedItem('afterModuleId').value = destination.afterId ?? '';
+                    parentForm.requestSubmit();
+                    return;
+                }
                 dragForm.elements.namedItem('id').value = dragged.dataset.msId;
-                dragForm.elements.namedItem('direction').value = direction;
+                dragForm.elements.namedItem('direction').value = destination.direction;
                 dragForm.requestSubmit();
             });
             tree.addEventListener('dragend', () => {

@@ -1,0 +1,265 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@using HrmsLogin.Services
+@{
+    var canExport = Model.CanExportRegister;
+    var canEdit = Model.Can("assets", "edit");
+    var canAssign = Model.Can("asset-assignments", "create");
+    var canSelect = canExport || Model.Rows.Any(asset => canEdit && CanChangeStatus(asset.Status));
+    var newestFirst = Model.Sort == "newest";
+    var numberLabel = Model.Count == 1 ? L["{0} asset", Model.Count] : L["{0} assets", Model.Count];
+    var hasFilters = !string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.Status)
+        || Model.Category.HasValue || Model.Employee.HasValue || Model.Sort is "name" or "newest";
+    var first = Model.Count == 0 ? 0 : (Model.PageNumber - 1) * Model.RowsPerPage + 1;
+    var last = Math.Min(Model.PageNumber * Model.RowsPerPage, Model.Count);
+    var chips = new List<(string Key, string Value)>();
+    if (!string.IsNullOrWhiteSpace(Model.Search)) chips.Add(("Search", Model.Search));
+    if (!string.IsNullOrWhiteSpace(Model.Status)) chips.Add(("Status", HrmsLogin.Pages.Dashboard.AssetsModel.Label(Model.Status)));
+    if (Model.Category.HasValue) chips.Add(("Category", Model.Categories.FirstOrDefault(c => c.Id == Model.Category)?.Name ?? L["Category"].Value));
+    if (Model.Employee.HasValue) chips.Add(("Employee", Model.Employees.FirstOrDefault(e => e.Id == Model.Employee)?.Label ?? L["Assigned employee"].Value));
+    if (Model.Sort is "name" or "newest") chips.Add(("Sort", Model.Sort == "name" ? L["Name"].Value : L["Newest first"].Value));
+
+    static bool CanChangeStatus(string status) => status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED");
+    static string Initials(string name)
+    {
+        var parts = name.Split(" · ", 2);
+        return string.Concat(parts[^1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+    }
+    static string CategoryIcon(string category) => category.ToLowerInvariant() switch
+    {
+        var name when name.Contains("phone") => "M7 2h10v20H7zM11 18h2",
+        var name when name.Contains("computer") || name.Contains("laptop") => "M4 4h16v12H4zM2 20h20",
+        var name when name.Contains("vehicle") => "M3 17V9l3-4h12l3 4v8zM3 11h18M7 14h1m8 0h1M5 17v2m14-2v2",
+        _ => "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9"
+    };
+}
+<nav class="ar-status-tabs" aria-label="@L["Filter by asset status"]">
+    @foreach (var status in new[] { "" }.Concat(AssetService.Statuses))
+    {
+        var active = (Model.Status ?? "") == status;
+        var tabLabel = status switch
+        {
+            "" => L["All"].Value,
+            "UNDER_MAINTENANCE" => L["Under maintenance"].Value,
+            _ => HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)
+        };
+        var count = status.Length == 0 ? Model.Counts.Values.Sum() : Model.Counts.GetValueOrDefault(status);
+        <a class="ar-status-tab @(count == 0 ? "ar-status-empty" : null)" data-tone="@status" aria-current="@(active ? "true" : null)" href="@Model.RegisterLink("Status", status.Length == 0 ? null : status)">
+            <span class="ar-dot" aria-hidden="true"></span>
+            @tabLabel
+            <span class="ar-tab-count">@count.ToString("N0")</span>
+        </a>
+    }
+</nav>
+<section class="ar-card" aria-label="@L["Asset records"]">
+    <div class="ar-toolbar">
+        <span class="ar-result-count">@numberLabel</span>
+        <form id="asset-register-filters" class="ar-filter-form" method="get" action="@Model.Link("assets")" aria-label="@L["Filter assets"]">
+            @if (!string.IsNullOrWhiteSpace(Model.Status))
+            {
+                <input type="hidden" name="Status" value="@Model.Status" />
+            }
+            <div class="ar-search">
+                @await Html.PartialAsync("_CorporateKpiIcon", "search")
+                <input type="search" name="Search" value="@Model.Search" aria-label="@L["Search assets"]" placeholder="@L["Search assets"]" title="@L["Name, code, serial number or plate"]" />
+                <button type="button" class="ar-clear-search" data-ar-clear-search aria-label="@L["Clear search"]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+            </div>
+            <select name="Category" aria-label="@L["Category"]">
+                <option value="">@L["All categories"]</option>
+                @foreach (var category in Model.Categories)
+                {
+                    <option value="@category.Id" selected="@(Model.Category == category.Id)">@category.Name</option>
+                }
+            </select>
+            <select name="Employee" aria-label="@L["Assigned employee"]">
+                <option value="">@L["All employees"]</option>
+                @foreach (var employee in Model.Employees)
+                {
+                    <option value="@employee.Id" selected="@(Model.Employee == employee.Id)">@employee.Label</option>
+                }
+            </select>
+            <select name="Sort" aria-label="@L["Sort by"]">
+                <option value="code" selected="@(Model.Sort == "code")">@L["Sort: {0}", L["Asset code"].Value]</option>
+                <option value="name" selected="@(Model.Sort == "name")">@L["Sort: {0}", L["Name"].Value]</option>
+                <option value="newest" selected="@newestFirst">@L["Sort: {0}", L["Newest first"].Value]</option>
+            </select>
+            <a class="ar-control ar-sort-direction" href="@Model.RegisterLink("Sort", newestFirst ? "code" : "newest")"
+               aria-label="@(newestFirst ? L["Sort by asset code"] : L["Sort newest first"])"
+               title="@(newestFirst ? L["Sort by asset code"] : L["Sort newest first"])">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@(newestFirst ? "M4 4v16m-3-3 3 3 3-3M11 5h11m-11 5h8m-8 5h5m-5 5h2" : "M4 20V4m-3 3 3-3 3 3M11 5h2m-2 5h5m-5 5h8m-8 5h11")" /></svg>
+            </a>
+            <button type="submit" class="ar-control ar-apply">@L["Apply filters"]</button>
+            @if (hasFilters)
+            {
+                <a class="ar-clear" href="@Model.Link("assets")">@L["Clear"]</a>
+            }
+        </form>
+    </div>
+    @if (chips.Count > 0)
+    {
+        <ul class="ar-chips" aria-label="@L["Active filters"]">
+            @foreach (var chip in chips)
+            {
+                <li><a href="@Model.RegisterLink(chip.Key)" aria-label="@L["Remove filter {0}", chip.Value]"><span>@chip.Value</span>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</a></li>
+            }
+        </ul>
+    }
+    <div class="ar-loading" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="ar-results">
+        @if (Model.Rows.Count > 0)
+        {
+            @if (canSelect)
+            {
+                <div class="ar-bulk-layer">
+                    <div class="ar-bulk" data-ar-bulk hidden>
+                        <strong data-ar-selected role="status" data-selected-label="@L["{0} selected"]"></strong>
+                        @if (canEdit)
+                        {
+                            <button type="button" class="ar-control" data-ar-status-open aria-haspopup="dialog">@L["Change status"]</button>
+                        }
+                        @if (canExport)
+                        {
+                            <button type="button" class="ar-control" data-ar-export-selected>@L["Export"]</button>
+                        }
+                        <button type="button" class="ar-clear" data-ar-clear-selection>@L["Clear"]</button>
+                    </div>
+                </div>
+            }
+            <table class="ar-table" aria-label="@L["Asset records"]">
+                <thead>
+                    <tr>
+                        @if (canSelect)
+                        {
+                            <th scope="col" class="ar-check-cell"><input type="checkbox" data-ar-select-all aria-label="@L["Select all assets on this page"]" hidden /></th>
+                        }
+                        <th scope="col" aria-sort="@(Model.Sort == "newest" ? null : "ascending")"><a class="ar-table-sort" href="@Model.RegisterLink("Sort", Model.Sort == "name" ? "code" : "name")"
+                            aria-label="@(Model.Sort == "name" ? L["Sort by asset code"] : L["Sort by name"])">@L["Asset"] @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a></th>
+                        <th scope="col" class="ar-extra">@L["Category / Site"]</th>
+                        <th scope="col" class="ar-extra">@L["Identification / Warranty"]</th>
+                        <th scope="col">@L["Assigned employee"]</th>
+                        <th scope="col">@L["Status"]</th>
+                        <th scope="col" class="ar-actions-cell">@L["Actions"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var asset in Model.Rows)
+                    {
+                        var statusAction = canEdit && CanChangeStatus(asset.Status);
+                        var statusLabel = asset.Status == "UNDER_MAINTENANCE" ? L["Under maintenance"].Value : HrmsLogin.Pages.Dashboard.AssetsModel.Label(asset.Status);
+                        var expired = asset.WarrantyExpiryDate < Model.Today;
+                        var warranty = asset.WarrantyExpiryDate.HasValue
+                            ? L["Warranty ends {0}", asset.WarrantyExpiryDate.Value.ToString("dd MMM yyyy")].Value : "";
+                        <tr data-ar-row data-code="@asset.Code" data-name="@asset.Name" data-category="@asset.Category"
+                            data-site="@(asset.Branch ?? L["Company inventory"].Value)" data-serial="@asset.SerialNumber"
+                            data-warranty="@asset.WarrantyExpiryDate?.ToString("yyyy-MM-dd")" data-employee="@asset.Employee" data-status="@statusLabel">
+                            @if (canSelect)
+                            {
+                                <td class="ar-check-cell"><input type="checkbox" data-ar-select aria-label="@L["Select {0}", asset.Code]" hidden /></td>
+                            }
+                            <td>
+                                <div class="ar-identity">
+                                    <span class="ar-asset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="@CategoryIcon(asset.Category)" /></svg></span>
+                                    <div>
+                                        <strong>@asset.Name</strong>
+                                        <span class="ar-code"><code>@asset.Code</code><button type="button" class="ar-copy" data-ar-copy aria-label="@L["Copy asset code {0}", asset.Code]" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></span>
+                                        <small class="ar-tablet-details">@asset.Category · @(asset.Branch ?? L["Company inventory"].Value)</small>
+                                        @if (asset.SerialNumber is not null || warranty.Length != 0)
+                                        {
+                                            <small class="ar-tablet-details">@string.Join(" · ", new[] { asset.SerialNumber, warranty }.Where(value => !string.IsNullOrWhiteSpace(value)))</small>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="ar-extra"><strong>@asset.Category</strong><small>@(asset.Branch ?? L["Company inventory"].Value)</small></td>
+                            <td class="ar-extra">
+                                <strong>@(asset.SerialNumber ?? L["No serial number"].Value)</strong>
+                                <div class="ar-warranty"><small title="@warranty">@warranty</small><span data-tone="@(asset.WarrantyExpiryDate.HasValue ? expired ? "UNDER_MAINTENANCE" : "AVAILABLE" : "RETIRED")">@(asset.WarrantyExpiryDate.HasValue ? expired ? L["Expired"] : L["Active"] : L["No warranty"])</span></div>
+                            </td>
+                            <td>
+                                <div class="ar-custodian">
+                                    <span class="ar-avatar @(asset.Employee is null ? "ar-unassigned" : null)" aria-hidden="true">@(asset.Employee is { } assignee ? Initials(assignee) : "")</span>
+                                    <div><strong class="@(asset.Employee is null ? "ar-muted" : null)">@(asset.Employee ?? L["Unassigned"].Value)</strong>
+                                    @if (asset.AssignedDate.HasValue) { <small>@L["Assigned {0}", asset.AssignedDate.Value.ToString("dd MMM yyyy")]</small> }
+                                    @if (asset.ExpectedReturnDate.HasValue) { <small>@L["Due {0}", asset.ExpectedReturnDate.Value.ToString("dd MMM yyyy")]</small> }</div>
+                                </div>
+                            </td>
+                            <td><span class="ar-status" data-tone="@asset.Status"><span class="ar-dot" aria-hidden="true"></span>@statusLabel</span></td>
+                            <td class="ar-actions-cell">
+                                <div class="ar-row-actions">
+                                    <a class="ar-control" data-ar-view href="@Model.Link("assets", "view", asset.Id)" aria-label="@L["View {0}", asset.Name]">@L["View"]</a>
+                                    <button type="button" class="ar-control ar-more" popovertarget="ar-menu-@asset.Id" aria-label="@L["More actions for {0}", asset.Name]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                                    <div class="ar-menu" popover id="ar-menu-@asset.Id">
+                                        <a href="@Model.Link("assets", "view", asset.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["View details"]</a>
+                                        @if (canEdit) { <a href="@Model.Link("assets", "edit", asset.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit"]</a> }
+                                        @if (canAssign && asset.Status == "AVAILABLE")
+                                        {
+                                            <a href="@Model.Link("asset-assignments", "assign", asset.Id)">
+                                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m3-13v6m-3-3h6"/></svg>@L["Assign"]
+                                            </a>
+                                        }
+                                        @if (statusAction)
+                                        {
+                                            <div class="ar-menu-divider">
+                                                <a data-ar-status-action href="@Model.Link("assets", "status", asset.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Change status"]</a>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="ar-empty">
+                <span class="ar-asset-icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", "search")</span>
+                <h2>@(hasFilters ? L["No assets match your filters"] : L["No assets registered"])</h2>
+                <div>
+                    @if (hasFilters) { <a class="dashboard-button company-cancel-button" href="@Model.Link("assets")">@L["Clear filters"]</a> }
+                    @if (Model.Can("assets", "create")) { <a class="dashboard-button company-primary-button" href="@Model.Link("assets", "create")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add asset"]</a> }
+                </div>
+            </div>
+        }
+    </div>
+    <footer class="ar-footer">
+        <label>@L["Rows per page"] <select name="PageSize" form="asset-register-filters" data-ar-page-size>
+            @foreach (var size in HrmsLogin.Pages.Dashboard.AssetsModel.RegisterPageSizes)
+            {
+                <option value="@size" selected="@(size == Model.RowsPerPage)">@size</option>
+            }
+        </select></label>
+        <span>@(Model.Count == 1 ? L["Showing {0}–{1} of {2} asset", first, last, Model.Count] : L["Showing {0}–{1} of {2} assets", first, last, Model.Count])</span>
+        <nav aria-label="@L["Asset pages"]">
+            @if (Model.PageNumber > 1)
+            {
+                <a class="ar-control ar-page-step" href="@Model.RegisterLink(page: Model.PageNumber - 1)" aria-label="@L["Previous page"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+            }
+            else
+            {
+                <button type="button" class="ar-control ar-page-step" aria-label="@L["Previous page"]" disabled>@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+            }
+            @for (var page = Math.Max(1, Model.PageNumber - 1); page <= Math.Min(Model.Pages, Model.PageNumber + 1); page++)
+            {
+                <a class="ar-control" href="@Model.RegisterLink(page: page)" aria-current="@(page == Model.PageNumber ? "page" : null)" aria-label="@L["Page {0}", page]">@(page)</a>
+            }
+            @if (Model.PageNumber < Model.Pages)
+            {
+                <a class="ar-control ar-page-step ar-page-next" href="@Model.RegisterLink(page: Model.PageNumber + 1)" aria-label="@L["Next page"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+            }
+            else
+            {
+                <button type="button" class="ar-control ar-page-step ar-page-next" aria-label="@L["Next page"]" disabled>@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+            }
+        </nav>
+    </footer>
+    <span class="visually-hidden" role="status" data-ar-feedback data-copied="@L["Asset code copied"]" data-copy-failed="@L["Could not copy asset code"]"></span>
+    @if (canEdit && canSelect)
+    {
+        <dialog class="ar-dialog" data-ar-status-dialog aria-labelledby="ar-status-title">
+            <header><h2 id="ar-status-title">@L["Change status"]</h2><form method="dialog"><button class="ar-control" aria-label="@L["Close"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button></form></header>
+            <p>@L["Choose an asset to open its status form."]</p>
+            <ul data-ar-status-list></ul>
+        </dialog>
+    }
+</section>

@@ -154,6 +154,7 @@ html[data-theme="custom"] .module-setup-redesign {
 .module-setup-redesign .ms-tree-toggle { width: 22px; height: 24px; }
 .ms-drag-handle { display: inline-flex; width: 16px; color: var(--dash-muted); opacity: 0; cursor: grab; }
 .ms-tree-row:hover .ms-drag-handle, .ms-tree-row:focus-within .ms-drag-handle { opacity: 1; }
+.ms-tree-row[data-ms-drop="inside"] { outline: 2px solid var(--ms-primary); outline-offset: -2px; }
 .ms-tree-row[data-ms-drop="up"] { border-top: 2px solid var(--ms-primary); }
 .ms-tree-row[data-ms-drop="down"] { border-bottom: 2px solid var(--ms-primary); }
 .ms-sidebar-preview {

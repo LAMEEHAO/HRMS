@@ -401,7 +401,7 @@
             {
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Cancel"]</a>
             }
-            <button class="dashboard-button company-primary-button" type="submit" data-add-employee-submit>@L["Add employee"]</button>
+            <button class="dashboard-button company-primary-button" type="submit" data-add-employee-submit>@await Html.PartialAsync("_DirectoryIcon", "plus") @L["Add employee"]</button>
         </footer>
     </form>
 </div>

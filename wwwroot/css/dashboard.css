@@ -6514,6 +6514,48 @@ summary {
   box-shadow: 0 14px 27px rgba(var(--dash-accent-rgb), 0.27);
 }
 
+.company-page.employee-management-page :is(.company-primary-button, .page-actions .btn.btn-primary),
+.company-page.asset-page .company-primary-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 17px;
+  border: 1px solid var(--dash-blue);
+  border-radius: 13px;
+  background: var(--dash-blue);
+  color: light-dark(#fff, #11151e);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: center;
+  transform: none;
+}
+
+.company-page.employee-management-page :is(.company-primary-button, .page-actions .btn.btn-primary):not(:disabled, [aria-disabled="true"]):hover,
+.company-page.asset-page .company-primary-button:not(:disabled, [aria-disabled="true"]):hover {
+  background: var(--dash-blue-dark);
+  border-color: var(--dash-blue-dark);
+  box-shadow: none;
+  transform: none;
+}
+
+.company-page.asset-page .company-primary-button > svg { flex: none; }
+
+.company-page.asset-page .company-primary-button:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.company-page.asset-page .company-primary-button:focus-visible {
+  outline: 2px solid var(--dash-blue-dark);
+  outline-offset: 2px;
+}
+
 .setup-page :is(a, button, input, select, textarea, summary):focus-visible {
   outline: 3px solid rgba(var(--dash-accent-rgb), 0.2);
   outline-offset: 2px;

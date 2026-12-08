@@ -7,32 +7,51 @@
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.Section;
     var role = Model.Definition.Slug;
+    var overview = Model.Section == "asset-dashboard";
     var editing = Model.Mode != null && Model.Mode != "view";
+    var register = Model.IsInventoryRegister;
 }
 <link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/asset-registers.css" asp-append-version="true" />
-<div class="company-page setup-page asset-page">
+@if (overview)
+{
+    <link rel="stylesheet" href="~/css/asset-overview.css" asp-append-version="true" />
+    <script src="~/js/asset-overview.js" asp-append-version="true" defer></script>
+}
+@if (register)
+{
+    <link rel="stylesheet" href="~/css/asset-inventory.css" asp-append-version="true" />
+    <script src="~/js/asset-inventory.js" asp-append-version="true" defer></script>
+}
+<div class="company-page setup-page asset-page @(overview ? "asset-overview" : null) @(register ? "asset-inventory-page" : null)" data-asset-inventory="@(register ? "" : null)">
     <nav class="breadcrumb"><a asp-page="/Dashboard/Role"
                                    asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Asset Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
         <header class="page-heading company-page-heading asset-page-heading">
-            <div><span class="page-kicker">@L["Asset Management"]</span>
+            <div>
+                <span class="page-kicker">@L["Asset Management"]</span>
                 <h1>@Model.Title</h1>
                 <p>@Model.Description</p>
             </div>
             <div class="asset-heading-actions">
                 @if (!editing)
                 {
-                    @if (Model.Section == "asset-dashboard" && Model.Rights.ContainsKey("assets"))
+                    @if ((overview || Model.Section == "assets") && Model.Can("assets", "create"))
                     {
-                        <a
-                        class="dashboard-button company-cancel-button" href="@Model.Link("assets")">@L["View inventory"]</a>
+                        <a class="dashboard-button company-primary-button" href="@Model.Link("assets","create")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add asset"]</a>
                     }
-                    @if (Model.Section == "assets" && Model.Can("assets", "create"))
+                    @if (register && Model.CanExportRegister)
                     {
-                        <a
-                            class="dashboard-button company-primary-button" href="@Model.Link("assets","create")"><span
-                            aria-hidden="true">＋</span>@L["Add asset"]</a>
-                        }
+                        var exportLabel = Model.Rows.Count > 0 ? L["Export this page as CSV"] : L["No assets to export"];
+                        <button type="button" class="dashboard-button company-cancel-button" data-ar-export hidden
+                                disabled="@(Model.Rows.Count == 0)"
+                                aria-label="@exportLabel" title="@exportLabel">
+                            @await Html.PartialAsync("_CorporateKpiIcon", "download") @L["Export"]
+                        </button>
+                    }
+                    @if (overview && Model.Rights.ContainsKey("assets"))
+                    {
+                        <a class="dashboard-button company-cancel-button" href="@Model.Link("assets")">@L["View inventory"]</a>
+                    }
                         @if (Model.Section == "asset-assignments" && Model.Can("asset-assignments", "create"))
                         {
                             <a
@@ -48,8 +67,7 @@
                         @if (Model.Section == "asset-setup" && Model.Can("asset-setup", "create"))
                         {
                             <a
-                                class="dashboard-button company-primary-button" href="@Model.Link("asset-setup","category")"><span
-                                aria-hidden="true">＋</span>@L["Add category"]</a>
+                                class="dashboard-button company-primary-button" href="@Model.Link("asset-setup","category")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add category"]</a>
                             }
                         }
                     </div>
@@ -58,37 +76,10 @@
                 {
                     <div class="company-alert success" role="status">@Model.Message</div>
                 }
-                @if (Model.Section == "asset-dashboard")
+                @if (overview)
                 {
-                    <div class="asset-stats">
-                        <a class="content-card asset-stat asset-stat-total"
-                           href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard")"><span>@L["Total assets"]</span><strong>@Model.Counts.Values.Sum()</strong><small>@L["All registered items"]</small></a>
-                            @foreach (var status in AssetService.Statuses)
-                            {
-                                <a
-                                    class="content-card asset-stat @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(status)"
-                                    href="@Model.Link(Model.Rights.ContainsKey("assets")?"assets":"asset-dashboard",status:status)"><span>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</span><strong>@Model.Counts.GetValueOrDefault(status)</strong><small>@L["Open filtered list"]</small></a>
-                                }
-                            </div>
-                            <section class="content-card asset-panel">
-                                <header class="asset-section-heading">
-                                    <div><span>@L["Inventory breakdown"]</span>
-                                        <h2>@L["Assets by category"]</h2>
-                                    </div><small>@(Model.CategoryCounts.Count==1?L["{0} category in use", Model.CategoryCounts.Count]:L["{0} categories in use", Model.CategoryCounts.Count])</small>
-                                </header>
-                                <div class="asset-category-counts">@foreach(var item in
-                                    Model.CategoryCounts){
-                                        <span><b>@item.Label</b><strong>@item.Count</strong></span>
-                                    }
-                                    @if (Model.CategoryCounts.Count == 0)
-                                    {
-                                        <div class="asset-empty compact"><strong>@L["No assets registered"]</strong>
-                                            <p>@L["Add the first asset to see its category summary here."]</p>
-                                        </div>
-                                    }
-                                </div>
-                            </section>
-                        }
+                    @await Html.PartialAsync("_AssetOverview", Model)
+                }
                         @if (editing)
                         {
                             <section
@@ -355,6 +346,10 @@
                                         else if (Model.WorkflowRegister)
                                         {
                                             @await Html.PartialAsync("_AssetWorkflowRegister", Model)
+                                        }
+                                        else if (register)
+                                        {
+                                            @await Html.PartialAsync("_AssetInventory", Model)
                                         }
                                         else if (Model.Mode == null && Model.Section != "asset-dashboard")
                                         {

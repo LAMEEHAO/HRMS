@@ -20,6 +20,12 @@
     var email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name ?? "Unknown";
     var roleName = User.FindFirstValue("role_name") ?? definition?.RoleName ?? roleCode;
     var roleLabel = string.IsNullOrEmpty(roleName) ? roleName : L[roleName].Value;
+    static DashboardNavItem WithSidebarTitle(DashboardNavItem item) => item.Slug switch
+    {
+        RetiredModuleSlugs.EmploymentManagementSlug => item with { Title = "Assignment" },
+        RetiredModuleSlugs.EmployeeExitSlug => item with { Title = "Exits" },
+        _ => item
+    };
     var currentModule = ViewData["CurrentModule"]?.ToString()
         ?? ViewContext.RouteData.Values["moduleSlug"]?.ToString();
     var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
@@ -194,7 +200,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                 </div>
 
                 <span class="navigation-label">@L["Workspace"]</span>
-                @foreach (var item in definition.TopLevelItems)
+                @foreach (var item in definition.TopLevelItems.Select(WithSidebarTitle))
                 {
                     <div class="nav-menu-row nav-top-page-row">
                         <a class="sidebar-dashboard-link workspace-page-link @(item.Slug == currentModule ? "active" : "")"
@@ -228,7 +234,7 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                             <span class="nav-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
                         </summary>
                         <div class="nav-submenu">
-                            @foreach (var item in group.Items)
+                            @foreach (var item in group.Items.Select(WithSidebarTitle))
                             {
                                 if (item.IsSection)
                                 {

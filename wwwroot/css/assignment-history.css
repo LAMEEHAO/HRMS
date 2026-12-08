@@ -24,7 +24,7 @@
   box-sizing: border-box; height: 44px; min-height: 44px; border-radius: 10px;
 }
 .assignment-picker summary {
-  display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--assignment-border); cursor: pointer;
+  display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--dash-accent-border); cursor: pointer;
 }
 .assignment-picker summary::-webkit-details-marker { display: none; }
 .assignment-picker-identity { display: grid; flex: 1; min-width: 0; }
@@ -39,7 +39,7 @@
 .assignment-picker-search { position: relative; color: var(--dash-muted); }
 .assignment-picker-search svg { position: absolute; inset-inline-start: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
 .assignment-picker-search input {
-  box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 8px 0 34px; border: 1px solid var(--assignment-border);
+  box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 8px 0 34px; border: 1px solid var(--dash-accent-border);
   border-radius: 8px; color: var(--dash-ink); background: var(--assignment-subtle); font: inherit; font-size: 13px;
 }
 .assignment-picker-options > p { padding: 8px; margin: 0; color: var(--dash-muted); font-size: 13px; }
@@ -144,10 +144,18 @@
 .assignment-history-page .assignment-form .company-form-grid label { gap: 6px; }
 .assignment-history-page .assignment-form .company-form-grid label > span:first-child { font-size: 13px; font-weight: 600; }
 .assignment-history-page .assignment-form .company-form-grid :is(input, select, textarea) {
-  box-sizing: border-box; min-width: 0; width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--assignment-border);
+  box-sizing: border-box; min-width: 0; width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--dash-accent-border);
   transition: border-color 160ms, background-color 160ms;
 }
-.assignment-history-page .assignment-form .company-form-grid :is(input, select, textarea):hover { border-color: var(--dash-muted); }
+.assignment-history-page .assignment-picker select { border-color: var(--dash-accent-border); }
+
+.assignment-history-page :is(.assignment-picker :is(summary, input[type="search"], select), .assignment-form .company-form-grid :is(input, select, textarea)):not(.input-validation-error, [aria-invalid="true"]):hover {
+  border-color: var(--dash-blue);
+}
+
+.assignment-history-page :is(.assignment-picker :is(summary, input[type="search"], select), .assignment-form .company-form-grid :is(input, select, textarea)):not(.input-validation-error, [aria-invalid="true"]):focus {
+  border-color: var(--dash-blue-dark);
+}
 .assignment-history-page .assignment-form .company-form-grid textarea { min-height: 96px; resize: vertical; }
 .assignment-history-page .company-form-grid small { color: var(--dash-muted); font-size: 12px; }
 .assignment-supervisor-label, .assignment-form label > span:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
@@ -269,4 +277,24 @@
   padding: 16px var(--assignment-space);
   border-block: 1px solid var(--assignment-border);
   border-radius: 0;
+}
+
+.dashboard-body.dashboard-embedded-form:has(.reactivation-popup) {
+  min-width: 0;
+  overflow: auto;
+  background: var(--dash-surface);
+}
+
+.dashboard-embedded-form .reactivation-popup {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 16px 20px 24px;
+}
+
+.reactivation-popup .lifecycle-employee-card { margin: 0; }
+.reactivation-popup-result { padding: 16px 20px; }
+
+@media (max-width: 600px) {
+  .dashboard-embedded-form .reactivation-popup { padding: 12px; }
 }

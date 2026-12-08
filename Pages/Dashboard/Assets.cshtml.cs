@@ -66,11 +66,16 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public List<ChoiceCount> CategoryCounts {get;private set;}=[];
     public CompanyAsset? Detail {get;private set;}
     public int Count {get;private set;}
-    public int Pages=>Math.Max(1,(Count+19)/20);
+    public bool IsInventoryRegister => Section == "assets" && Mode is null && !ChooseAsset;
+    public bool CanExportRegister => IsInventoryRegister && !Scoped && Rights.TryGetValue("assets", out var right) && right.CanExport;
+    public static IReadOnlyList<int> RegisterPageSizes { get; } = [10, 20, 50, 100];
+    [BindProperty(SupportsGet = true)] public int PageSize { get; set; } = 20;
+    public int RowsPerPage => IsInventoryRegister && RegisterPageSizes.Contains(PageSize) ? PageSize : 20;
+    public int Pages => Math.Max(1, (Count + RowsPerPage - 1) / RowsPerPage);
     public bool Scoped {get;private set;}
     public string Currency {get;private set;}="";
     public sealed record Choice(long Id,string Label);
-    public sealed record ChoiceCount(string Label,int Count);
+    public sealed record ChoiceCount(long Id,string Label,int Count);
     public sealed record TimelineRow(DateTimeOffset At,string Text);
     public sealed class AssetRow
     {
@@ -171,7 +176,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         Branches=await db.BranchSites.AsNoTracking().Where(b=>b.CompanyId==service.CompanyId && b.DeletedAt==null && b.IsActive).OrderBy(b=>b.SiteName).Select(b=>new Choice(b.Id,b.SiteName)).ToListAsync(ct);
         var assets=service.VisibleAssets(_scope);
         Counts=await assets.GroupBy(a=>a.Status).Select(g=>new {Status=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Status,g=>g.Count,ct);
-        CategoryCounts=await (from a in assets join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id group a by c.Name into g select new ChoiceCount(g.Key,g.Count())).ToListAsync(ct);
+        CategoryCounts=await (from a in assets join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id group a by new { c.Id, c.Name } into g select new ChoiceCount(g.Key.Id,g.Key.Name,g.Count())).ToListAsync(ct);
         if(!string.IsNullOrWhiteSpace(Search))assets=assets.Where(a=>a.Code.Contains(Search) || a.Name.Contains(Search) || (a.SerialNumber!=null && a.SerialNumber.Contains(Search)) || (a.PlateNumber!=null && a.PlateNumber.Contains(Search)));
         if(!string.IsNullOrWhiteSpace(Status))assets=assets.Where(a=>a.Status==Status);
         if(Category.HasValue)assets=assets.Where(a=>a.CategoryId==Category);
@@ -180,7 +185,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         if(Section=="asset-maintenance" && Status==null)assets=assets.Where(a=>a.Status=="UNDER_MAINTENANCE" || a.Status=="AVAILABLE" || a.Status=="DAMAGED");
         Count=await assets.CountAsync(ct);PageNumber=Math.Clamp(PageNumber,1,Pages);
         assets=Sort=="name"?assets.OrderBy(a=>a.Name).ThenBy(a=>a.Id):Sort=="newest"?assets.OrderByDescending(a=>a.Id):assets.OrderBy(a=>a.Code);
-        Rows=await (from a in assets.Skip((PageNumber-1)*20).Take(20)
+        Rows=await (from a in assets.Skip((PageNumber-1)*RowsPerPage).Take(RowsPerPage)
             join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id
             select new AssetRow{Id=a.Id,Code=a.Code,Name=a.Name,Category=c.Name,Status=a.Status,SerialNumber=a.SerialNumber,WarrantyExpiryDate=a.WarrantyExpiryDate,
                 Employee=(from x in db.Set<AssetAssignment>() join e in db.Employees on x.EmployeeId equals e.Id where x.AssetId==a.Id && x.ReturnDate==null select e.EmployeeNo+" · "+e.FullName).FirstOrDefault(),
@@ -237,7 +242,20 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
             }
         }
     }
-    public string Link(string section,string? mode=null,long? id=null,string? status=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status})!;
+    public string Link(string section,string? mode=null,long? id=null,string? status=null,long? category=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status,category})!;
+    public string RegisterLink(string? filter = null, string? value = null, int page = 1)
+    {
+        var values = new Microsoft.AspNetCore.Routing.RouteValueDictionary(new
+        {
+            roleDashboard = Definition.Slug, section = Section, Search, Status, Category, Employee,
+            Sort = Sort == "code" ? null : Sort,
+            PageSize = RowsPerPage == 20 ? (int?)null : RowsPerPage,
+            PageNumber = page == 1 ? (int?)null : page
+        });
+        if (filter is not null) values[filter] = value;
+        return Url.Page("/Dashboard/Assets", values)!;
+    }
+
     public string ChooseLink()=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,ChooseAsset=true,status="AVAILABLE"})!;
     public string HistoryLink(string kind,int number)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,Mode,id=Detail?.Id,Search,Status,Category,Employee,Sort,PageNumber,WorkStatus,Provider,ChooseAsset,historyPage=kind=="history"?number:HistoryPage,maintenancePage=kind=="maintenance"?number:MaintenancePage,activityPage=kind=="activity"?number:ActivityPage})!;
     private static string ActivityText(AuditLog log)

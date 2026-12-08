@@ -21,7 +21,7 @@
   justify-content: flex-start;
   max-width: 300px;
 }
-.asset-page .asset-workflow-table .dashboard-button {
+.asset-page .asset-workflow-table .dashboard-button:not(.company-primary-button) {
   min-height: 36px;
   padding: 8px 12px;
   font-size: 12px;

@@ -173,6 +173,7 @@ run_sql_file Database/214_EnableMyStatutorySelfEdit.sql
 run_sql_file Database/217_RetireGlobalPalettePermission.sql
 run_sql_file Database/219_RemoveEisRegistrationNumber.sql
 run_sql_file Database/221_SplitIcAndPassport.sql
+run_sql_file Database/223_AssetNavigationSections.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

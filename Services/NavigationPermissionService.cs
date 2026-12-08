@@ -740,23 +740,24 @@ public sealed class NavigationPermissionService(
         if (depth > 6) return; // cycle guard; the real tree is at most 4 deep
         if (!childrenOf.TryGetValue(parent.Id, out var children)) return;
 
-        foreach (var child in children)
+        IEnumerable<ModuleRow> orderedChildren = parent.ModuleCode == "ASSET_MANAGEMENT"
+            ? children
+            : children.OrderBy(child => child.ModuleType == "GROUP");
+        foreach (var child in orderedChildren)
         {
-            if (child.ModuleType == "GROUP") continue;
-            if (!rights.TryGetValue(child.Id, out var childRights)) continue;
-            if (string.IsNullOrWhiteSpace(child.RouteSlug)) continue;
+            if (child.ModuleType != "GROUP")
+            {
+                if (!rights.TryGetValue(child.Id, out var childRights) || string.IsNullOrWhiteSpace(child.RouteSlug)) continue;
 
-            // Company master remains an authorization boundary and editor destination,
-            // but My Companies owns its user-facing Add/Edit entry points.
-            var childAccess = BuildAccess(child, childRights, groupTitle, allowedActionsByModule.GetValueOrDefault(child.Id));
-            if (!child.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase) && CanOpenMenuPage(childAccess))
-                items.Add(new DashboardNavItem(child.ModuleName, child.RouteSlug, AccessNote(child, childRights)));
-            access.TryAdd(child.RouteSlug, childAccess);
-        }
+                // Company master remains an authorization boundary and editor destination,
+                // but My Companies owns its user-facing Add/Edit entry points.
+                var childAccess = BuildAccess(child, childRights, groupTitle, allowedActionsByModule.GetValueOrDefault(child.Id));
+                if (!child.ModuleCode.Equals("COMPANY", StringComparison.OrdinalIgnoreCase) && CanOpenMenuPage(childAccess))
+                    items.Add(new DashboardNavItem(child.ModuleName, child.RouteSlug, AccessNote(child, childRights)));
+                access.TryAdd(child.RouteSlug, childAccess);
+                continue;
+            }
 
-        foreach (var child in children)
-        {
-            if (child.ModuleType != "GROUP") continue;
             var nested = new List<DashboardNavItem>();
             Flatten(child, nested, groupTitle, childrenOf, rights, access, allowedActionsByModule, depth + 1);
             if (!nested.Any(x => !x.IsSection)) continue;

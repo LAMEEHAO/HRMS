@@ -8,8 +8,6 @@
     ViewData["CurrentModule"] = Model.IsTeamScope ? "team-employee-list" : "employee-list";
     var roleDashboard = Model.Definition.Slug;
     var scope = Model.IsTeamScope ? "team" : "company";
-    // Details mode renders the full employee profile as full-width cards above the list;
-    // only the edit form keeps the side panel.
     var clearRoutes = Model.DirectoryRoutes(Model.DirectoryView, 1);
     foreach (var key in clearRoutes.Keys.Except(new[] { "roleDashboard", "scope", "DirectoryView" }).ToArray()) { clearRoutes.Remove(key); }
     var hasFilters = !string.IsNullOrWhiteSpace(Model.Search)
@@ -19,79 +17,85 @@
         || Model.EmploymentTypeFilter.HasValue || Model.ConfirmationDue;
     var editorOpen = Model.SelectedMode is "edit";
     var detailsOpen = Model.SelectedMode == "details" && Model.SelectedEmployee is not null;
+    var inPopup = Model.InPopup && (editorOpen || detailsOpen || Model.PopupDestination is not null);
+    var recordRoutes = Model.DirectoryRoutes();
+    if (inPopup) recordRoutes["popup"] = "1";
+    ViewData["EmbeddedForm"] = inPopup;
 }
 
 <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/employee-directory.css" asp-append-version="true" />
-<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page directory-ui" data-directory-ui
+@if (Model.PopupDestination is { } destination)
+{
+    <p class="employee-record-result" role="status"><a href="@destination" target="_top" data-employee-edit-result>@L["Back to list"]</a></p>
+}
+else
+{
+<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page directory-ui @(inPopup ? "employee-record-popup" : null)"
+     data-employee-popup-title="@(inPopup ? (editorOpen ? L["Edit employee"].Value : L["Employee details"].Value) : null)" data-directory-ui
      data-copy-success="@L["Work email copied."]" data-copy-error="@L["Could not copy the work email."]">
+    @if (inPopup && Model.LoginUpdatedInPopup && Model.SelectedEmployee is { } updatedLoginEmployee)
+    {
+        <template data-directory-login-update="@updatedLoginEmployee.Id" data-email="@updatedLoginEmployee.WorkEmail">
+            @await Html.PartialAsync("_DirectoryLoginIdentity", updatedLoginEmployee)
+        </template>
+    }
+    @if (!inPopup)
+    {
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@roleDashboard">@L["Dashboard"]</a>
         <span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@(Model.IsTeamScope ? L["My Team"] : L["Employee List"])</strong>
     </nav>
 
     <header class="page-heading company-page-heading directory-page-heading">
-        <h1>@(Model.IsTeamScope ? L["My direct reports"] : L["Employee list"])</h1>
+        <div class="directory-heading-title">
+            <h1>@(Model.IsTeamScope ? L["My direct reports"] : L["Employee list"])</h1>
+            <span class="directory-access-badge">@await Html.PartialAsync("_DirectoryIcon", "access") @Model.AccessLabel</span>
+        </div>
         <p>@(Model.IsTeamScope
             ? L["View employees who report directly to you."] : L["Find and manage employees in this company."])</p>
         <div class="page-actions">
-            <details class="directory-header-menu" data-directory-header-menu>
-                <summary class="btn btn-icon" aria-label="@L["More actions"]">
+            <details class="directory-header-menu directory-more-menu" data-directory-header-menu>
+                <summary class="btn btn-icon" aria-label="@L["More actions"]" title="@L["More actions"]">
                     @await Html.PartialAsync("_DirectoryIcon", "more")
                 </summary>
                 <div class="directory-header-popover">
-                    <p class="directory-header-menu-label">@await Html.PartialAsync("_DirectoryIcon", "access") @Model.AccessLabel</p>
-                    <a data-employee-popup="@L["Reporting Structure"]" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">
+                    <a data-employee-popup="@L["Reporting Structure"]" data-smooth-navigation="off" asp-page="/Dashboard/ReportingStructure" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope">
                         @await Html.PartialAsync("_DirectoryIcon", "organisation") @L["Reporting Structure"]
                     </a>
-                    @if (Model.CanExport)
-                    {
-                        <div class="directory-header-mobile-group">
-                            <p class="directory-header-menu-label">@L["Export"]</p>
-                            <a asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf" asp-all-route-data="@Model.DirectoryRoutes()" data-directory-pdf data-smooth-navigation="off" download>
-                                @await Html.PartialAsync("_DirectoryIcon", "download") @L["PDF"]
-                            </a>
-                            <button type="button" data-directory-export>@await Html.PartialAsync("_DirectoryIcon", "table") @L["Excel (.csv) · This page"]</button>
-                        </div>
-                    }
-                    @if (Model.CanAddEmployee)
-                    {
-                        <div class="directory-header-mobile-group">
-                            <a data-employee-popup="@L["Import employees"]" asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@roleDashboard">
-                                @await Html.PartialAsync("_DirectoryIcon", "upload") @L["Import"]
-                            </a>
-                        </div>
-                    }
                 </div>
             </details>
-            @if (Model.CanExport)
+            @if (Model.CanExport || Model.CanAddEmployee)
             {
-                <div class="directory-split-position">
-                    <div class="split-btn">
-                        <a class="btn-split-main" asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf"
-                           asp-all-route-data="@Model.DirectoryRoutes()" data-directory-pdf data-smooth-navigation="off" download>
-                            @await Html.PartialAsync("_DirectoryIcon", "download") @L["Export"]
-                        </a>
-                        <details class="directory-header-menu" data-directory-header-menu>
-                            <summary class="btn-split-caret" aria-label="@L["Export options"]">
-                                @await Html.PartialAsync("_DirectoryIcon", "chevron")
-                            </summary>
-                            <div class="directory-header-popover">
+                var dataMenuLabel = Model.CanExport && Model.CanAddEmployee ? L["Import / Export"]
+                    : Model.CanExport ? L["Export"] : L["Import"];
+                <details class="directory-header-menu directory-data-menu" data-directory-header-menu>
+                    <summary class="btn btn-secondary">
+                        <span>@dataMenuLabel</span>
+                        <span class="directory-data-chevron">@await Html.PartialAsync("_DirectoryIcon", "chevron")</span>
+                    </summary>
+                    <div class="directory-header-popover">
+                        @if (Model.CanAddEmployee)
+                        {
+                            <a data-employee-popup="@L["Import employees"]" data-smooth-navigation="off" asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@roleDashboard">
+                                @await Html.PartialAsync("_DirectoryIcon", "upload") @L["Import employees"]
+                            </a>
+                        }
+                        @if (Model.CanExport)
+                        {
+                            <div class="directory-export-options">
                                 <a asp-page="/Dashboard/EmployeeList" asp-page-handler="ExportPdf" asp-all-route-data="@Model.DirectoryRoutes()" data-directory-pdf data-smooth-navigation="off" download>
-                                    @await Html.PartialAsync("_DirectoryIcon", "download") @L["PDF"]
+                                    @await Html.PartialAsync("_DirectoryIcon", "download") @L["Export PDF"]
                                 </a>
                                 <button type="button" data-directory-export>@await Html.PartialAsync("_DirectoryIcon", "table") @L["Excel (.csv) · This page"]</button>
                             </div>
-                        </details>
+                        }
                     </div>
-                </div>
+                </details>
             }
             @if (Model.CanAddEmployee)
             {
-                <a class="btn btn-secondary" data-employee-popup="@L["Import employees"]" asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@roleDashboard">
-                    @await Html.PartialAsync("_DirectoryIcon", "upload") @L["Import"]
-                </a>
-                <a class="btn btn-primary" data-employee-popup="@L["Add employee"]" asp-page="/Dashboard/AddEmployee" asp-route-roleDashboard="@roleDashboard">
+                <a class="btn btn-primary" data-employee-popup="@L["Add employee"]" data-smooth-navigation="off" asp-page="/Dashboard/AddEmployee" asp-route-roleDashboard="@roleDashboard">
                     @await Html.PartialAsync("_DirectoryIcon", "plus") @L["Add employee"]
                 </a>
             }
@@ -107,6 +111,7 @@
         </header>
         <iframe title="@L["Employee management"]"></iframe>
     </dialog>
+    }
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
     {
@@ -118,6 +123,8 @@
     }
 
     @if (!string.IsNullOrWhiteSpace(Model.WarningMessage)) { <div class="company-support-note"><span>!</span><p>@Model.WarningMessage</p></div> }
+    @if (!inPopup)
+    {
     @if (Model.CanReviewIntegrityIssues && Model.IntegrityIssues.Count > 0)
     {
         <details class="content-card employee-integrity-review">
@@ -162,7 +169,7 @@
                                             else if (issue.IssueCode == "LEGACY_STATUS" && Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
-                                                   asp-route-mode="edit" asp-route-id="@issue.EmployeeId">@L["Edit status"] <span aria-hidden="true">→</span></a>
+                                                   data-smooth-navigation="off" data-employee-popup="@L["Edit employee"]" asp-route-mode="edit" asp-route-id="@issue.EmployeeId">@L["Edit status"] <span aria-hidden="true">→</span></a>
                                             }
                                             else if (issue.IssueCode == "REPORTING_ROOT" && Model.CanChangeAssignment)
                                             {
@@ -177,7 +184,7 @@
                                             else
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
-                                                   asp-route-mode="details" asp-route-id="@issue.EmployeeId" asp-fragment="employee-employment">
+                                                   data-smooth-navigation="off" data-employee-popup="@L["Employee details"]" asp-route-mode="details" asp-route-id="@issue.EmployeeId" asp-fragment="employee-employment">
                                                     @L["Open employee"] <span aria-hidden="true">→</span>
                                                 </a>
                                             }
@@ -213,6 +220,7 @@
             </a>
         }
     </nav>
+    }
 
     @if (detailsOpen)
     {
@@ -298,15 +306,15 @@
             <footer class="employee-profile-actions">
                 @if (Model.ShowSensitiveCards)
                 {
-                    <form method="post" asp-page-handler="RevealSensitive" asp-route-roleDashboard="@roleDashboard" asp-route-scope="@scope" asp-route-mode="details" asp-route-id="@employee.Id" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
+                    <form method="post" asp-page-handler="RevealSensitive" asp-all-route-data="@recordRoutes" asp-route-mode="details" asp-route-id="@employee.Id" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
                         <input type="hidden" name="id" value="@employee.Id" />
                         <button class="dashboard-button company-cancel-button" type="submit">@L["Show sensitive details"]</button>
                     </form>
                     <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">@L["Hide sensitive details"]</button>
                 }
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()">@L["Back to list"]</a>
-                @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">@L["Change assignment"]</a> }
-                @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">@L["Edit employee"]</a> }
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close>@L["Back to list"]</a>
+                @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" target="@(inPopup ? "_top" : null)" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">@L["Change assignment"]</a> }
+                @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@recordRoutes" data-smooth-navigation="off" data-employee-popup="@(inPopup ? null : L["Edit employee"].Value)" asp-route-mode="edit" asp-route-id="@employee.Id">@L["Edit employee"]</a> }
             </footer>
 
             @if (Model.ShowProfileCards && !Model.ShowSensitiveCards)
@@ -382,11 +390,11 @@
                                 <div class="employee-login-actions">
                                     @if (login.IsActive && login.LockedAt.HasValue)
                                     {
-                                        <form method="post" asp-page-handler="UnlockLogin" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id">
+                                        <form method="post" asp-page-handler="UnlockLogin" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id">
                                             <button class="dashboard-button company-cancel-button" type="submit">@L["Unlock account"]</button>
                                         </form>
                                     }
-                                    <form method="post" asp-page-handler="SetLoginState" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id" asp-route-enabled="@(!login.IsActive)">
+                                    <form method="post" asp-page-handler="SetLoginState" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id" asp-route-enabled="@(!login.IsActive)">
                                         <button class="dashboard-button @(login.IsActive ? "company-cancel-button" : "company-primary-button")" type="submit">@(login.IsActive ? L["Disable account"] : L["Enable account"])</button>
                                     </form>
                                 </div>
@@ -394,7 +402,7 @@
                             @if (Model.CanResendSetupLink && login.IsActive && login.PasswordChangedAt is null)
                             {
                                 <div class="employee-login-actions">
-                                    <form method="post" asp-page-handler="ResendSetupLink" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id">
+                                    <form method="post" asp-page-handler="ResendSetupLink" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id">
                                         <button class="dashboard-button company-primary-button" type="submit">@L["Resend setup link"]</button>
                                     </form>
                                     <small>@L["Emails a new 48-hour link to {0}. This account has not set a password yet.", login.Email]</small>
@@ -412,7 +420,7 @@
                             {
                                 <details class="employee-create-login" open="@Model.LoginCreationOpen">
                                     <summary><span aria-hidden="true">+</span> @L["Create login account"]</summary>
-                                    <form method="post" asp-page-handler="CreateLogin" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-id="@employee.Id" asp-route-mode="details">
+                                    <form method="post" asp-page-handler="CreateLogin" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id" asp-route-mode="details">
                                         <div class="employee-login-create-heading"><strong>@L["Give {0} individual access", employee.FullName]</strong><p>@L["This links a login to {0}. It does not create another employee or change salary records.", employee.EmployeeNo]</p></div>
                                         <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
                                         <div class="company-form-grid">
@@ -620,7 +628,9 @@
         </section>
     }
 
-    <div class="company-workspace @(editorOpen ? "editor-open" : string.Empty)">
+    <div class="company-workspace @(editorOpen && !inPopup ? "editor-open" : string.Empty)">
+        @if (!inPopup)
+        {
         <section class="content-card company-list-card directory-register" data-directory-register>
             <header class="company-card-header">
                 <div class="directory-caption"><h2>@Model.DirectoryViewLabel</h2>
@@ -701,11 +711,28 @@
             </form>
 
             <div class="directory-bulk" data-directory-bulk hidden>
-                <strong data-directory-selected aria-live="polite"></strong>
-                @if (Model.CanExport) { <button type="button" data-directory-export="selected">@L["Export selected"]</button> }
-                @if (Model.CanAssignShift) { <button type="button" data-directory-bulk-action="shift">@L["Assign shift"]</button> }
-                @if (Model.CanExit) { <button type="button" data-directory-bulk-action="exit">@L["Notice / Exit"]</button> }
-                <button type="button" data-directory-clear-selection>@L["Clear"]</button>
+                <div class="directory-bulk-selection">
+                    @await Html.PartialAsync("_DirectoryIcon", "user-check")
+                    <strong data-directory-selected aria-live="polite"></strong>
+                </div>
+                @if (Model.CanExport || Model.CanAssignShift || Model.CanExit)
+                {
+                    <div class="directory-bulk-actions" role="group" aria-label="@L["Actions for selected employees"]">
+                        @if (Model.CanExport)
+                        {
+                            <button type="button" data-directory-export="selected">@await Html.PartialAsync("_DirectoryIcon", "download") @L["Export selected"]</button>
+                        }
+                        @if (Model.CanAssignShift)
+                        {
+                            <button type="button" data-directory-bulk-action="shift">@await Html.PartialAsync("_DirectoryIcon", "clock") @L["Assign shift"]</button>
+                        }
+                        @if (Model.CanExit)
+                        {
+                            <button type="button" data-directory-bulk-action="exit">@await Html.PartialAsync("_DirectoryIcon", "user-minus") @L["Notice / Exit"]</button>
+                        }
+                    </div>
+                }
+                <button type="button" class="directory-bulk-clear" data-directory-clear-selection>@await Html.PartialAsync("_DirectoryIcon", "close") @L["Clear selection"]</button>
             </div>
             <div class="directory-loading" data-directory-loading role="status" hidden>
                 <span class="directory-visually-hidden">@L["Loading employees"]</span>
@@ -727,7 +754,7 @@
                             <strong>@(Model.TotalEmployees == 0 ? L["No employees yet"] : L["No employees match these filters"])</strong>
                             @if (Model.TotalEmployees == 0 && Model.CanAddEmployee)
                             {
-                                <a class="dashboard-button company-primary-button" data-employee-popup="@L["Add employee"]" asp-page="/Dashboard/AddEmployee" asp-route-roleDashboard="@roleDashboard">@L["Add employee"]</a>
+                                <a class="dashboard-button company-primary-button" data-employee-popup="@L["Add employee"]" asp-page="/Dashboard/AddEmployee" asp-route-roleDashboard="@roleDashboard">@await Html.PartialAsync("_DirectoryIcon", "plus") @L["Add employee"]</a>
                             }
                             else if (Model.TotalEmployees > 0)
                             {
@@ -749,26 +776,12 @@
                                 "RESIGNED" or "TERMINATED" => "inactive",
                                 _ => "other"
                             };
-                            <tr data-directory-row data-name="@employee.FullName" data-number="@employee.EmployeeNo" data-email="@employee.WorkEmail">
+                            <tr data-directory-row data-employee-id="@employee.Id" data-name="@employee.FullName" data-number="@employee.EmployeeNo" data-email="@employee.WorkEmail">
                                 <td class="directory-select"><input type="checkbox" data-directory-select aria-label="@L["Select {0}", employee.FullName]" /></td>
                                 <td data-column="Employee" data-sort-value="@employee.FullName">
                                     <div class="company-identity employee-identity">
                                         @await Html.PartialAsync("_DirectoryAvatar", employee)
-                                        <div class="employee-identity-copy">
-                                            <div class="directory-employee-name">
-                                                <strong title="@employee.FullName">@employee.FullName</strong>
-                                                <span class="employee-login-badge @employee.LoginAccessStyle directory-account-icon" tabindex="0" aria-label="@employee.LoginAccessLabel" title="@employee.LoginAccessLabel">
-                                                    @await Html.PartialAsync("_DirectoryIcon", employee.LoginAccessStyle == "linked" ? "link" : "info")
-                                                </span>
-                                            </div>
-                                            <small class="employee-account-meta"><span>@employee.EmployeeNo</span>
-                                                @if (employee.WorkEmail is not null)
-                                                {
-                                                    <span>·</span><a href="mailto:@employee.WorkEmail" title="@employee.WorkEmail">@employee.WorkEmail</a>
-                                                    <button class="directory-copy" type="button" data-directory-copy="@employee.WorkEmail" aria-label="@L["Copy work email"]">@await Html.PartialAsync("_DirectoryIcon", "copy")</button>
-                                                }
-                                            </small>
-                                        </div>
+                                        @await Html.PartialAsync("_DirectoryLoginIdentity", employee)
                                     </div>
                                 </td>
                                 <td data-column="Organisation" data-sort-value="@employee.DepartmentName" title="@(Model.EmployeeShifts.TryGetValue(employee.Id, out var assignedShift) ? L["Shift: {0}", assignedShift.Name].Value : null)">
@@ -792,13 +805,13 @@
                                         <summary aria-label="@L["Actions for {0}", employee.FullName]">@await Html.PartialAsync("_DirectoryIcon", "more")</summary>
                                         <div class="directory-row-popover">
                                             <p class="directory-row-menu-label">@L["Employee actions"]</p>
-                                            <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="details" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "access") @L["View details"]</a>
+                                            <a data-smooth-navigation="off" data-employee-popup="@L["Employee details"]" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="details" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "access") @L["View details"]</a>
                                             @if (Model.CanChangeAssignment && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-sourceModule="employment-management" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "organisation") @L["Reporting line"]</a> }
                                             @if (Model.CanExit && employee.IsActive) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" data-directory-action="exit" asp-route-action="exit" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "user-minus") @L["Notice / Exit"]</a> }
-                                            @if (Model.CanExit && employee.CanReactivate) { <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "user-plus") @L["Reactivate"]</a> }
+                                            @if (Model.CanExit && employee.CanReactivate) { <a data-smooth-navigation="off" data-employee-popup="@L["Reactivate employee"]" asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard" asp-route-action="reactivate" asp-route-sourceModule="employee-exit" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "user-plus") @L["Reactivate"]</a> }
                                             @if (Model.CanEdit)
                                             {
-                                                <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "edit") @L["Edit employee"]</a>
+                                                <a data-smooth-navigation="off" data-employee-popup="@L["Edit employee"]" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" asp-route-mode="edit" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "edit") @L["Edit employee"]</a>
                                             }
                                             @if (Model.CanAssignShift && employee.IsActive)
                                             {
@@ -886,14 +899,21 @@
             <dialog class="directory-drawer" data-directory-drawer aria-labelledby="directory-drawer-title">
                 <header><h2 id="directory-drawer-title">@L["Employee quick view"]</h2><button type="button" data-directory-close aria-label="@L["Close"]">@await Html.PartialAsync("_DirectoryIcon", "close")</button></header>
                 <div data-directory-drawer-content></div>
-                <footer><a class="dashboard-button company-primary-button" data-directory-full-profile>@L["Open full profile"]</a></footer>
+                <footer><a class="dashboard-button company-primary-button" data-directory-full-profile data-smooth-navigation="off" data-employee-popup="@L["Employee details"]">@L["Open full profile"]</a></footer>
             </dialog>
         </section>
+        }
 
         @if (Model.SelectedMode == "edit")
         {
             <aside class="content-card company-editor" aria-label="@L["Edit employee"]">
-                <header><div><span>@Model.Input.EmployeeNo</span><h2>@L["Edit employee"]</h2></div><a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" aria-label="@L["Close form"]">×</a></header>
+                <header>
+                    <div><span>@Model.Input.EmployeeNo</span><h2>@(inPopup ? Model.SelectedEmployee?.FullName ?? Model.Input.FullName : L["Edit employee"].Value)</h2></div>
+                    @if (!inPopup)
+                    {
+                        <a asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" aria-label="@L["Close form"]">×</a>
+                    }
+                </header>
                 @if (Model.CanEditPhoto && Model.SelectedEmployee is { IsActive: true } editEmployee)
                 {
                     <section class="company-picture-editor is-employee-avatar" aria-label="@L["Employee profile picture"]">
@@ -904,10 +924,11 @@
                         </div>
                     </section>
                 }
-                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-all-route-data="@Model.DirectoryRoutes()" class="company-form" data-employee-form data-smooth-submit>
+                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="Save" asp-all-route-data="@recordRoutes" class="company-form" data-employee-form data-smooth-submit>
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
                     <div class="company-form-grid">
+                        <h3 class="employee-edit-group span-two">@L["Employee information"]</h3>
                         <label><span>@L["Employee ID"] <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>@L["Assigned when the employee was added."]</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
                         <label><span>@L["Full Name"] <b>*</b></span><input asp-for="Input.FullName" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
                         <label class="span-two"><span>@L["Preferred Name"]</span><input asp-for="Input.PreferredName" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
@@ -915,22 +936,35 @@
                         <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
                         <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />
                         <div class="employee-readonly-note span-two"><strong>@L["Assignment fields are read-only here"]</strong><span>@L["Use Change Assignment to update branch, position, department, grade and supervisor together. Hire date stays unchanged."]</span></div>
+                        <h3 class="employee-edit-group span-two">@L["Employment"]</h3>
                         <label><span>@L["Employment Type"]</span><select asp-for="Input.EmploymentTypeId"><option value="">@L["Not assigned"]</option>@foreach (var item in Model.EmploymentTypes){<option value="@item.Id">@item.ValueName</option>}</select><span asp-validation-for="Input.EmploymentTypeId" class="field-validation-message"></span></label>
                         <label><span>@L["Employment Status"] <b>*</b></span><select asp-for="Input.StatusId" required><option value="">@L["Select a status"]</option>@foreach (var item in Model.EmploymentStatuses.Where(s => s.ValueCode is "PROBATION" or "CONFIRMED")){<option value="@item.Id">@item.ValueName</option>}</select><small>@L["Choose Probation or Confirmed. Use the exit actions for notice or ended employment."]</small><span asp-validation-for="Input.StatusId" class="field-validation-message"></span></label>
                         <label><span>@L["Probation end date"]</span><input asp-for="Input.ProbationEndDate" type="date" /><small>@L["Required when the employee is on probation."]</small><span asp-validation-for="Input.ProbationEndDate" class="field-validation-message"></span></label>
                         <label><span>@L["Confirmation Date"]</span><input asp-for="Input.ConfirmationDate" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>@L["Required for Confirmed status. Use the actual confirmation date; it cannot be later than today."]</small><span asp-validation-for="Input.ConfirmationDate" class="field-validation-message"></span></label>
                     </div>
                     <div class="employee-readonly-note"><strong>@L["Status controls active employment"]</strong><span>@L["Use the exit and reactivation actions for notice or ended employment."]</span></div>
-                    @if(Model.AssignmentHistory.Count > 0) { <div style="padding:24px"><h3>@L["Assignment history"]</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? L["Current"].Value)</small></p>}</div> }
-                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()">@L["Cancel"]</a><button class="dashboard-button company-primary-button" type="submit">@L["Save changes"]</button></footer>
+                    @if(Model.AssignmentHistory.Count > 0) { <div class="employee-edit-history"><h3>@L["Assignment history"]</h3>@foreach(var h in Model.AssignmentHistory){<p><strong>@h.Position · @h.Grade</strong><br/>@h.Department · @h.Branch<br/><small>@h.From.ToString("dd MMM yyyy") – @(h.To?.ToString("dd MMM yyyy") ?? L["Current"].Value)</small></p>}</div> }
+                <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close>@L["Cancel"]</a><button class="dashboard-button company-primary-button" type="submit">@L["Save changes"]</button></footer>
                 </form>
             </aside>
         }
     </div>
 </div>
+@if (inPopup)
+{
+    @await Html.PartialAsync("_ProfilePhotoViewer")
+}
+}
 
 @section Scripts {
-    <script src="~/js/employee-directory.js" asp-append-version="true"></script>
+    @if (!inPopup)
+    {
+        <script src="~/js/employee-directory.js" asp-append-version="true"></script>
+    }
+    else
+    {
+        <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>
+    }
     <script src="~/js/employee-list.js" asp-append-version="true"></script>
     <script src="~/js/sensitive-details.js" asp-append-version="true"></script>
 }

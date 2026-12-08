@@ -18,7 +18,9 @@ test('create-login form is permission-gated, uses native disclosure, and never a
   assert.match(model,/IsTeamScope \|\| !CanManageLoginAccounts/);
 });
 test('login actions keep directory context and return directly to the account card',()=>{
-  for(const handler of ['CreateLogin','UnlockLogin','ResendSetupLink','SetLoginState'])assert.match(view,new RegExp(`asp-page-handler="${handler}" asp-all-route-data="@Model.DirectoryRoutes\\(\\)"`));
+  assert.match(view,/var recordRoutes = Model.DirectoryRoutes\(\);/);
+  assert.match(view,/if \(inPopup\) recordRoutes\["popup"\] = "1";/);
+  for(const handler of ['CreateLogin','UnlockLogin','ResendSetupLink','SetLoginState'])assert.match(view,new RegExp(`asp-page-handler="${handler}" asp-all-route-data="@recordRoutes"`));
   assert.match(model,/private IActionResult RedirectToLoginCard/);
   assert.match(model,/RedirectToPage\("\/Dashboard\/EmployeeList", null, routes, "employee-login"\)/);
   assert.match(model,/The account was created, but the setup email was not sent/);

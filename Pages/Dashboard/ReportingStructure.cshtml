@@ -11,7 +11,7 @@
     ViewData["CurrentModule"]=Model.TeamOnly?"team-employee-list":"employee-list";
 }
 <link rel="stylesheet" href="~/css/reporting-structure.css" asp-append-version="true" />
-<div class="company-page setup-page reporting-page">
+<div class="company-page setup-page reporting-page employee-management-page">
     @if (!Model.InPopup)
     {
         <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["Reporting Structure"]</strong></nav>

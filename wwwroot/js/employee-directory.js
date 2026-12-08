@@ -12,6 +12,8 @@
     let timer;
     let filterRequest;
     let previewRequest;
+    const copyFeedbackTimers = new WeakMap();
+    let bulkSizeObserver;
 
     function applyLayout(directory) {
         directory.dataset.layout = mobile.matches ? "cards" : layout;
@@ -176,13 +178,35 @@
             if (!dialog.open || !frame.contentDocument) return;
             const documentInFrame = frame.contentDocument;
             importCompleted ||= Boolean(documentInFrame.querySelector('[data-import-completed="true"]'));
+            const loginUpdate = documentInFrame.querySelector("[data-directory-login-update]");
+            if (loginUpdate) {
+                const row = rows(directory).find(item => item.dataset.employeeId === loginUpdate.dataset.directoryLoginUpdate);
+                if (row) {
+                    row.querySelector(".directory-account-icon")?.remove();
+                    const warning = loginUpdate.content.querySelector(".directory-account-icon");
+                    if (warning) row.querySelector(".directory-employee-name").append(warning.cloneNode(true));
+                    if ((row.dataset.email || "") !== (loginUpdate.dataset.email || "")) {
+                        row.dataset.email = loginUpdate.dataset.email || "";
+                        row.querySelector(".employee-account-meta").replaceWith(loginUpdate.content.querySelector(".employee-account-meta").cloneNode(true));
+                    }
+                }
+            }
             if (!documentInFrame.querySelector(".company-alert.error")) {
                 documentInFrame.querySelector(".import-preview")?.scrollIntoView();
             }
-            const result = documentInFrame.querySelector("[data-add-employee-result]");
+            if (documentInFrame.querySelector("[data-employee-directory-refresh]")) {
+                location.reload();
+                return;
+            }
+            const result = documentInFrame.querySelector("[data-add-employee-result], [data-employee-edit-result]");
             if (result && new URL(result.href).origin === location.origin) {
                 location.assign(result.href);
                 return;
+            }
+            const title = documentInFrame.querySelector("[data-employee-popup-title]")?.dataset.employeePopupTitle;
+            if (title) {
+                dialog.querySelector("[data-employee-dialog-title]").textContent = title;
+                frame.title = title;
             }
             documentInFrame.addEventListener("click", event => {
                 if (!event.target.closest("[data-employee-popup-close]")) return;
@@ -259,6 +283,12 @@
             const dialog = directory.querySelector("[data-directory-employee-dialog]");
             if (dialog && !dialog.open) {
                 event.preventDefault();
+                const menu = popupLink.closest("[data-directory-row-menu]");
+                if (menu) {
+                    menu.open = false;
+                    menu.querySelector("summary").focus();
+                }
+                popupLink.closest("[data-directory-drawer]")?.close();
                 const url = new URL(popupLink.href);
                 url.searchParams.set("popup", "1");
                 const title = popupLink.dataset.employeePopup;
@@ -267,6 +297,7 @@
                 frame.title = title;
                 frame.src = url.href;
                 dialog.showModal();
+                return;
             }
         }
         const button = event.target.closest("button");
@@ -306,6 +337,12 @@
         if (button.matches("[data-directory-copy]")) {
             try {
                 await navigator.clipboard.writeText(button.dataset.directoryCopy);
+                button.dataset.copied = "true";
+                clearTimeout(copyFeedbackTimers.get(button));
+                copyFeedbackTimers.set(button, setTimeout(() => {
+                    delete button.dataset.copied;
+                    copyFeedbackTimers.delete(button);
+                }, 1400));
                 window.hrmsToast?.show({ type: "success", message: directory.dataset.copySuccess });
             } catch {
                 window.hrmsToast?.show({ type: "error", message: directory.dataset.copyError });
@@ -313,8 +350,10 @@
             return;
         }
         if (button.matches("[data-directory-clear-selection]")) {
-            selected(directory).forEach(item => { item.querySelector("[data-directory-select]").checked = false; });
+            const checkboxes = selected(directory).map(item => item.querySelector("[data-directory-select]"));
+            checkboxes.forEach(checkbox => { checkbox.checked = false; });
             updateSelection(directory);
+            checkboxes[0]?.focus({ preventScroll: true });
         }
         if (button.matches("[data-directory-export]")) downloadRows(directory, button.dataset.directoryExport === "selected");
         if (button.matches("[data-directory-remove]")) {
@@ -479,8 +518,18 @@
 
     function initialize() {
         const directory = root();
-        if (!directory || directory.dataset.ready) return;
+        if (directory?.dataset.ready) return;
+        bulkSizeObserver?.disconnect();
+        if (!directory) return;
         directory.dataset.ready = "true";
+        const bulkBar = directory.querySelector("[data-directory-bulk]");
+        if (bulkBar && typeof ResizeObserver === "function") {
+            const register = bulkBar.closest("[data-directory-register]");
+            bulkSizeObserver = new ResizeObserver(() => {
+                register.style.setProperty("--directory-bulk-height", bulkBar.offsetHeight + "px");
+            });
+            bulkSizeObserver.observe(bulkBar);
+        }
         applyLayout(directory);
         initializeEmployeeDialog(directory);
         directory.querySelectorAll(".directory-avatar img").forEach(img => {

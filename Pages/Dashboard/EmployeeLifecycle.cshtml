@@ -6,13 +6,24 @@
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = Model.SourceModule ?? (Model.Action switch { "history" => "team-assignment-history", "exit" or "reactivate" => "employee-exit", _ => "employment-management" });
     var isExit = Model.Action == "exit";
+    var isReactivation = Model.Action == "reactivate";
+    var inPopup = Model.InReactivationPopup;
+    ViewData["EmbeddedForm"] = inPopup;
     var role = Model.Definition.Slug;
-    var today = DateOnly.FromDateTime(DateTime.Today);
+    var today = Model.CompanyToday;
 }
 <link rel="stylesheet" href="~/css/assignment-history.css" asp-append-version="true" />
-<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page lifecycle-page assignment-history-page">
+@if (Model.PopupDestination is { } destination)
+{
+    <p class="reactivation-popup-result"><a href="@destination" target="_top" data-employee-directory-refresh>@L["Back to list"]</a></p>
+}
+else
+{
+<div class="dashboard-enter company-page setup-page employee-management-page employee-directory-page lifecycle-page assignment-history-page @(inPopup ? "reactivation-popup" : null)">
+    @if (!inPopup)
+    {
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
-    <header class="page-heading company-page-heading"><div><span class="page-kicker">@(Model.IsExitWorkflow ? L["Employee exit"] : L["Employment management"])</span><h1>@Model.Title</h1><p>@(Model.IsExitWorkflow ? L["Record notice or finalize an employee's departure, then review their complete exit history."] : L["Change an employee's assignment and review the complete assignment history in one place."])</p></div><span class="access-badge">@await Html.PartialAsync("_DirectoryIcon", "access")@(Model.CanEdit ? L["View / Manage"] : L["Read only"])</span></header>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">@(isExit ? L["Employee exit"] : L["Employment management"])</span><h1>@Model.Title</h1><p>@(isExit ? L["Record notice or finalize an employee's departure, then review their complete exit history."] : isReactivation ? L["Choose the assignment and date for the employee’s return."] : L["Change an employee's assignment and review the complete assignment history in one place."])</p></div><span class="access-badge">@await Html.PartialAsync("_DirectoryIcon", "access")@(Model.CanEdit ? L["View / Manage"] : L["Read only"])</span></header>
     <form method="get" class="assignment-picker content-card" data-assignment-picker>
         <input asp-for="SourceModule" type="hidden" />
         <label data-assignment-native>@L["Employee"]
@@ -52,15 +63,14 @@
         </details>
         <button class="dashboard-button company-primary-button">@L["Open employee"]</button>
     </form>
+    }
     @if(Model.Employee == null)
     {
         <section class="content-card workflow-empty"><span aria-hidden="true">◎</span><div><h2>@(Model.Employees.Count == 0 ? L["No employees available"] : L["Start with an employee"])</h2><p>@(Model.Employees.Count == 0 ? L["There are no employee records available within your current access."] : L["Choose an employee above to view their history and available employment actions."])</p></div></section>
     }
     @if(Model.Employee is {} employee)
     {
-        DateOnly? earliestReactivationDate = !employee.IsActive
-            ? employee.LastWorkingDate?.AddDays(1)
-            : null;
+        var earliestReactivationDate = Model.EarliestReactivationDate;
         var canReactivateOnSelectedDate = Model.Action != "reactivate"
             || ((!earliestReactivationDate.HasValue || Model.Input.EffectiveDate >= earliestReactivationDate.Value)
                 && Model.Input.EffectiveDate <= today);
@@ -92,12 +102,15 @@
                     </div>
                 </div>
             </header>
+            @if (!inPopup)
+            {
             <dl class="assignment-facts">
                 @foreach (var fact in facts)
                 {
                     <div><dt>@await Html.PartialAsync("_DirectoryIcon", fact.Icon) @(fact.Label == "Supervisor" ? supervisorLabel : L[fact.Label].Value)</dt><dd title="@fact.Value">@(fact.Value ?? "—")</dd></div>
                 }
             </dl>
+            }
             @if(Model.Action != "history" && Model.CanEdit && (Model.Action != "exit" || employee.IsActive))
             {
                 <form method="post" class="company-form assignment-form" data-smooth-submit data-employee-lifecycle-form data-workflow="@Model.Action" data-current-branch="@employee.BranchId" data-current-position="@employee.PositionId"
@@ -108,7 +121,7 @@
                     <div asp-validation-summary="All" class="company-validation-summary"></div>
                     <input asp-for="Input.EmployeeId" type="hidden"/><input asp-for="Input.RowVersion" type="hidden"/>
                     <input asp-for="SourceModule" type="hidden"/>
-                    @if (!isExit || Model.Dependencies.Count > 0)
+                    @if (!isReactivation && (!isExit || Model.Dependencies.Count > 0))
                     {
                         var reportPrefix = HrmsLogin.Services.Localization.Loc.T("Reports to employee: ");
                         var responsibilities = Model.Dependencies.Select(item =>
@@ -181,7 +194,7 @@
                         </section>
                     }
                     <header class="assignment-form-heading">
-                        <h2 id="assignment-form-heading">@(isExit ? L["Employee exit details"] : Model.Action == "reactivate" ? Model.PrimaryActionLabel : L["Change assignment"])</h2>
+                        <h2 id="assignment-form-heading">@(isExit ? L["Employee exit details"] : isReactivation ? L["Return to employment"] : L["Change assignment"])</h2>
                         <p>@(isExit ? L["Enter the notice and last working dates, then save the notice or complete the exit."] : Model.Action == "reactivate" ? L["Choose the assignment and date for the employee’s return."] : L["Update the employee’s assignment and review changes before saving."])</p>
                     </header>
                     <div class="company-form-grid">
@@ -190,13 +203,11 @@
                             var selectedPos = Model.Positions.FirstOrDefault(p => p.Id == Model.Input.PositionId) ?? Model.Positions.FirstOrDefault();
                             var selectedPosGrade = selectedPos?.JobGrade?.GradeLevel ?? 0;
                             var selectedReportsToPosId = selectedPos?.ReportsToPositionId;
-                            var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g =>
-                                g.PositionId == selectedReportsToPosId.Value
-                                && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
-                            var canBeCompanyLeader = !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
+                            var canBeCompanyLeader = !selectedReportsToPosId.HasValue
+                                && (!Model.HasOtherCompanyLeader || (!isReactivation && selectedPosGrade >= Model.CurrentLeaderGradeLevel));
                             <h3 class="assignment-group span-two">@L["Assignment"]</h3>
                             <label><span>@L["Branch / Site"]</span><select asp-for="Input.BranchId">@foreach(var b in Model.Branches){<option value="@b.Id">@b.SiteName</option>}</select></label>
-                            <label><span>@L["Position"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-headcount="@Model.AssignmentHeadcounts.GetValueOrDefault(p.Id)" data-headcount-limit="@p.MaximumHeadcount" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>@L["Department and grade are set from this position."]</small></label>
+                            <label><span>@L["Position"]</span><select asp-for="Input.PositionId" data-lifecycle-position>@foreach(var p in Model.Positions){<option value="@p.Id" data-headcount="@Model.AssignmentHeadcounts.GetValueOrDefault(p.Id)" data-headcount-limit="@p.MaximumHeadcount" data-grade-level="@p.JobGrade.GradeLevel" data-reports-to-position-id="@(p.ReportsToPositionId?.ToString() ?? "")" data-reports-to-position-name="@p.ReportsToPosition?.PositionTitle">@p.PositionTitle · @p.Department.DepartmentName · @p.JobGrade.GradeCode</option>}</select><small>@L["Department and grade are set from this position."]</small></label>
                             <h3 class="assignment-group span-two">@L["Reporting"]</h3>
                             <label>
                                 <span class="assignment-supervisor-label">
@@ -207,7 +218,7 @@
                                     }
                                 </span>
                                 <select asp-for="Input.SuperiorId"
-                                        data-lifecycle-supervisor
+                                        data-lifecycle-supervisor aria-describedby="lifecycle-supervisor-guidance"
                                         data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
                                         data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
                                         data-highest-grade-level="@Model.HighestActiveGradeLevel"
@@ -216,9 +227,8 @@
                                     <option value="" data-company-leader-option>@(canBeCompanyLeader ? (string.IsNullOrWhiteSpace(Model.CurrentLeaderLabel) ? L["Company leader (one per company)"].Value : L["Company leader (no supervisor — replaces {0} as top leader)", Model.CurrentLeaderLabel].Value) : L["Select supervisor…"].Value)</option>
                                     @foreach(var group in Model.SupervisorGroups)
                                     {
-                                        var groupEligible = hasReportsToMatch
-                                            ? group.PositionId == selectedReportsToPosId!.Value
-                                            : HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel);
+                                        var groupEligible = (!selectedReportsToPosId.HasValue || group.PositionId == selectedReportsToPosId.Value)
+                                            && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel);
                                         <optgroup label="@group.PositionTitle (@group.GradeName)"
                                                   data-position-id="@group.PositionId"
                                                   data-grade-level="@group.GradeLevel"
@@ -235,11 +245,11 @@
                                         </optgroup>
                                     }
                                 </select>
-                                <small class="@(Model.IsExitWorkflow ? null : "assignment-supervisor-help")">@L["Grouped by position. Supervisors with a higher grade level (excluding subordinates) are listed; same tier is allowed only for the highest active job grade."]</small>
+                                <small id="lifecycle-supervisor-guidance" data-lifecycle-supervisor-guidance aria-live="polite"></small>
                             </label>
                             @if (Model.Action == "reactivate")
                             {
-                                <label><span>@L["Effective date"]</span><input asp-for="Input.EffectiveDate" type="date" min="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))" max="@today.ToString("yyyy-MM-dd")" data-reactivation-effective-date/><small>@L["Must be after the previous last working date and cannot be later than today."]</small></label>
+                                <label><span>@L["Effective date"]</span><input asp-for="Input.EffectiveDate" type="date" min="@(earliestReactivationDate?.ToString("yyyy-MM-dd"))" data-reactivation-effective-date aria-describedby="reactivation-date-guidance"/><small>@L["You can select a future date and complete reactivation when that date arrives."]</small></label>
                             }
                             else
                             {
@@ -278,9 +288,9 @@
                     else if(Model.Action != "exit"){<label class="company-status-toggle lifecycle-acknowledgement"><input asp-for="Input.AcknowledgeWarning"/><span><i></i></span><p>@L["I have reviewed reporting responsibilities and any headcount warning."]</p></label>}
                     @if (Model.Action == "reactivate" && earliestReactivationDate.HasValue)
                     {
-                        <div class="exit-finalize-guidance" data-reactivation-guidance role="status">
-                            <strong>@(earliestReactivationDate.Value > today ? L["Reactivation is not available yet"] : L["Choose a valid reactivation date"])</strong>
-                            <span data-reactivation-guidance-text>@L["The previous last working date was {0}. The earliest valid reactivation date is {1}.", employee.LastWorkingDate?.ToString("dd MMM yyyy"), earliestReactivationDate.Value.ToString("dd MMM yyyy")]</span>
+                        <div id="reactivation-date-guidance" class="exit-finalize-guidance" data-reactivation-guidance role="status">
+                            <strong>@(earliestReactivationDate.Value > today ? L["Reactivation is not available yet"] : L["Reactivation date"])</strong>
+                            <span data-reactivation-guidance-text>@L["The earliest valid reactivation date is {0}.", earliestReactivationDate.Value.ToString("dd MMM yyyy")]</span>
                         </div>
                     }
                     @if (Model.Action == "exit")
@@ -292,7 +302,7 @@
                         </div>
                     }
                     </div>
-                    <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role">@L["Cancel"]</a>
+                    <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" data-employee-popup-close>@L["Cancel"]</a>
                         @if(Model.Action == "exit")
                         {
                             var canCompleteExit = Model.Input.LastWorkingDate.HasValue && Model.Input.LastWorkingDate.Value <= today;
@@ -316,7 +326,7 @@
             {
                 <div class="company-support-note lifecycle-inactive-note"><span aria-hidden="true">i</span><div><strong>@L["This employee has already left"]</strong><p>@L["Review the exit history below. Use Reactivate from Employee List if the employee returns."]</p></div></div>
             }
-            @if (Model.IsExitWorkflow)
+            @if (isExit)
             {
                 <section class="assignment-history" aria-labelledby="exit-history-heading">
                     <header class="exit-history-heading">
@@ -360,7 +370,7 @@
                     }
                 </section>
             }
-            else
+            else if (!isReactivation)
             {
                 <section class="assignment-history" aria-labelledby="assignment-history-heading">
                 <h2 id="assignment-history-heading">@L["Assignment history"]</h2>
@@ -385,6 +395,11 @@
         </section>
     }
 </div>
+@if (inPopup)
+{
+    @await Html.PartialAsync("_ProfilePhotoViewer")
+}
+}
 
 @functions {
     private static string Initials(string? name) =>
@@ -392,5 +407,9 @@
 }
 
 @section Scripts {
+    @if (inPopup)
+    {
+        <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>
+    }
     <script src="~/js/employee-lifecycle.js" asp-append-version="true"></script>
 }

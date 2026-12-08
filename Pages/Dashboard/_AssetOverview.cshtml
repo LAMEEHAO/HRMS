@@ -1,0 +1,163 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@using HrmsLogin.Services
+@using System.Globalization
+@{
+    var total = Model.Counts.Values.Sum();
+    var attention = Model.Counts.GetValueOrDefault("DAMAGED") + Model.Counts.GetValueOrDefault("LOST");
+    var canViewInventory = Model.Rights.ContainsKey("assets");
+    var inventory = canViewInventory ? "assets" : "asset-dashboard";
+    var categories = Model.CategoryCounts.OrderBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Id).ToArray();
+    var categoryTotal = categories.Sum(item => item.Count);
+    var categoryLabel = categories.Length == 1
+        ? L["{0} category in use", categories.Length]
+        : L["{0} categories in use", categories.Length];
+    var smallestShare = categories.Length > 1 ? categories.Min(item => Percentage(item.Count, categoryTotal)) : 100m;
+    // Leave room for rounded caps on short arcs so they never cover neighboring categories.
+    var rounded = smallestShare >= 6m;
+    var gap = categories.Length == 1 ? 0m : rounded ? 4.5m : Math.Min(0.65m, smallestShare / 3m);
+    var cumulative = 0m;
+
+    static decimal Percentage(int count, int total) => total == 0 ? 0 : 100m * count / total;
+    static string CssNumber(decimal value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+    static string Share(int count, int total) =>
+        (total == 0 ? 0 : (decimal)count / total).ToString("0.#%", CultureInfo.CurrentCulture);
+    static string Icon(string status) => status switch
+    {
+        "AVAILABLE" => "M5 12l4 4L19 6",
+        "ASSIGNED" => "M4 21v-2a5 5 0 015-5h6a5 5 0 015 5v2M16 7a4 4 0 11-8 0 4 4 0 018 0z",
+        "UNDER_MAINTENANCE" => "M14.7 6.3 18 3a6 6 0 0 0-8 7.4l-6.4 6.4a2.5 2.5 0 0 0 3.6 3.6l6.4-6.4A6 6 0 0 0 21 6l-3.3 3.3z",
+        "DAMAGED" => "M12 3 2.5 20h19L12 3zm0 6v4m0 3v.1",
+        "LOST" => "m21 21-5-5M10.5 3a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15zm-2.5 5 5 5m0-5-5 5",
+        "RETIRED" => "M3 4h18v5H3zM5 9v11h14V9m-9 4h4",
+        "DISPOSED" => "M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7",
+        _ => "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm-8 4.5 8 4.5 8-4.5M12 12v9"
+    };
+}
+<div class="ao-dashboard" data-asset-overview>
+    <div class="ao-skeleton" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="ao-content">
+        <section class="ao-panel ao-hero" aria-labelledby="ao-summary">
+            <div class="ao-hero-total">
+                <h2 id="ao-summary">@L["Total assets"]</h2>
+                <a class="ao-hero-count" href="@Model.Link(inventory)" aria-labelledby="ao-summary ao-summary-count">
+                    <strong id="ao-summary-count" data-ao-count="@total">@total.ToString("N0")</strong>
+                </a>
+                <p class="ao-hero-caption">@(categories.Length == 1 ? L["Across {0} category", categories.Length] : L["Across {0} categories", categories.Length])</p>
+                @if (attention > 0)
+                {
+                    <div class="ao-attention" data-status="UNDER_MAINTENANCE">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Icon("DAMAGED")" /></svg>
+                        @L["Attention needed"] <span>@attention.ToString("N0")</span>
+                    </div>
+                }
+            </div>
+            <div class="ao-distribution">
+                <h3>@L["Assets by status"]</h3>
+                <div class="ao-status-bar" aria-hidden="true">
+                    @foreach (var status in AssetService.Statuses.Where(status => Model.Counts.GetValueOrDefault(status) > 0))
+                    {
+                        <span data-status="@status" style="flex-grow:@Model.Counts[status]"></span>
+                    }
+                </div>
+                <ul class="ao-legend">
+                    @foreach (var status in AssetService.Statuses)
+                    {
+                        var count = Model.Counts.GetValueOrDefault(status);
+                        <li data-status="@status" class="@(count == 0 ? "ao-zero" : null)">
+                            <span class="ao-dot" aria-hidden="true"></span>
+                            <span>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status) <strong>@count.ToString("N0")</strong></span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </section>
+
+        <div class="ao-grid">
+            @foreach (var status in AssetService.Statuses)
+            {
+                var count = Model.Counts.GetValueOrDefault(status);
+                var label = HrmsLogin.Pages.Dashboard.AssetsModel.Label(status);
+                <a class="ao-panel ao-status-card @(count == 0 ? "ao-zero" : null)" data-status="@status"
+                   style="--ao-status-share:@CssNumber(Percentage(count, total))%"
+                   href="@Model.Link(inventory, status: status)">
+                    <span class="ao-card-heading">
+                        <span class="ao-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Icon(status)" /></svg></span>
+                        <span class="ao-status-label">@label</span>
+                    </span>
+                    <strong class="ao-count" data-ao-count="@count">@count.ToString("N0")</strong>
+                    <span class="ao-card-footer">
+                        <span class="ao-status-progress" aria-hidden="true"><span></span></span>
+                        <span>@L["{0} of total", Share(count, total)]</span>
+                    </span>
+                    <span class="ao-view" aria-hidden="true">→</span>
+                </a>
+            }
+        </div>
+
+        <section class="ao-panel ao-categories" aria-labelledby="ao-category-heading">
+            <header class="ao-section-heading">
+                <div>
+                    <h2 id="ao-category-heading">@L["Assets by category"]</h2>
+                    <p>@categoryLabel</p>
+                </div>
+                <div class="ao-category-actions">
+                    @if (categories.Length > 1)
+                    {
+                        <button type="button" class="ao-sort" data-ao-sort aria-pressed="false" aria-controls="ao-category-list" hidden>@L["Sort by: Count"]</button>
+                    }
+                    @if (canViewInventory)
+                    {
+                        <a href="@Model.Link("assets")">@L["View all"] <span aria-hidden="true">→</span></a>
+                    }
+                </div>
+            </header>
+            @if (categories.Length == 0)
+            {
+                <div class="asset-empty compact">
+                    <strong>@L["No assets registered"]</strong>
+                    <p>@L["Add the first asset to see its category summary here."]</p>
+                </div>
+            }
+            else
+            {
+                <div class="ao-category-body">
+                    <div class="ao-donut" aria-hidden="true">
+                        <svg viewBox="0 0 200 200" fill="none">
+                            <circle class="ao-donut-track" cx="100" cy="100" r="90" />
+                            @for (var i = 0; i < categories.Length; i++)
+                            {
+                                var share = Percentage(categories[i].Count, categoryTotal);
+                                var visible = CssNumber(share - gap);
+                                var remainder = CssNumber(100m - share + gap);
+                                <circle cx="100" cy="100" r="90" pathLength="100"
+                                        stroke-dasharray="@visible @remainder" stroke-dashoffset="@CssNumber(-cumulative - gap / 2)"
+                                        stroke-linecap="@(rounded && gap > 0 ? "round" : "butt")"
+                                        style="stroke:var(--ao-chart-@(i % 6))" />
+                                cumulative += share;
+                            }
+                        </svg>
+                        <div><strong>@categoryTotal.ToString("N0")</strong><span>@L["Total assets"]</span></div>
+                    </div>
+                    <ul class="ao-category-list" id="ao-category-list">
+                        @for (var i = 0; i < categories.Length; i++)
+                        {
+                            var category = categories[i];
+                            <li data-ao-category-count="@category.Count" data-ao-category-index="@i"
+                                style="--ao-category-color:var(--ao-chart-@(i % 6));--ao-category-share:@CssNumber(Percentage(category.Count, categoryTotal))%">
+                                <a class="ao-category-row" href="@Model.Link(inventory, category: category.Id)">
+                                    <span class="ao-dot" aria-hidden="true"></span>
+                                    <span class="ao-category-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="@Icon("CATEGORY")" /></svg></span>
+                                    <span class="ao-category-name">@category.Label</span>
+                                    <strong>@category.Count.ToString("N0")</strong>
+                                    <span class="ao-share">@Share(category.Count, categoryTotal)</span>
+                                    <span class="ao-category-arrow" aria-hidden="true">→</span>
+                                    <span class="ao-category-bar" aria-hidden="true"><span></span></span>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </section>
+    </div>
+</div>
