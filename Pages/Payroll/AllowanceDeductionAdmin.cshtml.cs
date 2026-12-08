@@ -4,11 +4,11 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -117,15 +117,18 @@ public class AllowanceDeductionAdminModel : PageModel
     public async Task OnGetAsync()
     {
         var today = DateTime.Today;
+        var companyId = _companyContext.RequireCompanyId();
 
+        // Only retrieve employees belonging to the current company.
         var employees = await _context
             .Employees.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.DeletedAt == null)
             .OrderBy(x => x.Id)
-            .Where(x => x.DeletedAt == null)
             .ToListAsync();
 
         var employeeIds = employees.Select(x => x.Id).ToList();
 
+        // Only retrieve allowances belonging to this company's employees.
         var allowances = await _context
             .EmployeeAllowance.AsNoTracking()
             .Where(x =>
@@ -136,6 +139,7 @@ public class AllowanceDeductionAdminModel : PageModel
             )
             .ToListAsync();
 
+        // Only retrieve deductions belonging to this company's employees.
         var deductions = await _context
             .EmployeeDeduction.AsNoTracking()
             .Where(x =>
@@ -150,9 +154,7 @@ public class AllowanceDeductionAdminModel : PageModel
             .Select(employee => new EmployeeSummary
             {
                 EmployeeID = employee.Id,
-
                 EmployeeNumber = employee.EmployeeNo ?? string.Empty,
-
                 EmployeeName = employee.FullName ?? string.Empty,
 
                 TotalAllowances = allowances
@@ -166,8 +168,8 @@ public class AllowanceDeductionAdminModel : PageModel
                     .Sum(x => x.Amount),
             })
             .ToList();
-        var companyId = _companyContext.RequireCompanyId();
 
+        // Department counts for this company only.
         var counts = await _context
             .Employees.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
@@ -177,6 +179,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         ActiveEmployeeCount = counts.Sum(x => x.Count);
 
+        // Departments belonging to this company only.
         var departments = await _context
             .Departments.AsNoTracking()
             .Where(d => d.CompanyId == companyId && d.IsActive)
@@ -212,16 +215,25 @@ public class AllowanceDeductionAdminModel : PageModel
             .ToListAsync();
 
         // How many employees currently receive each item.
+
         var allowanceCounts = await _context
             .EmployeeAllowance.AsNoTracking()
-            .Where(x => x.GeneralPayrollItemID != null && x.IsActive)
+            .Where(x =>
+                x.GeneralPayrollItemID != null
+                && x.IsActive
+                && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
+            )
             .GroupBy(x => x.GeneralPayrollItemID!.Value)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToListAsync();
 
         var deductionCounts = await _context
             .EmployeeDeduction.AsNoTracking()
-            .Where(x => x.GeneralPayrollItemID != null && x.IsActive)
+            .Where(x =>
+                x.GeneralPayrollItemID != null
+                && x.IsActive
+                && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
+            )
             .GroupBy(x => x.GeneralPayrollItemID!.Value)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToListAsync();
@@ -271,7 +283,18 @@ public class AllowanceDeductionAdminModel : PageModel
 
     public async Task<IActionResult> OnGetEmployeeDetailsAsync(long id)
     {
-        var employee = await _context.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        var companyId = _companyContext.RequireCompanyId();
+
+        var employee = await _context
+            .Employees.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == id && x.CompanyId == companyId && x.DeletedAt == null
+            );
+
+        if (employee == null)
+        {
+            return NotFound();
+        }
 
         if (employee == null)
         {
@@ -381,8 +404,11 @@ public class AllowanceDeductionAdminModel : PageModel
             );
         }
 
-        var employeeExists = await _context.Employees.AnyAsync(x => x.Id == employeeId);
+        var companyId = _companyContext.RequireCompanyId();
 
+        var employeeExists = await _context.Employees.AnyAsync(x =>
+            x.Id == employeeId && x.CompanyId == companyId && x.DeletedAt == null
+        );
         if (!employeeExists)
         {
             return RedirectWithError(Loc.T("Employee could not be found."));
@@ -426,8 +452,11 @@ public class AllowanceDeductionAdminModel : PageModel
         bool isTaxable
     )
     {
+        var companyId = _companyContext.RequireCompanyId();
+
         var allowance = await _context.EmployeeAllowance.FirstOrDefaultAsync(x =>
             x.EmployeeAllowanceID == allowanceId
+            && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
         );
 
         if (allowance == null)
@@ -485,8 +514,11 @@ public class AllowanceDeductionAdminModel : PageModel
 
     public async Task<IActionResult> OnPostDeactivateAllowanceAsync(int allowanceId)
     {
+        var companyId = _companyContext.RequireCompanyId();
+
         var allowance = await _context.EmployeeAllowance.FirstOrDefaultAsync(x =>
             x.EmployeeAllowanceID == allowanceId
+            && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
         );
 
         if (allowance == null)
@@ -554,8 +586,11 @@ public class AllowanceDeductionAdminModel : PageModel
             );
         }
 
-        var employeeExists = await _context.Employees.AnyAsync(x => x.Id == employeeId);
+        var companyId = _companyContext.RequireCompanyId();
 
+        var employeeExists = await _context.Employees.AnyAsync(x =>
+            x.Id == employeeId && x.CompanyId == companyId && x.DeletedAt == null
+        );
         if (!employeeExists)
         {
             return RedirectWithError(Loc.T("Employee could not be found."));
@@ -610,8 +645,11 @@ public class AllowanceDeductionAdminModel : PageModel
         bool isTaxable
     )
     {
+        var companyId = _companyContext.RequireCompanyId();
+
         var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
             x.EmployeeDeductionID == deductionId
+            && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
         );
 
         if (deduction == null)
@@ -676,8 +714,11 @@ public class AllowanceDeductionAdminModel : PageModel
 
     public async Task<IActionResult> OnPostDeactivateDeductionAsync(int deductionId)
     {
+        var companyId = _companyContext.RequireCompanyId();
+
         var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
             x.EmployeeDeductionID == deductionId
+            && _context.Employees.Any(e => e.Id == x.EmployeeID && e.CompanyId == companyId)
         );
 
         if (deduction == null)
@@ -704,6 +745,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         return RedirectToPage();
     }
+
     // ============================================================
     // GENERAL ALLOWANCES / DEDUCTIONS
     // One definition, edited once, applied to every employee it covers.
@@ -733,7 +775,9 @@ public class AllowanceDeductionAdminModel : PageModel
             return RedirectWithError(Loc.T("{0} name is required.", Loc.T(label)));
 
         if (itemName.Trim().Length > 100)
-            return RedirectWithError(Loc.T("{0} name must be 100 characters or fewer.", Loc.T(label)));
+            return RedirectWithError(
+                Loc.T("{0} name must be 100 characters or fewer.", Loc.T(label))
+            );
 
         if (amount <= 0)
             return RedirectWithError(Loc.T("{0} amount must be greater than zero.", Loc.T(label)));
@@ -759,6 +803,24 @@ public class AllowanceDeductionAdminModel : PageModel
         var now = DateTime.UtcNow;
         var isNew = !(id is > 0);
 
+        if (scope == "Departments")
+        {
+            if (selectedDepartments.Count == 0)
+                return RedirectWithError(Loc.T("Select at least one department."));
+
+            var validDepartmentIds = await _context
+                .Departments.Where(d =>
+                    d.CompanyId == companyId && d.IsActive && selectedDepartments.Contains(d.Id)
+                )
+                .Select(d => d.Id)
+                .ToListAsync();
+
+            if (validDepartmentIds.Count != selectedDepartments.Count)
+            {
+                return RedirectWithError(Loc.T("One or more selected departments are invalid."));
+            }
+        }
+
         GeneralPayrollItem item;
         if (isNew)
         {
@@ -782,7 +844,9 @@ public class AllowanceDeductionAdminModel : PageModel
                 return RedirectWithError(Loc.T("General item could not be found."));
 
             if (existing.ItemType != itemType)
-                return RedirectWithError(Loc.T("The type of an existing general item cannot be changed."));
+                return RedirectWithError(
+                    Loc.T("The type of an existing general item cannot be changed.")
+                );
 
             if (!existing.IsActive)
                 return RedirectWithError(
@@ -812,12 +876,27 @@ public class AllowanceDeductionAdminModel : PageModel
         await _context.SaveChangesAsync();
 
         TempData["Success"] = isNew
-            ? Loc.T("General {0} \"{1}\" created for {2} employee(s).", Loc.T(label).ToLower(), item.Name, result.Added)
-            : Loc.T("General {0} \"{1}\" updated: {2} employee(s) updated, {3} added, {4} removed.", Loc.T(label).ToLower(), item.Name, result.Updated, result.Added, result.Removed);
+            ? Loc.T(
+                "General {0} \"{1}\" created for {2} employee(s).",
+                Loc.T(label).ToLower(),
+                item.Name,
+                result.Added
+            )
+            : Loc.T(
+                "General {0} \"{1}\" updated: {2} employee(s) updated, {3} added, {4} removed.",
+                Loc.T(label).ToLower(),
+                item.Name,
+                result.Updated,
+                result.Added,
+                result.Removed
+            );
 
         if (result.Skipped > 0)
-            TempData["Success"] +=
-                Loc.T(" {0} employee(s) already had a separate {1} with the same name and were skipped.", result.Skipped, Loc.T(label).ToLower());
+            TempData["Success"] += Loc.T(
+                " {0} employee(s) already had a separate {1} with the same name and were skipped.",
+                result.Skipped,
+                Loc.T(label).ToLower()
+            );
 
         return RedirectToPage();
     }
@@ -840,8 +919,13 @@ public class AllowanceDeductionAdminModel : PageModel
         var result = await ApplyGeneralItemAsync(item, CurrentUserName());
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            Loc.T("\"{0}\" synced: {1} added, {2} already up to date, {3} removed (no longer covered).", item.Name, result.Added, result.Updated, result.Removed);
+        TempData["Success"] = Loc.T(
+            "\"{0}\" synced: {1} added, {2} already up to date, {3} removed (no longer covered).",
+            item.Name,
+            result.Added,
+            result.Updated,
+            result.Removed
+        );
 
         return RedirectToPage();
     }
@@ -866,8 +950,12 @@ public class AllowanceDeductionAdminModel : PageModel
         var result = await ApplyGeneralItemAsync(item, user); // inactive item: ends its rows
         await _context.SaveChangesAsync();
 
-        TempData["Success"] =
-            Loc.T("General {0} \"{1}\" deactivated for {2} employee(s).", Loc.T(item.ItemType).ToLower(), item.Name, result.Removed);
+        TempData["Success"] = Loc.T(
+            "General {0} \"{1}\" deactivated for {2} employee(s).",
+            Loc.T(item.ItemType).ToLower(),
+            item.Name,
+            result.Removed
+        );
 
         return RedirectToPage();
     }
@@ -900,7 +988,12 @@ public class AllowanceDeductionAdminModel : PageModel
         if (item.ItemType == GeneralPayrollItemTypes.Allowance)
         {
             var linked = await _context
-                .EmployeeAllowance.Where(x => x.GeneralPayrollItemID == item.Id)
+                .EmployeeAllowance.Where(x =>
+                    x.GeneralPayrollItemID == item.Id
+                    && _context.Employees.Any(e =>
+                        e.Id == x.EmployeeID && e.CompanyId == item.CompanyId
+                    )
+                )
                 .ToListAsync();
 
             foreach (var row in linked)
@@ -936,7 +1029,7 @@ public class AllowanceDeductionAdminModel : PageModel
                 if (missing.Count > 0)
                 {
                     // An employee who already has a separate allowance with the same name would be
-                    // paid twice, so they are skipped 
+                    // paid twice, so they are skipped
                     var alreadyHave = (
                         await _context
                             .EmployeeAllowance.Where(x =>
@@ -983,7 +1076,12 @@ public class AllowanceDeductionAdminModel : PageModel
         else
         {
             var linked = await _context
-                .EmployeeDeduction.Where(x => x.GeneralPayrollItemID == item.Id)
+                .EmployeeDeduction.Where(x =>
+                    x.GeneralPayrollItemID == item.Id
+                    && _context.Employees.Any(e =>
+                        e.Id == x.EmployeeID && e.CompanyId == item.CompanyId
+                    )
+                )
                 .ToListAsync();
 
             foreach (var row in linked)
@@ -1104,8 +1202,12 @@ public class AllowanceDeductionAdminModel : PageModel
 
     private static string GeneralManagedMessage(string kind) =>
         kind == "allowance"
-            ? Loc.T("This allowance comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions.")
-            : Loc.T("This deduction comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions.");
+            ? Loc.T(
+                "This allowance comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions."
+            )
+            : Loc.T(
+                "This deduction comes from a general item, so it is edited once for everyone. Change it under General allowances & deductions."
+            );
 
     // ============================================================
     // HELPERS

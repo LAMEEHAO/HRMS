@@ -18,15 +18,18 @@ namespace HrmsLogin.Pages.Payroll
         private readonly HrmsDbContext _context;
         private readonly IWebHostEnvironment _environment;
         private readonly INavigationPermissionService? _navigation;
+        private readonly ICurrentCompanyContext _currentCompanyContext;
 
         public HistoryModel(
             HrmsDbContext context,
             IWebHostEnvironment environment,
+            ICurrentCompanyContext currentCompanyContext,
             INavigationPermissionService? navigation = null
         )
         {
             _context = context;
             _environment = environment;
+            _currentCompanyContext = currentCompanyContext;
             _navigation = navigation;
         }
 
@@ -48,6 +51,9 @@ namespace HrmsLogin.Pages.Payroll
 
         public async Task<IActionResult> OnGetAsync()
         {
+            // Always require a valid current company.
+            var companyId = _currentCompanyContext.RequireCompanyId();
+
             // Employee-level payroll amounts require the module's Sensitive grant.
             // Fail closed if database-driven permissions are unavailable.
             if (_navigation?.IsDatabaseDriven == true)
@@ -62,7 +68,7 @@ namespace HrmsLogin.Pages.Payroll
 
             CompletedRuns = await _context
                 .PayrollRuns.AsNoTracking()
-                .Where(x => x.Status == "Paid")
+                .Where(x => x.CompanyId == companyId && x.Status == "Paid")
                 .OrderByDescending(x => x.PayPeriod)
                 .ThenByDescending(x => x.PayDate)
                 .ToListAsync();
@@ -79,7 +85,11 @@ namespace HrmsLogin.Pages.Payroll
             {
                 SelectedRun = await _context
                     .PayrollRuns.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.PayrollRunID == runId.Value && x.Status == "Paid");
+                    .FirstOrDefaultAsync(x =>
+                        x.PayrollRunID == runId.Value
+                        && x.CompanyId == companyId
+                        && x.Status == "Paid"
+                    );
 
                 if (SelectedRun != null)
                 {
@@ -107,9 +117,14 @@ namespace HrmsLogin.Pages.Payroll
         }
 
         public string ProcessedByName { get; private set; } = "System";
+
         // Preserve fail-closed behaviour for old bookmarked/form endpoints. No payroll deletion is supported.
-        public Task<IActionResult> OnPostDeleteTestRunAsync(int id) => Task.FromResult<IActionResult>(Forbid());
-        public Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId) => Task.FromResult<IActionResult>(Forbid());
+        public Task<IActionResult> OnPostDeleteTestRunAsync(int id) =>
+            Task.FromResult<IActionResult>(Forbid());
+
+        public Task<IActionResult> OnPostDeletePayrollRunAsync(int payrollRunId) =>
+            Task.FromResult<IActionResult>(Forbid());
+
         public string ApprovedByName { get; private set; } = "N/A";
 
         private async Task<string?> ResolveDisplayNameAsync(string? stored)
