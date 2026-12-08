@@ -20,14 +20,15 @@ public sealed class NotificationWorker(
         await Task.Yield();
         if (!options.Value.Enabled)
             return;
+        long actionCursor = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 using var scope = scopes.CreateScope();
-                await scope
+                actionCursor = await scope
                     .ServiceProvider.GetRequiredService<NotificationProcessor>()
-                    .ProcessAsync(stoppingToken, deliverEmail: false);
+                    .ProcessAsync(stoppingToken, deliverEmail: false, actionCursor: actionCursor);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -97,7 +98,9 @@ public sealed class NotificationProcessor(
 {
     private const int MaxAttempts = 6;
 
-    public async Task ProcessAsync(CancellationToken ct, bool deliverEmail = true)
+    private const int ActionBatchSize = 100;
+
+    public async Task<long> ProcessAsync(CancellationToken ct, bool deliverEmail = true, long actionCursor = 0)
     {
         var now = DateTimeOffset.UtcNow;
         await db
@@ -182,32 +185,33 @@ public sealed class NotificationProcessor(
             }
         }
         db.ChangeTracker.Clear();
-        await db
-            .Database.CreateExecutionStrategy()
-            .ExecuteAsync(async () =>
-            {
-                db.ChangeTracker.Clear();
-                await using var tx = await db.Database.BeginTransactionAsync(ct);
-                await ResolveAndRemindAsync(ct);
-                await tx.CommitAsync(ct);
-            });
+        var nextCursor = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var next = await ResolveAndRemindAsync(actionCursor, ct);
+            await tx.CommitAsync(ct);
+            return next;
+        });
         await DeliverAsync(ct, deliverEmail ? null : true);
+        return nextCursor;
     }
 
     public Task DeliverEmailsAsync(CancellationToken ct) => DeliverAsync(ct, false);
 
-    private async Task ResolveAndRemindAsync(CancellationToken ct)
+    private async Task<long> ResolveAndRemindAsync(long afterId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         // Reading does not resolve tasks: only committed workflow/assignment state does.
+        access.Reset();
         var rows = await db
-            .NotificationRecipients.Where(x => x.RequiresAction && x.ResolvedAt == null)
-            .OrderBy(x => x.LastReminderAt)
-            .ThenBy(x => x.Id)
+            .NotificationRecipients.Where(x => x.RequiresAction && x.ResolvedAt == null && x.Id > afterId)
+            .OrderBy(x => x.Id)
+            .Take(ActionBatchSize)
             .ToListAsync(ct);
+        var preferences = new Dictionary<(long User, long Company, string Category), NotificationPreference?>();
         foreach (var row in rows)
         {
-            access.Reset();
             if (!await access.IsOpenAsync(row, ct))
             {
                 row.ResolvedAt = now;
@@ -224,15 +228,13 @@ public sealed class NotificationProcessor(
                     > now.AddHours(-Math.Clamp(options.Value.ReminderHours, 1, 168))
             )
                 continue;
-            var preference = await db
-                .NotificationPreferences.AsNoTracking()
-                .SingleOrDefaultAsync(
-                    x =>
-                        x.UserId == row.UserId
-                        && x.CompanyId == row.CompanyId
-                        && x.Category == row.Category,
-                    ct
-                );
+            var preferenceKey = (row.UserId, row.CompanyId, row.Category);
+            if (!preferences.TryGetValue(preferenceKey, out var preference))
+            {
+                preferences[preferenceKey] = preference = await db.NotificationPreferences.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.UserId == row.UserId && x.CompanyId == row.CompanyId
+                        && x.Category == row.Category, ct);
+            }
             if (row.EntityType == nameof(AppraisalTask) || preference?.RemindersEnabled == false || !await access.CanViewAsync(row, ct))
                 continue;
             // Compare-and-set reserves this reminder across instances. Tasks remain unread
@@ -284,6 +286,7 @@ public sealed class NotificationProcessor(
         }
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
+        return rows.Count == ActionBatchSize ? rows[^1].Id : 0;
     }
 
     private async Task DeliverAsync(CancellationToken ct, bool? pushOnly)

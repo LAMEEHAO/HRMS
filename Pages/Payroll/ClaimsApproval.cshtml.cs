@@ -21,6 +21,14 @@ public class ClaimsApprovalModel(
 ) : PageModel
 {
     private bool _canApprove;
+
+    private const int PageSize = 30;
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNumber { get; set; } = 1;
+
+    public int TotalPages { get; private set; } = 1;
+
     public List<ClaimApplication> Claims { get; set; } = new();
     public Dictionary<long, string> Names { get; set; } = new();
 
@@ -77,16 +85,21 @@ public class ClaimsApprovalModel(
         if (!CanApprove())
             return Forbid();
         var employees = CompanyEmployees();
-        Claims = await context
-            .ClaimApplications.AsNoTracking()
-            .Where(x => employees.Contains(x.EmployeeId))
-            .OrderBy(x => x.Status == "Pending" ? 0 : 1)
-            .ThenByDescending(x => x.Id)
-            .ToListAsync();
-        var ids = Claims.Select(x => x.EmployeeId).Distinct().ToList();
-        Names = await context
-            .Employees.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.FullName);
+        var ct = HttpContext.RequestAborted;
+        var claims = context.ClaimApplications.AsNoTracking().Where(claim => employees.Contains(claim.EmployeeId));
+        var count = await claims.CountAsync(ct);
+        TotalPages = Math.Max(1, (int)Math.Ceiling(count / (double)PageSize));
+        PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
+
+        Claims = await claims.OrderBy(claim => claim.Status == "Pending" ? 0 : 1)
+            .ThenByDescending(claim => claim.Id)
+            .Skip((PageNumber - 1) * PageSize)
+            .Take(PageSize)
+            .ToListAsync(ct);
+
+        var ids = Claims.Select(claim => claim.EmployeeId).Distinct().ToList();
+        Names = await context.Employees.AsNoTracking().Where(employee => ids.Contains(employee.Id))
+            .ToDictionaryAsync(employee => employee.Id, employee => employee.FullName, ct);
         return Page();
     }
 
@@ -108,12 +121,12 @@ public class ClaimsApprovalModel(
         if (c == null)
         {
             TempData["Toast"] = Loc.T("Only pending claims can be decided.");
-            return RedirectToPage();
+            return RedirectToPage(new { PageNumber });
         }
         if (c.UserId == uid)
         {
             TempData["Toast"] = Loc.T("You cannot decide your own claim.");
-            return RedirectToPage();
+            return RedirectToPage(new { PageNumber });
         }
         // A claim that follows a multi-level approval flow is decided level by level in My
         // Approvals; deciding it here would skip the other levels.
@@ -122,7 +135,7 @@ public class ClaimsApprovalModel(
             TempData["Toast"] = Loc.T(
                 "This claim follows a multi-level approval flow. Decide it in My Approvals."
             );
-            return RedirectToPage();
+            return RedirectToPage(new { PageNumber });
         }
         c.Status = approve ? "Approved" : "Rejected";
         c.DecidedAt = DateTime.Now;
@@ -141,7 +154,11 @@ public class ClaimsApprovalModel(
                     CreatedAt = DateTime.Now,
                 }
             );
-        await context.SaveChangesAsync(); // notifies the employee
-        return RedirectToPage();
+        try { await context.SaveChangesAsync(); } // Claim status and carry-over commit together.
+        catch (DbUpdateConcurrencyException)
+        {
+            TempData["Toast"] = Loc.T("This claim was already changed. Refresh and review it again.");
+        }
+        return RedirectToPage(new { PageNumber });
     }
 }

@@ -95,11 +95,8 @@
     var grade = form.querySelector("[data-derived-grade]");
     var supervisorSelect = form.querySelector("[data-add-employee-supervisor]");
     var supervisorLabelSpan = form.querySelector("[data-add-employee-supervisor-label]");
-    var leaderOption = supervisorSelect ? supervisorSelect.querySelector("[data-company-leader-option]") : null;
-    var hasOtherLeader = supervisorSelect ? supervisorSelect.dataset.hasOtherLeader === "true" : false;
-    var leaderGradeLevel = supervisorSelect ? Number(supervisorSelect.dataset.leaderGradeLevel || 0) : 0;
+    var unassignedOption = supervisorSelect ? supervisorSelect.querySelector("[data-unassigned-option]") : null;
     var highestGradeLevel = supervisorSelect ? Number(supervisorSelect.dataset.highestGradeLevel || 0) : 0;
-    var leaderLabel = supervisorSelect ? supervisorSelect.dataset.leaderLabel || "" : "";
 
     function isGradeEligible(supGrade, posGrade) {
         return supGrade > posGrade || (supGrade === posGrade && supGrade >= highestGradeLevel);
@@ -155,7 +152,7 @@
         for (var g = 0; g < supervisorGroupCatalog.length; g++) {
             var entry = supervisorGroupCatalog[g];
             var eligible = !hasPosition
-                || (hasReportsToMatch ? entry.positionId === reportsToPosId : isGradeEligible(entry.gradeLevel, posGrade));
+                || ((!reportsToPosId || entry.positionId === reportsToPosId) && isGradeEligible(entry.gradeLevel, posGrade));
 
             if (!eligible) continue;
 
@@ -171,19 +168,10 @@
             supervisorSelect.appendChild(entry.element);
         }
 
-        var canBeLeader = hasPosition && !reportsToPosId && (!hasOtherLeader || posGrade >= leaderGradeLevel);
-        if (leaderOption) {
-            leaderOption.textContent = canBeLeader
-                ? (leaderLabel ? "Company leader (no supervisor — replaces " + leaderLabel + " as top leader)" : "Company leader (no supervisor)")
-                : "Select supervisor";
-        }
-        if (supervisorLabelSpan) {
-            supervisorLabelSpan.textContent = canBeLeader
-                ? "Superior (blank only for the company leader)"
-                : "Superior *";
-        }
-        supervisorSelect.required = !canBeLeader;
-        supervisorSelect.setAttribute("aria-required", canBeLeader ? "false" : "true");
+        if (unassignedOption) unassignedOption.textContent = hasReportsToMatch ? "Select supervisor" : "No supervisor assigned";
+        if (supervisorLabelSpan) supervisorLabelSpan.textContent = hasReportsToMatch ? "Supervisor *" : "Supervisor";
+        supervisorSelect.required = hasReportsToMatch;
+        supervisorSelect.setAttribute("aria-required", String(hasReportsToMatch));
         supervisorSelect.value = valueStillEligible ? previousValue : "";
     }
 

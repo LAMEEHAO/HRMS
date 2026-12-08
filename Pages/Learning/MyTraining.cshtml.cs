@@ -284,6 +284,8 @@ public sealed class MyTrainingModel(
 
     public async Task<IActionResult> OnPostRecertifyAsync(long courseId, CancellationToken ct)
     {
+        if (await navigation.GetModuleAccessAsync(User, "my-training", ct) is null &&
+            await navigation.GetModuleAccessAsync(User, "courses-training", ct) is null) return Forbid();
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         if (!companyId.HasValue) return Forbid();
 

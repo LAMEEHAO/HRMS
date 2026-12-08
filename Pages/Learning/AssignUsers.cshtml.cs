@@ -1460,6 +1460,12 @@ public sealed class AssignUsersModel(
         var assignAccess = await navigation.GetModuleAccessAsync(User, "learning-assign-users", ct);
         if (assignAccess is null || !assignAccess.CanCreate) return Forbid();
 
+        var course = await db.Courses.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == courseId && c.DeletedAt == null, ct);
+        if (course is null) return NotFound();
+        if (course.CompanyId != companyId && (course.CompanyId.HasValue ||
+            !await courseAccess.IsAuthorizedPlatformManagerAsync(User, ct))) return Forbid();
+
         var synced = await courseAccess.AutoEnrollCourseAsync(courseId, ct);
         Message = synced > 0
             ? Loc.T("Synchronized and enrolled {0} eligible employee(s).", synced)

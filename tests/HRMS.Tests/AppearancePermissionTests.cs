@@ -14,7 +14,7 @@ namespace HRMS.Tests;
 public sealed class AppearancePermissionTests
 {
     [Fact]
-    public async Task Appearance_posts_require_the_active_company_and_company_defaults_require_a_developer()
+    public async Task Appearance_posts_require_the_active_company()
     {
         var context = new DefaultHttpContext
         {
@@ -22,13 +22,11 @@ public sealed class AppearancePermissionTests
                 [new(ClaimTypes.NameIdentifier, "12"), new(CompanyClaims.CompanyId, "1"), new(ClaimTypes.Role, "EMPLOYEE")],
                 "fixture"))
         };
-        // Both failures must happen before reaching the preference store.
+        // A mismatched company must fail before reaching the preference store.
         var page = new AppearanceModel(null!) { PageContext = new PageContext { HttpContext = context } };
 
         var wrongCompany = Assert.IsType<JsonResult>(await page.OnPostAsync("dark", 2, default));
         Assert.Equal(StatusCodes.Status409Conflict, wrongCompany.StatusCode);
-        var defaultUpdate = Assert.IsType<JsonResult>(await page.OnPostCompanyDefaultAsync("dark", 1, default));
-        Assert.Equal(StatusCodes.Status403Forbidden, defaultUpdate.StatusCode);
     }
 }
 
@@ -58,6 +56,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         var service = new AppearanceService(db, new CompanyTimeService(db, new CurrentCompanyContext(http)),
             NullLogger<AppearanceService>.Instance);
         var user = http.HttpContext!.User;
+        var oldDeveloperIdentity = new ClaimsIdentity(user.Identity!);
+        oldDeveloperIdentity.AddClaim(new Claim(ClaimTypes.Role, "SYSTEM_DEVELOPER"));
+        http.HttpContext.User = new ClaimsPrincipal(oldDeveloperIdentity);
+        var page = new AppearanceModel(service) { PageContext = new PageContext { HttpContext = http.HttpContext } };
+        var defaultUpdate = Assert.IsType<JsonResult>(await page.OnPostCompanyDefaultAsync("dark", scenario.Company, default));
+        Assert.Equal(StatusCodes.Status403Forbidden, defaultUpdate.StatusCode);
+        http.HttpContext.User = user;
         Assert.False((await service.GetAsync(user, default)).CanChange);
 
         var action = await db.ModuleActions.SingleAsync(a => a.ActionCode == AppearanceService.ChangeAction);

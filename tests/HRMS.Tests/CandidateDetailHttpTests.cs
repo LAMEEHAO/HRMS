@@ -88,9 +88,9 @@ public sealed partial class InterviewWorkflowTests
                 var templatesResponse=await client.GetAsync("/Dashboard/hr-manager/offer-letter-templates");
                 Assert.Equal(HttpStatusCode.OK,templatesResponse.StatusCode);
                 var templatesHtml=await templatesResponse.Content.ReadAsStringAsync();
-                Assert.Contains("STANDARD_PERMANENT",templatesHtml);
-                Assert.Contains("FIXED_TERM_CONTRACT",templatesHtml);
-                Assert.Contains("EXECUTIVE_OFFER",templatesHtml);
+                Assert.Contains("name=\"templateFile\"", templatesHtml);
+                Assert.Contains("name=\"employmentTypeLabel\"", templatesHtml);
+                Assert.Contains("data-tpl-category-chip=\"Executive\"", templatesHtml);
             }
         }
     }

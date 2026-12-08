@@ -33,6 +33,7 @@ IF COL_LENGTH('dbo.PayrollItems', 'EmployeeViewedAt') IS NULL
         ADD EmployeeViewedAt DATETIME2 NULL;
 
 IF OBJECT_ID('dbo.PayrollCarryOverItems', 'U') IS NULL
+BEGIN
     CREATE TABLE dbo.PayrollCarryOverItems (
         Id             INT             IDENTITY PRIMARY KEY,
         EmployeeId     BIGINT          NOT NULL,
@@ -48,6 +49,11 @@ IF OBJECT_ID('dbo.PayrollCarryOverItems', 'U') IS NULL
         CreatedBy      NVARCHAR (450)  NULL,
         AppliedAt      DATETIME2       NULL
     );
+
+    CREATE UNIQUE INDEX UX_PayrollCarryOverItems_ClaimId
+        ON dbo.PayrollCarryOverItems (ClaimId)
+        WHERE ClaimId IS NOT NULL;
+END;
 
 IF OBJECT_ID('dbo.ClaimApplications', 'U') IS NULL
     CREATE TABLE dbo.ClaimApplications (
@@ -65,6 +71,18 @@ IF OBJECT_ID('dbo.ClaimApplications', 'U') IS NULL
         DecidedBy       BIGINT          NULL,
         ApproverComment NVARCHAR (1000) NULL
     );
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'dbo.ClaimApplications')
+                 AND name = N'IX_ClaimApplications_Employee_Status_Id')
+    CREATE INDEX IX_ClaimApplications_Employee_Status_Id
+        ON dbo.ClaimApplications (EmployeeId, Status, Id DESC);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'dbo.PayrollErrorReports')
+                 AND name = N'IX_PayrollErrorReports_Run_Employee_Status')
+    CREATE INDEX IX_PayrollErrorReports_Run_Employee_Status
+        ON dbo.PayrollErrorReports (PayrollRunId, EmployeeId, Status);
 
 IF OBJECT_ID('dbo.CompanyShifts', 'U') IS NULL
     CREATE TABLE dbo.CompanyShifts (

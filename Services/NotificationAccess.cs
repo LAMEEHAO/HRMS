@@ -18,10 +18,56 @@ public sealed class NotificationAccess(
         ModuleAccess?
     > permissions = [];
 
+    private readonly Dictionary<(string Type, long Entity, long User, long Company), bool> inboxEntityVisibility = [];
+
+    internal async Task PrimeInboxEntitiesAsync(
+        long userId, long companyId, IReadOnlyList<NotificationRecipient> rows, CancellationToken ct)
+    {
+        inboxEntityVisibility.Clear();
+        var principal = await PrincipalAsync(userId, companyId, ct);
+        if (principal is null) return;
+        var employeeId = long.TryParse(principal.FindFirstValue("employee_id"), out var employee) ? (long?)employee : null;
+        foreach (var group in rows.GroupBy(row => row.EntityType))
+        {
+            IQueryable<long>? visible = group.Key switch
+            {
+                "Course" => CourseEntities(userId, companyId, employeeId),
+                nameof(Payslip) => PayslipEntities(companyId, employeeId),
+                nameof(AssetAssignment) => AssetAssignmentEntities(companyId, employeeId),
+                _ => null,
+            };
+            if (visible is null) continue;
+
+            var ids = group.Select(row => row.EntityId).Distinct().ToArray();
+            var allowed = (await visible.Where(id => ids.Contains(id)).Distinct().ToListAsync(ct)).ToHashSet();
+            foreach (var id in ids)
+                inboxEntityVisibility[(group.Key, id, userId, companyId)] = allowed.Contains(id);
+        }
+    }
+
+    internal void ClearInboxEntities() => inboxEntityVisibility.Clear();
+
+    private IQueryable<long> CourseEntities(long userId, long companyId, long? employeeId) =>
+        db.CourseEnrollments.Where(x => x.CompanyId == companyId && x.DeletedAt == null
+            && (x.UserId == userId || (employeeId != 0 && x.EmployeeId == employeeId)))
+            .Select(x => x.CourseId);
+
+    private IQueryable<long> PayslipEntities(long companyId, long? employeeId) =>
+        db.Payslips.Where(x => x.EmployeeID == employeeId
+            && db.Employees.Any(emp => emp.Id == x.EmployeeID && emp.CompanyId == companyId && emp.DeletedAt == null)
+            && db.PayrollRuns.Any(run => run.PayrollRunID == x.PayrollRunID && run.CompanyId == companyId && run.Status == "Paid"))
+            .Select(x => (long)x.PayslipID);
+
+    private IQueryable<long> AssetAssignmentEntities(long companyId, long? employeeId) =>
+        db.Set<AssetAssignment>().Where(x => x.EmployeeId == employeeId
+            && db.Set<CompanyAsset>().Any(asset => asset.Id == x.AssetId && asset.CompanyId == companyId && asset.DeletedAt == null))
+            .Select(x => x.Id);
+
     public void Reset()
     {
         principals.Clear();
         permissions.Clear();
+        inboxEntityVisibility.Clear();
     }
 
     public async Task<ClaimsPrincipal?> PrincipalAsync(
@@ -34,15 +80,16 @@ public sealed class NotificationAccess(
             return cached;
         var account = await db
             .Users.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == user && x.IsActive && x.DeletedAt == null, ct);
+            .SingleOrDefaultAsync(x => x.Id == user && x.IsActive && x.DeletedAt == null && x.LockedAt == null, ct);
         if (
             account == null
             || !(await companies.GetAllowedAsync(user, ct)).Any(x => x.Id == company)
         )
-            return null;
+            return principals[(user, company)] = null;
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.ToString()),
+            new(ClaimTypes.Email, account.Email),
             new(CompanyClaims.CompanyId, company.ToString()),
         };
         if (account.EmployeeId.HasValue)
@@ -58,6 +105,13 @@ public sealed class NotificationAccess(
         var principal = await PrincipalAsync(r.UserId, r.CompanyId, ct);
         if (principal == null)
             return false;
+        if (r.EntityType == nameof(ScheduledEmployeeAssignment))
+        {
+            var assignment = await navigation.GetModuleAccessAsync(principal, RetiredModuleSlugs.EmploymentManagementSlug, ct);
+            return assignment?.CanEdit == true &&
+                await db.Modules.AnyAsync(m => m.Id == assignment.ModuleId && m.DataScope != "SELF" && m.DataScope != "TEAM", ct) &&
+                await db.Employees.AnyAsync(e => e.Id == r.EntityId && e.CompanyId == r.CompanyId && e.DeletedAt == null, ct);
+        }
         // Historical notifications keep their original module for audit. Resolve their
         // effective recruitment stage after the combined modules have been retired.
         var module = r.ModuleSlug is RecruitmentModuleSlugs.Canonical or RecruitmentModuleSlugs.Tools
@@ -72,18 +126,15 @@ public sealed class NotificationAccess(
         if (!permissions.TryGetValue(permissionKey, out var permission))
             permissions[permissionKey] = permission = await navigation.GetRecruitmentAccessAsync(principal, module, ct);
         if (permission == null && r.EntityType != nameof(ApplicationInterview) && r.EntityType != "Course") return false;
-        var employeeId = await db.Users.Where(x => x.Id == r.UserId).Select(x => x.EmployeeId).SingleAsync(ct);
+        long? employeeId = long.TryParse(principal.FindFirstValue("employee_id"), out var employee) ? employee : null;
         long? department = null;
+        if (inboxEntityVisibility.TryGetValue((r.EntityType, r.EntityId, r.UserId, r.CompanyId), out var entityVisible))
+            return entityVisible;
+
         switch (r.EntityType)
         {
             case "Course":
-                return await db.CourseEnrollments.AnyAsync(
-                    x => x.CourseId == r.EntityId
-                        && (x.UserId == r.UserId || (employeeId != 0 && x.EmployeeId == employeeId))
-                        && x.CompanyId == r.CompanyId
-                        && x.DeletedAt == null,
-                    ct
-                );
+                return await CourseEntities(r.UserId, r.CompanyId, employeeId).AnyAsync(id => id == r.EntityId, ct);
             case nameof(FeedbackAssignment):
                 return await FeedbackNotificationPolicy.VisibleAsync(db, r, permission, employeeId, ct);
             case nameof(AppraisalTask):
@@ -148,58 +199,15 @@ public sealed class NotificationAccess(
                     select emp.Id
                 ).AnyAsync(ct);
             case nameof(Payslip):
-                return await db.Payslips.AnyAsync(
-                    x =>
-                        x.PayslipID == r.EntityId
-                        && x.EmployeeID == employeeId
-                        && db.Employees.Any(emp =>
-                            emp.Id == x.EmployeeID
-                            && emp.CompanyId == r.CompanyId
-                            && emp.DeletedAt == null
-                        )
-                        && db.PayrollRuns.Any(run =>
-                            run.PayrollRunID == x.PayrollRunID && run.Status == "Paid"
-                        ),
-                    ct
-                );
+                return await PayslipEntities(r.CompanyId, employeeId).AnyAsync(id => id == r.EntityId, ct);
             case nameof(PayrollRun):
-                var email = await db
-                    .Users.Where(x => x.Id == r.UserId)
-                    .Select(x => x.Email)
-                    .SingleAsync(ct);
-                if (
-                    !await db.PayrollRuns.AnyAsync(
-                        x => x.PayrollRunID == r.EntityId && x.CreatedBy == email,
-                        ct
-                    )
-                )
-                    return false;
-                var runCompanies = await (
-                    from item in db.PayrollItems
-                    join emp in db.Employees on item.EmployeeId equals emp.Id
-                    where item.PayrollRunId == r.EntityId && emp.DeletedAt == null
-                    select emp.CompanyId
-                )
-                    .Distinct()
-                    .Take(2)
-                    .ToListAsync(ct);
-                return runCompanies.Count == 1
-                    && runCompanies[0] == r.CompanyId
-                    && permission.DataScope is "COMPANY" or "ORGANIZATION";
+                var email = principal.FindFirstValue(ClaimTypes.Email);
+                return permission.DataScope is "COMPANY" or "ORGANIZATION"
+                    && !string.IsNullOrWhiteSpace(email)
+                    && await db.PayrollRuns.AnyAsync(x => x.PayrollRunID == r.EntityId
+                        && x.CompanyId == r.CompanyId && x.CreatedBy == email, ct);
             case nameof(AssetAssignment):
-                return await db.Set<AssetAssignment>()
-                    .AnyAsync(
-                        x =>
-                            x.Id == r.EntityId
-                            && x.EmployeeId == employeeId
-                            && db.Set<CompanyAsset>()
-                                .Any(a =>
-                                    a.Id == x.AssetId
-                                    && a.CompanyId == r.CompanyId
-                                    && a.DeletedAt == null
-                                ),
-                        ct
-                    );
+                return await AssetAssignmentEntities(r.CompanyId, employeeId).AnyAsync(id => id == r.EntityId, ct);
             case nameof(AssetMaintenance):
                 var maintenance = await db.Set<AssetMaintenance>()
                     .AsNoTracking()
@@ -416,6 +424,7 @@ public sealed class NotificationAccess(
         var root = "/Dashboard/" + Uri.EscapeDataString(role);
         return r.EntityType switch
         {
+            nameof(ScheduledEmployeeAssignment) => root + "/employee-lifecycle/assignment?id=" + r.EntityId + "#assignment-history-heading",
             nameof(FeedbackAssignment) => root + "/feedback/" + Uri.EscapeDataString(r.ModuleSlug) + "?Review=" + r.EntityId,
             nameof(AppraisalTask) => root + "/tasks/" + Uri.EscapeDataString(r.ModuleSlug) + "?Id=" + r.EntityId,
             nameof(Appraisal) => root + "/appraisal/" + Uri.EscapeDataString(r.ModuleSlug) + "?Mode=view&Id=" + r.EntityId,

@@ -24,6 +24,11 @@
 }
 
 <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
+@if (detailsOpen)
+{
+    <link rel="stylesheet" href="~/css/my-scorecard.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/my-profile.css" asp-append-version="true" />
+}
 <link rel="stylesheet" href="~/css/employee-directory.css" asp-append-version="true" />
 @if (Model.PopupDestination is { } destination)
 {
@@ -127,18 +132,18 @@ else
     {
     @if (Model.CanReviewIntegrityIssues && Model.IntegrityIssues.Count > 0)
     {
-        <details class="content-card employee-integrity-review">
+        <details class="employee-integrity-review">
             <summary>
-                <span class="employee-integrity-icon" aria-hidden="true">!</span>
+                <span class="employee-integrity-icon">@await Html.PartialAsync("_DirectoryIcon", "warning")</span>
                 <span class="employee-integrity-summary-copy">
                     <strong>@L["HR data review"]</strong>
                     <small>@(Model.IntegrityAffectedEmployees == 1 ? L["{0} employee record needs to be corrected.", Model.IntegrityAffectedEmployees] : L["{0} employee records need to be corrected.", Model.IntegrityAffectedEmployees])</small>
                 </span>
                 <span class="employee-integrity-count">@(Model.IntegrityIssues.Count == 1 ? L["{0} issue", Model.IntegrityIssues.Count] : L["{0} issues", Model.IntegrityIssues.Count])</span>
-                <span class="employee-integrity-chevron" aria-hidden="true">⌄</span>
+                <span class="employee-integrity-chevron">@await Html.PartialAsync("_DirectoryIcon", "chevron")</span>
             </summary>
             <div class="employee-integrity-body">
-                <p class="employee-integrity-intro"><strong>@L["What to do"]</strong><span>@L["Open each employee below and make the change described in that section. The warning disappears after the information is corrected."]</span></p>
+                <p class="employee-integrity-intro">@await Html.PartialAsync("_DirectoryIcon", "info")<span>@L["Use the action beside each employee to review and resolve the issue."]</span></p>
                 <div class="employee-integrity-groups">
                     @foreach (var group in Model.IntegrityIssues.GroupBy(issue => issue.IssueCode))
                     {
@@ -154,8 +159,10 @@ else
                                 @foreach (var issue in group)
                                 {
                                     <article>
-                                        <span class="employee-integrity-employee">@issue.EmployeeNo</span>
-                                        <div><strong>@issue.FullName</strong><small>@EmployeeListModel.IntegrityIssueLabel(issue.IssueCode)</small></div>
+                                        <div class="employee-integrity-identity">
+                                            <div class="employee-integrity-person"><strong>@issue.FullName</strong><span class="employee-integrity-employee">@issue.EmployeeNo</span></div>
+                                            <small>@EmployeeListModel.IntegrityIssueLabel(issue.IssueCode)</small>
+                                        </div>
                                         <div class="employee-integrity-actions">
                                             @if (issue.IssueCode == "LEGACY_STATUS" && Model.CanEdit && issue.CanApplyConfirmedStatus)
                                             {
@@ -163,29 +170,24 @@ else
                                                       asp-route-roleDashboard="@roleDashboard" asp-route-scope="company" data-smooth-submit>
                                                     <input type="hidden" name="id" value="@issue.EmployeeId" />
                                                     <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(issue.RowVersion)" />
-                                                    <button type="submit">@L["Set to Confirmed"] <span aria-hidden="true">✓</span></button>
+                                                    <button type="submit">@L["Set to Confirmed"] @await Html.PartialAsync("_DirectoryIcon", "check")</button>
                                                 </form>
                                             }
                                             else if (issue.IssueCode == "LEGACY_STATUS" && Model.CanEdit)
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
-                                                   data-smooth-navigation="off" data-employee-popup="@L["Edit employee"]" asp-route-mode="edit" asp-route-id="@issue.EmployeeId">@L["Edit status"] <span aria-hidden="true">→</span></a>
+                                                   data-smooth-navigation="off" data-employee-popup="@L["Edit employee"]" asp-route-mode="edit" asp-route-id="@issue.EmployeeId">@L["Edit status"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
                                             }
-                                            else if (issue.IssueCode == "REPORTING_ROOT" && Model.CanChangeAssignment)
+                                            else if (issue.IssueCode == "UNASSIGNED_SUPERVISOR" && Model.CanChangeAssignment)
                                             {
-                                                <form method="post" asp-page="/Dashboard/EmployeeList" asp-page-handler="SetCompanyLeader"
-                                                      asp-route-roleDashboard="@roleDashboard" asp-route-scope="company" data-smooth-submit
-                                                      onsubmit='return confirm(@Json.Serialize(L["Choose this employee as the company leader? Other top-level employees will report to this person."].Value));'>
-                                                    <input type="hidden" name="id" value="@issue.EmployeeId" />
-                                                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(issue.RowVersion)" />
-                                                    <button type="submit">@L["Choose as leader"] <span aria-hidden="true">✓</span></button>
-                                                </form>
+                                                <a asp-page="/Dashboard/EmployeeLifecycle" asp-route-roleDashboard="@roleDashboard"
+                                                   asp-route-id="@issue.EmployeeId" asp-route-action="assignment">@L["Assign supervisor"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
                                             }
                                             else
                                             {
                                                 <a asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@roleDashboard" asp-route-scope="company"
                                                    data-smooth-navigation="off" data-employee-popup="@L["Employee details"]" asp-route-mode="details" asp-route-id="@issue.EmployeeId" asp-fragment="employee-employment">
-                                                    @L["Open employee"] <span aria-hidden="true">→</span>
+                                                    @L["Open employee"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
                                                 </a>
                                             }
                                         </div>
@@ -246,7 +248,7 @@ else
                     <div><dt>@L["Branch"]</dt><dd>@employee.BranchName</dd></div>
                     <div><dt>@L["Employment type"]</dt><dd>@employee.EmploymentTypeName</dd></div>
                     <div><dt>@L["Join date"]</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
-                    <div class="directory-preview-wide"><dt>@L["Reports to"]</dt><dd>@(Model.SuperiorName ?? L["No supervisor (top of reporting line)"].Value)</dd></div>
+                    <div class="directory-preview-wide"><dt>@L["Reports to"]</dt><dd>@(Model.SuperiorName ?? L["No supervisor assigned"].Value)</dd></div>
                 </dl>
             </section>
             <section class="directory-preview-section">
@@ -270,52 +272,87 @@ else
                 }
             </section>
         </template>
-        <section class="employee-profile-view" id="employee-details" aria-labelledby="employee-details-title">
-            <article class="content-card employee-profile-hero">
-                <div class="company-details-hero">
-                    @await Html.PartialAsync("_ProfilePhoto", new HrmsLogin.Models.ProfilePhotoView(employee.PhotoUrl, employee.FullName, "company-detail-logo", employee.Id))
-                    <div>
-                        <span class="employee-profile-kicker">@employee.EmployeeNo · @L["Employee details"]</span>
-                        <strong id="employee-details-title">@employee.FullName</strong>
-                        <small>@employee.PositionTitle · @employee.DepartmentName · @(employee.EmailLabel)</small>
+        var mainSections = new List<(string Id, string Label, string Icon)> { ("employment", L["Employment"].Value, "briefcase") };
+        var moreSections = new List<(string Id, string Label)> { ("assignments", L["Assignment history"].Value) };
+        if (Model.ShowProfileCards)
+        {
+            mainSections.AddRange([
+                ("personal", L["Personal"].Value, "card"), ("contact", L["Contact"].Value, "mail"),
+                ("emergency", L["Emergency contacts"].Value, "phone")
+            ]);
+            moreSections.Add(("login", L["Login account"].Value));
+            if (Model.ShowSensitiveCards)
+            {
+                mainSections.Add(("skills", L["Skills ({0})", Model.EarnedSkills.Count].Value, "briefcase"));
+                moreSections.AddRange([("bank", L["Bank"].Value), ("statutory", L["Statutory"].Value)]);
+            }
+            moreSections.AddRange([("dependants", L["Dependants"].Value), ("documents", L["Documents"].Value)]);
+            if (Model.ShowSensitiveCards)
+                moreSections.AddRange([("education", L["Education"].Value), ("previous", L["Previous employment"].Value),
+                    ("languages", L["Languages"].Value), ("memberships", L["Memberships"].Value), ("conflicts", L["Conflicts"].Value)]);
+        }
+        <section class="employee-profile-view profile-overview my-scorecard-page" id="employee-details" aria-labelledby="employee-details-title">
+            <article class="score-surface profile-hero">
+                <div class="profile-avatar-column">
+                    <div class="profile-avatar-wrap">
+                        @await Html.PartialAsync("_ProfilePhoto", new ProfilePhotoView(employee.PhotoUrl, employee.FullName, "profile-avatar", employee.Id))
                         @if (Model.CanEditPhoto && employee.IsActive)
                         {
-                            <div class="employee-hero-photo-editor">
-                                @await Html.PartialAsync("_PictureEditor", new HrmsLogin.Models.PictureEditorView("employee", employee.Id, Convert.ToBase64String(employee.RowVersion), employee.PhotoUrl, employee.FullName))
-                            </div>
+                            @await Html.PartialAsync("_PictureEditor", new PictureEditorView("employee", employee.Id, Convert.ToBase64String(employee.RowVersion), employee.PhotoUrl, employee.FullName, Compact: true))
                         }
                     </div>
-                    <span class="company-status @(employee.IsActive ? "active" : "inactive")"><i></i>@employee.EmploymentStatusName</span>
+                    <span class="score-pill" data-tone="@(employee.IsActive ? "complete" : "neutral")">
+                        @await Html.PartialAsync("_CorporateKpiIcon", employee.IsActive ? "met" : "circle")
+                        @employee.EmploymentStatusName
+                    </span>
                 </div>
+                <div class="profile-identity">
+                    <div>
+                        <span class="score-pill" data-tone="active">@employee.EmployeeNo</span>
+                        <h2 id="employee-details-title">@employee.FullName</h2>
+                        <p class="profile-role">@employee.PositionTitle · @employee.DepartmentName</p>
+                    </div>
+                    <div class="profile-actions">
+                        @if (Model.ShowSensitiveCards)
+                        {
+                            <form method="post" asp-page-handler="RevealSensitive" asp-all-route-data="@recordRoutes" asp-route-mode="details" asp-route-id="@employee.Id" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
+                                <input type="hidden" name="id" value="@employee.Id" />
+                                <button class="dashboard-button company-cancel-button" type="submit">@L["Show sensitive details"]</button>
+                            </form>
+                            <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">@L["Hide sensitive details"]</button>
+                        }
+                        <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close>@L["Back to list"]</a>
+                        @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" target="@(inPopup ? "_top" : null)" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id" asp-fragment="assignment-form-heading" data-smooth-navigation="off">@await Html.PartialAsync("_DirectoryIcon", "organisation") @L["Change assignment"]</a> }
+                        @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@recordRoutes" data-smooth-navigation="off" data-employee-popup="@(inPopup ? null : L["Edit employee"].Value)" asp-route-mode="edit" asp-route-id="@employee.Id">@await Html.PartialAsync("_DirectoryIcon", "edit") @L["Edit employee"]</a> }
+                    </div>
+                </div>
+                <ul class="profile-quick-info">
+                    <li>@await Html.PartialAsync("_MyProfileIcon", "pin")<div><span>@L["Branch / Site"]</span><strong>@employee.BranchName</strong></div></li>
+                    <li>@await Html.PartialAsync("_MyProfileIcon", "mail")<div><span>@L["Work email"]</span><strong>@employee.EmailLabel</strong></div></li>
+                </ul>
             </article>
-            <nav class="employee-profile-jump" aria-label="@L["Employee detail sections"]" data-employee-profile-section-nav>
-                <a href="#employee-employment">@L["Employment"]</a>
-                <a href="#employee-assignments">@L["Assignment history"]</a>
-                @if (Model.ShowProfileCards)
-                {
-                    <a href="#employee-login">@L["Login account"]</a>
-                    <a href="#employee-personal">@L["Personal"]</a>
-                    <a href="#employee-contact">@L["Contact"]</a>
-                    <a href="#employee-emergency">@L["Emergency contacts"]</a>
-                    @if (Model.ShowSensitiveCards) { <a href="#employee-bank">@L["Bank"]</a><a href="#employee-statutory">@L["Statutory"]</a> }
-                    <a href="#employee-dependants">@L["Dependants"]</a>
-                    <a href="#employee-documents">@L["Documents"]</a><a href="#employee-skills">@L["Skills ({0})", Model.EarnedSkills.Count]</a>
-                    @if (Model.ShowSensitiveCards) { <a href="#employee-education">@L["Education"]</a><a href="#employee-previous">@L["Previous employment"]</a><a href="#employee-languages">@L["Languages"]</a><a href="#employee-memberships">@L["Memberships"]</a><a href="#employee-conflicts">@L["Conflicts"]</a> }
-                }
-            </nav>
-            <footer class="employee-profile-actions">
-                @if (Model.ShowSensitiveCards)
-                {
-                    <form method="post" asp-page-handler="RevealSensitive" asp-all-route-data="@recordRoutes" asp-route-mode="details" asp-route-id="@employee.Id" data-sensitive-reveal-form hidden="@Model.SensitiveRevealed">
-                        <input type="hidden" name="id" value="@employee.Id" />
-                        <button class="dashboard-button company-cancel-button" type="submit">@L["Show sensitive details"]</button>
-                    </form>
-                    <button class="dashboard-button company-cancel-button" type="button" data-sensitive-hide hidden="@(!Model.SensitiveRevealed)">@L["Hide sensitive details"]</button>
-                }
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@Model.DirectoryRoutes()" data-employee-popup-close>@L["Back to list"]</a>
-                @if (Model.CanChangeAssignment && employee.IsActive) { <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeLifecycle" target="@(inPopup ? "_top" : null)" asp-route-roleDashboard="@roleDashboard" asp-route-action="assignment" asp-route-id="@employee.Id">@L["Change assignment"]</a> }
-                @if (Model.CanEdit) { <a class="dashboard-button company-primary-button" asp-page="/Dashboard/EmployeeList" asp-all-route-data="@recordRoutes" data-smooth-navigation="off" data-employee-popup="@(inPopup ? null : L["Edit employee"].Value)" asp-route-mode="edit" asp-route-id="@employee.Id">@L["Edit employee"]</a> }
-            </footer>
+
+            <div class="profile-tab-row" data-employee-profile-section-nav data-default-section="@(Model.LoginCreationOpen ? "employee-login" : "employee-employment")">
+                <nav class="profile-tabs score-surface" aria-label="@L["Employee detail sections"]">
+                    @foreach (var item in mainSections)
+                    {
+                        <a href="#employee-@item.Id">
+                            <span class="appraisal-cycle-indicator" aria-hidden="true"></span>
+                            @await Html.PartialAsync("_MyProfileIcon", item.Icon)
+                            <span>@item.Label</span>
+                        </a>
+                    }
+                </nav>
+                <details class="profile-more-tabs">
+                    <summary class="score-surface"><span data-profile-more-label>@L["More"]</span> @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</summary>
+                    <nav class="score-surface" aria-label="@L["More profile sections"]">
+                        @foreach (var item in moreSections)
+                        {
+                            <a href="#employee-@item.Id">@item.Label</a>
+                        }
+                    </nav>
+                </details>
+            </div>
 
             @if (Model.ShowProfileCards && !Model.ShowSensitiveCards)
             {
@@ -327,7 +364,7 @@ else
             }
 
             <div class="employee-profile-grid">
-                <article class="content-card employee-profile-card span-full" id="employee-employment">
+                <article class="score-surface profile-panel employee-profile-card span-full" id="employee-employment">
                     <header class="company-card-header"><div><span>@L["HR-controlled"]</span><h2>@L["Employment"]</h2></div></header>
                     <dl class="my-profile-detail-grid">
                         <div><dt>@L["Employee ID"]</dt><dd>@employee.EmployeeNo</dd></div>
@@ -338,7 +375,7 @@ else
                         <div><dt>@L["Position"]</dt><dd>@employee.PositionTitle</dd></div>
                         <div><dt>@L["Job grade"]</dt><dd>@employee.JobGradeName <small>@employee.JobGradeCode</small></dd></div>
                         <div><dt>@L["Employment type"]</dt><dd>@employee.EmploymentTypeName</dd></div>
-                        <div><dt>@L["Reports to"]</dt><dd>@(Model.SuperiorName ?? L["No supervisor (top of reporting line)"].Value)</dd></div>
+                        <div><dt>@L["Reports to"]</dt><dd>@(Model.SuperiorName ?? L["No supervisor assigned"].Value)</dd></div>
                         <div><dt>@L["Hire / join date"]</dt><dd>@Model.RuntimeParameters.FormatDate(employee.DateOfJoining)</dd></div>
                         <div><dt>@L["Probation end date"]</dt><dd>@Model.DateOrDefault(employee.ProbationEndDate, L["Not set"])</dd></div>
                         <div><dt>@L["Confirmation date"]</dt><dd>@Model.DateOrDefault(employee.ConfirmationDate, L["Not confirmed"])</dd></div>
@@ -356,7 +393,7 @@ else
                     }
                 </article>
 
-                <article class="content-card employee-profile-card span-full" id="employee-assignments">
+                <article class="score-surface profile-panel employee-profile-card span-full" id="employee-assignments">
                     <header class="company-card-header"><div><span>@L["Employment history"]</span><h2>@L["Assignment history"]</h2></div><small>@(Model.AssignmentHistory.Count == 1 ? L["{0} record", Model.AssignmentHistory.Count] : L["{0} records", Model.AssignmentHistory.Count])</small></header>
                     <div class="my-profile-record-list">
                         @if (Model.AssignmentHistory.Count == 0) { <div class="my-profile-empty"><strong>@L["No assignment history"]</strong></div> }
@@ -372,7 +409,7 @@ else
                     <div class="employee-profile-columns">
                     @* PART B: Login account card (model: EmployeeListModel.LoginAccount / LoadLoginAccountAsync).
                        Read-only. Shown to anyone who can open details outside team scope. Keep the id for the section link. *@
-                    <article class="content-card employee-profile-card" id="employee-login">
+                    <article class="score-surface profile-panel employee-profile-card" id="employee-login">
                         <header class="company-card-header"><div><span>@L["Access"]</span><h2>@L["Login account"]</h2></div></header>
                         @if (Model.LoginAccount is not null && Model.LoginCreationOpen) { <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div> }
                         @if (Model.LoginAccount is { } login)
@@ -385,9 +422,28 @@ else
                                 <div><dt>@L["Password changed"]</dt><dd>@(login.PasswordChangedAt is { } changed ? Model.RuntimeParameters.FormatDateTime(changed) : L["Not set yet"].Value)</dd></div>
                                 <div class="span-two"><dt>@L["Last sign-in"]</dt><dd>@(login.LastLoginAt is { } last ? Model.RuntimeParameters.FormatDateTime(last) : L["Never"].Value)</dd></div>
                             </dl>
+                            @if (Model.CanResendSetupLink && login.IsActive && login.PasswordChangedAt is null)
+                            {
+                                var setupNote = L["Emails a new 48-hour link to {0}. This account has not set a password yet.", "{0}"].Value.Split("{0}", 2, StringSplitOptions.None);
+                                <div class="employee-login-resend">
+                                    <div class="employee-login-resend-copy">
+                                        <span class="employee-login-resend-icon">@await Html.PartialAsync("_MyProfileIcon", "mail")</span>
+                                        <div>
+                                            <strong>@L["Account setup pending"]</strong>
+                                            <p id="employee-login-resend-note">@setupNote[0]@if (setupNote.Length == 2){<strong>@login.Email</strong>@setupNote[1]}</p>
+                                        </div>
+                                    </div>
+                                    <form method="post" asp-page-handler="ResendSetupLink" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id">
+                                        <button class="dashboard-button company-primary-button" type="submit" aria-label="@L["Resend setup link"]" aria-describedby="employee-login-resend-note">
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7-11 11"/></svg>
+                                            @L["Resend setup link"]
+                                        </button>
+                                    </form>
+                                </div>
+                            }
                             @if (Model.CanManageLoginAccounts)
                             {
-                                <div class="employee-login-actions">
+                                <div class="employee-login-actions employee-login-controls">
                                     @if (login.IsActive && login.LockedAt.HasValue)
                                     {
                                         <form method="post" asp-page-handler="UnlockLogin" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id">
@@ -395,17 +451,8 @@ else
                                         </form>
                                     }
                                     <form method="post" asp-page-handler="SetLoginState" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id" asp-route-enabled="@(!login.IsActive)">
-                                        <button class="dashboard-button @(login.IsActive ? "company-cancel-button" : "company-primary-button")" type="submit">@(login.IsActive ? L["Disable account"] : L["Enable account"])</button>
+                                        <button class="dashboard-button @(login.IsActive ? "company-cancel-button employee-login-disable" : "company-primary-button")" type="submit">@(login.IsActive ? L["Disable account"] : L["Enable account"])</button>
                                     </form>
-                                </div>
-                            }
-                            @if (Model.CanResendSetupLink && login.IsActive && login.PasswordChangedAt is null)
-                            {
-                                <div class="employee-login-actions">
-                                    <form method="post" asp-page-handler="ResendSetupLink" asp-all-route-data="@recordRoutes" asp-route-id="@employee.Id">
-                                        <button class="dashboard-button company-primary-button" type="submit">@L["Resend setup link"]</button>
-                                    </form>
-                                    <small>@L["Emails a new 48-hour link to {0}. This account has not set a password yet.", login.Email]</small>
                                 </div>
                             }
                         }
@@ -445,7 +492,7 @@ else
                         }
                     </article>
 
-                    <article class="content-card employee-profile-card" id="employee-personal">
+                    <article class="score-surface profile-panel employee-profile-card" id="employee-personal">
                         <header class="company-card-header"><div><span>@L["Personal data"]</span><h2>@L["Personal"]</h2></div></header>
                         @if (Model.PersonalProfile is { } personal)
                         {
@@ -478,7 +525,7 @@ else
                         }
                     </article>
 
-                    <article class="content-card employee-profile-card" id="employee-contact">
+                    <article class="score-surface profile-panel employee-profile-card" id="employee-contact">
                         <header class="company-card-header"><div><span>@L["Personal data"]</span><h2>@L["Contact"]</h2></div></header>
                         @if (Model.ContactDetail is { } contact)
                         {
@@ -496,7 +543,7 @@ else
                         }
                     </article>
 
-                    <article class="content-card employee-profile-card" id="employee-emergency">
+                    <article class="score-surface profile-panel employee-profile-card" id="employee-emergency">
                         <header class="company-card-header"><div><span>@L["Personal data"]</span><h2>@L["Emergency contacts"]</h2></div><small>@Model.EmergencyContacts.Count</small></header>
                         <div class="my-profile-record-list">
                             @if (Model.EmergencyContacts.Count == 0) { <div class="my-profile-empty"><strong>@L["No emergency contacts"]</strong></div> }
@@ -509,7 +556,7 @@ else
 
                     @if (Model.ShowSensitiveCards)
                     {
-                        <article class="content-card employee-profile-card" id="employee-bank">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-bank">
                             <header class="company-card-header"><div><span>@L["Sensitive"]</span><h2>@L["Bank"]</h2></div><span class="my-profile-protected">@L["Encrypted at rest"]</span></header>
                             <div class="my-profile-record-list">
                                 @if (Model.BankAccounts.Count == 0) { <div class="my-profile-empty"><strong>@L["No bank account on file"]</strong></div> }
@@ -520,7 +567,7 @@ else
                             </div>
                         </article>
 
-                        <article class="content-card employee-profile-card" id="employee-statutory">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-statutory">
                             <header class="company-card-header"><div><span>@L["Sensitive"]</span><h2>@L["Statutory"]</h2></div><span class="my-profile-protected">@L["Encrypted at rest"]</span></header>
                             @{ var statutory = Model.StatutoryProfile; }
                             <dl class="my-profile-detail-grid two-column">
@@ -532,7 +579,7 @@ else
                         </article>
                     }
 
-                    <article class="content-card employee-profile-card" id="employee-dependants">
+                    <article class="score-surface profile-panel employee-profile-card" id="employee-dependants">
                         <header class="company-card-header"><div><span>@L["Family"]</span><h2>@L["Dependants"]</h2></div><small>@Model.Dependants.Count</small></header>
                         <div class="my-profile-record-list">
                             @if (Model.Dependants.Count == 0) { <div class="my-profile-empty"><strong>@L["No dependants recorded"]</strong></div> }
@@ -543,7 +590,7 @@ else
                         </div>
                     </article>
 
-                    <article class="content-card employee-profile-card" id="employee-documents">
+                    <article class="score-surface profile-panel employee-profile-card" id="employee-documents">
                         <header class="company-card-header"><div><span>@L["Metadata only"]</span><h2>@L["Documents"]</h2></div><small>@Model.Documents.Count</small></header>
                         <div class="my-profile-record-list">
                             @if (Model.Documents.Count == 0) { <div class="my-profile-empty"><strong>@L["No documents"]</strong></div> }
@@ -556,7 +603,7 @@ else
 
                     @if (Model.ShowSensitiveCards)
                     {
-                        <article class="content-card employee-profile-card" id="employee-education">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-education">
                             <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Education"]</h2></div><small>@Model.Education.Count</small></header>
                             <div class="my-profile-record-list">
                                 @if (Model.Education.Count == 0) { <div class="my-profile-empty"><strong>@L["No education recorded"]</strong></div> }
@@ -567,7 +614,7 @@ else
                             </div>
                         </article>
 
-                        <article class="content-card employee-profile-card" id="employee-skills">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-skills">
                             <header class="company-card-header"><div><span>@L["Learning & Growth"]</span><h2>@L["Earned Skills & Competencies"]</h2></div><small>@Model.EarnedSkills.Count</small></header>
                             <div class="my-profile-record-list">
                                 @if (Model.EarnedSkills.Count == 0) { <div class="my-profile-empty"><strong>@L["No training skills recorded"]</strong></div> }
@@ -578,7 +625,7 @@ else
                             </div>
                         </article>
 
-                        <article class="content-card employee-profile-card" id="employee-previous">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-previous">
                             <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Previous employment"]</h2></div><small>@Model.PreviousEmployment.Count</small></header>
                             <div class="my-profile-record-list">
                                 @if (Model.PreviousEmployment.Count == 0) { <div class="my-profile-empty"><strong>@L["No previous employment recorded"]</strong></div> }
@@ -589,7 +636,7 @@ else
                             </div>
                         </article>
 
-                        <article class="content-card employee-profile-card" id="employee-languages">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-languages">
                             <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Languages"]</h2></div><small>@Model.Languages.Count</small></header>
                             <div class="my-profile-record-list">
                                 @if (Model.Languages.Count == 0) { <div class="my-profile-empty"><strong>@L["No languages recorded"]</strong></div> }
@@ -600,7 +647,7 @@ else
                             </div>
                         </article>
 
-                        <article class="content-card employee-profile-card" id="employee-memberships">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-memberships">
                             <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Professional memberships"]</h2></div><small>@Model.ProfessionalMemberships.Count</small></header>
                             <div class="my-profile-record-list">
                                 @if (Model.ProfessionalMemberships.Count == 0) { <div class="my-profile-empty"><strong>@L["No professional memberships recorded"]</strong></div> }
@@ -611,7 +658,7 @@ else
                             </div>
                         </article>
 
-                        <article class="content-card employee-profile-card" id="employee-conflicts">
+                        <article class="score-surface profile-panel employee-profile-card" id="employee-conflicts">
                             <header class="company-card-header"><div><span>@L["Background"]</span><h2>@L["Conflicts of interest & directorships"]</h2></div><small>@Model.ConflictsOfInterest.Count</small></header>
                             <div class="my-profile-record-list">
                                 @if (Model.ConflictsOfInterest.Count == 0) { <div class="my-profile-empty"><strong>@L["No conflicts of interest recorded"]</strong></div> }

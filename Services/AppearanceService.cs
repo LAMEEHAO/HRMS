@@ -87,6 +87,26 @@ public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService comp
         ).AnyAsync(ct);
     }
 
+    public async Task<bool> CanChangeCompanyDefaultAsync(long userId, long companyId, CancellationToken ct)
+    {
+        var today = await companyTime.GetTodayForCompanyAsync(db.CompanyAuthorizationEnabled ? null : companyId, ct);
+        const string developer = "SYSTEM_DEVELOPER";
+        if (db.CompanyAuthorizationEnabled)
+        {
+            return await db.PlatformUserRoles.AsNoTracking().AnyAsync(member =>
+                member.UserId == userId && member.User.IsActive && member.User.DeletedAt == null
+                && member.User.LockedAt == null && member.Role.IsActive && member.Role.DeletedAt == null
+                && member.Role.RoleCode == developer
+                && member.ValidFrom <= today && (member.ValidUntil == null || member.ValidUntil >= today), ct);
+        }
+
+        return await db.UserRoles.AsNoTracking().AnyAsync(member =>
+            member.UserId == userId && member.User.IsActive && member.User.DeletedAt == null
+            && member.User.LockedAt == null && member.Role.IsActive && member.Role.DeletedAt == null
+            && member.Role.RoleCode == developer
+            && member.ValidFrom <= today && (member.ValidUntil == null || member.ValidUntil >= today), ct);
+    }
+
     public Task<bool?> SaveAsync(long companyId, long? userId, string mode, CancellationToken ct) =>
         WithConnectionAsync(async connection =>
         {

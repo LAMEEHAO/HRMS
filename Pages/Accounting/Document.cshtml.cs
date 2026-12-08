@@ -31,7 +31,6 @@ public class DocumentModel : AccountingPageModel
     private readonly AccFileStore _files;
     private readonly IAccEmailService _mail;
     private readonly ILogger<DocumentModel> _log;
-    private readonly AccStockService _stock;
 
     [BindProperty(SupportsGet = true, Name = "id")]
     public long? Id { get; set; }
@@ -135,7 +134,6 @@ public class DocumentModel : AccountingPageModel
         AccFileStore files,
         IAccEmailService mail,
         ILogger<DocumentModel> log,
-        AccStockService stock,
         INavigationPermissionService? navigation = null
     )
         : base(db, companyContext, navigation)
@@ -143,7 +141,6 @@ public class DocumentModel : AccountingPageModel
         _files = files;
         _mail = mail;
         _log = log;
-        _stock = stock;
     }
 
     // =========================================================
@@ -322,90 +319,6 @@ public class DocumentModel : AccountingPageModel
         FillInputFromDocument();
         await BuildViewAsync();
         return Page();
-    }
-
-    // =========================================================
-    // AUTOMATED GRN & DO
-    // =========================================================
-
-    private async Task<string> AutoStockAsync(AccDocument doc)
-    {
-        var kind = doc.DocType == "SINV" ? "DO" : "GRN";
-        var noun = kind == "DO" ? "delivery order" : "goods received note";
-        var verb = kind == "DO" ? "deducted" : "added";
-
-        var rights = await GetRightsAsync(
-            kind == "DO" ? "acc-delivery-orders" : "acc-goods-received"
-        );
-        if (rights is not { Create: true })
-            return $" Stock was not updated: you cannot create a {noun}. Someone with access must do it.";
-
-        var blocker = await StockBlockerAsync(doc, kind);
-        if (blocker != null)
-            return $" Stock was already handled on {blocker}, so no new {noun} was created.";
-
-        var ids = doc
-            .Lines.Where(l => l.ItemId != null)
-            .Select(l => l.ItemId!.Value)
-            .Distinct()
-            .ToList();
-        var items = await Db
-            .AccItems.AsNoTracking()
-            .Where(i =>
-                i.CompanyId == CompanyId && ids.Contains(i.Id) && i.IsActive && i.TracksStock
-            )
-            .ToDictionaryAsync(i => i.Id);
-
-        var lines = doc
-            .Lines.Where(l => l.ItemId != null && items.ContainsKey(l.ItemId.Value))
-            .OrderBy(l => l.LineNumber)
-            .ToList();
-
-        if (lines.Count == 0)
-            return $" Stock was not updated because no line is linked to a stock item. Pick the item on each line, or create the {noun} by hand.";
-
-        var sd = new AccStockDocument
-        {
-            CompanyId = CompanyId,
-            Kind = kind,
-            ContactId = doc.ContactId,
-            SourceDocumentId = doc.Id,
-            DocDate = DateTime.Today,
-            DeliveryAddress = kind == "DO" ? doc.Contact?.Address : null,
-            Status = "Draft",
-            Notes = $"Created automatically from {doc.DocNo}",
-            CreatedBy = CurrentUserName,
-        };
-
-        var n = 0;
-        foreach (var l in lines)
-            sd.Lines.Add(
-                new AccStockDocumentLine
-                {
-                    LineNumber = ++n,
-                    ItemId = l.ItemId!.Value,
-                    SourceLineId = l.Id,
-                    Description = l.Description,
-                    Quantity = l.Quantity,
-                    Unit = l.Unit ?? items[l.ItemId.Value].Unit,
-                }
-            );
-
-        sd.DocNo = await NextDocumentNumberAsync(kind, sd.DocDate);
-        Db.AccStockDocuments.Add(sd);
-        await Db.SaveChangesAsync();
-
-        var skipped = doc.Lines.Count - lines.Count;
-        var skipNote =
-            skipped > 0 ? $" {skipped} line(s) have no stock item and were left out." : "";
-
-        if (lines.Any(l => items[l.ItemId!.Value].TracksSerial))
-            return $" Draft {noun} {sd.DocNo} created. Open it, enter the serial numbers and confirm to have stock {verb}.{skipNote}";
-
-        var errors = await _stock.PostAsync(CompanyId, sd.Id, CurrentUserName);
-        return errors.Count == 0
-            ? $" {char.ToUpper(noun[0])}{noun[1..]} {sd.DocNo} confirmed: stock {verb}.{skipNote}"
-            : $" Draft {noun} {sd.DocNo} created but stock was NOT updated: {string.Join(" ", errors)}";
     }
 
     // =========================================================
@@ -700,34 +613,12 @@ public class DocumentModel : AccountingPageModel
         IsSuccess = true;
         Message =
             Loc.T("{0}: {1} done. Status is now {2}.", Doc.DocNo, Loc.T(transition.Label).ToLower(), Loc.T(AccountingWorkflow.StatusLabel(Doc.Status)));
-        return RedirectToPage(new { id = Doc.Id });
-        
         if (Doc.DocType == AccDocTypes.PurchaseOrder && transition.Action == "receive")
-            Message += " To add the goods to stock, use “Record goods received” in the panel.";
+            Message += " " + Loc.T("Use Record goods received to add the goods to stock.");
         if (Doc.DocType == AccDocTypes.SalesOrder && transition.Action == "confirm")
-            Message +=
-                " To deliver goods and take them out of stock, use “Create delivery order” in the panel.";
+            Message += " " + Loc.T("Use Create delivery order to deliver goods and take them out of stock.");
 
-        var docId = Doc.Id;
-
-        if (
-            (Doc.DocType == "SINV" && transition.Action == "issue")
-            || (Doc.DocType == "VBILL" && transition.Action == "post")
-        )
-        {
-            try
-            {
-                Message += await AutoStockAsync(Doc);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Automatic stock document failed for {DocNo}", Doc.DocNo);
-                Message +=
-                    " The document is saved, but its stock document could not be created automatically. Create it from the stock panel.";
-            }
-        }
-
-        return RedirectToPage(new { id = docId });
+        return RedirectToPage(new { id = Doc.Id });
     }
 
     // =========================================================

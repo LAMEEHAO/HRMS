@@ -76,7 +76,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 await EnsureLoginEmailFreeAsync(login.Email, ct);
             }
 
-            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct, isInteractiveOnboarding);
+            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct);
 
             var icCiphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity);
             var icBlindIndex = options?.Identity?.BlindIndex ?? (plan.Identity != null ? protector.BlindIndex(plan.Identity) : null);
@@ -98,22 +98,13 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             var salaryType = await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
             var warning = await lifecycle.HeadcountWarningAsync(position.Id, null, ct);
             var isActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode);
-            var previousLeaders = isInteractiveOnboarding && isActive && employment.SuperiorId == null
-                ? await db.Employees
-                    .Where(x => x.CompanyId == lifecycle.CompanyId && x.IsActive && x.DeletedAt == null && x.SuperiorId == null)
-                    .OrderBy(x => x.Id)
-                    .ToListAsync(ct)
-                : [];
-
             var e = new Employee
             {
                 CompanyId = lifecycle.CompanyId, EmployeeNo = await lifecycle.EmployeeNumberAsync(ct),
                 FullName = employment.FullName, PreferredName = employment.PreferredName,
                 BranchId = employment.BranchId, DepartmentId = position.DepartmentId, PositionId = position.Id,
                 JobGradeId = position.JobGradeId,
-                // Insert temporarily under the displaced leader (when one exists) so UX_employee_company_root
-                // stays satisfied until the previous leader is reassigned to e.Id.
-                SuperiorId = previousLeaders.Count > 0 ? previousLeaders[0].Id : employment.SuperiorId,
+                SuperiorId = employment.SuperiorId,
                 EmploymentTypeId = employment.EmploymentTypeId, StatusId = status.Id,
                 IsActive = isActive,
                 DateOfJoining = joined, ProbationEndDate = probationEnd, ConfirmationDate = confirmation,
@@ -121,41 +112,6 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             };
             db.Add(e);
             await db.SaveChangesAsync(ct);
-
-            if (previousLeaders.Count > 0)
-            {
-                foreach (var prev in previousLeaders)
-                {
-                    prev.SuperiorId = e.Id;
-                    var openPrevAssignment = await db.EmployeeAssignmentHistories.SingleOrDefaultAsync(h =>
-                        h.EmployeeId == prev.Id && h.CompanyId == lifecycle.CompanyId && h.DeletedAt == null && h.EffectiveTo == null, ct);
-                    if (openPrevAssignment is not null && openPrevAssignment.EffectiveFrom >= today)
-                    {
-                        openPrevAssignment.SuperiorId = e.Id;
-                        openPrevAssignment.Remarks = $"Reporting line updated to new company leader {e.EmployeeNo}.";
-                        openPrevAssignment.UpdatedAt = Now;
-                        openPrevAssignment.UpdatedBy = lifecycle.Actor;
-                    }
-                    else if (openPrevAssignment is not null)
-                    {
-                        await lifecycle.CloseAssignmentAsync(prev, today.AddDays(-1), ct);
-                        lifecycle.OpenAssignment(prev, today, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
-                    }
-                    else
-                    {
-                        lifecycle.OpenAssignment(prev, prev.DateOfJoining, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
-                    }
-                    lifecycle.Touch(prev);
-                }
-                await db.SaveChangesAsync(ct);
-                e.SuperiorId = null;
-                await db.SaveChangesAsync(ct);
-                audit.Record("EmployeeReporting", AuditAction.Update, e.Id,
-                    source == "RECRUITMENT_CONVERSION"
-                        ? "New company leader appointed during recruitment conversion; previous leader reassigned."
-                        : "New company leader appointed during employee creation; previous leader reassigned.",
-                    new { companyId = lifecycle.CompanyId, newLeaderId = e.Id, reassignedLeaderIds = previousLeaders.Select(x => x.Id).ToArray() });
-            }
 
             lifecycle.OpenAssignment(e, e.DateOfJoining, null, options?.AssignmentRemarks ?? "Initial employment assignment");
 

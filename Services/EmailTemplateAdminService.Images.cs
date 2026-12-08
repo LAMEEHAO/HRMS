@@ -68,7 +68,7 @@ public sealed partial class EmailTemplateAdminService
                 x.Width,
                 x.Height,
                 x.CompanyId == null,
-                access.CanEdit,
+                access.CanEdit && x.CompanyId == company,
                 x.CreatedAt,
                 $"[[img:{x.Id:N}]]")).ToList();
         }
@@ -129,7 +129,7 @@ public sealed partial class EmailTemplateAdminService
         if (!(await AccessAsync(ct, companyScope)).CanEdit) throw new UnauthorizedAccessException();
         var company = ScopeCompany(companyScope);
         var image = await db.Set<SystemEmailTemplateImage>().SingleOrDefaultAsync(
-                x => x.Id == id && (x.CompanyId == company || (company != null && x.CompanyId == null)),
+                x => x.Id == id && x.CompanyId == company,
                 ct)
             ?? throw new EmailTemplateRuleException("Image not found or belongs to another scope.");
         db.Remove(image);

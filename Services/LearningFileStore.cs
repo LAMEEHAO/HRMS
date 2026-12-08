@@ -30,19 +30,17 @@ public sealed partial class LearningFileStore : ILearningFileStore
     public const long MaxSlideBytes = 25L * 1024 * 1024;
     public const long MaxImageBytes = 10L * 1024 * 1024;
 
-    private readonly string _webRootPath;
+    private readonly string _storageRoot;
 
     [ActivatorUtilitiesConstructor]
     public LearningFileStore(IWebHostEnvironment env)
-        : this(!string.IsNullOrWhiteSpace(env.WebRootPath)
-            ? env.WebRootPath
-            : Path.Combine(env.ContentRootPath, "wwwroot"))
+        : this(Path.Combine(env.ContentRootPath, "App_Data"))
     {
     }
 
     public LearningFileStore(string webRootPath)
     {
-        _webRootPath = webRootPath;
+        _storageRoot = webRootPath;
     }
 
     public async Task<LearningFileUploadResult> SaveBlockFileAsync(IFormFile? file, string blockType, CancellationToken ct = default)
@@ -124,7 +122,7 @@ public sealed partial class LearningFileStore : ILearningFileStore
 
         var safeBase = SanitizeBaseName(Path.GetFileNameWithoutExtension(file.FileName), fallbackBase);
         var storedName = $"{Guid.NewGuid():N}_{safeBase}{ext}";
-        var targetDir = Path.Combine(_webRootPath, "uploads", "learning", subfolder);
+        var targetDir = Path.Combine(_storageRoot, "uploads", "learning", subfolder);
         Directory.CreateDirectory(targetDir);
 
         var targetPath = Path.Combine(targetDir, storedName);

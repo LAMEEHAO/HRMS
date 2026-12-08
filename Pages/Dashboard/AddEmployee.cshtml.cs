@@ -62,11 +62,7 @@ public sealed class AddEmployeeModel(
     public IEnumerable<ReferenceValue> Ref(string type) => References.Where(r => r.ReferenceType.TypeCode == type);
     public IEnumerable<ReferenceValue> StatusChoices => Ref("EMPLOYMENT_STATUS").Where(r => r.ValueCode is "PROBATION" or "CONFIRMED");
     public string CurrencyCode { get; private set; } = SystemParameterRuntimeValues.Defaults.DefaultCurrency;
-    public bool HasTopLevelEmployee { get; private set; }
-    public bool HasOtherCompanyLeader { get; private set; }
-    public int CurrentLeaderGradeLevel { get; private set; }
     public int HighestActiveGradeLevel { get; private set; }
-    public string? CurrentLeaderLabel { get; private set; }
     public bool ShowDuplicateAcknowledgement { get; private set; }
     public bool CanOpenEmployeeList { get; private set; }
     public bool InPopup => Request.Query["popup"] == "1";
@@ -252,17 +248,6 @@ public sealed class AddEmployeeModel(
             .Select(p => new PositionChoice(p.Id, p.PositionTitle, p.Department.DepartmentName,
                 p.JobGrade.GradeName + " (" + p.JobGrade.GradeCode + ")", p.Department.BranchId, p.JobGrade.GradeLevel, p.ReportsToPositionId))
             .ToListAsync(ct);
-
-        var currentLeader = await db.Employees.AsNoTracking()
-            .Where(e => e.CompanyId == _companyId && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
-            .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
-            .ThenBy(e => e.Id)
-            .Select(e => new { Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"), GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
-            .FirstOrDefaultAsync(ct);
-        HasTopLevelEmployee = currentLeader != null;
-        HasOtherCompanyLeader = currentLeader != null;
-        CurrentLeaderGradeLevel = currentLeader?.GradeLevel ?? 0;
-        CurrentLeaderLabel = currentLeader?.Label;
 
         var supervisorRows = await (from e in db.Employees.AsNoTracking()
             join p in db.Positions.AsNoTracking() on e.PositionId equals p.Id

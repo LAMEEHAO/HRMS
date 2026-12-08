@@ -95,9 +95,11 @@ public sealed class InterviewScheduleModel(RecruitmentService service, IDataProt
             {
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ModelState.AddModelError("", Loc.T("We were unable to complete your booking.") + " " + ex.Message);
+            HttpContext.RequestServices.GetRequiredService<ILogger<InterviewScheduleModel>>()
+                .LogError(ex, "Candidate interview booking failed.");
+            ModelState.AddModelError("", Loc.T("We were unable to complete your booking."));
             try
             {
                 BookingView = await service.GetCandidateBookingViewAsync(Token, protection, ct);

@@ -40,6 +40,8 @@ public sealed partial class HrmsDbContext(
         Set<EmployeeProfessionalMembership>();
     public DbSet<EmployeeConflictOfInterest> EmployeeConflictsOfInterest =>
         Set<EmployeeConflictOfInterest>();
+    public DbSet<ScheduledEmployeeAssignment> ScheduledEmployeeAssignments => Set<ScheduledEmployeeAssignment>();
+
     public DbSet<EmployeeAssignmentHistory> EmployeeAssignmentHistories =>
         Set<EmployeeAssignmentHistory>();
     public DbSet<EmployeeChangeHistory> EmployeeChangeHistories => Set<EmployeeChangeHistory>();
@@ -437,6 +439,13 @@ public sealed partial class HrmsDbContext(
                 b.Year,
             })
             .IsUnique();
+        builder.Entity<LeaveApplication>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<LeaveBalance>().Property(x => x.UsedDays).IsConcurrencyToken();
+        builder.Entity<LeaveBalance>().Property(x => x.TotalDays).IsConcurrencyToken();
+        builder.Entity<ClaimApplication>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<PayrollCarryOverItem>().HasIndex(x => x.ClaimId)
+            .IsUnique().HasFilter("[ClaimId] IS NOT NULL").HasDatabaseName("UX_PayrollCarryOverItems_ClaimId");
+        builder.Entity<ApprovalFlowRequestStep>().Property(x => x.Status).IsConcurrencyToken();
         builder.Entity<ApprovalFlowRequestStep>(entity =>
         {
             entity.HasIndex(x => new { x.RequestId, x.LevelOrder }).IsUnique();
@@ -1106,6 +1115,29 @@ public sealed partial class HrmsDbContext(
                 .WithMany()
                 .HasForeignKey(x => x.StatusId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ScheduledEmployeeAssignment>(entity =>
+        {
+            entity.ToTable("scheduled_employee_assignments", "dbo");
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.CompanyId).HasColumnName("company_id");
+            entity.Property(x => x.EmployeeId).HasColumnName("employee_id");
+            entity.Property(x => x.BranchId).HasColumnName("branch_id");
+            entity.Property(x => x.PositionId).HasColumnName("position_id");
+            entity.Property(x => x.SuperiorId).HasColumnName("superior_id");
+            entity.Property(x => x.ReasonId).HasColumnName("reason_id");
+            entity.Property(x => x.EffectiveDate).HasColumnName("effective_date");
+            entity.Property(x => x.Remarks).HasColumnName("remarks").HasMaxLength(1000);
+            entity.Property(x => x.AcknowledgeWarning).HasColumnName("acknowledge_warning");
+            entity.Property(x => x.AssignmentVersion).HasColumnName("assignment_version").HasColumnType("binary(8)");
+            entity.Property(x => x.RequestedBy).HasColumnName("requested_by");
+            entity.Property(x => x.RequestedAt).HasColumnName("requested_at");
+            entity.Property(x => x.CompletedAt).HasColumnName("completed_at");
+            entity.Property(x => x.Failure).HasColumnName("failure").HasMaxLength(1000);
+            entity.Property(x => x.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique().HasFilter("[completed_at] IS NULL");
+            entity.HasIndex(x => x.EffectiveDate).HasFilter("[completed_at] IS NULL");
         });
 
         builder.Entity<EmployeeAssignmentHistory>(entity =>

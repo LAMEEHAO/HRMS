@@ -28,6 +28,13 @@ BEGIN
  CREATE UNIQUE INDEX IX_notification_recipients_DeduplicationKey ON dbo.notification_recipients(DeduplicationKey);
  CREATE INDEX IX_notification_recipients_UserId_CompanyId_CreatedAt ON dbo.notification_recipients(UserId,CompanyId,CreatedAt);
 END;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'dbo.notification_recipients')
+                 AND name = N'IX_notification_recipients_OpenActions')
+ CREATE INDEX IX_notification_recipients_OpenActions
+ ON dbo.notification_recipients(Id) INCLUDE (ResolvedAt)
+ WHERE RequiresAction = 1 AND ResolvedAt IS NULL;
+
 IF OBJECT_ID('dbo.notification_preferences','U') IS NULL
 BEGIN
  CREATE TABLE dbo.notification_preferences (

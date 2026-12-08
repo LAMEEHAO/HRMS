@@ -113,7 +113,8 @@ public sealed class WorkingCalendarService
             company?.State,
             start,
             end,
-            cancellationToken
+            cancellationToken,
+            branchId
         );
 
         var count = 0;
@@ -147,7 +148,8 @@ public sealed class WorkingCalendarService
         string? companyState,
         DateTime start,
         DateTime end,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        long? branchId = null
     )
     {
         var state = companyState?.Trim();
@@ -157,7 +159,7 @@ public sealed class WorkingCalendarService
         var rows = await _context
             .PublicHolidays.AsNoTracking()
             .Where(x =>
-                x.CompanyId == companyId
+                x.CompanyId == companyId && (x.BranchId == null || x.BranchId == branchId)
                 && (x.Date >= start.Date && x.Date <= end.Date || x.IsRecurringYearly)
             )
             .ToListAsync(cancellationToken);
@@ -220,6 +222,7 @@ public sealed class WorkingCalendarService
     {
         public long CompanyId { get; init; }
         public long? ShiftId { get; init; }
+        public long? BranchId { get; set; }
         public string Source { get; init; } = "Company working calendar";
         public IReadOnlyDictionary<DayOfWeek, bool> WorkingDays { get; init; } =
             new Dictionary<DayOfWeek, bool>();
@@ -265,9 +268,15 @@ public sealed class WorkingCalendarService
         long employeeId,
         long departmentId,
         CancellationToken ct = default
-    ) =>
-        await ResolveEmployeeShiftPatternAsync(companyId, employeeId, departmentId, ct)
-        ?? await GetCompanyPatternAsync(companyId, ct);
+    )
+    {
+        var pattern = await ResolveEmployeeShiftPatternAsync(companyId, employeeId, departmentId, ct)
+            ?? await GetCompanyPatternAsync(companyId, ct);
+        pattern.BranchId = await _context.Employees.AsNoTracking()
+            .Where(e => e.Id == employeeId && e.CompanyId == companyId)
+            .Select(e => (long?)e.BranchId).FirstOrDefaultAsync(ct);
+        return pattern;
+    }
 
     /// <summary>
     /// The shift that applies to the employee (their own shift first, then their department's),
@@ -415,7 +424,7 @@ public sealed class WorkingCalendarService
             .Select(x => x.State)
             .FirstOrDefaultAsync(ct);
 
-        return await GetHolidayDatesAsync(pattern.CompanyId, state, start, end, ct);
+        return await GetHolidayDatesAsync(pattern.CompanyId, state, start, end, ct, pattern.BranchId);
     }
 
     /// <summary>Working days (not a rest day, not an observed holiday) in the range.</summary>

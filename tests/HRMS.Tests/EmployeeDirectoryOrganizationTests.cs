@@ -231,8 +231,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         var model=new EmployeeLifecycleModel(db,lifecycle,nav){PageContext=new PageContext{HttpContext=http.HttpContext},Action="assignment"};
 
         Assert.IsType<PageResult>(await model.OnGetAsync("hr-manager",s.Probation.Id,default));
-        Assert.True(model.HasOtherCompanyLeader);
-        Assert.Equal(10,model.CurrentLeaderGradeLevel);
+        Assert.Equal(10,model.HighestActiveGradeLevel);
 
         var ids=model.SupervisorGroups.SelectMany(g=>g.Supervisors).Select(x=>x.Id).ToList();
         Assert.Contains(s.Current.Id,ids); // CEO leader
@@ -249,8 +248,10 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         Assert.Equal("Senior Management",model.SupervisorGroups[0].GradeName);
     }
 
-    [Fact]
-    public async Task ChangeAsync_supports_replacing_and_reassigning_company_leader_and_syncs_history()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangeAsync_unassigns_only_the_selected_employee_and_rejects_cycles(bool startsToday)
     {
         await using var db=fixture.NewContext();var s=await Seed(db);
         var key=Guid.NewGuid().ToString("N")[..8];var now=DateTimeOffset.UtcNow;
@@ -288,59 +289,206 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         else if(module.DataScope!="COMPANY"){module.DataScope="COMPANY";await db.SaveChangesAsync();}
 
         var http=new HttpContextAccessor{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier,"987654"),new Claim(ClaimTypes.Role,"HR_MANAGER"),new Claim(CompanyClaims.CompanyId,s.Company.Id.ToString()),new Claim("employee_id",s.Current.Id.ToString())],"Test"))}};
-        var company=new CurrentCompanyContext(http);var audit=new HrmsAuditWriter(db,http);var parameters=new SystemParameterService(db,company);var time=new CompanyTimeService(db,company);
+        var company=new CurrentCompanyContext(http);var audit=new HrmsAuditWriter(db,http);var parameters=new SystemParameterService(db,company);var time=new AssignmentTestClock(await new CompanyTimeService(db,company).GetTodayAsync(default));
         var today=await time.GetTodayAsync(default);
+        if (startsToday)
+        {
+            var assignment = await db.EmployeeAssignmentHistories.SingleAsync(h => h.EmployeeId == s.Probation.Id);
+            assignment.EffectiveFrom = today;
+            await db.SaveChangesAsync();
+        }
         var lifecycle=new EmployeeLifecycleService(db,audit,http,company,parameters,time);
         var model=new EmployeeLifecycleModel(db,lifecycle,new LifecycleNavigation(module.Id)){PageContext=new PageContext{HttpContext=http.HttpContext},Action="assignment"};
 
-        // When viewing the sole active Company Leader (s.Current), only eligible top-tier successor s.Probation appears (not lower-tier subordinates).
         Assert.IsType<PageResult>(await model.OnGetAsync("hr-manager",s.Current.Id,default));
         var rootCandidates=model.SupervisorGroups.SelectMany(g=>g.Supervisors).Select(x=>x.Id).ToList();
-        Assert.Contains(s.Probation.Id,rootCandidates);
+        Assert.DoesNotContain(s.Probation.Id,rootCandidates);
         Assert.DoesNotContain(s.Notice.Id,rootCandidates);
 
-        // 1. Lower grade cannot be promoted to Company Leader via ChangeAsync.
-        var freshNotice=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Notice.Id);
-        var lowerErr=await Assert.ThrowsAsync<EmployeeRuleException>(()=>lifecycle.ChangeAsync(new LifecycleInput
+        var current = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Current.Id);
+        var cycle = await Assert.ThrowsAsync<EmployeeRuleException>(() => lifecycle.ChangeAsync(new LifecycleInput
         {
-            EmployeeId=s.Notice.Id,RowVersion=Convert.ToBase64String(freshNotice.RowVersion),
-            BranchId=branchId,PositionId=mgrPos.Id,SuperiorId=null,EffectiveDate=today,ReasonId=reason.Id,AcknowledgeWarning=true
-        },default));
-        Assert.Contains("at least as senior",lowerErr.Message,StringComparison.OrdinalIgnoreCase);
+            EmployeeId = current.Id, RowVersion = Convert.ToBase64String(current.RowVersion),
+            BranchId = branchId, PositionId = ceoPos.Id, SuperiorId = s.Probation.Id,
+            EffectiveDate = today, ReasonId = reason.Id, AcknowledgeWarning = true
+        }, default));
+        Assert.Contains("reporting cycle", cycle.Message);
 
-        // 2. Case A: Promote s.Probation (CEO 10) to Company Leader (SuperiorId = null) -> previous leader s.Current reports to s.Probation.
-        var freshProbation=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Probation.Id);
+        var probation = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Probation.Id);
         await lifecycle.ChangeAsync(new LifecycleInput
         {
-            EmployeeId=s.Probation.Id,RowVersion=Convert.ToBase64String(freshProbation.RowVersion),
-            BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=null,EffectiveDate=today.AddDays(-1),ReasonId=reason.Id,Remarks="Appointed new CEO",AcknowledgeWarning=true
-        },default);
+            EmployeeId = probation.Id, RowVersion = Convert.ToBase64String(probation.RowVersion),
+            BranchId = branchId, PositionId = ceoPos.Id, EffectiveDate = today, ReasonId = reason.Id, AcknowledgeWarning = true
+        }, default);
 
-        var updatedProbation=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Probation.Id);
-        var updatedCurrent=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Current.Id);
-        Assert.Null(updatedProbation.SuperiorId);
-        Assert.Equal(updatedProbation.Id,updatedCurrent.SuperiorId);
-        var openCurrentHist=await db.EmployeeAssignmentHistories.AsNoTracking().SingleAsync(h=>h.EmployeeId==s.Current.Id&&h.DeletedAt==null&&h.EffectiveTo==null);
-        Assert.Equal(updatedProbation.Id,openCurrentHist.SuperiorId);
-
-        // 3. Case B: Assign supervisor s.Current back above the sole active Company Leader (s.Probation) -> s.Current becomes Company Leader.
-        await lifecycle.ChangeAsync(new LifecycleInput
+        Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == probation.Id)).SuperiorId);
+        Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == current.Id)).SuperiorId);
+        Assert.Equal(current.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Notice.Id)).SuperiorId);
+        var history = await db.EmployeeAssignmentHistories.AsNoTracking()
+            .Where(h => h.EmployeeId == probation.Id).ToListAsync();
+        var activeAssignment = Assert.Single(history, h => h.EffectiveTo == null);
+        Assert.Null(activeAssignment.SuperiorId);
+        Assert.Equal(today, activeAssignment.EffectiveFrom);
+        if (startsToday)
+            Assert.Single(history);
+        else
+            Assert.Equal(today.AddDays(-1), Assert.Single(history, h => h.EffectiveTo != null).EffectiveTo);
+        var scheduledInput = new LifecycleInput
         {
-            EmployeeId=s.Probation.Id,RowVersion=Convert.ToBase64String(updatedProbation.RowVersion),
-            BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=s.Current.Id,EffectiveDate=today,ReasonId=reason.Id,Remarks="Reassigned under founder",AcknowledgeWarning=true
-        },default);
+            EmployeeId = probation.Id, BranchId = branchId, PositionId = ceoPos.Id,
+            SuperiorId = current.Id, EffectiveDate = today.AddDays(2), ReasonId = reason.Id, AcknowledgeWarning = true,
+            RowVersion = Convert.ToBase64String((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == probation.Id)).RowVersion)
+        };
+        scheduledInput.EffectiveDate = today.AddDays(-1);
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => lifecycle.ChangeAsync(scheduledInput, default));
 
-        updatedProbation=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Probation.Id);
-        updatedCurrent=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Current.Id);
-        Assert.Equal(s.Current.Id,updatedProbation.SuperiorId);
-        Assert.Null(updatedCurrent.SuperiorId);
-        var openFounderHist=await db.EmployeeAssignmentHistories.AsNoTracking().SingleAsync(h=>h.EmployeeId==s.Current.Id&&h.DeletedAt==null&&h.EffectiveTo==null);
-        Assert.Null(openFounderHist.SuperiorId);
-        Assert.Equal(2,await db.AuditLogs.AsNoTracking().CountAsync(a=>a.CompanyId==s.Company.Id&&a.EntityType=="EmployeeReporting"));
+        scheduledInput.EffectiveDate = today.AddDays(2);
+        Assert.True(await lifecycle.ChangeAsync(scheduledInput, default));
+        var scheduled = await PendingAsync();
+        await lifecycle.ApplyScheduledAssignmentAsync(scheduled, default);
+        Assert.Null((await PendingAsync()).CompletedAt);
+        Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == probation.Id)).SuperiorId);
+
+        scheduledInput.ScheduledVersion = Convert.ToBase64String(scheduled.RowVersion);
+        scheduledInput.EffectiveDate = today.AddDays(3);
+        Assert.True(await lifecycle.ChangeAsync(scheduledInput, default));
+        var edited = await PendingAsync();
+        Assert.Equal(scheduled.Id, edited.Id);
+        Assert.Equal(today.AddDays(3), edited.EffectiveDate);
+        await lifecycle.CancelScheduleAsync(probation.Id, Convert.ToBase64String(edited.RowVersion), default);
+        Assert.False(await db.ScheduledEmployeeAssignments.AnyAsync(x => x.EmployeeId == probation.Id && x.CompletedAt == null));
+
+        scheduledInput.ScheduledVersion = null;
+        Assert.True(await lifecycle.ChangeAsync(scheduledInput, default));
+        var due = await PendingAsync();
+        time.Date = due.EffectiveDate;
+        await lifecycle.ApplyScheduledAssignmentAsync(due, default);
+        await lifecycle.ApplyScheduledAssignmentAsync(due, default);
+        Assert.Equal(current.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == probation.Id)).SuperiorId);
+        Assert.Equal(due.EffectiveDate, (await db.EmployeeAssignmentHistories.AsNoTracking()
+            .SingleAsync(h => h.EmployeeId == probation.Id && h.EffectiveTo == null)).EffectiveFrom);
+        Assert.False(await db.ScheduledEmployeeAssignments.AnyAsync(x => x.EmployeeId == probation.Id && x.CompletedAt == null));
+
+        scheduledInput.SuperiorId = null;
+        scheduledInput.RowVersion = Convert.ToBase64String((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == probation.Id)).RowVersion);
+        scheduledInput.EffectiveDate = time.Date.AddDays(1);
+        Assert.True(await lifecycle.ChangeAsync(scheduledInput, default));
+        due = await PendingAsync();
+        await db.Employees.Where(e => e.Id == probation.Id).ExecuteUpdateAsync(update => update.SetProperty(e => e.IsActive, false));
+        time.Date = due.EffectiveDate;
+        await lifecycle.ApplyScheduledAssignmentAsync(due, default);
+        Assert.NotNull((await db.ScheduledEmployeeAssignments.AsNoTracking().SingleAsync(x => x.Id == due.Id)).Failure);
+        Assert.True(await db.NotificationEvents.AnyAsync(x => x.EntityType == nameof(ScheduledEmployeeAssignment) && x.EntityId == due.Id));
+        Assert.Equal(current.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == probation.Id)).SuperiorId);
+
+        Task<ScheduledEmployeeAssignment> PendingAsync() => db.ScheduledEmployeeAssignments.AsNoTracking()
+            .SingleAsync(x => x.EmployeeId == probation.Id && x.CompletedAt == null);
+    }
+
+    private sealed class AssignmentTestClock(DateOnly date) : ICompanyTimeService
+    {
+        public DateOnly Date { get; set; } = date;
+        public Task<DateOnly> GetTodayAsync(CancellationToken ct = default) => Task.FromResult(Date);
+        public Task<DateOnly> GetTodayForCompanyAsync(long? companyId, CancellationToken ct = default) => Task.FromResult(Date);
+        public Task<TimeZoneInfo> GetTimeZoneAsync(CancellationToken ct = default) => Task.FromResult(TimeZoneInfo.Utc);
+        public Task<DateTimeOffset> GetNowAsync(CancellationToken ct = default) => Task.FromResult(new DateTimeOffset(Date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
     }
 
     [Fact]
-    public async Task AddEmployee_uses_onboarding_user_groups_enforces_mandatory_fields_and_allows_leader_replacement()
+    public async Task Final_exit_clears_responsibilities_and_reroutes_approvals_but_notice_does_not()
+    {
+        await using var db = fixture.NewContext();
+        var s = await Seed(db);
+        var now = DateTimeOffset.UtcNow;
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        var company = new CurrentCompanyContext(http);
+        var lifecycle = new EmployeeLifecycleService(db, new HrmsAuditWriter(db, http), http, company, new SystemParameterService(db, company));
+        using var scope = lifecycle.ScopedContext(s.Company.Id);
+        var today = await lifecycle.TodayAsync();
+        async Task<long> Ref(string typeCode, string valueCode)
+        {
+            var type = await db.ReferenceTypes.SingleOrDefaultAsync(t => t.TypeCode == typeCode);
+            if (type is null)
+            {
+                type = new ReferenceType { TypeCode = typeCode, Name = typeCode, IsActive = true, CreatedAt = now };
+                db.Add(type);
+                await db.SaveChangesAsync();
+            }
+            var value = await db.ReferenceValues.SingleOrDefaultAsync(v => v.ReferenceTypeId == type.Id && v.ValueCode == valueCode);
+            if (value is null)
+            {
+                value = new ReferenceValue { ReferenceTypeId = type.Id, ValueCode = valueCode, ValueName = valueCode, IsActive = true, CreatedAt = now };
+                db.Add(value);
+                await db.SaveChangesAsync();
+            }
+            return value.Id;
+        }
+
+        var typeId = await Ref("EXIT_TYPE", "RESIGNATION");
+        var reasonId = await Ref("EXIT_REASON", "PERSONAL");
+        var leader = s.Probation;
+        s.Current.SuperiorId = leader.Id;
+        s.Notice.SuperiorId = s.Current.Id;
+        s.MissingStatus.SuperiorId = leader.Id;
+        var department = await db.Departments.SingleAsync(d => d.Id == leader.DepartmentId);
+        department.IsActive = true;
+        department.DepartmentHeadId = leader.Id;
+        var site = await db.BranchSites.SingleAsync(b => b.Id == leader.BranchId);
+        site.IsActive = true;
+        site.SiteManagerId = leader.Id;
+        lifecycle.OpenAssignment(leader, leader.DateOfJoining, null, null);
+        lifecycle.OpenAssignment(s.Current, s.Current.DateOfJoining, null, null);
+        var account = await db.Users.FirstAsync(u => u.EmployeeId == leader.Id && u.IsActive);
+        var request = new ApprovalFlowRequest
+        {
+            CompanyId = s.Company.Id, ProcessCode = ApprovalProcess.Leave, EntityId = leader.Id,
+            ApplicantEmployeeId = s.Current.Id, TotalLevels = 3,
+            Steps =
+            [
+                new() { LevelOrder = 1, AssignedUserId = account.Id, Status = ApprovalStatuses.Pending },
+                new() { LevelOrder = 2, AssignedUserId = account.Id, Status = ApprovalStatuses.Waiting },
+                new() { LevelOrder = 3, AssignedUserId = account.Id, Status = ApprovalStatuses.Approved }
+            ]
+        };
+        db.Add(request);
+        await db.SaveChangesAsync();
+        var exit = new LifecycleInput
+        {
+            EmployeeId = leader.Id, RowVersion = Convert.ToBase64String(leader.RowVersion),
+            NoticeDate = today, LastWorkingDate = today, ExitTypeId = typeId, ReasonId = reasonId
+        };
+
+        await lifecycle.ExitAsync(exit, noticeOnly: true, default);
+        Assert.Equal(leader.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Current.Id)).SuperiorId);
+        Assert.Equal(leader.Id, (await db.Departments.AsNoTracking().SingleAsync(d => d.Id == department.Id)).DepartmentHeadId);
+        Assert.Equal(account.Id, (await db.ApprovalFlowRequestSteps.AsNoTracking().SingleAsync(x => x.RequestId == request.Id && x.LevelOrder == 1)).AssignedUserId);
+
+        var pending = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == leader.Id);
+        exit.RowVersion = Convert.ToBase64String(pending.RowVersion);
+        await lifecycle.ExitAsync(exit, noticeOnly: false, default);
+        Assert.False((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == leader.Id)).IsActive);
+        Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Current.Id)).SuperiorId);
+        Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.MissingStatus.Id)).SuperiorId);
+        Assert.Equal(s.Current.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Notice.Id)).SuperiorId);
+        Assert.Null((await db.Departments.AsNoTracking().SingleAsync(d => d.Id == department.Id)).DepartmentHeadId);
+        Assert.Null((await db.BranchSites.AsNoTracking().SingleAsync(b => b.Id == site.Id)).SiteManagerId);
+        Assert.False((await db.Users.AsNoTracking().SingleAsync(u => u.Id == account.Id)).IsActive);
+        Assert.Null((await db.EmployeeAssignmentHistories.AsNoTracking()
+            .SingleAsync(h => h.EmployeeId == s.Current.Id && h.EffectiveTo == null)).SuperiorId);
+        var steps = await db.ApprovalFlowRequestSteps.AsNoTracking().Where(x => x.RequestId == request.Id)
+            .OrderBy(x => x.LevelOrder).ToListAsync();
+        Assert.All(steps.Take(2), step =>
+        {
+            Assert.Null(step.AssignedUserId);
+            Assert.True(step.IsFallback);
+            Assert.Equal(ApprovalFlowService.FallbackRoleCode, step.RoleCode);
+        });
+        Assert.Equal(account.Id, steps[2].AssignedUserId);
+        Assert.Single(await db.EmployeeExits.AsNoTracking().Where(e => e.EmployeeId == leader.Id && e.CompletedAt != null).ToListAsync());
+    }
+
+    [Fact]
+    public async Task AddEmployee_uses_onboarding_user_groups_enforces_mandatory_fields_and_preserves_existing_reporting_lines()
     {
         await using var db=fixture.NewContext();var s=await Seed(db);
         var key=Guid.NewGuid().ToString("N")[..8];var now=DateTimeOffset.UtcNow;
@@ -444,13 +592,13 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         var badGroup=BaseInput(restrictedGroup.Id);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>creation.CreateAsync(badGroup,default));
 
-        // 6. Valid Add Employee as new Company Top Leader (SuperiorId == null, grade 10 >= 10) succeeds and reassigns previous leader
+        // Adding an employee without a supervisor leaves existing reporting lines intact.
         var valid=BaseInput(assignableGroup.Id);
         var created=await creation.CreateAsync(valid,default);
         var newLeader=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==created.EmployeeId);
         var oldLeader=await db.Employees.AsNoTracking().SingleAsync(e=>e.Id==s.Current.Id);
         Assert.Null(newLeader.SuperiorId);
-        Assert.Equal(newLeader.Id,oldLeader.SuperiorId);
+        Assert.Null(oldLeader.SuperiorId);
         var savedBank=await db.EmployeeBankAccounts.AsNoTracking().SingleAsync(b=>b.EmployeeId==created.EmployeeId);
         var createdBankRef=await db.ReferenceValues.AsNoTracking().SingleAsync(r=>r.Id==savedBank.BankNameId);
         Assert.Equal("Custom Written Bank "+key,createdBankRef.ValueName);

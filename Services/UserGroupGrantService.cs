@@ -41,6 +41,10 @@ public sealed class UserGroupGrantService(
     public static string ForbiddenGroupMessage => Loc.T("You cannot give this user group: it has rights you do not hold yourself. Choose another group.");
     public static string RestrictedRecruitmentGroupMessage => Loc.T("This user group is restricted from candidate onboarding in this company. Choose an assignable user group.");
 
+    private bool IsSystemGroup(string code) =>
+        navigation.IsSystemRoleCode(code) || code.Equals("SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase)
+            || code.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase);
+
     private sealed record Candidate(long Id, string Code, string Name);
     private sealed record ModuleRow(long Id, long? ParentId, string Type, string WorkspaceScope,
         bool SupportsCreate, bool SupportsEdit, bool SupportsDelete, bool SupportsApprove, bool SupportsExport, bool IsSensitive);
@@ -50,7 +54,7 @@ public sealed class UserGroupGrantService(
     {
         var actor = httpContextAccessor.HttpContext?.User;
         if (actor?.GetCompanyId() is not { } companyId) return [];
-        var candidates = (await CandidatesAsync(null, ct)).Where(c => !navigation.IsSystemRoleCode(c.Code)).ToList();
+        var candidates = (await CandidatesAsync(null, ct)).Where(c => !IsSystemGroup(c.Code)).ToList();
         var allowed = await FilterAsync(actor, companyId, candidates, ct);
         return allowed.Select(c => new GrantableUserGroup(c.Id, c.Code, c.Name)).ToList();
     }
@@ -80,7 +84,7 @@ public sealed class UserGroupGrantService(
 
     /// <summary>
     /// Active user groups assignable during Recruitment candidate conversion (opt-out blocklist per company).
-    /// Any newly created active user group is assignable automatically unless explicitly restricted.
+    /// Candidates must also pass the employee-login grant ceiling.
     /// </summary>
     public async Task<IReadOnlyList<GrantableUserGroup>> GetRecruitmentAssignableAsync(CancellationToken ct)
     {
@@ -92,26 +96,20 @@ public sealed class UserGroupGrantService(
             .Select(r => r.RoleId)
             .ToListAsync(ct);
         var restrictedSet = restrictedIds.ToHashSet();
-        var candidates = await CandidatesAsync(null, ct);
-        return candidates
-            .Where(c => !restrictedSet.Contains(c.Id))
-            .Select(c => new GrantableUserGroup(c.Id, c.Code, c.Name))
-            .ToList();
+        var candidates = await GetGrantableAsync(ct);
+        return candidates.Where(c => !restrictedSet.Contains(c.Id)).ToList();
     }
 
     /// <summary>Validates a posted group id for Recruitment conversion against dbo.recruitment_restricted_roles.</summary>
     public async Task<GrantableUserGroup> RequireRecruitmentAssignableAsync(long? roleId, CancellationToken ct)
     {
-        if (roleId is not > 0) throw new EmployeeRuleException(SelectGroupMessage);
-        var actor = httpContextAccessor.HttpContext?.User;
-        if (actor?.GetCompanyId() is not { } companyId) throw new EmployeeRuleException(ForbiddenGroupMessage);
+        var candidate = await RequireGrantableAsync(roleId, ct);
+        var companyId = httpContextAccessor.HttpContext!.User.GetCompanyId()!.Value;
         await EnsureRecruitmentRestrictedTableAsync(ct);
-        var candidate = (await CandidatesAsync(roleId, ct)).SingleOrDefault()
-            ?? throw new EmployeeRuleException(SelectGroupMessage);
         var isRestricted = await db.RecruitmentRestrictedRoles.AsNoTracking()
             .AnyAsync(r => r.CompanyId == companyId && r.RoleId == candidate.Id, ct);
         if (isRestricted) throw new EmployeeRuleException(RestrictedRecruitmentGroupMessage);
-        return new GrantableUserGroup(candidate.Id, candidate.Code, candidate.Name);
+        return candidate;
     }
 
     /// <summary>Validates a posted group id; throws <see cref="EmployeeRuleException"/> when it cannot be given.</summary>
@@ -122,7 +120,7 @@ public sealed class UserGroupGrantService(
         if (actor?.GetCompanyId() is not { } companyId) throw new EmployeeRuleException(ForbiddenGroupMessage);
         var candidate = (await CandidatesAsync(roleId, ct)).SingleOrDefault()
             ?? throw new EmployeeRuleException(SelectGroupMessage);
-        if (navigation.IsSystemRoleCode(candidate.Code)) throw new EmployeeRuleException(SystemGroupMessage);
+        if (IsSystemGroup(candidate.Code)) throw new EmployeeRuleException(SystemGroupMessage);
         if ((await FilterAsync(actor, companyId, [candidate], ct)).Count == 0) throw new EmployeeRuleException(ForbiddenGroupMessage);
         return new GrantableUserGroup(candidate.Id, candidate.Code, candidate.Name);
     }
@@ -142,7 +140,7 @@ public sealed class UserGroupGrantService(
             {
                 var candidate = (await CandidatesAsync(roleId, ct)).SingleOrDefault()
                     ?? throw new EmployeeRuleException(SelectGroupMessage);
-                if (navigation.IsSystemRoleCode(candidate.Code)) throw new EmployeeRuleException(SystemGroupMessage);
+                if (IsSystemGroup(candidate.Code)) throw new EmployeeRuleException(SystemGroupMessage);
                 return new(candidate.Id, candidate.Code, candidate.Name);
             }
         }

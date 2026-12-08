@@ -24,16 +24,19 @@ public class ShiftSetupModel : PageModel
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _currentCompanyContext;
     private readonly IHrmsAuditWriter _audit;
+    private readonly INavigationPermissionService? _navigation;
 
     public ShiftSetupModel(
         HrmsDbContext context,
         ICurrentCompanyContext currentCompanyContext,
-        IHrmsAuditWriter audit
+        IHrmsAuditWriter audit,
+        INavigationPermissionService? navigation = null
     )
     {
         _context = context;
         _currentCompanyContext = currentCompanyContext;
         _audit = audit;
+        _navigation = navigation;
     }
 
     public string CurrentCompanyName { get; set; } = string.Empty;
@@ -241,6 +244,9 @@ public class ShiftSetupModel : PageModel
 
     public async Task<IActionResult> OnPostSaveAsync()
     {
+        if (!await PayrollPageAccess.HasAsync(_navigation, User, "department-shifts",
+            access => Input.Id == 0 ? access.CanCreate : access.CanEdit,
+            HttpContext.RequestAborted, "HR_MANAGER", "SUPER_ADMIN", "SYSTEM_DEVELOPER")) return Forbid();
         var companyId = GetCompanyId();
         var name = Input.Name?.Trim() ?? string.Empty;
         var type = ShiftAssignmentType.Normalize(Input.AssignmentType);
@@ -639,6 +645,8 @@ public class ShiftSetupModel : PageModel
     // department shift or company working calendar.
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
+        if (!await PayrollPageAccess.HasAsync(_navigation, User, "department-shifts", access => access.CanDelete,
+            HttpContext.RequestAborted, "HR_MANAGER", "SUPER_ADMIN", "SYSTEM_DEVELOPER")) return Forbid();
         var companyId = GetCompanyId();
         var shift = await _context
             .DepartmentShifts.Include(x => x.Departments)

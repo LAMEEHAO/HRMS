@@ -289,25 +289,18 @@ public sealed class AuditModel(
 
         var rawLogs = await ordered.Take(2000).ToListAsync(ct);
         var actorMap = await ResolveActorsAsync(rawLogs, ct);
-        var items = rawLogs.Select(l => ParseAuditItem(l, zone, actorMap)).ToList();
+        var canViewSensitive = isSystem || auditAccess?.CanViewSensitive == true || coursesAccess?.CanViewSensitive == true;
+        var items = rawLogs.Select(l => AuditTrailDisplay.Render(l, zone, actorMap.GetValueOrDefault(l.UserId ?? 0), canViewSensitive)).ToList();
 
         var sb = new StringBuilder();
-        sb.AppendLine("Log ID,Timestamp,Actor,User ID,IP Address,Entity Type,Action,Target Entity ID,Description,Details");
-
+        sb.AppendLine("Log ID,Timestamp,Actor,User ID,Entity Type,Action,Target Entity ID,Details");
         foreach (var item in items)
         {
-            var id = item.Id.ToString();
-            var time = EscapeCsv(item.FormattedTime);
-            var actor = EscapeCsv(item.ActorName);
-            var uid = item.UserId?.ToString() ?? "";
-            var ip = EscapeCsv(item.IpAddress ?? "");
-            var entType = EscapeCsv(item.EntityType);
-            var act = EscapeCsv(item.ActionName);
-            var entId = item.EntityId?.ToString() ?? "";
-            var desc = EscapeCsv(item.Description);
-            var details = EscapeCsv(string.Join("; ", item.Properties.Select(kv => $"{kv.Key}: {kv.Value}")));
-
-            sb.AppendLine($"{id},{time},{actor},{uid},{ip},{entType},{act},{entId},{desc},{details}");
+            var details = string.Join("; ", item.Changes.Select(change => $"{change.Field}: {change.Before} → {change.After}"));
+            if (string.IsNullOrWhiteSpace(details)) details = item.DetailNote;
+            sb.AppendLine(string.Join(",", item.Id.ToString(), EscapeCsv(item.When.ToString("yyyy-MM-dd HH:mm:ss")),
+                EscapeCsv(item.Actor), item.UserId?.ToString() ?? "", EscapeCsv(item.EntityType),
+                EscapeCsv(item.Action), item.EntityId?.ToString() ?? "", EscapeCsv(details)));
         }
 
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
@@ -645,6 +638,8 @@ public sealed class AuditModel(
     private static string EscapeCsv(string value)
     {
         if (string.IsNullOrEmpty(value)) return "";
+        var trimmed = value.TrimStart();
+        if (trimmed.Length > 0 && trimmed[0] is '=' or '+' or '-' or '@') value = "'" + value;
         if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
         {
             return $"\"{value.Replace("\"", "\"\"")}\"";

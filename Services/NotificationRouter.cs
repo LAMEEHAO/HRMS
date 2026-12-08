@@ -19,6 +19,16 @@ public sealed partial class NotificationRouter(
     {
         switch (e.EntityType)
         {
+            case nameof(ScheduledEmployeeAssignment):
+                var schedule = await db.ScheduledEmployeeAssignments.AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.Id == e.EntityId && s.Failure != null, ct);
+                if (schedule?.RequestedBy is long requester)
+                    await Add(e, requester, schedule.CompanyId, "employment",
+                        "Scheduled assignment needs attention",
+                        "The assignment was not applied. Open Assignment history to see what needs to be corrected.",
+                        RetiredModuleSlugs.EmploymentManagementSlug, nameof(ScheduledEmployeeAssignment),
+                        schedule.EmployeeId, e.State, false, null, true, ct);
+                break;
             case nameof(AppraisalTask): await AppraisalTaskAsync(e, ct); break;
             case nameof(Appraisal): await AppraisalAsync(e, ct); break;
             case nameof(FeedbackAssignment): await FeedbackAsync(e, ct); break;
@@ -673,26 +683,18 @@ public sealed partial class NotificationRouter(
                 )
         )
             return;
-        // Legacy payroll has no company/approval assignment columns. Only route
-        // informational status to an unambiguous creator and single-company run.
-        var creator = await db
-            .Users.Where(x => x.Email == run.CreatedBy && x.IsActive && x.DeletedAt == null)
+        if (run.CompanyId <= 0 || string.IsNullOrWhiteSpace(run.CreatedBy))
+            return;
+
+        var creator = await db.Users.AsNoTracking()
+            .Where(x => x.Email == run.CreatedBy && x.IsActive && x.DeletedAt == null && x.LockedAt == null)
             .Select(x => (long?)x.Id)
             .SingleOrDefaultAsync(ct);
-        var companies = await (
-            from item in db.PayrollItems
-            join emp in db.Employees on item.EmployeeId equals emp.Id
-            where item.PayrollRunId == run.PayrollRunID && emp.DeletedAt == null
-            select emp.CompanyId
-        )
-            .Distinct()
-            .Take(2)
-            .ToListAsync(ct);
-        if (creator.HasValue && companies.Count == 1)
+        if (creator.HasValue)
             await Add(
                 e,
                 creator.Value,
-                companies[0],
+                run.CompanyId,
                 "payroll",
                 "Payroll run updated",
                 "A payroll run you created has advanced to its next stage.",

@@ -88,6 +88,8 @@
                 </a>
             }
 
+            @if (Model.Rights.CanViewSensitive && (Model.Rights.CanExport || Model.Rights.CanEdit || Model.Rights.CanApprove))
+            {
             <a class="dashboard-button company-primary-button"
                asp-page="EaFormReview"
                asp-page-handler="Pdf"
@@ -96,6 +98,7 @@
                     ? "Preview PDF (draft)"
                     : "Download PDF")
             </a>
+            }
         </div>
     </header>
 

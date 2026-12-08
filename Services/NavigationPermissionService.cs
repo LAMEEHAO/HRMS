@@ -783,6 +783,7 @@ public sealed class NavigationPermissionService(
 
     private static bool CanOpenMenuPage(ModuleAccess access) =>
         !RetiredModuleSlugs.IsTeamProfile(access.RouteSlug) &&
+        !access.RouteSlug.Equals(RetiredModuleSlugs.MyTaxReliefs, StringComparison.OrdinalIgnoreCase) &&
         !access.ModuleCode.Equals("ADD_EMPLOYEE", StringComparison.OrdinalIgnoreCase) &&
         !access.RouteSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase) &&
         (access.RouteSlug != "appraisal-360" || access.CanViewSensitive && access.DataScope == "COMPANY");

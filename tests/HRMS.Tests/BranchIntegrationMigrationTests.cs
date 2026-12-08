@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using HrmsLogin.Models;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -7,6 +8,50 @@ namespace HRMS.Tests;
 
 public sealed class BranchIntegrationMigrationTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>
 {
+    [Fact]
+    public async Task Workflow_lookup_indexes_install_repeatably()
+    {
+        await using var db = fixture.NewContext();
+        Assert.StartsWith("HRMS_Tests_", db.Database.GetDbConnection().Database);
+        foreach (var file in new[] { "089_Notifications.sql", "Payroll/091_PayrollDisputesClaimsShifts.sql" })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Database", file));
+            await db.Database.ExecuteSqlRawAsync(sql);
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+
+        Assert.Equal(3, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS [Value] FROM sys.indexes
+            WHERE name IN ('IX_notification_recipients_OpenActions', 'IX_ClaimApplications_Employee_Status_Id',
+                           'IX_PayrollErrorReports_Run_Employee_Status') AND is_disabled = 0
+            """).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Payroll_carry_over_migration_is_repeatable_and_rejects_duplicate_claims()
+    {
+        await using var db = fixture.NewContext();
+        Assert.StartsWith("HRMS_Tests_", db.Database.GetDbConnection().Database);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            "DROP INDEX IF EXISTS UX_PayrollCarryOverItems_ClaimId ON dbo.PayrollCarryOverItems;");
+        var sql = await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),
+            "Database", "226_PayrollClaimCarryOverUniqueness.sql"));
+        await db.Database.ExecuteSqlRawAsync(sql);
+        await db.Database.ExecuteSqlRawAsync(sql);
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT dbo.PayrollCarryOverItems (EmployeeId, ClaimId, Section, Description, Amount, Status, CreatedAt)
+            VALUES (1, NULL, N'OTHER', N'Adjustment A', 10, N'Pending', SYSUTCDATETIME()),
+                   (1, NULL, N'OTHER', N'Adjustment B', 10, N'Pending', SYSUTCDATETIME()),
+                   (1, 123, N'OTHER', N'Test claim', 10, N'Pending', SYSUTCDATETIME());
+            """);
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync("""
+            INSERT dbo.PayrollCarryOverItems (EmployeeId, ClaimId, Section, Description, Amount, Status, CreatedAt)
+            VALUES (1, 123, N'OTHER', N'Duplicate test claim', 10, N'Pending', SYSUTCDATETIME());
+            """));
+        Assert.Equal(2601, error.Number);
+    }
+
     [Fact]
     public void Retired_onboarding_is_not_mapped_or_compiled_and_approval_cannot_be_self_decided()
     {
@@ -53,7 +98,7 @@ public sealed class BranchIntegrationMigrationTests(SqlServerFixture fixture) : 
         var type=new ReferenceType{TypeCode="SALARY_TYPE",Name="Salary type",IsActive=true};db.Add(type);await db.SaveChangesAsync();
         db.Add(new ReferenceValue{ReferenceTypeId=type.Id,ValueCode="MONTHLY",ValueName="Monthly",IsActive=true});await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.EmployeeSalary(EmployeeID,BasicSalary,EffectiveFrom,IsActive) VALUES({staff.Id},1234,'2026-01-01',1)");
-        var scripts=new[]{"103_DepartmentShiftsAndLeaveProration.sql","105_LeaveTypeUniquePerCompany .sql","109_MultilevalApproval.sql","119_ApprovalFlowLeaveOvertimeBonus.sql","120_SplitApprovalSetuppages.sql","121_RetireEmployeeSalaryTable.sql",
+        var scripts=new[]{"Leave/103_DepartmentShiftsAndLeaveProration.sql","Leave/105_LeaveTypeUniquePerCompany .sql","109_MultilevalApproval.sql","Payroll/119_ApprovalFlowLeaveOvertimeBonus.sql","120_SplitApprovalSetuppages.sql","Payroll/121_RetireEmployeeSalaryTable.sql",
             "116_CompanyCareerSettingsAndVacancyPublicFields.sql","117_CareerPageSetupModule.sql","118_SplitMyInterviewsAndInterviewsModules.sql","119_RequisitionTwoStepUserGroupApproval.sql","120_InterviewOneStepUserGroupApproval.sql","121_OfferApprovalDepartmentRouting.sql","122_RetireOnboarding.sql"};
         foreach(var file in scripts)
         {
@@ -61,7 +106,7 @@ public sealed class BranchIntegrationMigrationTests(SqlServerFixture fixture) : 
             for(var repeat=0;repeat<2;repeat++)foreach(var batch in Regex.Split(sql,@"^\s*GO\s*$",RegexOptions.Multiline|RegexOptions.IgnoreCase).Where(b=>!string.IsNullOrWhiteSpace(b)))
                 await db.Database.ExecuteSqlRawAsync(batch);
         }
-        foreach(var file in new[]{"104_VerifyDepartmentShiftsAndLeaveProration.sql","119_VerifyRequisitionTwoStepUserGroupApproval.sql","120_VerifyInterviewOneStepUserGroupApproval.sql","121_VerifyOfferApprovalDepartmentRouting.sql","122_VerifyRetireOnboarding.sql"})
+        foreach(var file in new[]{"Leave/104_VerifyDepartmentShiftsAndLeaveProration.sql","119_VerifyRequisitionTwoStepUserGroupApproval.sql","120_VerifyInterviewOneStepUserGroupApproval.sql","121_VerifyOfferApprovalDepartmentRouting.sql","122_VerifyRetireOnboarding.sql"})
             foreach(var batch in Regex.Split(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database",file)),@"^\s*GO\s*$",RegexOptions.Multiline|RegexOptions.IgnoreCase).Where(b=>!string.IsNullOrWhiteSpace(b)))
                 await db.Database.ExecuteSqlRawAsync(batch);
         Assert.True(await db.Employees.AnyAsync(e=>e.Id==staff.Id&&e.FullName=="Fictional retained staff"));

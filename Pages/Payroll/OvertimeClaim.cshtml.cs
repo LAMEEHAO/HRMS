@@ -71,7 +71,7 @@ public class OvertimeClaimModel : PageModel
     public decimal RestDayOtRate { get; set; }
 
     public decimal PublicHolidayOtRate { get; set; }
-    public int? CurrentEmployeeId { get; set; }
+    public long? CurrentEmployeeId { get; set; }
 
     // Approval chain per claim (only claims that matched an approval flow have one).
     public Dictionary<long, ApprovalFlowRequest> Approvals { get; set; } = new();
@@ -146,7 +146,7 @@ public class OvertimeClaimModel : PageModel
     /// </summary>
     // Returns one entry per date in the range: "Normal", "Rest Day" or "Public Holiday".
     private async Task<Dictionary<DateTime, string>?> ClassifyDatesAsync(
-        int employeeId,
+        long employeeId,
         DateTime start,
         DateTime end
     )
@@ -187,7 +187,8 @@ public class OvertimeClaimModel : PageModel
                 companyState,
                 start.Date,
                 end.Date,
-                ct
+                ct,
+                pattern.BranchId
             );
         }
 
@@ -204,7 +205,7 @@ public class OvertimeClaimModel : PageModel
     }
 
     private async Task<(string Type, string Description)?> ResolveOvertimeTypeAsync(
-        int employeeId,
+        long employeeId,
         DateTime date
     )
     {
@@ -724,10 +725,10 @@ public class OvertimeClaimModel : PageModel
     // LOAD PAGE
     // =========================================================
 
-    private async Task LoadPageDataAsync(int? employeeId = null)
+    private async Task LoadPageDataAsync(long? employeeId = null)
     {
         employeeId ??= await GetEmployeeIdAsync();
-        CurrentEmployeeId = employeeId; // <-- add this
+        CurrentEmployeeId = employeeId;
 
         if (employeeId == null && !IsApprover)
         {
@@ -809,11 +810,11 @@ public class OvertimeClaimModel : PageModel
     // GET EMPLOYEE ID FROM LOGGED-IN USER
     // =========================================================
 
-    private async Task<int?> GetEmployeeIdAsync()
+    private async Task<long?> GetEmployeeIdAsync()
     {
         if(!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var userId) || User.GetCompanyId() is not long company)return null;
         var id=await (from u in _context.Users.AsNoTracking() join e in _context.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
             where u.Id==userId&&u.IsActive&&u.DeletedAt==null&&e.DeletedAt==null&&e.CompanyId==company select (long?)e.Id).SingleOrDefaultAsync();
-        return id is >0 and <=int.MaxValue?(int?)id.Value:null;
+        return id is > 0 ? id : null;
     }
 }

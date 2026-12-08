@@ -306,9 +306,57 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         var account = await db.Users.SingleAsync(u => u.Id == s.User);
         Assert.NotNull(await nav.GetModuleAccessAsync(http.HttpContext!.User, slug));
         account.LockedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync();
+        http.HttpContext.Items.Clear();
         Assert.Null(await nav.GetModuleAccessAsync(http.HttpContext.User, slug));
         account.LockedAt = null; account.IsActive = false; await db.SaveChangesAsync();
+        http.HttpContext.Items.Clear();
         Assert.Null(await nav.GetModuleAccessAsync(http.HttpContext.User, slug));
+    }
+
+    [Fact]
+    public async Task Disabling_a_login_hands_over_its_pending_approval_steps()
+    {
+        var scenario = await SeedAsync();
+        var http = Http(scenario.User, scenario.Company);
+        await using var db = fixture.NewScopedContext(scenario.Company, http);
+        var module = await db.Modules.SingleAsync(m => m.ModuleCode == "EMPLOYEE_LIST");
+        var action = await db.ModuleActions.SingleAsync(a => a.ModuleId == module.Id && a.ActionCode == "accounts.manage");
+        db.Add(new RoleModulePermission { RoleId = scenario.Role, CompanyId = scenario.Company, ModuleId = module.Id, CanView = true, CanEdit = true });
+        db.Add(new RoleModuleActionPermission { RoleId = scenario.Role, CompanyId = scenario.Company, ModuleActionId = action.Id, IsAllowed = true });
+
+        var target = new Employee { CompanyId = scenario.Company, FullName = "Fictional approver", IsActive = true };
+        db.Add(target);
+        await db.SaveChangesAsync();
+        var login = new UserAccount { EmployeeId = target.Id, Email = Guid.NewGuid() + "@example.invalid", PasswordHash = "unused", IsActive = true };
+        db.Add(login);
+        await db.SaveChangesAsync();
+        var request = new ApprovalFlowRequest
+        {
+            CompanyId = scenario.Company, ProcessCode = ApprovalProcess.Leave, EntityId = target.Id, TotalLevels = 2,
+            Steps =
+            [
+                new() { LevelOrder = 1, AssignedUserId = login.Id, Status = ApprovalStatuses.Pending },
+                new() { LevelOrder = 2, AssignedUserId = login.Id, Status = ApprovalStatuses.Waiting }
+            ]
+        };
+        db.Add(request);
+        await db.SaveChangesAsync();
+
+        var company = new CurrentCompanyContext(http);
+        var accounts = new AccountAdministrationService(db, Navigation(db, http), company,
+            new CompanyTimeService(db, company), new HrmsAuditWriter(db, http));
+        await accounts.SetEnabledAsync(target.Id, false, http.HttpContext!.User, default);
+
+        Assert.False((await db.Users.AsNoTracking().SingleAsync(u => u.Id == login.Id)).IsActive);
+        Assert.True((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == target.Id)).IsActive);
+        var steps = await db.ApprovalFlowRequestSteps.AsNoTracking().Where(s => s.RequestId == request.Id).ToListAsync();
+        Assert.Equal(2, steps.Count);
+        Assert.All(steps, step =>
+        {
+            Assert.Null(step.AssignedUserId);
+            Assert.True(step.IsFallback);
+            Assert.Equal(ApprovalFlowService.FallbackRoleCode, step.RoleCode);
+        });
     }
 
     [Fact]
@@ -324,6 +372,7 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         var action = await db.ModuleActions.SingleAsync(a => a.ModuleId == module.Id && a.ActionCode == "accounts.manage");
         db.Add(new RoleModuleActionPermission { RoleId = s.Role, CompanyId = s.Company, ModuleActionId = action.Id, IsAllowed = true });
         await db.SaveChangesAsync();
+        http.HttpContext.Items.Clear();
         Assert.True(await service.CanManageAsync(http.HttpContext.User, default));
         db.AuthorizationCompanyId = s.OtherCompany;
         ((ClaimsIdentity)http.HttpContext.User.Identity!).RemoveClaim(http.HttpContext.User.FindFirst(CompanyClaims.CompanyId)!);
@@ -343,6 +392,7 @@ public sealed partial class CompanyScopedAuthorizationTests(SqlServerFixture fix
         db.AddRange(new RoleModulePermission { RoleId = s.Role, ModuleId = management.Id, CanView = true, CanEdit = true },
             new PlatformUserRole { UserId = s.User, RoleId = s.Role, ValidFrom = Today });
         await db.SaveChangesAsync();
+        http.HttpContext!.Items.Clear();
         var developer = await db.Roles.SingleAsync(r => r.RoleCode == "SYSTEM_DEVELOPER");
         Assert.False((await service.SaveAsync(target.Id, developer.Id, Today, null, false, default)).Succeeded);
         Assert.False(await db.PlatformUserRoles.AnyAsync(r => r.UserId == target.Id));

@@ -114,6 +114,7 @@ public sealed partial class CompanyBrowseTests(SqlServerFixture fixture) : IClas
         Assert.Null(await services.Nav.GetModuleAccessAsync(principal, CompanyBrowseAccess.DirectorySlug));
         Assert.False(await services.Access.CanViewDirectoryAsync(principal));
         await db.UserRoles.Where(r => r.UserId == s.Admin.Id).ExecuteDeleteAsync();
+        services.Http.HttpContext!.Items.Clear();
         Assert.Null(await services.Nav.GetModuleAccessAsync(principal, CompanyBrowseAccess.MineSlug));
         Assert.False(await services.Access.CanViewDirectoryAsync(principal));
     }

@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Options;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Learning;
@@ -20,7 +22,8 @@ public sealed class TeamTrainingModel(
     IHrmsEmailSender? emailSender = null,
     EmailTemplateRenderer? templates = null,
     ILogger<TeamTrainingModel>? logger = null,
-    ICompanyTimeService? companyTime = null) : PageModel
+    ICompanyTimeService? companyTime = null,
+    IOptions<NotificationOptions>? notificationOptions = null) : PageModel
 {
     private readonly ICompanyTimeService _companyTime = companyTime ?? new CompanyTimeService(db, companyContext);
 
@@ -772,9 +775,17 @@ public sealed class TeamTrainingModel(
         {
             try
             {
-                var myTrainingUrl = (Request != null && !string.IsNullOrWhiteSpace(Request.Scheme) && !string.IsNullOrWhiteSpace(Request.Host.Value))
-                    ? $"{Request.Scheme}://{Request.Host}/Learning/MyTraining"
-                    : "https://hrms.local/Learning/MyTraining";
+                var configuredRoot = notificationOptions?.Value.PublicBaseUrl ?? string.Empty;
+                if (!Uri.TryCreate(configuredRoot, UriKind.Absolute, out var root)
+                    || (root.Scheme != Uri.UriSchemeHttps && !(root.IsLoopback && root.Scheme == Uri.UriSchemeHttp))
+                    || root.UserInfo.Length != 0 || root.Query.Length != 0 || root.Fragment.Length != 0)
+                {
+                    logger?.LogWarning("No valid public URL is configured for training reminder emails.");
+                    Message = Loc.T("Reminder notification delivered to {0} for '{1}'.", targetEmp.FullName ?? Loc.T("Employee"), resolvedTitle);
+                    return RedirectBack();
+                }
+
+                var myTrainingUrl = root.AbsoluteUri.TrimEnd('/') + "/Learning/MyTraining";
 
                 var recipientCulture = await HrmsLogin.Services.EmailLanguage.ForUserAsync(db, targetUser.Id, ct);
                 var supervisorName = User.Identity?.Name ?? HrmsLogin.Services.Localization.Loc.For(recipientCulture, "Your Supervisor");

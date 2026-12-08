@@ -182,6 +182,9 @@ public class PcbClaimsModel : PageModel
             .FirstOrDefaultAsync(c => c.Id == id && c.Status == "Pending");
         if (claim == null)
             return Back("That claim is not pending.", false);
+        if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) &&
+            await _context.Users.AnyAsync(u => u.Id == userId && u.EmployeeId == claim.EmployeeId))
+            return Forbid();
 
         if (claim.ClaimType == "Relief")
         {
@@ -253,6 +256,9 @@ public class PcbClaimsModel : PageModel
             .FirstOrDefaultAsync(c => c.Id == id && c.Status == "Pending");
         if (claim == null)
             return Back("That claim is not pending.", false);
+        if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) &&
+            await _context.Users.AnyAsync(u => u.Id == userId && u.EmployeeId == claim.EmployeeId))
+            return Forbid();
 
         claim.Status = "Rejected";
         claim.RejectionReason = reason.Trim().Length > 300 ? reason.Trim()[..300] : reason.Trim();

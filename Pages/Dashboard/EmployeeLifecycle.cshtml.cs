@@ -24,6 +24,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public Dictionary<long, int> AssignmentHeadcounts { get; private set; } = [];
     public List<HistoryRow> History { get; private set; } = [];
     public DateOnly? EarliestReactivationDate { get; private set; }
+    public ScheduledEmployeeAssignment? ScheduledAssignment { get; private set; }
     public DateOnly CompanyToday { get; private set; }
     public List<ExitHistoryRow> Exits { get; private set; } = [];
     public bool CanEdit { get; private set; }
@@ -47,10 +48,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public sealed record SupervisorOption(long Id, string Label, int GradeLevel, long PositionId);
     public sealed record SupervisorPositionGroup(long PositionId, string PositionTitle, string GradeName, int GradeLevel, List<SupervisorOption> Supervisors);
     public List<SupervisorPositionGroup> SupervisorGroups { get; private set; } = [];
-    public bool HasOtherCompanyLeader { get; private set; }
-    public int CurrentLeaderGradeLevel { get; private set; }
     public int HighestActiveGradeLevel { get; private set; }
-    public string? CurrentLeaderLabel { get; private set; }
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
     public sealed record ExitHistoryRow(
         DateOnly? NoticeDate,
@@ -114,7 +112,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         return true;
     }
 
-    public async Task<IActionResult> OnGetAsync(string roleDashboard, long? id, CancellationToken ct)
+    public async Task<IActionResult> OnGetAsync(string roleDashboard, long? id, CancellationToken ct, bool editSchedule = false)
     {
         if (!await AccessAsync(ct)) return Forbid();
         if (Definition.Slug != roleDashboard) return RedirectToPage(new { roleDashboard = Definition.Slug, Action, SourceModule, id, popup = InReactivationPopup ? "1" : null });
@@ -123,16 +121,35 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         if (Employee != null) Input = new LifecycleInput { EmployeeId = Employee.Id, RowVersion = Convert.ToBase64String(Employee.RowVersion),
             BranchId = Employee.BranchId, PositionId = Employee.PositionId, SuperiorId = Employee.SuperiorId,
             EffectiveDate = CompanyToday, NoticeDate = Employee.ResignationDate ?? CompanyToday, LastWorkingDate = Employee.LastWorkingDate };
+        if (editSchedule && ScheduledAssignment is { CompletedAt: null } pending && Employee != null)
+            Input = EmployeeLifecycleService.ToAssignmentInput(pending, Input.RowVersion);
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string roleDashboard, string? operation, CancellationToken ct)
     {
         if (!await AccessAsync(ct) || !CanEdit) return Forbid();
+        var cancelInPlace = Action == "assignment" && operation == "cancel-schedule"
+            && Request.GetTypedHeaders().Accept?.Any(value => value.MediaType.Value == "application/json") == true;
         try
         {
             if (!ModelState.IsValid) throw new EmployeeRuleException(Loc.T("Review the highlighted fields."));
-            if (Action == "assignment") await lifecycle.ChangeAsync(Input, ct);
+            if (Action == "assignment")
+            {
+                if (operation == "cancel-schedule")
+                {
+                    await lifecycle.CancelScheduleAsync(Input.EmployeeId, Input.ScheduledVersion ?? "", ct);
+                    var message = Loc.T("Scheduled assignment cancelled.");
+                    if (cancelInPlace) return new JsonResult(new { message });
+                    TempData["AssignmentScheduleMessage"] = message;
+                    return RedirectToPage(null, null, new { roleDashboard, action = Action, SourceModule, id = Input.EmployeeId }, "assignment-history-heading");
+                }
+                if (await lifecycle.ChangeAsync(Input, ct))
+                {
+                    TempData["SuccessMessage"] = Loc.T("Assignment change scheduled.");
+                    return RedirectToPage(new { roleDashboard, action = Action, SourceModule, id = Input.EmployeeId });
+                }
+            }
             else if (Action == "reactivate") await lifecycle.ReactivateAsync(Input, ct);
             else if (Action == "exit" && operation is "notice" or "exit") await lifecycle.ExitAsync(Input, operation == "notice", ct);
             else return BadRequest();
@@ -147,7 +164,9 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
         catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            ModelState.AddModelError("", ex is EmployeeRuleException ? ex.Message : Loc.T("This record changed or conflicts with existing history. Refresh and try again."));
+            var message = ex is EmployeeRuleException ? ex.Message : Loc.T("This record changed or conflicts with existing history. Refresh and try again.");
+            if (cancelInPlace) return new JsonResult(new { message }) { StatusCode = 409 };
+            ModelState.AddModelError("", message);
             await LoadAsync(Input.EmployeeId, ct);
             return Page();
         }
@@ -172,23 +191,19 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             EarliestReactivationDate = await lifecycle.EarliestReactivationDateAsync(Employee, ct);
         if (Action == "assignment" && CanEdit)
         {
+            var latestSchedule = await db.ScheduledEmployeeAssignments.AsNoTracking()
+                .Where(s => s.CompanyId == _company && s.EmployeeId == Employee.Id)
+                .OrderBy(s => s.CompletedAt == null ? 0 : 1)
+                .ThenByDescending(s => s.RequestedAt).ThenByDescending(s => s.Id).FirstOrDefaultAsync(ct);
+            if (latestSchedule is { CompletedAt: null } || latestSchedule?.Failure != null)
+                ScheduledAssignment = latestSchedule;
+
             AssignmentHeadcounts = await db.Employees.AsNoTracking()
                 .Where(e => e.CompanyId == _company && e.IsActive && e.DeletedAt == null && e.Id != id)
                 .GroupBy(e => e.PositionId).ToDictionaryAsync(group => group.Key, group => group.Count(), ct);
         }
         Dependencies = await lifecycle.ExitDependenciesAsync(Employee.Id, ct);
         var downlineIds = (await lifecycle.DownlineAsync(Employee.Id, ct)).ToHashSet();
-        var otherLeader = await db.Employees.AsNoTracking()
-            .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null && e.SuperiorId == null)
-            .OrderByDescending(e => e.JobGrade != null ? e.JobGrade.GradeLevel : 0)
-            .ThenBy(e => e.Id)
-            .Select(e => new { Label = e.EmployeeNo + " · " + (e.FullName ?? "Employee"), GradeLevel = e.JobGrade != null ? e.JobGrade.GradeLevel : 0 })
-            .FirstOrDefaultAsync(ct);
-        HasOtherCompanyLeader = otherLeader != null;
-        CurrentLeaderGradeLevel = otherLeader?.GradeLevel ?? 0;
-        CurrentLeaderLabel = otherLeader?.Label;
-
-        var isSoleLeader = Action == "assignment" && Employee.IsActive && Employee.SuperiorId == null && !HasOtherCompanyLeader;
         var maxOtherGrade = await db.Employees.AsNoTracking()
             .Where(e => e.CompanyId == _company && e.Id != Employee.Id && e.IsActive && e.DeletedAt == null)
             .Select(e => (int?)e.JobGrade.GradeLevel)
@@ -200,7 +215,7 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
             join g in db.JobGrades.AsNoTracking() on p.JobGradeId equals g.Id
             where e.CompanyId == _company && e.IsActive && e.DeletedAt == null
                   && e.Id != Employee.Id
-                  && (!downlineIds.Contains(e.Id) || (isSoleLeader && !p.ReportsToPositionId.HasValue && g.GradeLevel >= maxOtherGrade))
+                  && !downlineIds.Contains(e.Id)
             orderby g.GradeLevel descending, p.PositionTitle, e.FullName
             select new
             {

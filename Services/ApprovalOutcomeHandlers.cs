@@ -88,9 +88,8 @@ public sealed class LeaveApprovalOutcomeHandler(
     )
     {
         var application = await db.LeaveApplications.FirstOrDefaultAsync(
-            x => x.Id == (int)request.EntityId,
-            ct
-        );
+            x => x.Id == (int)request.EntityId && x.UserId == request.ApplicantUserId.ToString()
+                && (x.CompanyId == null || x.CompanyId == request.CompanyId), ct);
         if (application == null)
             return Loc.T("The leave application no longer exists.");
         if (application.Status != "Pending")
@@ -104,90 +103,66 @@ public sealed class LeaveApprovalOutcomeHandler(
             return null;
         }
 
-        var employee = await db.Employees.FirstOrDefaultAsync(
-            e => e.Id == request.ApplicantEmployeeId,
-            ct
-        );
-        if (employee == null)
-            return Loc.T("Unable to determine the employee for this leave application.");
+        var employee = await db.Employees.AsNoTracking().FirstOrDefaultAsync(
+            e => e.Id == request.ApplicantEmployeeId && e.CompanyId == request.CompanyId && e.DeletedAt == null, ct);
+        return employee == null
+            ? Loc.T("Unable to determine the employee for this leave application.")
+            : await ApplyApprovedLeaveAsync(db, calendar, new LeaveYearService(db), application, employee, ct);
+    }
 
-        // Paid or unpaid is decided by the leave type's IsPaid flag (the same flag payroll uses to
-        // deduct unpaid leave), not by a type called "Unpaid Leave".
-        var types = await db
-            .LeaveTypes.AsNoTracking()
-            .Where(t => t.CompanyId == employee.CompanyId)
-            .ToListAsync(ct);
-        bool SameName(LeaveType t) =>
-            string.Equals(
-                t.Name.Trim(),
-                application.LeaveType.Trim(),
-                StringComparison.OrdinalIgnoreCase
-            );
-        var leaveType =
-            types.FirstOrDefault(t => t.IsActive && SameName(t)) ?? types.FirstOrDefault(SameName);
-        var isUnpaid =
-            leaveType != null
-                ? !leaveType.IsPaid
-                : application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
+    internal static async Task<string?> ApplyApprovedLeaveAsync(
+        HrmsDbContext db, WorkingCalendarService calendar, LeaveYearService years,
+        LeaveApplication application, Employee employee, CancellationToken ct)
+    {
+        if (await db.LeaveApplications.AnyAsync(other => other.Id != application.Id
+            && other.UserId == application.UserId && other.Status == "Approved"
+            && (other.CompanyId == null || other.CompanyId == employee.CompanyId)
+            && other.FromDate.Date <= application.ToDate.Date && other.ToDate.Date >= application.FromDate.Date, ct))
+            return Loc.T("This application overlaps approved leave.");
 
-        decimal requestedDays;
+        var name = application.LeaveType.Trim();
+        var leaveType = await db.LeaveTypes.AsNoTracking()
+            .Where(t => (t.CompanyId == employee.CompanyId || t.CompanyId == null) && t.Name.Trim() == name)
+            .OrderByDescending(t => t.CompanyId == employee.CompanyId).ThenByDescending(t => t.IsActive)
+            .FirstOrDefaultAsync(ct);
+        var isUnpaid = leaveType != null ? !leaveType.IsPaid : name.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
+        if (!isUnpaid && leaveType == null)
+            return Loc.T("The leave type '{0}' no longer exists.", Loc.T(name));
+
+        Dictionary<int, decimal> daysByYear;
         try
         {
-            requestedDays = await calendar.CalculateLeaveDaysForEmployeeAsync(
-                employee.Id,
-                application.FromDate,
-                application.ToDate,
-                application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
-                ct
-            );
+            daysByYear = await years.WorkingDaysByYearAsync(calendar, employee.CompanyId, employee.Id,
+                application.FromDate, application.ToDate, application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase), ct);
         }
-        catch (InvalidOperationException ex)
-        {
-            return ex.Message;
-        }
-        if (requestedDays <= 0)
+        catch (InvalidOperationException ex) { return ex.Message; }
+
+        if (daysByYear.Count == 0)
             return Loc.T("This leave contains no working days for the employee's shift because rest days and public holidays are excluded.");
 
-        // Refresh the stored days so the balance and payroll use the current shift / calendar.
-        application.Days = requestedDays;
-
-        if (!isUnpaid)
+        if (leaveType != null)
         {
-            if (leaveType == null)
-                return Loc.T("The leave type '{0}' no longer exists.", Loc.T(application.LeaveType));
-
-            var balance = await db.LeaveBalances.FirstOrDefaultAsync(
-                b =>
-                    b.EmployeeID == employee.Id
-                    && b.LeaveTypeID == leaveType.LeaveTypeID
-                    && b.Year == application.FromDate.Year,
-                ct
-            );
-            if (balance == null)
-                return Loc.T("No {0} leave balance was found for {1} ({2}).", application.FromDate.Year, application.EmployeeName, Loc.T(application.LeaveType));
-
-            var remaining = balance.TotalDays - balance.UsedDays;
-            if (requestedDays > remaining)
-                return Loc.T("Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
-                    Loc.T(application.LeaveType), application.EmployeeName, remaining.ToString("0.#"), requestedDays.ToString("0.#"));
-
-            balance.UsedDays = balance.UsedDays + requestedDays;
-        }
-        else if (leaveType != null)
-        {
-            // Unpaid leave is never blocked by the balance, but it is still counted as used so
-            // the Unpaid Leave summary card goes down.
-            var unpaidBalance = await db.LeaveBalances.FirstOrDefaultAsync(
-                b =>
-                    b.EmployeeID == employee.Id
-                    && b.LeaveTypeID == leaveType.LeaveTypeID
-                    && b.Year == application.FromDate.Year,
-                ct
-            );
-            if (unpaidBalance != null)
-                unpaidBalance.UsedDays = unpaidBalance.UsedDays + requestedDays;
+            var labels = daysByYear.Keys.ToArray();
+            var balances = await db.LeaveBalances
+                .Where(b => b.EmployeeID == employee.Id && b.LeaveTypeID == leaveType.LeaveTypeID && labels.Contains(b.Year))
+                .ToDictionaryAsync(b => b.Year, ct);
+            if (!isUnpaid)
+            {
+                foreach (var (year, days) in daysByYear)
+                {
+                    if (!balances.TryGetValue(year, out var balance))
+                        return Loc.T("No {0} leave balance was found for {1} ({2}).", year, application.EmployeeName, Loc.T(name));
+                    var remaining = balance.TotalDays - balance.UsedDays;
+                    if (days > remaining)
+                        return Loc.T("Insufficient {0} balance for leave year {1}. Available: {2} day(s). Requested: {3} day(s).",
+                            Loc.T(name), year, remaining, days);
+                }
+            }
+            foreach (var (year, balance) in balances)
+                balance.UsedDays += daysByYear[year];
         }
 
+        application.Days = daysByYear.Values.Sum();
         application.Status = "Approved";
         application.ApprovedAt = DateTime.Now;
         return null;

@@ -137,7 +137,7 @@ public sealed class RecruitmentReferenceListsModel(
         if (ValueId.HasValue && ValueId.Value > 0)
         {
             var value = await db.Set<ReferenceValue>()
-                .FirstOrDefaultAsync(v => v.Id == ValueId.Value && v.DeletedAt == null, ct);
+                .FirstOrDefaultAsync(v => v.Id == ValueId.Value && v.CompanyId == companyId && v.ReferenceTypeId == selectedType.Id && v.DeletedAt == null, ct);
 
             if (value == null) return NotFound();
 

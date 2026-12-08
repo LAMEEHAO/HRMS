@@ -1144,7 +1144,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
     }
 
     [Fact]
-    public async Task RecruitmentAssignableGroups_OptOutBlocklist_AutoIncludesNewGroups_AndBlocksRestrictedOnConvert()
+    public async Task RecruitmentAssignableGroups_EnforcesGrantCeilingAndCompanyBlocklist()
     {
         await using var db = fixture.NewContext();
         var s = await SeedScenarioAsync(db);
@@ -1172,9 +1172,9 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var nav = new OfferNavigation(true, true, true, true, employeeCreate: true, employeeSensitive: true);
         var grants = new UserGroupGrantService(db, nav, http);
 
-        // Before restricting anything: all active groups (including Super Admin) are assignable automatically
+        // The system group is never available, even before configuring a company restriction.
         var initialAssignable = await grants.GetRecruitmentAssignableAsync(default);
-        Assert.Contains(initialAssignable, g => g.Id == superAdminRole.Id);
+        Assert.DoesNotContain(initialAssignable, g => g.Id == superAdminRole.Id);
         Assert.Contains(initialAssignable, g => g.Id == employeeRole.Id);
 
         // Add SUPER_ADMIN to the opt-out blocklist for Company A
@@ -1254,7 +1254,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
             UserGroupId = superAdminRole.Id
         };
         var ex = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(blockedInput, default));
-        Assert.Equal(UserGroupGrantService.RestrictedRecruitmentGroupMessage, ex.Message);
+        Assert.Equal(UserGroupGrantService.SystemGroupMessage, ex.Message);
 
         // Newly created non-restricted role succeeds on ConvertAsync POST without manual setup
         var allowedInput = new RecruitmentInput
@@ -1311,7 +1311,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
     }
 
     [Fact]
-    public async Task ConvertAsync_OptionC_AllowsSameGradeSupervisor_OrReplacesCurrentCompanyLeader()
+    public async Task ConvertAsync_enforces_configured_reporting_lines_and_does_not_reassign_the_incumbent()
     {
         await using var db = fixture.NewContext();
         var s = await SeedScenarioAsync(db);
@@ -1339,12 +1339,12 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var role = await db.Roles.FirstAsync(r => r.DeletedAt == null && r.IsActive);
         db.BranchSites.Add(new BranchSite { Id = s.CompanyA, CompanyId = s.CompanyA, SiteCode = "BR-OPTC-" + s.CompanyA, SiteName = "HQ", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
 
-        // Also add a lower-grade position (GradeLevel = 3 < current leader GradeLevel = 5)
+        // This lower-grade position has a configured reporting line.
         var lowerGrade = new JobGrade { GradeCode = "LOW" + s.CompanyA, GradeName = "Junior Grade", GradeLevel = 3, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
         db.Add(lowerGrade);
         await db.SaveChangesAsync();
         db.Add(new CompanyJobGrade { CompanyId = s.CompanyA, JobGradeId = lowerGrade.Id, MinimumSalary = 2000m, MaximumSalary = 4000m, IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
-        var lowerPos = new Position { CompanyId = s.CompanyA, DepartmentId = s.CompanyA, JobGradeId = lowerGrade.Id, PositionCode = "JR" + s.CompanyA, PositionTitle = "Junior Staff", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var lowerPos = new Position { CompanyId = s.CompanyA, DepartmentId = s.CompanyA, JobGradeId = lowerGrade.Id, PositionCode = "JR" + s.CompanyA, PositionTitle = "Junior Staff", ReportsToPositionId = s.PositionId, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
         db.Add(lowerPos);
         await db.SaveChangesAsync();
 
@@ -1368,7 +1368,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
 
         var svc = CreateService(db, s.CompanyA, s.HrPreparer, canApprove: true, canCreate: true, canEdit: true, canSensitive: true);
 
-        // 1. Lower grade cannot replace top company leader
+        // The junior position requires a supervisor in the configured position.
         var lowerOffer = await MakeAcceptedOfferAsync(lowerPos.Id, "LOW");
         var lowerErr = await Assert.ThrowsAsync<EmployeeRuleException>(() => svc.ConvertAsync(new RecruitmentInput
         {
@@ -1379,7 +1379,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
             SuperiorId = null,
             UserGroupId = role.Id
         }, default));
-        Assert.Contains("at least as senior", lowerErr.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("configured as this position", lowerErr.Message, StringComparison.OrdinalIgnoreCase);
 
         // 2. Option A: Same-grade supervisor (Co-CEO / Under existing leader) succeeds
         var sameGradeOffer = await MakeAcceptedOfferAsync(s.PositionId, "SAME");
@@ -1396,7 +1396,7 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         Assert.Equal(s.HrPreparer, coCeo.SuperiorId);
         Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.HrPreparer)).SuperiorId);
 
-        // 3. Option B: Replace existing top leader when SuperiorId = null on equal-or-higher grade
+        // A position with no configured reporting line can remain unassigned.
         var topOffer = await MakeAcceptedOfferAsync(s.PositionId, "TOP");
         var resTop = await svc.ConvertAsync(new RecruitmentInput
         {
@@ -1410,12 +1410,12 @@ public sealed partial class JobOfferApprovalWorkflowTests(SqlServerFixture fixtu
         var newTop = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == resTop.EmployeeId);
         var updatedPrev = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.HrPreparer);
         Assert.Null(newTop.SuperiorId);
-        Assert.Equal(newTop.Id, updatedPrev.SuperiorId);
+        Assert.Null(updatedPrev.SuperiorId);
 
         var openPrevHistory = await db.EmployeeAssignmentHistories.AsNoTracking()
             .SingleAsync(h => h.EmployeeId == updatedPrev.Id && h.DeletedAt == null && h.EffectiveTo == null);
-        Assert.Equal(newTop.Id, openPrevHistory.SuperiorId);
-        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityType == "EmployeeReporting" && a.EntityId == newTop.Id && a.CompanyId == s.CompanyA));
+        Assert.Null(openPrevHistory.SuperiorId);
+
     }
 
     [Fact]

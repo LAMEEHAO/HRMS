@@ -319,7 +319,6 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
             .GroupBy(k => k)
             .ToDictionary(g => g.Key, g => g.Count());
         var emailCounts = rows.Where(x => x.Cells[31].Length > 0).GroupBy(x => x.Cells[31], StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Count(), StringComparer.OrdinalIgnoreCase);
-        var roots = rows.Count(x => string.IsNullOrWhiteSpace(x.Cells[4]));
         var results = new List<EmployeeImportPreviewRow>();
         foreach (var row in rows)
         {
@@ -330,7 +329,6 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                 || (rowPassport.Length > 0 && identityCounts[rowPassport] > 1))
                 errors.Add(Loc.T("Identity is repeated in this workbook."));
             if (row.Cells[31].Length > 0 && emailCounts[row.Cells[31]] > 1) errors.Add(Loc.T("Login email is repeated in this workbook."));
-            if (roots > 1 && row.Cells[4].Length == 0) errors.Add(Loc.T("Only one employee can be the company leader. Supply an existing supervisor for the other rows."));
             try
             {
                 input = Map(row, choices);

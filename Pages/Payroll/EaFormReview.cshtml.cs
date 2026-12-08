@@ -178,7 +178,7 @@ namespace HrmsLogin.Pages.Payroll
         /// <summary>PDF of the form. Drafts are watermarked. Needs export (or edit) permission.</summary>
         public async Task<IActionResult> OnGetPdfAsync()
         {
-            if (!(Rights.CanExport || Rights.CanEdit || Rights.CanApprove))
+            if (!Rights.CanViewSensitive || !(Rights.CanExport || Rights.CanEdit || Rights.CanApprove))
                 return Forbid();
             var s = await _service.GetAsync(CompanyId, Id, HttpContext.RequestAborted);
             if (s is null)

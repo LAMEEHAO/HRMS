@@ -18,6 +18,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         db.Add(new RoleModulePermission { RoleId=s.Role,ModuleId=rights.Id,CompanyId=s.Company,CanView=true,CanEdit=true });await db.SaveChangesAsync();
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>Policy().RequireMembershipGrantableAsync(hr.Id,default));
         db.Add(new RoleModulePermission { RoleId=s.Role,ModuleId=membership.Id,CompanyId=s.Company,CanView=true,CanEdit=true });await db.SaveChangesAsync();
+        http.HttpContext!.Items.Clear();
         Assert.Equal(hr.Id,(await Policy().RequireMembershipGrantableAsync(hr.Id,default)).Id);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>Policy().RequireGrantableAsync(hr.Id,default));
         var nav=Navigation(db,http);var scope=new CurrentCompanyContext(http);var time=new CompanyTimeService(db,scope);

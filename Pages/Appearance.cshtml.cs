@@ -21,7 +21,10 @@ public sealed class AppearanceModel(AppearanceService appearance) : PageModel
             return Forbid();
         if (companyId != activeCompanyId)
             return new JsonResult(new { message = Loc.T("Your active company changed. Reload this page before saving.") }) { StatusCode = 409 };
-        if (companyDefault ? !User.IsInRole("SYSTEM_DEVELOPER") : !await appearance.CanChangeAsync(userId, activeCompanyId, ct))
+        var canChange = companyDefault
+            ? await appearance.CanChangeCompanyDefaultAsync(userId, activeCompanyId, ct)
+            : await appearance.CanChangeAsync(userId, activeCompanyId, ct);
+        if (!canChange)
             return new JsonResult(new { message = Loc.T("You don’t have permission to change appearance in this company.") }) { StatusCode = 403 };
         if (!AppearanceState.IsMode(mode) && (companyDefault || mode != AppearanceState.Company))
             return BadRequest(new { message = Loc.T("Choose an available appearance.") });

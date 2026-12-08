@@ -143,6 +143,7 @@ public class PayrollSetupModel : PageModel
             PcbSpecificationVersion = setup.PcbSpecificationVersion,
 
             // Tabung Haji
+            TabungHajiEnabled = setup.TabungHajiEnabled,
             TabungHajiMethod = TabungHajiMethods.IsValid(setup.TabungHajiMethod)
                 ? setup.TabungHajiMethod
                 : TabungHajiMethods.FixedAmount,
@@ -324,6 +325,7 @@ public class PayrollSetupModel : PageModel
                     Loc.T("The minimum deduction cannot be more than the maximum.")
                 );
 
+            setup.TabungHajiEnabled = Input.TabungHajiEnabled;
             setup.TabungHajiMethod = Input.TabungHajiMethod;
             setup.TabungHajiFixedAmount = decimal.Round(Input.TabungHajiFixedAmount, 2);
             setup.TabungHajiPercentage = decimal.Round(Input.TabungHajiPercentage, 4);
@@ -438,6 +440,7 @@ public class PayrollSetupModel : PageModel
             [nameof(PayrollSetup.PcbRoundingUnit)] = setup.PcbRoundingUnit,
             [nameof(PayrollSetup.PcbSpecificationVersion)] = setup.PcbSpecificationVersion,
 
+            [nameof(PayrollSetup.TabungHajiEnabled)] = setup.TabungHajiEnabled,
             [nameof(PayrollSetup.TabungHajiMethod)] = setup.TabungHajiMethod,
             [nameof(PayrollSetup.TabungHajiFixedAmount)] = setup.TabungHajiFixedAmount,
             [nameof(PayrollSetup.TabungHajiPercentage)] = setup.TabungHajiPercentage,
@@ -571,6 +574,8 @@ public class PayrollSetupModel : PageModel
         public string PcbSpecificationVersion { get; set; } = "2026";
 
         // Tabung Haji
+        public bool TabungHajiEnabled { get; set; }
+
         public string TabungHajiMethod { get; set; } = TabungHajiMethods.FixedAmount;
 
         public decimal TabungHajiFixedAmount { get; set; }

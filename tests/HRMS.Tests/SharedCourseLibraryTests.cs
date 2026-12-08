@@ -445,10 +445,25 @@ public sealed class SharedCourseLibraryTests(SqlServerFixture fixture) : IClassF
         Assert.NotNull(enrE1);
         Assert.Equal("AUTO_REQUIRED", enrE1.EnrolSource);
         Assert.NotNull(enrE1.DueDate);
+        Assert.Equal(v1.Id, enrE1.CourseVersionId);
 
         // Running auto enroll again is idempotent (0 new enrolments, no error)
         var count2 = await courseAccess.AutoEnrollCourseAsync(sharedCourse.Id);
         Assert.Equal(0, count2);
+        var recipients = await db.NotificationRecipients.AsNoTracking()
+            .Where(row => row.EntityType == "Course" && row.EntityId == sharedCourse.Id
+                && (row.UserId == data.U1.Id || row.UserId == data.U2.Id))
+            .Include(row => row.Event)
+            .ToListAsync();
+        Assert.Equal(2, recipients.Count);
+        Assert.Equal(data.C1.Id, Assert.Single(recipients, row => row.UserId == data.U1.Id).CompanyId);
+        Assert.Equal(data.C2.Id, Assert.Single(recipients, row => row.UserId == data.U2.Id).CompanyId);
+        Assert.All(recipients, row =>
+        {
+            Assert.NotNull(row.Event);
+            Assert.Equal("PROCESSED", row.Event.Status);
+            Assert.Equal(sharedCourse.Id, row.Event.EntityId);
+        });
     }
 
     [Fact]

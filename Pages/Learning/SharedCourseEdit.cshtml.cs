@@ -514,6 +514,7 @@ public sealed class SharedCourseEditModel(
             return BadRequest(new { error = result.ErrorMessage });
         }
 
+        LearningAssetDelivery.AllowUploadPreview(HttpContext, result.Url!);
         return new JsonResult(new
         {
             url = result.Url,

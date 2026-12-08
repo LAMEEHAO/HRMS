@@ -36,6 +36,8 @@ public sealed class PcbInput
     public decimal DisabledSpouseRelief { get; init; } = 6000m;
     public decimal ChildRelief { get; init; } = 2000m;
     public decimal EpfLimit { get; init; } = 4000m;
+    public decimal MinimumAmount { get; init; } = PcbCalculator.MinimumMtd;
+    public decimal RoundingUnit { get; init; } = 0.05m;
 
     public IReadOnlyList<PcbBracketRow> Brackets { get; init; } = Array.Empty<PcbBracketRow>();
 }
@@ -81,6 +83,11 @@ public class PcbCalculator
 
     public PcbResult Calculate(PcbInput i)
     {
+        var roundingUnit = i.RoundingUnit > 0m ? i.RoundingUnit : 0.05m;
+        decimal Deduction(decimal amount) => amount < i.MinimumAmount
+            ? 0m
+            : Math.Ceiling(amount / roundingUnit) * roundingUnit;
+
         var n = Math.Clamp(12 - i.Month, 0, 11);
         var result = new PcbResult { RemainingMonths = n };
 
@@ -90,7 +97,7 @@ public class PcbCalculator
             result.NormalMtd =
                 result.NetNormalMtd =
                 result.TotalMtd =
-                    mtd < MinimumMtd ? 0m : RoundUp5(mtd);
+                    Deduction(mtd);
             result.Rate = NonResidentRate;
             return result;
         }
@@ -148,7 +155,7 @@ public class PcbCalculator
         var taxNormal = TaxOf(pNormal, out var bandNormal);
         var stepC = Trunc2(Math.Max(0m, taxNormal - (i.AccZakat + i.AccMtd)) / (n + 1));
 
-        result.NormalMtd = stepC < MinimumMtd ? 0m : RoundUp5(stepC);
+        result.NormalMtd = Deduction(stepC);
         result.NetNormalMtd = result.NormalMtd - i.ZakatCurrent; // may be negative; it offsets additional MTD
 
         result.ChargeableIncome = pNormal;
@@ -164,7 +171,7 @@ public class PcbCalculator
             var totalMtdForYear = i.AccMtd + result.NormalMtd * (n + 1); // step 1[E]
             var additional = Trunc2(tax2 - (totalMtdForYear + i.AccZakat)); // step 4
 
-            result.AdditionalMtd = additional < MinimumMtd ? 0m : RoundUp5(additional);
+            result.AdditionalMtd = Deduction(additional);
             result.ChargeableIncome = p2;
             result.AnnualTax = tax2;
             SetBand(result, band2, category);

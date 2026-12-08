@@ -91,6 +91,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>admin.SaveAsync("publish",input,companyScope:true));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>admin.SaveAsync("revert",input,companyScope:true));
         grant=await db.RoleModulePermissions.SingleAsync(p=>p.RoleId==s.Role&&p.ModuleId==m.Id&&p.CompanyId==s.Company);grant.CanApprove=true;await db.SaveChangesAsync();
+        http.HttpContext!.Items.Clear();
         input.Subject="Company reset";input.Body="missing link";await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>admin.SaveAsync("draft",input,companyScope:true));
         input.Body="{{ActionLink}}\n{{ActionLink}}";await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>admin.SaveAsync("draft",input,companyScope:true));
         await admin.SaveAsync("publish",input,companyScope:true);state=await admin.ReadAsync(code,companyScope:true);Assert.NotNull(state.Published);
@@ -106,6 +107,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var logs=await db.AuditLogs.Where(a=>a.EntityType=="CompanyEmailTemplate"&&a.UserId==s.User).ToListAsync();Assert.Contains(logs,l=>l.ActionDescription.EndsWith("revert"));Assert.All(logs,l=>Assert.Equal(s.Company,l.CompanyId));
         // Revocation is enforced by the service, even with an existing authenticated identity.
         grant=await db.RoleModulePermissions.SingleAsync(p=>p.RoleId==s.Role&&p.ModuleId==m.Id&&p.CompanyId==s.Company);grant.CanView=false;await db.SaveChangesAsync();
+        http.HttpContext!.Items.Clear();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>admin.ReadAsync(code,companyScope:true));
         await using var disabled=fixture.NewContext();
         var disabledAdmin=new EmailTemplateAdminService(disabled,Navigation(disabled,http),http,EmailMessaging(disabled,new EphemeralDataProtectionProvider(),EmailTemplateTestSetup.Renderer(disabled)));
@@ -115,6 +117,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         var globalModule=await db.Modules.SingleAsync(m=>m.ModuleCode=="EMAIL_TEMPLATES");
         db.PlatformUserRoles.Add(new PlatformUserRole{UserId=s.User,RoleId=s.Role,ValidFrom=Today.AddDays(-1)});
         db.Add(new RoleModulePermission{RoleId=s.Role,ModuleId=globalModule.Id,CanView=true,CanEdit=true,CanApprove=true});await db.SaveChangesAsync();
+        http.HttpContext!.Items.Clear();
         Assert.All(await admin.ListAsync(),h=>Assert.Null(h.CompanyId));
         var globalState=await admin.ReadAsync(code);var globalInput=new EmailTemplateInput{Code=code,Subject="Platform authorized wording",Body=globalState.Definition.Body,Version=Convert.ToBase64String(globalState.Head!.RowVersion),Reason="Platform fixture publication"};
         await admin.SaveAsync("draft",globalInput);globalState=await admin.ReadAsync(code);globalInput.Version=Convert.ToBase64String(globalState.Head!.RowVersion);await admin.SaveAsync("publish",globalInput);
@@ -154,7 +157,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(),"Database/138_VerifyCompanyEmailTemplates.sql")));
     }
     [Fact]
-    public async Task Company_email_lists_and_deletes_global_and_company_inline_images_within_scope()
+    public async Task Company_email_can_read_global_images_but_can_only_delete_its_own_images()
     {
         await EmailSchemaAsync();var s=await SeedAsync();var http=Http(s.User,s.Company);await using var db=fixture.NewScopedContext(s.Company,http);
         var m=await db.Modules.SingleAsync(m=>m.ModuleCode=="EMAIL_TEMPLATES_COMPANY");
@@ -171,12 +174,13 @@ public sealed partial class CompanyScopedAuthorizationTests
         var coFile=new Microsoft.AspNetCore.Http.FormFile(ms,0,raw.Length,"file","company-logo.png"){Headers=new Microsoft.AspNetCore.Http.HeaderDictionary(),ContentType="image/png"};
         var uploaded=await admin.UploadImageAsync(coFile,companyScope:true);
         var listed=await admin.ListImagesAsync(companyScope:true);
-        Assert.Contains(listed,x=>x.Id==globalId&&x.IsGlobal&&x.CanDelete);
+        Assert.Contains(listed,x=>x.Id==globalId&&x.IsGlobal&&!x.CanDelete);
         Assert.Contains(listed,x=>x.Id==uploaded.Id&&!x.IsGlobal&&x.CanDelete);
         Assert.DoesNotContain(listed,x=>x.Id==otherId);
         await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>admin.DeleteImageAsync(otherId,companyScope:true));
-        await admin.DeleteImageAsync(globalId,companyScope:true);
+        await Assert.ThrowsAsync<EmailTemplateRuleException>(()=>admin.DeleteImageAsync(globalId,companyScope:true));
         await admin.DeleteImageAsync(uploaded.Id,companyScope:true);
-        Assert.False(await db.Set<SystemEmailTemplateImage>().AnyAsync(x=>x.Id==globalId||x.Id==uploaded.Id));
+        Assert.True(await db.Set<SystemEmailTemplateImage>().AnyAsync(x=>x.Id==globalId));
+        Assert.False(await db.Set<SystemEmailTemplateImage>().AnyAsync(x=>x.Id==uploaded.Id));
     }
 }

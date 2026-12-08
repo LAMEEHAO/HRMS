@@ -452,6 +452,13 @@ BEGIN
                      AccrualMethod,
                      AccruedDays
               )
+              SELECT BalanceID, EmployeeID, LeaveTypeID, AccrualDate,
+                     'MONTH-' + CONVERT (VARCHAR (10), AccrualDate, 23), 'Monthly', AccruedDays
+              FROM MonthlyAmounts
+              WHERE AccrualDate BETWEEN @YearStart AND @YearEnd AND AccrualDate <= @CutoffDate AND AccruedDays > 0
+              OPTION (MAXRECURSION 0);
+
+              INSERT INTO #AccrualEvents (BalanceID, EmployeeID, LeaveTypeID, AccrualDate, AccrualPeriodKey, AccrualMethod, AccruedDays)
               SELECT C.BalanceID,
                      C.EmployeeID,
                      C.LeaveTypeID,
@@ -950,7 +957,7 @@ BEGIN
              AND LT.IsPaid = 1
        )
        UPDATE LB
-       SET    LB.TotalDays          = CASE WHEN LB.TotalDays + (C.NewCarry - C.OldCarry) < COALESCE (LB.UsedDays, 0) THEN COALESCE (LB.UsedDays, 0) ELSE LB.TotalDays + (C.NewCarry - C.OldCarry) END,
+       SET    LB.TotalDays          = LB.TotalDays + (C.NewCarry - C.OldCarry),
               LB.CarriedForwardDays = C.NewCarry,
               LB.ForfeitedDays      = C.NewForfeit
        FROM   dbo.LeaveBalances AS LB

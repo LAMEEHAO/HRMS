@@ -40,7 +40,7 @@ public sealed partial class EmployeeCreationService
     }
 
     private async Task<(ReferenceValue Status, Position Position, DateOnly Joined, DateOnly? ProbationEnd, DateOnly? Confirmation)>
-        ValidateEmploymentAsync(EmployeeCreationInput input, DateOnly today, CancellationToken ct, bool allowReplaceCompanyLeader = false)
+        ValidateEmploymentAsync(EmployeeCreationInput input, DateOnly today, CancellationToken ct)
     {
         var employment = input.Employment;
         var personal = input.Personal;
@@ -66,7 +66,7 @@ public sealed partial class EmployeeCreationService
             confirmation = employment.ConfirmationDate;
         }
 
-        var position = await lifecycle.ValidateAssignmentAsync(null, new(employment.BranchId, employment.PositionId, employment.SuperiorId), true, ct, allowReplaceCompanyLeader);
+        var position = await lifecycle.ValidateAssignmentAsync(null, new(employment.BranchId, employment.PositionId, employment.SuperiorId), true, ct);
         foreach (var (id, type) in new[] { (personal.GenderId, "GENDER"), (personal.RaceId, "RACE"), (personal.ReligionId, "RELIGION"),
                      (personal.NationalityId, "NATIONALITY"), (personal.MaritalStatusId, "MARITAL_STATUS") })
             if (id.HasValue) await lifecycle.ValidateReferenceAsync(id, type, ct);

@@ -67,6 +67,7 @@ public sealed partial class CompanyScopedAuthorizationTests
         builder.Services.AddScoped<ICurrentCompanyContext, CurrentCompanyContext>(); builder.Services.AddScoped<ICompanyTimeService, CompanyTimeService>();
         builder.Services.AddScoped<ICompanyContextService, CompanyContextService>(); builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
         builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
+        builder.Services.AddScoped<AppearanceService>();
         builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
         builder.Services.AddScoped<CompanyBrowseAccess>(); builder.Services.AddScoped<CompanyBrowseService>(); builder.Services.AddScoped<ProfileImageService>();
         builder.Services.AddScoped<ICompanySchemaService, ReadyCompanySchema>(); builder.Services.AddScoped<HrSetupWriteService>();

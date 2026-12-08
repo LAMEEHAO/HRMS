@@ -37,30 +37,29 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         if (_navigation?.IsDatabaseDriven == true)
         {
-            var access =
-                await _navigation.GetModuleAccessAsync(
-                    User,
-                    "allowance-deduction-admin",
-                    HttpContext.RequestAborted
-                )
-                ?? await _navigation.GetModuleAccessAsync(
-                    User,
-                    "allowances-deductions",
-                    HttpContext.RequestAborted
-                );
-            if (access == null)
+            var access = await _navigation.GetModuleAccessAsync(User, "allowance-deduction-admin", HttpContext.RequestAborted)
+                ?? await _navigation.GetModuleAccessAsync(User, "allowances-deductions", HttpContext.RequestAborted);
+            var handler = handlerContext.HandlerMethod?.MethodInfo.Name;
+            var allowed = access != null && (!HttpMethods.IsPost(Request.Method) || access.IsSystemAccount ||
+                handler switch
+                {
+                    "OnPostAddAllowanceAsync" or "OnPostAddDeductionAsync" or "OnPostBulkAddAsync" => access.CanCreate,
+                    "OnPostDeactivateAllowanceAsync" or "OnPostDeactivateDeductionAsync" or "OnPostDeactivateGeneralAsync" => access.CanDelete,
+                    "OnPostUpdateAllowanceAsync" or "OnPostUpdateDeductionAsync" or "OnPostSyncGeneralAsync" => access.CanEdit,
+                    "OnPostSaveGeneralAsync" => (await Request.ReadFormAsync(HttpContext.RequestAborted))["id"].ToString() is "" or "0"
+                        ? access.CanCreate : access.CanEdit,
+                    _ => false
+                });
+            if (!allowed)
             {
                 handlerContext.Result = Forbid();
                 return;
             }
         }
-        else
+        else if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
         {
-            if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
-            {
-                handlerContext.Result = Forbid();
-                return;
-            }
+            handlerContext.Result = Forbid();
+            return;
         }
         await next();
     }
@@ -114,12 +113,14 @@ public class AllowanceDeductionAdminModel : PageModel
     // PAGE LOAD
     // ============================================================
 
+    private IQueryable<Employee> CompanyEmployees =>
+        _context.Employees.Where(e => e.CompanyId == _companyContext.RequireCompanyId() && e.DeletedAt == null);
+
     public async Task OnGetAsync()
     {
         var today = DateTime.Today;
 
-        var employees = await _context
-            .Employees.AsNoTracking()
+        var employees = await CompanyEmployees.AsNoTracking()
             .OrderBy(x => x.Id)
             .Where(x => x.DeletedAt == null)
             .ToListAsync();
@@ -168,8 +169,7 @@ public class AllowanceDeductionAdminModel : PageModel
             .ToList();
         var companyId = _companyContext.RequireCompanyId();
 
-        var counts = await _context
-            .Employees.AsNoTracking()
+        var counts = await CompanyEmployees.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive)
             .GroupBy(e => e.DepartmentId)
             .Select(g => new { DepartmentId = g.Key, Count = g.Count() })
@@ -271,7 +271,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
     public async Task<IActionResult> OnGetEmployeeDetailsAsync(long id)
     {
-        var employee = await _context.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        var employee = await CompanyEmployees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
 
         if (employee == null)
         {
@@ -381,7 +381,7 @@ public class AllowanceDeductionAdminModel : PageModel
             );
         }
 
-        var employeeExists = await _context.Employees.AnyAsync(x => x.Id == employeeId);
+        var employeeExists = await CompanyEmployees.AnyAsync(x => x.Id == employeeId);
 
         if (!employeeExists)
         {
@@ -427,7 +427,7 @@ public class AllowanceDeductionAdminModel : PageModel
     )
     {
         var allowance = await _context.EmployeeAllowance.FirstOrDefaultAsync(x =>
-            x.EmployeeAllowanceID == allowanceId
+            x.EmployeeAllowanceID == allowanceId && CompanyEmployees.Any(e => e.Id == x.EmployeeID)
         );
 
         if (allowance == null)
@@ -486,7 +486,7 @@ public class AllowanceDeductionAdminModel : PageModel
     public async Task<IActionResult> OnPostDeactivateAllowanceAsync(int allowanceId)
     {
         var allowance = await _context.EmployeeAllowance.FirstOrDefaultAsync(x =>
-            x.EmployeeAllowanceID == allowanceId
+            x.EmployeeAllowanceID == allowanceId && CompanyEmployees.Any(e => e.Id == x.EmployeeID)
         );
 
         if (allowance == null)
@@ -554,7 +554,7 @@ public class AllowanceDeductionAdminModel : PageModel
             );
         }
 
-        var employeeExists = await _context.Employees.AnyAsync(x => x.Id == employeeId);
+        var employeeExists = await CompanyEmployees.AnyAsync(x => x.Id == employeeId);
 
         if (!employeeExists)
         {
@@ -611,7 +611,7 @@ public class AllowanceDeductionAdminModel : PageModel
     )
     {
         var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
-            x.EmployeeDeductionID == deductionId
+            x.EmployeeDeductionID == deductionId && CompanyEmployees.Any(e => e.Id == x.EmployeeID)
         );
 
         if (deduction == null)
@@ -677,7 +677,7 @@ public class AllowanceDeductionAdminModel : PageModel
     public async Task<IActionResult> OnPostDeactivateDeductionAsync(int deductionId)
     {
         var deduction = await _context.EmployeeDeduction.FirstOrDefaultAsync(x =>
-            x.EmployeeDeductionID == deductionId
+            x.EmployeeDeductionID == deductionId && CompanyEmployees.Any(e => e.Id == x.EmployeeID)
         );
 
         if (deduction == null)
@@ -754,8 +754,7 @@ public class AllowanceDeductionAdminModel : PageModel
 
         // Active employees of the current company only.
         var companyId = _companyContext.RequireCompanyId();
-        var query = _context
-            .Employees.AsNoTracking()
+        var query = CompanyEmployees.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.DeletedAt == null && e.IsActive);
 
         if (scope == "Departments")
@@ -1225,8 +1224,7 @@ public class AllowanceDeductionAdminModel : PageModel
     /// <summary>Active employees of the company that the item covers.</summary>
     private async Task<List<long>> ResolveGeneralTargetsAsync(GeneralPayrollItem item)
     {
-        var query = _context
-            .Employees.AsNoTracking()
+        var query = CompanyEmployees.AsNoTracking()
             .Where(e => e.CompanyId == item.CompanyId && e.DeletedAt == null && e.IsActive);
 
         if (item.Scope == "Departments")

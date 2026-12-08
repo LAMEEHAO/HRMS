@@ -57,12 +57,15 @@ namespace HrmsLogin.Pages.Payroll
                     "payroll-records",
                     HttpContext.RequestAborted
                 );
-                CanViewEmployeeBreakdown = access?.CanViewSensitive == true;
+                if (access == null) return Forbid();
+                CanViewEmployeeBreakdown = access.IsSystemAccount || access.CanViewSensitive;
             }
+
+            if (User.GetCompanyId() is not { } companyId) return Forbid();
 
             CompletedRuns = await _context
                 .PayrollRuns.AsNoTracking()
-                .Where(x => x.Status == "Paid")
+                .Where(x => x.CompanyId == companyId && x.Status == "Paid")
                 .OrderByDescending(x => x.PayPeriod)
                 .ThenByDescending(x => x.PayDate)
                 .ToListAsync();
@@ -79,7 +82,7 @@ namespace HrmsLogin.Pages.Payroll
             {
                 SelectedRun = await _context
                     .PayrollRuns.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.PayrollRunID == runId.Value && x.Status == "Paid");
+                    .FirstOrDefaultAsync(x => x.CompanyId == companyId && x.PayrollRunID == runId.Value && x.Status == "Paid");
 
                 if (SelectedRun != null)
                 {

@@ -107,25 +107,21 @@
                     var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g =>
                         g.PositionId == selectedReportsToPosId.Value
                         && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
-                    var canBeCompanyLeader = selectedPosition != null && !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
+                    var supervisorRequired = hasReportsToMatch;
                 }
                 <label>
-                    <span data-add-employee-supervisor-label>@(canBeCompanyLeader ? "Superior (blank only for the company leader)" : "Superior *")</span>
+                    <span data-add-employee-supervisor-label>@(supervisorRequired ? L["Supervisor *"] : L["Supervisor"])</span>
                     <select asp-for="Input.Employment.SuperiorId"
                             data-add-employee-supervisor
-                            data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
-                            data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
                             data-highest-grade-level="@Model.HighestActiveGradeLevel"
-                            data-leader-label="@(Model.CurrentLeaderLabel ?? "")"
-                            required="@(!canBeCompanyLeader)"
-                            aria-required="@(!canBeCompanyLeader ? "true" : "false")">
-                        <option value="" data-company-leader-option>@(canBeCompanyLeader ? (string.IsNullOrWhiteSpace(Model.CurrentLeaderLabel) ? "Company leader (no supervisor)" : $"Company leader (no supervisor — replaces {Model.CurrentLeaderLabel} as top leader)") : "Select supervisor")</option>
+                            required="@supervisorRequired"
+                            aria-required="@(supervisorRequired ? "true" : "false")">
+                        <option value="" data-unassigned-option>@(supervisorRequired ? L["Select supervisor"] : L["No supervisor assigned"])</option>
                         @foreach (var group in Model.SupervisorGroups)
                         {
                             var groupEligible = selectedPosition == null
-                                || (hasReportsToMatch
-                                    ? group.PositionId == selectedReportsToPosId!.Value
-                                    : HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
+                                || ((!selectedReportsToPosId.HasValue || group.PositionId == selectedReportsToPosId.Value)
+                                    && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                             <optgroup label="@group.PositionTitle (@group.GradeName)"
                                       data-position-id="@group.PositionId"
                                       data-grade-level="@group.GradeLevel"

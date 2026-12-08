@@ -157,12 +157,8 @@
 
         var labelSpan = form.querySelector("[data-lifecycle-supervisor-label]");
         var guidance = form.querySelector("[data-lifecycle-supervisor-guidance]");
-        var canReplaceLeader = form.dataset.workflow === "assignment";
-        var leaderOption = supervisorSelect.querySelector("[data-company-leader-option]");
-        var hasOtherLeader = supervisorSelect.dataset.hasOtherLeader === "true";
-        var leaderGradeLevel = Number(supervisorSelect.dataset.leaderGradeLevel || 0);
+        var unassignedOption = supervisorSelect.querySelector("[data-unassigned-option]");
         var highestGradeLevel = Number(supervisorSelect.dataset.highestGradeLevel || 0);
-        var leaderLabel = supervisorSelect.dataset.leaderLabel || "";
 
         function isGradeEligible(supGrade, posGrade) {
             return supGrade > posGrade || (supGrade === posGrade && supGrade >= highestGradeLevel);
@@ -220,27 +216,19 @@
                 supervisorSelect.appendChild(entry.element);
             }
 
-            var canBeLeader = !reportsToPosId && (!hasOtherLeader || (canReplaceLeader && posGrade >= leaderGradeLevel));
-            if (leaderOption) {
-                leaderOption.textContent = canBeLeader
-                    ? (leaderLabel ? t("Company leader (no supervisor — replaces {0} as top leader)", leaderLabel) : t("Company leader (one per company)"))
-                    : t("Select supervisor…");
-            }
-            if (labelSpan) {
-                labelSpan.textContent = canBeLeader
-                    ? t(form.dataset.workflow === "assignment" ? "Supervisor" : "Supervisor (blank only for the company leader)")
-                    : t("Supervisor *");
-            }
-            supervisorSelect.required = !canBeLeader;
+            var supervisorRequired = form.dataset.workflow === "reactivate" && !!reportsToPosId && eligibleOptions.length > 0;
+            if (unassignedOption) unassignedOption.textContent = supervisorRequired ? t("Select supervisor…") : t("No supervisor assigned");
+            if (labelSpan) labelSpan.textContent = supervisorRequired ? t("Supervisor *") : t("Supervisor");
+            supervisorSelect.required = supervisorRequired;
             if (eligibleOptions.some(option => option.value === previousValue)) {
                 supervisorSelect.value = previousValue;
             } else {
-                supervisorSelect.value = !canBeLeader && eligibleOptions.length === 1 ? eligibleOptions[0].value : "";
+                supervisorSelect.value = supervisorRequired && eligibleOptions.length === 1 ? eligibleOptions[0].value : "";
             }
 
             if (!guidance) return;
             var reportingPosition = posOption?.dataset.reportsToPositionName;
-            if (!canBeLeader && eligibleOptions.length === 0) {
+            if (reportsToPosId && eligibleOptions.length === 0) {
                 guidance.textContent = reportingPosition
                     ? t("No eligible supervisor holds the required position: {0}.", reportingPosition)
                     : t("No eligible supervisor is available for this position.");
@@ -359,6 +347,9 @@
             review.querySelector("[data-review-warning]").hidden = !exceedsLimit;
             review.querySelector("[data-review-normal]").hidden = exceedsLimit;
 
+            save.querySelector("[data-assignment-save-label]").textContent =
+                form.elements["Input.EffectiveDate"].value > form.dataset.today
+                    ? t("Schedule assignment change") : t("Save assignment change");
             save.disabled = !changed;
             save.setAttribute("aria-disabled", String(!changed || (exceedsLimit && !confirm.checked)));
             save.parentElement.tabIndex = changed ? -1 : 0;
@@ -396,7 +387,136 @@
     }
 
     if (form.dataset.workflow === "assignment" || form.dataset.workflow === "reactivate") setupSupervisorFilter();
-    if (form.dataset.workflow === "assignment") setupAssignmentPreview();
+    function setupScheduledAssignmentEditor() {
+        const edit = form.parentElement.querySelector("[data-edit-assignment-schedule]");
+        if (!edit) return;
+
+        const heading = form.querySelector("#assignment-form-heading");
+        const fields = form.elements;
+        const version = fields["Input.ScheduledVersion"];
+        edit.addEventListener("click", event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+            const schedule = edit.dataset;
+            if (version.value !== schedule.scheduleVersion) {
+                fields["Input.BranchId"].value = schedule.branchId;
+                fields["Input.PositionId"].value = schedule.positionId;
+                // Refresh eligible supervisors for the scheduled position before selecting one.
+                fields["Input.PositionId"].dispatchEvent(new Event("change", { bubbles: true }));
+                fields["Input.SuperiorId"].value = schedule.superiorId;
+                fields["Input.EffectiveDate"].value = schedule.effectiveDate;
+                fields["Input.ReasonId"].value = schedule.reasonId;
+                fields["Input.Remarks"].value = schedule.remarks;
+                fields["Input.AcknowledgeWarning"].checked = schedule.acknowledgeWarning === "true";
+                version.value = schedule.scheduleVersion;
+                heading.textContent = schedule.editHeading;
+                heading.nextElementSibling.textContent = schedule.editDescription;
+                fields["Input.Remarks"].dispatchEvent(new Event("input", { bubbles: true }));
+            }
+
+            event.preventDefault();
+            heading.focus({ preventScroll: true });
+            const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            heading.scrollIntoView({ block: "start", behavior: reduceMotion ? "instant" : "smooth" });
+        });
+    }
+
+    function setupScheduleCancellation() {
+        const section = form.parentElement.querySelector("[aria-labelledby='assignment-history-heading']");
+        const feedback = section?.querySelector("[data-schedule-feedback]");
+        if (!feedback) return;
+
+        let dismissTimer;
+        let fade;
+        function dismissConfirmation() {
+            dismissTimer = window.setTimeout(() => {
+                if (!feedback.isConnected || feedback.dataset.error === "true") return;
+                if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    feedback.hidden = true;
+                    return;
+                }
+                fade = feedback.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, easing: "ease-out" });
+                fade.onfinish = () => { feedback.hidden = true; };
+            }, 4500);
+        }
+
+        if (!feedback.hidden) dismissConfirmation();
+
+        const cancel = section.querySelector("[data-cancel-assignment-schedule]");
+        if (!cancel) return;
+
+        const button = cancel.querySelector("button[type='submit']");
+        const message = feedback.querySelector("[data-schedule-feedback-text]");
+        const historyHeading = section.querySelector("#assignment-history-heading");
+
+        cancel.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (button.disabled) return;
+            const data = new FormData(cancel);
+            data.set("operation", button.value);
+            button.disabled = true;
+            cancel.setAttribute("aria-busy", "true");
+
+            try {
+                const response = await fetch(cancel.action, {
+                    method: "POST",
+                    headers: { Accept: "application/json" },
+                    body: data
+                });
+                const result = response.headers.get("content-type")?.includes("application/json")
+                    ? await response.json() : null;
+                if (!response.ok || !result?.message)
+                    throw new Error(result?.message || t("Could not cancel the schedule. Try again or refresh the page."));
+
+                const fields = form.elements;
+                if (fields["Input.ScheduledVersion"].value === data.get("Input.ScheduledVersion")) {
+                    const heading = form.querySelector("#assignment-form-heading");
+                    const defaults = heading.parentElement.dataset;
+                    fields["Input.ScheduledVersion"].value = "";
+                    fields["Input.BranchId"].value = form.dataset.currentBranch;
+                    fields["Input.PositionId"].value = form.dataset.currentPosition;
+                    fields["Input.PositionId"].dispatchEvent(new Event("change", { bubbles: true }));
+                    fields["Input.SuperiorId"].value = form.dataset.currentSupervisor ?? "";
+                    fields["Input.EffectiveDate"].value = today;
+                    fields["Input.ReasonId"].value = "";
+                    fields["Input.Remarks"].value = "";
+                    fields["Input.AcknowledgeWarning"].checked = false;
+                    heading.textContent = defaults.defaultHeading;
+                    heading.nextElementSibling.textContent = defaults.defaultDescription;
+                    fields["Input.Remarks"].dispatchEvent(new Event("input", { bubbles: true }));
+                    if (new URL(location.href).searchParams.has("editSchedule")) {
+                        const url = new URL(location.href);
+                        url.searchParams.delete("editSchedule");
+                        url.hash = "";
+                        history.replaceState(history.state, "", url);
+                    }
+                }
+
+                cancel.closest(".assignment-scheduled").remove();
+                feedback.dataset.error = "false";
+                message.textContent = result.message;
+            } catch (error) {
+                feedback.dataset.error = "true";
+                message.textContent = error.message;
+            } finally {
+                button.disabled = false;
+                cancel.removeAttribute("aria-busy");
+                window.clearTimeout(dismissTimer);
+                fade?.cancel();
+                feedback.hidden = false;
+                if (feedback.dataset.error === "false") dismissConfirmation();
+                historyHeading.focus({ preventScroll: true });
+                const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                historyHeading.scrollIntoView({ block: "start", behavior: reduceMotion ? "instant" : "smooth" });
+            }
+        });
+    }
+
+    if (form.dataset.workflow === "assignment") {
+        setupAssignmentPreview();
+        setupScheduledAssignmentEditor();
+        setupScheduleCancellation();
+    }
     if (form.dataset.workflow === "exit") setupExit();
     if (form.dataset.workflow === "reactivate") setupReactivation();
 })();

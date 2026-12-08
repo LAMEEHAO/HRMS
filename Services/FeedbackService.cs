@@ -47,7 +47,7 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
         {
             AppraisalActor actor;
             try { actor = await Access(slug, ct); } catch (UnauthorizedAccessException) { continue; }
-            if (!actor.Access.CanEdit || !await db.Employees.AnyAsync(e => e.Id == actor.EmployeeId && e.CompanyId == actor.CompanyId && e.IsActive && e.DeletedAt == null, ct)) continue;
+            if (!actor.Access.CanEdit) continue;
             count += await (from a in db.Set<FeedbackAssignment>() join r in db.Set<FeedbackRound>() on a.RoundId equals r.Id
                             where r.CompanyId == actor.CompanyId && r.Kind == kind && r.State == "OPEN" && a.ReviewerId == actor.EmployeeId && a.SubmittedAt == null select a.Id).CountAsync(ct);
         }

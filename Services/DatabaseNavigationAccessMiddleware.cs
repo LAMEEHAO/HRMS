@@ -33,6 +33,8 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/EmployeeImport"] = AddEmployeeAccessService.ModuleSlug,
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
+        ["/Leave/LeaveApproval"] = "leave-approval",
+        ["/Leave/LeaveRecord"] = "leave-records",
         ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",

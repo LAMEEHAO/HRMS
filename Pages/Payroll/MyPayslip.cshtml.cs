@@ -3,6 +3,8 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +15,7 @@ using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
+[Authorize]
 public class PayslipModel : PageModel
 {
     // =========================================================
@@ -21,111 +24,35 @@ public class PayslipModel : PageModel
 
     private readonly HrmsDbContext _context;
     private readonly IWebHostEnvironment _environment;
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private readonly IDataProtectionProvider _protection;
 
-    public PayslipModel(HrmsDbContext context, IWebHostEnvironment environment)
+    public PayslipModel(HrmsDbContext context, IWebHostEnvironment environment, IDataProtectionProvider protection)
     {
         _context = context;
         _environment = environment;
+        _protection = protection;
+    }
+
+    private IQueryable<PayrollRun> CompanyPayrollRuns
+    {
+        get
+        {
+            var companyId = User.GetCompanyId();
+            return _context.PayrollRuns.Where(run => run.CompanyId == companyId);
+        }
     }
 
     private async Task<byte[]?> LoadLogoAsync(string? logoUrl)
     {
-        if (string.IsNullOrWhiteSpace(logoUrl))
-        {
-            Console.WriteLine("Payslip logo URL is empty.");
-            return null;
-        }
-
+        if (User.GetCompanyId() is not { } companyId) return null;
         try
         {
-            var clean = logoUrl.Split('?')[0].Trim();
-            var ext = Path.GetExtension(clean).ToLowerInvariant();
-
-            if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp"))
-            {
-                Console.WriteLine($"Unsupported payslip logo extension: {ext}");
-                return null;
-            }
-
-            // Remote logo
-            if (
-                Uri.TryCreate(clean, UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-            )
-            {
-                Console.WriteLine($"Downloading payslip logo: {uri}");
-
-                Console.WriteLine($"Logo URI created: {uri != null}");
-                Console.WriteLine($"HTTP client available: {Http != null}");
-
-                using var response = await Http.GetAsync(uri);
-
-                Console.WriteLine($"HTTP response received: {response != null}");
-
-                Console.WriteLine($"HTTP status: {(int)response.StatusCode}");
-
-                Console.WriteLine($"Response content available: {response.Content != null}");
-
-                response.EnsureSuccessStatusCode();
-
-                var bytes = await response.Content.ReadAsByteArrayAsync();
-
-                Console.WriteLine($"Logo bytes received: {bytes?.Length ?? 0}");
-
-                return bytes is { Length: > 0 } ? bytes : null;
-            }
-
-            // Local logo
-            if (_environment == null || string.IsNullOrWhiteSpace(_environment.WebRootPath))
-            {
-                Console.WriteLine("WebRootPath is unavailable.");
-                return null;
-            }
-
-            var root = Path.GetFullPath(_environment.WebRootPath);
-
-            var relativePath = clean
-                .TrimStart('~', '/', '\\')
-                .Replace('/', Path.DirectorySeparatorChar);
-
-            if (
-                relativePath.StartsWith(
-                    $"wwwroot{Path.DirectorySeparatorChar}",
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
-            {
-                relativePath = relativePath[$"wwwroot{Path.DirectorySeparatorChar}".Length..];
-            }
-
-            var fullPath = Path.GetFullPath(Path.Combine(root, relativePath));
-
-            var relativeCheck = Path.GetRelativePath(root, fullPath);
-
-            if (relativeCheck.StartsWith("..") || Path.IsPathRooted(relativeCheck))
-            {
-                Console.WriteLine("Payslip logo path is outside wwwroot.");
-                return null;
-            }
-
-            if (!System.IO.File.Exists(fullPath))
-            {
-                Console.WriteLine($"Payslip logo file not found: {fullPath}");
-                return null;
-            }
-
-            var localBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
-
-            Console.WriteLine($"Payslip local logo loaded: {localBytes.Length} bytes");
-
-            return localBytes.Length > 0 ? localBytes : null;
+            return (await CandidateFormLogo.LoadAsync(_context, _protection, companyId,
+                logoUrl, _environment.WebRootPath, HttpContext.RequestAborted))?.Bytes;
         }
-        catch (Exception ex)
+        catch (EmployeeRuleException)
         {
-            Console.WriteLine("Payslip logo loading failed:");
-            Console.WriteLine(ex.ToString());
-            return null;
+            return null; // A missing or disallowed logo should not prevent PDF generation.
         }
     }
 
@@ -156,24 +83,15 @@ public class PayslipModel : PageModel
 
     private async Task<Employee?> GetCurrentEmployeeAsync()
     {
-        long? employeeId = null;
-        var employeeClaim = User.FindFirstValue("employee_id");
+        if (User.GetCompanyId() is not { } companyId ||
+            !long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return null;
 
-        if (long.TryParse(employeeClaim, out var claimEmployeeId))
-        {
-            employeeId = claimEmployeeId;
-        }
-        else if (long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-        {
-            employeeId = await _context
-                .Users.Where(x => x.Id == userId)
-                .Select(x => x.EmployeeId)
-                .FirstOrDefaultAsync();
-        }
-
-        return employeeId.HasValue
-            ? await _context.Employees.FirstOrDefaultAsync(x => x.Id == employeeId.Value)
-            : null;
+        return await (from user in _context.Users
+            join employee in _context.Employees on user.EmployeeId equals (long?)employee.Id
+            where user.Id == userId && user.IsActive && user.DeletedAt == null
+                && employee.CompanyId == companyId && employee.DeletedAt == null
+            select employee).FirstOrDefaultAsync();
     }
 
     private static long GetPayrollEmployeeId(Employee employee)
@@ -211,7 +129,7 @@ public class PayslipModel : PageModel
         var latestPayslip = await _context
             .Payslips.Where(x => x.EmployeeID == payrollEmployeeId)
             .Join(
-                _context.PayrollRuns,
+                CompanyPayrollRuns,
                 payslip => payslip.PayrollRunID,
                 payroll => payroll.PayrollRunID,
                 (payslip, payroll) => new { Payslip = payslip, Payroll = payroll }
@@ -219,7 +137,7 @@ public class PayslipModel : PageModel
             .Where(x =>
                 x.Payroll.Status == "Approved"
                 || x.Payroll.Status == "Paid"
-                || x.Payroll.Status == "Bank File Sent"
+                || x.Payroll.Status == "Bank File Sent" || x.Payroll.Status == "Bank File Generated"
             )
             .OrderByDescending(x => x.Payroll.PayDate)
             .FirstOrDefaultAsync();
@@ -244,7 +162,7 @@ public class PayslipModel : PageModel
         var payslips = await _context
             .Payslips.Where(x => x.EmployeeID == payrollEmployeeId)
             .Join(
-                _context.PayrollRuns,
+                CompanyPayrollRuns,
                 payslip => payslip.PayrollRunID,
                 payroll => payroll.PayrollRunID,
                 (payslip, payroll) => new { Payslip = payslip, Payroll = payroll }
@@ -252,7 +170,7 @@ public class PayslipModel : PageModel
             .Where(x =>
                 x.Payroll.Status == "Approved"
                 || x.Payroll.Status == "Paid"
-                || x.Payroll.Status == "Bank File Sent"
+                || x.Payroll.Status == "Bank File Sent" || x.Payroll.Status == "Bank File Generated"
             )
             .OrderByDescending(x => x.Payroll.PayDate)
             .ToListAsync();
@@ -267,19 +185,19 @@ public class PayslipModel : PageModel
 
         var ytdPayrollItems = await _context
             .PayrollItems.Join(
-                _context.PayrollRuns,
+                CompanyPayrollRuns,
                 item => item.PayrollRunId,
                 run => run.PayrollRunID,
                 (item, run) => new { Item = item, Run = run }
             )
             .Where(x =>
-                x.Item.EmployeeId == payrollEmployeeId
+                x.Item.EmployeeId == payrollEmployeeId && !x.Item.IsExcluded
                 && x.Run.PayDate.HasValue
                 && x.Run.PayDate.Value.Year == currentYear
                 && (
                     x.Run.Status == "Approved"
                     || x.Run.Status == "Paid"
-                    || x.Run.Status == "Bank File Sent"
+                    || x.Run.Status == "Bank File Sent" || x.Run.Status == "Bank File Generated"
                 )
             )
             .Select(x => new { x.Item.GrossSalary, x.Item.EpfEmployee })
@@ -335,10 +253,10 @@ public class PayslipModel : PageModel
         // 3. FIND LATEST FINALIZED PAYROLL
         // ---------------------------------------------------------
 
-        var payroll = await _context
-            .PayrollRuns.Where(x =>
-                x.Status == "Approved" || x.Status == "Paid" || x.Status == "Bank File Sent"
+        var payroll = await CompanyPayrollRuns.Where(x =>
+                x.Status == "Approved" || x.Status == "Paid" || x.Status == "Bank File Sent" || x.Status == "Bank File Generated"
             )
+            .Where(run => _context.PayrollItems.Any(item => item.PayrollRunId == run.PayrollRunID && item.EmployeeId == employee.Id && !item.IsExcluded))
             .OrderByDescending(x => x.PayDate)
             .FirstOrDefaultAsync();
 
@@ -615,6 +533,13 @@ public class PayslipModel : PageModel
                                     table.Cell().AlignRight().Text($"RM {payslip.Bonus:N2}");
                                 }
 
+                                var otherAllowances = payslip.FixedAllowance - payslip.TaxableAllowance - payslip.NonTaxableAllowance;
+                                if (splitAllowance && otherAllowances > 0m)
+                                {
+                                    table.Cell().Text(Loc.T("Adjustments"));
+                                    table.Cell().AlignRight().Text($"RM {otherAllowances:N2}");
+                                }
+
                                 table.Cell().PaddingTop(8).Text(Loc.T("Gross Pay")).Bold();
 
                                 table
@@ -699,6 +624,14 @@ public class PayslipModel : PageModel
                                         .Cell()
                                         .AlignRight()
                                         .Text($"RM {payslip.OtherDeductions:N2}");
+                                }
+
+                                var deductionBreakdown = payslip.TaxableDeductions + payslip.NonTaxableDeductions;
+                                var otherAdjustments = payslip.OtherDeductions - deductionBreakdown;
+                                if (deductionBreakdown > 0m && otherAdjustments > 0m)
+                                {
+                                    table.Cell().Text(Loc.T("Adjustments"));
+                                    table.Cell().AlignRight().Text($"RM {otherAdjustments:N2}");
                                 }
 
                                 table.Cell().PaddingTop(8).Text(Loc.T("Total Deductions")).Bold();
@@ -866,7 +799,7 @@ public class PayslipModel : PageModel
         // 2. FIND PAYROLL RUN
         // ---------------------------------------------------------
 
-        var payroll = await _context.PayrollRuns.FirstOrDefaultAsync(x =>
+        var payroll = await CompanyPayrollRuns.FirstOrDefaultAsync(x =>
             x.PayrollRunID == payslip.PayrollRunID
         );
 
@@ -902,19 +835,20 @@ public class PayslipModel : PageModel
 
         var ytdPayrollItems = await _context
             .PayrollItems.Join(
-                _context.PayrollRuns,
+                CompanyPayrollRuns,
                 item => item.PayrollRunId,
                 run => run.PayrollRunID,
                 (item, run) => new { Item = item, Run = run }
             )
             .Where(x =>
-                x.Item.EmployeeId == employeeId
+                x.Item.EmployeeId == employeeId && !x.Item.IsExcluded
                 && x.Run.PayDate.HasValue
                 && x.Run.PayDate.Value.Year == year
+                && (payroll.PayDate == null || x.Run.PayDate <= payroll.PayDate)
                 && (
                     x.Run.Status == "Approved"
                     || x.Run.Status == "Paid"
-                    || x.Run.Status == "Bank File Sent"
+                    || x.Run.Status == "Bank File Sent" || x.Run.Status == "Bank File Generated"
                 )
             )
             .Select(x => new

@@ -91,6 +91,11 @@ public sealed class SecurityHardeningTests(SqlServerFixture fixture) : IClassFix
         Assert.Equal(.12m, (await PayrollSettings.LoadAsync(db, company))!.EpfEmployeeRate);
         Assert.Equal(.11m, (await PayrollSettings.LoadAsync(db, company + 1))!.EpfEmployeeRate);
         Assert.Equal(.11m, (await db.PayrollSetup.SingleAsync(x => x.SettingsCompanyId == null)).EpfEmployeeRate);
+
+        page.Input.TabungHajiEnabled = true;
+        Assert.IsType<RedirectToPageResult>(await page.OnPostSaveAsync("tabunghaji"));
+        Assert.True((await PayrollSettings.LoadAsync(db, company))!.TabungHajiEnabled);
+        Assert.False((await db.PayrollSetup.SingleAsync(x => x.SettingsCompanyId == null)).TabungHajiEnabled);
     }
 
     [Fact]

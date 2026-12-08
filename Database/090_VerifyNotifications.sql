@@ -13,6 +13,7 @@ IF EXISTS(
   ('notification_events','IX_notification_events_Status_NextAttemptAt',0),
   ('notification_recipients','IX_notification_recipients_DeduplicationKey',1),
   ('notification_recipients','IX_notification_recipients_UserId_CompanyId_CreatedAt',0),
+  ('notification_recipients','IX_notification_recipients_OpenActions',0),
   ('notification_preferences','IX_notification_preferences_UserId_CompanyId_Category',1),
   ('notification_delivery_outbox','IX_notification_delivery_outbox_RecipientId_Channel',1),
   ('notification_delivery_outbox','IX_notification_delivery_outbox_Status_NextAttemptAt',0)

@@ -29,7 +29,9 @@ public class LeaveRecordModel : PageModel
 
     public int TotalRecords => LeaveApplications.Count;
 
-    public decimal TotalLeaveDays => LeaveApplications.Sum(x => x.Days);
+    public decimal TotalLeaveDays => LeaveApplications
+        .Where(x => string.Equals(x.Status, "Approved", StringComparison.OrdinalIgnoreCase))
+        .Sum(x => x.Days);
 
     public string CurrentCompanyName { get; set; } = "";
 
@@ -119,7 +121,7 @@ public class LeaveRecordModel : PageModel
             join employee in _context.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
 
             where
-                employee.CompanyId == companyId
+                employee.CompanyId == companyId && (leave.CompanyId == null || leave.CompanyId == companyId)
                 && (leave.Status == "Approved" || leave.Status == "Rejected")
 
             select leave;

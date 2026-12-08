@@ -1,0 +1,16 @@
+{
+  "Acknowledge the headcount warning before saving.": "Akui amaran had bilangan pekerja sebelum menyimpan.",
+  "Change an assignment field to continue.": "Ubah satu medan penempatan untuk meneruskan.",
+  "Changed": "Diubah",
+  "Could not cancel the schedule. Try again or refresh the page.": "Jadual tidak dapat dibatalkan. Cuba lagi atau muat semula halaman.",
+  "Generated {0} · Current filtered position hierarchy": "Dijana pada {0} · Hierarki jawatan berdasarkan penapis semasa",
+  "No eligible supervisor holds the required position: {0}.": "Tiada penyelia yang layak memegang jawatan yang diperlukan: {0}.",
+  "No eligible supervisor is available for this position.": "Tiada penyelia yang layak untuk jawatan ini.",
+  "No supervisor assigned": "Tiada penyelia ditetapkan",
+  "Required supervisor position: {0}.": "Jawatan penyelia yang diperlukan: {0}.",
+  "Return on or after {0} and select this date again to complete reactivation.": "Kembali pada atau selepas {0} dan pilih semula tarikh ini untuk melengkapkan pengaktifan semula.",
+  "Save assignment change": "Simpan perubahan penugasan",
+  "Schedule assignment change": "Jadualkan perubahan penempatan",
+  "Supervisor": "Penyelia",
+  "The earliest valid reactivation date is {0}.": "Tarikh pengaktifan semula paling awal ialah {0}."
+}

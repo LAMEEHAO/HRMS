@@ -76,8 +76,11 @@ public sealed partial class CompanyScopedAuthorizationTests
   await BonusAct(service,"cancel");await service.ExecuteAsync("create",0,null,bonusInput,null);bonusReview=(await service.ListAsync()).First(x=>x.CertificateId==cert.Id&&x.Status=="Draft");
   await BonusAct(service,"submit");await BonusAct(approver,"approve");
   var setup=await db.PayrollSetup.FirstOrDefaultAsync();if(setup==null){setup=new PayrollSetup();db.Add(setup);}setup.BonusEnabled=true;setup.BonusRequireApproval=true;await db.SaveChangesAsync();
+  await Assert.ThrowsAsync<AppraisalRuleException>(()=>BonusAct(approver,"apply"));
+  Assert.False(await db.EmployeeBonuses.AnyAsync(x=>x.EmployeeId==s.Employee));
+  setup=await db.PayrollSetup.FirstAsync();setup.BonusRequireApproval=false;await db.SaveChangesAsync();
   await BonusAct(approver,"apply");var handed=await db.Set<CompensationReview>().AsNoTracking().SingleAsync(x=>x.Id==bonusReview.Id);
-  var bonus=await db.EmployeeBonuses.AsNoTracking().SingleAsync(x=>x.Id==handed.AppliedBonusId);Assert.Equal(500,bonus.Amount);
+  var bonus=await db.EmployeeBonuses.AsNoTracking().SingleAsync(x=>x.Id==handed.AppliedBonusId);Assert.Equal(500,bonus.Amount);Assert.NotNull(bonus.ApprovedAt);
   await Assert.ThrowsAsync<AppraisalRuleException>(()=>BonusAct(approver,"apply"));Assert.Single(await db.EmployeeBonuses.Where(x=>x.Id==handed.AppliedBonusId).ToListAsync());
 
  }
