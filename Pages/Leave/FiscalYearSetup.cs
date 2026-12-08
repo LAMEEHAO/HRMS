@@ -86,6 +86,15 @@ public class FiscalYearModel(
     public List<LeaveYearService.Period> FiscalYears { get; private set; } = new();
     public List<LeavePeriod> Periods { get; private set; } = new();
     public int NextLabel { get; private set; }
+
+    [BindProperty(SupportsGet = true, Name = "tab")]
+    public string? Tab { get; set; }
+
+    public string ActiveTab =>
+        CanGenerate && string.Equals(Tab, "balances", StringComparison.OrdinalIgnoreCase)
+            ? "balances"
+            : "fiscal";
+    public bool ShowLeaveYears { get; private set; }
     public bool LeaveFollowsFiscal => Fiscal.LeaveCycle == "Fiscal";
 
     private static string Normalise(int month, int day, string labelBy) =>
@@ -147,6 +156,19 @@ public class FiscalYearModel(
         )
             .OrderBy(p => p.StartDate)
             .ToList();
+
+        var fyStart = FiscalYears.Min(x => x.Start);
+        var fyEnd = FiscalYears.Max(x => x.End);
+        // Show the leave years table only when it adds something: it differs from the fiscal years.
+        ShowLeaveYears = Periods
+            .Where(p => p.EndDate >= fyStart && p.StartDate <= fyEnd)
+            .Any(p =>
+                !FiscalYears.Any(fy =>
+                    fy.Label == p.Label
+                    && fy.Start.Date == p.StartDate.Date
+                    && fy.End.Date == p.EndDate.Date
+                )
+            );
     }
 
     public async Task<IActionResult> OnGetAsync()
@@ -157,12 +179,14 @@ public class FiscalYearModel(
         return Page();
     }
 
-    private IActionResult Back(string message, bool ok)
+    private IActionResult Back(string message, bool ok, string? tab = null)
     {
         Message = message;
         IsSuccess = ok;
-        return RedirectToPage();
+        return RedirectToPage(new { tab });
     }
+
+    private IActionResult BackToBalances(string message, bool ok) => Back(message, ok, "balances");
 
     public async Task<IActionResult> OnPostSaveAsync(
         int startMonth,
@@ -170,7 +194,8 @@ public class FiscalYearModel(
         string? labelBy,
         string? leaveCycle,
         DateTime? effectiveFrom,
-        string? reason
+        string? reason,
+        bool applyNow
     )
     {
         if (!CanEdit)
@@ -212,8 +237,11 @@ public class FiscalYearModel(
         {
             if (effectiveFrom is null)
                 return Back("Choose the date the new leave cycle starts.", false);
-            if (effective <= DateTime.Today)
-                return Back("The leave cycle can only change from a future date.", false);
+            if (effective <= DateTime.Today && !applyNow)
+                return Back(
+                    "The leave cycle can only change from a future date. To start it today or earlier (for testing), tick the immediate-start box.",
+                    false
+                );
             if (effective.Month != tM || effective.Day != tD)
                 return Back($"The new leave cycle must start on {MonthName(tM)} {tD}.", false);
         }
@@ -290,7 +318,11 @@ public class FiscalYearModel(
         {
             return Back("The fiscal year could not be saved. Try again.", false);
         }
-
+        catch (Exception ex)
+        {
+            return Back($"Save failed: {ex.GetType().Name}: {ex.Message}", false);
+        }
+        
         return Back(
             ruleChanges
                 ? $"Fiscal year saved. Leave now follows the {(leaveCycle == "Fiscal" ? "fiscal" : "calendar")} year from {effective:dd MMM yyyy}."
@@ -380,9 +412,11 @@ public class FiscalYearModel(
         if (!CanGenerate)
             return Forbid();
         var company = companyContext.RequireCompanyId();
-        var updates = await db.Database.SqlQuery<int>(
-            $"EXEC dbo.usp_RecalculateCarryForward @Year = {label}, @CompanyId = {company}"
-        ).ToListAsync();
+        var updates = await db
+            .Database.SqlQuery<int>(
+                $"EXEC dbo.usp_RecalculateCarryForward @Year = {label}, @CompanyId = {company}"
+            )
+            .ToListAsync();
         var updated = updates.Single();
         audit.RecordChanges(
             "LeaveBalance",
