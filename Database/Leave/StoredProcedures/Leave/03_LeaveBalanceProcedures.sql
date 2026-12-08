@@ -94,8 +94,7 @@ BEGIN
        --
        -- Unpaid leave and None accrual method = zero.
        ------------------------------------------------------------
-       IF @IsPaid = 1
-          AND @AccrualMethod <> 'None'
+       IF @AccrualMethod <> 'None'
           AND @ServiceDate <= @CalculationDate
               BEGIN
                      --------------------------------------------------------
@@ -282,18 +281,17 @@ BEGIN
               SELECT E.id,
                      LT.LeaveTypeID,
                      @Year,
-                     COALESCE (CF.Carry, 0),
+                     CASE WHEN LT.IsPaid = 1 THEN COALESCE (CF.Carry, 0) ELSE 0 END,
                      0,
                      0,
-                     COALESCE (CF.Carry, 0),
-                     COALESCE (CF.Forfeit, 0)
+                     CASE WHEN LT.IsPaid = 1 THEN COALESCE (CF.Carry, 0) ELSE 0 END,
+                     CASE WHEN LT.IsPaid = 1 THEN COALESCE (CF.Forfeit, 0) ELSE 0 END
               FROM   dbo.Employees AS E
                      INNER JOIN
                      dbo.LeaveTypes AS LT
                      ON (LT.CompanyId = E.company_id
                          OR LT.CompanyId IS NULL)
                         AND LT.IsActive = 1
-                        AND LT.IsPaid = 1
                      LEFT OUTER JOIN
                      dbo.fn_CarryForwardCalc(@PrevLabel, @PeriodCompanyId) AS CF
                      ON CF.EmployeeID = E.id
@@ -357,7 +355,6 @@ BEGIN
                      AND E.is_active = 1
                      AND E.deleted_at IS NULL
                      AND LT.IsActive = 1
-                     AND LT.IsPaid = 1
                      AND (LT.CompanyId = E.company_id
                           OR LT.CompanyId IS NULL)
                      AND (@EmployeeId IS NULL
@@ -699,7 +696,7 @@ BEGIN
                      A.AccrualMethod,
                      A.AccruedDays
               FROM   #AccrualEvents AS A
-              WHERE  A.AccruedDays <> 0
+              WHERE  A.AccruedDays > 0
                      AND NOT EXISTS (SELECT 1
                                      FROM   dbo.LeaveAccrualTransactions AS T WITH (UPDLOCK, HOLDLOCK)
                                      WHERE  T.BalanceID = A.BalanceID
@@ -728,7 +725,7 @@ BEGIN
               DECLARE @AccruedDays AS DECIMAL (18, 2) = (SELECT COALESCE (SUM(AccruedDays), 0)
                                                          FROM   @AppliedAccruals);
               ------------------------------------------------------------
-              -- 6. Protect paid leave balances from falling below
+              -- 6. Protect leave balances from falling below
               --    the number of days already used.
               ------------------------------------------------------------
               UPDATE LB
@@ -738,7 +735,6 @@ BEGIN
                      dbo.LeaveTypes AS LT
                      ON LT.LeaveTypeID = LB.LeaveTypeID
               WHERE  LB.Year = @Year
-                     AND LT.IsPaid = 1
                      AND LB.IsManuallyAdjusted = 0
                      AND LB.TotalDays < COALESCE (LB.UsedDays, 0)
                      AND EXISTS (SELECT 1
@@ -856,10 +852,9 @@ BEGIN
                       FROM   dbo.LeaveTypes AS LT
                       WHERE  LT.LeaveTypeID = @LeaveTypeId
                              AND LT.IsActive = 1
-                             AND LT.IsPaid = 1
                              AND (LT.CompanyId = @EmployeeCompanyId
                                   OR LT.CompanyId IS NULL))
-              THROW 50045, 'Paid leave type was not found or does not belong to the employee company.', 1;
+              THROW 50045, 'Leave type was not found or does not belong to the employee company.', 1;
        BEGIN TRY
               BEGIN TRANSACTION;
               DECLARE @BalanceID AS INT, @CurrentTotal AS DECIMAL (18, 2), @UsedDays AS DECIMAL (18, 2), @NewTotal AS DECIMAL (18, 2);
@@ -930,25 +925,33 @@ BEGIN
        WHERE  CompanyId = @CompanyId
               AND EndDate = DATEADD(DAY, -1, @YearStart);
        SET @PrevLabel = COALESCE (@PrevLabel, @Year - 1);
-       WITH Calc AS
-       (
-           SELECT LB.BalanceID,
-                  LB.CarriedForwardDays AS OldCarry,
-                  LB.ForfeitedDays AS OldForfeit,
-                  COALESCE(CF.Carry, 0) AS NewCarry,
-                  COALESCE(CF.Forfeit, 0) AS NewForfeit
-           FROM dbo.LeaveBalances AS LB
-           JOIN dbo.Employees AS E ON E.id = LB.EmployeeID AND E.company_id = @CompanyId
-           JOIN dbo.LeaveTypes AS LT ON LT.LeaveTypeID = LB.LeaveTypeID
-                AND (LT.CompanyId = @CompanyId OR LT.CompanyId IS NULL)
-           LEFT JOIN dbo.fn_CarryForwardCalc(@PrevLabel, @CompanyId) AS CF
-                ON CF.EmployeeID = LB.EmployeeID AND CF.LeaveTypeID = LB.LeaveTypeID
-           WHERE LB.Year = @Year
-             AND (@EmployeeId IS NULL OR E.id = @EmployeeId)
-             AND LB.CarriedForwardDays IS NOT NULL
-             AND LB.IsManuallyAdjusted = 0
-             AND LT.IsPaid = 1
-       )
+       WITH Calc
+       AS   (SELECT LB.BalanceID,
+                    LB.CarriedForwardDays AS OldCarry,
+                    LB.ForfeitedDays AS OldForfeit,
+                    COALESCE (CF.Carry, 0) AS NewCarry,
+                    COALESCE (CF.Forfeit, 0) AS NewForfeit
+             FROM   dbo.LeaveBalances AS LB
+                    INNER JOIN
+                    dbo.Employees AS E
+                    ON E.id = LB.EmployeeID
+                       AND E.company_id = @CompanyId
+                    INNER JOIN
+                    dbo.LeaveTypes AS LT
+                    ON LT.LeaveTypeID = LB.LeaveTypeID
+                       AND (LT.CompanyId = @CompanyId
+                            OR LT.CompanyId IS NULL)
+                    LEFT OUTER JOIN
+                    dbo.fn_CarryForwardCalc(@PrevLabel, @CompanyId) AS CF
+                    ON CF.EmployeeID = E.id
+                       AND CF.LeaveTypeID = LT.LeaveTypeID
+                       AND LT.IsPaid = 1
+             WHERE  LB.Year = @Year
+                    AND (@EmployeeId IS NULL
+                         OR E.id = @EmployeeId)
+                    AND LB.CarriedForwardDays IS NOT NULL
+                    AND LB.IsManuallyAdjusted = 0
+                    AND LT.IsPaid = 1)
        UPDATE LB
        SET    LB.TotalDays          = CASE WHEN LB.TotalDays + (C.NewCarry - C.OldCarry) < COALESCE (LB.UsedDays, 0) THEN COALESCE (LB.UsedDays, 0) ELSE LB.TotalDays + (C.NewCarry - C.OldCarry) END,
               LB.CarriedForwardDays = C.NewCarry,
