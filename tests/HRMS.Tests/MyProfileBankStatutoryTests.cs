@@ -229,7 +229,6 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             {
                 EpfNumber = "EPF-123456",
                 SocsoNumber = "SOCSO/789",
-                EisNumber = null,
                 IncomeTaxNumber = "SG 102030",
                 TaxResidencyId = seed.Resident.Id
             },
@@ -242,7 +241,6 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             .SingleAsync(s => s.EmployeeId == seed.Employee.Id && s.DeletedAt == null);
         Assert.Equal("EPF-123456", protector.DecryptForAuthorizedView(created.EncryptedEpfNumber));
         Assert.Equal("SOCSO/789", protector.DecryptForAuthorizedView(created.EncryptedSocsoNumber));
-        Assert.Null(created.EncryptedEisNumber);
         Assert.Equal("SG 102030", protector.DecryptForAuthorizedView(created.EncryptedIncomeTaxNumber));
         Assert.Equal(seed.Resident.Id, created.TaxResidencyId);
 
@@ -259,7 +257,6 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
         Assert.Equal(seed.Resident.Id, getModel.Statutory.TaxResidencyId);
         Assert.Null(getModel.Statutory.EpfNumber);
         Assert.Null(getModel.Statutory.SocsoNumber);
-        Assert.Null(getModel.Statutory.EisNumber);
         Assert.Null(getModel.Statutory.IncomeTaxNumber);
 
         // Partial update keeps existing numbers when fields are blank
@@ -268,7 +265,6 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             "employee",
             new MyProfileModel.StatutoryForm
             {
-                EisNumber = "EIS-555",
                 TaxResidencyId = seed.NonResident.Id
             },
             default));
@@ -277,7 +273,6 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             .SingleAsync(s => s.Id == created.Id);
         Assert.Equal("EPF-123456", protector.DecryptForAuthorizedView(updated.EncryptedEpfNumber));
         Assert.Equal("SOCSO/789", protector.DecryptForAuthorizedView(updated.EncryptedSocsoNumber));
-        Assert.Equal("EIS-555", protector.DecryptForAuthorizedView(updated.EncryptedEisNumber));
         Assert.Equal("SG 102030", protector.DecryptForAuthorizedView(updated.EncryptedIncomeTaxNumber));
         Assert.Equal(seed.NonResident.Id, updated.TaxResidencyId);
 
@@ -301,7 +296,6 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             .SingleAsync(s => s.EmployeeId == seed.Employee.Id && s.DeletedAt == null);
         Assert.Equal("EPF-NEW-1", protector.DecryptForAuthorizedView(revived.EncryptedEpfNumber));
         Assert.Null(revived.EncryptedSocsoNumber);
-        Assert.Null(revived.EncryptedEisNumber);
         Assert.Null(revived.EncryptedIncomeTaxNumber);
         Assert.Equal(seed.Resident.Id, revived.TaxResidencyId);
     }
@@ -396,6 +390,80 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             var afterRevoke = await db.RoleModulePermissions.AsNoTracking()
                 .SingleAsync(p => p.RoleId == employeeRole.Id && p.ModuleId == statutory.Id);
             Assert.False(afterRevoke.CanEdit);
+        }
+        finally
+        {
+            await isolated.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Sql_migration_219_and_220_backfill_socso_and_remove_eis_column_idempotently()
+    {
+        var isolated = new SqlServerFixture();
+        await isolated.InitializeAsync();
+        try
+        {
+            await using var db = isolated.NewContext();
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE dbo.employee_statutory_profiles ADD encrypted_eis_no varbinary(max) NULL;
+                ALTER TABLE dbo.applicant_statutory_info ADD encrypted_eis_no varbinary(max) NULL;
+                """);
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO dbo.employee_statutory_profiles (id, employee_id, encrypted_socso_no, encrypted_eis_no, created_at)
+                VALUES
+                    (1, 101, NULL, 0x45495331, SYSDATETIMEOFFSET()),
+                    (2, 102, 0x534F4332, 0x45495332, SYSDATETIMEOFFSET()),
+                    (3, 103, NULL, NULL, SYSDATETIMEOFFSET());
+
+                INSERT INTO dbo.applicant_statutory_info (application_id, encrypted_socso_no, encrypted_eis_no, created_at)
+                VALUES
+                    (201, NULL, 0x45495331, SYSDATETIMEOFFSET()),
+                    (202, 0x534F4332, 0x45495332, SYSDATETIMEOFFSET()),
+                    (203, NULL, NULL, SYSDATETIMEOFFSET());
+                """);
+
+            static async Task ExecuteScriptBatchesAsync(HrmsDbContext context, string sql)
+            {
+                var batches = System.Text.RegularExpressions.Regex.Split(
+                    sql,
+                    @"^\s*GO\s*(?:--.*)?$",
+                    System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                foreach (var batch in batches.Where(b => !string.IsNullOrWhiteSpace(b)))
+                {
+#pragma warning disable EF1002
+                    await context.Database.ExecuteSqlRawAsync(batch);
+#pragma warning restore EF1002
+                }
+            }
+
+            var root = ModuleAuditNavigationMigrationTests.Root();
+            var migrationSql = await File.ReadAllTextAsync(Path.Combine(root, "Database/219_RemoveEisRegistrationNumber.sql"));
+            var verifySql = await File.ReadAllTextAsync(Path.Combine(root, "Database/220_VerifyRemoveEisRegistrationNumber.sql"));
+
+            await ExecuteScriptBatchesAsync(db, migrationSql);
+            await ExecuteScriptBatchesAsync(db, verifySql);
+            // Re-run to verify idempotency once encrypted_eis_no no longer exists.
+            await ExecuteScriptBatchesAsync(db, migrationSql);
+            await ExecuteScriptBatchesAsync(db, verifySql);
+
+            var empRows = await db.EmployeeStatutoryProfiles.AsNoTracking()
+                .OrderBy(e => e.EmployeeId)
+                .ToListAsync();
+            Assert.Collection(
+                empRows,
+                r => { Assert.Equal(101, r.EmployeeId); Assert.Equal(new byte[] { 0x45, 0x49, 0x53, 0x31 }, r.EncryptedSocsoNumber); },
+                r => { Assert.Equal(102, r.EmployeeId); Assert.Equal(new byte[] { 0x53, 0x4F, 0x43, 0x32 }, r.EncryptedSocsoNumber); },
+                r => { Assert.Equal(103, r.EmployeeId); Assert.Null(r.EncryptedSocsoNumber); });
+
+            var appRows = await db.Set<ApplicantStatutoryInfo>().AsNoTracking()
+                .OrderBy(a => a.ApplicationId)
+                .ToListAsync();
+            Assert.Collection(
+                appRows,
+                r => { Assert.Equal(201, r.ApplicationId); Assert.Equal(new byte[] { 0x45, 0x49, 0x53, 0x31 }, r.EncryptedSocsoNo); },
+                r => { Assert.Equal(202, r.ApplicationId); Assert.Equal(new byte[] { 0x53, 0x4F, 0x43, 0x32 }, r.EncryptedSocsoNo); },
+                r => { Assert.Equal(203, r.ApplicationId); Assert.Null(r.EncryptedSocsoNo); });
         }
         finally
         {

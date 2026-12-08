@@ -1,0 +1,17 @@
+@model HrmsLogin.Pages.Dashboard.EmployeeListModel.EmployeeDirectoryRow
+@{
+    var url = HrmsLogin.Services.ProfileImageService.SafeSource(Model.PhotoUrl);
+    var path = url is not null && Uri.TryCreate(url, UriKind.Absolute, out var source) ? source.AbsolutePath : url;
+    var cleanPath = path?.Split('?', '#')[0];
+    var fileName = System.IO.Path.GetFileNameWithoutExtension(cleanPath)?.ToLowerInvariant();
+    var isPlaceholder = fileName is "default-avatar" or "avatar-default" or "placeholder" or "no-photo"
+        || cleanPath?.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) == true
+        || IsPlaceholderHost(url);
+    static bool IsPlaceholderHost(string? photo) => Uri.TryCreate(photo, UriKind.Absolute, out var uri)
+        && uri.Host is "ui-avatars.com" or "www.ui-avatars.com";
+    var initials = string.Concat(Model.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+}
+<span class="directory-avatar" aria-hidden="true">
+    <span>@(initials.Length > 0 ? initials : "?")</span>
+    @if (url is not null && !isPlaceholder) { <img src="@url" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /> }
+</span>

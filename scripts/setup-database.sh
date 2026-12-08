@@ -171,6 +171,9 @@ run_sql_file Database/215_CalculationGuideModule.sql
 run_sql_file Database/216_MoveCalculationGuideToHrAudit.sql
 run_sql_file Database/214_EnableMyStatutorySelfEdit.sql
 run_sql_file Database/217_RetireGlobalPalettePermission.sql
+run_sql_file Database/219_RemoveEisRegistrationNumber.sql
+run_sql_file Database/221_SplitIcAndPassport.sql
+run_sql_file Database/223_AssetNavigationSections.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql
@@ -230,6 +233,8 @@ run_sql_file Database/121_VerifyOfferApprovalDepartmentRouting.sql
 run_sql_file Database/122_VerifyRetireOnboarding.sql
 run_sql_file Database/134_VerifyRecruitmentFormVersioning.sql
 run_sql_file Database/215_VerifyMyStatutorySelfEdit.sql
+run_sql_file Database/220_VerifyRemoveEisRegistrationNumber.sql
+run_sql_file Database/222_VerifySplitIcAndPassport.sql
 
 port="${MSSQL_PORT:-1434}"
 echo

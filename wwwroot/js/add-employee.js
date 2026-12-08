@@ -326,21 +326,25 @@
     // ---- Duplicate-identity acknowledgement --------------------------------
     // The server only honours the acknowledgement for the identity it was issued
     // for. Mirror that here: editing the identity clears and hides the warning.
-    var identity = form.querySelector("[data-identity-input]");
+    var identityInputs = Array.prototype.slice.call(form.querySelectorAll("[data-identity-input]"));
     var acknowledgement = form.querySelector("[data-duplicate-ack]");
-    if (identity && acknowledgement) {
-        var original = identity.value;
-        identity.addEventListener("input", function () {
-            var changed = identity.value.trim().toUpperCase() !== original.trim().toUpperCase();
-            acknowledgement.hidden = changed;
-            var box = acknowledgement.querySelector("input[type=checkbox]");
-            var token = acknowledgement.querySelector("[data-duplicate-ack-token]");
-            if (changed) {
-                if (box) box.checked = false;
-                if (token) { token.dataset.issued = token.dataset.issued || token.value; token.value = ""; }
-            } else if (token && token.dataset.issued) {
-                token.value = token.dataset.issued; // back to the acknowledged identity; box stays unticked
-            }
+    if (identityInputs.length > 0 && acknowledgement) {
+        var originals = identityInputs.map(function (el) { return el.value.trim().toUpperCase(); });
+        identityInputs.forEach(function (input) {
+            input.addEventListener("input", function () {
+                var changed = identityInputs.some(function (el, idx) {
+                    return el.value.trim().toUpperCase() !== originals[idx];
+                });
+                acknowledgement.hidden = changed;
+                var box = acknowledgement.querySelector("input[type=checkbox]");
+                var token = acknowledgement.querySelector("[data-duplicate-ack-token]");
+                if (changed) {
+                    if (box) box.checked = false;
+                    if (token) { token.dataset.issued = token.dataset.issued || token.value; token.value = ""; }
+                } else if (token && token.dataset.issued) {
+                    token.value = token.dataset.issued; // back to the acknowledged identity; box stays unticked
+                }
+            });
         });
     }
 

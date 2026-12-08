@@ -15,8 +15,9 @@ public static class EmployeeImportColumnMapping
         ["employeename"] = 0, ["fullname"] = 0, ["staffname"] = 0,
         ["joiningdate"] = 5, ["dateofjoining"] = 5, ["startdate"] = 5,
         ["basicsalary"] = 10, ["monthlysalary"] = 10,
-        ["nric"] = 11, ["icnumber"] = 11, ["passportnumber"] = 11,
-        ["dob"] = 12, ["mobileno"] = 13, ["mobilephone"] = 13
+        ["nric"] = 11, ["icnumber"] = 11, ["nricicnumber"] = 11, ["identitynumber"] = 11,
+        ["passportnumber"] = 12, ["passportno"] = 12, ["passport"] = 12,
+        ["dob"] = 13, ["mobileno"] = 14, ["mobilephone"] = 14
     };
     public static int?[] Suggest(EmployeeImportSource source)
     {
@@ -37,6 +38,8 @@ public static class EmployeeImportColumnMapping
             throw new EmployeeRuleException(Loc.T("Choose valid source columns for every mapped field."));
         if (EmployeeImportWorkbook.RequiredColumns.Any(i => mapping[i] == null))
             throw new EmployeeRuleException(Loc.T("Map every required HRMS field before continuing."));
+        if (mapping[11] == null && mapping[12] == null)
+            throw new EmployeeRuleException(Loc.T("Map at least one of NRIC / IC number or Passport number before continuing."));
         if (mapping.Where(i => i.HasValue).Distinct().Count() != mapping.Count(i => i.HasValue))
             throw new EmployeeRuleException(Loc.T("Use each source column only once. Keep login email and personal email mappings separate."));
         return source.Rows.Select(row =>

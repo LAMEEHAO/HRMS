@@ -78,14 +78,21 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
 
             var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct, isInteractiveOnboarding);
 
-            var ciphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity)!;
-            var blindIndex = options?.Identity?.BlindIndex ?? protector.BlindIndex(plan.Identity!);
-            var duplicate = await db.EmployeePersonalProfiles.AnyAsync(p => p.NricOrPassportBlindIndex == blindIndex && p.DeletedAt == null, ct);
-            // The acknowledgement counts only for the identity it was issued for: a token
+            var icCiphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity);
+            var icBlindIndex = options?.Identity?.BlindIndex ?? (plan.Identity != null ? protector.BlindIndex(plan.Identity) : null);
+            var passportCiphertext = options?.Identity?.PassportCiphertext ?? protector.Encrypt(plan.Passport);
+            var passportBlindIndex = options?.Identity?.PassportBlindIndex ?? (plan.Passport != null ? protector.BlindIndex(plan.Passport) : null);
+            var ackKey = protector.CombinedIdentityKey(icBlindIndex, passportBlindIndex)
+                ?? throw new EmployeeRuleException(Loc.T("Enter at least an NRIC / IC number or a passport number."));
+            var duplicate = await db.EmployeePersonalProfiles.AnyAsync(p => p.DeletedAt == null && (
+                (icBlindIndex != null && (p.NricOrPassportBlindIndex == icBlindIndex || p.PassportNoBlindIndex == icBlindIndex))
+                || (passportBlindIndex != null && (p.PassportNoBlindIndex == passportBlindIndex || p.NricOrPassportBlindIndex == passportBlindIndex))
+            ), ct);
+            // The acknowledgement counts only for the identity set it was issued for: a token
             // raised for identity X never lets identity Y through.
             if (duplicate && !(input.AcknowledgeDuplicate
-                    && protector.MatchesDuplicateAcknowledgement(input.DuplicateAcknowledgementToken, blindIndex, lifecycle.CompanyId)))
-                throw new DuplicateIdentityException(protector.DuplicateAcknowledgementToken(blindIndex, lifecycle.CompanyId));
+                    && protector.MatchesDuplicateAcknowledgement(input.DuplicateAcknowledgementToken, ackKey, lifecycle.CompanyId)))
+                throw new DuplicateIdentityException(protector.DuplicateAcknowledgementToken(ackKey, lifecycle.CompanyId));
 
             var runtime = await parameters.GetRuntimeValuesAsync(ct);
             var salaryType = await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
@@ -160,7 +167,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
 
             db.EmployeePersonalProfiles.Add(new EmployeePersonalProfile
             {
-                EmployeeId = e.Id, EncryptedNricOrPassport = ciphertext, NricOrPassportBlindIndex = blindIndex,
+                EmployeeId = e.Id, EncryptedNricOrPassport = icCiphertext, NricOrPassportBlindIndex = icBlindIndex,
+                EncryptedPassportNo = passportCiphertext, PassportNoBlindIndex = passportBlindIndex,
                 PassportExpiryDate = personal.PassportExpiryDate, WorkPassType = personal.WorkPassType,
                 WorkPassExpiryDate = personal.WorkPassExpiryDate, DateOfBirth = personal.DateOfBirth,
                 PlaceOfBirth = personal.PlaceOfBirth,
@@ -186,7 +194,6 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 {
                     EmployeeId = e.Id, EncryptedEpfNumber = options?.Statutory?.EpfNumber ?? protector.Encrypt(statutory.EpfNumber),
                     EncryptedSocsoNumber = options?.Statutory?.SocsoNumber ?? protector.Encrypt(statutory.SocsoNumber),
-                    EncryptedEisNumber = options?.Statutory?.EisNumber ?? protector.Encrypt(statutory.EisNumber),
                     EncryptedIncomeTaxNumber = options?.Statutory?.IncomeTaxNumber ?? protector.Encrypt(statutory.IncomeTaxNumber),
                     TaxResidencyId = statutoryTaxResidency,
                     CreatedAt = Now, CreatedBy = lifecycle.Actor
@@ -411,14 +418,21 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     /// for <paramref name="identityNumber"/> in the active company. Used to decide whether
     /// a re-rendered form may keep the acknowledgement. Never logs or returns the value.
     /// </summary>
-    public bool IsAcknowledgementForIdentity(string? token, string? identityNumber)
+    public bool IsAcknowledgementForIdentity(string? token, string? identityNumber, string? passportNumber = null)
     {
+        if (string.IsNullOrEmpty(token)) return false;
         var identity = Clean(identityNumber)?.ToUpperInvariant();
-        if (string.IsNullOrEmpty(token) || identity == null || !IdentityPattern().IsMatch(identity)) return false;
-        return protector.MatchesDuplicateAcknowledgement(token, protector.BlindIndex(identity), lifecycle.CompanyId);
+        var passport = Clean(passportNumber)?.ToUpperInvariant();
+        if ((identity != null && !IdentityPattern().IsMatch(identity))
+            || (passport != null && !IdentityPattern().IsMatch(passport)))
+            return false;
+        var icIndex = identity != null ? protector.BlindIndex(identity) : null;
+        var passportIndex = passport != null ? protector.BlindIndex(passport) : null;
+        var key = protector.CombinedIdentityKey(icIndex, passportIndex);
+        return key != null && protector.MatchesDuplicateAcknowledgement(token, key, lifecycle.CompanyId);
     }
 
-    private sealed record Plan(string? Identity, bool HasStatutory, string? BankDigits,
+    private sealed record Plan(string? Identity, string? Passport, bool HasStatutory, string? BankDigits,
         List<NewEmployeeEmergencyContact> Emergency, int PrimaryEmergency, List<NewEmployeeDependant> Dependants,
         List<NewEmployeeEducation> Education, List<NewEmployeePreviousEmployment> History);
 
@@ -446,9 +460,22 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
 
         var personal = input.Personal;
         personal.IdentityNumber = Clean(personal.IdentityNumber)?.ToUpperInvariant();
+        personal.PassportNumber = Clean(personal.PassportNumber)?.ToUpperInvariant();
         personal.WorkPassType = Clean(personal.WorkPassType);
-        if (options?.Identity == null && (personal.IdentityNumber == null || !IdentityPattern().IsMatch(personal.IdentityNumber)))
-            throw new EmployeeRuleException(Loc.T("Enter an NRIC or passport number of 5 to 30 letters, digits or hyphens."));
+        var hasPreparedIdentity = options?.Identity is { } prep
+            && ((prep.Ciphertext is { Length: > 0 } && prep.BlindIndex is { Length: > 0 })
+                || (prep.PassportCiphertext is { Length: > 0 } && prep.PassportBlindIndex is { Length: > 0 }));
+        if (!hasPreparedIdentity)
+        {
+            if (personal.IdentityNumber == null && personal.PassportNumber == null)
+                throw new EmployeeRuleException(Loc.T("Enter at least an NRIC / IC number or a passport number."));
+            if (personal.IdentityNumber != null && !IdentityPattern().IsMatch(personal.IdentityNumber))
+                throw new EmployeeRuleException(Loc.T("Enter an NRIC / IC number of 5 to 30 letters, digits or hyphens."));
+            if (personal.PassportNumber != null && !IdentityPattern().IsMatch(personal.PassportNumber))
+                throw new EmployeeRuleException(Loc.T("Enter a passport number of 5 to 30 letters, digits or hyphens."));
+        }
+        if (!personal.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(personal.IdentityNumber, today, out var parsedDob))
+            personal.DateOfBirth = parsedDob;
         if (!personal.DateOfBirth.HasValue || personal.DateOfBirth < Earliest || personal.DateOfBirth >= today)
             throw new EmployeeRuleException(Loc.T("Enter a date of birth in the past."));
 
@@ -467,12 +494,11 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         var statutory = input.Statutory;
         statutory.EpfNumber = Clean(statutory.EpfNumber);
         statutory.SocsoNumber = Clean(statutory.SocsoNumber);
-        statutory.EisNumber = Clean(statutory.EisNumber);
         statutory.IncomeTaxNumber = Clean(statutory.IncomeTaxNumber);
-        foreach (var number in new[] { statutory.EpfNumber, statutory.SocsoNumber, statutory.EisNumber, statutory.IncomeTaxNumber })
+        foreach (var number in new[] { statutory.EpfNumber, statutory.SocsoNumber, statutory.IncomeTaxNumber })
             if (number != null && !StatutoryPattern().IsMatch(number))
                 throw new EmployeeRuleException(Loc.T("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens."));
-        var hasStatutory = options?.Statutory is not null || statutory.EpfNumber != null || statutory.SocsoNumber != null || statutory.EisNumber != null
+        var hasStatutory = options?.Statutory is not null || statutory.EpfNumber != null || statutory.SocsoNumber != null
             || statutory.IncomeTaxNumber != null || statutory.TaxResidencyId.HasValue;
 
         var bank = input.Bank;
@@ -523,6 +549,8 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             row.FullName = Clean(row.FullName);
             row.IcOrPassport = Clean(row.IcOrPassport)?.ToUpperInvariant();
             if (row.FullName == null) continue;
+            if (!row.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(row.IcOrPassport, today, out var depDob))
+                row.DateOfBirth = depDob;
             if (row.DateOfBirth > today || row.DateOfBirth < Earliest)
                 throw new EmployeeRuleException(Loc.T("Enter a valid date of birth for each dependant; it cannot be in the future."));
             if (row.IcOrPassport != null && !IdentityPattern().IsMatch(row.IcOrPassport))
@@ -555,7 +583,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             history.Add(row);
         }
 
-        return new Plan(personal.IdentityNumber, hasStatutory, digits, emergency, primary, dependants, education, history);
+        return new Plan(personal.IdentityNumber, personal.PassportNumber, hasStatutory, digits, emergency, primary, dependants, education, history);
     }
 
     private async Task<long> ResolveOrCreateBankReferenceAsync(string bankName, CancellationToken ct)

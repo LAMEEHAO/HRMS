@@ -169,14 +169,14 @@ public sealed class ModuleSetupModel(
     }
 
     public async Task<IActionResult> OnPostMoveToParentAsync(
-        string roleDashboard, long id, long? newParentId, CancellationToken cancellationToken)
+        string roleDashboard, long id, long? newParentId, CancellationToken cancellationToken, long? afterModuleId = null)
     {
         var gate = await ResolveAccessAsync(roleDashboard, cancellationToken);
         if (gate is not null) return gate;
 
         if (!CanEditStructure) return Forbid();
 
-        var result = await moduleService.MoveToParentAsync(id, newParentId, GetUserId(), CanEditStructure, cancellationToken);
+        var result = await moduleService.MoveToParentAsync(id, newParentId, GetUserId(), CanEditStructure, cancellationToken, afterModuleId);
         SetFlash(result);
         return RedirectToPage("/Dashboard/ModuleSetup", new { roleDashboard, selectedId = id, status = Status, q = Q });
     }

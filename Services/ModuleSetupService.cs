@@ -15,7 +15,7 @@ public interface IModuleSetupService
     Task<ModuleOperationResult> CreateAsync(ModuleSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
     Task<ModuleOperationResult> UpdateAsync(ModuleSaveInput input, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
     Task<ModuleOperationResult> MoveAsync(long id, ModuleMoveDirection direction, long? userId, CancellationToken cancellationToken = default);
-    Task<ModuleOperationResult> MoveToParentAsync(long id, long? newParentId, long? userId, bool canEditStructure, CancellationToken cancellationToken = default);
+    Task<ModuleOperationResult> MoveToParentAsync(long id, long? newParentId, long? userId, bool canEditStructure, CancellationToken cancellationToken = default, long? afterModuleId = null);
     Task<ModuleOperationResult> SetActiveAsync(long id, bool isActive, string? rowVersion, long? userId, CancellationToken cancellationToken = default);
     Task<ModuleOperationResult> ArchiveAsync(long id, string? rowVersion, long? userId, bool canArchive,
         bool moveChildren, long? destinationParentId, bool canEditStructure, CancellationToken cancellationToken = default);
@@ -482,7 +482,7 @@ public sealed partial class ModuleSetupService(
         }, cancellationToken);
 
     public Task<ModuleOperationResult> MoveToParentAsync(
-        long id, long? newParentId, long? userId, bool canEditStructure, CancellationToken cancellationToken = default)
+        long id, long? newParentId, long? userId, bool canEditStructure, CancellationToken cancellationToken = default, long? afterModuleId = null)
     {
         if (!canEditStructure)
             return Task.FromResult(ModuleOperationResult.Fail(Loc.T("You do not have permission to move modules between groups.")));
@@ -495,15 +495,27 @@ public sealed partial class ModuleSetupService(
             var error = ValidatePlacement(all, module, newParentId);
             if (error is not null) return ModuleOperationResult.Fail(error);
             if (module.ParentModuleId == newParentId) return ModuleOperationResult.Ok(id, Loc.T("No change."));
+            var destination = all.Where(m => m.ParentModuleId == newParentId && m.DeletedAt == null)
+                .OrderBy(m => m.SortOrder).ThenBy(m => m.Id).ToList();
+            var insertIndex = destination.Count;
+            if (afterModuleId is { } anchorId)
+            {
+                var anchorIndex = destination.FindIndex(m => m.Id == anchorId && m.ModuleType == module.ModuleType
+                    && ModuleCatalogPolicy.IsVisibleInSetup(m.ModuleCode, db.CompanyAuthorizationEnabled));
+                if (anchorIndex < 0)
+                    return ModuleOperationResult.Fail(Loc.T("The drop target has moved or is unavailable. Refresh the module list and try again."));
+                insertIndex = anchorIndex + 1;
+            }
+
             var oldParent = module.ParentModuleId;
             module.ParentModuleId = newParentId;
-            module.SortOrder = NextSortOrder(all, newParentId, id);
             module.UpdatedAt = DateTimeOffset.UtcNow;
             module.UpdatedBy = userId;
             RenumberParent(all, oldParent, userId);
-            RenumberParent(all, newParentId, userId);
+            destination.Insert(insertIndex, module);
+            RenumberSiblings(destination, userId);
             audit.Record(ModuleAuditAction.Update, id, $"Moved '{module.ModuleName}' to a new parent.",
-                new { moduleId = id, fromParentId = oldParent, toParentId = newParentId });
+                new { moduleId = id, fromParentId = oldParent, toParentId = newParentId, afterModuleId });
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return ModuleOperationResult.Conflict(); }
             return ModuleOperationResult.Ok(id, Loc.T("{0} was moved.", module.ModuleName));

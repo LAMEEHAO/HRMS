@@ -68,7 +68,7 @@
                 </a>
                 @if (Model.CanEdit && !node.IsArchived)
                 {
-                    <span class="ms-drag-handle" draggable="true" data-ms-drag title="@L["Drag to an adjacent module of the same type"]" aria-hidden="true">@await Html.PartialAsync("_ModuleSetupIcon", "grip")</span>
+                    <span class="ms-drag-handle" draggable="true" data-ms-drag title="@(Model.CanEditStructure && !isGroup ? L["Drag to reorder or move this page to another group"] : L["Drag to an adjacent module of the same type"])" aria-hidden="true">@await Html.PartialAsync("_ModuleSetupIcon", "grip")</span>
                 }
             </div>
             @if (node.Children.Count > 0)
@@ -155,6 +155,14 @@
             {
                 <form method="post" asp-page-handler="Move" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" data-ms-drag-form hidden>
                     <input type="hidden" name="id" /><input type="hidden" name="direction" />
+                </form>
+            }
+            @if (canStructure)
+            {
+                <form method="post" asp-page-handler="MoveToParent" asp-route-roleDashboard="@roleDashboard" asp-route-status="@Model.Status" asp-route-q="@Model.Q" data-ms-drag-parent-form hidden>
+                    <input type="hidden" name="id" />
+                    <input type="hidden" name="newParentId" />
+                    <input type="hidden" name="afterModuleId" />
                 </form>
             }
             <ul class="ms-sidebar-preview" data-ms-sidebar-preview hidden aria-label="@L["Sidebar preview"]">

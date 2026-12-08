@@ -34,7 +34,10 @@ BEGIN TRY
         THROW 55503, 'Duplicate audit code/route registrations exist. Review manually.', 1;
     IF EXISTS(SELECT 1 FROM @menus s JOIN dbo.modules m WITH (UPDLOCK,HOLDLOCK) ON m.module_code=s.code OR m.route_slug=s.slug
        JOIN dbo.modules p ON p.module_code=s.parent
-       WHERE m.module_code<>s.code OR ISNULL(m.route_slug,'')<>s.slug OR m.parent_module_id<>p.id OR m.parent_module_id IS NULL
+       WHERE m.module_code<>s.code OR ISNULL(m.route_slug,'')<>s.slug OR m.parent_module_id IS NULL
+         OR (m.parent_module_id<>p.id AND NOT (s.code='ASSET_AUDIT_TRAIL' AND EXISTS (
+             SELECT 1 FROM dbo.modules section WHERE section.id=m.parent_module_id AND section.parent_module_id=p.id
+               AND section.module_code='ASSET_OFFBOARDING_AUDIT' AND section.module_type='GROUP' AND section.deleted_at IS NULL)))
          OR m.module_type<>'PAGE' OR m.deleted_at IS NOT NULL OR m.is_active<>1)
         THROW 55503, 'An audit code/route collides with an archived or differently owned module. Review manually.', 1;
     IF EXISTS(SELECT 1 FROM @menus s WHERE s.reused=1 AND NOT EXISTS(SELECT 1 FROM dbo.modules WHERE module_code=s.code AND route_slug=s.slug))
@@ -42,9 +45,12 @@ BEGIN TRY
 
     INSERT dbo.modules(module_code,module_name,parent_module_id,description,sort_order,is_active,module_type,route_slug,icon_key,
         supports_create,supports_edit,supports_delete,supports_approve,supports_export,is_sensitive,is_system,workspace_scope,data_scope,created_at)
-    SELECT s.code,N'Audit Trail',p.id,N'Read-only recorded activity with independently assigned audit viewing rights.',990,1,'PAGE',s.slug,'history',
+    SELECT s.code,N'Audit Trail',COALESCE(section.id,p.id),N'Read-only recorded activity with independently assigned audit viewing rights.',
+        CASE WHEN section.id IS NULL THEN 990 ELSE 20 END,1,'PAGE',s.slug,'history',
         0,0,0,0,0,1,0,'COMPANY','COMPANY',@now
     FROM @menus s JOIN dbo.modules p ON p.module_code=s.parent
+    LEFT JOIN dbo.modules section ON s.code='ASSET_AUDIT_TRAIL' AND section.parent_module_id=p.id
+        AND section.module_code='ASSET_OFFBOARDING_AUDIT' AND section.module_type='GROUP' AND section.deleted_at IS NULL
     WHERE s.reused=0 AND NOT EXISTS(SELECT 1 FROM dbo.modules WITH(UPDLOCK,HOLDLOCK) WHERE module_code=s.code OR route_slug=s.slug);
 
     -- Align viewing capabilities, not stored grants. Existing CanViewSensitive=false remains false.

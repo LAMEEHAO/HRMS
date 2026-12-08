@@ -69,6 +69,8 @@ public sealed class AddEmployeeModel(
     public string? CurrentLeaderLabel { get; private set; }
     public bool ShowDuplicateAcknowledgement { get; private set; }
     public bool CanOpenEmployeeList { get; private set; }
+    public bool InPopup => Request.Query["popup"] == "1";
+    public string? PopupDestination { get; private set; }
     /// <summary>User groups the signed-in user may give (server-filtered; re-checked on POST).</summary>
     public IReadOnlyList<GrantableUserGroup> UserGroups { get; private set; } = [];
 
@@ -145,7 +147,15 @@ public sealed class AddEmployeeModel(
             var warnings = new[] { result.Warning, result.LoginWarning, setupWarning }.Where(w => !string.IsNullOrWhiteSpace(w)).ToArray();
             WarningMessage = warnings.Length == 0 ? null : string.Join(" ", warnings);
             if (await CanOpenEmployeeListAsync(ct))
-                return RedirectToPage("/Dashboard/EmployeeList", new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id = result.EmployeeId });
+            {
+                var detailRoute = new { roleDashboard = Definition.Slug, scope = "company", mode = "details", id = result.EmployeeId };
+                if (InPopup)
+                {
+                    PopupDestination = Url.Page("/Dashboard/EmployeeList", detailRoute);
+                    if (PopupDestination is not null) return Page();
+                }
+                return RedirectToPage("/Dashboard/EmployeeList", detailRoute);
+            }
             // An add-only user has no Employee List access; stay here rather than land on a 403.
             return RedirectToPage(new { roleDashboard = Definition.Slug });
         }
@@ -195,7 +205,7 @@ public sealed class AddEmployeeModel(
     private void KeepAcknowledgementOnlyForSameIdentity()
     {
         if (!string.IsNullOrEmpty(Input.DuplicateAcknowledgementToken)
-            && creation.IsAcknowledgementForIdentity(Input.DuplicateAcknowledgementToken, Input.Personal.IdentityNumber))
+            && creation.IsAcknowledgementForIdentity(Input.DuplicateAcknowledgementToken, Input.Personal.IdentityNumber, Input.Personal.PassportNumber))
         {
             ShowDuplicateAcknowledgement = true;
             return;

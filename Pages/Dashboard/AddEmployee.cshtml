@@ -1,7 +1,15 @@
 @page "/Dashboard/{roleDashboard}/add-employee"
 @model HrmsLogin.Pages.Dashboard.AddEmployeeModel
 @{
+    if (Model.PopupDestination is { } destination)
+    {
+        Layout = null;
+        <a href="@destination" data-add-employee-result>@L["View employee"]</a>
+        return;
+    }
+
     Layout = "_DashboardLayout";
+    ViewData["EmbeddedForm"] = Model.InPopup;
     ViewData["Title"] = L["Add Employee"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "employee-list";
@@ -11,7 +19,14 @@
     var educationLevels = Model.Ref("EDUCATION_LEVEL").ToList();
 }
 
+@if (Model.InPopup)
+{
+    <link rel="stylesheet" href="~/css/employee-directory.css" asp-append-version="true" />
+}
 <div class="dashboard-enter company-page setup-page employee-management-page add-employee-page">
+    @if (!Model.InPopup)
+    {
+
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]">
         <a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a>
         <span>›</span><span>@L["Employee Management"]</span>
@@ -35,6 +50,7 @@
             </div>
         }
     </header>
+    }
 
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
     {
@@ -154,8 +170,9 @@
 
         <section class="content-card add-employee-card" id="personal" aria-labelledby="personal-title">
             <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="personal-title">@L["Personal"]</h2></div></header>
-            <div class="company-form-grid">
-                <label><span>@L["NRIC / passport no."] <b>*</b></span><input asp-for="Input.Personal.IdentityNumber" type="text" required autocomplete="off" spellcheck="false" maxlength="30" pattern="[A-Za-z0-9\-]{5,30}" data-identity-input /><small>@L["5 to 30 letters, digits or hyphens. Saved encrypted."]</small><span asp-validation-for="Input.Personal.IdentityNumber" class="field-validation-message"></span></label>
+            <div class="company-form-grid" data-ic-dob-group>
+                <label><span>@L["NRIC / IC no."]</span><input asp-for="Input.Personal.IdentityNumber" type="text" autocomplete="off" spellcheck="false" maxlength="30" pattern="[A-Za-z0-9\-]{5,30}" placeholder="@L["e.g. 900101-14-1234"]" data-identity-input data-ic-source /><small>@L["Enter IC and/or Passport below. 12-digit Malaysian IC auto-fills date of birth."]</small><span asp-validation-for="Input.Personal.IdentityNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Passport no."]</span><input asp-for="Input.Personal.PassportNumber" type="text" autocomplete="off" spellcheck="false" maxlength="30" pattern="[A-Za-z0-9\-]{5,30}" placeholder="@L["e.g. A12345678"]" data-identity-input /><small>@L["5 to 30 letters, digits or hyphens. Saved encrypted."]</small><span asp-validation-for="Input.Personal.PassportNumber" class="field-validation-message"></span></label>
                 @if (Model.ShowDuplicateAcknowledgement)
                 {
                     @* The token names the identity that raised the warning; the server rejects it for any other identity. *@
@@ -165,7 +182,7 @@
                         <label class="recruitment-check"><input asp-for="Input.AcknowledgeDuplicate" /><span>@L["I reviewed the possible rehire / duplicate-identity warning for this NRIC / passport number."]</span></label>
                     </div>
                 }
-                <label><span>@L["Date of birth"] <b>*</b></span><input asp-for="Input.Personal.DateOfBirth" type="date" required /><span asp-validation-for="Input.Personal.DateOfBirth" class="field-validation-message"></span></label>
+                <label><span>@L["Date of birth"] <b>*</b></span><input asp-for="Input.Personal.DateOfBirth" type="date" required data-dob-target /><span asp-validation-for="Input.Personal.DateOfBirth" class="field-validation-message"></span></label>
                 <label><span>@L["Passport expiry"]</span><input asp-for="Input.Personal.PassportExpiryDate" type="date" /><span asp-validation-for="Input.Personal.PassportExpiryDate" class="field-validation-message"></span></label>
                 <label><span>@L["Work pass type"]</span><input asp-for="Input.Personal.WorkPassType" autocomplete="off" /><span asp-validation-for="Input.Personal.WorkPassType" class="field-validation-message"></span></label>
                 <label><span>@L["Work pass expiry"]</span><input asp-for="Input.Personal.WorkPassExpiryDate" type="date" /><span asp-validation-for="Input.Personal.WorkPassExpiryDate" class="field-validation-message"></span></label>
@@ -195,7 +212,6 @@
             <div class="company-form-grid">
                 <label><span>@L["EPF number"]</span><input asp-for="Input.Statutory.EpfNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.EpfNumber" class="field-validation-message"></span></label>
                 <label><span>@L["SOCSO number"]</span><input asp-for="Input.Statutory.SocsoNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.SocsoNumber" class="field-validation-message"></span></label>
-                <label><span>@L["EIS number"]</span><input asp-for="Input.Statutory.EisNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.EisNumber" class="field-validation-message"></span></label>
                 <label><span>@L["Income tax number"]</span><input asp-for="Input.Statutory.IncomeTaxNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.IncomeTaxNumber" class="field-validation-message"></span></label>
                 <label><span>@L["Tax residency"]</span><select asp-for="Input.Statutory.TaxResidencyId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("TAX_RESIDENCY")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
             </div>
@@ -255,25 +271,25 @@
                 <div data-repeat-rows>
                     @for (var i = 0; i < Model.Input.Dependants.Count; i++)
                     {
-                        <article class="add-employee-row" data-repeat-row>
+                        <article class="add-employee-row" data-repeat-row data-ic-dob-group>
                             <header><h4>@L["Dependant"] <span data-row-number>@(i + 1)</span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"] @(i + 1)">@L["Remove"]</button></header>
                             <div class="company-form-grid">
                                 <label><span>@L["Full name"]</span><input asp-for="Input.Dependants[i].FullName" autocomplete="off" /><span asp-validation-for="Input.Dependants[i].FullName" class="field-validation-message"></span></label>
                                 <label><span>@L["Relationship"]</span><select asp-for="Input.Dependants[i].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                                <label><span>@L["Date of birth"]</span><input asp-for="Input.Dependants[i].DateOfBirth" type="date" /><span asp-validation-for="Input.Dependants[i].DateOfBirth" class="field-validation-message"></span></label>
-                                <label><span>@L["IC / passport"]</span><input asp-for="Input.Dependants[i].IcOrPassport" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Dependants[i].IcOrPassport" class="field-validation-message"></span></label>
+                                <label><span>@L["Date of birth"]</span><input asp-for="Input.Dependants[i].DateOfBirth" type="date" data-dob-target /><span asp-validation-for="Input.Dependants[i].DateOfBirth" class="field-validation-message"></span></label>
+                                <label><span>@L["IC / passport"]</span><input asp-for="Input.Dependants[i].IcOrPassport" type="text" autocomplete="off" spellcheck="false" data-ic-source /><span asp-validation-for="Input.Dependants[i].IcOrPassport" class="field-validation-message"></span></label>
                             </div>
                         </article>
                     }
                 </div>
                 <template data-repeat-template>
-                    <article class="add-employee-row" data-repeat-row>
+                    <article class="add-employee-row" data-repeat-row data-ic-dob-group>
                         <header><h4>@L["Dependant"] <span data-row-number></span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"]">@L["Remove"]</button></header>
                         <div class="company-form-grid">
                             <label><span>@L["Full name"]</span><input type="text" id="Input_Dependants___index____FullName" name="Input.Dependants[__index__].FullName" maxlength="200" autocomplete="off" /></label>
                             <label><span>@L["Relationship"]</span><select id="Input_Dependants___index____RelationshipId" name="Input.Dependants[__index__].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                            <label><span>@L["Date of birth"]</span><input type="date" id="Input_Dependants___index____DateOfBirth" name="Input.Dependants[__index__].DateOfBirth" /></label>
-                            <label><span>@L["IC / passport"]</span><input type="text" id="Input_Dependants___index____IcOrPassport" name="Input.Dependants[__index__].IcOrPassport" maxlength="30" autocomplete="off" spellcheck="false" /></label>
+                            <label><span>@L["Date of birth"]</span><input type="date" id="Input_Dependants___index____DateOfBirth" name="Input.Dependants[__index__].DateOfBirth" data-dob-target /></label>
+                            <label><span>@L["IC / passport"]</span><input type="text" id="Input_Dependants___index____IcOrPassport" name="Input.Dependants[__index__].IcOrPassport" maxlength="30" autocomplete="off" spellcheck="false" data-ic-source /></label>
                         </div>
                     </article>
                 </template>
@@ -379,17 +395,18 @@
         <footer class="add-employee-footer">
             @if (Model.CanOpenEmployeeList)
             {
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">@L["Cancel"]</a>
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company" data-employee-popup-close>@L["Cancel"]</a>
             }
             else
             {
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Cancel"]</a>
             }
-            <button class="dashboard-button company-primary-button" type="submit" data-add-employee-submit>@L["Add employee"]</button>
+            <button class="dashboard-button company-primary-button" type="submit" data-add-employee-submit>@await Html.PartialAsync("_DirectoryIcon", "plus") @L["Add employee"]</button>
         </footer>
     </form>
 </div>
 
 @section Scripts {
+    <script src="~/js/ic-dob.js" asp-append-version="true"></script>
     <script src="~/js/add-employee.js" asp-append-version="true"></script>
 }

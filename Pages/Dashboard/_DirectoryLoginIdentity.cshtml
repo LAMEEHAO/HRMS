@@ -1,0 +1,22 @@
+@model HrmsLogin.Pages.Dashboard.EmployeeListModel.EmployeeDirectoryRow
+<div class="employee-identity-copy">
+    <div class="directory-employee-name">
+        <strong title="@Model.FullName">@Model.FullName</strong>
+        @if (Model.LoginAccessStyle != "linked")
+        {
+            <span class="employee-login-badge @Model.LoginAccessStyle directory-account-icon" tabindex="0" aria-label="@Model.LoginAccessLabel" title="@Model.LoginAccessLabel">
+                @await Html.PartialAsync("_DirectoryIcon", "info")
+            </span>
+        }
+    </div>
+    <small class="employee-account-meta"><span>@Model.EmployeeNo</span>
+        @if (Model.WorkEmail is not null)
+        {
+            <span>·</span><a href="mailto:@Model.WorkEmail" title="@Model.WorkEmail">@Model.WorkEmail</a>
+            <button class="directory-copy" type="button" data-directory-copy="@Model.WorkEmail" aria-label="@L["Copy work email"]">
+                <span class="directory-copy-default">@await Html.PartialAsync("_DirectoryIcon", "copy")</span>
+                <span class="directory-copy-success">@await Html.PartialAsync("_DirectoryIcon", "check")</span>
+            </button>
+        }
+    </small>
+</div>

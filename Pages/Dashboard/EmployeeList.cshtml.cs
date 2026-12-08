@@ -55,6 +55,9 @@ public sealed class EmployeeListModel(
         return Page();
     }
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
+    public int RowsPerPage => _pageSize;
+    public DateOnly DirectoryToday => _today;
+    public static IReadOnlyList<int> PageSizeOptions { get; } = [10, 20, 25, 50, 100];
     private long _companyId;
     private DateOnly _today = DateOnly.FromDateTime(DateTime.UtcNow);
     private long? _managerEmployeeId;
@@ -225,6 +228,8 @@ public sealed class EmployeeListModel(
     [BindProperty(SupportsGet = true)] public long? EmploymentTypeFilter { get; set; }
     [BindProperty(SupportsGet = true)] public int PageNumber { get; set; } = 1;
 
+    [BindProperty(SupportsGet = true)] public int? PageSize { get; set; }
+
     public IDictionary<string, string> DirectoryRoutes(string? view = null, int? pageNumber = null)
     {
         var values = new Dictionary<string, string>
@@ -237,15 +242,19 @@ public sealed class EmployeeListModel(
         };
         foreach (var (key, value) in new (string, object?)[] { (nameof(Search), Search), (nameof(BranchFilter), BranchFilter),
             (nameof(DepartmentFilter), DepartmentFilter), (nameof(PositionFilter), PositionFilter), (nameof(JobGradeFilter), JobGradeFilter),
-            (nameof(EmploymentTypeFilter), EmploymentTypeFilter), (nameof(ConfirmationDue), ConfirmationDue ? "true" : null) })
+            (nameof(EmploymentTypeFilter), EmploymentTypeFilter), (nameof(ConfirmationDue), ConfirmationDue ? "true" : null), (nameof(PageSize), PageSize) })
             if (value is not null) values[key] = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!;
         return values;
     }
 
     [BindProperty] public EmployeeInput Input { get; set; } = new();
 
+    public bool InPopup => Request.Query["popup"] == "1";
+    public string? PopupDestination { get; private set; }
+
     [TempData] public string? SuccessMessage { get; set; }
     [TempData] public string? ErrorMessage { get; set; }
+    [TempData] public bool LoginUpdatedInPopup { get; set; }
 
     public async Task<IActionResult> OnGetAsync(
         string roleDashboard,
@@ -264,7 +273,7 @@ public sealed class EmployeeListModel(
         if (accessResult is not null) return accessResult;
 
         RuntimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
-        _pageSize = RuntimeParameters.DefaultPageSize;
+        _pageSize = PageSize is int size && PageSizeOptions.Contains(size) ? size : RuntimeParameters.DefaultPageSize;
         await LoadReferenceDataAsync(cancellationToken);
         await LoadListAsync(cancellationToken);
 
@@ -329,10 +338,11 @@ public sealed class EmployeeListModel(
         if (IsTeamScope || !CanEdit) return Forbid();
 
         RuntimeParameters = await systemParameters.GetRuntimeValuesAsync(cancellationToken);
-        _pageSize = RuntimeParameters.DefaultPageSize;
+        _pageSize = PageSize is int size && PageSizeOptions.Contains(size) ? size : RuntimeParameters.DefaultPageSize;
         NormalizeInput();
         // GET-only directory filters are not part of the employee edit payload.
         ModelState.Remove(nameof(Status));
+        ModelState.Remove(nameof(PageSize));
         // Generated/HR-controlled values are never trusted from hidden or read-only inputs.
         ModelState.Remove("Input.EmployeeNo");
         ModelState.Remove("Input.JobGradeId");
@@ -399,6 +409,11 @@ public sealed class EmployeeListModel(
             SelectedEmployee = await FindRowAsync(Input.Id, cancellationToken);
             return Page();
         }
+        if (InPopup)
+        {
+            PopupDestination = Url.Page("/Dashboard/EmployeeList", DirectoryRoutes());
+            if (PopupDestination is not null) return Page();
+        }
         return RedirectToDirectory(roleDashboard, scope);
     }
 
@@ -414,6 +429,7 @@ public sealed class EmployeeListModel(
         try
         {
             var result = await existingLogins.CreateAsync(id, CreateLogin, User, cancellationToken);
+            LoginUpdatedInPopup = InPopup;
             SuccessMessage = Loc.T("Login account created for {0} in group {1}.", result.Email, result.GroupName)
                 + (result.Setup == SetupLinkResult.Sent ? " " + Loc.T("A password setup link, valid for 48 hours, was sent to that address.") : string.Empty);
             if (result.Setup != SetupLinkResult.Sent)
@@ -442,6 +458,7 @@ public sealed class EmployeeListModel(
         try
         {
             await accountAdministration.SetEnabledAsync(id, enabled, User, cancellationToken);
+            LoginUpdatedInPopup = InPopup;
             SuccessMessage = enabled ? Loc.T("The login account is active and unlocked.") : Loc.T("The login account is disabled.");
         }
         catch (EmployeeRuleException exception)
@@ -485,6 +502,7 @@ public sealed class EmployeeListModel(
         try
         {
             await accountAdministration.UnlockAsync(id, User, cancellationToken);
+            LoginUpdatedInPopup = InPopup;
             SuccessMessage = Loc.T("The login account is unlocked.");
         }
         catch (EmployeeRuleException exception)
@@ -497,6 +515,7 @@ public sealed class EmployeeListModel(
     private IActionResult RedirectToLoginCard(long id)
     {
         var routes = DirectoryRoutes();
+        if (InPopup) routes["popup"] = "1";
         routes["mode"] = "details";
         routes["id"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return RedirectToPage("/Dashboard/EmployeeList", null, routes, "employee-login");
@@ -770,6 +789,7 @@ public sealed class EmployeeListModel(
             EmploymentTypeName = value.EmploymentType != null ? value.EmploymentType.ValueName : Loc.T("Not assigned"),
             EmploymentTypeId = value.EmploymentTypeId,
             EmploymentStatusName = value.EmploymentStatus != null ? value.EmploymentStatus.ValueName : (value.IsActive ? Loc.T("Currently employed") : Loc.T("Inactive")),
+            EmploymentStatusCode = value.EmploymentStatus != null ? value.EmploymentStatus.ValueCode : null,
             CanReactivate = !value.IsActive || (value.EmploymentStatus != null && value.EmploymentStatus.ValueCode == "NOTICE"),
             StatusId = value.StatusId,
             SuperiorId = value.SuperiorId,
@@ -1020,6 +1040,7 @@ public sealed class EmployeeListModel(
         public string EmploymentTypeName { get; init; } = string.Empty;
         public long? StatusId { get; init; }
         public string EmploymentStatusName { get; init; } = string.Empty;
+        public string? EmploymentStatusCode { get; init; }
         public bool CanReactivate { get; init; }
         public long? SuperiorId { get; init; }
         public DateOnly DateOfJoining { get; init; }

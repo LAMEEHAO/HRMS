@@ -217,7 +217,7 @@ public sealed partial class RecruitmentService
             !string.IsNullOrWhiteSpace(input.FullName),
             !string.IsNullOrWhiteSpace(input.PersonalEmail),
             !string.IsNullOrWhiteSpace(input.MobileNo),
-            !string.IsNullOrWhiteSpace(input.IdentityNumber),
+            !string.IsNullOrWhiteSpace(input.IdentityNumber) || !string.IsNullOrWhiteSpace(input.PassportNumber),
             input.DateOfBirth.HasValue,
             !string.IsNullOrWhiteSpace(input.Address),
             input.BankId.HasValue,
@@ -240,9 +240,21 @@ public sealed partial class RecruitmentService
             throw new RecruitmentFieldRuleException("Input.MobileNo", Loc.T("Enter a valid mobile phone number."));
         if (string.IsNullOrWhiteSpace(input.Address))
             throw new RecruitmentFieldRuleException("Input.Address", Loc.T("Residential address is required."));
-        if (string.IsNullOrWhiteSpace(input.IdentityNumber) || !System.Text.RegularExpressions.Regex.IsMatch(input.IdentityNumber.Trim(), "^[A-Za-z0-9-]{5,30}$"))
-            throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Enter a valid identity card / passport number (5–30 characters)."));
         var today = await TodayAsync(ct);
+        if (!input.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(input.IdentityNumber, today, out var detectedDob))
+        {
+            input.DateOfBirth = detectedDob;
+            if (!input.Age.HasValue)
+                input.Age = MalaysianNricParser.CalculateAge(detectedDob, today);
+        }
+        var hasIc = !string.IsNullOrWhiteSpace(input.IdentityNumber);
+        var hasPassport = !string.IsNullOrWhiteSpace(input.PassportNumber);
+        if (!hasIc && !hasPassport)
+            throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Provide at least an NRIC / IC number or a passport number."));
+        if (hasIc && !System.Text.RegularExpressions.Regex.IsMatch(input.IdentityNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"))
+            throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Enter a valid NRIC / IC number (5–30 characters)."));
+        if (hasPassport && !System.Text.RegularExpressions.Regex.IsMatch(input.PassportNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"))
+            throw new RecruitmentFieldRuleException("Input.PassportNumber", Loc.T("Enter a valid passport number (5–30 characters)."));
         if (!input.DateOfBirth.HasValue || input.DateOfBirth.Value >= today || input.DateOfBirth.Value < new DateOnly(1900, 1, 1))
             throw new RecruitmentFieldRuleException("Input.DateOfBirth", Loc.T("Enter a valid date of birth."));
         var resolvedBankId = await ResolveBankIdAsync(input.BankName, input.BankId, application.AppliedCompanyId, ct);
@@ -280,8 +292,28 @@ public sealed partial class RecruitmentService
         personal.PermanentAddress = string.IsNullOrWhiteSpace(permRaw) || permRaw == personal.Address.Trim() || permRaw == currentCombined
             ? currentCombined
             : permCombined;
-        personal.EncryptedNricOrPassport = protector.Encrypt(input.IdentityNumber.Trim().ToUpperInvariant());
-        personal.NricOrPassportBlindIndex = protector.BlindIndex(input.IdentityNumber.Trim().ToUpperInvariant());
+        if (hasIc)
+        {
+            var normalizedIc = input.IdentityNumber!.Trim().ToUpperInvariant();
+            personal.EncryptedNricOrPassport = protector.Encrypt(normalizedIc);
+            personal.NricOrPassportBlindIndex = protector.BlindIndex(normalizedIc);
+        }
+        else
+        {
+            personal.EncryptedNricOrPassport = null;
+            personal.NricOrPassportBlindIndex = null;
+        }
+        if (hasPassport)
+        {
+            var normalizedPassport = input.PassportNumber!.Trim().ToUpperInvariant();
+            personal.EncryptedPassportNo = protector.Encrypt(normalizedPassport);
+            personal.PassportNoBlindIndex = protector.BlindIndex(normalizedPassport);
+        }
+        else
+        {
+            personal.EncryptedPassportNo = null;
+            personal.PassportNoBlindIndex = null;
+        }
         personal.DateOfBirth = input.DateOfBirth;
         personal.PassportExpiryDate = input.PassportExpiryDate;
         personal.WorkPassType = input.WorkPassType?.Trim();
@@ -334,7 +366,6 @@ public sealed partial class RecruitmentService
         if (createStatutory) db.Add(statutory);
         if (!string.IsNullOrWhiteSpace(input.EpfNo)) statutory.EncryptedEpfNo = protector.Encrypt(input.EpfNo.Trim());
         if (!string.IsNullOrWhiteSpace(input.SocsoNo)) statutory.EncryptedSocsoNo = protector.Encrypt(input.SocsoNo.Trim());
-        if (!string.IsNullOrWhiteSpace(input.EisNo)) statutory.EncryptedEisNo = protector.Encrypt(input.EisNo.Trim());
         if (!string.IsNullOrWhiteSpace(input.IncomeTaxNo)) statutory.EncryptedIncomeTaxNo = protector.Encrypt(input.IncomeTaxNo.Trim());
         statutory.TaxResidencyId = input.TaxResidencyId;
         statutory.BankId = resolvedBankId;
@@ -413,7 +444,9 @@ public sealed partial class RecruitmentService
             if (!dep.Id.HasValue) db.Add(depEntity);
             depEntity.FullName = dep.FullName!.Trim();
             depEntity.RelationshipId = dep.RelationshipId;
-            depEntity.DateOfBirth = dep.DateOfBirth;
+            depEntity.DateOfBirth = !dep.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(dep.IcOrPassport, today, out var depDob)
+                ? depDob
+                : dep.DateOfBirth;
             if (!string.IsNullOrWhiteSpace(dep.IcOrPassport))
                 depEntity.EncryptedIcOrPassport = protector.Encrypt(dep.IcOrPassport.Trim().ToUpperInvariant());
             Stamp(depEntity, !dep.Id.HasValue);
@@ -618,6 +651,7 @@ public sealed partial class RecruitmentService
             input.PersonalEmail = personal.PersonalEmail;
             input.MobileNo = personal.MobileNo;
             input.IdentityNumber = UnprotectPersonal(personal.EncryptedNricOrPassport);
+            input.PassportNumber = UnprotectPersonal(personal.EncryptedPassportNo);
             input.DateOfBirth = personal.DateOfBirth;
             input.PassportExpiryDate = personal.PassportExpiryDate;
             input.WorkPassType = personal.WorkPassType;
@@ -653,7 +687,6 @@ public sealed partial class RecruitmentService
                 input.BankAccountNumber = UnprotectPersonal(statutory.EncryptedBankAccountNo) ?? statutory.BankAccountNoLast4;
                 input.EpfNo = UnprotectPersonal(statutory.EncryptedEpfNo);
                 input.SocsoNo = UnprotectPersonal(statutory.EncryptedSocsoNo);
-                input.EisNo = UnprotectPersonal(statutory.EncryptedEisNo);
                 input.IncomeTaxNo = UnprotectPersonal(statutory.EncryptedIncomeTaxNo);
                 input.TaxResidencyId = statutory.TaxResidencyId;
             }
@@ -706,6 +739,7 @@ public sealed partial class RecruitmentService
                         input.MobileNo = snapshot.MobileNo ?? input.MobileNo;
                         input.HomePhone = snapshot.HomePhone;
                         input.IdentityNumber = snapshot.IdentityNumber ?? input.IdentityNumber;
+                        input.PassportNumber = snapshot.PassportNumber ?? input.PassportNumber;
                         input.OldIdentityCardNo = snapshot.OldIdentityCardNo;
                         input.DateOfBirth = snapshot.DateOfBirth ?? input.DateOfBirth;
                         input.Age = snapshot.Age;
@@ -722,7 +756,6 @@ public sealed partial class RecruitmentService
                         input.EpfNo = snapshot.EpfNo ?? input.EpfNo;
                         input.SocsoNo = snapshot.SocsoNo ?? input.SocsoNo;
                         input.IncomeTaxNo = snapshot.IncomeTaxNo ?? input.IncomeTaxNo;
-                        input.EisNo = snapshot.EisNo ?? input.EisNo;
                         input.TaxResidencyId = snapshot.TaxResidencyId ?? input.TaxResidencyId;
                         input.BankId = snapshot.BankId ?? input.BankId;
                         input.BankName = snapshot.BankName ?? input.BankName;

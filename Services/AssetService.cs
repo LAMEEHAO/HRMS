@@ -42,9 +42,9 @@ public sealed class AssetService(HrmsDbContext db, INavigationPermissionService 
 {
     public static readonly IReadOnlyDictionary<string,string> Sections = new Dictionary<string,string>
     {
-        ["asset-dashboard"]="Asset Dashboard", ["assets"]="Assets",
+        ["asset-dashboard"]="Overview", ["assets"]="Asset register",
         ["asset-assignments"]="Assignments & Returns", ["asset-maintenance"]="Maintenance",
-        ["asset-setup"]="Asset Setup", ["my-assets"]="My Assets", ["team-assets"]="Team Assets"
+        ["asset-setup"]="Settings", ["my-assets"]="My Assets", ["team-assets"]="Team Assets"
     };
     public static readonly string[] Statuses = ["AVAILABLE","ASSIGNED","UNDER_MAINTENANCE","DAMAGED","LOST","RETIRED","DISPOSED"];
     public long CompanyId => company.RequireCompanyId();

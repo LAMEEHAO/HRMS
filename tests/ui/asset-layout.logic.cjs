@@ -8,7 +8,7 @@ test('all shared asset pages load the established versioned stylesheet after the
   const view = read('Pages/Dashboard/Assets.cshtml');
   assert.match(view, /Layout\s*=\s*"_DashboardLayout"/);
   assert.match(view, /<link rel="stylesheet" href="~\/css\/assets\.css" asp-append-version="true"\s*\/>/);
-  assert.ok(view.indexOf('href="~/css/assets.css"') < view.indexOf('class="company-page setup-page asset-page"'));
+  assert.ok(view.indexOf('href="~/css/assets.css"') < view.indexOf('class="company-page setup-page asset-page'));
   assert.equal((view.match(/href="~\/css\/assets\.css"/g) || []).length, 1);
   for (const section of ['asset-dashboard', 'assets', 'asset-assignments', 'asset-maintenance', 'asset-setup'])
     assert.ok(view.includes(`Model.Section == "${section}"`));

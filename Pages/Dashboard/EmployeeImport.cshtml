@@ -3,27 +3,36 @@
 @model HrmsLogin.Pages.Dashboard.EmployeeImportModel
 @{
     Layout = "_DashboardLayout";
+    ViewData["EmbeddedForm"] = Model.InPopup;
     ViewData["Title"] = L["Import employees"].Value;
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "employee-list";
     var role = Model.Definition.Slug;
 }
 <link rel="stylesheet" href="~/css/employee-import.css" asp-append-version="true" />
+@if (Model.InPopup)
+{
+    <link rel="stylesheet" href="~/css/employee-directory.css" asp-append-version="true" />
+}
 <div class="dashboard-enter company-page setup-page employee-management-page employee-import-page">
+    @if (!Model.InPopup)
+    {
+
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Employee Management"]</span><span>›</span><strong>@L["Import employees"]</strong></nav>
     <header class="page-heading company-page-heading">
         <div><span class="page-kicker">@L["Employee onboarding"]</span><h1>@L["Import employees"]</h1><p>@L["Review a completed candidate form or import a group of employees from Excel."]</p></div>
         @if (Model.CanOpenEmployeeList) { <div class="company-heading-actions"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">@L["Employee list"]</a></div> }
     </header>
+    }
     @if (Model.ErrorMessage != null) { <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div> }
     <ol class="import-steps" aria-label="@L["Import steps"]"><li><span>1</span> @L["Upload Excel"]</li><li><span>2</span> @L["Review details"]</li><li><span>3</span> @L["Preview & confirm"]</li></ol>
     <section class="content-card import-upload" aria-labelledby="upload-title">
         <div class="import-upload-copy"><span class="page-kicker">@L["Start here"]</span><h2 id="upload-title">@L["Choose the right template"]</h2><p><strong>@L["For candidates:"]</strong> @L["download the organized employee information form. Each candidate fills one workbook and returns it to HR. Upload it here, then complete employment, salary and optional login details."]</p>
-            <a class="dashboard-button company-primary-button" asp-page-handler="CandidateTemplate" asp-route-roleDashboard="@role" data-smooth-navigation="off">@L["↓ Download candidate form"]</a>
+            <a class="dashboard-button company-primary-button" asp-route-popup="@Model.PopupRoute" asp-page-handler="CandidateTemplate" asp-route-roleDashboard="@role" data-smooth-navigation="off">@L["↓ Download candidate form"]</a>
             <p><strong>@L["For HR bulk entry:"]</strong> @L["keep one employee per row, or upload an existing spreadsheet and match its columns. Existing employees are never overwritten."]</p>
-            <a class="dashboard-button company-cancel-button" asp-page-handler="Template" asp-route-roleDashboard="@role" download="Employee-import-template.xlsx">@L["↓ Download bulk template"]</a>
+            <a class="dashboard-button company-cancel-button" asp-route-popup="@Model.PopupRoute" asp-page-handler="Template" asp-route-roleDashboard="@role" download="Employee-import-template.xlsx">@L["↓ Download bulk template"]</a>
         </div>
-        <form method="post" enctype="multipart/form-data" asp-page-handler="Upload" asp-route-roleDashboard="@role" class="import-upload-form">
+        <form method="post" enctype="multipart/form-data" asp-route-popup="@Model.PopupRoute" asp-page-handler="Upload" asp-route-roleDashboard="@role" class="import-upload-form">
             <label for="Workbook">@L["Excel workbook"] <span>@L[".xlsx · up to 2 MB · 100 employees"]</span></label>
             <input asp-for="Workbook" type="file" accept=".xlsx" required />
             <p>@L["Uploading creates a private preview only. Employee, salary and login records are added after you confirm."]</p>
@@ -32,11 +41,11 @@
     </section>
     @if (Model.Preview is { } preview)
     {
-        <section class="content-card import-preview" aria-labelledby="preview-title">
+        <section class="content-card import-preview" aria-labelledby="preview-title" data-import-completed="@(preview.Batch.Status == "Completed" ? "true" : null)">
             <header class="import-section-heading"><div><span class="page-kicker">@L[preview.Batch.Status]</span><h2 id="preview-title">@(preview.Batch.Status == "Completed" ? L["Import complete"] : L["Review your import"])</h2><p>@(preview.Batch.RowCount == 1 ? L["{0} employee row", preview.Batch.RowCount] : L["{0} employee rows", preview.Batch.RowCount]) · @L["Uploaded {0}", Model.DisplayTime(preview.Batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")]</p></div><span class="import-count">@(preview.Batch.RowCount == 1 ? L["{0} row", preview.Batch.RowCount] : L["{0} rows", preview.Batch.RowCount])</span></header>
             @if (preview.Batch.Status == "Preview" && preview.Mapping is { CandidateForm:false } mappingPayload)
             {
-                <form method="post" asp-page-handler="Mapping" asp-route-roleDashboard="@role" class="import-mapping-form">
+                <form method="post" asp-route-popup="@Model.PopupRoute" asp-page-handler="Mapping" asp-route-roleDashboard="@role" class="import-mapping-form">
                     <input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" />
                     <h3>@L["Match your columns"]</h3>
                     <p>@L["Worksheet:"] <strong>@mappingPayload.Source.SheetName</strong>. @L["Review suggested matches. Each source column can be used once. Unselected columns are ignored, including passwords. Dates must be YYYY-MM-DD or Excel dates; code fields still require valid HRMS codes from the template's Reference sheet."]</p>
@@ -58,13 +67,13 @@
             }
             @if (preview.Batch.Status == "Preview" && preview.Mapping is { CandidateForm:true } candidate)
             {
-                <form method="post" asp-page-handler="HrDetails" asp-route-roleDashboard="@role" class="import-mapping-form">
+                <form method="post" asp-route-popup="@Model.PopupRoute" asp-page-handler="HrDetails" asp-route-roleDashboard="@role" class="import-mapping-form">
                     <input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" />
                     <h3>@L["Candidate information"]</h3><p>@L["Review the submitted details below. Correct personal details in the candidate workbook and upload again if needed."]</p>
                     <dl class="import-candidate-data">@foreach(var (field,_,label) in EmployeeCandidateForm.Fields) { <div><dt>@label.TrimEnd(' ','*')</dt><dd>@(string.IsNullOrWhiteSpace(candidate.Source.Rows[0].Cells[field]) ? "—" : candidate.Source.Rows[0].Cells[field])</dd></div> }</dl>
                     <h3>@L["HR employment & account details"]</h3><p>@L["These fields are completed by HR. Choose current-company codes from the lists. Leave both login fields blank to create an employee record without a login. Required fields are marked *."]</p>
                     <div class="import-mapping-grid">
-                    @for(var field=0;field<33;field++)
+                    @for(var field=0;field<EmployeeImportWorkbook.Headers.Length;field++)
                     {
                         if(!EmployeeCandidateForm.HrFields.Contains(field)) { <input type="hidden" name="HrValues[@field]" value="" /> continue; }
                         var required=EmployeeImportWorkbook.RequiredColumns.Contains(field);
@@ -93,12 +102,12 @@
                     </tbody></table>
                 </div>
                 <div class="import-confirm-area">
-                    <form method="post" asp-page-handler="Confirm" asp-route-roleDashboard="@role">
+                    <form method="post" asp-route-popup="@Model.PopupRoute" asp-page-handler="Confirm" asp-route-roleDashboard="@role">
                         <input type="hidden" asp-for="BatchId" /><input type="hidden" asp-for="RowVersion" />
                         <label class="import-confirm-check"><input asp-for="ConfirmReviewed" required disabled="@(!preview.CanConfirm)" /> <span>@L["I reviewed all rows, salary amounts and optional login details, and approve creating these employees in the current company."]</span></label>
                         <button class="dashboard-button company-primary-button" type="submit" disabled="@(!preview.CanConfirm)">@(preview.Batch.RowCount == 1 ? L["Confirm import · {0} employee", preview.Batch.RowCount] : L["Confirm import · {0} employees", preview.Batch.RowCount])</button>
                     </form>
-                    <form method="post" asp-page-handler="Cancel" asp-route-roleDashboard="@role"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">@L["Cancel preview"]</button></form>
+                    <form method="post" asp-route-popup="@Model.PopupRoute" asp-page-handler="Cancel" asp-route-roleDashboard="@role"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">@L["Cancel preview"]</button></form>
                 </div>
             }
             else if (preview.Batch.Status == "Completed")
@@ -109,13 +118,13 @@
                 </tbody></table></div>
             }
             else if (preview.Batch.Status == "Preview")
-            { <form method="post" asp-page-handler="Cancel" asp-route-roleDashboard="@role" class="import-confirm-area"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">@L["Cancel upload"]</button></form> }
+            { <form method="post" asp-route-popup="@Model.PopupRoute" asp-page-handler="Cancel" asp-route-roleDashboard="@role" class="import-confirm-area"><input type="hidden" name="BatchId" value="@Model.BatchId" /><input type="hidden" name="RowVersion" value="@Model.RowVersion" /><button class="dashboard-button company-cancel-button" type="submit">@L["Cancel upload"]</button></form> }
             else { <p class="import-explanation">@L["This preview is {0}. Its uploaded data has been removed. No employee records were created from it.", L[preview.Batch.Status].Value.ToLowerInvariant()]</p> }
         </section>
     }
     <section class="content-card import-history" aria-labelledby="history-title">
         <header class="import-section-heading"><div><span class="page-kicker">@L["Your activity"]</span><h2 id="history-title">@L["Recent imports"]</h2><p>@L["Your last 20 uploads in this company. Completed imports remain here for reference."]</p></div></header>
         @if (Model.History.Count == 0) { <div class="import-empty"><strong>@L["No imports yet"]</strong><p>@L["Start by downloading the Excel template above."]</p></div> }
-        else { <div class="import-table-scroll"><table class="company-table"><thead><tr><th scope="col">@L["Uploaded"]</th><th scope="col">@L["Rows"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>@foreach (var batch in Model.History) { <tr><td>@Model.DisplayTime(batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")</td><td>@batch.RowCount</td><td><span class="import-status @(batch.Status == "Completed" ? "is-ready" : "")">@L[batch.Status]</span></td><td><a asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@role" asp-route-id="@batch.Id">@(batch.Status == "Preview" ? L["Review preview"] : L["View outcome"]) →</a></td></tr> }</tbody></table></div> }
+        else { <div class="import-table-scroll"><table class="company-table"><thead><tr><th scope="col">@L["Uploaded"]</th><th scope="col">@L["Rows"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>@foreach (var batch in Model.History) { <tr><td>@Model.DisplayTime(batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")</td><td>@batch.RowCount</td><td><span class="import-status @(batch.Status == "Completed" ? "is-ready" : "")">@L[batch.Status]</span></td><td><a asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@role" asp-route-id="@batch.Id" asp-route-popup="@Model.PopupRoute">@(batch.Status == "Preview" ? L["Review preview"] : L["View outcome"]) →</a></td></tr> }</tbody></table></div> }
     </section>
 </div>

@@ -18,15 +18,15 @@ public static class EmployeeImportWorkbook
     public static readonly string[] Headers = [
         "Full name", "Preferred name", "Branch code", "Position code", "Supervisor employee no",
         "Hire date", "Employment type code", "Status code", "Probation end date", "Confirmation date",
-        "Basic monthly salary", "Identity number", "Date of birth", "Mobile number", "Personal email",
+        "Basic monthly salary", "NRIC / IC number", "Passport number", "Date of birth", "Mobile number", "Personal email",
         "Current address", "Permanent address", "Home phone", "Gender code", "Nationality code",
-        "Race code", "Religion code", "Marital status code", "EPF number", "SOCSO number", "EIS number",
+        "Race code", "Religion code", "Marital status code", "EPF number", "SOCSO number",
         "Income tax number", "Tax residency code", "Bank code", "Account holder", "Account number",
         "Login email", "Login group code"
     ];
-    public static readonly HashSet<int> RequiredColumns = [0, 2, 3, 5, 6, 7, 10, 11, 12, 13];
-    internal static readonly HashSet<int> Dates = [5, 8, 9, 12];
-    internal static readonly HashSet<int> TextOnly = [11, 13, 17, 23, 24, 25, 26, 30];
+    public static readonly HashSet<int> RequiredColumns = [0, 2, 3, 5, 6, 7, 10, 13, 14];
+    internal static readonly HashSet<int> Dates = [5, 8, 9, 13];
+    internal static readonly HashSet<int> TextOnly = [11, 12, 14, 18, 24, 25, 26, 30];
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -172,7 +172,7 @@ public static class EmployeeImportWorkbook
                 """));
             var instructions = new[] {
                 new[] { "Employee import — new records only", "Instructions" },
-                new[] { "Required columns", string.Join(", ", RequiredColumns.Order().Select(i => Headers[i])) },
+                new[] { "Required columns", string.Join(", ", RequiredColumns.Order().Select(i => Headers[i])) + ", plus NRIC / IC number or Passport number" },
                 new[] { "Dates", "Use YYYY-MM-DD. Probation needs a probation end date; Confirmed needs a confirmation date." },
                 new[] { "Codes", "Use the active company's codes on Reference. Department and grade follow the position. Employee numbers are generated." },
                 new[] { "Identity, phone, bank and statutory numbers", "Keep as Text. Do not use formulas, macros, external links or merged cells." },

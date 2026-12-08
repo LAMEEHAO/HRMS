@@ -40,7 +40,8 @@ public sealed partial class RecruitmentService
     }
     private async Task ValidateDuplicatesAsync(RecruitmentInput i,CancellationToken ct)
     {
-        var index=string.IsNullOrWhiteSpace(i.IdentityNumber)?null:protector.BlindIndex(i.IdentityNumber);
+        var icIndex=string.IsNullOrWhiteSpace(i.IdentityNumber)?null:protector.BlindIndex(i.IdentityNumber);
+        var passportIndex=string.IsNullOrWhiteSpace(i.PassportNumber)?null:protector.BlindIndex(i.PassportNumber);
         var email=RecruitmentRules.Email(i.PersonalEmail);
         // One email per vacancy, irrespective of headcount or record status.
         // Retained/archived records and legacy profiles also reserve their email.
@@ -52,17 +53,20 @@ public sealed partial class RecruitmentService
         var candidates=await (from a in db.Set<JobApplication>() join p in db.Set<ApplicantPersonalDetail>() on a.Id equals p.ApplicationId
             where a.AppliedCompanyId==Company&&a.Id!=i.Id&&a.DeletedAt==null&&p.DeletedAt==null
             join status in db.ReferenceValues on a.StatusId equals status.Id
-            select new {a.VacancyId,Status=status.ValueCode,p.PersonalEmail,p.MobileNo,p.NricOrPassportBlindIndex}).ToListAsync(ct);
+            select new {a.VacancyId,Status=status.ValueCode,p.PersonalEmail,p.MobileNo,p.NricOrPassportBlindIndex,p.PassportNoBlindIndex}).ToListAsync(ct);
         var matches=candidates.Where(p=>(email.Length>0&&RecruitmentRules.Email(p.PersonalEmail)==email)
             ||(phone.Length>0&&RecruitmentRules.Phone(p.MobileNo)==phone)
-            ||(index!=null&&p.NricOrPassportBlindIndex!=null&&index.SequenceEqual(p.NricOrPassportBlindIndex))).ToList();
+            ||(icIndex!=null&&((p.NricOrPassportBlindIndex!=null&&icIndex.SequenceEqual(p.NricOrPassportBlindIndex))||(p.PassportNoBlindIndex!=null&&icIndex.SequenceEqual(p.PassportNoBlindIndex))))
+            ||(passportIndex!=null&&((p.PassportNoBlindIndex!=null&&passportIndex.SequenceEqual(p.PassportNoBlindIndex))||(p.NricOrPassportBlindIndex!=null&&passportIndex.SequenceEqual(p.NricOrPassportBlindIndex))))).ToList();
         if(matches.Any(p=>p.VacancyId==i.VacancyId&&((p.Status is not ("REJECTED" or "WITHDRAWN"))||settings?.AllowReapplication==false)))throw new EmployeeRuleException(publicCompany.HasValue
             ?"An application may already exist. Contact the recruitment team for help."
             :"This person already has an application for this vacancy. Open the existing record.");
         if(!publicCompany.HasValue && matches.Count>0&&!i.AcknowledgeRecruitmentDuplicate)
             throw new EmployeeRuleException(Loc.T("Possible previous applicant: another application matches this email, phone or identity. Review and acknowledge before saving."));
-        if(!publicCompany.HasValue&&index!=null&&!i.AcknowledgeRecruitmentDuplicate
-            &&await db.Employees.AnyAsync(e=>e.CompanyId==Company&&e.DeletedAt==null&&db.EmployeePersonalProfiles.Any(p=>p.EmployeeId==e.Id&&p.DeletedAt==null&&p.NricOrPassportBlindIndex==index),ct))
+        if(!publicCompany.HasValue&&(icIndex!=null||passportIndex!=null)&&!i.AcknowledgeRecruitmentDuplicate
+            &&await db.Employees.AnyAsync(e=>e.CompanyId==Company&&e.DeletedAt==null&&db.EmployeePersonalProfiles.Any(p=>p.EmployeeId==e.Id&&p.DeletedAt==null&&(
+                (icIndex!=null&&(p.NricOrPassportBlindIndex==icIndex||p.PassportNoBlindIndex==icIndex))
+                ||(passportIndex!=null&&(p.PassportNoBlindIndex==passportIndex||p.NricOrPassportBlindIndex==passportIndex)))),ct))
             throw new EmployeeRuleException(Loc.T("This identity matches an employee. Review the possible rehire and acknowledge before saving."));
     }
     private async Task ValidateVacancyAsync(JobVacancy v,Position p,RecruitmentInput i,string oldStatus,CancellationToken ct)

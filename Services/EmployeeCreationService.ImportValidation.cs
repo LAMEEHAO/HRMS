@@ -21,8 +21,12 @@ public sealed partial class EmployeeCreationService
         await ValidateEmploymentAsync(input, today, ct);
         await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
         await lifecycle.EmployeeNumberPrefixAsync(ct);
-        if (await db.EmployeePersonalProfiles.AsNoTracking().AnyAsync(p => p.DeletedAt == null
-            && p.NricOrPassportBlindIndex == protector.BlindIndex(plan.Identity!), ct))
+        var icBlindIndex = plan.Identity != null ? protector.BlindIndex(plan.Identity) : null;
+        var passportBlindIndex = plan.Passport != null ? protector.BlindIndex(plan.Passport) : null;
+        if (await db.EmployeePersonalProfiles.AsNoTracking().AnyAsync(p => p.DeletedAt == null && (
+            (icBlindIndex != null && (p.NricOrPassportBlindIndex == icBlindIndex || p.PassportNoBlindIndex == icBlindIndex))
+            || (passportBlindIndex != null && (p.PassportNoBlindIndex == passportBlindIndex || p.NricOrPassportBlindIndex == passportBlindIndex))
+        ), ct))
             throw new EmployeeRuleException(Loc.T("Identity matches an existing employee. Review it individually; imports cannot acknowledge duplicate identities."));
         if (input.Statutory.TaxResidencyId.HasValue)
             await lifecycle.ValidateReferenceAsync(input.Statutory.TaxResidencyId, "TAX_RESIDENCY", ct);

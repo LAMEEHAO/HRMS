@@ -23,7 +23,7 @@ public sealed class DevelopmentProtectedDataRepairTests(SqlServerFixture fixture
         var unknown = new byte[] { 1, 2, 3, 4 };
         var personal = new EmployeePersonalProfile { Id = 1, EmployeeId = 1, EncryptedNricOrPassport = Bytes("TEST-NRIC-001"), NricOrPassportBlindIndex = Bytes("BLIND-001"), CreatedAt = now };
         var bank = new EmployeeBankAccount { Id = 1, EmployeeId = 1, AccountHolderName = "Synthetic Alice", EncryptedAccountNumber = Bytes("TEST-BANK-0001"), AccountNumberLast4 = "0001", CreatedAt = now };
-        var statutory = new EmployeeStatutoryProfile { Id = 1, EmployeeId = 1, EncryptedEpfNumber = Bytes("TEST-EPF-001"), EncryptedSocsoNumber = Bytes("TEST-SOCSO-001"), EncryptedEisNumber = Bytes("TEST-EIS-001"), EncryptedIncomeTaxNumber = Bytes("TEST-TAX-001"), CreatedAt = now };
+        var statutory = new EmployeeStatutoryProfile { Id = 1, EmployeeId = 1, EncryptedEpfNumber = Bytes("TEST-EPF-001"), EncryptedSocsoNumber = Bytes("TEST-SOCSO-001"), EncryptedIncomeTaxNumber = Bytes("TEST-TAX-001"), CreatedAt = now };
         var dependent = new EmployeeDependent { Id = 1, EmployeeId = 1, FullName = "Synthetic dependant", EncryptedIcOrPassport = Bytes("TEST-DEPENDENT-001"), CreatedAt = now };
         var realRecord = new EmployeeStatutoryProfile { Id = 2, EmployeeId = 2, EncryptedEpfNumber = real, EncryptedSocsoNumber = unknown, CreatedAt = now };
         var wrongOwner = new EmployeeBankAccount { Id = 2, EmployeeId = 500, AccountHolderName = "Not original seed", EncryptedAccountNumber = Bytes("TEST-BANK-0002"), CreatedAt = now };
@@ -37,11 +37,10 @@ public sealed class DevelopmentProtectedDataRepairTests(SqlServerFixture fixture
         Assert.Equal(Bytes("TEST-EPF-001"), (await db.EmployeeStatutoryProfiles.AsNoTracking().SingleAsync(s => s.Id == 1)).EncryptedEpfNumber);
         env.EnvironmentName = "Development";
         var service = new DevelopmentProtectedDataRepair(db, protector, env);
-        Assert.Equal(7, await service.RepairAsync());
+        Assert.Equal(6, await service.RepairAsync());
         var s = await db.EmployeeStatutoryProfiles.AsNoTracking().SingleAsync(s => s.Id == 1);
         Assert.Equal("TEST-EPF-001", protector.DecryptForAuthorizedView(s.EncryptedEpfNumber));
         Assert.Equal("TEST-SOCSO-001", protector.DecryptForAuthorizedView(s.EncryptedSocsoNumber));
-        Assert.Equal("TEST-EIS-001", protector.DecryptForAuthorizedView(s.EncryptedEisNumber));
         Assert.Equal("TEST-TAX-001", protector.DecryptForAuthorizedView(s.EncryptedIncomeTaxNumber));
         Assert.NotEqual(Bytes("TEST-EPF-001"), s.EncryptedEpfNumber);
         var p = await db.EmployeePersonalProfiles.AsNoTracking().SingleAsync(p => p.Id == 1);

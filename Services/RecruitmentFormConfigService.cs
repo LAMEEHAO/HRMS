@@ -505,7 +505,8 @@ public sealed class RecruitmentFormConfigService(
                 new() { Key = "PersonalEmail", DefaultLabel = "Personal Email Address", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required candidate contact" },
                 new() { Key = "MobileNo", DefaultLabel = "Mobile Phone Number", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required candidate contact" },
                 new() { Key = "HomePhone", DefaultLabel = "Home Contact Number", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
-                new() { Key = "IdentityNumber", DefaultLabel = "Identity Card No. (New) / Passport No.", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required statutory identification" },
+                new() { Key = "IdentityNumber", DefaultLabel = "NRIC / IC No. (New)", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false, LockVisible = true, LockRequired = false, LockReason = "At least NRIC or Passport number is required for statutory identification" },
+                new() { Key = "PassportNumber", DefaultLabel = "Passport No.", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false, LockVisible = true, LockRequired = false, LockReason = "At least NRIC or Passport number is required for statutory identification" },
                 new() { Key = "OldIdentityCardNo", DefaultLabel = "Identity Card No. (Old, if applicable)", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
                 new() { Key = "DateOfBirth", DefaultLabel = "Date of Birth", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = true, LockVisible = true, LockRequired = true, LockReason = "Required statutory age verification" },
                 new() { Key = "PlaceOfBirth", DefaultLabel = "Place of Birth", Section = "Section 1: Personal Data", IsVisible = true, IsRequired = false },
@@ -530,7 +531,6 @@ public sealed class RecruitmentFormConfigService(
                 new() { Key = "EpfNo", DefaultLabel = "EPF No. (KWSP)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
                 new() { Key = "SocsoNo", DefaultLabel = "SOCSO No. (PERKESO)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
                 new() { Key = "IncomeTaxNo", DefaultLabel = "Income Tax No. (LHDN)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
-                new() { Key = "EisNo", DefaultLabel = "EIS No. (SIP)", Section = "Bank & Statutory Details", IsVisible = true, IsRequired = false },
 
                 // Section 2: Family Data
                 new() { Key = "FamilyParticulars", DefaultLabel = "Family particulars (Parents, Spouse, Siblings & Children)", Section = "Section 2: Family Data", IsVisible = true, IsRequired = false },

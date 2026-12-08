@@ -21,10 +21,13 @@ BEGIN TRY
     IF (SELECT COUNT(*) FROM dbo.modules WITH(UPDLOCK,HOLDLOCK) WHERE module_code='ASSET_MANAGEMENT' AND module_type='GROUP' AND is_active=1 AND deleted_at IS NULL)<>1
         THROW 55603,'An active unique Asset Management parent is required.',1;
     SELECT @parent=id FROM dbo.modules WHERE module_code='ASSET_MANAGEMENT';
+    DECLARE @section bigint=(SELECT id FROM dbo.modules WHERE parent_module_id=@parent
+        AND module_code='ASSET_OFFBOARDING_AUDIT' AND module_type='GROUP' AND deleted_at IS NULL);
     IF (SELECT COUNT(*) FROM dbo.modules WITH(UPDLOCK,HOLDLOCK) WHERE module_code='ASSET_EXIT_CLEARANCE' OR route_slug='asset-exit-clearance')>1
         THROW 55604,'Conflicting Exit Clearance menu registrations exist.',1;
     IF EXISTS(SELECT 1 FROM dbo.modules WHERE (module_code='ASSET_EXIT_CLEARANCE' OR route_slug='asset-exit-clearance') AND
-        (module_code<>'ASSET_EXIT_CLEARANCE' OR ISNULL(route_slug,'')<>'asset-exit-clearance' OR ISNULL(parent_module_id,0)<>@parent OR
+        (module_code<>'ASSET_EXIT_CLEARANCE' OR ISNULL(route_slug,'')<>'asset-exit-clearance' OR
+         ISNULL(parent_module_id,0) NOT IN (@parent, COALESCE(@section,@parent)) OR
          module_type<>'PAGE' OR is_active<>1 OR deleted_at IS NOT NULL OR supports_create<>1 OR supports_edit<>1 OR supports_approve<>1 OR
          supports_delete<>0 OR supports_export<>0 OR workspace_scope<>'COMPANY' OR data_scope<>'COMPANY'))
         THROW 55605,'Existing clearance registration has unexpected ownership or capabilities. Review manually.',1;
@@ -75,7 +78,7 @@ BEGIN TRY
     IF NOT EXISTS(SELECT 1 FROM dbo.modules WHERE module_code='ASSET_EXIT_CLEARANCE')
         INSERT dbo.modules(module_code,module_name,parent_module_id,description,sort_order,is_active,module_type,route_slug,icon_key,
             supports_create,supports_edit,supports_delete,supports_approve,supports_export,is_sensitive,is_system,workspace_scope,data_scope,created_at)
-        VALUES('ASSET_EXIT_CLEARANCE',N'Exit Clearance',@parent,N'Employee asset returns and authorized departure clearance.',70,1,'PAGE','asset-exit-clearance','clipboard-check',
+        VALUES('ASSET_EXIT_CLEARANCE',N'Exit Clearance',COALESCE(@section,@parent),N'Employee asset returns and authorized departure clearance.',CASE WHEN @section IS NULL THEN 70 ELSE 10 END,1,'PAGE','asset-exit-clearance','clipboard-check',
             1,1,0,1,0,0,0,'COMPANY','COMPANY',SYSDATETIMEOFFSET());
     IF @permissions<>(SELECT * FROM dbo.role_module_permissions ORDER BY id FOR JSON PATH,INCLUDE_NULL_VALUES)
         THROW 55607,'Existing permissions changed unexpectedly. Rolled back.',1;

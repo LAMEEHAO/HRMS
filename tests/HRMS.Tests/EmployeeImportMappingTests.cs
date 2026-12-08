@@ -12,23 +12,23 @@ public sealed class EmployeeImportMappingUnitTests
     {
         var original = EmployeeImportWorkbookTests.Cells();
         var source = new EmployeeImportSource("Staff", EmployeeImportWorkbook.Headers.Reverse().Append("Unrelated notes").ToArray(),
-            [new(7, original.Reverse().Append("Do not import this").ToArray(), Enumerable.Repeat<string?>("inlineStr",34).ToArray())], false);
+            [new(7, original.Reverse().Append("Do not import this").ToArray(), Enumerable.Repeat<string?>("inlineStr",EmployeeImportWorkbook.Headers.Length + 1).ToArray())], false);
         var row = Assert.Single(EmployeeImportColumnMapping.Apply(source, EmployeeImportColumnMapping.Suggest(source)));
         Assert.Equal(7,row.Number); Assert.Equal(original,row.Cells); Assert.DoesNotContain("Do not import this",row.Cells);
     }
     private static EmployeeImportSource Source(string[]? headers = null) => new("Staff", headers ?? EmployeeImportWorkbook.Headers,
-        [new(2, EmployeeImportWorkbookTests.Cells(), Enumerable.Repeat<string?>("inlineStr", 33).ToArray())], false);
+        [new(2, EmployeeImportWorkbookTests.Cells(), Enumerable.Repeat<string?>("inlineStr", EmployeeImportWorkbook.Headers.Length).ToArray())], false);
     [Fact]
     public void Suggestions_are_reviewable_and_ambiguous_or_email_headings_are_not_guessed()
     {
-        var headers = EmployeeImportWorkbook.Headers.ToArray(); headers[0] = "Employee Name"; headers[11] = "NRIC"; headers[14] = "Email";
-        var map = EmployeeImportColumnMapping.Suggest(Source(headers)); Assert.Equal(0, map[0]); Assert.Equal(11, map[11]); Assert.Null(map[14]); Assert.Equal(31, map[31]);
+        var headers = EmployeeImportWorkbook.Headers.ToArray(); headers[0] = "Employee Name"; headers[11] = "NRIC"; headers[15] = "Email";
+        var map = EmployeeImportColumnMapping.Suggest(Source(headers)); Assert.Equal(0, map[0]); Assert.Equal(11, map[11]); Assert.Null(map[15]); Assert.Equal(31, map[31]);
         headers[1] = "Staff name"; Assert.Null(EmployeeImportColumnMapping.Suggest(Source(headers))[0]);
     }
     [Fact]
     public void Required_duplicate_and_out_of_range_mappings_are_rejected()
     {
-        var map = Enumerable.Range(0, 33).Select(i => (int?)i).ToArray();
+        var map = Enumerable.Range(0, EmployeeImportWorkbook.Headers.Length).Select(i => (int?)i).ToArray();
         map[0] = null; Assert.Throws<EmployeeRuleException>(() => EmployeeImportColumnMapping.Apply(Source(), map));
         map[0] = 1; Assert.Throws<EmployeeRuleException>(() => EmployeeImportColumnMapping.Apply(Source(), map));
         map[0] = 999; Assert.Throws<EmployeeRuleException>(() => EmployeeImportColumnMapping.Apply(Source(), map));
@@ -60,6 +60,12 @@ public sealed class EmployeeImportMappingUnitTests
         Assert.Throws<EmployeeRuleException>(() => EmployeeImportColumnMapping.Apply(source, map));
         source.Rows[0].Types[11] = "inlineStr"; source.Rows[0].Types[5] = "n"; source.Rows[0].Cells[5] = new DateTime(2026,10,1).ToOADate().ToString(System.Globalization.CultureInfo.InvariantCulture);
         var mapped = EmployeeImportColumnMapping.Apply(source, map).Single(); Assert.Equal("2026-10-01", mapped.Cells[5]); Assert.Equal("", mapped.Cells[31]);
+
+        var passportOnlyMap = EmployeeImportColumnMapping.Suggest(source);
+        passportOnlyMap[11] = null;
+        Assert.Single(EmployeeImportColumnMapping.Apply(source, passportOnlyMap));
+        passportOnlyMap[12] = null;
+        Assert.Throws<EmployeeRuleException>(() => EmployeeImportColumnMapping.Apply(source, passportOnlyMap));
     }
 }
 

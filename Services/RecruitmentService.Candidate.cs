@@ -443,11 +443,11 @@ public sealed partial class RecruitmentService
             return t.Length > 4 ? new string('*', t.Length - 4) + t[^4..] : new string('*', t.Length);
         }
         input.IdentityNumber = MaskTrailing4(input.IdentityNumber);
+        input.PassportNumber = MaskTrailing4(input.PassportNumber);
         input.BankAccountNumber = MaskTrailing4(input.BankAccountNumber);
         input.EpfNo = MaskTrailing4(input.EpfNo);
         input.SocsoNo = MaskTrailing4(input.SocsoNo);
         input.IncomeTaxNo = MaskTrailing4(input.IncomeTaxNo);
-        input.EisNo = MaskTrailing4(input.EisNo);
 
         var employment = await db.ReferenceValues.Where(r => r.Id == v.EmploymentTypeId).Select(r => r.ValueName).SingleOrDefaultAsync(ct);
         var documentCount = await db.Set<ApplicantDocument>().CountAsync(d => d.ApplicationId == app.Id && d.DeletedAt == null, ct);
@@ -785,7 +785,7 @@ public sealed partial class RecruitmentService
     }, ct);
 
     private static void ClearPreHire(RecruitmentInput i)
-    { i.IdentityNumber = i.EpfNo = i.SocsoNo = i.EisNo = i.IncomeTaxNo = i.WorkPassType = null; i.DateOfBirth = i.PassportExpiryDate = i.WorkPassExpiryDate = null; i.TaxResidencyId = i.GenderId = i.RaceId = i.ReligionId = i.NationalityId = i.MaritalStatusId = null; i.BankId = null; i.BankAccountNumber = i.BankAccountHolderName = null; }
+    { i.IdentityNumber = i.PassportNumber = i.EpfNo = i.SocsoNo = i.IncomeTaxNo = i.WorkPassType = null; i.DateOfBirth = i.PassportExpiryDate = i.WorkPassExpiryDate = null; i.TaxResidencyId = i.GenderId = i.RaceId = i.ReligionId = i.NationalityId = i.MaritalStatusId = null; i.BankId = null; i.BankAccountNumber = i.BankAccountHolderName = null; }
 
     public Task<bool> AddCandidateDocumentAsync(string token, StoredRecruitmentFile file, string? documentKind, CancellationToken ct) => lifecycle.TransactionAsync(async () =>
     {
