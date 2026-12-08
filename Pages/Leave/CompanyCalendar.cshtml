@@ -1,10 +1,10 @@
 @page
-@model HrmsLogin.Pages.HolidayCalendar.HolidayCalendarModel
+@model HrmsLogin.Pages.CompanyCalendar.CompanyCalendarModel
 
 @{
     Layout = "_DashboardLayout";
     ViewData["Title"] = L["Company Calendar"].Value;
-    ViewData["CurrentModule"] = "holiday-calendar";
+    ViewData["CurrentModule"] = "company-calendar";
 
     var firstDayOfMonth =
         new DateTime(Model.SelectedYear, Model.SelectedMonth, 1);
@@ -25,7 +25,7 @@
     var today = DateTime.Today;
 }
 
-<div class="dashboard-enter company-page setup-page module-page holiday-calendar-page">
+<div class="dashboard-enter company-page setup-page module-page company-calendar-page">
     @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Company Calendar"].Value))
 
     <header class="page-heading company-page-heading">
@@ -53,10 +53,10 @@
     }
 
     <nav class="module-tabs page-tabs" aria-label="@L["Company calendar sections"]">
-        <a class="@(Model.IsCalendarTab ? "active" : "")" asp-page="./HolidayCalendar"
+        <a class="@(Model.IsCalendarTab ? "active" : "")" asp-page="./CompanyCalendar"
            asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
            asp-route-month="@Model.SelectedMonth" asp-route-tab="calendar">@L["Calendar"]</a>
-        <a class="@(Model.IsSettingsTab ? "active" : "")" asp-page="./HolidayCalendar"
+        <a class="@(Model.IsSettingsTab ? "active" : "")" asp-page="./CompanyCalendar"
            asp-route-companyId="@Model.SelectedCompanyId" asp-route-year="@Model.SelectedYear"
            asp-route-month="@Model.SelectedMonth" asp-route-tab="settings">@L["Holiday Settings"]</a>
     </nav>
@@ -173,18 +173,18 @@
                                 <h2>@Model.MonthYear</h2>
                             </div>
                             <div class="module-card-actions">
-                                <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
+                                <a class="ms-mini-button sm" asp-page="./CompanyCalendar"
                                    asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@previousMonth.Month"
                                    asp-route-year="@previousMonth.Year" asp-route-tab="calendar"
                                    asp-route-employeeId="@Model.RouteEmployeeId" aria-label="@L["Previous month"]">‹ @L["Prev"]</a>
                                 @if (Model.SelectedMonth != today.Month || Model.SelectedYear != today.Year)
                                 {
-                                    <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
+                                    <a class="ms-mini-button sm" asp-page="./CompanyCalendar"
                                        asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@today.Month"
                                        asp-route-year="@today.Year" asp-route-tab="calendar"
                                        asp-route-employeeId="@Model.RouteEmployeeId">@L["Go to Current Month"]</a>
                                 }
-                                <a class="ms-mini-button sm" asp-page="./HolidayCalendar"
+                                <a class="ms-mini-button sm" asp-page="./CompanyCalendar"
                                    asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@nextMonth.Month"
                                    asp-route-year="@nextMonth.Year" asp-route-tab="calendar"
                                    asp-route-employeeId="@Model.RouteEmployeeId" aria-label="@L["Next month"]">@L["Next"] ›</a>
@@ -730,7 +730,7 @@
                                 '@Model.ActiveTab';
 
                             const url =
-                                '@Url.Page("./HolidayCalendar")' +
+                                '@Url.Page("./CompanyCalendar")' +
                                 '?companyId=' +
                                 encodeURIComponent(companyId) +
                                 '&year=@Model.SelectedYear' +

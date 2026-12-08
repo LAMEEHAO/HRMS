@@ -10,10 +10,10 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Services.Localization;
 
-namespace HrmsLogin.Pages.HolidayCalendar;
+namespace HrmsLogin.Pages.CompanyCalendar;
 
 [Authorize]
-public class HolidayCalendarModel : PageModel
+public class CompanyCalendarModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
@@ -23,7 +23,7 @@ public class HolidayCalendarModel : PageModel
 
     // navigation and calendarService are optional so existing callers that build the page
     // with three arguments keep working; DI supplies both at runtime.
-    public HolidayCalendarModel(
+    public CompanyCalendarModel(
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
         IHrmsAuditWriter audit,
@@ -69,7 +69,7 @@ public class HolidayCalendarModel : PageModel
         {
             var access = await _navigation.GetModuleAccessAsync(
                 User,
-                "holiday-calendar",
+                "company-calendar",
                 HttpContext.RequestAborted
             );
             CanCreateHolidays = access != null && (access.IsSystemAccount || access.CanCreate);
@@ -269,8 +269,8 @@ public class HolidayCalendarModel : PageModel
         var access =
             _navigation == null
                 ? null
-                : await _navigation.GetModuleAccessAsync(User, "holiday-calendar");
-        // Only people who manage the calendar (HR / admin / holiday-calendar create, edit or delete
+                : await _navigation.GetModuleAccessAsync(User, "company-calendar");
+        // Only people who manage the calendar (HR / admin / company-calendar create, edit or delete
         // rights) may look at other employees. DataScope defaults to COMPANY for every role, so it
         // cannot be the only test: a normal employee gets their own calendar and the company
         // default calendar, nothing else.

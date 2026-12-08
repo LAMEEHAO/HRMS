@@ -13,7 +13,7 @@ document.querySelectorAll('[data-nav-group-code="MY_SPACE"], [data-nav-group-cod
         ['Assets', ['team-assets']]
     ] : [
         ['Personal', ['my-profile', 'my-companies', 'my-assets']],
-        ['Time & Pay', ['my-leave', 'holiday-calendar', 'my-payroll', 'my-payslip', 'allowance-deductions', 'my-allowance-deduction', 'allowance-deduction', 'overtime-claim', 'my-claims']],
+        ['Time & Pay', ['my-leave', 'company-calendar', 'my-payroll', 'my-payslip', 'allowance-deductions', 'my-allowance-deduction', 'allowance-deduction', 'overtime-claim', 'my-claims']],
         ['Growth', ['my-appraisal', 'my-tasks', 'my-training', 'course-catalogue']],
         ['Work & Approvals', ['my-interviews', 'assigned-peer-reviews', 'assigned-360-reviews', 'my-approval', 'my-approvals', 'leave-approval', 'claims-approval', 'claims-approvals']]
     ];

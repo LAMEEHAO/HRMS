@@ -33,7 +33,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/EmployeeImport"] = AddEmployeeAccessService.ModuleSlug,
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
-        ["/Leave/HolidayCalendar"] = "holiday-calendar",
+        ["/Leave/CompanyCalendar"] = "company-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
         ["/Payroll/PayrollAudit"] = "payroll-audit",
@@ -148,7 +148,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             if (
                 string.Equals(
                     protectedPage,
-                    "/Leave/HolidayCalendar",
+                    "/Leave/CompanyCalendar",
                     StringComparison.OrdinalIgnoreCase
                 ) && HttpMethods.IsPost(context.Request.Method)
             )

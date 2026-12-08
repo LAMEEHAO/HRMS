@@ -360,9 +360,9 @@ public sealed class ModuleModel(
             return RedirectToPage("/Leave/TeamLeave", new { roleDashboard, scope = "team" });
         }
 
-        if (moduleSlug.Equals("holiday-calendar", StringComparison.OrdinalIgnoreCase))
+        if (moduleSlug.Equals("company-calendar", StringComparison.OrdinalIgnoreCase))
         {
-            return RedirectToPage("/Leave/HolidayCalendar", new { roleDashboard, scope = "team" });
+            return RedirectToPage("/Leave/CompanyCalendar", new { roleDashboard, scope = "team" });
         }
 
         if (moduleSlug.Equals("leave-approval", StringComparison.OrdinalIgnoreCase))

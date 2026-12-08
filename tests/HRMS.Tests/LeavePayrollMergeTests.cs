@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using HrmsLogin.Models;
-using HrmsLogin.Pages.HolidayCalendar;
+using HrmsLogin.Pages.CompanyCalendar;
 using HrmsLogin.Pages.Payroll;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -53,7 +53,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
             ),
         };
 
-    private static HolidayCalendarModel CalendarModel(
+    private static CompanyCalendarModel CalendarModel(
         HrmsLogin.Data.HrmsDbContext db,
         long companyId,
         DefaultHttpContext http,
@@ -79,7 +79,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         db.Companies.AddRange(company, other);
         await db.SaveChangesAsync();
         var http = Context();
-        var model = CalendarModel(db, company.Id, http, new MergeNavigation(Grant("holiday-calendar")));
+        var model = CalendarModel(db, company.Id, http, new MergeNavigation(Grant("company-calendar")));
         await InitializePermissions(model);
         // A branch specific row for the same weekday must not make Monday appear twice.
         db.CompanyWorkingDays.Add(
@@ -410,7 +410,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         await using var db = fixture.NewContext();
         var company = Company(); db.Companies.Add(company); await db.SaveChangesAsync();
         var http = Context(role);
-        var navigation = new MergeNavigation(Grant("holiday-calendar"), Grant("claims-approval"),
+        var navigation = new MergeNavigation(Grant("company-calendar"), Grant("claims-approval"),
             Grant("payroll-carry-over"), Grant("employee-epf"));
         var calendar = CalendarModel(db, company.Id, http, navigation);
         await InitializePermissions(calendar);

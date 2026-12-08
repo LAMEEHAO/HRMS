@@ -36,7 +36,7 @@ internal static class MergePageChecks
             using var client = new HttpClient(handler) { BaseAddress = endpoint };
             var beforeDays = await db.CompanyWorkingDays.CountAsync();
             foreach (var path in new[] {
-                "/Leave/HolidayCalendar?tab=settings", "/Leave/LeaveSetup", "/Leave/LeaveApproval", "/Leave/LeaveRecord",
+                "/Leave/CompanyCalendar?tab=settings", "/Leave/LeaveSetup", "/Leave/LeaveApproval", "/Leave/LeaveRecord",
                 "/Payroll/PayrollRecords", "/Payroll/PayrollAudit", "/Payroll/PayrollSetup", "/Payroll/OvertimeApproval",
                 "/Dashboard/hr-manager/recruitment-workflow/requisitions?Tab=active",
                 "/Dashboard/hr-manager/recruitment-workflow/requisitions?Tab=fulfilled",
@@ -58,7 +58,7 @@ internal static class MergePageChecks
             if (await db.CompanyWorkingDays.CountAsync() != beforeDays) throw new Exception("Read-only page checks changed working-day records.");
         }
         using var anonymous = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = endpoint };
-        using var deniedCalendar = await anonymous.GetAsync("/Leave/HolidayCalendar");
+        using var deniedCalendar = await anonymous.GetAsync("/Leave/CompanyCalendar");
         if (deniedCalendar.StatusCode != HttpStatusCode.Found) throw new Exception("Company calendar is accessible anonymously.");
         Console.WriteLine($"Merged-page read-only checks: {rendered} rendered, {denied} permission-scoped, {companies.Count} HR company workspaces. Calendar GET wrote no working-day rows.");
     }
