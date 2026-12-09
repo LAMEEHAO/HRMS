@@ -37,29 +37,30 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         if (_navigation?.IsDatabaseDriven == true)
         {
-            var access = await _navigation.GetModuleAccessAsync(User, "allowance-deduction-admin", HttpContext.RequestAborted)
-                ?? await _navigation.GetModuleAccessAsync(User, "allowances-deductions", HttpContext.RequestAborted);
-            var handler = handlerContext.HandlerMethod?.MethodInfo.Name;
-            var allowed = access != null && (!HttpMethods.IsPost(Request.Method) || access.IsSystemAccount ||
-                handler switch
-                {
-                    "OnPostAddAllowanceAsync" or "OnPostAddDeductionAsync" or "OnPostBulkAddAsync" => access.CanCreate,
-                    "OnPostDeactivateAllowanceAsync" or "OnPostDeactivateDeductionAsync" or "OnPostDeactivateGeneralAsync" => access.CanDelete,
-                    "OnPostUpdateAllowanceAsync" or "OnPostUpdateDeductionAsync" or "OnPostSyncGeneralAsync" => access.CanEdit,
-                    "OnPostSaveGeneralAsync" => (await Request.ReadFormAsync(HttpContext.RequestAborted))["id"].ToString() is "" or "0"
-                        ? access.CanCreate : access.CanEdit,
-                    _ => false
-                });
-            if (!allowed)
+            var access =
+                await _navigation.GetModuleAccessAsync(
+                    User,
+                    "allowance-deduction-admin",
+                    HttpContext.RequestAborted
+                )
+                ?? await _navigation.GetModuleAccessAsync(
+                    User,
+                    "allowances-deductions",
+                    HttpContext.RequestAborted
+                );
+            if (access == null)
             {
                 handlerContext.Result = Forbid();
                 return;
             }
         }
-        else if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
+        else
         {
-            handlerContext.Result = Forbid();
-            return;
+            if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
+            {
+                handlerContext.Result = Forbid();
+                return;
+            }
         }
         await next();
     }
@@ -112,9 +113,6 @@ public class AllowanceDeductionAdminModel : PageModel
     // ============================================================
     // PAGE LOAD
     // ============================================================
-
-    private IQueryable<Employee> CompanyEmployees =>
-        _context.Employees.Where(e => e.CompanyId == _companyContext.RequireCompanyId() && e.DeletedAt == null);
 
     public async Task OnGetAsync()
     {
@@ -962,6 +960,62 @@ public class AllowanceDeductionAdminModel : PageModel
         return RedirectToPage();
     }
 
+    /// <summary>
+    /// Reactivate a general allowance or deduction.
+    /// Existing employee rows are reused and updated; missing rows are created.
+    /// </summary>
+    public async Task<IActionResult> OnPostReactivateGeneralAsync(int id)
+    {
+        var companyId = _companyContext.RequireCompanyId();
+
+        var item = await _context.GeneralPayrollItems.FirstOrDefaultAsync(x =>
+            x.Id == id && x.CompanyId == companyId
+        );
+
+        if (item == null)
+            return RedirectWithError(Loc.T("General item could not be found."));
+
+        if (item.IsActive)
+            return RedirectWithError(Loc.T("This general item is already active."));
+
+        var today = DateTime.Today;
+        var user = CurrentUserName();
+
+        // Reactivation starts from today to avoid backdating payroll.
+        item.EffectiveFrom = today;
+
+        // Remove an expired end date; preserve a future end date.
+        if (item.EffectiveTo.HasValue && item.EffectiveTo.Value.Date < today)
+            item.EffectiveTo = null;
+
+        item.IsActive = true;
+        item.UpdatedBy = user;
+        item.UpdatedAt = DateTime.UtcNow;
+
+        // Reuse and reactivate existing employee rows, and add missing rows.
+        var result = await ApplyGeneralItemAsync(item, user);
+
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] = Loc.T(
+            "General {0} \"{1}\" reactivated: {2} employee(s) updated, {3} added.",
+            Loc.T(item.ItemType).ToLower(),
+            item.Name,
+            result.Updated,
+            result.Added
+        );
+
+        if (result.Skipped > 0)
+        {
+            TempData["Success"] += Loc.T(
+                " {0} employee(s) were skipped because they already had a separate item with the same name.",
+                result.Skipped
+            );
+        }
+
+        return RedirectToPage();
+    }
+
     private sealed record GeneralApplyResult(int Added, int Updated, int Removed, int Skipped);
 
     /// <summary>
@@ -1170,7 +1224,8 @@ public class AllowanceDeductionAdminModel : PageModel
     /// <summary>Active employees of the company that the item covers.</summary>
     private async Task<List<long>> ResolveGeneralTargetsAsync(GeneralPayrollItem item)
     {
-        var query = CompanyEmployees.AsNoTracking()
+        var query = _context
+            .Employees.AsNoTracking()
             .Where(e => e.CompanyId == item.CompanyId && e.DeletedAt == null && e.IsActive);
 
         if (item.Scope == "Departments")

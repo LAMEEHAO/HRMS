@@ -4,7 +4,6 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using HrmsLogin.Services.Localization;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -12,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Leave.MyLeave;
 
-[Authorize]
 public class LeaveModel : PageModel
 {
     private readonly HrmsDbContext _context;
@@ -126,8 +124,7 @@ public class LeaveModel : PageModel
                 employee.CompanyId,
                 state,
                 new DateTime(DateTime.Today.Year, 1, 1),
-                new DateTime(DateTime.Today.Year + 1, 12, 31),
-                branchId: employee.BranchId
+                new DateTime(DateTime.Today.Year + 1, 12, 31)
             );
             holidays = dates.OrderBy(d => d).Select(d => d.ToString("yyyy-MM-dd")).ToList();
         }
@@ -222,6 +219,10 @@ public class LeaveModel : PageModel
             );
         }
 
+        if (employee != null && user != null)
+        {
+            await _leaveBalances.EnsureBalancesAsync(employee.Id, FromDate.Year);
+        }
 
         // =====================================================
         // 1. VALIDATE DATES
@@ -343,19 +344,27 @@ public class LeaveModel : PageModel
         // 6. CHECK LEAVE BALANCE
         // =====================================================
 
-        if (ModelState.IsValid && employee != null && selectedLeaveType?.IsPaid == true)
+        await LoadLeaveSummaryAsync(userId, FromDate.Year);
+
+        var currentLeaveSummary = LeaveSummaries.FirstOrDefault(s =>
+            s.LeaveType.Trim().Equals(LeaveType.Trim(), StringComparison.OrdinalIgnoreCase)
+        );
+
+        // Only paid leave needs a balance check.
+        // Unpaid leave does not require an available leave balance.
+        if (currentLeaveSummary != null && selectedLeaveType != null && selectedLeaveType.IsPaid)
         {
-            var daysByYear = await _years.WorkingDaysByYearAsync(_workingCalendar, employee.CompanyId, employee.Id,
-                FromDate, ToDate, Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase), HttpContext.RequestAborted);
-            foreach (var (year, requested) in daysByYear)
+            if (days > currentLeaveSummary.Remaining)
             {
-                await _leaveBalances.EnsureBalancesAsync(employee.Id, year);
-                var balance = await _context.LeaveBalances.AsNoTracking().SingleOrDefaultAsync(b =>
-                    b.EmployeeID == employee.Id && b.LeaveTypeID == selectedLeaveType.LeaveTypeID && b.Year == year);
-                var remaining = balance == null ? 0 : balance.TotalDays - balance.UsedDays;
-                if (requested > remaining)
-                    ModelState.AddModelError("", Loc.T("Insufficient {0} balance for leave year {1}. Available: {2} day(s). Requested: {3} day(s).",
-                        Loc.T(LeaveType), year, remaining, requested));
+                ModelState.AddModelError(
+                    "",
+                    Loc.T(
+                        "Insufficient {0} balance. Remaining balance: {1} day(s), requested: {2} day(s).",
+                        Loc.T(LeaveType),
+                        currentLeaveSummary.Remaining,
+                        days
+                    )
+                );
             }
         }
 
@@ -365,15 +374,40 @@ public class LeaveModel : PageModel
 
         string? attachmentPath = null;
 
-        if (ModelState.IsValid && Attachment is { Length: > 0 })
+        if (Attachment != null && Attachment.Length > 0)
         {
-            var (error, bytes, extension) = await ClaimReceipts.ReadAsync(Attachment);
-            if (error != null)
-                ModelState.AddModelError("", Loc.T(error));
-            else if (bytes != null && extension != null)
-                attachmentPath = await ClaimReceipts.SavePrivateAsync(
-                    HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>(),
-                    "leave", _currentCompany.RequireCompanyId(), bytes, extension);
+            var extension = Path.GetExtension(Attachment.FileName).ToLowerInvariant();
+
+            var allowedExtensions = new[] { ".pdf", ".jpg", ".jpeg", ".png" };
+
+            if (!allowedExtensions.Contains(extension))
+            {
+                ModelState.AddModelError(
+                    "",
+                    Loc.T("Only PDF, JPG, and PNG files are allowed for attachments.")
+                );
+            }
+            else if (ModelState.IsValid)
+            {
+                var uploadsFolder = Path.Combine(
+                    Directory.GetCurrentDirectory(),
+                    "wwwroot",
+                    "uploads",
+                    "leave"
+                );
+
+                Directory.CreateDirectory(uploadsFolder);
+
+                var fileName = $"{Guid.NewGuid()}{extension}";
+
+                var fullPath = Path.Combine(uploadsFolder, fileName);
+
+                using var stream = new FileStream(fullPath, FileMode.Create);
+
+                await Attachment.CopyToAsync(stream);
+
+                attachmentPath = $"/uploads/leave/{fileName}";
+            }
         }
 
         // =====================================================
@@ -509,7 +543,7 @@ public class LeaveModel : PageModel
                 companyId = employee.CompanyId;
                 CarryWindow = await _carry.GetAsync(employee.CompanyId, employee.Id);
                 // Create missing balances without replacing existing balances.
-                await _leaveBalances.EnsureBalancesAsync(employee.Id, await _years.CurrentLabelAsync(employee.CompanyId));
+                await _leaveBalances.EnsureBalancesAsync(employee.Id, DateTime.Today.Year);
 
                 await LoadShiftAsync(employee);
             }
@@ -570,7 +604,7 @@ public class LeaveModel : PageModel
             return;
         }
 
-        int balanceYear = year ?? await _years.CurrentLabelAsync(employee.CompanyId);
+        int balanceYear = year ?? DateTime.Today.Year;
 
         // =========================================================
         // 1. GET ALL ACTIVE LEAVE TYPES

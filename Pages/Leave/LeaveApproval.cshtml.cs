@@ -3,14 +3,12 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
 using HrmsLogin.Services.Localization;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Pages.Approval;
 
-[Authorize]
 public class LeaveApprovalsModel : PageModel
 {
     private readonly HrmsDbContext _context;
@@ -19,8 +17,6 @@ public class LeaveApprovalsModel : PageModel
     private readonly ICurrentCompanyContext _currentCompanyContext;
     private readonly ApprovalFlowService _approvals;
     private readonly LeaveYearService _years;
-    private readonly INavigationPermissionService? _navigation;
-    private readonly IWebHostEnvironment? _environment;
 
     // Application id -> the approver being covered, when the signed-in user decides as their backup.
     public Dictionary<int, string> DecidingAsBackup { get; private set; } = new();
@@ -31,9 +27,7 @@ public class LeaveApprovalsModel : PageModel
         WorkingCalendarService workingCalendar,
         ICurrentCompanyContext currentCompanyContext,
         ApprovalFlowService approvals,
-        LeaveYearService years,
-        INavigationPermissionService? navigation = null,
-        IWebHostEnvironment? environment = null
+        LeaveYearService years
     )
     {
         _context = context;
@@ -42,34 +36,12 @@ public class LeaveApprovalsModel : PageModel
         _currentCompanyContext = currentCompanyContext;
         _approvals = approvals;
         _years = years;
-        _navigation = navigation;
-        _environment = environment;
     }
 
     // Leave that matches an approval flow (Approval Setup) is decided here level by level through
     // the same approval engine My Approvals uses: only the current level's approver can act, and
     // the leave is approved (balance updated) only when the last level approves. Leave with no
     // matching flow keeps the single-step approve / reject below.
-    private Task<bool> LeaveAccessAsync(bool approval) => PayrollPageAccess.HasAsync(
-        _navigation, User, "leave-approval", access => !approval || access.CanApprove,
-        HttpContext.RequestAborted, "HR_MANAGER", "SUPER_ADMIN", "SYSTEM_DEVELOPER");
-
-    public async Task<IActionResult> OnGetAttachmentAsync(int id)
-    {
-        if (!await LeaveAccessAsync(approval: false)) return Forbid();
-        if (_environment == null) return NotFound();
-        var companyId = _currentCompanyContext.RequireCompanyId();
-        var companyUserIds = CompanyUserIds(companyId);
-        var path = await _context.LeaveApplications.AsNoTracking()
-            .Where(x => x.Id == id && (x.CompanyId == companyId || x.CompanyId == null && companyUserIds.Contains(x.UserId)))
-            .Select(x => x.AttachmentPath).SingleOrDefaultAsync(HttpContext.RequestAborted);
-        var fullPath = LeaveAttachments.Resolve(_environment, companyId, path);
-        if (fullPath == null || !System.IO.File.Exists(fullPath)) return NotFound();
-        Response.Headers.CacheControl = "private, no-store";
-        Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return PhysicalFile(fullPath, ClaimReceipts.ContentType(path), Path.GetFileName(fullPath));
-    }
-
     private async Task<string?> BlockedDecisionAsync(LeaveApplication application)
     {
         if (
@@ -105,7 +77,7 @@ public class LeaveApprovalsModel : PageModel
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return;
 
-        var me = await _approvals.GetContextAsync(userId, HttpContext.RequestAborted, companyId);
+        var me = await _approvals.GetContextAsync(userId);
 
         foreach (var application in LeaveApplications)
         {
@@ -207,9 +179,8 @@ public class LeaveApprovalsModel : PageModel
     // PAGE LOAD
     // =========================================================
 
-    public async Task<IActionResult> OnGetAsync()
+    public async Task OnGetAsync()
     {
-        if (!await LeaveAccessAsync(approval: false)) return Forbid();
         var companyId = _currentCompanyContext.RequireCompanyId();
 
         // Only active branches of the current company can be selected.
@@ -226,9 +197,9 @@ public class LeaveApprovalsModel : PageModel
         }
 
         // Applicants who belong to the current company. Everything below is limited to them.
-        var companyUserIds = CompanyUserIds(companyId);
+        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
 
-        await LoadApprovalSummary(companyId, companyUserIds);
+        await LoadApprovalSummary(companyUserIds);
 
         await LoadLeaveCalendar(companyId, SelectedBranchId);
 
@@ -237,8 +208,8 @@ public class LeaveApprovalsModel : PageModel
         // -----------------------------------------------------
 
         LeaveApplications = await _context
-            .LeaveApplications.AsNoTracking().Where(x =>
-                x.Status == "Pending" && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+            .LeaveApplications.Where(x =>
+                x.Status == "Pending" && companyUserIds.Contains(x.UserId)
             )
             .OrderByDescending(x => x.SubmittedAt)
             .ToListAsync();
@@ -257,7 +228,6 @@ public class LeaveApprovalsModel : PageModel
         await LoadFlowsAsync(companyId);
 
         await LoadBalanceAfter(companyId);
-        return Page();
     }
 
     // Applications submitted before the position was stored have an empty EmployeePosition.
@@ -300,12 +270,16 @@ public class LeaveApprovalsModel : PageModel
     }
 
     // Account ids (as strings, matching LeaveApplication.UserId) of employees in the company.
-    private IQueryable<string> CompanyUserIds(long companyId) =>
-        from account in _context.Users.AsNoTracking()
-        join employee in _context.Employees.AsNoTracking()
-            on account.EmployeeId equals (long?)employee.Id
-        where employee.CompanyId == companyId
-        select account.Id.ToString();
+    private async Task<List<string>> GetCompanyUserIdsAsync(long companyId)
+    {
+        return await (
+            from account in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on account.EmployeeId equals (long?)employee.Id
+            where employee.CompanyId == companyId
+            select account.Id.ToString()
+        ).ToListAsync();
+    }
 
     private async Task EnsureBalancesForApplicantAsync(LeaveApplication application)
     {
@@ -328,9 +302,9 @@ public class LeaveApprovalsModel : PageModel
         if (companyId == null)
             return;
 
-        var periods = await _years.SplitAsync(companyId.Value, application.FromDate, application.ToDate, HttpContext.RequestAborted);
-        foreach (var year in periods.Select(part => part.Period.Label).Distinct())
-            await _leaveBalances.EnsureBalancesAsync(employeeId.Value, year);
+        var leavePeriod = await _years.GetPeriodAsync(companyId.Value, application.FromDate);
+
+        await _leaveBalances.EnsureBalancesAsync(employeeId.Value, leavePeriod.Label);
     }
 
     // =========================================================
@@ -340,10 +314,9 @@ public class LeaveApprovalsModel : PageModel
     {
         BalanceAfterMap.Clear();
 
-        var applicants = LeaveApplications.Select(a => a.UserId).Distinct().ToList();
-        var employeeByApplicant = await _context.Users.AsNoTracking()
-            .Where(u => applicants.Contains(u.Id.ToString()) && u.EmployeeId.HasValue)
-            .ToDictionaryAsync(u => u.Id.ToString(), u => u.EmployeeId!.Value);
+        // Make sure every applicant has balance rows BEFORE we load them
+        foreach (var application in LeaveApplications)
+            await EnsureBalancesForApplicantAsync(application);
 
         var years = new List<int>();
 
@@ -367,8 +340,7 @@ public class LeaveApprovalsModel : PageModel
         {
             var period = await _years.GetPeriodAsync(companyId, application.FromDate);
 
-            if (!employeeByApplicant.TryGetValue(application.UserId, out var employeeId)) continue;
-            var balance = FindMatchingBalance(balances, employeeId, application, period.Label);
+            var balance = FindMatchingBalance(balances, application, period.Label);
             if (balance == null)
                 continue;
 
@@ -387,11 +359,38 @@ public class LeaveApprovalsModel : PageModel
     // =========================================================
 
     private static LeaveBalance? FindMatchingBalance(
-        List<LeaveBalance> balances, long employeeId, LeaveApplication application, int year)
+        List<LeaveBalance> balances,
+        LeaveApplication application,
+        int leaveYearLabel
+    )
     {
+        var employeeName = application.EmployeeName?.Trim() ?? "";
+
         var leaveType = NormalizeLeaveType(application.LeaveType);
-        return balances.FirstOrDefault(balance => balance.EmployeeID == employeeId && balance.Year == year
-            && balance.LeaveType != null && NormalizeLeaveType(balance.LeaveType.Name) == leaveType);
+
+        return balances.FirstOrDefault(b =>
+        {
+            // -----------------------------------------
+            // EMPLOYEE MATCH
+            // -----------------------------------------
+
+            bool employeeMatches =
+                b.Employee != null
+                && string.Equals(
+                    b.Employee.FullName?.Trim(),
+                    employeeName,
+                    StringComparison.OrdinalIgnoreCase
+                );
+
+            // -----------------------------------------
+            // LEAVE TYPE MATCH
+            // -----------------------------------------
+
+            bool leaveTypeMatches =
+                b.LeaveType != null && NormalizeLeaveType(b.LeaveType.Name) == leaveType;
+
+            return employeeMatches && leaveTypeMatches && b.Year == leaveYearLabel;
+        });
     }
 
     // =========================================================
@@ -450,7 +449,7 @@ public class LeaveApprovalsModel : PageModel
     // LOAD APPROVAL SUMMARY
     // =========================================================
 
-    private async Task LoadApprovalSummary(long companyId, IQueryable<string> companyUserIds)
+    private async Task LoadApprovalSummary(List<string> companyUserIds)
     {
         var today = DateTime.Today;
 
@@ -458,29 +457,49 @@ public class LeaveApprovalsModel : PageModel
         var startOfMonth = new DateTime(today.Year, today.Month, 1);
         var startOfNextMonth = startOfMonth.AddMonths(1);
 
-        var companyLeaves = _context.LeaveApplications
-            .Where(row => (row.CompanyId == null || row.CompanyId == companyId) && companyUserIds.Contains(row.UserId));
-        var approvedLeaves = companyLeaves.Where(row => row.Status == "Approved");
+        // 1. Pending Approval Count
+        var pendingApproval = await _context.LeaveApplications.CountAsync(x =>
+            x.Status == "Pending" && companyUserIds.Contains(x.UserId)
+        );
 
-        var pendingApproval = await companyLeaves.CountAsync(row => row.Status == "Pending");
-        var approvedCurrMonth = await approvedLeaves.CountAsync(row =>
-            row.FromDate >= startOfMonth && row.FromDate < startOfNextMonth);
-        var tomorrow = today.AddDays(1);
-        var onLeaveToday = await approvedLeaves.CountAsync(row => row.FromDate < tomorrow && row.ToDate >= today);
+        // 2. Approved Applications in the Current Month (Status = "Approved" AND FromDate in current month)
+        var approvedCurrMonth = await _context.LeaveApplications.CountAsync(x =>
+            x.Status == "Approved"
+            && companyUserIds.Contains(x.UserId)
+            && x.FromDate >= startOfMonth
+            && x.FromDate < startOfNextMonth
+        );
 
-        // Split the elapsed time into whole days and time-of-day milliseconds to avoid overflow
-        // even if an old approval took more than the 24 days DATEDIFF(millisecond) can represent.
-        var averageApprovalTime = await approvedLeaves.Where(row => row.ApprovedAt.HasValue)
-            .Select(row => (double?)(EF.Functions.DateDiffDay(row.SubmittedAt, row.ApprovedAt!.Value)
-                + EF.Functions.DateDiffMillisecond(row.SubmittedAt.TimeOfDay, row.ApprovedAt.Value.TimeOfDay) / 86_400_000.0))
-            .AverageAsync(HttpContext.RequestAborted) ?? 0;
+        // 3. Employees On Leave Today
+        var onLeaveToday = await _context.LeaveApplications.CountAsync(x =>
+            x.Status == "Approved"
+            && companyUserIds.Contains(x.UserId)
+            && x.FromDate.Date <= today
+            && x.ToDate.Date >= today
+        );
+
+        // 4. Average Approval Time (in days)
+        var approvedApplications = await _context
+            .LeaveApplications.Where(x =>
+                x.Status == "Approved" && x.ApprovedAt.HasValue && companyUserIds.Contains(x.UserId)
+            )
+            .Select(x => new { x.SubmittedAt, ApprovedAt = x.ApprovedAt ?? x.SubmittedAt })
+            .ToListAsync();
+
+        decimal averageApprovalTime = 0;
+
+        if (approvedApplications.Any())
+        {
+            averageApprovalTime = (decimal)
+                approvedApplications.Average(x => (x.ApprovedAt - x.SubmittedAt).TotalDays);
+        }
 
         Summary = new ApprovalSummary
         {
             PendingApproval = pendingApproval,
             ApprovedCurrMonth = approvedCurrMonth,
             OnLeaveToday = onLeaveToday,
-            AverageApprovalTime = (decimal)averageApprovalTime,
+            AverageApprovalTime = averageApprovalTime,
         };
     }
 
@@ -501,25 +520,26 @@ public class LeaveApprovalsModel : PageModel
         if (branchId.HasValue)
             employees = employees.Where(e => e.BranchId == branchId.Value);
 
-        var calendarUserIds =
+        var calendarUserIds = await (
             from account in _context.Users.AsNoTracking()
             join employee in employees on account.EmployeeId equals (long?)employee.Id
-            select account.Id.ToString();
-        var today = DateTime.Today;
-        var start = new DateTime(today.Year, today.Month, 1);
-        var next = start.AddMonths(1);
-        var approvedLeaves = await _context.LeaveApplications.AsNoTracking()
-            .Where(row => row.Status == "Approved" && calendarUserIds.Contains(row.UserId)
-                && (row.CompanyId == null || row.CompanyId == companyId)
-                && row.FromDate < next && row.ToDate >= start)
-            .OrderBy(row => row.FromDate)
-            .Select(row => new { row.FromDate, row.ToDate, row.EmployeeName, row.LeaveType })
-            .ToListAsync(HttpContext.RequestAborted);
+            select account.Id.ToString()
+        ).ToListAsync();
+
+        if (calendarUserIds.Count == 0)
+            return;
+
+        // Only leave that was successfully applied for (approved).
+        var approvedLeaves = await _context
+            .LeaveApplications.AsNoTracking()
+            .Where(x => x.Status == "Approved" && calendarUserIds.Contains(x.UserId))
+            .OrderBy(x => x.FromDate)
+            .ToListAsync();
 
         foreach (var leave in approvedLeaves)
         {
-            var currentDate = leave.FromDate < start ? start : leave.FromDate.Date;
-            var endDate = leave.ToDate >= next ? next.AddDays(-1) : leave.ToDate.Date;
+            var currentDate = leave.FromDate.Date;
+            var endDate = leave.ToDate.Date;
 
             while (currentDate <= endDate)
             {
@@ -544,12 +564,11 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostApproveAsync(int id)
     {
-        if (!await LeaveAccessAsync(approval: false)) return Forbid();
         var companyId = _currentCompanyContext.RequireCompanyId();
-        var companyUserIds = CompanyUserIds(companyId);
+        var companyUserIds = await GetCompanyUserIdsAsync(companyId);
 
         var application = await _context.LeaveApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         if (application == null)
@@ -560,7 +579,6 @@ public class LeaveApprovalsModel : PageModel
         var viaFlow = await TryDecideViaFlowAsync(application, true, null);
         if (viaFlow != null)
             return viaFlow;
-        if (!await LeaveAccessAsync(approval: true)) return Forbid();
 
         var blocked = await BlockedDecisionAsync(application);
         if (blocked != null)
@@ -568,6 +586,68 @@ public class LeaveApprovalsModel : PageModel
             TempData["Error"] = blocked;
             return RedirectToPage();
         }
+
+        // Ensure balance records exist for applicant before checking/deducting
+        await EnsureBalancesForApplicantAsync(application);
+
+        // -----------------------------------------------------
+        // LOAD CURRENT YEAR LEAVE BALANCES
+        // -----------------------------------------------------
+
+        var period = await _years.GetPeriodAsync(companyId, application.FromDate);
+
+        var year = period.Label;
+        var balances = await _context
+            .LeaveBalances.Include(b => b.Employee)
+            .Include(b => b.LeaveType)
+            .Where(b => b.Year == year && b.Employee != null && b.Employee.CompanyId == companyId)
+            .ToListAsync();
+
+        // -----------------------------------------------------
+        // FIND APPLICANT'S BALANCE
+        // -----------------------------------------------------
+
+        var balance = FindMatchingBalance(balances, application, year);
+        // Unpaid is decided by LeaveType.IsPaid (the flag payroll uses to deduct salary), so a
+        // custom unpaid type behaves like "Unpaid Leave" here too.
+        var unpaidTypeNames = await _context
+            .LeaveTypes.AsNoTracking()
+            .Where(t => t.CompanyId == companyId && !t.IsPaid)
+            .Select(t => t.Name)
+            .ToListAsync();
+        var isUnpaidLeave =
+            application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase)
+            || unpaidTypeNames.Any(n =>
+                string.Equals(
+                    n.Trim(),
+                    application.LeaveType.Trim(),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+
+        // Unpaid leave does not consume a paid leave entitlement.
+        // Paid leave still requires a balance record.
+        if (balance == null && !isUnpaidLeave)
+        {
+            TempData["Error"] = Loc.T(
+                "Unable to approve {0}'s leave. No leave balance was found for {1}.",
+                application.EmployeeName,
+                Loc.T(application.LeaveType)
+            );
+
+            return RedirectToPage();
+        }
+
+        // -----------------------------------------------------
+        // CURRENT REMAINING BALANCE
+        // -----------------------------------------------------
+
+        decimal currentRemaining =
+            balance == null ? decimal.MaxValue : balance.TotalDays - (balance.UsedDays);
+
+        // -----------------------------------------------------
+        // REQUESTED DAYS
+        // -----------------------------------------------------
 
         var applicantEmployeeId = await _context
             .Users.Where(u => u.Id.ToString() == application.UserId)
@@ -583,7 +663,7 @@ public class LeaveApprovalsModel : PageModel
         }
 
         var applicantEmployee = await _context.Employees.FirstOrDefaultAsync(e =>
-            e.Id == applicantEmployeeId.Value && e.CompanyId == companyId
+            e.Id == applicantEmployeeId.Value
         );
 
         if (applicantEmployee == null)
@@ -594,21 +674,70 @@ public class LeaveApprovalsModel : PageModel
             return RedirectToPage();
         }
 
-        await EnsureBalancesForApplicantAsync(application);
-        var decisionError = await LeaveApprovalOutcomeHandler.ApplyApprovedLeaveAsync(
-            _context, _workingCalendar, _years, application, applicantEmployee, HttpContext.RequestAborted);
-        if (decisionError != null)
+        decimal requestedDays;
+        try
         {
-            TempData["Error"] = decisionError;
+            requestedDays = await _workingCalendar.CalculateLeaveDaysForEmployeeAsync(
+                applicantEmployee.Id,
+                application.FromDate,
+                application.ToDate,
+                application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
+                HttpContext.RequestAborted
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["Error"] = ex.Message;
             return RedirectToPage();
         }
 
-        try { await _context.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException)
+        if (requestedDays <= 0)
         {
-            TempData["Error"] = Loc.T("The leave application or balance changed. Refresh and review it again.");
+            TempData["Error"] = Loc.T(
+                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded."
+            );
             return RedirectToPage();
         }
+
+        // Refresh the stored Days value before approval so the balance and
+        // payroll always use the employee's current shift / working calendar.
+        application.Days = requestedDays;
+
+        // -----------------------------------------------------
+        // CHECK SUFFICIENT BALANCE
+        // -----------------------------------------------------
+
+        if (!isUnpaidLeave && requestedDays > currentRemaining)
+        {
+            TempData["Error"] = Loc.T(
+                "Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
+                Loc.T(application.LeaveType),
+                application.EmployeeName,
+                currentRemaining.ToString("0.#"),
+                requestedDays.ToString("0.#")
+            );
+
+            return RedirectToPage();
+        }
+
+        // -----------------------------------------------------
+        // SUFFICIENT BALANCE
+        // -----------------------------------------------------
+
+        // Paid leave is checked against the balance above. Unpaid leave is never blocked by the
+        // balance, but it is still counted as used so the Unpaid Leave summary card goes down.
+        if (balance != null)
+            balance.UsedDays = (balance.UsedDays) + requestedDays;
+
+        application.Status = "Approved";
+
+        application.ApprovedAt = DateTime.Now;
+
+        // -----------------------------------------------------
+        // SAVE
+        // -----------------------------------------------------
+
+        await _context.SaveChangesAsync();
 
         TempData["Success"] = Loc.T(
             "Leave application for {0} approved successfully.",
@@ -624,12 +753,12 @@ public class LeaveApprovalsModel : PageModel
 
     public async Task<IActionResult> OnPostRejectAsync(int id, string? comment)
     {
-        if (!await LeaveAccessAsync(approval: false)) return Forbid();
-        var companyId = _currentCompanyContext.RequireCompanyId();
-        var companyUserIds = CompanyUserIds(companyId);
+        var companyUserIds = await GetCompanyUserIdsAsync(
+            _currentCompanyContext.RequireCompanyId()
+        );
 
         var application = await _context.LeaveApplications.FirstOrDefaultAsync(x =>
-            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId) && (x.CompanyId == null || x.CompanyId == companyId)
+            x.Id == id && x.Status == "Pending" && companyUserIds.Contains(x.UserId)
         );
 
         if (application == null)
@@ -640,7 +769,6 @@ public class LeaveApprovalsModel : PageModel
         var viaFlow = await TryDecideViaFlowAsync(application, false, comment);
         if (viaFlow != null)
             return viaFlow;
-        if (!await LeaveAccessAsync(approval: true)) return Forbid();
 
         var blocked = await BlockedDecisionAsync(application);
         if (blocked != null)
@@ -653,12 +781,7 @@ public class LeaveApprovalsModel : PageModel
         application.ApproverComment = comment;
         application.ApprovedAt = DateTime.Now;
 
-        try { await _context.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException)
-        {
-            TempData["Error"] = Loc.T("The leave application or balance changed. Refresh and review it again.");
-            return RedirectToPage();
-        }
+        await _context.SaveChangesAsync();
 
         TempData["Success"] = Loc.T("Leave application rejected.");
 
