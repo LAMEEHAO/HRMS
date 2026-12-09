@@ -63,11 +63,8 @@ namespace HrmsLogin.Pages.Payroll
                     "payroll-records",
                     HttpContext.RequestAborted
                 );
-                if (access == null) return Forbid();
-                CanViewEmployeeBreakdown = access.IsSystemAccount || access.CanViewSensitive;
+                CanViewEmployeeBreakdown = access?.CanViewSensitive == true;
             }
-
-            if (User.GetCompanyId() is not { } companyId) return Forbid();
 
             CompletedRuns = await _context
                 .PayrollRuns.AsNoTracking()
