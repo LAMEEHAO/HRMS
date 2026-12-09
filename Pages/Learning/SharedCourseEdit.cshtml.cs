@@ -20,7 +20,7 @@ public sealed class SharedCourseEditModel(
     ILearningFileStore? fileStore = null) : PageModel
 {
     private readonly ICourseContentService _courseContent = courseContent ?? new CourseContentService(db);
-    private readonly ILearningFileStore _fileStore = fileStore ?? new LearningFileStore(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
+    private readonly ILearningFileStore _fileStore = fileStore ?? new LearningFileStore(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"), db);
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool IsNew => Input.CourseId == null || Input.CourseId == 0;

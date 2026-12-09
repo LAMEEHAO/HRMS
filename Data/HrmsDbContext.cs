@@ -150,6 +150,7 @@ public sealed partial class HrmsDbContext(
         Set<CourseEnrollmentProgress>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
     public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
+    public DbSet<LearningAsset> LearningAssets => Set<LearningAsset>();
 
     public DbSet<FiscalYearSetting> FiscalYearSettings => Set<FiscalYearSetting>();
     public DbSet<LeaveCarryForwardElection> LeaveCarryForwardElections =>
@@ -610,6 +611,26 @@ public sealed partial class HrmsDbContext(
         MapLifecycleEntity<CourseEnrollmentProgress>(builder, "course_enrollment_progress");
         MapLifecycleEntity<QuizAttempt>(builder, "quiz_attempts");
         MapLifecycleEntity<EmployeeSkill>(builder, "employee_skills");
+
+        builder.Entity<LearningAsset>(entity =>
+        {
+            entity.ToTable("learning_assets", "dbo", t =>
+            {
+                t.HasCheckConstraint("CK_learning_assets_folder", "[folder] IN (N'images', N'thumbnails', N'pdf', N'slides')");
+                t.HasCheckConstraint("CK_learning_assets_size", "[size_bytes] BETWEEN 1 AND 26214400 AND DATALENGTH([content]) = [size_bytes]");
+            });
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Id).HasColumnName("id");
+            entity.Property(a => a.Url).HasColumnName("url").HasMaxLength(500).IsRequired();
+            entity.Property(a => a.Folder).HasColumnName("folder").HasMaxLength(30).IsRequired();
+            entity.Property(a => a.StoredName).HasColumnName("stored_name").HasMaxLength(260).IsRequired();
+            entity.Property(a => a.ContentType).HasColumnName("content_type").HasMaxLength(100).IsRequired();
+            entity.Property(a => a.SizeBytes).HasColumnName("size_bytes").IsRequired();
+            entity.Property(a => a.Content).HasColumnName("content").HasColumnType("varbinary(max)").IsRequired();
+            entity.Property(a => a.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.HasIndex(a => a.Url).IsUnique().HasDatabaseName("UQ_learning_assets_url");
+            entity.HasIndex(a => new { a.Folder, a.CreatedAt }).HasDatabaseName("IX_learning_assets_folder_created");
+        });
 
         builder.Entity<EmployeeSkill>(entity =>
         {
