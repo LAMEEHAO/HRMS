@@ -10,7 +10,13 @@
 }
 <link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/asset-clearance.css" asp-append-version="true" />
-<div class="company-page setup-page asset-page clearance-page">
+@if (!Model.ExitId.HasValue)
+{
+    <link rel="stylesheet" href="~/css/asset-inventory.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/asset-clearance-register.css" asp-append-version="true" />
+}
+<div class="company-page setup-page asset-page clearance-page @(!Model.ExitId.HasValue ? "asset-inventory-page clearance-register-page" : null)">
 <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Asset Management"]</span><span>›</span><strong>@L["Exit Clearance"]</strong></nav>
 <header class="page-heading company-page-heading"><div><span class="page-kicker">@L["Asset Management"]</span><h1>@L["Exit Clearance"]</h1><p>@L["Account for company assets before closing an employee's departure."]</p></div></header>
 @if(Model.Message!=null){<div class="company-alert success" role="status">@Model.Message</div>}
@@ -79,20 +85,11 @@
         </form>
     }else{<p class="clearance-help">@(record.Clearance==null? L["Start a clearance to begin the review."] : L["Only an authorized approver can complete or reopen this clearance."])</p>}
     </section>
-    <footer class="clearance-footer"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@Model.PageNumber">@L["← Back to list"]</a></footer>
-}else{
-    <section class="content-card asset-panel">
-        <header class="asset-section-heading"><div><span>@L["Employee departures"]</span><h2>@L["Clearance register"]</h2><p>@L["Exit notices appear here automatically. Create the employee's exit through Employee Management first."]</p></div><small>@L["{0} records", Model.Count]</small></header>
-        <form method="get" class="clearance-filters"><label><span>@L["Search employees"]</span><input name="Search" value="@Model.Search" placeholder="@L["Name or employee number"]" maxlength="100"/></label><label><span>@L["Clearance status"]</span><select asp-for="Status"><option value="">@L["All statuses"]</option><option value="NOT_STARTED">@L["Not started"]</option><option value="OPEN">@L["In progress"]</option><option value="COMPLETED">@L["Completed"]</option><option value="REVIEW_REQUIRED">@L["Review required"]</option></select></label><div class="asset-filter-actions"><button class="dashboard-button company-primary-button">@L["Search"]</button><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role">@L["Clear"]</a></div></form>
-        <div class="clearance-table-wrap"><table class="clearance-table"><thead><tr><th scope="col">@L["Employee"]</th><th scope="col">@L["Notice date"]</th><th scope="col">@L["Last working day"]</th><th scope="col">@L["Asset clearance"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>
-        @foreach(var row in Model.Rows){
-            var state=row.Status;
-            <tr><td><strong>@row.Employee.FullName</strong><small>@row.Employee.EmployeeNo · @L["Exit #{0}", row.Exit.Id]</small></td><td>@(row.Exit.NoticeDate?.ToString("dd MMM yyyy")??"—")</td><td>@(row.Exit.LastWorkingDate?.ToString("dd MMM yyyy")??"—")</td><td><span class="asset-status @AssetExitClearanceModel.Tone(state)">@AssetExitClearanceModel.Label(state)</span></td><td><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-ExitId="@row.Exit.Id" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@Model.PageNumber">@L["Review"]</a></td></tr>
-        }
-        </tbody></table></div>
-        @if(Model.Rows.Count==0){<div class="asset-empty"><strong>@L["No employee exits found"]</strong><p>@L["Record an exit notice or change the filters to see clearance cases."]</p></div>}
-        @if(Model.Pages>1){<nav class="asset-pagination" aria-label="@L["Clearance pages"]"><span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span><div class="asset-actions">@if(Model.PageNumber>1){<a asp-route-roleDashboard="@role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.PageNumber-1)">@L["Previous"]</a>}@if(Model.PageNumber<Model.Pages){<a asp-route-roleDashboard="@role" asp-route-Search="@Model.Search" asp-route-Status="@Model.Status" asp-route-PageNumber="@(Model.PageNumber+1)">@L["Next"]</a>}</div></nav>}
-    </section>
+    <footer class="clearance-footer"><a class="dashboard-button company-cancel-button" href="@Model.RegisterLink(page: Model.PageNumber)">@L["← Back to list"]</a></footer>
+}
+else
+{
+    <partial name="_AssetClearanceRegister" model="Model" />
 }
 </div>
 <script src="~/js/asset-clearance.js" asp-append-version="true"></script>

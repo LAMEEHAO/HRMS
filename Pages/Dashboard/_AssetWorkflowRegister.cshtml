@@ -1,73 +1,216 @@
 @model HrmsLogin.Pages.Dashboard.AssetsModel
 @using HrmsLogin.Pages.Dashboard
 @{
-    var assignments = Model.Section == "asset-assignments";
-    var total = assignments ? Model.AssignmentTotal : Model.MaintenanceTotal;
-    var currentPage = assignments ? Model.HistoryPage : Model.MaintenancePage;
-    var pages = assignments ? Model.HistoryPages : Model.MaintenancePages;
-    var kind = assignments ? "history" : "maintenance";
-    var statuses = assignments ? new[] { "ACTIVE", "OVERDUE", "RETURNED" } : new[] { "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED" };
+    var clear = Model.Link(Model.Section);
+    var canSchedule = Model.Can(Model.Section, "create");
+    var canEdit = Model.Can(Model.Section, "edit");
+    var statuses = new[] { "" }.Concat(AssetsModel.MaintenanceStatuses);
+    var workStatus = Model.WorkStatus == "OPEN" || statuses.Contains(Model.WorkStatus) ? Model.WorkStatus ?? "" : "";
+    var chips = new List<(string Key, string Label)>();
+    if (!string.IsNullOrWhiteSpace(Model.Search)) chips.Add(("Search", L["Search: {0}", Model.Search].Value));
+    if (!string.IsNullOrWhiteSpace(Model.Provider)) chips.Add(("Provider", L["Provider: {0}", Model.Provider].Value));
+    if (Model.Category is { } categoryId) chips.Add(("Category", Model.Categories.FirstOrDefault(item => item.Id == categoryId)?.Name ?? L["Category"].Value));
+    if (workStatus != "") chips.Add(("WorkStatus", workStatus == "OPEN" ? L["Open service jobs"].Value : StatusLabel(workStatus)));
+    if (!string.IsNullOrWhiteSpace(Model.Status)) chips.Add(("Status", AssetsModel.Label(Model.Status)));
+    var from = Model.MaintenanceTotal == 0 ? 0 : (Model.MaintenancePage - 1) * Model.MaintenancePageSize + 1;
+    var to = Math.Min(Model.MaintenancePage * Model.MaintenancePageSize, Model.MaintenanceTotal);
+    var typeSort = Model.MaintenanceSort is "type" ? "ascending" : Model.MaintenanceSort is "type-desc" ? "descending" : null;
+    var dateSort = Model.MaintenanceSort is "date" ? "ascending" : Model.MaintenanceSort is "date-desc" ? "descending" : null;
+    string StatusLabel(string status) => status switch { "" => L["All"].Value, "IN_PROGRESS" => L["In progress"].Value, _ => AssetsModel.Label(status) };
 }
-@if(!assignments && Model.Scoped)
+
+@if (Model.Scoped)
 {
     <section class="content-card asset-panel asset-empty"><strong>@L["Company-wide access required"]</strong><p>@L["Your current scope does not include the maintenance register."]</p></section>
 }
 else
 {
-    <div class="asset-stats asset-workflow-stats" aria-label="@(assignments ? L["Custody summary"] : L["Service summary"])">
-        <div class="content-card asset-stat"><span>@L["Matching records"]</span><strong>@total</strong><small>@L["With the selected filters"]</small></div>
-        <div class="content-card asset-stat"><span>@(assignments ? L["Currently issued"] : L["Open service jobs"])</span><strong>@(assignments ? Model.ActiveAssignments : Model.OpenJobs)</strong><small>@L["Across matching assets, before status filtering"]</small></div>
-        @if(assignments){<div class="content-card asset-stat"><span>@L["Overdue returns"]</span><strong>@Model.OverdueAssignments</strong><small>@L["Expected return date has passed"]</small></div>}
+    <div data-asset-maintenance>
+        <nav class="maintenance-stats appraisal-metric-grid" aria-label="@L["Service summary"]">
+            @foreach (var tile in new[]
+            {
+                (Status: "", Count: Model.MaintenanceTotal, Label: L["Matching records"].Value, Hint: L["With the selected filters"].Value, Icon: "list"),
+                (Status: "OPEN", Count: Model.OpenJobs, Label: L["Open service jobs"].Value, Hint: L["Jobs not yet completed"].Value, Icon: "wrench")
+            })
+            {
+                <a class="appraisal-metric" href="@Model.MaintenanceLink("WorkStatus", tile.Status)" aria-current="@(workStatus == tile.Status ? "true" : null)"
+                   data-service-tone="@tile.Status" data-zero="@(tile.Count == 0 ? "true" : null)">
+                    <span class="appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", tile.Icon)</span>
+                    <span class="appraisal-metric-copy">
+                        <small class="appraisal-metric-label">@tile.Label</small><strong data-appraisal-count>@tile.Count</strong>
+                        <small class="maintenance-hint">@tile.Hint</small>
+                    </span>
+                </a>
+            }
+        </nav>
+        <nav class="ar-status-tabs" aria-label="@L["Service status"]">
+            @foreach (var status in statuses)
+            {
+                var count = status == "" ? Model.MaintenanceCounts.Values.Sum() : Model.MaintenanceCounts.GetValueOrDefault(status);
+                <a class="ar-status-tab" data-service-tone="@status" href="@Model.MaintenanceLink("WorkStatus", status)" aria-current="@(workStatus == status ? "true" : null)">
+                    <span class="ar-dot" aria-hidden="true"></span>@StatusLabel(status) <span class="ar-tab-count">@count</span>
+                </a>
+            }
+        </nav>
+        <section class="ar-card maintenance-register" aria-label="@L["Maintenance register"]">
+            <div class="ar-toolbar">
+                <span class="ar-result-count">@(Model.MaintenanceTotal == 1 ? L["{0} record", Model.MaintenanceTotal] : L["{0} records", Model.MaintenanceTotal])</span>
+                <form id="maintenance-filters" method="get" class="ar-filter-form" aria-label="@L["Filter maintenance"]">
+                    <input type="hidden" name="WorkStatus" value="@workStatus" />
+                    @if (!string.IsNullOrEmpty(Model.Status)) { <input type="hidden" name="Status" value="@Model.Status" /> }
+                    @if (Model.Employee.HasValue) { <input type="hidden" name="Employee" value="@Model.Employee" /> }
+                    @if (!string.IsNullOrEmpty(Model.Sort)) { <input type="hidden" name="Sort" value="@Model.Sort" /> }
+                    @if (!string.IsNullOrEmpty(Model.MaintenanceSort)) { <input type="hidden" name="MaintenanceSort" value="@Model.MaintenanceSort" /> }
+                    <div class="ar-search">
+                        @await Html.PartialAsync("_CorporateKpiIcon", "search")
+                        <input type="search" name="Search" value="@Model.Search" maxlength="150" aria-label="@L["Search asset"]" placeholder="@L["Name, code or serial number"]" />
+                        <button type="button" class="ar-clear-search" data-register-clear-search aria-label="@L["Clear search"]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+                    </div>
+                    <select name="Category" aria-label="@L["Category"]">
+                        <option value="">@L["All categories"]</option>
+                        @foreach (var category in Model.Categories) { <option value="@category.Id" selected="@(Model.Category == category.Id)">@category.Name</option> }
+                    </select>
+                    <div class="ar-search maintenance-provider-input">
+                        @await Html.PartialAsync("_DirectoryIcon", "building")
+                        <input name="Provider" value="@Model.Provider" maxlength="200" aria-label="@L["Service provider"]" placeholder="@L["Service provider"]" />
+                    </div>
+                    <button type="submit" class="ar-control ar-apply">@L["Apply filters"]</button>
+                    @if (chips.Count > 0) { <a class="ar-clear" href="@clear" aria-label="@L["Clear filters"]">@L["Clear"]</a> }
+                </form>
+            </div>
+            @if (chips.Count > 0)
+            {
+                <ul class="ar-chips" aria-label="@L["Active filters"]">
+                    @foreach (var chip in chips)
+                    {
+                        <li><a href="@Model.MaintenanceLink(chip.Key)" aria-label="@L["Remove filter: {0}", chip.Label]"><span>@chip.Label</span>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</a></li>
+                    }
+                </ul>
+            }
+            <div class="ar-loading" aria-hidden="true"><span></span><span></span><span></span></div>
+            @if (Model.Maintenance.Count == 0)
+            {
+                <div class="ar-empty maintenance-empty">
+                    <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", "wrench")</span>
+                    <h2>@(chips.Count == 0 ? L["No service jobs yet"] : L["No jobs match your filters"])</h2>
+                    <p>@(chips.Count == 0 ? L["Schedule maintenance to start tracking repairs and servicing."] : L["Try clearing your filters to see more service jobs."])</p>
+                    <div>
+                        @if (canSchedule) { <a class="dashboard-button company-primary-button" href="@Model.ChooseLink()" data-asset-create-open="@L["Schedule maintenance"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Schedule maintenance"]</a> }
+                        @if (chips.Count > 0) { <a class="ar-clear" href="@clear">@L["Clear filters"]</a> }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <table class="ar-table maintenance-table" aria-label="@L["Service jobs"]">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="maintenance-asset">@L["Asset"]</th>
+                            <th scope="col" class="maintenance-issue" aria-sort="@typeSort"><a class="maintenance-sort" href="@Model.MaintenanceLink("MaintenanceSort", typeSort == "ascending" ? "type-desc" : "type")">@L["Issue / service type"] @await Html.PartialAsync("_CorporateKpiIcon", typeSort is null ? "chevrons-up-down" : "chevron-down")</a></th>
+                            <th scope="col" class="maintenance-provider">@L["Provider"]</th>
+                            <th scope="col" class="maintenance-dates" aria-sort="@dateSort"><a class="maintenance-sort" href="@Model.MaintenanceLink("MaintenanceSort", dateSort == "ascending" ? "date-desc" : "date")">@L["Scheduled / completed"] @await Html.PartialAsync("_CorporateKpiIcon", dateSort is null ? "chevrons-up-down" : "chevron-down")</a></th>
+                            <th scope="col" class="maintenance-status">@L["Status"]</th>
+                            <th scope="col" class="ar-actions-cell">@L["Actions"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in Model.Maintenance)
+                        {
+                            var asset = Model.MaintenanceAssets.GetValueOrDefault(job.AssetId);
+                            var details = Model.Link(Model.Section, "view", job.AssetId);
+                            var provider = job.Provider ?? L["Provider not set"].Value;
+                            var menuId = $"maintenance-actions-{job.Id}";
+                            var overdue = job.Status == "SCHEDULED" && job.ServiceDate < Model.Today;
+                            var reported = L["Reported {0}", job.ReportedDate.ToString("dd MMM yyyy")];
+                            <tr>
+                                <td class="maintenance-asset">
+                                    <div class="ar-identity">
+                                        <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", "archived")</span>
+                                        <div>
+                                            <strong title="@asset?.Name">@asset?.Name</strong>
+                                            <small class="maintenance-code-line">
+                                                <code class="maintenance-code" title="@asset?.Code">@asset?.Code</code>
+                                                <span>· @L["Job #{0}", job.Id]</span>
+                                            </small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="maintenance-issue">
+                                    <strong title="@job.Type">@job.Type</strong>
+                                    <small class="maintenance-secondary" title="@job.Description">@job.Description</small>
+                                    <small class="maintenance-provider-compact" title="@provider">@provider</small>
+                                </td>
+                                <td class="maintenance-provider"><span class="maintenance-secondary" title="@provider">@provider</span></td>
+                                <td class="maintenance-dates" title="@reported">
+                                    @if (job.ServiceDate is { } scheduled)
+                                    {
+                                        <span>@L["Service {0}", scheduled.ToString("dd MMM yyyy")]</span>
+                                    }
+                                    else { <span>@reported</span> }
+                                    @if (job.CompletionDate is { } completed)
+                                    {
+                                        <small>@L["Closed {0}", completed.ToString("dd MMM yyyy")]</small>
+                                    }
+                                    else if (overdue) { <small class="maintenance-overdue">@L["Overdue"]</small> }
+                                    else if (!job.ServiceDate.HasValue) { <small>@L["Not scheduled"]</small> }
+                                </td>
+                                <td class="maintenance-status">
+                                    <span class="ar-status" data-service-tone="@job.Status"><span class="ar-dot" aria-hidden="true"></span>@StatusLabel(job.Status)</span>
+                                    <small class="maintenance-cost">@(job.Cost.HasValue ? $"{Model.Currency} {job.Cost:N2}" : L["Cost not recorded"].Value)</small>
+                                </td>
+                                <td class="ar-actions-cell">
+                                    <div class="ar-row-actions">
+                                        <a class="ar-control" href="@details" aria-label="@L["View asset details"]">@L["View"]</a>
+                                        <button type="button" class="ar-control ar-more" popovertarget="@menuId" data-register-menu aria-label="@L["Actions for job {0}", job.Id]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                                        <div class="ar-menu" id="@menuId" popover aria-label="@L["Service job actions"]">
+                                            <a href="@details">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Asset details"]</a>
+                                            @if (canEdit && job.Status is ("SCHEDULED" or "IN_PROGRESS"))
+                                            {
+                                                @if (job.Status == "SCHEDULED")
+                                                {
+                                                    <a href="@Model.Link(Model.Section, "start", job.AssetId)">@await Html.PartialAsync("_DirectoryIcon", "clock") @L["Start service"]</a>
+                                                }
+                                                <a href="@Model.Link(Model.Section, "complete", job.AssetId)">@await Html.PartialAsync("_DirectoryIcon", "check") @L["Complete"]</a>
+                                                <a href="@Model.Link(Model.Section, "cancel", job.AssetId)">@await Html.PartialAsync("_CorporateKpiIcon", "x-circle") @L["Cancel job"]</a>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            <footer class="ar-footer">
+                <label>@L["Rows per page"]
+                    <select name="PageSize" form="maintenance-filters">
+                        @foreach (var size in AssetsModel.RegisterPageSizes)
+                        {
+                            <option value="@size" selected="@(size == Model.MaintenancePageSize)">@size</option>
+                        }
+                    </select>
+                </label>
+                <span>@(Model.MaintenanceTotal == 1 ? L["Showing {0}–{1} of {2} record", from, to, Model.MaintenanceTotal] : L["Showing {0}–{1} of {2} records", from, to, Model.MaintenanceTotal])</span>
+                <nav aria-label="@L["Maintenance register pages"]">
+                    @if (Model.MaintenancePage > 1)
+                    {
+                        <a class="ar-control ar-page-step" href="@Model.MaintenanceLink(page: Model.MaintenancePage - 1)" aria-label="@L["Previous"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+                    }
+                    else
+                    {
+                        <button class="ar-control ar-page-step" type="button" disabled aria-label="@L["Previous"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                    }
+                    <span class="ar-control" aria-current="page" aria-label="@L["Page {0} of {1}", Model.MaintenancePage, Model.MaintenancePages]">@Model.MaintenancePage</span>
+                    @if (Model.MaintenancePage < Model.MaintenancePages)
+                    {
+                        <a class="ar-control ar-page-next" href="@Model.MaintenanceLink(page: Model.MaintenancePage + 1)" aria-label="@L["Next"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+                    }
+                    else
+                    {
+                        <button class="ar-control ar-page-next" type="button" disabled aria-label="@L["Next"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                    }
+                </nav>
+            </footer>
+        </section>
     </div>
-    <section class="content-card asset-panel asset-workflow-register">
-        <header class="asset-section-heading"><div><span>@(assignments ? L["Employee custody"] : L["Repairs & servicing"])</span><h2>@(assignments ? L["Assignment & return register"] : L["Maintenance register"])</h2><p>@(assignments ? L["Track each issue and return, including previous custodians."] : L["Review reported issues, upcoming service, providers and completed repairs."])</p></div></header>
-        <form method="get" class="asset-filters asset-workflow-filters" aria-label="@(assignments ? L["Filter assignments"] : L["Filter maintenance"])">
-            <label><span>@L["Search asset"]</span><input type="search" name="Search" value="@Model.Search" placeholder="@L["Name, code or serial number"]" maxlength="150"/></label>
-            <label><span>@(assignments ? L["Custody status"] : L["Service status"])</span><select name="WorkStatus"><option value="">@L["All statuses"]</option>@foreach(var state in statuses){<option value="@state" selected="@(Model.WorkStatus==state)">@AssetsModel.Label(state)</option>}</select></label>
-            <label><span>@L["Category"]</span><select name="Category"><option value="">@L["All categories"]</option>@foreach(var category in Model.Categories){<option value="@category.Id" selected="@(Model.Category==category.Id)">@category.Name</option>}</select></label>
-            @if(assignments){<label><span>@L["Employee"]</span><select name="Employee"><option value="">@L["All employees"]</option>@foreach(var employee in Model.Employees){<option value="@employee.Id" selected="@(Model.Employee==employee.Id)">@employee.Label</option>}</select></label>}
-            else{<label><span>@L["Service provider"]</span><input name="Provider" value="@Model.Provider" placeholder="@L["Provider name"]" maxlength="200"/></label>}
-            <div class="asset-filter-actions"><button type="submit" class="dashboard-button company-primary-button">@L["Apply filters"]</button><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Clear"]</a></div>
-        </form>
-        @if(total==0)
-        {
-            <div class="asset-empty"><strong>@(assignments ? L["No matching assignments"] : L["No matching service jobs"])</strong><p>@L["Clear the filters to check other records. Use the action above to choose an existing asset and begin."]</p></div>
-        }
-        else
-        {
-            <div class="company-table-wrap asset-table-wrap"><table class="company-table asset-workflow-table">
-                <thead><tr><th scope="col">@L["Asset"]</th><th scope="col">@(assignments ? L["Employee"] : L["Service / Provider"])</th><th scope="col">@(assignments ? L["Issue / Expected return"] : L["Reported / Service date"])</th><th scope="col">@(assignments ? L["Return status"] : L["Status / Cost"])</th><th scope="col">@L["Actions"]</th></tr></thead>
-                <tbody>
-                @if(assignments)
-                {
-                    @foreach(var row in Model.History)
-                    {
-                        var overdue=row.Record.ReturnDate==null && row.Record.ExpectedReturnDate<Model.Today;
-                        <tr><td><strong>@row.AssetName</strong><small>@row.AssetCode · @L["Issue #{0}", row.Record.Id]</small></td><td><strong>@row.Employee</strong></td><td>@row.Record.AssignedDate.ToString("dd MMM yyyy")<small>@L["Due {0}", row.Record.ExpectedReturnDate?.ToString("dd MMM yyyy")?? L["Not set"].Value]</small></td><td><span class="asset-status @(overdue?"is-warning":row.Record.ReturnDate.HasValue?"is-positive":"is-info")">@(row.Record.ReturnDate.HasValue?L["Returned"].Value:overdue? L["Overdue"] : L["Currently issued"])</span><small>@(row.Record.ReturnDate?.ToString("dd MMM yyyy"))</small></td><td><div class="asset-inline-actions">
-                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"view",row.Record.AssetId)">@L["Asset details"]</a>
-                            @if(row.Record.ReturnDate==null && row.AssetStatus=="ASSIGNED" && Model.Can("asset-assignments","edit")){<a class="dashboard-button company-primary-button" href="@Model.Link(Model.Section,"return",row.Record.AssetId)">@L["Return asset"]</a>}
-                        </div></td></tr>
-                    }
-                }
-                else
-                {
-                    @foreach(var job in Model.Maintenance)
-                    {
-                        var asset=Model.MaintenanceAssets.GetValueOrDefault(job.AssetId);
-                        <tr><td><strong>@asset?.Name</strong><small>@asset?.Code · @L["Job #{0}", job.Id]</small></td><td><strong>@job.Type</strong><small>@job.Description</small><small>@(job.Provider?? L["Provider not set"].Value)</small></td><td>@job.ReportedDate.ToString("dd MMM yyyy")<small>@L["Service {0}", job.ServiceDate?.ToString("dd MMM yyyy")?? L["Not scheduled"].Value]</small><small>@(job.CompletionDate.HasValue?L["Closed {0}", job.CompletionDate.Value.ToString("dd MMM yyyy")].Value:null)</small></td><td><span class="asset-status @AssetsModel.StatusClass(job.Status)">@AssetsModel.Label(job.Status)</span><small>@(job.Cost.HasValue?$"{Model.Currency} {job.Cost:N2}":L["Cost not recorded"].Value)</small></td><td><div class="asset-inline-actions">
-                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"view",job.AssetId)">@L["Asset details"]</a>
-                            @if(Model.Can("asset-maintenance","edit") && job.Status is "SCHEDULED" or "IN_PROGRESS")
-                            {
-                                @if(job.Status=="SCHEDULED"){<a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"start",job.AssetId)">@L["Start service"]</a>}
-                                <a class="dashboard-button company-primary-button" href="@Model.Link(Model.Section,"complete",job.AssetId)">@L["Complete"]</a>
-                                <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section,"cancel",job.AssetId)">@L["Cancel job"]</a>
-                            }
-                        </div></td></tr>
-                    }
-                }
-                </tbody>
-            </table></div>
-        }
-        @if(pages>1){<nav class="asset-pagination" aria-label="@(assignments? L["Assignment register pages"] : L["Maintenance register pages"])"><span>@L["Page {0} of {1}", currentPage, pages] · @L["{0} records", total]</span><div class="asset-actions">@if(currentPage>1){<a href="@Model.HistoryLink(kind,currentPage-1)">@L["Previous"]</a>}@if(currentPage<pages){<a href="@Model.HistoryLink(kind,currentPage+1)">@L["Next"]</a>}</div></nav>}
-    </section>
 }

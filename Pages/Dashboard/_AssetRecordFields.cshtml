@@ -1,0 +1,30 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+<label><span>@L["Asset name *"]</span><input asp-for="Input.Name" required /></label>
+<label>
+    <span>@L["Category *"]</span>
+    <select asp-for="Input.CategoryId" required>
+        <option value="">@L["Select category"]</option>
+        @foreach (var category in Model.Categories.Where(item => item.IsActive || item.Id == Model.Input.CategoryId))
+        {
+            <option value="@category.Id">@category.Name</option>
+        }
+    </select>
+</label>
+<label>
+    <span>@L["Branch / Site"]</span>
+    <select asp-for="Input.BranchId">
+        <option value="">@L["Company inventory"]</option>
+        @foreach (var branch in Model.Branches)
+        {
+            <option value="@branch.Id">@branch.Label</option>
+        }
+    </select>
+</label>
+<label><span>@L["Brand"]</span><input asp-for="Input.Brand" /></label>
+<label><span>@L["Model"]</span><input asp-for="Input.Model" /></label>
+<label><span>@L["Serial number"]</span><input asp-for="Input.SerialNumber" /></label>
+<label><span>@L["Vehicle plate number"]</span><input asp-for="Input.PlateNumber" /></label>
+<label><span>@L["Purchase date"]</span><input asp-for="Input.PurchaseDate" type="date" /></label>
+<label><span>@L["Purchase cost ({0})", Model.Currency]</span><input asp-for="Input.PurchaseCost" type="number" min="0" step="0.01" /></label>
+<label><span>@L["Warranty expiry"]</span><input asp-for="Input.WarrantyExpiryDate" type="date" /></label>
+<label class="span-two"><span>@L["Notes"]</span><textarea asp-for="Input.Notes" rows="3"></textarea></label>

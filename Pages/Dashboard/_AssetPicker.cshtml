@@ -1,0 +1,46 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+<div data-asset-action-panel>
+    <section class="asset-picker">
+        <form method="get" action="@Model.ChooseLink()" class="asset-picker-search" data-asset-picker-search data-smooth-navigation="off">
+            <input type="hidden" name="ChooseAsset" value="true" />
+            <input type="hidden" name="Status" value="AVAILABLE" />
+            <input type="search" name="Search" value="@Model.Search" maxlength="150"
+                   aria-label="@L["Search available assets"]" placeholder="@L["Name, code or serial number"]" />
+            <button type="submit" class="dashboard-button company-cancel-button">@L["Search"]</button>
+        </form>
+        @if (Model.Rows.Count == 0)
+        {
+            <p class="asset-empty">@L["No available assets match your search."]</p>
+        }
+        else
+        {
+            <ul class="asset-picker-list" aria-label="@L["Available assets"]">
+                @foreach (var asset in Model.Rows)
+                {
+                    <li>
+                        <a href="@Model.Link(Model.Section, Model.PickerAction, asset.Id)" data-asset-dialog-step="@(Model.PickerAction == "maintain" ? L["Schedule maintenance"] : L["Assign asset"])" data-smooth-navigation="off">
+                            <span><strong>@asset.Name</strong><small>@asset.Code · @asset.Category</small></span>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        @if (Model.Pages > 1)
+        {
+            <nav class="asset-pagination" aria-label="@L["Asset pages"]">
+                <span>@L["Page {0} of {1}", Model.PageNumber, Model.Pages]</span>
+                <div class="asset-actions">
+                    @if (Model.PageNumber > 1)
+                    {
+                        <a href="@Model.AssetPickerLink(Model.PageNumber - 1)" data-asset-dialog-step data-smooth-navigation="off">@L["Previous"]</a>
+                    }
+                    @if (Model.PageNumber < Model.Pages)
+                    {
+                        <a href="@Model.AssetPickerLink(Model.PageNumber + 1)" data-asset-dialog-step data-smooth-navigation="off">@L["Next"]</a>
+                    }
+                </div>
+            </nav>
+        }
+    </section>
+</div>

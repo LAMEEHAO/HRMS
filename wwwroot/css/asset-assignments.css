@@ -1,0 +1,85 @@
+.asset-assignment-page {
+  --custody-indigo: var(--ar-accent);
+  --custody-blue: light-dark(#185888, #94caff);
+  --custody-red: light-dark(#a62d3c, #ffa4ad);
+  --custody-green: light-dark(#176849, #8edcb0);
+  --custody-amber: light-dark(#805813, #f1c575);
+}
+.asset-assignment-page [data-custody-tone] { --ar-tone: var(--custody-indigo); }
+.asset-assignment-page [data-custody-tone="issued"] { --ar-tone: var(--custody-blue); }
+.asset-assignment-page [data-custody-tone="overdue"] { --ar-tone: var(--custody-red); }
+.asset-assignment-page [data-custody-tone="returned"] { --ar-tone: var(--custody-green); }
+.asset-assignment-page [data-custody-tone="soon"] { --ar-tone: var(--custody-amber); }
+.asset-assignment-page .assignment-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px;
+}
+.assignment-stat-hint { color: var(--dash-muted); font-size: 12px; line-height: 1.25; }
+.assignment-stat:is([data-custody-tone="overdue"], [data-custody-tone="returned"]) .assignment-stat-hint { color: var(--ar-tone); }
+.asset-assignment-page .assignment-stat[data-custody-tone="overdue"] .appraisal-metric-icon,
+.asset-assignment-page .assignment-stat[data-custody-tone="returned"] .appraisal-metric-icon {
+  background: color-mix(in srgb, var(--ar-tone) 12%, var(--dash-surface)); color: var(--ar-tone);
+}
+.asset-assignment-page .asset-heading-actions .company-primary-button,
+.assignment-register .ar-empty .dashboard-button { gap: 8px; }
+.assignment-register { min-height: 0; }
+.assignment-register .ar-filter-form select { flex: 0 1 180px; }
+.assignment-register .ar-chips { border-bottom: 1px solid var(--ar-border); }
+.assignment-register .ar-empty { border: 0; }
+.asset-assignment-page .assignment-table thead th { padding-block: 6px; line-height: 1.2; }
+.assignment-sort { display: inline-flex; gap: 4px; align-items: center; text-decoration: none; color: inherit; }
+.assignment-sort svg { flex: none; }
+.assignment-table th[aria-sort] .assignment-sort { color: var(--ar-accent); }
+.assignment-table th[aria-sort="ascending"] svg { transform: rotate(180deg); }
+.asset-assignment-page .assignment-table th.assignment-asset { width: auto; }
+.asset-assignment-page .assignment-table th.assignment-employee { width: 23%; }
+.asset-assignment-page .assignment-table th.assignment-dates { width: 24%; }
+.asset-assignment-page .assignment-table th.assignment-status { width: 17%; }
+.assignment-table tbody td { transition: background-color 160ms ease; }
+.assignment-table tbody tr:hover td, .assignment-table tbody tr:focus-within td { background: var(--ar-hover); }
+.assignment-table .ar-code { flex-wrap: nowrap; }
+.assignment-table .ar-code code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assignment-table .ar-code > span { flex: none; white-space: nowrap; }
+.assignment-overdue td:first-child { box-shadow: inset 3px 0 color-mix(in srgb, var(--custody-red) 40%, var(--dash-surface)); }
+.assignment-table .assignment-employee-compact {
+  display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.assignment-avatar { position: relative; overflow: hidden; }
+.assignment-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--dash-surface); }
+.assignment-due span, .assignment-due strong { display: inline-block; }
+.assignment-due strong { margin-inline-start: 4px; color: var(--ar-tone); font-size: 12px; }
+.assignment-register .ar-footer > span { text-align: center; }
+
+@media (max-width: 1023px) {
+  .assignment-table :is(th, td).assignment-employee { display: none; }
+  .assignment-table .assignment-employee-compact { display: block; }
+  .asset-assignment-page .assignment-table th.assignment-dates { width: 27%; }
+  .asset-assignment-page .assignment-table th.assignment-status { width: 22%; }
+}
+@container (max-width: 760px) {
+  .assignment-table :is(th, td).assignment-employee { display: none; }
+  .assignment-table .assignment-employee-compact { display: block; }
+  .asset-assignment-page .assignment-table th.assignment-dates { width: 27%; }
+  .asset-assignment-page .assignment-table th.assignment-status { width: 22%; }
+}
+@media (max-width: 767px) {
+  .assignment-register .ar-filter-form select { flex: 1 1 125px; }
+  .assignment-table, .assignment-table tbody { display: block; }
+  .assignment-table thead { display: none; }
+  .assignment-table tbody { padding: 8px; }
+  .assignment-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 8px;
+    padding: 16px; border: 1px solid var(--ar-border); border-radius: 12px;
+  }
+  .assignment-table tbody tr + tr { margin-top: 8px; }
+  .asset-assignment-page .assignment-table tr td { display: block; height: auto; padding: 0; border: 0; background: transparent; }
+  .asset-assignment-page .assignment-table tr td.assignment-employee { display: none; }
+  .assignment-table td.assignment-asset { grid-column: 1 / -1; grid-row: 1; }
+  .assignment-table td.assignment-dates { grid-column: 1; grid-row: 2; }
+  .assignment-table td.assignment-status { grid-column: 2; grid-row: 2; max-width: 120px; text-align: end; }
+  .assignment-table td.ar-actions-cell { grid-column: 1 / -1; grid-row: 3; }
+  .assignment-overdue td:first-child { box-shadow: none; }
+  .assignment-table tr.assignment-overdue { box-shadow: inset 3px 0 color-mix(in srgb, var(--custody-red) 40%, var(--dash-surface)); }
+}
+@media (max-width: 540px) {
+  .asset-assignment-page .assignment-stats { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,151 @@
+@model HrmsLogin.Pages.Dashboard.AssetExitClearanceModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var clear = Url.Page("/Dashboard/AssetExitClearance", new { roleDashboard = Model.Definition.Slug });
+    var hasFilters = !string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.Status);
+    var statuses = new[] { "NOT_STARTED", "OPEN", "COMPLETED", "REVIEW_REQUIRED" };
+    var start = Model.Count == 0 ? 0 : (Model.PageNumber - 1) * Model.RowsPerPage + 1;
+    var end = Math.Min(Model.Count, Model.PageNumber * Model.RowsPerPage);
+    var noticeSort = Model.Sort == "notice" ? "ascending" : Model.Sort == "notice-desc" ? "descending" : null;
+    var lastSort = Model.Sort == "last" ? "ascending" : Model.Sort == "last-desc" ? "descending" : null;
+}
+<div data-clearance-register>
+    <nav class="appraisal-metric-grid clearance-metrics" aria-label="@L["Clearance status filters"]">
+        @foreach (var tile in new[]
+        {
+            (Key: "", Label: L["Total clearances"].Value, Icon: "list", Count: Model.StatusCounts.Values.Sum(), Hint: L["All matching exits"].Value),
+            (Key: "NOT_STARTED", Label: L["Not started"].Value, Icon: "clock", Count: Model.StatusCounts.GetValueOrDefault("NOT_STARTED"), Hint: L["Awaiting clearance review"].Value),
+            (Key: "OPEN", Label: L["In progress"].Value, Icon: "loader", Count: Model.StatusCounts.GetValueOrDefault("OPEN"), Hint: L["Clearance review underway"].Value),
+            (Key: "COMPLETED", Label: L["Completed"].Value, Icon: "check", Count: Model.StatusCounts.GetValueOrDefault("COMPLETED"), Hint: L["Clearance confirmed"].Value)
+        })
+        {
+            <a class="appraisal-metric" href="@Model.RegisterLink("Status", tile.Key)" data-clearance-tone="@tile.Key" aria-current="@((Model.Status ?? "") == tile.Key ? "true" : null)">
+                <span class="appraisal-metric-icon">@await Html.PartialAsync(tile.Icon is "list" or "loader" ? "_CorporateKpiIcon" : "_DirectoryIcon", tile.Icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@tile.Label</small><strong data-appraisal-count>@tile.Count</strong><small class="clearance-metric-hint">@tile.Hint</small></span>
+            </a>
+        }
+    </nav>
+    <section class="ar-card clearance-register" aria-label="@L["Clearance register"]">
+        <div class="ar-toolbar">
+            <div class="clearance-record-count">
+                <span class="ar-result-count">@(Model.Count == 1 ? L["{0} record", Model.Count] : L["{0} records", Model.Count])</span>
+                <span class="clearance-info">
+                    <button type="button" aria-label="@L["How exits appear here"]" aria-describedby="clearance-info-text">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+                    <span id="clearance-info-text" role="tooltip">@L["Exit notices appear here automatically. Create the employee's exit through Employee Management first."]</span>
+                </span>
+            </div>
+            <form method="get" id="clearance-filters" class="ar-filter-form" aria-label="@L["Filter exit clearances"]">
+                @if (!string.IsNullOrEmpty(Model.Sort)) { <input type="hidden" name="Sort" value="@Model.Sort" /> }
+                <div class="ar-search">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "search")
+                    <input type="search" name="Search" value="@Model.Search" placeholder="@L["Name or employee number"]" maxlength="100" aria-label="@L["Search employees"]" />
+                    <button type="button" class="ar-clear-search" data-clearance-search-clear aria-label="@L["Clear search"]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+                </div>
+                <select asp-for="Status" aria-label="@L["Clearance status"]">
+                    <option value="">@L["All statuses"]</option>
+                    @foreach (var status in statuses)
+                    {
+                        <option value="@status">@AssetExitClearanceModel.Label(status)</option>
+                    }
+                </select>
+                <button type="submit" class="ar-control ar-apply">@L["Search"]</button>
+                @if (hasFilters) { <a class="ar-clear" href="@clear" aria-label="@L["Clear filters"]">@L["Clear"]</a> }
+            </form>
+        </div>
+        <div class="ar-loading" aria-hidden="true"><span></span><span></span><span></span></div>
+        @if (Model.Rows.Count == 0)
+        {
+            <div class="ar-empty clearance-empty">
+                <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", "search")</span>
+                <h2>@L["No exit clearances match your filters"]</h2>
+                <a href="@clear" class="dashboard-button company-cancel-button">@L["Clear filters"]</a>
+            </div>
+        }
+        else
+        {
+            <table class="ar-table clearance-register-table" aria-label="@L["Exit clearances"]">
+                <thead><tr>
+                    <th scope="col" class="clearance-employee">@L["Employee"]</th>
+                    <th scope="col" class="clearance-notice-date" aria-sort="@noticeSort"><a class="clearance-sort" href="@Model.RegisterLink("Sort", noticeSort == "ascending" ? "notice-desc" : "notice")">@L["Notice date"] @await Html.PartialAsync("_CorporateKpiIcon", noticeSort is null ? "chevrons-up-down" : "chevron-down")</a></th>
+                    <th scope="col" class="clearance-last-day" aria-sort="@lastSort"><a class="clearance-sort" href="@Model.RegisterLink("Sort", lastSort == "ascending" ? "last-desc" : "last")">@L["Last working day"] @await Html.PartialAsync("_CorporateKpiIcon", lastSort is null ? "chevrons-up-down" : "chevron-down")</a></th>
+                    <th scope="col" class="clearance-state">@L["Asset clearance"]</th>
+                    <th scope="col" class="ar-actions-cell">@L["Action"]</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    var state = row.Status;
+                    var last = row.Exit.LastWorkingDate;
+                    var days = last?.DayNumber - Model.Today.DayNumber;
+                    var overdue = row.Exit.DeletedAt == null && days < 0 && state is ("NOT_STARTED" or "OPEN");
+                    var displayState = overdue ? "OVERDUE" : state;
+                    var name = row.Employee.FullName ?? L["Unknown employee"].Value;
+                    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+                    var photo = HrmsLogin.Services.ProfileImageService.SafeSource(row.Employee.PhotoUrl);
+                    var progress = Model.Progress.GetValueOrDefault(row.Exit.Id);
+                    <tr data-clearance-row class="@(overdue ? "clearance-overdue-row" : null)">
+                        <td class="clearance-employee">
+                            <div class="ar-identity"><span class="ar-avatar clearance-avatar" aria-hidden="true">
+                                <span>@(initials.Length == 0 ? "?" : initials)</span>
+                                @if (photo != null) { <img src="@photo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /> }
+                            </span><div><strong title="@name">@name</strong><small>@row.Employee.EmployeeNo · @L["Exit #{0}", row.Exit.Id]</small></div></div>
+                        </td>
+                        <td class="clearance-notice-date">@(row.Exit.NoticeDate?.ToString("dd MMM yyyy") ?? "—")</td>
+                        <td class="clearance-last-day">
+                            <span class="clearance-mobile-label">@L["Last working day"]</span>
+                            @(last?.ToString("dd MMM yyyy") ?? "—")
+                            @if (days is < 0) { <small data-clearance-tone="@(overdue ? "OVERDUE" : "")">@(overdue ? L["Past due"] : L["Date passed"])</small> }
+                            else if (days is >= 0 and <= 7)
+                            {
+                                <small data-clearance-tone="OPEN">@(days == 0 ? L["Today"] : days == 1 ? L["In 1 day"] : L["In {0} days", days.GetValueOrDefault()])</small>
+                            }
+                            else if (last.HasValue) { <small>@L["Upcoming"]</small> }
+                        </td>
+                        <td class="clearance-state">
+                            <span class="ar-status" data-clearance-tone="@displayState"><span class="ar-dot" aria-hidden="true"></span>@(overdue ? L["Overdue"].Value : AssetExitClearanceModel.Label(state))</span>
+                            @if (progress != null)
+                            {
+                                var progressText = progress.Total == 1 ? L["{0} of {1} asset returned", progress.Returned, progress.Total]
+                                    : L["{0} of {1} assets returned", progress.Returned, progress.Total];
+                                <progress class="clearance-progress" value="@progress.Returned" max="@progress.Total" aria-label="@progressText"></progress>
+                                <small>@progressText</small>
+                            }
+                        </td>
+                        <td class="ar-actions-cell"><div class="ar-row-actions"><a class="ar-control" data-clearance-review href="@Model.RegisterLink(page: Model.PageNumber, exitId: row.Exit.Id)" aria-label="@L["Review clearance for {0}", name]">@L["Review"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a></div></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        <footer class="ar-footer">
+            <label>@L["Rows per page"]
+                <select name="PageSize" form="clearance-filters">
+                    @foreach (var size in AssetsModel.RegisterPageSizes)
+                    {
+                        <option value="@size" selected="@(size == Model.RowsPerPage)">@size</option>
+                    }
+                </select>
+            </label>
+            <span>@(Model.Count == 1 ? L["Showing {0}–{1} of {2} record", start, end, Model.Count] : L["Showing {0}–{1} of {2} records", start, end, Model.Count])</span>
+            <nav aria-label="@L["Clearance pages"]">
+                @if (Model.PageNumber > 1)
+                {
+                    <a class="ar-control ar-page-step" href="@Model.RegisterLink(page: Model.PageNumber - 1)" aria-label="@L["Previous"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+                }
+                else
+                {
+                    <button class="ar-control ar-page-step" type="button" disabled aria-label="@L["Previous"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                }
+                <span class="ar-control" aria-current="page" aria-label="@L["Page {0} of {1}", Model.PageNumber, Model.Pages]">@Model.PageNumber</span>
+                @if (Model.PageNumber < Model.Pages)
+                {
+                    <a class="ar-control ar-page-next" href="@Model.RegisterLink(page: Model.PageNumber + 1)" aria-label="@L["Next"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+                }
+                else
+                {
+                    <button class="ar-control ar-page-next" type="button" disabled aria-label="@L["Next"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                }
+            </nav>
+        </footer>
+    </section>
+</div>

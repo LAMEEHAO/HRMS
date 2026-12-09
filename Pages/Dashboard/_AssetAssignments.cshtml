@@ -1,0 +1,217 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@using HrmsLogin.Services
+@{
+    var canAssign = Model.Can("asset-assignments", "create");
+    var canReturn = Model.Can("asset-assignments", "edit");
+    var clear = Model.Link(Model.Section);
+    var statuses = new[]
+    {
+        (Key: "", Label: L["All"].Value, Count: Model.ActiveAssignments + Model.ReturnedAssignments, Tone: "match"),
+        (Key: "ACTIVE", Label: L["Issued"].Value, Count: Model.ActiveAssignments, Tone: "issued"),
+        (Key: "OVERDUE", Label: L["Overdue"].Value, Count: Model.OverdueAssignments, Tone: "overdue"),
+        (Key: "RETURNED", Label: L["Returned"].Value, Count: Model.ReturnedAssignments, Tone: "returned")
+    };
+    var currentStatus = statuses.FirstOrDefault(status => status.Key == Model.WorkStatus).Key ?? "";
+    var stats = new[]
+    {
+        (Key: "", Label: L["Matching records"].Value, Count: Model.AssignmentTotal, Tone: "match", Icon: "list", Hint: L["With the selected filters"].Value),
+        (Key: "ACTIVE", Label: L["Currently issued"].Value, Count: Model.ActiveAssignments, Tone: "issued", Icon: "user-check", Hint: L["Still with employees"].Value),
+        (Key: "OVERDUE", Label: L["Overdue returns"].Value, Count: Model.OverdueAssignments,
+            Tone: Model.OverdueAssignments == 0 ? "returned" : "overdue", Icon: Model.OverdueAssignments == 0 ? "met" : "alert-circle",
+            Hint: Model.OverdueAssignments == 0 ? L["All returned on time"].Value : L["Expected return date has passed"].Value)
+    };
+    var chips = new List<(string Key, string Label)>();
+    if (!string.IsNullOrWhiteSpace(Model.Search)) chips.Add(("Search", L["Search: {0}", Model.Search].Value));
+    if (Model.Category is { } categoryId) chips.Add(("Category", Model.Categories.FirstOrDefault(item => item.Id == categoryId)?.Name ?? L["Category"].Value));
+    if (Model.Employee is { } employeeId) chips.Add(("Employee", Model.Employees.FirstOrDefault(item => item.Id == employeeId)?.Label ?? L["Employee"].Value));
+    if (currentStatus != "") chips.Add(("WorkStatus", statuses.First(status => status.Key == currentStatus).Label));
+    if (!string.IsNullOrWhiteSpace(Model.Status)) chips.Add(("Status", HrmsLogin.Pages.Dashboard.AssetsModel.Label(Model.Status)));
+    var from = Model.AssignmentTotal == 0 ? 0 : (Model.HistoryPage - 1) * Model.AssignmentPageSize + 1;
+    var to = Math.Min(Model.HistoryPage * Model.AssignmentPageSize, Model.AssignmentTotal);
+    var assetSort = Model.AssignmentSort is "asset" ? "ascending" : Model.AssignmentSort is "asset-desc" ? "descending" : null;
+    var dateSort = Model.AssignmentSort is "issued" ? "ascending" : Model.AssignmentSort is "issued-desc" ? "descending" : null;
+}
+<div data-asset-assignments>
+    <nav class="assignment-stats appraisal-metric-grid" aria-label="@L["Custody summary"]">
+        @foreach (var stat in stats)
+        {
+            <a class="assignment-stat appraisal-metric" data-custody-tone="@stat.Tone" href="@Model.AssignmentLink("WorkStatus", stat.Key)"
+               aria-current="@(currentStatus == stat.Key ? "true" : null)">
+                <span class="appraisal-metric-icon" aria-hidden="true">@await Html.PartialAsync("_CorporateKpiIcon", stat.Icon)</span>
+                <span class="appraisal-metric-copy">
+                    <small class="appraisal-metric-label">@stat.Label</small>
+                    <strong data-appraisal-count>@stat.Count</strong>
+                    <small class="assignment-stat-hint">@stat.Hint</small>
+                </span>
+            </a>
+        }
+    </nav>
+    <nav class="ar-status-tabs" aria-label="@L["Custody status"]">
+        @foreach (var status in statuses)
+        {
+            <a class="ar-status-tab" data-custody-tone="@status.Tone" href="@Model.AssignmentLink("WorkStatus", status.Key)"
+               aria-current="@(currentStatus == status.Key ? "true" : null)">
+                <span class="ar-dot" aria-hidden="true"></span>@status.Label <span class="ar-tab-count">@status.Count</span>
+            </a>
+        }
+    </nav>
+    <section class="ar-card assignment-register" aria-label="@L["Assignment records"]">
+        <div class="ar-toolbar">
+            <span class="ar-result-count">@(Model.AssignmentTotal == 1 ? L["{0} record", Model.AssignmentTotal] : L["{0} records", Model.AssignmentTotal])</span>
+            <form id="assignment-filters" method="get" class="ar-filter-form" aria-label="@L["Filter assignments"]">
+                <input type="hidden" name="WorkStatus" value="@currentStatus" />
+                @if (!string.IsNullOrEmpty(Model.Status)) { <input type="hidden" name="Status" value="@Model.Status" /> }
+                @if (!string.IsNullOrEmpty(Model.Sort)) { <input type="hidden" name="Sort" value="@Model.Sort" /> }
+                @if (!string.IsNullOrEmpty(Model.AssignmentSort)) { <input type="hidden" name="AssignmentSort" value="@Model.AssignmentSort" /> }
+                <div class="ar-search">
+                    @await Html.PartialAsync("_CorporateKpiIcon", "search")
+                    <input type="search" name="Search" aria-label="@L["Search asset"]" value="@Model.Search" placeholder="@L["Name, code or serial number"]" maxlength="150" />
+                    <button type="button" class="ar-clear-search" data-register-clear-search aria-label="@L["Clear search"]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+                </div>
+                <select name="Category" aria-label="@L["Category"]">
+                    <option value="">@L["All categories"]</option>
+                    @foreach (var category in Model.Categories) { <option value="@category.Id" selected="@(Model.Category == category.Id)">@category.Name</option> }
+                </select>
+                <select name="Employee" aria-label="@L["Employee"]">
+                    <option value="">@L["All employees"]</option>
+                    @foreach (var employee in Model.Employees) { <option value="@employee.Id" selected="@(Model.Employee == employee.Id)">@employee.Label</option> }
+                </select>
+                <button type="submit" class="ar-control ar-apply">@L["Apply filters"]</button>
+                @if (chips.Count > 0) { <a class="ar-clear" href="@clear" aria-label="@L["Clear filters"]">@L["Clear"]</a> }
+            </form>
+        </div>
+        @if (chips.Count > 0)
+        {
+            <ul class="ar-chips" aria-label="@L["Active filters"]">
+                @foreach (var chip in chips)
+                {
+                    <li><a href="@Model.AssignmentLink(chip.Key)" aria-label="@L["Remove filter: {0}", chip.Label]"><span>@chip.Label</span>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</a></li>
+                }
+            </ul>
+        }
+        <div class="ar-loading" aria-hidden="true"><span></span><span></span><span></span></div>
+        @if (Model.History.Count == 0)
+        {
+            <div class="ar-empty">
+                <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", "search")</span>
+                <h2>@L["No assignments match your filters"]</h2>
+                <div>
+                    @if (chips.Count > 0) { <a class="dashboard-button company-cancel-button" href="@clear">@L["Clear filters"]</a> }
+                    @if (canAssign) { <a class="dashboard-button company-primary-button" href="@Model.ChooseLink()" data-asset-create-open="@L["Assign an asset"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Assign an asset"]</a> }
+                </div>
+            </div>
+        }
+        else
+        {
+            <table class="ar-table assignment-table" aria-label="@L["Assignment records"]">
+                <thead>
+                    <tr>
+                        <th class="assignment-asset" scope="col" aria-sort="@assetSort"><a class="assignment-sort" href="@Model.AssignmentLink("AssignmentSort", assetSort == "ascending" ? "asset-desc" : "asset")">@L["Asset"] @await Html.PartialAsync("_CorporateKpiIcon", assetSort is null ? "chevrons-up-down" : "chevron-down")</a></th>
+                        <th class="assignment-employee" scope="col">@L["Employee"]</th>
+                        <th class="assignment-dates" scope="col" aria-sort="@dateSort"><a class="assignment-sort" href="@Model.AssignmentLink("AssignmentSort", dateSort == "descending" ? "issued" : "issued-desc")">@L["Issue / Expected return"] @await Html.PartialAsync("_CorporateKpiIcon", dateSort is null ? "chevrons-up-down" : "chevron-down")</a></th>
+                        <th class="assignment-status" scope="col">@L["Return status"]</th>
+                        <th class="ar-actions-cell" scope="col">@L["Actions"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.History)
+                    {
+                        var entry = row.Record;
+                        var returned = entry.ReturnDate.HasValue;
+                        var daysUntilDue = entry.ExpectedReturnDate?.DayNumber - Model.Today.DayNumber;
+                        var days = daysUntilDue.GetValueOrDefault();
+                        var overdue = !returned && daysUntilDue < 0;
+                        var dueSoon = !returned && daysUntilDue is >= 0 and <= 7;
+                        var label = returned ? L["Returned"] : overdue ? L["Overdue"] : L["Issued"];
+                        var tone = returned ? "returned" : overdue ? "overdue" : "issued";
+                        var dueDate = entry.ExpectedReturnDate is { } date ? L["Due {0}", date.ToString("dd MMM yyyy")] : L["No return date set"];
+                        var detailUrl = Model.Link(Model.Section, "view", entry.AssetId);
+                        var menuId = $"assignment-actions-{entry.Id}";
+                        var initials = string.Concat(row.EmployeeName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+                        var photo = ProfileImageService.SafeSource(row.PhotoUrl);
+                        var employeeCaption = row.EmployeeNo.Length == 0 ? row.EmployeeName : row.EmployeeName + " · " + row.EmployeeNo;
+                        <tr class="@(overdue ? "assignment-overdue" : null)">
+                            <td class="assignment-asset">
+                                <div class="ar-identity">
+                                    <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", "archived")</span>
+                                    <div>
+                                        <strong>@row.AssetName</strong>
+                                        <span class="ar-code"><code title="@row.AssetCode">@row.AssetCode</code> <span>· @L["Issue #{0}", entry.Id]</span></span>
+                                        <small class="assignment-employee-compact" title="@employeeCaption">@employeeCaption</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="assignment-employee">
+                                <div class="ar-custodian">
+                                    <span class="ar-avatar assignment-avatar" aria-hidden="true">
+                                        <span>@(initials.Length == 0 ? "?" : initials)</span>
+                                        @if (photo is not null) { <img src="@photo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /> }
+                                    </span>
+                                    <div><strong>@row.EmployeeName</strong><small>@row.EmployeeNo</small></div>
+                                </div>
+                            </td>
+                            <td class="assignment-dates">
+                                <span>@L["Issued {0}", entry.AssignedDate.ToString("dd MMM yyyy")]</span>
+                                <small class="assignment-due"><span>@dueDate</span>
+                                    @if (overdue) { <strong data-custody-tone="overdue">@(days == -1 ? L["1 day overdue"] : L["{0} days overdue", -days])</strong> }
+                                    else if (dueSoon) { <strong data-custody-tone="soon">@(days == 0 ? L["Due today"] : days == 1 ? L["Due in 1 day"] : L["Due in {0} days", days])</strong> }
+                                </small>
+                            </td>
+                            <td class="assignment-status">
+                                <span class="ar-status" data-custody-tone="@tone"><span class="ar-dot" aria-hidden="true"></span>@label</span>
+                                @if (entry.ReturnDate is { } returnedDate) { <small>@L["Returned {0}", returnedDate.ToString("dd MMM yyyy")]</small> }
+                            </td>
+                            <td class="ar-actions-cell">
+                                <div class="ar-row-actions">
+                                    <a class="ar-control" href="@detailUrl" data-asset-create-open="@L["Asset details"]" data-smooth-navigation="off" aria-haspopup="dialog" aria-label="@L["View asset details for {0}", row.AssetName]">@L["View"]</a>
+                                    <button type="button" class="ar-control ar-more" popovertarget="@menuId" aria-label="@L["More actions for {0}", row.AssetName]" data-register-menu>@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                                    <div class="ar-menu" id="@menuId" popover aria-label="@L["Assignment actions"]">
+                                        <a href="@detailUrl" data-asset-create-open="@L["Asset details"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Asset details"]</a>
+                                        @if (!returned && row.AssetStatus == "ASSIGNED" && canReturn)
+                                        {
+                                            <a href="@Model.Link(Model.Section, "return", entry.AssetId)">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Return asset"]</a>
+                                        }
+                                        @if (returned && row.AssetStatus == "AVAILABLE" && canAssign)
+                                        {
+                                            <a href="@Model.Link(Model.Section, "assign", entry.AssetId)" data-asset-create-open="@L["Reassign"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_DirectoryIcon", "user-plus") @L["Reassign"]</a>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <footer class="ar-footer">
+            <label>@L["Rows per page"]
+                <select name="PageSize" form="assignment-filters">
+                    @foreach (var size in HrmsLogin.Pages.Dashboard.AssetsModel.RegisterPageSizes)
+                    {
+                        <option value="@size" selected="@(size == Model.AssignmentPageSize)">@size</option>
+                    }
+                </select>
+            </label>
+            <span>@(Model.AssignmentTotal == 1 ? L["Showing {0}–{1} of {2} record", from, to, Model.AssignmentTotal] : L["Showing {0}–{1} of {2} records", from, to, Model.AssignmentTotal])</span>
+            <nav aria-label="@L["Assignment register pages"]">
+                @if (Model.HistoryPage > 1)
+                {
+                    <a class="ar-control ar-page-step" href="@Model.AssignmentLink(page: Model.HistoryPage - 1)" aria-label="@L["Previous"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+                }
+                else
+                {
+                    <button class="ar-control ar-page-step" type="button" disabled aria-label="@L["Previous"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                }
+                <span class="ar-control" aria-current="page" aria-label="@L["Page {0} of {1}", Model.HistoryPage, Model.HistoryPages]">@Model.HistoryPage</span>
+                @if (Model.HistoryPage < Model.HistoryPages)
+                {
+                    <a class="ar-control ar-page-next" href="@Model.AssignmentLink(page: Model.HistoryPage + 1)" aria-label="@L["Next"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</a>
+                }
+                else
+                {
+                    <button class="ar-control ar-page-next" type="button" disabled aria-label="@L["Next"]">@await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")</button>
+                }
+            </nav>
+        </footer>
+    </section>
+</div>

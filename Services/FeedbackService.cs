@@ -53,16 +53,14 @@ public sealed class FeedbackService(
     public async Task<int> Pending(CancellationToken ct, bool skipReadyCheck)
     {
         if (!db.CompanyAuthorizationEnabled || (!skipReadyCheck && !await Ready(ct))) return 0;
-        var count = 0;
-        foreach (var (slug, kind) in new[] { ("assigned-peer-reviews", "PEER"), ("assigned-360-reviews", "360") })
-        {
-            AppraisalActor actor;
-            try { actor = await Access(slug, ct); } catch (UnauthorizedAccessException) { continue; }
-            if (!actor.Access.CanEdit) continue;
-            count += await (from a in db.Set<FeedbackAssignment>() join r in db.Set<FeedbackRound>() on a.RoundId equals r.Id
-                            where r.CompanyId == actor.CompanyId && r.Kind == kind && r.State == "OPEN" && a.ReviewerId == actor.EmployeeId && a.SubmittedAt == null select a.Id).CountAsync(ct);
-        }
-        return count;
+        var access = await authorization.PendingFeedbackAccessAsync(ct);
+        if (access is not { } actor || actor.Kinds.Length == 0) return 0;
+        return await (from assignment in db.Set<FeedbackAssignment>()
+                      join round in db.Set<FeedbackRound>() on assignment.RoundId equals round.Id
+                      where round.CompanyId == actor.CompanyId && actor.Kinds.Contains(round.Kind)
+                          && round.State == "OPEN" && assignment.ReviewerId == actor.EmployeeId
+                          && assignment.SubmittedAt == null
+                      select assignment.Id).CountAsync(ct);
     }
     public async Task Denied(long id, string operation, CancellationToken ct)
     {

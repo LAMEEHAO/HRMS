@@ -12,6 +12,7 @@
     const statusDialog = root.querySelector('[data-ar-status-dialog]');
     const statusButton = root.querySelector('[data-ar-status-open]');
     const feedback = root.querySelector('[data-ar-feedback]');
+    let feedbackTimer;
     const selectedRows = () => rows.filter(row => row.querySelector('[data-ar-select]')?.checked);
     const syncSearch = () => { clearSearch.hidden = !search.value; };
 
@@ -102,14 +103,13 @@
         copy.addEventListener('click', async () => {
             try {
                 await navigator.clipboard.writeText(row.dataset.code);
-                feedback.textContent = feedback.dataset.copied;
                 copy.dataset.copied = 'true';
+                clearTimeout(copyTimer);
+                copyTimer = setTimeout(() => { delete copy.dataset.copied; }, 1400);
+                announceCopy('success', feedback.dataset.copied);
             } catch {
-                feedback.textContent = feedback.dataset.copyFailed;
-                copy.dataset.copied = 'false';
+                announceCopy('error', feedback.dataset.copyFailed);
             }
-            clearTimeout(copyTimer);
-            copyTimer = setTimeout(() => { delete copy.dataset.copied; feedback.textContent = ''; }, 1400);
         });
         const more = row.querySelector('.ar-more');
         const menu = row.querySelector('.ar-menu');
@@ -149,6 +149,16 @@
                 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
             items[next]?.focus();
         });
+    }
+
+    function announceCopy(type, message) {
+        if (window.hrmsToast) {
+            window.hrmsToast.show({ type, message });
+            return;
+        }
+        clearTimeout(feedbackTimer);
+        feedback.textContent = message;
+        feedbackTimer = setTimeout(() => { feedback.textContent = ''; }, 1400);
     }
 
     window.addEventListener('scroll', event => {

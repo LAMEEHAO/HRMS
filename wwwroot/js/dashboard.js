@@ -51,6 +51,29 @@
     }, true);
     window.addEventListener("popstate", clearMetricPress);
 
+    function animateMetricCounts() {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        shell.querySelectorAll('[data-appraisal-count]:not([aria-hidden])').forEach(counter => {
+            const total = Number(counter.textContent.trim());
+            if (!Number.isInteger(total) || total <= 0) return;
+            const readable = document.createElement('span');
+            readable.className = 'visually-hidden';
+            readable.textContent = counter.textContent;
+            counter.after(readable);
+            counter.setAttribute('aria-hidden', 'true');
+            const start = performance.now();
+            const tick = now => {
+                if (!counter.isConnected) return;
+                const fraction = Math.min(1, (now - start) / 280);
+                counter.textContent = String(Math.round(total * (1 - (1 - fraction) ** 3)));
+                if (fraction < 1) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        });
+    }
+    animateMetricCounts();
+    document.addEventListener("hrms:page-ready", animateMetricCounts);
+
     const collapseButton = shell.querySelector("[data-sidebar-collapse]");
     const openButton = shell.querySelector("[data-sidebar-open]");
     const closeButtons = shell.querySelectorAll("[data-sidebar-close], [data-sidebar-backdrop]");

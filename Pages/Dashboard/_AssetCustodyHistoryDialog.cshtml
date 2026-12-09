@@ -1,0 +1,18 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+<div data-asset-action-panel>
+    <header class="asset-panel-heading">
+        <div><span class="asset-panel-kicker">@Model.Detail?.Code</span><h2>@Model.Detail?.Name</h2></div>
+    </header>
+    @if (Model.History.Count > 0)
+    {
+        <partial name="_AssetCustodyHistory" model="Model" />
+    }
+    else
+    {
+        <p class="asset-empty">@L["No assignment or return history for this asset yet."]</p>
+    }
+    <div class="asset-actions">
+        <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section, "view", Model.Detail?.Id)"
+           data-asset-dialog-step="@L["Asset details"]" data-smooth-navigation="off">@L["Back to asset details"]</a>
+    </div>
+</div>

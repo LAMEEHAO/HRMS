@@ -807,3 +807,129 @@ a.asset-name:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.asset-create-dialog {
+  box-sizing: border-box;
+  width: min(1100px, calc(100% - 32px));
+  height: min(760px, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--dash-border);
+  border-radius: 16px;
+  background: var(--dash-surface);
+  color: var(--dash-ink);
+  box-shadow: 0 16px 64px #0f172a40;
+}
+.asset-create-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: dashboard-enter 200ms cubic-bezier(.2, .75, .2, 1) both;
+}
+.asset-create-dialog::backdrop {
+  background: #0f172a66;
+  animation: asset-create-fade 180ms ease-out both;
+}
+@keyframes asset-create-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .asset-create-dialog[open], .asset-create-dialog::backdrop { animation: none; }
+}
+.asset-create-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-border);
+}
+.asset-create-header h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+.asset-create-header button { width: 36px; min-height: 36px; padding: 0; }
+.asset-create-content, .asset-create-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.asset-create-form { margin: 0; border: 0; padding: 0; }
+.asset-create-fields {
+  flex: 1;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 24px;
+}
+/* Match the Add Employee form even when smooth navigation retains an older dashboard stylesheet. */
+.asset-create-fields .company-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 13px;
+}
+.asset-create-fields .company-form-grid label { gap: 7px; }
+.asset-create-fields .company-form-grid label > span:first-child { font-size: 12px; }
+.asset-create-fields .company-form-grid :is(input, select, textarea) {
+  min-width: 0;
+  font-size: 13px;
+  border-radius: 11px;
+}
+.asset-create-fields .company-form-grid :is(input, select) { height: 46px; }
+.asset-create-fields .company-form-grid textarea { min-height: 92px; padding: 12px 13px; }
+.asset-create-fields .company-validation-summary { font-size: 13px; }
+.asset-create-notice { margin: 0; padding: 16px 24px; color: var(--dash-muted); font-size: 13px; }
+.asset-create-form .asset-form-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 24px;
+  background: var(--dash-surface);
+}
+.asset-create-form .asset-form-actions .dashboard-button {
+  min-height: 44px;
+  font-size: 13px;
+}
+.asset-create-dialog :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--dash-blue-dark);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .asset-create-dialog { width: calc(100% - 16px); height: calc(100dvh - 16px); }
+  .asset-create-header, .asset-create-fields, .asset-create-form .asset-form-actions { padding: 16px; }
+  .asset-create-fields .company-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .asset-create-fields .company-form-grid .span-two { grid-column: 1 / -1; }
+}
+
+.asset-create-content [data-asset-action-panel] {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 24px;
+}
+.asset-create-content [data-asset-action-panel] > .asset-panel { margin: 0 0 16px; }
+.asset-create-content .asset-custody-history .company-table { min-width: 0; table-layout: fixed; }
+.asset-create-content .asset-custody-history :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+.asset-create-content [data-asset-action-panel] .company-form-grid label > span:first-child { font-size: 12px; }
+.asset-create-content [data-asset-action-panel] .company-form-grid :is(input, select, textarea) {
+  min-width: 0;
+  border-radius: 11px;
+  font-size: 13px;
+}
+.asset-create-content [data-asset-action-panel] .company-form-grid :is(input, select) { height: 46px; }
+.asset-create-content [data-asset-action-panel] .company-validation-summary { font-size: 13px; }
+.asset-create-content [data-asset-action-panel] [aria-busy="true"] { cursor: progress; }
+.asset-picker { display: grid; gap: 16px; }
+.asset-picker-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.asset-picker-search input {
+  width: 100%; min-width: 0; min-height: 44px; padding-inline: 12px;
+  border: 1px solid var(--dash-border); border-radius: 12px;
+  background: var(--dash-surface); color: var(--dash-ink); font: inherit;
+}
+.asset-picker-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--dash-border); border-radius: 12px; }
+.asset-picker-list li + li { border-top: 1px solid var(--dash-border); }
+.asset-picker-list a {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px; color: var(--dash-ink); text-decoration: none;
+  overflow-wrap: anywhere; transition: background-color 160ms ease;
+}
+.asset-picker-list a:hover { background: var(--dash-blue-soft); }
+.asset-picker-list a:focus-visible { outline: 2px solid var(--dash-blue-dark); outline-offset: -2px; }
+.asset-picker-list small { display: block; margin-top: 4px; color: var(--dash-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .asset-picker-list a { transition: none; }
+}
+@media (max-width: 600px) {
+  .asset-create-content [data-asset-action-panel] { padding: 16px; }
+}

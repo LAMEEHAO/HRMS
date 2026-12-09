@@ -51,11 +51,13 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
     public int HighestActiveGradeLevel { get; private set; }
     public sealed record HistoryRow(DateOnly From, DateOnly? To, string Position, string Department, string Grade, string Branch, string? Supervisor, string? Remarks);
     public sealed record ExitHistoryRow(
+        long Id,
         DateOnly? NoticeDate,
         DateOnly? LastWorkingDate,
         string? ExitType,
         string? Reason,
         string? ClearanceStatus,
+        string? AssetClearanceStatus,
         string? Notes,
         DateTimeOffset? CompletedAt,
         DateTimeOffset CreatedAt);
@@ -253,11 +255,17 @@ public sealed class EmployeeLifecycleModel(HrmsDbContext db, EmployeeLifecycleSe
                 .Where(x => x.EmployeeId == Employee.Id && x.DeletedAt == null)
                 .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new ExitHistoryRow(
+                    x.Id,
                     x.NoticeDate,
                     x.LastWorkingDate,
                     db.ReferenceValues.Where(value => value.Id == x.ExitTypeId).Select(value => value.ValueName).FirstOrDefault(),
                     db.ReferenceValues.Where(value => value.Id == x.ExitReasonId).Select(value => value.ValueName).FirstOrDefault(),
                     db.ReferenceValues.Where(value => value.Id == x.ClearanceStatusId).Select(value => value.ValueName).FirstOrDefault(),
+                    CanViewAssetClearance ? db.Set<AssetExitClearance>()
+                        .Where(value => value.EmployeeExitId == x.Id && value.CompanyId == _company)
+                        .Select(value => value.Status == "COMPLETED" &&
+                            (value.CompletedExitVersion == null || value.CompletedExitVersion != x.RowVersion)
+                                ? "REVIEW_REQUIRED" : value.Status).FirstOrDefault() : null,
                     x.InterviewNotes,
                     x.CompletedAt,
                     x.CreatedAt))

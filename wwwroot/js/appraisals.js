@@ -56,25 +56,6 @@
         }).length;
     }, page.querySelector('[data-review-metric-empty]'));
 
-    if (typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        page.querySelectorAll('[data-appraisal-count]').forEach(counter => {
-            const total = Number(counter.textContent.trim());
-            if (!Number.isInteger(total) || total <= 0) return;
-            const readable = document.createElement('span');
-            readable.className = 'visually-hidden';
-            readable.textContent = counter.textContent;
-            counter.after(readable);
-            counter.setAttribute('aria-hidden', 'true');
-            const start = performance.now();
-            const tick = now => {
-                if (!counter.isConnected) return;
-                const fraction = Math.min(1, (now - start) / 280);
-                counter.textContent = String(Math.round(total * (1 - (1 - fraction) ** 3)));
-                if (fraction < 1) requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-        });
-    }
     const attentionPanel = page.querySelector('[data-score-attention]');
     if (attentionPanel) {
         const filter = attentionPanel.querySelector('[data-score-issue-filter]');

@@ -17,6 +17,14 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public ModuleAccess Access {get;private set;}=null!;
     [BindProperty(SupportsGet=true)] public string Section {get;set;}="assets";
     [BindProperty(SupportsGet=true)] public string? Mode {get;set;}
+    [BindProperty(SupportsGet=true)] public bool AssetModal { get; set; }
+    [BindProperty(SupportsGet=true)] public bool ShowAssignmentHistory { get; set; }
+    public bool HasAssetActivity { get; private set; }
+    private bool IsRegisterActionModal => AssetModal && (Section == "assets" && Mode is ("view" or "edit" or "status")
+        || Section == "asset-assignments" && Mode is ("view" or "assign")
+        || Section == "asset-maintenance" && Mode == "maintain");
+    private bool IsAssetPickerModal => AssetModal && Section is ("asset-assignments" or "asset-maintenance") && ChooseAsset && Mode is null;
+    private bool IsCreateModal => AssetModal && Section == "assets" && Mode == "create";
     [BindProperty(SupportsGet=true)] public string? Search {get;set;}
     [BindProperty(SupportsGet=true)] public string? Status {get;set;}
     [BindProperty(SupportsGet=true)] public long? Category {get;set;}
@@ -25,13 +33,19 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     [BindProperty(SupportsGet=true)] public bool ChooseAsset {get;set;}
     [BindProperty(SupportsGet=true)] public string? WorkStatus {get;set;}
     [BindProperty(SupportsGet=true)] public string? Provider {get;set;}
-    public bool WorkflowRegister => Mode==null && !ChooseAsset && Section is "asset-assignments" or "asset-maintenance";
+    public bool IsMaintenanceRegister => Section == "asset-maintenance" && Mode is null && !ChooseAsset;
     public DateOnly Today {get;private set;}
     public int AssignmentTotal {get;private set;}
     public int ActiveAssignments {get;private set;}
     public int OverdueAssignments {get;private set;}
+    public int ReturnedAssignments { get; private set; }
     public int MaintenanceTotal {get;private set;}
     public int OpenJobs {get;private set;}
+    public Dictionary<string, int> MaintenanceCounts { get; private set; } = [];
+    public static IReadOnlyList<string> MaintenanceStatuses { get; } = ["REPORTED", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
+    private static readonly string[] OpenMaintenanceStatuses = ["REPORTED", "SCHEDULED", "IN_PROGRESS"];
+    public int MaintenancePageSize => IsMaintenanceRegister && RegisterPageSizes.Contains(PageSize) ? PageSize : 20;
+    [BindProperty(SupportsGet = true)] public string? MaintenanceSort { get; set; }
     public Dictionary<long,CompanyAsset> MaintenanceAssets {get;private set;}=[];
     [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
     [BindProperty(SupportsGet=true)] public int HistoryPage {get;set;}=1;
@@ -67,10 +81,13 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public CompanyAsset? Detail {get;private set;}
     public int Count {get;private set;}
     public bool IsInventoryRegister => Section == "assets" && Mode is null && !ChooseAsset;
+    public bool IsAssignmentRegister => Section == "asset-assignments" && Mode is null && !ChooseAsset;
     public bool CanExportRegister => IsInventoryRegister && !Scoped && Rights.TryGetValue("assets", out var right) && right.CanExport;
     public static IReadOnlyList<int> RegisterPageSizes { get; } = [10, 20, 50, 100];
     [BindProperty(SupportsGet = true)] public int PageSize { get; set; } = 20;
     public int RowsPerPage => IsInventoryRegister && RegisterPageSizes.Contains(PageSize) ? PageSize : 20;
+    public int AssignmentPageSize => IsAssignmentRegister && RegisterPageSizes.Contains(PageSize) ? PageSize : 20;
+    [BindProperty(SupportsGet = true)] public string? AssignmentSort { get; set; }
     public int Pages => Math.Max(1, (Count + RowsPerPage - 1) / RowsPerPage);
     public bool Scoped {get;private set;}
     public string Currency {get;private set;}="";
@@ -84,7 +101,11 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         public string? Branch {get;set;}public DateOnly? AssignedDate {get;set;}public DateOnly? ExpectedReturnDate {get;set;}
         public string? SerialNumber {get;set;} public DateOnly? WarrantyExpiryDate {get;set;}
     }
-    public sealed record HistoryRow(AssetAssignment Record,string Employee,string AssignedBy,string? ReceivedBy,string AssetCode,string AssetName,string AssetStatus);
+    public sealed record HistoryRow(AssetAssignment Record, string EmployeeNo, string EmployeeName, string? PhotoUrl,
+        string AssignedBy, string? ReceivedBy, string AssetCode, string AssetName, string AssetStatus)
+    {
+        public string Employee => EmployeeNo.Length == 0 ? EmployeeName : EmployeeNo + " · " + EmployeeName;
+    }
     private List<long>? _scope;
 
     private async Task<bool> InitializeAsync(CancellationToken ct)
@@ -103,7 +124,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,CancellationToken ct)
     {
         if(!await InitializeAsync(ct))return Forbid();
-        if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode,id});
+        if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode,id,AssetModal,ChooseAsset,Search,PageNumber,ShowAssignmentHistory,HistoryPage});
         if(Mode is not (null or "view" or "create" or "edit" or "category" or "assign" or "return" or "maintain" or "start" or "complete" or "cancel" or "status" or "archive" or "delete-category"))return BadRequest();
         Input.Date=await time.GetTodayAsync(ct);
         if(id.HasValue)
@@ -133,7 +154,20 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         }
         else if(Mode is not (null or "create" or "category"))return BadRequest();
         if(Mode!=null && Mode!="view" && !CanAction(Mode))return Forbid();
-        await LoadAsync(ct);return Page();
+        if (Mode == "create" && !IsCreateModal)
+            return Redirect(Link("assets"));
+        if (IsCreateModal) return await LoadCreateModalAsync(ct);
+        if (IsAssetPickerModal)
+        {
+            if (!CanAction(PickerAction)) return Forbid();
+            Response.Headers.CacheControl = "private, no-store";
+            Status = "AVAILABLE";
+            await LoadAsync(ct);
+            return Partial("_AssetPicker", this);
+        }
+        if (IsRegisterActionModal) return await LoadRegisterActionModalAsync(ct);
+        await LoadAsync(ct);
+        return Page();
     }
     private bool CanAction(string action)=>!Scoped && action switch
     {
@@ -151,32 +185,79 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if(!await InitializeAsync(ct) || !CanAction(Mode??""))return Forbid();
+        if (Mode == "create" && !IsCreateModal) return BadRequest();
         try
         {
             if(!ModelState.IsValid)throw new AssetRuleException(Loc.T("Review the highlighted fields."));
             var id=await service.SaveAsync(Section,Mode!,Input,ct);Message=Loc.T("Changes saved.");
+            if (IsCreateModal || IsRegisterActionModal)
+                return new JsonResult(new { url = Link(Section, "view", id) });
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode=Section=="asset-setup" || Mode=="archive"?null:"view",id=Section=="asset-setup" || Mode=="archive"?(long?)null:id});
         }
         catch(UnauthorizedAccessException){return Forbid();}
         catch(Exception ex) when(ex is AssetRuleException or ValidationException or DbUpdateException)
         {
             db.ChangeTracker.Clear();ModelState.AddModelError("",ex is DbUpdateException?Loc.T("This record changed or conflicts with another record. Refresh and try again."):ex.Message);
+            if (IsCreateModal) return await LoadCreateModalAsync(ct);
             if(Section!="asset-setup")Detail=await service.VisibleAssets(_scope).SingleOrDefaultAsync(a=>a.Id==Input.Id,ct);
-            await LoadAsync(ct);return Page();
+            if (IsRegisterActionModal) return await LoadRegisterActionModalAsync(ct);
+            await LoadAsync(ct);
+            return Page();
         }
     }
-    private async Task LoadAsync(CancellationToken ct)
+    private async Task<PartialViewResult> LoadRegisterActionModalAsync(CancellationToken ct)
     {
-        Today=await time.GetTodayAsync(ct);
+        Response.Headers.CacheControl = "private, no-store";
+        if (Mode == "view" && ShowAssignmentHistory && Detail != null)
+        {
+            await LoadAssignmentHistoryAsync(null, ct);
+            return Partial("_AssetCustodyHistoryDialog", this);
+        }
+        if (Mode is "view" or "edit") await LoadAssetRecordOptionsAsync(ct);
+        if (Mode == "assign")
+        {
+            Employees = await db.Employees.AsNoTracking()
+                .Where(e => e.CompanyId == service.CompanyId && e.DeletedAt == null && e.IsActive)
+                .OrderBy(e => e.FullName).Select(e => new Choice(e.Id, e.EmployeeNo + " · " + e.FullName))
+                .ToListAsync(ct);
+        }
+        if (Mode == "edit" && Detail is { } asset && Can("assets", "delete"))
+        {
+            HasAssetActivity = await service.CompanyAssets.Where(a => a.Id == asset.Id)
+                .AnyAsync(a => db.Set<AssetAssignment>().Any(x => x.AssetId == a.Id
+                    && db.Employees.Any(e => e.Id == x.EmployeeId && e.CompanyId == service.CompanyId))
+                    || db.Set<AssetMaintenance>().Any(x => x.AssetId == a.Id), ct);
+        }
+        return Partial("_AssetActionPanels", this);
+    }
+
+    private async Task<PartialViewResult> LoadCreateModalAsync(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "private, no-store";
+        await LoadAssetRecordOptionsAsync(ct);
+        return Partial("_AssetCreateForm", this);
+    }
+
+    private async Task LoadAssetRecordOptionsAsync(CancellationToken ct)
+    {
         Currency=await db.Companies.Where(c=>c.Id==service.CompanyId).Select(c=>c.DefaultCurrencyCode).SingleAsync(ct);
         Categories=await db.Set<AssetCategory>().AsNoTracking().Where(c=>c.CompanyId==service.CompanyId && c.DeletedAt==null).OrderBy(c=>c.Name).ToListAsync(ct);
-        var staff=db.Employees.AsNoTracking().Where(e=>e.CompanyId==service.CompanyId && e.DeletedAt==null);
-        if(_scope!=null)staff=staff.Where(e=>_scope.Contains(e.Id));
-        Employees=await staff.Where(e=>Mode!="assign" || e.IsActive).OrderBy(e=>e.FullName).Select(e=>new Choice(e.Id,e.EmployeeNo+" · "+e.FullName)).ToListAsync(ct);
         Branches=await db.BranchSites.AsNoTracking().Where(b=>b.CompanyId==service.CompanyId && b.DeletedAt==null && b.IsActive).OrderBy(b=>b.SiteName).Select(b=>new Choice(b.Id,b.SiteName)).ToListAsync(ct);
+    }
+
+    private async Task LoadAsync(CancellationToken ct)
+    {
         var assets=service.VisibleAssets(_scope);
-        Counts=await assets.GroupBy(a=>a.Status).Select(g=>new {Status=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Status,g=>g.Count,ct);
-        CategoryCounts=await (from a in assets join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id group a by new { c.Id, c.Name } into g select new ChoiceCount(g.Key.Id,g.Key.Name,g.Count())).ToListAsync(ct);
+        if (!IsAssetPickerModal)
+        {
+            Today=await time.GetTodayAsync(ct);
+            await LoadAssetRecordOptionsAsync(ct);
+            var staff=db.Employees.AsNoTracking().Where(e=>e.CompanyId==service.CompanyId && e.DeletedAt==null);
+            if(_scope!=null)staff=staff.Where(e=>_scope.Contains(e.Id));
+            Employees=await staff.Where(e=>Mode!="assign" || e.IsActive).OrderBy(e=>e.FullName).Select(e=>new Choice(e.Id,e.EmployeeNo+" · "+e.FullName)).ToListAsync(ct);
+            Counts=await assets.GroupBy(a=>a.Status).Select(g=>new {Status=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Status,g=>g.Count,ct);
+            CategoryCounts=await (from a in assets join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id group a by new { c.Id, c.Name } into g select new ChoiceCount(g.Key.Id,g.Key.Name,g.Count())).ToListAsync(ct);
+        }
         if(!string.IsNullOrWhiteSpace(Search))assets=assets.Where(a=>a.Code.Contains(Search) || a.Name.Contains(Search) || (a.SerialNumber!=null && a.SerialNumber.Contains(Search)) || (a.PlateNumber!=null && a.PlateNumber.Contains(Search)));
         if(!string.IsNullOrWhiteSpace(Status))assets=assets.Where(a=>a.Status==Status);
         if(Category.HasValue)assets=assets.Where(a=>a.CategoryId==Category);
@@ -192,44 +273,40 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
                 Branch=db.BranchSites.Where(b=>b.Id==a.BranchId).Select(b=>b.SiteName).FirstOrDefault(),
                 AssignedDate=db.Set<AssetAssignment>().Where(x=>x.AssetId==a.Id && x.ReturnDate==null).Select(x=>(DateOnly?)x.AssignedDate).FirstOrDefault(),
                 ExpectedReturnDate=db.Set<AssetAssignment>().Where(x=>x.AssetId==a.Id && x.ReturnDate==null).Select(x=>x.ExpectedReturnDate).FirstOrDefault()}).ToListAsync(ct);
-        // Scoped users see only their own/team assignment records, never another custodian's history.
-        var detailId=Detail?.Id;
-        var assignmentQuery=from x in db.Set<AssetAssignment>().AsNoTracking() join a in service.CompanyAssets on x.AssetId equals a.Id select x;
-        assignmentQuery=assignmentQuery.Where(x=>db.Employees.Any(e=>e.Id==x.EmployeeId && e.CompanyId==service.CompanyId));
-        if(_scope!=null)assignmentQuery=assignmentQuery.Where(x=>_scope.Contains(x.EmployeeId));
-        if(detailId.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.AssetId==detailId);
-        if(Employee.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.EmployeeId==Employee);
-        if(Detail==null)assignmentQuery=assignmentQuery.Where(x=>historyAssets.Select(a=>a.Id).Contains(x.AssetId));
-        if(WorkflowRegister && Section=="asset-assignments")
-        {
-            ActiveAssignments=await assignmentQuery.CountAsync(x=>x.ReturnDate==null,ct);
-            OverdueAssignments=await assignmentQuery.CountAsync(x=>x.ReturnDate==null && x.ExpectedReturnDate<Today,ct);
-            assignmentQuery=WorkStatus switch {
-                "ACTIVE"=>assignmentQuery.Where(x=>x.ReturnDate==null),
-                "OVERDUE"=>assignmentQuery.Where(x=>x.ReturnDate==null && x.ExpectedReturnDate<Today),
-                "RETURNED"=>assignmentQuery.Where(x=>x.ReturnDate!=null), _=>assignmentQuery};
-        }
-        AssignmentTotal=await assignmentQuery.CountAsync(ct);
-        HistoryPages=Math.Max(1,(AssignmentTotal+19)/20);
-        HistoryPage=Math.Clamp(HistoryPage,1,HistoryPages);
-        History=await (from x in assignmentQuery orderby x.Id descending
-            join e in db.Employees.Where(e=>e.CompanyId==service.CompanyId) on x.EmployeeId equals e.Id
-            join a in service.CompanyAssets on x.AssetId equals a.Id
-            select new HistoryRow(x,e.EmployeeNo+" · "+e.FullName,db.Users.Where(u=>u.Id==x.AssignedBy).Select(u=>u.Email).FirstOrDefault()??Loc.T("Historical user"),db.Users.Where(u=>u.Id==x.ReceivedBy).Select(u=>u.Email).FirstOrDefault(),a.Code,a.Name,a.Status)).Skip((HistoryPage-1)*20).Take(20).ToListAsync(ct);
+        var detailId = Detail?.Id;
+        await LoadAssignmentHistoryAsync(historyAssets, ct);
         if(!Scoped)
         {
             var maintenanceQuery=db.Set<AssetMaintenance>().AsNoTracking().Where(m=>service.CompanyAssets.Select(a=>a.Id).Contains(m.AssetId) && (detailId==null || m.AssetId==detailId));
-            if(WorkflowRegister && Section=="asset-maintenance")
+            if (IsMaintenanceRegister)
             {
                 // Workflow status is separate from the asset's condition/status.
                 maintenanceQuery=maintenanceQuery.Where(m=>historyAssets.Select(a=>a.Id).Contains(m.AssetId));
                 if(!string.IsNullOrWhiteSpace(Provider))maintenanceQuery=maintenanceQuery.Where(m=>m.Provider!=null && m.Provider.Contains(Provider));
-                OpenJobs=await maintenanceQuery.CountAsync(m=>m.Status=="SCHEDULED" || m.Status=="IN_PROGRESS",ct);
-                if(WorkStatus is "SCHEDULED" or "IN_PROGRESS" or "COMPLETED" or "CANCELLED")maintenanceQuery=maintenanceQuery.Where(m=>m.Status==WorkStatus);
+                MaintenanceCounts = await maintenanceQuery.GroupBy(job => job.Status)
+                    .Select(group => new { Status = group.Key, Count = group.Count() })
+                    .ToDictionaryAsync(group => group.Status, group => group.Count, ct);
+                OpenJobs = OpenMaintenanceStatuses.Sum(status => MaintenanceCounts.GetValueOrDefault(status));
+                if (WorkStatus == "OPEN")
+                    maintenanceQuery = maintenanceQuery.Where(job => OpenMaintenanceStatuses.Contains(job.Status));
+                else if (WorkStatus is not null && MaintenanceStatuses.Contains(WorkStatus))
+                    maintenanceQuery = maintenanceQuery.Where(job => job.Status == WorkStatus);
+                MaintenanceTotal = WorkStatus == "OPEN" ? OpenJobs
+                    : WorkStatus is not null && MaintenanceStatuses.Contains(WorkStatus) ? MaintenanceCounts.GetValueOrDefault(WorkStatus)
+                    : MaintenanceCounts.Values.Sum();
             }
-            MaintenanceTotal=await maintenanceQuery.CountAsync(ct);
-            MaintenancePages=Math.Max(1,(MaintenanceTotal+19)/20);MaintenancePage=Math.Clamp(MaintenancePage,1,MaintenancePages);
-            Maintenance=await maintenanceQuery.OrderByDescending(m=>m.Id).Skip((MaintenancePage-1)*20).Take(20).ToListAsync(ct);
+            else MaintenanceTotal = await maintenanceQuery.CountAsync(ct);
+            MaintenancePages = Math.Max(1, (MaintenanceTotal + MaintenancePageSize - 1) / MaintenancePageSize);
+            MaintenancePage = Math.Clamp(MaintenancePage, 1, MaintenancePages);
+            var sortedMaintenance = (IsMaintenanceRegister ? MaintenanceSort : null) switch
+            {
+                "type" => maintenanceQuery.OrderBy(job => job.Type).ThenByDescending(job => job.Id),
+                "type-desc" => maintenanceQuery.OrderByDescending(job => job.Type).ThenByDescending(job => job.Id),
+                "date" => maintenanceQuery.OrderBy(job => job.ServiceDate ?? job.ReportedDate).ThenByDescending(job => job.Id),
+                "date-desc" => maintenanceQuery.OrderByDescending(job => job.ServiceDate ?? job.ReportedDate).ThenByDescending(job => job.Id),
+                _ => maintenanceQuery.OrderByDescending(job => job.Id)
+            };
+            Maintenance = await sortedMaintenance.Skip((MaintenancePage - 1) * MaintenancePageSize).Take(MaintenancePageSize).ToListAsync(ct);
             var jobAssets=Maintenance.Select(m=>m.AssetId).Distinct().ToArray();
             MaintenanceAssets=await service.CompanyAssets.AsNoTracking().Where(a=>jobAssets.Contains(a.Id)).ToDictionaryAsync(a=>a.Id,ct);
             if(Detail!=null)
@@ -242,6 +319,59 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
             }
         }
     }
+    private async Task LoadAssignmentHistoryAsync(IQueryable<CompanyAsset>? historyAssets, CancellationToken ct)
+    {
+        // Scoped users see only their own/team assignment records, never another custodian's history.
+        if (IsAssetPickerModal) return;
+        var detailId=Detail?.Id;
+        var assignmentQuery=from x in db.Set<AssetAssignment>().AsNoTracking() join a in service.CompanyAssets on x.AssetId equals a.Id select x;
+        assignmentQuery=assignmentQuery.Where(x=>db.Employees.Any(e=>e.Id==x.EmployeeId && e.CompanyId==service.CompanyId));
+        if(_scope!=null)assignmentQuery=assignmentQuery.Where(x=>_scope.Contains(x.EmployeeId));
+        if(detailId.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.AssetId==detailId);
+        if(Employee.HasValue)assignmentQuery=assignmentQuery.Where(x=>x.EmployeeId==Employee);
+        if(Detail==null && historyAssets!=null)assignmentQuery=assignmentQuery.Where(x=>historyAssets.Select(a=>a.Id).Contains(x.AssetId));
+        if (IsAssignmentRegister)
+        {
+            var counts = await assignmentQuery.GroupBy(x => x.ReturnDate != null ? "RETURNED"
+                : x.ExpectedReturnDate < Today ? "OVERDUE" : "ISSUED")
+                .Select(group => new { Status = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(group => group.Status, group => group.Count, ct);
+            ReturnedAssignments = counts.GetValueOrDefault("RETURNED");
+            OverdueAssignments = counts.GetValueOrDefault("OVERDUE");
+            ActiveAssignments = counts.GetValueOrDefault("ISSUED") + OverdueAssignments;
+            (assignmentQuery, AssignmentTotal) = WorkStatus switch
+            {
+                "ACTIVE" => (assignmentQuery.Where(x => x.ReturnDate == null), ActiveAssignments),
+                "OVERDUE" => (assignmentQuery.Where(x => x.ReturnDate == null && x.ExpectedReturnDate < Today), OverdueAssignments),
+                "RETURNED" => (assignmentQuery.Where(x => x.ReturnDate != null), ReturnedAssignments),
+                _ => (assignmentQuery, ActiveAssignments + ReturnedAssignments)
+            };
+        }
+        else AssignmentTotal = await assignmentQuery.CountAsync(ct);
+        HistoryPages = Math.Max(1, (AssignmentTotal + AssignmentPageSize - 1) / AssignmentPageSize);
+        HistoryPage=Math.Clamp(HistoryPage,1,HistoryPages);
+        var historyRows = from x in assignmentQuery
+            join e in db.Employees.Where(e=>e.CompanyId==service.CompanyId) on x.EmployeeId equals e.Id
+            join a in service.CompanyAssets on x.AssetId equals a.Id
+            select new { Record = x, Employee = e, Asset = a };
+        var sortedHistory = (IsAssignmentRegister ? AssignmentSort : null) switch
+        {
+            "asset" => historyRows.OrderBy(row => row.Asset.Name).ThenByDescending(row => row.Record.Id),
+            "asset-desc" => historyRows.OrderByDescending(row => row.Asset.Name).ThenByDescending(row => row.Record.Id),
+            "issued" => historyRows.OrderBy(row => row.Record.AssignedDate).ThenByDescending(row => row.Record.Id),
+            "issued-desc" => historyRows.OrderByDescending(row => row.Record.AssignedDate).ThenByDescending(row => row.Record.Id),
+            _ => historyRows.OrderByDescending(row => row.Record.Id)
+        };
+        var historicalUser = Loc.T("Historical user");
+        var unknownEmployee = Loc.T("Unknown employee");
+        History = await sortedHistory.Skip((HistoryPage - 1) * AssignmentPageSize).Take(AssignmentPageSize)
+            .Select(row => new HistoryRow(row.Record, row.Employee.EmployeeNo ?? "", row.Employee.FullName ?? unknownEmployee,
+                IsAssignmentRegister ? row.Employee.PhotoUrl : null,
+                db.Users.Where(user => user.Id == row.Record.AssignedBy).Select(user => user.Email).FirstOrDefault() ?? historicalUser,
+                db.Users.Where(user => user.Id == row.Record.ReceivedBy).Select(user => user.Email).FirstOrDefault(),
+                row.Asset.Code, row.Asset.Name, row.Asset.Status)).ToListAsync(ct);
+    }
+
     public string Link(string section,string? mode=null,long? id=null,string? status=null,long? category=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status,category})!;
     public string RegisterLink(string? filter = null, string? value = null, int page = 1)
     {
@@ -256,8 +386,40 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         return Url.Page("/Dashboard/Assets", values)!;
     }
 
+    public string AssignmentLink(string? filter = null, string? value = null, int page = 1)
+    {
+        var values = new Microsoft.AspNetCore.Routing.RouteValueDictionary(new
+        {
+            roleDashboard = Definition.Slug, Section, Search, Status, Category, Employee, Sort,
+            WorkStatus, AssignmentSort, PageSize = AssignmentPageSize == 20 ? (int?)null : AssignmentPageSize,
+            HistoryPage = page == 1 ? (int?)null : page
+        });
+        if (filter is not null) values[filter] = value;
+        return Url.Page("/Dashboard/Assets", values)!;
+    }
+
     public string ChooseLink()=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,ChooseAsset=true,status="AVAILABLE"})!;
-    public string HistoryLink(string kind,int number)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,Mode,id=Detail?.Id,Search,Status,Category,Employee,Sort,PageNumber,WorkStatus,Provider,ChooseAsset,historyPage=kind=="history"?number:HistoryPage,maintenancePage=kind=="maintenance"?number:MaintenancePage,activityPage=kind=="activity"?number:ActivityPage})!;
+    public string MaintenanceLink(string? filter = null, string? value = null, int page = 1)
+    {
+        var values = new Microsoft.AspNetCore.Routing.RouteValueDictionary(new
+        {
+            roleDashboard = Definition.Slug, Section, Search, Status, Category, Employee, Sort, WorkStatus, Provider, MaintenanceSort,
+            PageSize = MaintenancePageSize == 20 ? (int?)null : MaintenancePageSize,
+            MaintenancePage = page == 1 ? (int?)null : page
+        });
+        if (filter is not null) values[filter] = value;
+        return Url.Page("/Dashboard/Assets", values)!;
+    }
+    public string PickerAction => Section == "asset-maintenance" ? "maintain" : "assign";
+    public string AssetPickerLink(int page) => Url.Page("/Dashboard/Assets", new
+    {
+        roleDashboard = Definition.Slug, Section, ChooseAsset = true, Status = "AVAILABLE", Search, PageNumber = page
+    })!;
+    public string AssignmentHistoryLink() => Url.Page("/Dashboard/Assets", new
+    {
+        roleDashboard = Definition.Slug, Section, Mode = "view", id = Detail?.Id, ShowAssignmentHistory = true
+    })!;
+    public string HistoryLink(string kind,int number)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,Section,Mode,id=Detail?.Id,Search,Status,Category,Employee,Sort,PageNumber,WorkStatus,Provider,ChooseAsset,ShowAssignmentHistory=ShowAssignmentHistory?(bool?)true:null,historyPage=kind=="history"?number:HistoryPage,maintenancePage=kind=="maintenance"?number:MaintenancePage,activityPage=kind=="activity"?number:ActivityPage})!;
     private static string ActivityText(AuditLog log)
     {
         var action=log.ActionDescription?.Replace("Asset management: ","")??"edit";

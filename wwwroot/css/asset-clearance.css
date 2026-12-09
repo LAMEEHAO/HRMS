@@ -22,15 +22,7 @@
 .clearance-page textarea { min-height:100px;resize:vertical; }
 .clearance-page button:disabled { opacity:.5;cursor:not-allowed;box-shadow:none; }
 .clearance-notice { border:1px solid var(--asset-warning-border);border-radius:12px;background:var(--asset-warning-bg);color:var(--asset-warning);padding:1rem;line-height:1.6; }
-.clearance-filters { display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,280px) auto;align-items:end;gap:1rem;margin-bottom:1.5rem; }
-.clearance-filters label { display:grid;gap:.5rem;font-weight:600;font-size:.85rem; }
-.clearance-filters input,.clearance-filters select { width:100%;min-height:46px;border:1px solid var(--dash-border);border-radius:12px;padding:.75rem;background:var(--dash-surface,#fff);color:var(--dash-ink);font:inherit; }
-.clearance-table-wrap { overflow-x:auto; }
-.clearance-table { border-collapse:collapse;width:100%;min-width:710px;text-align:left; }
-.clearance-table th { padding:1rem;color:var(--dash-muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;background:var(--dash-blue-soft); }
-.clearance-table td { padding:1rem;border-bottom:1px solid var(--dash-border);vertical-align:middle; }
-.clearance-table td small { display:block;margin-top:.4rem;color:var(--dash-muted); }
 .clearance-page .asset-status { white-space:nowrap; }
 .clearance-footer { padding:0 0 1.5rem; }
-@media(max-width:1000px) { .clearance-page .clearance-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }.clearance-filters { grid-template-columns:1fr 1fr; }.clearance-filters .asset-filter-actions { grid-column:1/-1; } }
-@media(max-width:580px) { .clearance-summary { grid-template-columns:1fr; }.clearance-summary>div { flex-direction:row;align-items:center;gap:1rem; }.clearance-filters { grid-template-columns:1fr; }.clearance-item { padding:1rem; }.clearance-page .asset-status { white-space:normal;line-height:1.4;overflow-wrap:anywhere; } }
+@media(max-width:1000px) { .clearance-page .clearance-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:580px) { .clearance-summary { grid-template-columns:1fr; }.clearance-summary>div { flex-direction:row;align-items:center;gap:1rem; }.clearance-item { padding:1rem; }.clearance-page .asset-status { white-space:normal;line-height:1.4;overflow-wrap:anywhere; } }

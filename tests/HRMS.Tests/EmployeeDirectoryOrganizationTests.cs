@@ -394,8 +394,12 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         public Task<DateTimeOffset> GetNowAsync(CancellationToken ct = default) => Task.FromResult(new DateTimeOffset(Date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
     }
 
-    [Fact]
-    public async Task Final_exit_clears_responsibilities_and_reroutes_approvals_but_notice_does_not()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Final_exit_clears_responsibilities_and_opens_clearance_for_outstanding_assets(
+        bool saveNoticeFirst, bool hasOutstandingAsset)
     {
         await using var db = fixture.NewContext();
         var s = await Seed(db);
@@ -403,7 +407,8 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
         var company = new CurrentCompanyContext(http);
         var lifecycle = new EmployeeLifecycleService(db, new HrmsAuditWriter(db, http), http, company, new SystemParameterService(db, company));
-        using var scope = lifecycle.ScopedContext(s.Company.Id);
+        var actorId = await db.Users.Where(u => u.EmployeeId == s.Inactive.Id).Select(u => u.Id).SingleAsync();
+        using var scope = lifecycle.ScopedContext(s.Company.Id, actorId);
         var today = await lifecycle.TodayAsync();
         async Task<long> Ref(string typeCode, string valueCode)
         {
@@ -452,20 +457,59 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         };
         db.Add(request);
         await db.SaveChangesAsync();
+        var asset = new CompanyAsset
+        {
+            CompanyId = s.Company.Id, Code = $"EXIT-{leader.Id}", Name = "Laptop for exit test",
+            Status = hasOutstandingAsset ? "ASSIGNED" : "AVAILABLE", CreatedBy = actorId, CreatedAt = now
+        };
+        db.Add(asset);
+        await db.SaveChangesAsync();
+        var assignment = new AssetAssignment
+        {
+            AssetId = asset.Id, EmployeeId = leader.Id, AssignedDate = today.AddDays(-2),
+            AssignedBy = actorId, ReturnDate = hasOutstandingAsset ? null : today
+        };
+        db.Add(assignment);
+        await db.SaveChangesAsync();
         var exit = new LifecycleInput
         {
             EmployeeId = leader.Id, RowVersion = Convert.ToBase64String(leader.RowVersion),
             NoticeDate = today, LastWorkingDate = today, ExitTypeId = typeId, ReasonId = reasonId
         };
 
-        await lifecycle.ExitAsync(exit, noticeOnly: true, default);
-        Assert.Equal(leader.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Current.Id)).SuperiorId);
-        Assert.Equal(leader.Id, (await db.Departments.AsNoTracking().SingleAsync(d => d.Id == department.Id)).DepartmentHeadId);
-        Assert.Equal(account.Id, (await db.ApprovalFlowRequestSteps.AsNoTracking().SingleAsync(x => x.RequestId == request.Id && x.LevelOrder == 1)).AssignedUserId);
+        if (saveNoticeFirst)
+        {
+            await lifecycle.ExitAsync(exit, noticeOnly: true, default);
+            Assert.Equal(leader.Id, (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Current.Id)).SuperiorId);
+            Assert.Equal(leader.Id, (await db.Departments.AsNoTracking().SingleAsync(d => d.Id == department.Id)).DepartmentHeadId);
+            Assert.Equal(account.Id, (await db.ApprovalFlowRequestSteps.AsNoTracking().SingleAsync(x => x.RequestId == request.Id && x.LevelOrder == 1)).AssignedUserId);
 
-        var pending = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == leader.Id);
-        exit.RowVersion = Convert.ToBase64String(pending.RowVersion);
+            var pending = await db.Employees.AsNoTracking().SingleAsync(e => e.Id == leader.Id);
+            exit.RowVersion = Convert.ToBase64String(pending.RowVersion);
+            var noticeId = await db.EmployeeExits.Where(row => row.EmployeeId == leader.Id)
+                .Select(row => row.Id).SingleAsync();
+            Assert.False(await db.Set<AssetExitClearance>().AnyAsync(row => row.EmployeeExitId == noticeId));
+        }
         await lifecycle.ExitAsync(exit, noticeOnly: false, default);
+        var exitId = await db.EmployeeExits.Where(row => row.EmployeeId == leader.Id)
+            .Select(row => row.Id).SingleAsync();
+        var cases = await db.Set<AssetExitClearance>().Where(row => row.EmployeeExitId == exitId).ToListAsync();
+        if (hasOutstandingAsset)
+        {
+            var clearance = Assert.Single(cases);
+            Assert.Equal("OPEN", clearance.Status);
+            Assert.Equal(actorId, clearance.CreatedBy);
+            Assert.Equal(s.Company.Id, clearance.CompanyId);
+            var item = await db.Set<AssetExitClearanceItem>().SingleAsync(row => row.ClearanceId == clearance.Id);
+            Assert.Equal(assignment.Id, item.AssignmentId);
+            Assert.Equal("PENDING", item.Resolution);
+            Assert.Null((await db.Set<AssetAssignment>().SingleAsync(row => row.Id == assignment.Id)).ReturnDate);
+            Assert.Equal("ASSIGNED", (await db.Set<CompanyAsset>().SingleAsync(row => row.Id == asset.Id)).Status);
+        }
+        else
+        {
+            Assert.Empty(cases);
+        }
         Assert.False((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == leader.Id)).IsActive);
         Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.Current.Id)).SuperiorId);
         Assert.Null((await db.Employees.AsNoTracking().SingleAsync(e => e.Id == s.MissingStatus.Id)).SuperiorId);
@@ -722,12 +766,19 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         return new EmployeeListModel(db,new RoleDashboardCatalog(),nav,parameters,audit,new EmployeeLifecycleService(db,audit,http,company,parameters,time),new AddEmployeeAccessService(nav),new AccountAdministrationService(db,nav,company,time,audit),PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()),null,new ShiftAssignmentService(db,audit))
             {PageContext=new PageContext{HttpContext=http.HttpContext}};
     }
-    private sealed class Navigation(bool view,bool export):INavigationPermissionService
+    private sealed class Navigation(bool view,bool export, bool includeDirectoryLinks = false):INavigationPermissionService
     {
         public bool IsDatabaseDriven=>true;public IReadOnlyList<string> SystemRoleCodes=>[];
         public bool IsSystemRoleCode(string? code)=>false;
         public Task<bool> IsSystemAccountAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(false);
-        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult(new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER"));
+        public Task<RoleDashboardDefinition?> GetDefinitionAsync(ClaimsPrincipal user, CancellationToken ct = default)
+        {
+            var definition = new RoleDashboardCatalog().FindByRoleCode("HR_MANAGER");
+            return Task.FromResult(includeDirectoryLinks && definition is not null
+                ? definition with { Groups = [new DashboardNavGroup("Directory", "people",
+                    [new("Employee List", "employee-list"), new("Team Employee List", "team-employee-list")])] }
+                : definition);
+        }
         public Task<ModuleAccess?> GetModuleAccessAsync(ClaimsPrincipal user,string? slug,CancellationToken ct=default)=>Task.FromResult<ModuleAccess?>(view&&slug is "employee-list" or "team-employee-list"?new(1,"TEST","Directory",slug!,"Employee Management",false,false,false,false,export,false,"COMPANY"):null);
         public Task<IReadOnlyDictionary<long,ModuleAccess>?> GetEffectiveAccessByModuleIdAsync(ClaimsPrincipal user,CancellationToken ct=default)=>Task.FromResult<IReadOnlyDictionary<long,ModuleAccess>?>(null);
     }

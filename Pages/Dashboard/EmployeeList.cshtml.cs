@@ -81,13 +81,12 @@ public sealed class EmployeeListModel(
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public SystemParameterRuntimeValues RuntimeParameters { get; private set; } = SystemParameterRuntimeValues.Defaults;
     public IReadOnlyList<EmployeeDirectoryRow> Employees { get; private set; } = [];
-    public IReadOnlyList<BranchSite> Branches { get; private set; } = [];
-    public IReadOnlyList<Department> Departments { get; private set; } = [];
-    public IReadOnlyList<Position> Positions { get; private set; } = [];
-    public IReadOnlyList<JobGrade> JobGrades { get; private set; } = [];
-    public IReadOnlyList<ReferenceValue> EmploymentTypes { get; private set; } = [];
-    public IReadOnlyList<ReferenceValue> EmploymentStatuses { get; private set; } = [];
-    public IReadOnlyList<Employee> SuperiorOptions { get; private set; } = [];
+    public IReadOnlyList<DirectoryOption> Branches { get; private set; } = [];
+    public IReadOnlyList<DirectoryOption> Departments { get; private set; } = [];
+    public IReadOnlyList<DirectoryOption> Positions { get; private set; } = [];
+    public IReadOnlyList<DirectoryOption> JobGrades { get; private set; } = [];
+    public IReadOnlyList<DirectoryOption> EmploymentTypes { get; private set; } = [];
+    public IReadOnlyList<DirectoryOption> EmploymentStatuses { get; private set; } = [];
     public EmployeeDirectoryRow? SelectedEmployee { get; private set; }
     public string SelectedMode { get; private set; } = string.Empty;
     public bool IsTeamScope { get; private set; }
@@ -807,11 +806,11 @@ public sealed class EmployeeListModel(
                 """).ToListAsync(cancellationToken);
         }
         var all = ScopedEmployees();
-        TotalEmployees = await all.CountAsync(cancellationToken);
-        CurrentEmployeeCount = await EmployeeDirectoryFilters.ApplyView(all, "current").CountAsync(cancellationToken);
-        ActiveEmployees = await all.CountAsync(value => value.IsActive, cancellationToken);
-        var threshold = _today.AddDays(-30);
-        NewJoiners = await all.CountAsync(value => value.DateOfJoining >= threshold && value.DateOfJoining <= _today, cancellationToken);
+        var counts = await EmployeeDirectoryFilters.CountViewsAsync(all, _today, cancellationToken);
+        TotalEmployees = counts.Total;
+        CurrentEmployeeCount = counts.Current;
+        ActiveEmployees = counts.Active;
+        NewJoiners = counts.NewJoiners;
 
         var filtered = ApplyFilters(all);
         FilteredCount = await filtered.CountAsync(cancellationToken);
@@ -830,31 +829,43 @@ public sealed class EmployeeListModel(
             AssignableShifts = await shiftAssignments.GetAssignableShiftsAsync(_companyId, cancellationToken);
     }
 
+    public sealed record DirectoryOption(string Kind, long Id, string Label, int Order, string Code);
+
     private async Task LoadReferenceDataAsync(CancellationToken cancellationToken)
     {
-        Branches = await db.BranchSites.AsNoTracking().Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .OrderBy(value => value.SiteName).ToListAsync(cancellationToken);
-        Departments = await db.Departments.AsNoTracking().Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .OrderBy(value => value.DepartmentName).ToListAsync(cancellationToken);
-        Positions = await db.Positions.AsNoTracking().Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .OrderBy(value => value.PositionTitle).ToListAsync(cancellationToken);
-        JobGrades = await db.CompanyJobGrades.AsNoTracking()
-            .Where(value => value.CompanyId == _companyId && value.DeletedAt == null)
-            .Select(value => value.JobGrade).Where(value => value.DeletedAt == null)
-            .Distinct().OrderBy(value => value.GradeLevel).ThenBy(value => value.GradeName).ToListAsync(cancellationToken);
-        EmploymentTypes = await ReferenceValuesAsync("EMPLOYMENT_TYPE", cancellationToken);
-        EmploymentStatuses = await ReferenceValuesAsync("EMPLOYMENT_STATUS", cancellationToken);
-        SuperiorOptions = await db.Employees.AsNoTracking()
-            .Where(value => value.CompanyId == _companyId && value.DeletedAt == null && value.IsActive)
-            .OrderBy(value => value.FullName).ToListAsync(cancellationToken);
-    }
+        var branches = db.BranchSites.AsNoTracking()
+            .Where(row => row.CompanyId == _companyId && row.DeletedAt == null)
+            .Select(row => new { Kind = "branch", row.Id, Label = row.SiteName, Order = 0, Code = "" });
+        var departments = db.Departments.AsNoTracking()
+            .Where(row => row.CompanyId == _companyId && row.DeletedAt == null)
+            .Select(row => new { Kind = "department", row.Id, Label = row.DepartmentName, Order = 0, Code = "" });
+        var positions = db.Positions.AsNoTracking()
+            .Where(row => row.CompanyId == _companyId && row.DeletedAt == null)
+            .Select(row => new { Kind = "position", row.Id, Label = row.PositionTitle, Order = 0, Code = "" });
+        var grades = db.CompanyJobGrades.AsNoTracking()
+            .Where(row => row.CompanyId == _companyId && row.DeletedAt == null)
+            .Select(row => row.JobGrade).Where(row => row.DeletedAt == null)
+            .Select(row => new { Kind = "grade", row.Id, Label = row.GradeName, Order = row.GradeLevel, Code = "" })
+            .Distinct();
+        var employment = db.ReferenceValues.AsNoTracking()
+            .Where(row => row.DeletedAt == null && row.IsActive
+                && (row.CompanyId == null || row.CompanyId == _companyId)
+                && (row.ReferenceType.TypeCode == "EMPLOYMENT_TYPE" || row.ReferenceType.TypeCode == "EMPLOYMENT_STATUS"))
+            .Select(row => new { Kind = row.ReferenceType.TypeCode, row.Id, Label = row.ValueName, Order = row.SortOrder, Code = row.ValueCode });
 
-    private Task<List<ReferenceValue>> ReferenceValuesAsync(string typeCode, CancellationToken cancellationToken) =>
-        db.ReferenceValues.AsNoTracking()
-            .Where(value => value.DeletedAt == null && value.IsActive
-                && (value.CompanyId == null || value.CompanyId == _companyId)
-                && value.ReferenceType.TypeCode == typeCode)
-            .OrderBy(value => value.SortOrder).ThenBy(value => value.ValueName).ToListAsync(cancellationToken);
+        var options = (await branches.Concat(departments).Concat(positions).Concat(grades).Concat(employment)
+            .OrderBy(row => row.Order).ThenBy(row => row.Label)
+            .Select(row => new DirectoryOption(row.Kind, row.Id, row.Label, row.Order, row.Code))
+            .ToListAsync(cancellationToken))
+            .ToLookup(row => row.Kind);
+
+        Branches = options["branch"].ToList();
+        Departments = options["department"].ToList();
+        Positions = options["position"].ToList();
+        JobGrades = options["grade"].ToList();
+        EmploymentTypes = options["EMPLOYMENT_TYPE"].ToList();
+        EmploymentStatuses = options["EMPLOYMENT_STATUS"].ToList();
+    }
 
     /// <summary>
     /// Loads every profile section for the details view. The employee was already found

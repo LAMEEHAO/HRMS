@@ -45,6 +45,7 @@ public sealed record ClearanceDetail(ClearanceExit Case, IReadOnlyList<Clearance
         !Case.Exit.RowVersion.SequenceEqual(Case.Clearance.CompletedExitVersion ?? []) || Items.Any(i=>i.Outstanding) || ForeignAssets);
     public string Status => NeedsReview ? "REVIEW_REQUIRED" : Case.Clearance?.Status ?? "NOT_STARTED";
 }
+public sealed record ClearanceReturnProgress(int Returned, int Total);
 
 /// <summary>Company-scoped custody clearance. Never updates employment or payroll records.</summary>
 public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermissionService navigation,
@@ -107,6 +108,45 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
       }
     }
 
+    internal async Task<Dictionary<long, ClearanceReturnProgress>> ReturnProgressAsync(IReadOnlyList<ClearanceExit> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0) return [];
+        var exits = db.Set<EmployeeExit>().AsNoTracking();
+        var currentCandidates = rows.Where(row => row.Exit.DeletedAt == null && row.Exit.LastWorkingDate.HasValue
+            && row.Employee.LastWorkingDate == row.Exit.LastWorkingDate).Select(row => row.Exit.Id).ToArray();
+        var currentIds = (await exits.Where(exit => currentCandidates.Contains(exit.Id)
+            && !exits.Any(later => later.EmployeeId == exit.EmployeeId && later.DeletedAt == null && later.Id > exit.Id))
+            .Select(exit => exit.Id).ToListAsync(ct)).ToHashSet();
+        var clearanceIds = rows.Where(row => row.Clearance != null).Select(row => row.Clearance!.Id).ToArray();
+        var reviews = await db.Set<AssetExitClearanceItem>().AsNoTracking()
+            .Where(item => clearanceIds.Contains(item.ClearanceId))
+            .Select(item => new { item.ClearanceId, item.AssignmentId }).ToListAsync(ct);
+        var snapshots = reviews.ToLookup(item => item.ClearanceId, item => item.AssignmentId);
+        var savedIds = reviews.Select(item => item.AssignmentId).Distinct().ToArray();
+        var currentRows = rows.Where(row => currentIds.Contains(row.Exit.Id)).ToList();
+        var employeeIds = currentRows.Select(row => row.Employee.Id).Distinct().ToArray();
+        static DateOnly Notice(ClearanceExit row) => row.Exit.NoticeDate ?? DateOnly.FromDateTime(row.Exit.CreatedAt.UtcDateTime);
+        var earliest = currentRows.Count > 0 ? currentRows.Min(Notice) : DateOnly.MaxValue;
+        var assignments = await (from assignment in db.Set<AssetAssignment>().AsNoTracking()
+            join asset in db.Set<CompanyAsset>().AsNoTracking() on assignment.AssetId equals asset.Id
+            where asset.CompanyId == CompanyId && (savedIds.Contains(assignment.Id) ||
+                (employeeIds.Contains(assignment.EmployeeId) && (assignment.ReturnDate == null || assignment.ReturnDate >= earliest)))
+            select new { assignment.Id, assignment.EmployeeId, assignment.ReturnDate }).ToListAsync(ct);
+        var byEmployee = assignments.ToLookup(item => item.EmployeeId);
+        var progress = new Dictionary<long, ClearanceReturnProgress>();
+        foreach (var row in rows)
+        {
+            var saved = snapshots[row.Clearance?.Id ?? 0].ToHashSet();
+            var current = currentIds.Contains(row.Exit.Id);
+            var notice = Notice(row);
+            var items = byEmployee[row.Employee.Id].Where(item => saved.Contains(item.Id)
+                || (current && (item.ReturnDate == null || item.ReturnDate >= notice))).ToList();
+            if (items.Count > 0)
+                progress[row.Exit.Id] = new(items.Count(item => item.ReturnDate.HasValue), items.Count);
+        }
+        return progress;
+    }
+
     public async Task<ClearanceDetail> DetailAsync(long exitId, CancellationToken ct = default)
     {
         await AccessAsync(ct);
@@ -126,6 +166,55 @@ public sealed class AssetExitClearanceService(HrmsDbContext db, INavigationPermi
             .Select(x=>new ClearanceItem(x.assignment,x.asset,reviews.SingleOrDefault(i=>i.AssignmentId==x.assignment.Id))).ToList();
         var own=await db.Users.AsNoTracking().AnyAsync(u=>u.Id==Actor && u.EmployeeId==row.Employee.Id,ct);
         return new(row,items,current,foreign,own);
+    }
+
+    // Called within the employment exit transaction. This registers custody work
+    // for the asset team without granting the exit actor permission to resolve it.
+    internal static async Task OpenForFinalizedExitAsync(
+        HrmsDbContext db, IHrmsAuditWriter audit, Employee employee, EmployeeExit exit, long? actor, CancellationToken ct)
+    {
+        var fromDate = exit.NoticeDate ?? DateOnly.FromDateTime(exit.CreatedAt.UtcDateTime);
+        var assignments = await (
+            from assignment in db.Set<AssetAssignment>().AsNoTracking()
+            join asset in db.Set<CompanyAsset>().AsNoTracking() on assignment.AssetId equals asset.Id
+            where assignment.EmployeeId == employee.Id &&
+                (assignment.ReturnDate == null ||
+                    (asset.CompanyId == employee.CompanyId && assignment.ReturnDate >= fromDate &&
+                        (asset.Status == "LOST" || asset.Status == "DAMAGED")))
+            select new { Assignment = assignment, Asset = asset }).ToListAsync(ct);
+        if (assignments.Count == 0) return;
+
+        var clearance = exit.Id == 0 ? null : await db.Set<AssetExitClearance>().SingleOrDefaultAsync(
+            row => row.EmployeeExitId == exit.Id, ct);
+        if (clearance is not null && clearance.CompanyId != employee.CompanyId)
+            throw new EmployeeRuleException(Loc.T("Exit record is unavailable in this company."));
+
+        var isNew = clearance is null;
+        if (clearance is null)
+        {
+            if (actor is not long userId) throw new UnauthorizedAccessException();
+            if (exit.Id == 0) await db.SaveChangesAsync(ct);
+            var now = DateTimeOffset.UtcNow;
+            clearance = new AssetExitClearance
+            {
+                CompanyId = employee.CompanyId, EmployeeExitId = exit.Id,
+                CreatedBy = userId, CreatedAt = now, UpdatedAt = now
+            };
+            db.Add(clearance);
+            await db.SaveChangesAsync(ct);
+            audit.Record("AssetExitClearance", AuditAction.Create, clearance.Id, "Exit clearance: start",
+                new { employeeId = employee.Id, exitId = exit.Id, companyId = employee.CompanyId, automatic = true });
+        }
+
+        HashSet<long> captured = isNew ? [] : (await db.Set<AssetExitClearanceItem>().AsNoTracking()
+            .Where(item => item.ClearanceId == clearance.Id).Select(item => item.AssignmentId).ToListAsync(ct)).ToHashSet();
+        foreach (var row in assignments)
+            if (row.Asset.CompanyId == employee.CompanyId && !captured.Contains(row.Assignment.Id))
+                db.Add(new AssetExitClearanceItem
+                {
+                    ClearanceId = clearance.Id, AssignmentId = row.Assignment.Id,
+                    Resolution = new ClearanceItem(row.Assignment, row.Asset, null).State
+                });
     }
 
     public async Task SaveAsync(string action, AssetClearanceInput input, CancellationToken ct = default)

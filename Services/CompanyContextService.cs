@@ -141,58 +141,43 @@ public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService?
         long userId,
         CancellationToken cancellationToken = default)
     {
-        // Exit disables the linked account; existing sessions must not retain company access.
-        var userHome = await (
+        // Fetch the eligible account's home company and explicit grants in one round trip.
+        // Authorization still applies the date range in each company's configured time zone.
+        var candidates = await (
             from user in db.Users.AsNoTracking()
             where user.Id == userId && user.IsActive && user.DeletedAt == null
-            join emp in db.Employees.AsNoTracking().Where(e => e.DeletedAt == null)
-                on user.EmployeeId equals emp.Id into empGroup
-            from employee in empGroup.DefaultIfEmpty()
-            select new { HomeCompanyId = employee != null ? (long?)employee.CompanyId : null }
-        ).FirstOrDefaultAsync(cancellationToken);
-        if (userHome is null)
-            return [];
-        var homeCompanyId = userHome.HomeCompanyId;
+            join employee in db.Employees.AsNoTracking().Where(e => e.DeletedAt == null)
+                on user.EmployeeId equals employee.Id into employees
+            from employee in employees.DefaultIfEmpty()
+            from company in db.Companies.AsNoTracking().Where(c => c.IsActive && c.DeletedAt == null)
+            join grant in db.UserCompanyAccesses.AsNoTracking().Where(g => g.UserId == userId)
+                on company.Id equals grant.CompanyId into grants
+            from grant in grants.DefaultIfEmpty()
+            where company.Id == employee.CompanyId || grant != null
+            orderby company.CompanyName
+            select new
+            {
+                company.Id, company.CompanyCode, company.CompanyName, company.LogoUrl, company.Timezone,
+                IsHome = company.Id == employee.CompanyId,
+                HasGrant = grant != null,
+                IsDefault = grant != null && grant.IsDefault,
+                grant.ValidFrom, grant.ValidUntil
+            }).ToListAsync(cancellationToken);
 
-        var grants = await db.UserCompanyAccesses.AsNoTracking()
-            .Where(grant => grant.UserId == userId)
-            .ToListAsync(cancellationToken);
-
-        var grantIds = grants.Select(grant => grant.CompanyId).ToArray();
-        var companies = await db.Companies.AsNoTracking()
-            .Where(company => company.DeletedAt == null
-                && company.IsActive
-                && (company.Id == homeCompanyId || grantIds.Contains(company.Id)))
-            .OrderBy(company => company.CompanyName)
-            .Select(company => new { company.Id, company.CompanyCode, company.CompanyName, company.LogoUrl, company.Timezone })
-            .ToListAsync(cancellationToken);
-
-        var companyById = companies.ToDictionary(c => c.Id);
-        var validGrants = new List<UserCompanyAccess>();
-        foreach (var grant in grants)
+        var now = DateTimeOffset.UtcNow;
+        var choices = new List<CompanyChoice>();
+        foreach (var group in candidates.GroupBy(row => row.Id))
         {
-            if (!companyById.TryGetValue(grant.CompanyId, out var grantCompany))
-                continue;
-            var today = companyTime is null
-                ? DateOnly.FromDateTime(DateTime.UtcNow)
-                : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CompanyTimeService.Resolve(grantCompany.Timezone)).DateTime);
-            if ((grant.ValidFrom == null || grant.ValidFrom <= today)
-                && (grant.ValidUntil == null || grant.ValidUntil >= today)) validGrants.Add(grant);
+            var company = group.First();
+            var today = DateOnly.FromDateTime(companyTime is null ? now.UtcDateTime
+                : TimeZoneInfo.ConvertTime(now, CompanyTimeService.Resolve(company.Timezone)).DateTime);
+            var validGrants = group.Where(row => row.HasGrant
+                && (row.ValidFrom == null || row.ValidFrom <= today)
+                && (row.ValidUntil == null || row.ValidUntil >= today)).ToList();
+            if (company.IsHome || validGrants.Count > 0)
+                choices.Add(new CompanyChoice(company.Id, company.CompanyCode, company.CompanyName,
+                    validGrants.Any(grant => grant.IsDefault), company.IsHome) { LogoUrl = company.LogoUrl });
         }
-        var validGrantIds = validGrants.Select(grant => grant.CompanyId).ToHashSet();
-        companies = companies.Where(value => value.Id == homeCompanyId || validGrantIds.Contains(value.Id)).ToList();
-
-        var configuredDefaultIds = validGrants
-            .Where(grant => grant.IsDefault)
-            .Select(grant => grant.CompanyId)
-            .ToHashSet();
-        var choices = companies.Select(company => new CompanyChoice(
-                company.Id,
-                company.CompanyCode,
-                company.CompanyName,
-                configuredDefaultIds.Contains(company.Id),
-                company.Id == homeCompanyId) { LogoUrl = company.LogoUrl })
-            .ToList();
         var effectiveDefault = SelectDefault(choices);
         return choices.Select(choice => choice with
         {

@@ -1,0 +1,105 @@
+.clearance-register-page {
+  --clearance-red: light-dark(#a62d3c, #ffa4ad);
+  --clearance-amber: light-dark(#805813, #f1c575);
+}
+.clearance-register-page [data-clearance-tone] { --ar-tone: var(--ar-accent); }
+.clearance-register-page [data-clearance-tone="NOT_STARTED"] { --ar-tone: var(--dash-muted); }
+.clearance-register-page [data-clearance-tone="OPEN"] { --ar-tone: var(--clearance-amber); }
+.clearance-register-page [data-clearance-tone="COMPLETED"] { --ar-tone: light-dark(#176849, #8edcb0); }
+.clearance-register-page :is([data-clearance-tone="OVERDUE"], [data-clearance-tone="REVIEW_REQUIRED"]) { --ar-tone: var(--clearance-red); }
+.clearance-register-page .clearance-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.clearance-register-page .clearance-metrics > .appraisal-metric { padding: 20px; border-radius: 12px; }
+.clearance-register-page .clearance-metrics > .appraisal-metric[aria-current="true"] { border-color: var(--ar-accent); }
+.clearance-register-page .clearance-metrics .appraisal-metric-label { text-transform: uppercase; letter-spacing: .03em; }
+.clearance-register-page .clearance-metrics strong { font-size: 28px; font-weight: 650; }
+.clearance-register-page .clearance-metrics .appraisal-metric-icon {
+  flex-basis: 40px; width: 40px; height: 40px;
+  background: color-mix(in srgb, var(--ar-tone) 12%, var(--dash-surface)); color: var(--ar-tone);
+}
+.clearance-metric-hint { color: var(--dash-muted); font-size: 13px; }
+.clearance-register { min-height: 0; }
+.clearance-record-count { display: flex; align-items: center; gap: 6px; }
+.clearance-info { position: relative; display: inline-flex; }
+.clearance-info button {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0;
+  border-radius: 6px; background: transparent; color: var(--ar-accent); cursor: help;
+}
+.clearance-info button:hover { background: var(--ar-tint); }
+.clearance-info [role="tooltip"] {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; width: min(220px, 55vw); padding: 8px 12px;
+  border: 1px solid var(--ar-border); border-radius: 10px; background: var(--dash-surface);
+  color: var(--dash-ink); font-size: 13px; line-height: 1.45; box-shadow: 0 4px 12px rgb(24 32 74 / .12);
+  opacity: 0; visibility: hidden; transition: opacity 160ms ease;
+}
+.clearance-info:is(:hover, :focus-within) [role="tooltip"] { opacity: 1; visibility: visible; }
+.clearance-register .ar-filter-form select { flex: 0 1 200px; }
+.clearance-register-page .clearance-register-table thead th { padding-block: 6px; line-height: 1.2; }
+.clearance-register-page .clearance-register-table th.clearance-employee { width: auto; }
+.clearance-register-page .clearance-register-table th.clearance-notice-date { width: 16%; }
+.clearance-register-page .clearance-register-table th.clearance-last-day { width: 20%; }
+.clearance-register-page .clearance-register-table th.clearance-state { width: 25%; }
+.clearance-register-page .clearance-register-table th.ar-actions-cell { width: 106px; }
+.clearance-sort { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
+.clearance-sort svg { flex: none; }
+.clearance-register-table th[aria-sort] .clearance-sort { color: var(--ar-accent); }
+.clearance-register-table th[aria-sort="ascending"] svg { transform: rotate(180deg); }
+.clearance-register-table tbody tr { cursor: pointer; }
+.clearance-register-table tbody td { transition: background-color 160ms ease; }
+.clearance-register-table tbody tr:is(:hover, :focus-within) td { background: var(--ar-hover); }
+.clearance-overdue-row td:first-child { box-shadow: inset 3px 0 color-mix(in srgb, var(--clearance-red) 40%, var(--dash-surface)); }
+.clearance-register-table small[data-clearance-tone]:not([data-clearance-tone=""]) { color: var(--ar-tone); }
+.clearance-register-table .clearance-avatar { width: 36px; height: 36px; position: relative; overflow: hidden; }
+.clearance-register-table .clearance-employee strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.clearance-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--dash-surface); }
+.clearance-register-table .clearance-state small { font-size: 12px; }
+.clearance-progress {
+  display: block; width: min(100%, 150px); height: 4px; margin-top: 5px;
+  appearance: none; overflow: hidden; border: 0; border-radius: 999px; background: var(--ar-tint); accent-color: var(--ar-accent);
+}
+.clearance-progress::-webkit-progress-bar { background: var(--ar-tint); }
+.clearance-progress::-webkit-progress-value { background: var(--ar-accent); border-radius: 999px; }
+.clearance-progress::-moz-progress-bar { background: var(--ar-accent); border-radius: 999px; }
+.clearance-mobile-label { display: none; }
+.clearance-empty { min-height: 240px; align-content: center; border: 0; }
+.clearance-register .ar-footer > span { text-align: center; }
+@container (max-width: 760px) {
+  .clearance-register-page .clearance-register-table th.clearance-notice-date { width: 14%; }
+  .clearance-register-page .clearance-register-table th.clearance-last-day { width: 18%; }
+  .clearance-register-page .clearance-register-table th.clearance-state { width: 22%; }
+}
+@container (max-width: 650px) {
+  .clearance-register-table :is(th, td).clearance-notice-date { display: none; }
+}
+@media (min-width: 1024px) {
+  .clearance-register-page .clearance-metrics .appraisal-metric-label { min-block-size: 2.5em; }
+  .clearance-register-page .clearance-metrics .appraisal-metric-copy { align-self: stretch; }
+}
+@media (max-width: 1023px) {
+  .clearance-register-table :is(th, td).clearance-notice-date { display: none; }
+  .clearance-register-page .clearance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .clearance-register .ar-filter-form select { flex: 1 1 150px; }
+  .clearance-register-table, .clearance-register-table tbody { display: block; }
+  .clearance-register-table thead { display: none; }
+  .clearance-register-table tbody { padding: 8px; }
+  .clearance-register-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px;
+    padding: 16px; border: 1px solid var(--ar-border); border-radius: 12px;
+  }
+  .clearance-register-table tbody tr + tr { margin-top: 8px; }
+  .clearance-register-page .clearance-register-table tbody td { height: auto; padding: 0; border: 0; background: transparent; }
+  .clearance-register-table td:is(.clearance-employee, .ar-actions-cell) { grid-column: 1 / -1; }
+  .clearance-overdue-row td:first-child { box-shadow: none; }
+  .clearance-overdue-row { box-shadow: inset 3px 0 color-mix(in srgb, var(--clearance-red) 40%, var(--dash-surface)); }
+  .clearance-mobile-label { display: block; color: var(--dash-muted); font-size: 12px; margin-bottom: 4px; }
+}
+@media (max-width: 480px) {
+  .clearance-register-page .clearance-metrics { gap: 8px; }
+  .clearance-register-page .clearance-metrics > .appraisal-metric { padding: 12px; flex-direction: column; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clearance-register-table tbody td, .clearance-info [role="tooltip"] { transition: none; }
+}

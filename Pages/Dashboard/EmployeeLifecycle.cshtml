@@ -299,6 +299,24 @@ else
                             <strong>@L["Complete Employee Exit is not available yet"]</strong>
                             <span data-finalize-guidance-text>@L["Select a last working date on or before today, or save a future departure as a notice period."]</span>
                         </div>
+                        @if (Model.CanViewAssetClearance)
+                        {
+                            var currentExit = Model.Exits.FirstOrDefault(entry => !entry.CompletedAt.HasValue);
+                            <section class="exit-clearance-row" aria-labelledby="exit-clearance-heading">
+                                <div class="exit-clearance-summary">
+                                    <span class="assignment-review-icon">@await Html.PartialAsync("_DirectoryIcon", "shield-check")</span>
+                                    <div>
+                                        <h3 id="exit-clearance-heading">@L["Asset clearance"]</h3>
+                                        <p><strong>@HrmsLogin.Pages.Dashboard.AssetExitClearanceModel.Label(currentExit?.AssetClearanceStatus ?? "NOT_STARTED")</strong></p>
+                                    </div>
+                                </div>
+                                <a class="dashboard-button company-cancel-button exit-clearance-link"
+                                   asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role"
+                                   asp-route-ExitId="@currentExit?.Id" asp-route-Search="@(currentExit is null ? employee.EmployeeNo : null)">
+                                    @L["Review asset clearance"]
+                                </a>
+                            </section>
+                        }
                     }
                     </div>
                     <footer><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" data-employee-popup-close>@L["Cancel"]</a>
@@ -328,17 +346,7 @@ else
             @if (isExit)
             {
                 <section class="assignment-history" aria-labelledby="exit-history-heading">
-                    <header class="exit-history-heading">
-                        <h2 id="exit-history-heading">@L["Employee exit history"]</h2>
-                        @if (Model.CanViewAssetClearance)
-                        {
-                            <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-Search="@employee.EmployeeNo">@L["Review asset clearance"]</a>
-                        }
-                    </header>
-                    @if (Model.CanViewAssetClearance)
-                    {
-                        <p class="exit-history-help">@L["Manage asset returns and missing-item approvals in Asset Clearance. Overall clearance is shown below."]</p>
-                    }
+                    <h2 id="exit-history-heading">@L["Employee exit history"]</h2>
                     @if (Model.Exits.Count == 0)
                     {
                         <div class="company-empty lifecycle-history-empty"><strong>@L["No exit history"]</strong><small>@L["No notice or finalized exit has been recorded for this employee."]</small></div>
@@ -358,10 +366,23 @@ else
                                         <div><dt>@L["Notice date"]</dt><dd>@(entry.NoticeDate?.ToString("dd MMM yyyy") ?? L["Not recorded"].Value)</dd></div>
                                         <div><dt>@L["Last working date"]</dt><dd>@(entry.LastWorkingDate?.ToString("dd MMM yyyy") ?? L["Not recorded"].Value)</dd></div>
                                         <div><dt>@L["Overall clearance"]</dt><dd>@(entry.ClearanceStatus is null ? L["Not started"] : L[entry.ClearanceStatus])</dd></div>
+                                        @if (Model.CanViewAssetClearance)
+                                        {
+                                            <div><dt>@L["Asset clearance"]</dt><dd>@HrmsLogin.Pages.Dashboard.AssetExitClearanceModel.Label(entry.AssetClearanceStatus ?? "NOT_STARTED")</dd></div>
+                                        }
                                     </dl>
                                     @if (!string.IsNullOrWhiteSpace(entry.Notes))
                                     {
                                         <p class="assignment-timeline-remarks">@entry.Notes</p>
+                                    }
+                                    @if (Model.CanViewAssetClearance && (entry.CompletedAt.HasValue || !Model.CanEdit || !employee.IsActive))
+                                    {
+                                        <div class="exit-history-actions">
+                                            <a class="dashboard-button company-cancel-button exit-clearance-link"
+                                               asp-page="/Dashboard/AssetExitClearance" asp-route-roleDashboard="@role" asp-route-ExitId="@entry.Id">
+                                                @L["Review asset clearance"]
+                                            </a>
+                                        </div>
                                     }
                                 </li>
                             }

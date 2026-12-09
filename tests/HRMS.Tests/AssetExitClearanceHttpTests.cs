@@ -51,17 +51,23 @@ public sealed partial class AssetExitClearanceTests
         var registerCategory=await db.Set<AssetCategory>().SingleAsync(c=>c.CompanyId==s.Company);
         var serviceAsset=new CompanyAsset{CompanyId=s.Company,CategoryId=registerCategory.Id,Code="SERVICE-REGISTER",Name="Service register printer",Status="UNDER_MAINTENANCE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
         var availableAsset=new CompanyAsset{CompanyId=s.Company,CategoryId=registerCategory.Id,Code="AVAILABLE-DETAIL",Name="Unassigned fixture equipment",Status="AVAILABLE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
+        var returnedAsset=new CompanyAsset{CompanyId=s.Company,CategoryId=registerCategory.Id,Code="RETURNED-FIXTURE",Name="Returned fixture monitor",Status="AVAILABLE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
         var foreignCompany=ModuleAuditTestSetup.Company();db.Add(foreignCompany);await db.SaveChangesAsync();
         var foreignAsset=new CompanyAsset{CompanyId=foreignCompany.Id,CategoryId=registerCategory.Id,Code="FOREIGN-REGISTER",Name="FOREIGN_REGISTER_NEVER_SHOW",Status="UNDER_MAINTENANCE",CreatedBy=s.Admin.UserId,CreatedAt=DateTimeOffset.UtcNow};
-        db.AddRange(serviceAsset,foreignAsset,availableAsset);await db.SaveChangesAsync();
+        db.AddRange(serviceAsset,foreignAsset,availableAsset,returnedAsset);await db.SaveChangesAsync();
         var registerToday=DateOnly.FromDateTime(DateTime.UtcNow);
         db.AddRange(
-            new AssetMaintenance{AssetId=serviceAsset.Id,Description="Scheduled register repair",ReportedDate=registerToday,Status="SCHEDULED",Provider="Register provider",Cost=99.95m,CreatedBy=s.Admin.UserId},
+            new AssetMaintenance{AssetId=serviceAsset.Id,Description="Scheduled register repair",ReportedDate=registerToday.AddDays(-5),ServiceDate=registerToday.AddDays(-1),Status="SCHEDULED",Provider="Register provider",Cost=99.95m,CreatedBy=s.Admin.UserId},
             new AssetMaintenance{AssetId=serviceAsset.Id,Description="Completed register repair",ReportedDate=registerToday.AddDays(-10),CompletionDate=registerToday.AddDays(-5),Status="COMPLETED",CreatedBy=s.Admin.UserId},
             new AssetMaintenance{AssetId=foreignAsset.Id,Description="FOREIGN_JOB_NEVER_SHOW",ReportedDate=registerToday,Status="SCHEDULED",CreatedBy=s.Admin.UserId},
-            new AssetAssignment{AssetId=s.Asset,EmployeeId=s.Employee,AssignedDate=registerToday.AddDays(-30),ReturnDate=registerToday.AddDays(-20),IssueCondition="Historic issue",AssignedBy=s.Admin.UserId});
+            new AssetAssignment{AssetId=s.Asset,EmployeeId=s.Employee,AssignedDate=registerToday.AddDays(-30),ReturnDate=registerToday.AddDays(-20),IssueCondition="Historic issue",AssignedBy=s.Admin.UserId},
+            new AssetAssignment{AssetId=returnedAsset.Id,EmployeeId=s.Employee,AssignedDate=registerToday.AddDays(-12),ReturnDate=registerToday.AddDays(-6),IssueCondition="Returned fixture asset",AssignedBy=s.Admin.UserId});
         (await db.Set<AssetAssignment>().SingleAsync(x=>x.Id==s.Assignment)).ExpectedReturnDate=registerToday.AddDays(-1);
         await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID(N'dbo.seq_asset_codes', N'SO') IS NULL
+                EXEC(N'CREATE SEQUENCE dbo.seq_asset_codes AS bigint START WITH 1 INCREMENT BY 1');
+            """);
         var root=ModuleAuditNavigationMigrationTests.Root();
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{ApplicationName=typeof(AssetExitClearanceModel).Assembly.GetName().Name,ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot"),EnvironmentName="Development"});
         builder.Logging.ClearProviders();builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -95,13 +101,55 @@ public sealed partial class AssetExitClearanceTests
                 deniedRequest.Headers.Add("X-Denied","true");
                 Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(deniedRequest)).StatusCode);
             }
-            foreach(var editorPath in new[]{"assets?mode=create",$"assets?mode=edit&id={s.Asset}","asset-setup?mode=category"})
+            foreach(var editorPath in new[]{$"assets?mode=edit&id={s.Asset}","asset-setup?mode=category"})
             {
                 var editor=await client.GetStringAsync($"/Dashboard/{role}/asset-management/{editorPath}");
                 Assert.Contains("/css/assets.css?v=",editor);Assert.Contains("company-form-grid",editor);
                 Assert.Contains("__RequestVerificationToken",editor);
             }
             var registers=$"/Dashboard/{role}/asset-management/";
+            var legacyCreate = await client.GetAsync(registers + "assets?mode=create");
+            Assert.Equal(HttpStatusCode.Redirect, legacyCreate.StatusCode);
+            Assert.Equal(registers + "assets", legacyCreate.Headers.Location?.OriginalString);
+            var redirectedRegister = await client.GetStringAsync(legacyCreate.Headers.Location);
+            Assert.DoesNotContain("data-asset-create-auto-open", redirectedRegister);
+            Assert.DoesNotContain("data-asset-create-form", redirectedRegister);
+            var emptyRegister = await client.GetStringAsync(registers + "assets?Search=NO_MATCH_ADD_ASSET");
+            var emptyState = emptyRegister[emptyRegister.IndexOf("No assets match your filters", StringComparison.Ordinal)..];
+            Assert.Contains("data-asset-new", emptyState);
+            Assert.Contains("data-asset-create-open", emptyState);
+            var createPath = registers + "assets?mode=create&AssetModal=true";
+            var createForm = await client.GetStringAsync(createPath);
+            Assert.Contains("data-asset-create-form", createForm);
+            Assert.DoesNotContain("data-dashboard-shell", createForm);
+            var createToken = WebUtility.HtmlDecode(Regex.Match(createForm,
+                "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);
+            Assert.NotEmpty(createToken);
+            using (var forbidden = new HttpRequestMessage(HttpMethod.Get, createPath))
+            {
+                forbidden.Headers.Add("X-Denied", "true");
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(forbidden)).StatusCode);
+            }
+            var createValues = new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = createToken,
+                ["Input.Name"] = "Modal test laptop",
+                ["Input.CategoryId"] = long.MaxValue.ToString()
+            };
+            var invalidCreate = await client.PostAsync(createPath, new FormUrlEncodedContent(createValues));
+            Assert.Equal(HttpStatusCode.OK, invalidCreate.StatusCode);
+            var invalidForm = await invalidCreate.Content.ReadAsStringAsync();
+            Assert.Contains("data-asset-create-form", invalidForm);
+            Assert.Contains("validation-summary-errors", invalidForm);
+            Assert.Contains("Modal test laptop", invalidForm);
+
+            createValues["Input.CategoryId"] = registerCategory.Id.ToString();
+            var savedCreate = await client.PostAsync(createPath, new FormUrlEncodedContent(createValues));
+            Assert.Equal(HttpStatusCode.OK, savedCreate.StatusCode);
+            using var createdJson = System.Text.Json.JsonDocument.Parse(await savedCreate.Content.ReadAsStringAsync());
+            var assetUrl = createdJson.RootElement.GetProperty("url").GetString();
+            Assert.Contains("mode=view", assetUrl);
+            Assert.Contains("Modal test laptop", await client.GetStringAsync(assetUrl));
             foreach(var assetId in new[]{s.Asset,serviceAsset.Id,availableAsset.Id})
             {
                 var details=await client.GetStringAsync(registers+$"assets?mode=view&id={assetId}");
@@ -128,19 +176,86 @@ public sealed partial class AssetExitClearanceTests
             Assert.Contains("Identification / Warranty",inventoryHtml);
             Assert.DoesNotContain("Assignment &amp; return register",inventoryHtml);
             Assert.DoesNotContain("Maintenance register</h2>",inventoryHtml);
+            foreach (var (section, mode) in new[] { ("assets", "view"), ("assets", "edit"),
+                ("asset-assignments", "assign"), ("assets", "status") })
+            {
+                var actionPath = registers + $"{section}?mode={mode}&id={availableAsset.Id}&AssetModal=true";
+                var panel = await client.GetStringAsync(actionPath);
+                Assert.Contains("data-asset-action-panel", panel);
+                Assert.DoesNotContain("data-dashboard-shell", panel);
+                if (mode == "view")
+                    Assert.Contains("Unassigned fixture equipment", panel);
+                else
+                {
+                    Assert.Contains("data-asset-create-form", panel);
+                    Assert.Contains("__RequestVerificationToken", panel);
+                    var target = WebUtility.HtmlDecode(Regex.Match(panel, @"<form[^>]*action=""([^""]+)""").Groups[1].Value);
+                    Assert.Contains($"/{section}?", target);
+                    Assert.Contains($"mode={mode}", target);
+                    Assert.Contains($"id={availableAsset.Id}", target);
+                }
+                using var deniedModal = new HttpRequestMessage(HttpMethod.Get, actionPath);
+                deniedModal.Headers.Add("X-Denied", "true");
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(deniedModal)).StatusCode);
+            }
             var assignmentsHtml=await client.GetStringAsync(registers+"asset-assignments?WorkStatus=OVERDUE");
-            Assert.Contains("Assignment &amp; return register",assignmentsHtml);Assert.Contains("Return asset",assignmentsHtml);
+            Assert.Contains("aria-label=\"Assignment records\"",assignmentsHtml);Assert.Contains("Return asset",assignmentsHtml);
             Assert.Contains("Overdue",assignmentsHtml);Assert.DoesNotContain("Historic issue",assignmentsHtml);
             Assert.DoesNotContain("Filter assets",assignmentsHtml);
             var returnedHtml=await client.GetStringAsync(registers+"asset-assignments?WorkStatus=RETURNED");
-            Assert.Contains("Returned",returnedHtml);Assert.DoesNotContain(">Return asset</a>",returnedHtml);
+            Assert.Contains("Returned",returnedHtml);Assert.DoesNotContain("mode=return",returnedHtml);
+            Assert.Contains("Reassign", returnedHtml);
+            Assert.Contains("data-asset-create-open=\"Reassign\"", returnedHtml);
+            Assert.Contains("data-asset-create-open=\"Asset details\"", returnedHtml);
+            var pickerModalPath = registers + "asset-assignments?ChooseAsset=true&AssetModal=true&Search=AVAILABLE-DETAIL";
+            var pickerModal = await client.GetStringAsync(pickerModalPath);
+            Assert.Contains("data-asset-dialog-step=\"Assign asset\"", pickerModal);
+            Assert.Contains("Unassigned fixture equipment", pickerModal);
+            Assert.DoesNotContain("data-dashboard-shell", pickerModal);
+            var assignmentDetailsModal = await client.GetStringAsync(registers + $"asset-assignments?mode=view&id={availableAsset.Id}&AssetModal=true");
+            Assert.Contains("data-asset-action-panel", assignmentDetailsModal);
+            Assert.DoesNotContain("data-dashboard-shell", assignmentDetailsModal);
+            Assert.Contains("View assignment history", assignmentDetailsModal);
+            var historyModal = await client.GetStringAsync(registers + $"asset-assignments?mode=view&id={s.Asset}&AssetModal=true&ShowAssignmentHistory=true");
+            Assert.Contains("Historic issue", historyModal);
+            Assert.Contains("Back to asset details", historyModal);
+            Assert.DoesNotContain("data-dashboard-shell", historyModal);
+            var emptyHistoryModal = await client.GetStringAsync(registers + $"asset-assignments?mode=view&id={availableAsset.Id}&AssetModal=true&ShowAssignmentHistory=true");
+            Assert.Contains("No assignment or return history for this asset yet.", emptyHistoryModal);
+            using (var deniedPicker = new HttpRequestMessage(HttpMethod.Get, pickerModalPath))
+            {
+                deniedPicker.Headers.Add("X-Denied", "true");
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(deniedPicker)).StatusCode);
+            }
+            var sortedAssignments = await client.GetStringAsync(registers + "asset-assignments?AssignmentSort=issued&PageSize=10");
+            Assert.Contains("aria-sort=\"ascending\"", sortedAssignments);
+            Assert.Matches("<option[^>]+value=\"10\"[^>]+selected", sortedAssignments);
+            Assert.Contains("popover", sortedAssignments);
+            var emptyAssignments = await client.GetStringAsync(registers + "asset-assignments?Search=NO_MATCH_ASSIGNMENT");
+            Assert.Contains("No assignments match your filters", emptyAssignments);
+            Assert.Contains("All returned on time", emptyAssignments);
             var maintenanceHtml=await client.GetStringAsync(registers+"asset-maintenance?WorkStatus=SCHEDULED&Provider=Register");
             Assert.Contains("Maintenance register",maintenanceHtml);Assert.Contains("Scheduled register repair",maintenanceHtml);
             Assert.Contains("Service register printer",maintenanceHtml);Assert.Contains("Register provider",maintenanceHtml);
             Assert.Contains("Start service",maintenanceHtml);Assert.DoesNotContain("Completed register repair",maintenanceHtml);
             Assert.DoesNotContain("FOREIGN_JOB_NEVER_SHOW",maintenanceHtml);Assert.DoesNotContain("FOREIGN_REGISTER_NEVER_SHOW",maintenanceHtml);
             var noMatch=await client.GetStringAsync(registers+"asset-maintenance?Search=NO_MATCH_REGISTER");
-            Assert.Contains("No matching service jobs",noMatch);
+            Assert.Contains("No jobs match your filters",noMatch);
+            Assert.Contains("data-asset-create-open=\"Schedule maintenance\"", noMatch);
+            var servicePickerPath = registers + "asset-maintenance?ChooseAsset=true&AssetModal=true&Search=AVAILABLE-DETAIL";
+            var servicePicker = await client.GetStringAsync(servicePickerPath);
+            Assert.Contains("data-asset-dialog-step=\"Schedule maintenance\"", servicePicker);
+            Assert.Contains("mode=maintain", servicePicker);
+            Assert.DoesNotContain("data-dashboard-shell", servicePicker);
+            var serviceForm = await client.GetStringAsync(registers + $"asset-maintenance?mode=maintain&id={availableAsset.Id}&AssetModal=true");
+            Assert.Contains("data-asset-create-form", serviceForm);
+            Assert.Contains("__RequestVerificationToken", serviceForm);
+            Assert.DoesNotContain("data-dashboard-shell", serviceForm);
+            Assert.Contains("maintenance-overdue", maintenanceHtml);
+            var openMaintenance = await client.GetStringAsync(registers + "asset-maintenance?WorkStatus=OPEN&MaintenanceSort=date&PageSize=10");
+            Assert.Contains("Scheduled register repair", openMaintenance);
+            Assert.DoesNotContain("Completed register repair", openMaintenance);
+            Assert.Contains("aria-sort=\"ascending\"", openMaintenance);
             foreach(var workflow in new[]{"asset-assignments","asset-maintenance"})
             {
                 var picker=await client.GetStringAsync(registers+workflow+"?ChooseAsset=true&Status=AVAILABLE");
@@ -157,6 +272,7 @@ public sealed partial class AssetExitClearanceTests
             var list=await client.GetAsync(path);var html=await list.Content.ReadAsStringAsync();Assert.True(list.StatusCode==HttpStatusCode.OK,html);
             Assert.True(list.Headers.CacheControl!.NoStore);
             Assert.Contains("Clearance register",html);Assert.Contains("Fictional departing employee",html);Assert.Contains("asset-exit-clearance",html);
+            Assert.Contains("0 of 1 asset returned", html);
             Assert.Contains("/css/assets.css?v=",html);Assert.Contains("/css/asset-clearance.css?v=",html);
             Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync(path,new FormUrlEncodedContent(new Dictionary<string,string>{{"action","start"},{"Input.ExitId",s.Exit.ToString()}}))).StatusCode);
             var detailPath=path+"?ExitId="+s.Exit;var detail=await client.GetAsync(detailPath);html=await detail.Content.ReadAsStringAsync();Assert.True(detail.StatusCode==HttpStatusCode.OK,html);
@@ -178,6 +294,27 @@ public sealed partial class AssetExitClearanceTests
                 {"action","complete"},{"Input.ExitId",s.Exit.ToString()},{"Input.Version",completeInput.Version!},{"Input.ExitVersion",completeInput.ExitVersion!},
                 {"Input.Notes","All equipment received"},{"__RequestVerificationToken",csrf}}));Assert.Equal(HttpStatusCode.Redirect,completed.StatusCode);
             var finalHtml=await client.GetStringAsync(completed.Headers.Location);Assert.Contains("All equipment received",finalHtml);Assert.Contains("Reopen clearance",finalHtml);
+            var completedRegister = await client.GetStringAsync(path + "?Status=COMPLETED&Sort=notice&PageSize=10");
+            Assert.Contains("1 of 1 asset returned", completedRegister);
+            Assert.Contains("aria-sort=\"ascending\"", completedRegister);
+            var emptyRegisterResult = await client.GetStringAsync(path + "?Search=NO_MATCH_CLEARANCE");
+            Assert.Contains("No exit clearances match your filters", emptyRegisterResult);
+            var overdueStaff = new Employee { CompanyId = s.Company, EmployeeNo = "FIX-01", FullName = "Fictional warehouse employee",
+                IsActive = true, DateOfJoining = registerToday.AddYears(-1), LastWorkingDate = registerToday.AddDays(-2), CreatedAt = DateTimeOffset.UtcNow };
+            var openStaff = new Employee { CompanyId = s.Company, EmployeeNo = "FIX-02", FullName = "Fictional office employee",
+                IsActive = true, DateOfJoining = registerToday.AddYears(-1), LastWorkingDate = registerToday.AddDays(2), CreatedAt = DateTimeOffset.UtcNow };
+            db.AddRange(overdueStaff, openStaff);
+            await db.SaveChangesAsync();
+            var openExit = new EmployeeExit { EmployeeId = openStaff.Id, NoticeDate = registerToday.AddDays(-7),
+                LastWorkingDate = openStaff.LastWorkingDate, CreatedAt = DateTimeOffset.UtcNow };
+            db.AddRange(openExit, new EmployeeExit { EmployeeId = overdueStaff.Id, NoticeDate = registerToday.AddDays(-10),
+                LastWorkingDate = overdueStaff.LastWorkingDate, CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            db.Add(new AssetExitClearance { CompanyId = s.Company, EmployeeExitId = openExit.Id, CreatedBy = s.Admin.UserId,
+                CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            var registerPreview = await client.GetStringAsync(path);
+            Assert.Contains("clearance-overdue-row", registerPreview);
             using(var forbidden=new HttpRequestMessage(HttpMethod.Get,detailPath)){forbidden.Headers.Add("X-Denied","true");Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(forbidden)).StatusCode);}
             using(var anonymous=new HttpRequestMessage(HttpMethod.Get,path)){anonymous.Headers.Add("X-Anonymous","true");Assert.Equal(HttpStatusCode.Unauthorized,(await client.SendAsync(anonymous)).StatusCode);}
             Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(path+"?ExitId=9223372036854775807")).StatusCode);

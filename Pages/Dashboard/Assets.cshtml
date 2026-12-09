@@ -10,6 +10,8 @@
     var overview = Model.Section == "asset-dashboard";
     var editing = Model.Mode != null && Model.Mode != "view";
     var register = Model.IsInventoryRegister;
+    var assignments = Model.IsAssignmentRegister;
+    var maintenance = Model.IsMaintenanceRegister;
 }
 <link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/asset-registers.css" asp-append-version="true" />
@@ -18,12 +20,44 @@
     <link rel="stylesheet" href="~/css/asset-overview.css" asp-append-version="true" />
     <script src="~/js/asset-overview.js" asp-append-version="true" defer></script>
 }
-@if (register)
+@if (register || assignments || maintenance)
 {
     <link rel="stylesheet" href="~/css/asset-inventory.css" asp-append-version="true" />
+}
+@if (register)
+{
     <script src="~/js/asset-inventory.js" asp-append-version="true" defer></script>
 }
-<div class="company-page setup-page asset-page @(overview ? "asset-overview" : null) @(register ? "asset-inventory-page" : null)" data-asset-inventory="@(register ? "" : null)">
+@if (assignments || maintenance)
+{
+    <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
+    <script src="~/js/asset-assignments.js" asp-append-version="true" defer></script>
+}
+@if (maintenance)
+{
+    <link rel="stylesheet" href="~/css/asset-maintenance.css" asp-append-version="true" />
+}
+@if (assignments)
+{
+    <link rel="stylesheet" href="~/css/asset-assignments.css" asp-append-version="true" />
+}
+@if (register || assignments || (Model.Section == "asset-maintenance" && Model.Can("asset-maintenance", "create")) || (overview && Model.Can("assets", "create")))
+{
+    <script src="~/js/asset-create-dialog.js" asp-append-version="true" defer></script>
+    <dialog class="asset-create-dialog" data-asset-create-dialog data-asset-create-url="@Model.Link("assets", "create")"
+            aria-labelledby="asset-create-title">
+        <header class="asset-create-header">
+            <h2 id="asset-create-title">@L["Add asset"]</h2>
+            <button type="button" class="dashboard-button company-cancel-button" data-asset-create-close aria-label="@L["Close"]">
+                @await Html.PartialAsync("_DirectoryIcon", "close")
+            </button>
+        </header>
+        <p class="asset-create-notice" role="status" data-asset-create-notice
+           data-loading="@L["Loading details…"]" data-error="@L["Page could not open"]" data-save-error="@L["Could not save. Please retry."]" hidden></p>
+        <div class="asset-create-content" data-asset-create-content></div>
+    </dialog>
+}
+<div class="company-page setup-page asset-page @(overview ? "asset-overview" : null) @(register || assignments || maintenance ? "asset-inventory-page" : null) @(assignments ? "asset-assignment-page" : null) @(maintenance ? "asset-maintenance-page" : null)" data-asset-inventory="@(register ? "" : null)" data-assets-page>
     <nav class="breadcrumb"><a asp-page="/Dashboard/Role"
                                    asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Asset Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
         <header class="page-heading company-page-heading asset-page-heading">
@@ -37,7 +71,7 @@
                 {
                     @if ((overview || Model.Section == "assets") && Model.Can("assets", "create"))
                     {
-                        <a class="dashboard-button company-primary-button" href="@Model.Link("assets","create")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add asset"]</a>
+                        <a class="dashboard-button company-primary-button" href="@Model.Link("assets")" data-asset-create-open data-asset-new data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add asset"]</a>
                     }
                     @if (register && Model.CanExportRegister)
                     {
@@ -56,13 +90,14 @@
                         {
                             <a
                             class="dashboard-button company-primary-button"
-                            href="@Model.ChooseLink()">@L["Assign an asset"]</a>
+                            href="@Model.ChooseLink()" data-asset-create-open="@(assignments ? L["Assign an asset"].Value : null)"
+                            data-smooth-navigation="@(assignments ? "off" : null)" aria-haspopup="@(assignments ? "dialog" : null)">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Assign an asset"]</a>
                         }
                         @if (Model.Section == "asset-maintenance" && Model.Can("asset-maintenance", "create"))
                         {
                             <a
-                            class="dashboard-button company-cancel-button"
-                            href="@Model.ChooseLink()">@L["Schedule maintenance"]</a>
+                            class="dashboard-button company-primary-button"
+                            href="@Model.ChooseLink()" data-asset-create-open="@L["Schedule maintenance"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Schedule maintenance"]</a>
                         }
                         @if (Model.Section == "asset-setup" && Model.Can("asset-setup", "create"))
                         {
@@ -80,204 +115,10 @@
                 {
                     @await Html.PartialAsync("_AssetOverview", Model)
                 }
-                        @if (editing)
-                        {
-                            <section
-                                class="content-card asset-panel asset-editor @(Model.Mode is "archive" or "delete-category"?"asset-editor-danger":"")">
-                                <header class="asset-panel-heading">
-                                    <div><span class="asset-panel-kicker">@Model.Title</span>
-                                        <h2>@HrmsLogin.Pages.Dashboard.AssetsModel.ModeTitle(Model.Mode!) @(Model.Detail?.Code)</h2>
-                                    </div><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Close"]</a>
-                                </header>
-                                <form method="post" class="company-form">
-                                    <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
-                                    <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
-                                    <div class="company-form-grid">
-                                        @if (Model.Mode == "category")
-                                        {
-                                            <label><span>@L["Category name *"]</span><input asp-for="Input.Name" maxlength="100" required /></label>
-                                            <label class="asset-check"><input asp-for="Input.IsActive" /><span>@L["Active — available when adding assets"]</span></label>
-                                            }else if (Model.Mode is "create" or "edit")
-                                            {
-                                                <label><span>@L["Asset name *"]</span><input asp-for="Input.Name" required /></label>
-                                                <label><span>@L["Category *"]</span><select asp-for="Input.CategoryId" required>
-                                                    <option value="">@L["Select category"]</option>@foreach(var category in
-                                                    Model.Categories.Where(c => c.IsActive || c.Id == Model.Input.CategoryId)){
-                                                        <option
-                                                        value="@category.Id">@category.Name</option>
-                                                    }
-                                                </select></label>
-                                                <label><span>@L["Branch / Site"]</span><select asp-for="Input.BranchId">
-                                                    <option value="">@L["Company inventory"]</option>@foreach(var branch in Model.Branches){
-                                                    <option
-                                                    value="@branch.Id">@branch.Label</option>
-                                                }
-                                            </select></label>
-                                            <label><span>@L["Brand"]</span><input asp-for="Input.Brand" /></label><label><span>@L["Model"]</span><input
-                                            asp-for="Input.Model" /></label>
-                                            <label><span>@L["Serial number"]</span><input asp-for="Input.SerialNumber" /></label><label><span>@L["Vehicle plate number"]</span><input asp-for="Input.PlateNumber" /></label>
-                                            <label><span>@L["Purchase date"]</span><input asp-for="Input.PurchaseDate"
-                                                                                        type="date" /></label><label><span>@L["Purchase cost ({0})", Model.Currency]</span><input
-                                                asp-for="Input.PurchaseCost" type="number" min="0" step="0.01" /></label>
-                                                <label><span>@L["Warranty expiry"]</span><input asp-for="Input.WarrantyExpiryDate" type="date" /></label>
-                                                <label class="span-two"><span>@L["Notes"]</span><textarea asp-for="Input.Notes" rows="3"></textarea></label>
-                                            }else if (Model.Mode is "archive" or "delete-category")
-                                            {
-                                                <div class="span-two asset-confirmation"><span aria-hidden="true">!</span>
-                                                    <div><strong>@L["Remove this record from active lists?"]</strong>
-                                                        <p>@L["Its database record is retained. Records already used in asset history cannot be removed."]</p>
-                                                    </div>
-                                                </div>
-                                            }
-                                            else
-                                            {
-                                                @if (Model.Mode == "assign")
-                                                {
-                                                    <label><span>@L["Employee *"]</span><select asp-for="Input.EmployeeId" required>
-                                                        <option value="">@L["Select employee"]</option>@foreach(var employee in Model.Employees){
-                                                        <option
-                                                        value="@employee.Id">@employee.Label</option>
-                                                    }
-                                                </select></label>
-                                                <label><span>@L["Expected return date"]</span><input asp-for="Input.ExpectedReturnDate" type="date" /></label>
-                                            }
-                                            @if (Model.Mode != "status")
-                                            {
-                                                <label><span>@(Model.Mode=="assign"?L["Assigned date"]:Model.Mode=="return"?L["Return date"]:Model.Mode=="maintain"? L["Reported date"] : L["Action date"]) *</span><input asp-for="Input.Date"
-                                                                                                                                                                                                                type="date" required /></label>
-                                                }
-                                                @if (Model.Mode is "assign" or "return")
-                                                {
-                                                    <label><span>Condition on @(Model.Mode=="assign"?"issue":"return") *</span><input
-                                                        asp-for="Input.Condition" required placeholder="@L["For example: Good, charger included"]" /></label>
-                                                    }
-                                                    @if (Model.Mode is "return" or "complete" or "status")
-                                                    {
-                                                        <label><span>@L["Resulting status"]</span><select asp-for="Input.Outcome">
-                                                            <option value="AVAILABLE">@L["Available"]</option>
-                                                            <option value="DAMAGED">@L["Damaged"]</option>
-                                                            @if (Model.Mode != "complete")
-                                                            {
-                                                                <option value="LOST">@L["Lost"]</option>
-                                                            }
-                                                            @if (Model.Mode == "return")
-                                                            {
-                                                                <option value="UNDER_MAINTENANCE">@L["Send for maintenance"]</option>
-                                                            }
-                                                            @if (Model.Mode == "status")
-                                                            {
-                                                                <option value="RETIRED">@L["Retired"]</option>
-                                                                <option value="DISPOSED">@L["Disposed"]</option>
-                                                            }
-                                                        </select></label>
-                                                    }
-                                                    @if (Model.Mode == "maintain")
-                                                    {
-                                                        <label><span>@L["Maintenance type *"]</span><input asp-for="Input.MaintenanceType" required
-                                                                                                         placeholder="@L["Repair or routine service"]" /></label><label><span>@L["Planned service date"]</span><input
-                                                            asp-for="Input.ServiceDate" type="date" /></label>
-                                                        }
-                                                        @if (Model.Mode is "maintain" or "start" or "complete" or "cancel")
-                                                        {
-                                                            <label><span>@L["Service provider"]</span><input asp-for="Input.Provider" /></label><label><span>@L["Maintenance cost ({0})", Model.Currency]</span><input asp-for="Input.Cost" type="number" step="0.01"
-                                                                                                min="0" /></label>
-                                                        }
-                                                        <label class="span-two"><span>@(Model.Mode=="maintain"?L["Problem / description *"]:Model.Mode=="status"? L["Reason for change *"] : L["Remarks"])</span><textarea asp-for="Input.Notes"
-                                                                                                                                                                                                                   rows="3" required="@(Model.Mode is "maintain" or "status")"></textarea></label>
-                                                        }
-                                                    </div>
-                                                    <div class="asset-actions asset-form-actions"><a class="dashboard-button company-cancel-button"
-                                                                                                         href="@Model.Link(Model.Section)">@L["Cancel"]</a><button type="submit"
-                                                                                                        class="dashboard-button @(Model.Mode is "archive" or "delete-category"?"asset-danger-button":"company-primary-button")">@(Model.Mode == "assign" ? L["Assign asset"] : Model.Mode == "return" ? L["Record return"] : Model.Mode == "archive" ||
-                                                                                                        Model.Mode == "delete-category" ? L["Remove record"] : L["Save changes"])</button></div>
-                                                    </form>
-                                                </section>
-                                            }
-                                            @if(Model.Section=="assets" && Model.Mode=="edit" && Model.Detail!=null)
-                                            {
-                                                <section class="content-card asset-panel asset-lifecycle-actions" aria-label="@L["Asset lifecycle actions"]">
-                                                    <header class="asset-section-heading"><div><span>@L["Asset lifecycle"]</span><h2>@L["Condition & retirement"]</h2><p>@L["Save your edits before opening a lifecycle action. Each action is validated and recorded separately."]</p></div></header>
-                                                    <div class="asset-actions">
-                                                        @if(Model.Detail.Status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED") && Model.Can("assets","edit"))
-                                                        {
-                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","status",Model.Detail.Id)">@L["Change condition / retire"]</a>
-                                                        }
-                                                        else
-                                                        {
-                                                            <p class="ms-field-hint">@L["Return assigned assets or close maintenance before changing their condition. Disposed assets cannot change status."]</p>
-                                                        }
-                                                        @if(Model.Can("assets","delete") && Model.History.Count==0 && Model.Maintenance.Count==0)
-                                                        {
-                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","archive",Model.Detail.Id)">@L["Remove unused asset"]</a>
-                                                        }
-                                                    </div>
-                                                </section>
-                                            }
-                                            @if (Model.Detail != null && Model.Mode == "view")
-                                            {
-                                                <section class="content-card asset-panel asset-details">
-                                                    <header class="asset-panel-heading">
-                                                        <div><span class="asset-panel-kicker">@Model.Detail.Code</span>
-                                                            <h2>@Model.Detail.Name</h2>
-                                                        </div><span
-                                                        class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(Model.Detail.Status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(Model.Detail.Status)</span>
-                                                    </header>
-                                                    <div class="asset-detail-grid">
-                                                        <div>
-                                                            <span>@L["Category"]</span><strong>@Model.Categories.FirstOrDefault(c=>c.Id==Model.Detail.CategoryId)?.Name</strong>
-                                                        </div>
-                                                        <div><span>@L["Branch / Site"]</span><strong>@(Model.Branches.FirstOrDefault(b=>b.Id==Model.Detail.BranchId)?.Label?? L["Company inventory"].Value)</strong></div>
-                                                            <div><span>@L["Brand / Model"]</span><strong>@Model.Detail.Brand @Model.Detail.Model</strong></div>
-                                                            <div><span>@L["Serial number"]</span><strong>@(Model.Detail.SerialNumber?? L["Not provided"].Value)</strong></div>
-                                                            <div><span>@L["Vehicle plate"]</span><strong>@(Model.Detail.PlateNumber?? L["Not applicable"].Value)</strong></div>
-                                                            <div><span>@L["Warranty expiry"]</span><strong>@(Model.Detail.WarrantyExpiryDate?.ToString("dd MMM yyyy")?? L["Not provided"].Value)</strong></div>
-                                                            @if (!Model.Scoped)
-                                                            {
-                                                                <div><span>@L["Purchase date"]</span><strong>@(Model.Detail.PurchaseDate?.ToString("dd MMM yyyy")?? L["Not provided"].Value)</strong></div>
-                                                                <div><span>@L["Purchase cost"]</span><strong>@(Model.Detail.PurchaseCost.HasValue?$"{Model.Currency}                  {Model.Detail.PurchaseCost:N2}":L["Not provided"].Value)</strong></div>
-                                                                <div class="asset-detail-wide"><span>@L["Notes"]</span><strong>@(Model.Detail.Notes?? L["None"].Value)</strong></div>
-                                                            }
-                                                        </div>
-                                                        <div class="asset-actions">
-                                                            @if (Model.Section == "assets" && Model.Can("assets", "edit"))
-                                                            {
-                                                                <a class="dashboard-button company-cancel-button"
-                                                                   href="@Model.Link("assets","edit",Model.Detail.Id)">@L["Edit asset"]</a>
-                                                            }
-                                                            @if (Model.Section == "asset-assignments" && Model.Detail.Status == "AVAILABLE" && Model.Can("asset-assignments", "create"))
-                                                            {
-                                                                <a
-                                                                class="dashboard-button company-primary-button"
-                                                                href="@Model.Link("asset-assignments","assign",Model.Detail.Id)">@L["Assign asset"]</a>
-                                                            }
-                                                            @if (Model.Section == "asset-assignments" && Model.Detail.Status == "ASSIGNED" && Model.Can("asset-assignments", "edit"))
-                                                            {
-                                                                <a
-                                                                class="dashboard-button company-primary-button"
-                                                                href="@Model.Link("asset-assignments","return",Model.Detail.Id)">@L["Return asset"]</a>
-                                                            }
-                                                            @if (Model.Section == "asset-maintenance" && Model.Detail.Status is "AVAILABLE" or "DAMAGED" && Model.Can("asset-maintenance", "create"))
-                                                            {
-                                                                <a
-                                                                class="dashboard-button company-cancel-button"
-                                                                href="@Model.Link("asset-maintenance","maintain",Model.Detail.Id)">@L["Send for maintenance"]</a>
-                                                            }
-                                                            @if (Model.Section == "asset-maintenance" && Model.Detail.Status == "UNDER_MAINTENANCE" && Model.Can("asset-maintenance", "edit"))
-                                                            {
-                                                                @if (Model.Maintenance.Any(m => m.Status == "SCHEDULED"))
-                                                                {
-                                                                    <a class="dashboard-button company-cancel-button"
-                                                                       href="@Model.Link("asset-maintenance","start",Model.Detail.Id)">@L["Start service"]</a>
-                                                                }
-                                                                <a class="dashboard-button company-primary-button"
-                                                                   href="@Model.Link("asset-maintenance","complete",Model.Detail.Id)">@L["Complete maintenance"]</a><a
-                                                                class="dashboard-button company-cancel-button"
-                                                                href="@Model.Link("asset-maintenance","cancel",Model.Detail.Id)">@L["Cancel maintenance"]</a>
-                                                            }
-                                                            <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Back to list"]</a>
-                                                        </div>
-                                                    </section>
-                                                }
+                @if (editing || (Model.Detail != null && Model.Mode == "view"))
+                {
+                    <partial name="_AssetActionPanels" model="Model" />
+                }
                                                 @if (Model.Section == "asset-setup")
                                                 {
                                                     <section class="content-card asset-panel">
@@ -343,7 +184,11 @@
                                                 </div>
                                             </section>
                                         }
-                                        else if (Model.WorkflowRegister)
+                                        else if (assignments)
+                                        {
+                                            <partial name="_AssetAssignments" model="Model" />
+                                        }
+                                        else if (maintenance)
                                         {
                                             @await Html.PartialAsync("_AssetWorkflowRegister", Model)
                                         }
@@ -428,7 +273,7 @@
                                                                                 @if(Model.ChooseAsset && a.Status=="AVAILABLE" && Model.Section=="asset-assignments" && Model.Can("asset-assignments","create")){
                                                                                     <a class="asset-row-action" href="@Model.Link(Model.Section,"assign",a.Id)">@L["Select & assign →"]</a>
                                                                                 }else if(Model.ChooseAsset && a.Status is "AVAILABLE" or "DAMAGED" && Model.Section=="asset-maintenance" && Model.Can("asset-maintenance","create")){
-                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"maintain",a.Id)">@L["Select for service →"]</a>
+                                                                                    <a class="asset-row-action" href="@Model.Link(Model.Section,"maintain",a.Id)" data-asset-create-open="@L["Schedule maintenance"]" data-smooth-navigation="off" aria-haspopup="dialog">@L["Select for service →"]</a>
                                                                                 }else{<a class="asset-row-action"
                                                                                                              href="@Model.Link(Model.Section,"view",a.Id)">@L["View details"] <span
                                                                                 aria-hidden="true">→</span></a>}</td>
@@ -443,7 +288,7 @@
                                                             <div class="asset-empty"><span aria-hidden="true">⌕</span><strong>@L["No assets found"]</strong>
                                                                 <p>@(string.IsNullOrWhiteSpace(Model.Search)&&string.IsNullOrWhiteSpace(Model.Status)&&Model.Category==null&&Model.Employee==null? L["There are no asset records available in this view yet."] : L["Try clearing one or more filters to see additional records."])</p>@if(Model.Section=="assets"&&Model.Can("assets","create")){
                                                                 <a
-                                                                    class="dashboard-button company-primary-button" href="@Model.Link("assets","create")">@L["Add the first asset"]</a>
+                                                                    class="dashboard-button company-primary-button" href="@Model.Link("assets")" data-asset-create-open data-asset-new data-smooth-navigation="off" aria-haspopup="dialog">@L["Add the first asset"]</a>
                                                                 }
                                                             </div>
                                                         }
@@ -466,58 +311,11 @@
                                                         </nav>
                                                     </section>
                                                 }
-                                                @if (!editing && Model.Section != "asset-setup" && (Model.Detail!=null || Model.Scoped))
+                                                @if (!assignments && !editing && Model.Section != "asset-setup" && (Model.Detail!=null || Model.Scoped))
                                                 {
                                                     @if (Model.History.Count > 0)
                                                     {
-                                                        <section class="content-card asset-panel">
-                                                            <header class="asset-section-heading">
-                                                                <div><span>@L["Custody records"]</span>
-                                                                    <h2>@(Model.Detail==null? L["Assignments and returns"] : L["Assignment and return history"])</h2>
-                                                                    <p>@L["See who received each asset and when it returned to company inventory."]</p>
-                                                                </div><small>@L["{0} shown", Model.History.Count]</small>
-                                                            </header>
-                                                            <div class="company-table-wrap">
-                                                                <table class="company-table">
-                                                                    <thead>
-                                                                        <tr>
-                                                                            <th>@L["Asset / Employee"]</th>
-                                                                            <th>@L["Issued"]</th>
-                                                                            <th>@L["Returned"]</th>
-                                                                        </tr>
-                                                                    </thead>
-                                                                    <tbody>
-                                                                        @foreach (var h in Model.History)
-                                                                        {
-                                                                            <tr>
-                                                                                <td><strong>@h.AssetCode</strong><small>@h.Employee</small></td>
-                                                                                <td>@h.Record.AssignedDate.ToString("dd MMM yyyy")<small>@h.Record.IssueCondition</small><small>@h.Record.Remarks</small>@if(!Model.Scoped){
-                                                                                    <small>@L["Issued by {0}", h.AssignedBy]</small>
-                                                                                    }
-                                                                                </td>
-                                                                                <td>@(h.Record.ReturnDate?.ToString("dd MMM yyyy")?? L["Currently assigned"].Value)<small>@h.Record.ReturnCondition</small><small>@h.Record.ReturnRemarks</small>@if(!Model.Scoped
-                            && h.ReceivedBy != null){
-                                                                                        <small>@L["Received by {0}", h.ReceivedBy]</small>
-                                                                                    }
-                                                                                </td>
-                                                                            </tr>
-                                                                        }
-                                                                    </tbody>
-                                                                </table>
-                                                            </div>
-                                                            <nav class="asset-pagination" aria-label="@L["Assignment history pages"]"><span>@L["Page {0} of {1}", Model.HistoryPage, Model.HistoryPages]</span>
-                                                                <div class="asset-actions">@if(Model.HistoryPage>1){
-                                                                    <a
-                                                                    href="@Model.HistoryLink("history",Model.HistoryPage-1)">@L["Previous"]</a>
-                                                                }
-                                                                @if (Model.HistoryPage < Model.HistoryPages)
-                                                                {
-                                                                    <a
-                                                                    href="@Model.HistoryLink("history",Model.HistoryPage+1)">@L["Next"]</a>
-                                                                }
-                                                            </div>
-                                                        </nav>
-                                                    </section>
+                                                        <partial name="_AssetCustodyHistory" model="Model" />
                                                 }
                                                 @if (!Model.Scoped && Model.Detail != null && Model.Maintenance.Count > 0)
                                                 {

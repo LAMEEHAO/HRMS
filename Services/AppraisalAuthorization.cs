@@ -67,6 +67,58 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
         return result;
     }
 
+    private IQueryable<long> CompanyRoleIds(long id, long company, DateOnly today) =>
+        from membership in db.UserRoles
+        join role in db.Roles on membership.RoleId equals role.Id
+        where membership.UserId == id && membership.CompanyId == company && membership.ValidFrom <= today
+            && (membership.ValidUntil == null || membership.ValidUntil >= today) && role.IsActive && role.DeletedAt == null
+        select role.Id;
+
+    internal async Task<(long EmployeeId, long CompanyId, string[] Kinds)?> PendingFeedbackAccessAsync(CancellationToken ct)
+    {
+        var user = http.HttpContext?.User;
+        if (!db.CompanyAuthorizationEnabled || user?.Identity?.IsAuthenticated != true
+            || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            || user.GetCompanyId() is not long company)
+            return null;
+
+        var employeeId = await (
+            from account in db.Users.AsNoTracking()
+            join employee in db.Employees.AsNoTracking() on account.EmployeeId equals employee.Id
+            where account.Id == id && account.IsActive && account.DeletedAt == null && account.LockedAt == null
+                && employee.CompanyId == company && employee.IsActive && employee.DeletedAt == null
+            select (long?)employee.Id).SingleOrDefaultAsync(ct);
+        if (employeeId is not long activeEmployeeId || !(await companies.GetAllowedAsync(id, ct)).Any(c => c.Id == company))
+            return null;
+
+        var roles = CompanyRoleIds(id, company, await time.GetTodayAsync(ct));
+        var modules = await db.Modules.AsNoTracking().Where(m => m.IsActive && m.DeletedAt == null)
+            .Select(m => new
+            {
+                m.Id, m.ParentModuleId,
+                Kind = m.WorkspaceScope != "COMPANY" ? null
+                    : m.RouteSlug == "assigned-peer-reviews" && m.ModuleCode == "ASSIGNED_PEER_REVIEWS" ? "PEER"
+                    : m.RouteSlug == "assigned-360-reviews" && m.ModuleCode == "ASSIGNED_360_REVIEWS" ? "360" : null,
+                CanEdit = m.SupportsEdit && db.RoleModulePermissions.Any(p =>
+                    p.ModuleId == m.Id && p.CompanyId == company && p.CanView && p.CanEdit && roles.Contains(p.RoleId))
+            }).ToListAsync(ct);
+        var parents = modules.ToDictionary(m => m.Id, m => m.ParentModuleId);
+        var kinds = modules.Where(m => m.Kind != null).GroupBy(m => m.Kind)
+            .Where(group => group.Count() == 1)
+            .Select(group => group.Single())
+            .Where(m => m.CanEdit && HasActiveAncestors(m.ParentModuleId))
+            .Select(m => m.Kind!).ToArray();
+        return (activeEmployeeId, company, kinds);
+
+        bool HasActiveAncestors(long? parentId)
+        {
+            var seen = new HashSet<long>();
+            while (parentId is long parent)
+                if (!seen.Add(parent) || !parents.TryGetValue(parent, out parentId)) return false;
+            return true;
+        }
+    }
+
     private async Task<AppraisalActor> DemandForAccountAsync(string slug, long id, long company, CancellationToken ct)
     {
         var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.IsActive && u.DeletedAt == null && u.LockedAt == null, ct)
@@ -74,11 +126,7 @@ public sealed class AppraisalAuthorization(HrmsDbContext db, IHttpContextAccesso
         if (!(await companies.GetAllowedAsync(id, ct)).Any(c => c.Id == company)) throw new UnauthorizedAccessException();
         // Read current saved grants on every operation, independent of cached sidebar permissions.
         var today = await time.GetTodayAsync(ct);
-        var roles = from membership in db.UserRoles
-                    join role in db.Roles on membership.RoleId equals role.Id
-                    where membership.UserId == id && membership.CompanyId == company && membership.ValidFrom <= today
-                       && (membership.ValidUntil == null || membership.ValidUntil >= today) && role.IsActive && role.DeletedAt == null
-                    select role.Id;
+        var roles = CompanyRoleIds(id, company, today);
         var module = await db.Modules.AsNoTracking().SingleOrDefaultAsync(m => m.RouteSlug == slug && m.ModuleCode == slug.Replace('-', '_').ToUpper() && m.IsActive && m.DeletedAt == null && m.WorkspaceScope == "COMPANY", ct)
             ?? throw new UnauthorizedAccessException();
         if ((slug is "appraisal-cycles" or "corporate-kpi" or "site-operational-kpi") && module.DataScope != "COMPANY") throw new UnauthorizedAccessException();

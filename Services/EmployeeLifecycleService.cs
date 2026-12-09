@@ -469,6 +469,8 @@ public sealed partial class EmployeeLifecycleService(HrmsDbContext db, IHrmsAudi
         pending.ExitTypeId = type.Id; pending.ExitReasonId = input.ReasonId; pending.NoticeDate = input.NoticeDate; pending.LastWorkingDate = input.LastWorkingDate;
         pending.InterviewNotes = input.Remarks; pending.UpdatedAt = DateTimeOffset.UtcNow; pending.UpdatedBy = Actor;
         pending.CompletedAt = noticeOnly ? null : DateTimeOffset.UtcNow;
+        if (!noticeOnly)
+            await AssetExitClearanceService.OpenForFinalizedExitAsync(db, audit, e, pending, Actor, ct);
         audit.Record("EmployeeExit", AuditAction.Update, e.Id, noticeOnly ? "Employee notice recorded." : "Employee exit finalized and linked logins disabled.", new { input.NoticeDate, input.LastWorkingDate, input.ExitTypeId });
         return true;
     }, ct);

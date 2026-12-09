@@ -1,0 +1,87 @@
+.asset-maintenance-page {
+  --service-amber: light-dark(#805813, #f1c575);
+  --service-red: light-dark(#a62d3c, #ffa4ad);
+}
+.asset-maintenance-page [data-service-tone] { --ar-tone: var(--ar-accent); }
+.asset-maintenance-page [data-service-tone="REPORTED"] { --ar-tone: var(--dash-muted); }
+.asset-maintenance-page [data-service-tone="OPEN"],
+.asset-maintenance-page [data-service-tone="IN_PROGRESS"] { --ar-tone: var(--service-amber); }
+.asset-maintenance-page [data-service-tone="COMPLETED"] { --ar-tone: light-dark(#176849, #8edcb0); }
+.asset-maintenance-page [data-service-tone="CANCELLED"] { --ar-tone: light-dark(#475569, #a7b7ce); }
+.asset-maintenance-page .maintenance-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.asset-maintenance-page .maintenance-stats [data-zero="true"] strong { color: var(--dash-muted); }
+.asset-maintenance-page .maintenance-stats .appraisal-metric-icon {
+  background: color-mix(in srgb, var(--ar-tone) 12%, var(--dash-surface)); color: var(--ar-tone);
+}
+.maintenance-hint, .maintenance-empty p { color: var(--dash-muted); font-size: 13px; }
+.asset-maintenance-page .asset-heading-actions .company-primary-button, .maintenance-empty .company-primary-button { gap: 8px; }
+.maintenance-register { min-height: 0; }
+.maintenance-register .ar-filter-form select { flex-basis: 180px; }
+.maintenance-provider-input { flex: 0 1 200px; }
+.maintenance-provider-input > svg { width: 15px; height: 15px; }
+.maintenance-register .ar-chips { border-bottom: 1px solid var(--ar-border); }
+.maintenance-empty { min-height: 280px; align-content: center; border: 0; }
+.maintenance-empty p { margin: 0; }
+.maintenance-empty .ar-asset-icon { width: 56px; height: 56px; }
+.maintenance-empty .ar-asset-icon svg { width: 24px; height: 24px; }
+.asset-maintenance-page .maintenance-table thead th { padding-block: 6px; line-height: 1.2; }
+.asset-maintenance-page .maintenance-table th.maintenance-asset { width: auto; }
+.asset-maintenance-page .maintenance-table th.maintenance-issue { width: 21%; }
+.asset-maintenance-page .maintenance-table th.maintenance-provider { width: 15%; }
+.asset-maintenance-page .maintenance-table th.maintenance-dates { width: 20%; }
+.asset-maintenance-page .maintenance-table th.maintenance-status { width: 16%; }
+.maintenance-sort { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
+.maintenance-sort svg { flex: none; }
+.maintenance-table th[aria-sort] .maintenance-sort { color: var(--ar-accent); }
+.maintenance-table th[aria-sort="ascending"] svg { transform: rotate(180deg); }
+.maintenance-table tbody td { transition: background-color 160ms; }
+.maintenance-table tbody tr:is(:hover, :focus-within) td { background: var(--ar-hover); }
+.maintenance-table :is(.maintenance-issue strong, .maintenance-code, .maintenance-secondary, .maintenance-provider-compact, .maintenance-cost) {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.maintenance-table .maintenance-asset strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.maintenance-table .maintenance-code-line { display: flex; align-items: baseline; gap: 3px; font-size: 12px; }
+.maintenance-code-line > code { min-width: 0; }
+.maintenance-code-line > span { flex: none; white-space: nowrap; }
+.maintenance-table .maintenance-code { font-family: ui-monospace, monospace; font-size: 12px; }
+.maintenance-table .maintenance-provider-compact { display: none; }
+.maintenance-table .maintenance-overdue {
+  display: table; padding: 2px 6px; border-radius: 999px; color: var(--service-red); font-size: 11px;
+  background: color-mix(in srgb, var(--service-red) 10%, var(--dash-surface));
+}
+.maintenance-register .ar-footer > span { text-align: center; }
+@media (max-width: 1023px) {
+  .maintenance-table :is(th, td).maintenance-provider { display: none; }
+  .maintenance-table .maintenance-provider-compact { display: block; }
+  .asset-maintenance-page .maintenance-table th.maintenance-dates { width: 24%; }
+  .asset-maintenance-page .maintenance-table th.maintenance-issue { width: 20%; }
+}
+@container (max-width: 760px) {
+  .maintenance-table :is(th, td).maintenance-provider { display: none; }
+  .maintenance-table .maintenance-provider-compact { display: block; }
+  .asset-maintenance-page .maintenance-table th.maintenance-dates { width: 24%; }
+  .asset-maintenance-page .maintenance-table th.maintenance-issue { width: 20%; }
+}
+@media (max-width: 767px) {
+  .maintenance-register .maintenance-provider-input { flex: 1 1 130px; }
+  .maintenance-register .ar-filter-form select { flex: 1 1 130px; }
+  .maintenance-table, .maintenance-table tbody { display: block; }
+  .maintenance-table thead { display: none; }
+  .maintenance-table tbody { padding: 8px; }
+  .maintenance-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, auto); gap: 12px 8px;
+    padding: 16px; border: 1px solid var(--ar-border); border-radius: 12px;
+  }
+  .maintenance-table tbody tr + tr { margin-top: 8px; }
+  .asset-maintenance-page .maintenance-table tbody td { height: auto; padding: 0; border: 0; background: transparent; }
+  .maintenance-table td.maintenance-asset, .maintenance-table td.maintenance-issue, .maintenance-table td.ar-actions-cell { grid-column: 1 / -1; }
+  .maintenance-table td.maintenance-status { text-align: end; }
+}
+@media (max-width: 500px) {
+  .asset-maintenance-page .maintenance-stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maintenance-table tbody td { transition: none; }
+}

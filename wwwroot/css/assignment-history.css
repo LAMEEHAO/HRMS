@@ -238,17 +238,30 @@
   .assignment-history-page *, .assignment-history-page *::before, .assignment-history-page *::after { transition: none !important; animation: none !important; }
 }
 
-.assignment-history-page .exit-history-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 16px;
+.exit-clearance-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 16px; margin-top: 16px; padding: 16px;
+  border: 1px solid var(--assignment-border); border-radius: 12px; background: var(--assignment-subtle);
 }
-
-.assignment-history-page .exit-history-heading h2 {
-  margin: 0;
+.exit-clearance-summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.exit-clearance-summary h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.exit-clearance-summary p { margin: 4px 0 0; color: var(--dash-muted); font-size: 13px; }
+.exit-clearance-summary p strong { color: var(--dash-ink); font-weight: 600; }
+.assignment-history-page .exit-clearance-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
+  padding: 8px 12px; border: 1px solid var(--dash-accent-border); border-radius: 10px;
+  background: var(--dash-surface); color: var(--dash-blue-dark); text-align: center;
+  line-height: 1.35; white-space: normal; transition: background-color 160ms ease;
+}
+.assignment-history-page .exit-clearance-link:hover { background: var(--assignment-tint); }
+.exit-history-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+@media (max-width: 600px) {
+  .exit-clearance-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .exit-history-actions { justify-content: stretch; }
+  .exit-history-actions .exit-clearance-link { width: 100%; }
 }
 
 .exit-history-facts {
@@ -263,12 +276,6 @@
 
 .exit-history-facts dd {
   margin: 4px 0 0;
-  font-size: 13px;
-}
-
-.exit-history-help {
-  margin: 0 0 16px;
-  color: var(--dash-muted);
   font-size: 13px;
 }
 

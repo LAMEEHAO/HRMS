@@ -111,16 +111,19 @@
             {
                 <div class="ar-bulk-layer">
                     <div class="ar-bulk" data-ar-bulk hidden>
-                        <strong data-ar-selected role="status" data-selected-label="@L["{0} selected"]"></strong>
+                        <span class="ar-bulk-count">
+                            @await Html.PartialAsync("_DirectoryIcon", "check")
+                            <strong data-ar-selected role="status" data-selected-label="@L["{0} selected"]"></strong>
+                        </span>
                         @if (canEdit)
                         {
-                            <button type="button" class="ar-control" data-ar-status-open aria-haspopup="dialog">@L["Change status"]</button>
+                            <button type="button" class="ar-control" data-ar-status-open aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Change status"]</button>
                         }
                         @if (canExport)
                         {
-                            <button type="button" class="ar-control" data-ar-export-selected>@L["Export"]</button>
+                            <button type="button" class="ar-control" data-ar-export-selected aria-label="@L["Export selected"]" title="@L["Export selected"]">@await Html.PartialAsync("_DirectoryIcon", "download") <span>@L["Export"]</span></button>
                         }
-                        <button type="button" class="ar-clear" data-ar-clear-selection>@L["Clear"]</button>
+                        <button type="button" class="ar-clear" data-ar-clear-selection aria-label="@L["Clear selection"]" title="@L["Clear selection"]">@await Html.PartialAsync("_DirectoryIcon", "close") <span>@L["Clear"]</span></button>
                     </div>
                 </div>
             }
@@ -160,7 +163,13 @@
                                     <span class="ar-asset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="@CategoryIcon(asset.Category)" /></svg></span>
                                     <div>
                                         <strong>@asset.Name</strong>
-                                        <span class="ar-code"><code>@asset.Code</code><button type="button" class="ar-copy" data-ar-copy aria-label="@L["Copy asset code {0}", asset.Code]" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></span>
+                                        <span class="ar-code">
+                                            <code>@asset.Code</code>
+                                            <button type="button" class="ar-copy" data-ar-copy aria-label="@L["Copy asset code {0}", asset.Code]" hidden>
+                                                <span class="ar-copy-default">@await Html.PartialAsync("_DirectoryIcon", "copy")</span>
+                                                <span class="ar-copy-success">@await Html.PartialAsync("_DirectoryIcon", "check")</span>
+                                            </button>
+                                        </span>
                                         <small class="ar-tablet-details">@asset.Category · @(asset.Branch ?? L["Company inventory"].Value)</small>
                                         @if (asset.SerialNumber is not null || warranty.Length != 0)
                                         {
@@ -175,31 +184,43 @@
                                 <div class="ar-warranty"><small title="@warranty">@warranty</small><span data-tone="@(asset.WarrantyExpiryDate.HasValue ? expired ? "UNDER_MAINTENANCE" : "AVAILABLE" : "RETIRED")">@(asset.WarrantyExpiryDate.HasValue ? expired ? L["Expired"] : L["Active"] : L["No warranty"])</span></div>
                             </td>
                             <td>
-                                <div class="ar-custodian">
-                                    <span class="ar-avatar @(asset.Employee is null ? "ar-unassigned" : null)" aria-hidden="true">@(asset.Employee is { } assignee ? Initials(assignee) : "")</span>
-                                    <div><strong class="@(asset.Employee is null ? "ar-muted" : null)">@(asset.Employee ?? L["Unassigned"].Value)</strong>
-                                    @if (asset.AssignedDate.HasValue) { <small>@L["Assigned {0}", asset.AssignedDate.Value.ToString("dd MMM yyyy")]</small> }
-                                    @if (asset.ExpectedReturnDate.HasValue) { <small>@L["Due {0}", asset.ExpectedReturnDate.Value.ToString("dd MMM yyyy")]</small> }</div>
-                                </div>
+                                @if (asset.Employee is { } assignee)
+                                {
+                                    <div class="ar-custodian">
+                                        <span class="ar-avatar" aria-hidden="true">@Initials(assignee)</span>
+                                        <div><strong>@assignee</strong>
+                                        @if (asset.AssignedDate.HasValue) { <small>@L["Assigned {0}", asset.AssignedDate.Value.ToString("dd MMM yyyy")]</small> }
+                                        @if (asset.ExpectedReturnDate.HasValue) { <small>@L["Due {0}", asset.ExpectedReturnDate.Value.ToString("dd MMM yyyy")]</small> }</div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="ar-unassigned ar-muted">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <circle cx="12" cy="8" r="3" /><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2" />
+                                        </svg>
+                                        <span>@L["Unassigned"]</span>
+                                    </div>
+                                }
                             </td>
                             <td><span class="ar-status" data-tone="@asset.Status"><span class="ar-dot" aria-hidden="true"></span>@statusLabel</span></td>
                             <td class="ar-actions-cell">
                                 <div class="ar-row-actions">
-                                    <a class="ar-control" data-ar-view href="@Model.Link("assets", "view", asset.Id)" aria-label="@L["View {0}", asset.Name]">@L["View"]</a>
+                                    <a class="ar-control" data-ar-view href="@Model.Link("assets", "view", asset.Id)" data-asset-create-open="@L["View details"]" data-smooth-navigation="off" aria-haspopup="dialog" aria-label="@L["View {0}", asset.Name]">@L["View"]</a>
                                     <button type="button" class="ar-control ar-more" popovertarget="ar-menu-@asset.Id" aria-label="@L["More actions for {0}", asset.Name]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
                                     <div class="ar-menu" popover id="ar-menu-@asset.Id">
-                                        <a href="@Model.Link("assets", "view", asset.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["View details"]</a>
-                                        @if (canEdit) { <a href="@Model.Link("assets", "edit", asset.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit"]</a> }
+                                        <a href="@Model.Link("assets", "view", asset.Id)" data-asset-create-open="@L["View details"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["View details"]</a>
+                                        @if (canEdit) { <a href="@Model.Link("assets", "edit", asset.Id)" data-asset-create-open="@L["Edit"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit"]</a> }
                                         @if (canAssign && asset.Status == "AVAILABLE")
                                         {
-                                            <a href="@Model.Link("asset-assignments", "assign", asset.Id)">
+                                            <a href="@Model.Link("asset-assignments", "assign", asset.Id)" data-asset-create-open="@L["Assign"]" data-smooth-navigation="off" aria-haspopup="dialog">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m3-13v6m-3-3h6"/></svg>@L["Assign"]
                                             </a>
                                         }
                                         @if (statusAction)
                                         {
                                             <div class="ar-menu-divider">
-                                                <a data-ar-status-action href="@Model.Link("assets", "status", asset.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Change status"]</a>
+                                                <a data-ar-status-action href="@Model.Link("assets", "status", asset.Id)" data-asset-create-open="@L["Change status"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Change status"]</a>
                                             </div>
                                         }
                                     </div>
@@ -217,7 +238,7 @@
                 <h2>@(hasFilters ? L["No assets match your filters"] : L["No assets registered"])</h2>
                 <div>
                     @if (hasFilters) { <a class="dashboard-button company-cancel-button" href="@Model.Link("assets")">@L["Clear filters"]</a> }
-                    @if (Model.Can("assets", "create")) { <a class="dashboard-button company-primary-button" href="@Model.Link("assets", "create")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add asset"]</a> }
+                    @if (Model.Can("assets", "create")) { <a class="dashboard-button company-primary-button" href="@Model.Link("assets")" data-asset-create-open data-asset-new data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add asset"]</a> }
                 </div>
             </div>
         }

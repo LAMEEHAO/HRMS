@@ -1,4 +1,6 @@
+using System.Data.Common;
 using System.Net;
+using HrmsLogin.Data;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using HrmsLogin.Services;
@@ -6,6 +8,8 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -34,6 +38,20 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         public Task SetCompanyThemeAsync(long companyId, string theme,string? color,long? user,CancellationToken ct=default)=>throw new NotSupportedException();
     }
 
+    private sealed class DirectoryQueryCounter : DbCommandInterceptor
+    {
+        private int readers;
+        public int Readers => Volatile.Read(ref readers);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref readers);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
     [Fact]
     public async Task Real_Razor_directory_HTTP_renders_filters_and_keeps_company_and_export_authorization()
     {
@@ -47,10 +65,14 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         builder.Services.AddAuthentication("DirectoryTest").AddScheme<AuthenticationSchemeOptions,DirectoryAuthentication>("DirectoryTest",_=>{});builder.Services.AddAuthorization();builder.Services.AddHttpContextAccessor();
         builder.Services.AddTestLocalization();
         builder.Services.AddRazorPages().AddApplicationPart(typeof(HrmsLogin.Pages.Dashboard.EmployeeListModel).Assembly);
-        builder.Services.AddScoped(_=>fixture.NewContext());builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
+        var queryCounter = new DirectoryQueryCounter();
+        builder.Services.AddScoped(_ => new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>()
+            .UseSqlServer(db.Database.GetConnectionString(), sql => sql.EnableRetryOnFailure(3))
+            .AddInterceptors(queryCounter).Options));
+        builder.Services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         builder.Services.AddScoped<ICurrentCompanyContext,CurrentCompanyContext>();builder.Services.AddScoped<ICompanyTimeService,CompanyTimeService>();builder.Services.AddScoped<ICompanyContextService,CompanyContextService>();
         builder.Services.AddScoped<IHrmsAuditWriter,HrmsAuditWriter>();builder.Services.AddScoped<ISystemParameterService,SystemParameterService>();builder.Services.AddSingleton<IRoleDashboardCatalog,RoleDashboardCatalog>();builder.Services.AddSingleton<ISystemThemeService,DirectoryTheme>();
-        builder.Services.AddScoped<INavigationPermissionService>(sp=>new Navigation(!sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request.Headers.ContainsKey("X-Directory-Deny"),true));
+        builder.Services.AddScoped<INavigationPermissionService>(sp=>new Navigation(!sp.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext!.Request.Headers.ContainsKey("X-Directory-Deny"),true, includeDirectoryLinks: true));
         builder.Services.AddScoped<EmployeeLifecycleService>();builder.Services.AddScoped<AddEmployeeAccessService>();builder.Services.AddScoped<AccountAdministrationService>();
         builder.Services.AddSingleton(PersonalDataProtector.CreateForStandaloneVerifier(new EphemeralDataProtectionProvider(),new TestEnvironment()));
         builder.Services.AddScoped<ShiftAssignmentService>();
@@ -58,7 +80,18 @@ public sealed partial class EmployeeDirectoryOrganizationTests
         try{
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=new Uri(host.Urls.Single())};
             const string path="/Dashboard/hr-manager/employee-directory/company";
+            var start = System.Diagnostics.Stopwatch.StartNew();
             var response=await client.GetAsync(path);var html=await response.Content.ReadAsStringAsync();Assert.True(response.StatusCode==HttpStatusCode.OK,html);
+            // The isolated test uses the real directory view and SQL with a synthetic permission provider.
+            // Pin an upper bound so a later change cannot silently reintroduce the separate filter/count reads.
+            var reads = queryCounter.Readers;
+            Console.WriteLine($"Employee List (isolated): {reads} SQL reader commands, {start.ElapsedMilliseconds} ms");
+            Assert.InRange(reads, 1, 12);
+            var sidebar = html[html.IndexOf("id=\"hrms-sidebar-navigation\"", StringComparison.Ordinal)..];
+            sidebar = sidebar[..sidebar.IndexOf("</nav>", StringComparison.Ordinal)];
+            Assert.Contains("href=\"/Dashboard/hr-manager/employee-directory/company\"", sidebar);
+            Assert.Contains("href=\"/Dashboard/hr-manager/employee-directory/team\"", sidebar);
+            Assert.DoesNotContain("href=\"/Dashboard/hr-manager/module/employee-list\"", sidebar);
             Assert.Contains("Current employees",html);Assert.Contains(s.Current.FullName!,html);Assert.Contains(s.Notice.FullName!,html);Assert.DoesNotContain(s.Resigned.FullName!,html);Assert.DoesNotContain(s.Foreign.FullName!,html);
             var exportLink=System.Text.RegularExpressions.Regex.Match(html,@"<a\b(?=[^>]*\bdata-directory-pdf\b)[^>]*>").Value;
             Assert.NotEmpty(exportLink);Assert.Contains("data-smooth-navigation=\"off\"",exportLink);Assert.Contains("download",exportLink);

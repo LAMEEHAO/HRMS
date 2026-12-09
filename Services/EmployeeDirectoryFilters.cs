@@ -1,4 +1,5 @@
 using HrmsLogin.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
@@ -28,6 +29,22 @@ public static class EmployeeDirectoryFilters
         "former" => query.Where(e => !e.IsActive || (e.EmploymentStatus != null && EndedStatuses.Contains(e.EmploymentStatus.ValueCode))),
         _ => query
         };
+    }
+
+    internal sealed record DirectoryCounts(int Total, int Current, int Active, int NewJoiners);
+
+    internal static async Task<DirectoryCounts> CountViewsAsync(
+        IQueryable<Employee> query, DateOnly today, CancellationToken ct)
+    {
+        var start = today.AddDays(-30);
+        var counts = await query.GroupBy(_ => 1)
+            .Select(group => new DirectoryCounts(
+                group.Count(),
+                group.Count(e => e.IsActive && (e.EmploymentStatus == null || !EndedStatuses.Contains(e.EmploymentStatus.ValueCode))),
+                group.Count(e => e.IsActive),
+                group.Count(e => e.DateOfJoining >= start && e.DateOfJoining <= today)))
+            .SingleOrDefaultAsync(ct);
+        return counts ?? new(0, 0, 0, 0);
     }
 
     public static IQueryable<Employee> ApplyLogin(IQueryable<Employee> query, IQueryable<UserAccount> users, string? login) => NormalizeLogin(login) switch
