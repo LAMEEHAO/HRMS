@@ -94,7 +94,16 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
         var links = new PasswordLinkService(db, reset, sender, settings, NullLogger<PasswordLinkService>.Instance);
         return new(new(db, new(effectiveNavigation), creation, lifecycle, groups, protection, http, audit, links), creation, http, nav, sender);
     }
-    private static string[] Row(Seed s, string suffix = "A") { var row = EmployeeImportWorkbookTests.Cells("IMP" + Guid.NewGuid().ToString("N")[..12]); row[0] += suffix; row[4] = s.SupervisorNo; return row; }
+    private static int _nricSeq;
+    private static string[] Row(Seed s, string suffix = "A")
+    {
+        var seq = Interlocked.Increment(ref _nricSeq);
+        var tail = (1000 + (seq % 8999)).ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+        var row = EmployeeImportWorkbookTests.Cells("99020514" + tail);
+        row[0] += suffix;
+        row[4] = s.SupervisorNo;
+        return row;
+    }
     private static async Task<Guid> Upload(Bundle b, params string[][] rows) => await b.Service.UploadAsync("employees.xlsx", new MemoryStream(EmployeeImportWorkbookTests.Book(rows)), default);
     private static string Version(EmployeeImportPreview preview) => Convert.ToBase64String(preview.Batch.RowVersion);
 
@@ -143,7 +152,7 @@ public sealed partial class EmployeeImportTests(SqlServerFixture fixture) : ICla
     {
         await using var db = fixture.NewContext(); var s = await SeedAsync(db); var b = Services(db, s); var row = Row(s); var id = await Upload(b, row); var preview = await b.Service.PreviewAsync(id, default); Assert.True(preview.CanConfirm);
         await db.Positions.Where(x => x.Id == s.Position).ExecuteUpdateAsync(x => x.SetProperty(p => p.IsActive, false));
-        await Assert.ThrowsAsync<EmployeeRuleException>(() => b.Service.ConfirmAsync(id, Version(preview), true, default)); Assert.Empty(await db.Employees.Where(x => x.CompanyId == s.Company && x.FullName == row[0]).ToListAsync());
+        await Assert.ThrowsAsync<EmployeeRuleException>(() => b.Service.ConfirmAsync(id, Version(preview), true, default)); Assert.Empty(await db.Employees.Where(x => x.CompanyId == s.Company && x.FullName == EmployeeFieldValidation.NormalizeUpper(row[0])).ToListAsync());
         await db.Positions.Where(x => x.Id == s.Position).ExecuteUpdateAsync(x => x.SetProperty(p => p.IsActive, true)); db.ChangeTracker.Clear();
         await b.Service.ConfirmAsync(id, Version(preview), true, default); var another = await Upload(b, row); var duplicate = await b.Service.PreviewAsync(another, default); Assert.False(duplicate.CanConfirm); Assert.Contains(duplicate.Rows[0].Errors, e => e.Contains("existing employee"));
     }

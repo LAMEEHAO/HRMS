@@ -300,6 +300,12 @@ builder.Services.AddRateLimiter(options =>
         );
     });
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("sitemap", limiter =>
+    {
+        limiter.PermitLimit = 60;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
     options.AddPolicy(
         "login",
         context =>
@@ -469,6 +475,7 @@ builder.Services.AddScoped<ISystemParameterService, SystemParameterService>();
 builder.Services.AddScoped<IHrmsAuditWriter, HrmsAuditWriter>();
 builder.Services.AddScoped<AuditTrailReadService>();
 builder.Services.AddScoped<EmployeeLifecycleService>();
+builder.Services.AddHostedService<ScheduledEmployeeAssignmentWorker>();
 builder.Services.AddScoped<HrSetupWriteService>();
 builder.Services.AddScoped<RecruitmentService>();
 builder.Services.AddScoped<IRecruitmentFormConfigService, RecruitmentFormConfigService>();
@@ -526,7 +533,12 @@ builder.Services.AddScoped<IUserAccessGroupService, UserAccessGroupService>();
 builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
 builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
+builder.Services.AddSingleton<ISettingsCacheSignal, SettingsCacheSignal>();
 builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionService>();
 builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
@@ -631,6 +643,7 @@ app.Use(
     {
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        context.Response.Headers["Content-Security-Policy"] = "base-uri 'self'; frame-ancestors 'self'";
         context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
         if (
             context.Request.Path.StartsWithSegments(
@@ -652,7 +665,19 @@ app.Use(
         await next();
     }
 );
-app.UseStaticFiles();
+// Legacy leave files must only be served by the authenticated, company-scoped handler.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/uploads/leave", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    await next();
+});
+app.UseResponseCompression();
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/uploads/learning", StringComparison.OrdinalIgnoreCase),
+    assets => assets.UseStaticFiles());
 app.UseMiddleware<HrmsLogin.Services.Localization.TranslationScriptMiddleware>();
 app.UseMiddleware<HrmsLogin.Services.Localization.RequestLanguageMiddleware>();
 app.UseRouting();
@@ -667,6 +692,7 @@ app.UseMiddleware<CompanyContextGuardMiddleware>();
 app.UseMiddleware<DatabaseNavigationAccessMiddleware>();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapGet("/uploads/learning/{folder}/{name}", LearningAssetDelivery.DownloadAsync).RequireAuthorization();
 app.MapGet("/", () => Results.Redirect("/Login")).AllowAnonymous();
 
 var configuredPublicUrl = builder.Configuration["Recruitment:PublicBaseUrl"];
@@ -726,7 +752,9 @@ app.MapGet(
             return Results.Text(sb.ToString(), "application/xml");
         }
     )
-    .AllowAnonymous();
+    .AllowAnonymous()
+    .RequireRateLimiting("sitemap")
+    .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(2)).Tag("careers-cache"));
 app.MapHub<NotificationHub>(
     "/notifications/hub",
     options => options.CloseOnAuthenticationExpiration = true

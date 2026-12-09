@@ -85,7 +85,7 @@ public sealed partial class EmployeeImportTests
             var confirm = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(previewHtml), ["BatchId"] = Field("BatchId"), ["RowVersion"] = Field("RowVersion"), ["ConfirmReviewed"] = "true" });
             var saved = await client.PostAsync(path + "?handler=Confirm", confirm); Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode); var done = await client.GetStringAsync(saved.Headers.Location!.ToString()); Assert.Contains("Import complete", done); Assert.Contains("Employee and initial salary created", done);
             var candidateDownload=await client.GetAsync(path+"?handler=CandidateTemplate"); Assert.Equal(HttpStatusCode.OK,candidateDownload.StatusCode);
-            var candidateRow=Row(s);candidateRow[11]="998877665544";candidateRow[0]="Fictional candidate";candidateRow[31]="";candidateRow[32]="";
+            var candidateRow=Row(s);candidateRow[11]="990205145544";candidateRow[0]="Fictional candidate";candidateRow[31]="";candidateRow[32]="";
             var candidateFile=EmployeeCandidateFormTests.Filled(await candidateDownload.Content.ReadAsByteArrayAsync(),candidateRow);
             using var candidateUpload=new MultipartFormDataContent();candidateUpload.Add(new StringContent(Token(done)),"__RequestVerificationToken");candidateUpload.Add(new ByteArrayContent(candidateFile),"Workbook","candidate.xlsx");
             var candidateResponse=await client.PostAsync(path+"?handler=Upload",candidateUpload);Assert.Equal(HttpStatusCode.Redirect,candidateResponse.StatusCode);

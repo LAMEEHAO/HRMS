@@ -155,7 +155,7 @@ public sealed class RecruitmentArchiveAndReuseTests(SqlServerFixture fixture) : 
         await service.SubmitCandidateAsync(token,view.Input,"submit",protection,null,default);
         await Assert.ThrowsAsync<EmployeeRuleException>(()=>service.CandidateViewAsync(token,protection,default));
         var personal=await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==app.Id);
-        Assert.Equal("Updated candidate",personal.FullName);Assert.Equal("Updated Address",personal.Address);
+        Assert.Equal("UPDATED CANDIDATE",personal.FullName);Assert.Equal("UPDATED ADDRESS",personal.Address);
         Assert.Equal(5000,(await db.Set<JobApplication>().AsNoTracking().SingleAsync(a=>a.Id==app.Id)).ExpectedSalary);
         Assert.Null((await db.Set<ApplicantEducation>().AsNoTracking().SingleAsync(e=>e.Id==originalEducation.Id)).DeletedAt);
         Assert.Equal(1,await db.Set<ApplicantDocument>().CountAsync(d=>d.ApplicationId==app.Id));

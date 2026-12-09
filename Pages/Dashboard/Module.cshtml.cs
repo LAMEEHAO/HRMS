@@ -406,8 +406,8 @@ public sealed class ModuleModel(
         if (moduleSlug.Equals("employee-leave-balances", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage(
-                "/Leave/EmployeeLeaveBalances",
-                new { roleDashboard, scope = "full" }
+                "/Leave/LeaveSetup",
+                new { roleDashboard, tab = "balances" }
             );
         }
 
@@ -486,10 +486,8 @@ public sealed class ModuleModel(
         {
             return RedirectToPage("/Payroll/TaxTables", new { roleDashboard, scope = "Full" });
         }
-        if (moduleSlug.Equals("my-tax-reliefs", StringComparison.OrdinalIgnoreCase))
-        {
-            return RedirectToPage("/Payroll/MyTaxReliefs", new { roleDashboard, scope = "Full" });
-        }
+        if (moduleSlug.Equals(RetiredModuleSlugs.MyTaxReliefs, StringComparison.OrdinalIgnoreCase))
+            return NotFound();
         if (moduleSlug.Equals("pcb-claims", StringComparison.OrdinalIgnoreCase))
         {
             return RedirectToPage("/Payroll/PcbClaims", new { roleDashboard, scope = "Full" });

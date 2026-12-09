@@ -21,7 +21,8 @@ public sealed class CompanyModel(
     ICompanySchemaService companySchema,
     ISystemParameterService systemParameters,
     HrSetupWriteService setupWriter,
-    CompanyAccessInitialization? accessInitialization = null) : PageModel
+    CompanyAccessInitialization? accessInitialization = null,
+    ISettingsCacheSignal? settingsCacheSignal = null) : PageModel
 {
     private HashSet<long> _authorizedCompanyIds = [];
     private int _pageSize = SystemParameterRuntimeValues.Defaults.DefaultPageSize;
@@ -237,6 +238,7 @@ public sealed class CompanyModel(
                     ct => setupWriter.SaveAsync(ct), cancellationToken);
             }
             else await setupWriter.SaveAsync(cancellationToken);
+            settingsCacheSignal?.Invalidate();
         }
         catch (EmployeeRuleException ex)
         {

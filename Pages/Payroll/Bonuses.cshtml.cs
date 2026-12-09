@@ -22,6 +22,7 @@ public sealed class BonusesModel : PageModel
     private readonly ICurrentCompanyContext _companyContext;
     private readonly IHrmsAuditWriter _audit;
     private readonly INavigationPermissionService _navigation;
+    private readonly ApprovalFlowService _approvals;
 
     public sealed record SalaryInfo(decimal Salary, DateOnly From);
 
@@ -57,10 +58,12 @@ public sealed class BonusesModel : PageModel
         HrmsDbContext context,
         ICurrentCompanyContext companyContext,
         IHrmsAuditWriter audit,
-        INavigationPermissionService navigation
+        INavigationPermissionService navigation,
+        ApprovalFlowService approvals
     )
     {
         _navigation = navigation;
+        _approvals = approvals;
         _context = context;
         _companyContext = companyContext;
         _audit = audit;
@@ -672,7 +675,7 @@ public sealed class BonusesModel : PageModel
         if (!employeeExists)
             return NotFound();
 
-        // With no approval step, nobody may assign a bonus to themselves.
+        // Nobody may assign a bonus to themselves.
         if (await IsOwnRecordAsync(Input.EmployeeId))
         {
             TempData["Error"] = Loc.T("You cannot assign a bonus to yourself.");
@@ -693,10 +696,30 @@ public sealed class BonusesModel : PageModel
             CreatedAt = DateTime.UtcNow,
         };
 
-        _context.EmployeeBonuses.Add(bonus);
-        await _context.SaveChangesAsync();
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId))
+            return Forbid();
 
-        _audit.RecordChanges(
+        var saved = await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+            bonus.Id = 0;
+            bonus.RowVersion = null;
+            if (!setup.BonusRequireApproval)
+            {
+                bonus.ApprovedBy = CurrentActor;
+                bonus.ApprovedAt = DateTime.UtcNow;
+            }
+            _context.EmployeeBonuses.Add(bonus);
+            await _context.SaveChangesAsync(HttpContext.RequestAborted);
+
+            if (setup.BonusRequireApproval && await _approvals.StartAsync(
+                new ApprovalStartInput(companyId, ApprovalProcess.Bonus, bonus.Id, actorId,
+                    bonus.EmployeeId, bonus.BonusType, bonus.Amount, $"Bonus for {bonus.PayPeriod}"),
+                HttpContext.RequestAborted) is null)
+                return false;
+
+            _audit.RecordChanges(
             "EmployeeBonus",
             AuditAction.Create,
             bonus.Id,
@@ -724,9 +747,17 @@ public sealed class BonusesModel : PageModel
                 },
             }
         );
-        await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(HttpContext.RequestAborted);
+            await transaction.CommitAsync(HttpContext.RequestAborted);
+            return true;
+        });
 
-        TempData["Success"] = Loc.T("Bonus assigned. It will be included in the next payroll run.");
+        if (!saved)
+            TempData["Error"] = Loc.T("Set up an approval flow that matches this bonus before submitting it.");
+        else
+            TempData["Success"] = setup.BonusRequireApproval
+                ? Loc.T("Bonus submitted for approval.")
+                : Loc.T("Bonus assigned. It will be included in the next payroll run.");
         return RedirectToPage();
     }
 

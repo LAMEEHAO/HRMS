@@ -33,6 +33,7 @@ BEGIN
     (
         Id            int IDENTITY(1,1) NOT NULL CONSTRAINT PK_EmployeeTabungHajiSettings PRIMARY KEY,
         EmployeeId    bigint        NOT NULL,
+        Enabled       bit           NOT NULL CONSTRAINT DF_EmployeeTabungHajiSettings_Enabled DEFAULT (0),
         Method        nvarchar(30)  NULL,
         FixedAmount   decimal(18,2) NULL,
         Percentage    decimal(9,4)  NULL,
@@ -46,3 +47,7 @@ BEGIN
     CREATE INDEX IX_EmployeeTabungHajiSettings_EmployeeId_EffectiveFrom
         ON dbo.EmployeeTabungHajiSettings (EmployeeId, EffectiveFrom);
 END
+
+IF COL_LENGTH('dbo.EmployeeTabungHajiSettings', 'Enabled') IS NULL
+    ALTER TABLE dbo.EmployeeTabungHajiSettings ADD Enabled bit NOT NULL
+        CONSTRAINT DF_EmployeeTabungHajiSettings_Enabled DEFAULT (0);

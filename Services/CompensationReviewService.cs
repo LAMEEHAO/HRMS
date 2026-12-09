@@ -532,10 +532,14 @@ public sealed class CompensationReviewService(
                                     Reason = $"Compensation review #{r.Id}",
                                     CreatedBy = a.UserId.ToString(),
                                     CreatedAt = DateTime.UtcNow,
+                                    ApprovedAt = setup.BonusRequireApproval ? null : DateTime.UtcNow,
+                                    ApprovedBy = setup.BonusRequireApproval ? null : a.UserId.ToString(),
                                 };
+                                if (setup.BonusRequireApproval && await approvals.FindFlowAsync(
+                                    r.CompanyId, ApprovalProcess.Bonus, bonus.BonusType, bonus.Amount, ct) == null)
+                                    throw new AppraisalRuleException(Loc.T("Set up an approval flow that matches this bonus before applying the review."));
                                 db.Add(bonus);
                                 await db.SaveChangesAsync(ct);
-                                r.AppliedBonusId = bonus.Id;
                                 if (setup.BonusRequireApproval)
                                 {
                                     bonus.ApprovedBy = null;
@@ -548,7 +552,7 @@ public sealed class CompensationReviewService(
                                         )
                                         .Select(x => x.Id)
                                         .FirstOrDefaultAsync(ct);
-                                    await approvals.StartAsync(
+                                    if (await approvals.StartAsync(
                                         new ApprovalStartInput(
                                             r.CompanyId,
                                             ApprovalProcess.Bonus,
@@ -559,8 +563,10 @@ public sealed class CompensationReviewService(
                                             bonus.Amount,
                                             $"Compensation review #{r.Id}"
                                         )
-                                    );
+                                    ) is null)
+                                        throw new AppraisalRuleException(Loc.T("Set up an approval flow that matches this bonus before applying the review."));
                                 }
+                                r.AppliedBonusId = bonus.Id;
                             }
                             r.Status = "Applied";
                             r.AppliedAt = DateTimeOffset.UtcNow;

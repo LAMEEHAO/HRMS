@@ -21,6 +21,7 @@ public sealed class NotificationRecipient
 {
     public long Id { get; set; }
     public long EventId { get; set; }
+    public NotificationEvent? Event { get; set; }
     public long UserId { get; set; }
     public long CompanyId { get; set; }
     public string DeduplicationKey { get; set; } = "";

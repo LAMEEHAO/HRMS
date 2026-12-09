@@ -157,7 +157,7 @@ public sealed class EmployeeListModel(
 
     public static string IntegrityIssueTitle(string code) => code switch
     {
-        "REPORTING_ROOT" => Loc.T("Choose one company leader"),
+        "UNASSIGNED_SUPERVISOR" => Loc.T("Unassigned supervisor"),
         "LEGACY_STATUS" => Loc.T("Update employment status"),
         "OPEN_ASSIGNMENT" => Loc.T("Fix assignment history"),
         "ASSIGNMENT" => Loc.T("Fix company assignment"),
@@ -167,7 +167,7 @@ public sealed class EmployeeListModel(
 
     public static string IntegrityIssueGuidance(string code) => code switch
     {
-        "REPORTING_ROOT" => Loc.T("Choose one leader below. The other employees in this section will report to that person."),
+        "UNASSIGNED_SUPERVISOR" => Loc.T("Assign a supervisor to each affected employee."),
         "LEGACY_STATUS" => Loc.T("Use Set to Confirmed when shown. Otherwise open Edit status and select the correct status and date."),
         "OPEN_ASSIGNMENT" => Loc.T("Each employee should have one current assignment. Review and correct the extra current record."),
         "ASSIGNMENT" => Loc.T("Use Change assignment to select an active branch and position from this company."),
@@ -177,7 +177,7 @@ public sealed class EmployeeListModel(
 
     public static string IntegrityIssueLabel(string code) => code switch
     {
-        "REPORTING_ROOT" => Loc.T("No supervisor selected"),
+        "UNASSIGNED_SUPERVISOR" => Loc.T("No supervisor selected"),
         "LEGACY_STATUS" => Loc.T("Current status needs review"),
         "OPEN_ASSIGNMENT" => Loc.T("More than one current assignment"),
         "ASSIGNMENT" => Loc.T("Assignment does not match company setup"),
@@ -371,6 +371,10 @@ public sealed class EmployeeListModel(
                         EmployeeId = e.Id, ChangeTypeId = changeType, FieldName = field, OldValue = before,
                         NewValue = after, ChangedBy = CurrentUserId(), ChangedAt = now });
                 }
+                if (!EmployeeFieldValidation.IsValidPersonName(Input.FullName))
+                    throw new EmployeeRuleException(Loc.T("Enter a valid full name using letters and Malaysian name punctuation only."));
+                if (Input.PreferredName != null && !EmployeeFieldValidation.IsValidPersonName(Input.PreferredName))
+                    throw new EmployeeRuleException(Loc.T("Enter a valid preferred name using letters and Malaysian name punctuation only."));
                 if (Input.ConfirmationDate.HasValue && (Input.ConfirmationDate < e.DateOfJoining || Input.ConfirmationDate > _today))
                     throw new EmployeeRuleException(Loc.T("Confirmation date must be between hire date and today."));
                 if (status.ValueCode == "CONFIRMED" && !Input.ConfirmationDate.HasValue)
@@ -564,33 +568,6 @@ public sealed class EmployeeListModel(
             : await shiftAssignments.UnassignAsync(_companyId, id, cancellationToken);
         if (result.Success) SuccessMessage = result.Message;
         else ErrorMessage = result.Message;
-        return RedirectToDirectory(roleDashboard, scope);
-    }
-
-    public async Task<IActionResult> OnPostSetCompanyLeaderAsync(
-        string roleDashboard,
-        string? scope,
-        long id,
-        string rowVersion,
-        CancellationToken cancellationToken)
-    {
-        var accessResult = await ValidateAccessAsync(roleDashboard, scope, cancellationToken);
-        if (accessResult is not null) return accessResult;
-        if (!CanReviewIntegrityIssues || !CanChangeAssignment || IsTeamScope) return Forbid();
-
-        try
-        {
-            var leader = await ScopedEmployees().SingleOrDefaultAsync(employee => employee.Id == id, cancellationToken);
-            if (leader is null) return NotFound();
-            var reassigned = await lifecycle.SelectCompanyLeaderAsync(id, rowVersion, cancellationToken);
-            SuccessMessage = (reassigned == 1 ? Loc.T("{0} is now the company leader. {1} reporting line was updated.", leader.FullName, reassigned) : Loc.T("{0} is now the company leader. {1} reporting lines were updated.", leader.FullName, reassigned));
-        }
-        catch (Exception ex) when (ex is EmployeeRuleException or DbUpdateConcurrencyException or DbUpdateException)
-        {
-            ErrorMessage = ex is EmployeeRuleException
-                ? ex.Message
-                : Loc.T("The reporting structure changed while you were reviewing it. Refresh and try again.");
-        }
         return RedirectToDirectory(roleDashboard, scope);
     }
 
@@ -1008,8 +985,8 @@ public sealed class EmployeeListModel(
     private void NormalizeInput()
     {
         Input.EmployeeNo = Input.EmployeeNo?.Trim().ToUpperInvariant() ?? string.Empty;
-        Input.FullName = Input.FullName?.Trim() ?? string.Empty;
-        Input.PreferredName = string.IsNullOrWhiteSpace(Input.PreferredName) ? null : Input.PreferredName.Trim();
+        Input.FullName = EmployeeFieldValidation.NormalizeUpper(Input.FullName) ?? string.Empty;
+        Input.PreferredName = EmployeeFieldValidation.NormalizeUpper(Input.PreferredName);
     }
 
     private RedirectToPageResult RedirectToDirectory(string roleDashboard, string? scope) =>

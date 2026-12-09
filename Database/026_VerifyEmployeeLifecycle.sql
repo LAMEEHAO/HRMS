@@ -8,8 +8,8 @@ SELECT * FROM dbo.hrms_employee_integrity_issues ORDER BY company_id,employee_id
 SELECT p.company_id,p.id position_id,p.position_title,p.headcount_limit,COUNT(e.id) occupied
 FROM dbo.positions p JOIN dbo.employees e ON e.position_id=p.id AND e.is_active=1 AND e.deleted_at IS NULL
 GROUP BY p.company_id,p.id,p.position_title,p.headcount_limit HAVING COUNT(e.id)>p.headcount_limit;
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='UX_employee_company_root' AND object_id=OBJECT_ID('dbo.employees'))
- PRINT 'ACTION REQUIRED: reporting roots must be reconciled before UX_employee_company_root can be installed. Rerun 025 afterwards.';
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name='UX_employee_company_root' AND object_id=OBJECT_ID('dbo.employees'))
+ THROW 54203, 'Apply the direct employee exit migration to allow unassigned supervisors.', 1;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='UX_assignment_open' AND object_id=OBJECT_ID('dbo.employee_assignment_history'))
  PRINT 'ACTION REQUIRED: duplicate open assignments must be reconciled before UX_assignment_open can be installed.';
 PRINT 'Lifecycle schema verified. Review the integrity results for existing data requiring HR decisions.';

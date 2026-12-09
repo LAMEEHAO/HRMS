@@ -61,9 +61,12 @@ public static class ClaimReceipts
         long companyId,
         byte[] bytes,
         string ext
-    )
+    ) => await SavePrivateAsync(env, "claims", companyId, bytes, ext);
+
+    internal static async Task<string> SavePrivateAsync(IWebHostEnvironment env, string folder,
+        long companyId, byte[] bytes, string ext)
     {
-        var relative = $"claims/{companyId}/{Guid.NewGuid():N}{ext}";
+        var relative = $"{folder}/{companyId}/{Guid.NewGuid():N}{ext}";
         var full = Resolve(env, relative)!;
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         await File.WriteAllBytesAsync(full, bytes);

@@ -277,7 +277,9 @@ public abstract class ApprovalSetupBase(
 
         if (Input.MinValue is < 0 || Input.MaxValue is < 0)
             errors.Add(Loc.T("Limits cannot be negative."));
-        if (Input.MinValue.HasValue && Input.MaxValue.HasValue && Input.MaxValue <= Input.MinValue)
+        decimal? minValue = Input.MinValue is decimal minimum ? decimal.Round(minimum, 2) : null;
+        decimal? maxValue = Input.MaxValue is decimal maximum ? decimal.Round(maximum, 2) : null;
+        if (minValue.HasValue && maxValue.HasValue && maxValue <= minValue)
             errors.Add(Loc.T("The upper limit must be higher than the lower limit."));
 
         // Levels
@@ -368,8 +370,8 @@ public abstract class ApprovalSetupBase(
                 Id = Input.Id,
                 ProcessCode = processCode,
                 Category = category,
-                MinValue = Input.MinValue,
-                MaxValue = Input.MaxValue,
+                MinValue = minValue,
+                MaxValue = maxValue,
             };
             var clash = await FindOverlapAsync(companyId, candidate);
             if (clash != null)
@@ -393,8 +395,8 @@ public abstract class ApprovalSetupBase(
         flow.ProcessCode = processCode;
         flow.Name = name;
         flow.Category = category;
-        flow.MinValue = Input.MinValue.HasValue ? decimal.Round(Input.MinValue.Value, 2) : null;
-        flow.MaxValue = Input.MaxValue.HasValue ? decimal.Round(Input.MaxValue.Value, 2) : null;
+        flow.MinValue = minValue;
+        flow.MaxValue = maxValue;
         flow.IsActive = Input.IsActive;
         flow.UpdatedAt = isCreate ? null : DateTime.UtcNow;
         flow.UpdatedBy = isCreate ? null : CurrentUserId();

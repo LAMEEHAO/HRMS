@@ -26,7 +26,7 @@ public sealed class CourseEditModel(
     private readonly ICourseVersionService _versionService = versionService
         ?? new CourseVersionService(db, navigation, companyContext, audit, courseContent ?? new CourseContentService(db));
     private readonly ICompanyTimeService _companyTime = companyTime ?? new CompanyTimeService(db, companyContext);
-    private readonly ILearningFileStore _fileStore = fileStore ?? new LearningFileStore(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
+    private readonly ILearningFileStore _fileStore = fileStore ?? new LearningFileStore(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"), db);
 
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public bool IsNew => CourseId == null || CourseId == 0;
@@ -827,6 +827,7 @@ public sealed class CourseEditModel(
             return BadRequest(new { error = result.ErrorMessage });
         }
 
+        LearningAssetDelivery.AllowUploadPreview(HttpContext, result.Url!);
         return new JsonResult(new
         {
             url = result.Url,

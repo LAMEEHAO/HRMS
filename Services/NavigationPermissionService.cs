@@ -304,7 +304,7 @@ public sealed class NavigationPermissionService(
                     ? $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:bypass:" + string.Join(',', roleIds)
                     : $"navigation:v{cacheSignal.Version}:{workspaceKey}:{profileKey}:roles:" + string.Join(',', roleIds);
 
-            if (!db.CompanyAuthorizationEnabled && _options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
+            if (_options.CacheSeconds > 0 && cache.TryGetValue(cacheKey, out NavigationSnapshot? cached) && cached is not null)
             {
                 return cached;
             }
@@ -312,7 +312,7 @@ public sealed class NavigationPermissionService(
             var snapshot = await BuildSnapshotAsync(
                 roleIds, bypass, isSystemAccount, companyId.Value, hasEmployeeProfile, cancellationToken, platformRoleIds);
 
-            if (!db.CompanyAuthorizationEnabled && _options.CacheSeconds > 0)
+            if (_options.CacheSeconds > 0)
             {
                 cache.Set(cacheKey, snapshot, TimeSpan.FromSeconds(_options.CacheSeconds));
             }
@@ -783,6 +783,7 @@ public sealed class NavigationPermissionService(
 
     private static bool CanOpenMenuPage(ModuleAccess access) =>
         !RetiredModuleSlugs.IsTeamProfile(access.RouteSlug) &&
+        !access.RouteSlug.Equals(RetiredModuleSlugs.MyTaxReliefs, StringComparison.OrdinalIgnoreCase) &&
         !access.ModuleCode.Equals("ADD_EMPLOYEE", StringComparison.OrdinalIgnoreCase) &&
         !access.RouteSlug.Equals("add-employee", StringComparison.OrdinalIgnoreCase) &&
         (access.RouteSlug != "appraisal-360" || access.CanViewSensitive && access.DataScope == "COMPANY");

@@ -73,8 +73,8 @@ public class TaxTablesModel : PageModel
         );
         if (access == null)
             return false;
-        CanEdit = access.IsSystemAccount || access.CanEdit;
-        CanVerify = access.IsSystemAccount || access.CanApprove;
+        CanEdit = access.IsSystemAccount && access.CanEdit;
+        CanVerify = access.IsSystemAccount && access.CanApprove;
         return true;
     }
 

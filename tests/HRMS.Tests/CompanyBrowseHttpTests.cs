@@ -91,7 +91,7 @@ public sealed partial class CompanyBrowseTests
             Assert.Contains(s.Other.CompanyName, html); Assert.Contains("Not assigned", html); Assert.Contains("Inactive", html);
             Assert.DoesNotContain("never-expose-contact", html); Assert.DoesNotContain("NEVER_EXPOSE_REGISTRATION", html); Assert.DoesNotContain(s.Prefix + " Deleted", html);
             Assert.Contains("company-browse-grid", html); Assert.DoesNotContain("/ChooseCompany?handler=Switch", html);
-            Assert.Contains("company-browse-input-wrap", html); Assert.Contains("company-browse-select-wrap", html);
+            Assert.Contains("company-browse-input-wrap", html); Assert.Contains("name=\"Status\"", html);
             Assert.DoesNotContain("Open workspace", html); Assert.DoesNotContain("Open dashboard", html);
             Assert.Contains("Current company", html); Assert.Contains("Access assigned", html);
             var styles = await viewer.GetStringAsync("/css/company-browse.css");
@@ -119,14 +119,14 @@ public sealed partial class CompanyBrowseTests
             var choiceHtml = await viewer.GetStringAsync(chooserUrl);
             Assert.Contains("company-choice-list", choiceHtml);
             var token = WebUtility.HtmlDecode(Regex.Match(choiceHtml, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value); Assert.NotEmpty(token);
-            var switchAction = WebUtility.HtmlDecode(Regex.Match(choiceHtml, "<form[^>]*action=\"([^\"]+)\"").Groups[1].Value); Assert.NotEmpty(switchAction);
+            var switchAction = WebUtility.HtmlDecode(Regex.Match(choiceHtml, "action=\"([^\"]*handler=Switch[^\"]*)\"").Groups[1].Value); Assert.NotEmpty(switchAction);
             var before = await db.UserCompanyAccesses.CountAsync();
             Task<HttpResponseMessage> Switch(long id, string? csrf) { var fields = new Dictionary<string, string> { ["companyId"] = id.ToString() }; if (csrf != null) fields["__RequestVerificationToken"] = csrf; return viewer.PostAsync(switchAction, new FormUrlEncodedContent(fields)); }
             Assert.Equal(HttpStatusCode.BadRequest, (await Switch(s.Assigned.Id, null)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await Switch(s.Other.Id, token)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await Switch(s.Inactive.Id, token)).StatusCode);
             Assert.Equal(s.Home.Id.ToString(), await viewer.GetStringAsync("/_company-fixture/company"));
-            var switched = await Switch(s.Assigned.Id, token); Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode); Assert.Equal(mine, switched.Headers.Location!.ToString());
+            var switched = await Switch(s.Assigned.Id, token); Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode); Assert.Equal("/Dashboard/super-admin", switched.Headers.Location!.ToString());
             Assert.Equal(s.Assigned.Id.ToString(), await viewer.GetStringAsync("/_company-fixture/company"));
             Assert.Equal(before, await db.UserCompanyAccesses.CountAsync());
             Assert.Contains(await db.AuditLogs.Where(a => a.UserId == s.Viewer.Id).ToListAsync(), a => a.EntityType == "CompanySwitch");

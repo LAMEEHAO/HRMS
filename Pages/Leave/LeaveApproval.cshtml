@@ -158,7 +158,7 @@
                                         <td>
                                             @if (!string.IsNullOrWhiteSpace(application.AttachmentPath))
                                             {
-                                                <a href="@application.AttachmentPath" target="_blank" rel="noopener noreferrer"
+                                                <a asp-page-handler="Attachment" asp-route-id="@application.Id" target="_blank" rel="noopener noreferrer"
                                                    class="module-link attachment-link">
                                                     @L["View"]
                                                 </a>

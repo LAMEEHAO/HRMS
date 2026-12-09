@@ -127,8 +127,9 @@ public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService?
         foreach (var company in companies)
         {
             if (company.Id == homeCompanyId) { allowed.Add(company.Id); continue; }
-            var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
-                : await companyTime.GetTodayForCompanyAsync(company.Id, cancellationToken);
+            var today = companyTime is null
+                ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CompanyTimeService.Resolve(company.Timezone)).DateTime);
             if (grants.Any(grant => grant.CompanyId == company.Id
                 && (grant.ValidFrom == null || grant.ValidFrom <= today)
                 && (grant.ValidUntil == null || grant.ValidUntil >= today))) allowed.Add(company.Id);
@@ -141,16 +142,17 @@ public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService?
         CancellationToken cancellationToken = default)
     {
         // Exit disables the linked account; existing sessions must not retain company access.
-        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && u.DeletedAt == null, cancellationToken))
-            return [];
-        var homeCompanyId = await (
+        var userHome = await (
             from user in db.Users.AsNoTracking()
-            join employee in db.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
-            where user.Id == userId
-                  && user.DeletedAt == null
-                  && employee.DeletedAt == null
-            select (long?)employee.CompanyId)
-            .SingleOrDefaultAsync(cancellationToken);
+            where user.Id == userId && user.IsActive && user.DeletedAt == null
+            join emp in db.Employees.AsNoTracking().Where(e => e.DeletedAt == null)
+                on user.EmployeeId equals emp.Id into empGroup
+            from employee in empGroup.DefaultIfEmpty()
+            select new { HomeCompanyId = employee != null ? (long?)employee.CompanyId : null }
+        ).FirstOrDefaultAsync(cancellationToken);
+        if (userHome is null)
+            return [];
+        var homeCompanyId = userHome.HomeCompanyId;
 
         var grants = await db.UserCompanyAccesses.AsNoTracking()
             .Where(grant => grant.UserId == userId)
@@ -162,14 +164,18 @@ public sealed class CompanyContextService(HrmsDbContext db, ICompanyTimeService?
                 && company.IsActive
                 && (company.Id == homeCompanyId || grantIds.Contains(company.Id)))
             .OrderBy(company => company.CompanyName)
-            .Select(company => new { company.Id, company.CompanyCode, company.CompanyName, company.LogoUrl })
+            .Select(company => new { company.Id, company.CompanyCode, company.CompanyName, company.LogoUrl, company.Timezone })
             .ToListAsync(cancellationToken);
 
+        var companyById = companies.ToDictionary(c => c.Id);
         var validGrants = new List<UserCompanyAccess>();
         foreach (var grant in grants)
         {
-            var today = companyTime is null ? DateOnly.FromDateTime(DateTime.UtcNow)
-                : await companyTime.GetTodayForCompanyAsync(grant.CompanyId, cancellationToken);
+            if (!companyById.TryGetValue(grant.CompanyId, out var grantCompany))
+                continue;
+            var today = companyTime is null
+                ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CompanyTimeService.Resolve(grantCompany.Timezone)).DateTime);
             if ((grant.ValidFrom == null || grant.ValidFrom <= today)
                 && (grant.ValidUntil == null || grant.ValidUntil >= today)) validGrants.Add(grant);
         }

@@ -28,18 +28,18 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.job_grades g WHERE g.grade_code=s.code);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.employee_assignment_history') AND name='UX_assignment_open')
  AND NOT EXISTS (SELECT employee_id FROM dbo.employee_assignment_history WHERE effective_to IS NULL AND deleted_at IS NULL GROUP BY employee_id HAVING COUNT(*)>1)
  CREATE UNIQUE INDEX UX_assignment_open ON dbo.employee_assignment_history(employee_id) WHERE effective_to IS NULL AND deleted_at IS NULL;
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.employees') AND name='UX_employee_company_root')
- AND NOT EXISTS (SELECT company_id FROM dbo.employees WHERE superior_id IS NULL AND is_active=1 AND deleted_at IS NULL GROUP BY company_id HAVING COUNT(*)>1)
- CREATE UNIQUE INDEX UX_employee_company_root ON dbo.employees(company_id) WHERE superior_id IS NULL AND is_active=1 AND deleted_at IS NULL;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.branches') AND name='UX_branch_head_office')
  AND NOT EXISTS (SELECT company_id FROM dbo.branches WHERE is_head_office=1 AND is_active=1 AND deleted_at IS NULL GROUP BY company_id HAVING COUNT(*)>1)
  CREATE UNIQUE INDEX UX_branch_head_office ON dbo.branches(company_id) WHERE is_head_office=1 AND is_active=1 AND deleted_at IS NULL;
 COMMIT;
 GO
 CREATE OR ALTER VIEW dbo.hrms_employee_integrity_issues AS
-SELECT e.company_id, e.id employee_id, 'REPORTING_ROOT' issue_code, N'Multiple active top-level employees; HR must select the company leader.' issue
-FROM dbo.employees e WHERE e.is_active=1 AND e.deleted_at IS NULL AND e.superior_id IS NULL
- AND (SELECT COUNT(*) FROM dbo.employees r WHERE r.company_id=e.company_id AND r.is_active=1 AND r.deleted_at IS NULL AND r.superior_id IS NULL)>1
+SELECT e.company_id, e.id employee_id, 'UNASSIGNED_SUPERVISOR' issue_code, N'No supervisor assigned.' issue
+FROM dbo.employees e LEFT JOIN dbo.positions p ON p.id=e.position_id AND p.company_id=e.company_id
+WHERE e.is_active=1 AND e.deleted_at IS NULL AND e.superior_id IS NULL
+ AND (p.reports_to_position_id IS NOT NULL OR EXISTS (
+    SELECT 1 FROM dbo.employees r WHERE r.company_id=e.company_id AND r.id<>e.id
+      AND r.is_active=1 AND r.deleted_at IS NULL AND r.superior_id IS NULL))
 UNION ALL
 SELECT e.company_id,e.id,'OPEN_ASSIGNMENT',N'Multiple open assignment history rows require reconciliation.'
 FROM dbo.employees e WHERE e.deleted_at IS NULL AND (SELECT COUNT(*) FROM dbo.employee_assignment_history h WHERE h.employee_id=e.id AND h.effective_to IS NULL AND h.deleted_at IS NULL)>1

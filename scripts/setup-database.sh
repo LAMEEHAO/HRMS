@@ -174,6 +174,9 @@ run_sql_file Database/217_RetireGlobalPalettePermission.sql
 run_sql_file Database/219_RemoveEisRegistrationNumber.sql
 run_sql_file Database/221_SplitIcAndPassport.sql
 run_sql_file Database/223_AssetNavigationSections.sql
+run_sql_file Database/224_DirectEmployeeExit.sql
+run_sql_file Database/225_ScheduledEmployeeAssignments.sql
+run_sql_file Database/226_PayrollClaimCarryOverUniqueness.sql
 run_sql_file Database/004_VerifyDatabase.sql
 run_sql_file Database/007_VerifyItSetup.sql
 run_sql_file Database/010_VerifySystemSetup.sql

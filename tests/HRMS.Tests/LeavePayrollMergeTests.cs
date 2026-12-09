@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Models;
-using HrmsLogin.Pages.CompanyCalendar;
+using HrmsLogin.Pages.Approval;
+using HrmsLogin.Pages.HolidayCalendar;
 using HrmsLogin.Pages.Payroll;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -386,6 +387,76 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         await mine.OnPostCancelAsync(foreignClaim.Id);
         Assert.Equal("Pending", foreignClaim.Status);
         Assert.IsType<ForbidResult>(await mine.OnPostSubmitAsync("Travel", DateTime.Today, 10, "Wrong company", null));
+
+        db.ClaimApplications.AddRange(Enumerable.Range(1, 31).Select(number => new ClaimApplication
+        {
+            EmployeeId = local.Id, UserId = uid + 1, ClaimType = "Travel", Description = $"Local claim {number}",
+            Amount = 10, ClaimDate = DateTime.Today
+        }));
+        await db.SaveChangesAsync();
+        await approvals.OnGetAsync();
+        Assert.Equal(2, approvals.TotalPages);
+        Assert.Equal(30, approvals.Claims.Count);
+        Assert.All(approvals.Claims, claim => Assert.Equal("Pending", claim.Status));
+        approvals.PageNumber = int.MaxValue;
+        await approvals.OnGetAsync();
+        Assert.Equal(2, approvals.PageNumber);
+        Assert.Equal(2, approvals.Claims.Count);
+        Assert.Equal(ownClaim.Id, approvals.Claims[^1].Id);
+        Assert.All(approvals.Claims, claim => Assert.Equal(local.Id, claim.EmployeeId));
+    }
+
+    [Fact]
+    public async Task Leave_approval_calendar_reads_only_the_displayed_month_and_preserves_summary()
+    {
+        await using var db = fixture.NewContext();
+        var company = Company();
+        var previousCompany = Company();
+        db.Companies.AddRange(company, previousCompany);
+        await db.SaveChangesAsync();
+        var employee = new Employee { CompanyId = company.Id, FullName = "Calendar test", IsActive = true };
+        db.Employees.Add(employee);
+        await db.SaveChangesAsync();
+        var userId = await fixture.AddUserAsync($"leave-calendar-{Guid.NewGuid():N}@example.invalid");
+        var account = await db.Users.SingleAsync(row => row.Id == userId);
+        account.EmployeeId = employee.Id;
+        var today = DateTime.Today;
+        var monthStart = new DateTime(today.Year, today.Month, 1);
+        var submitted = monthStart.AddMonths(-3).AddHours(17);
+        db.LeaveApplications.AddRange(
+            new LeaveApplication
+            {
+                CompanyId = company.Id, UserId = userId.ToString(), EmployeeName = "Spanning",
+                Status = "Approved", FromDate = monthStart.AddDays(-2), ToDate = monthStart.AddDays(1),
+                SubmittedAt = submitted, ApprovedAt = submitted.AddDays(31).AddHours(12)
+            },
+            new LeaveApplication
+            {
+                CompanyId = company.Id, UserId = userId.ToString(), EmployeeName = "Past",
+                Status = "Approved", FromDate = monthStart.AddMonths(-1), ToDate = monthStart.AddDays(-3)
+            },
+            new LeaveApplication
+            {
+                CompanyId = previousCompany.Id, UserId = userId.ToString(), EmployeeName = "Previous company",
+                Status = "Approved", FromDate = monthStart, ToDate = monthStart.AddDays(1),
+                SubmittedAt = submitted, ApprovedAt = submitted.AddDays(50)
+            });
+        await db.SaveChangesAsync();
+
+        var http = Context();
+        var years = new LeaveYearService(db);
+        var page = new LeaveApprovalsModel(db, new LeaveBalanceService(db, years), new WorkingCalendarService(db),
+            new CompanyScope(company.Id), new ApprovalFlowService(db, [],
+                new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http }), TestApprovalNotifier(db)), years)
+        {
+            PageContext = new PageContext { HttpContext = http },
+        };
+        await InitializePermissions(page);
+
+        Assert.IsType<PageResult>(await page.OnGetAsync());
+        Assert.Equal(new[] { monthStart, monthStart.AddDays(1) }, page.LeaveEntries.Select(row => row.Date));
+        Assert.All(page.LeaveEntries, row => Assert.Equal("Spanning", row.EmployeeName));
+        Assert.Equal(31.5m, page.Summary.AverageApprovalTime);
     }
 
     [Fact]

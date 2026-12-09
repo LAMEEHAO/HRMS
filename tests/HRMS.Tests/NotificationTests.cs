@@ -46,6 +46,85 @@ public sealed partial class NotificationTests(SqlServerFixture fixture) : IClass
         FirstApproverId = s.First, SecondApproverId = s.Final, ApprovalLevels = 2, Justification = "Private justification" };
 
     [Fact]
+    public async Task Action_sweep_advances_past_a_full_batch()
+    {
+        await using var db = fixture.NewContext();
+        var scenario = await Seed(db);
+        var notificationEvent = new NotificationEvent
+        {
+            OperationId = Guid.NewGuid(), EntityType = "RetiredWorkflow", EntityId = scenario.Company,
+            Status = "ROUTED"
+        };
+        db.Add(notificationEvent);
+        await db.SaveChangesAsync();
+        var recipients = Enumerable.Range(1, 101).Select(i => new NotificationRecipient
+        {
+            EventId = notificationEvent.Id, UserId = scenario.Requester, CompanyId = scenario.Company,
+            DeduplicationKey = $"action-sweep:{notificationEvent.Id}:{i}",
+            Category = "leave", EntityType = notificationEvent.EntityType, EntityId = i,
+            RequiresAction = true
+        }).ToArray();
+        db.AddRange(recipients);
+        await db.SaveChangesAsync();
+        var firstId = recipients.Min(row => row.Id);
+        var processor = Services(db).Processor;
+
+        var cursor = await processor.ProcessAsync(default, deliverEmail: false, actionCursor: firstId - 1);
+
+        Assert.True(cursor >= firstId);
+        Assert.Equal(1, await db.NotificationRecipients.CountAsync(row =>
+            row.EventId == notificationEvent.Id && row.ResolvedAt == null));
+        Assert.Equal(0, await processor.ProcessAsync(default, deliverEmail: false, actionCursor: cursor));
+        Assert.False(await db.NotificationRecipients.AnyAsync(row =>
+            row.EventId == notificationEvent.Id && row.ResolvedAt == null));
+    }
+
+    [Fact]
+    public async Task Inbox_pages_same_timestamp_rows_and_counts_only_visible_payslips()
+    {
+        await using var db = fixture.NewContext();
+        var scenario = await Seed(db);
+        var now = DateTimeOffset.UtcNow;
+        var ownRun = new PayrollRun { CompanyId = scenario.Company, Status = "Paid" };
+        var otherRun = new PayrollRun { CompanyId = scenario.Company + 1, Status = "Paid" };
+        db.AddRange(ownRun, otherRun);
+        await db.SaveChangesAsync();
+        var ownSlip = new Payslip { PayrollRunID = ownRun.PayrollRunID, EmployeeID = scenario.Employee };
+        var otherSlip = new Payslip { PayrollRunID = otherRun.PayrollRunID, EmployeeID = scenario.Employee };
+        var eventRecord = new NotificationEvent
+        {
+            OperationId = Guid.NewGuid(), EntityType = nameof(PayrollRun), EntityId = ownRun.PayrollRunID,
+            CreatedAt = now, Status = "PROCESSED"
+        };
+        db.AddRange(ownSlip, otherSlip, eventRecord);
+        await db.SaveChangesAsync();
+
+        var rows = Enumerable.Range(0, 136).Select(index => new NotificationRecipient
+        {
+            EventId = eventRecord.Id, UserId = scenario.Requester, CompanyId = scenario.Company,
+            DeduplicationKey = $"inbox-pagination:{eventRecord.Id}:{index}",
+            Category = "payroll", ModuleSlug = "my-payslip", EntityType = nameof(Payslip),
+            EntityId = index == 135 ? otherSlip.PayslipID : ownSlip.PayslipID,
+            CreatedAt = now, ReadAt = index == 0 ? now : null
+        }).ToArray();
+        db.AddRange(rows);
+        await db.SaveChangesAsync();
+
+        var principal = User(scenario.Requester, scenario.Company);
+        var services = Services(db);
+        var inbox = await services.Inbox.ListAsync(principal, "hr-manager",
+            null, null, null, false, int.MaxValue, 20, default);
+        Assert.Equal(135, inbox.Total);
+        Assert.Equal(134, inbox.UnreadCount);
+        Assert.Equal(7, inbox.Page);
+        var expected = rows.Where(row => row.EntityId == ownSlip.PayslipID)
+            .OrderByDescending(row => row.Id).Skip(120).Select(row => row.Id);
+        Assert.Equal(expected, inbox.Items.Select(item => item.Id));
+        Assert.Equal(134, await services.Inbox.CountAsync(principal, default));
+        Assert.False(await services.Access.CanViewAsync(rows[^1], default));
+    }
+
+    [Fact]
     public async Task CapturesGeneratedIdentityAtomicallyButIgnoresPrivateFieldEdits()
     {
         await using var db = fixture.NewContext(true); var s = await Seed(db);
@@ -175,7 +254,7 @@ public sealed partial class NotificationTests(SqlServerFixture fixture) : IClass
     public async Task PayslipsOnlyNotifyAfterPublicationAndRemainDeduplicated()
     {
         await using var db = fixture.NewContext(true); var s = await Seed(db);
-        var run = new PayrollRun { Status = "Approved" }; db.Add(run); await db.SaveChangesAsync();
+        var run = new PayrollRun { CompanyId = s.Company, Status = "Approved" }; db.Add(run); await db.SaveChangesAsync();
         var slip = new Payslip { PayrollRunID = run.PayrollRunID, EmployeeID = s.Employee, BasicSalary = 87654 }; db.Add(slip); await db.SaveChangesAsync();
         var services = Services(db); await services.Processor.ProcessAsync(default);
         Assert.False(await db.NotificationRecipients.AnyAsync(x => x.EntityType == nameof(Payslip) && x.EntityId == slip.PayslipID));

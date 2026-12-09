@@ -187,7 +187,8 @@ public class OvertimeClaimModel : PageModel
                 companyState,
                 start.Date,
                 end.Date,
-                ct
+                ct,
+                pattern.BranchId
             );
         }
 
@@ -763,7 +764,7 @@ public class OvertimeClaimModel : PageModel
     private async Task LoadPageDataAsync(long? employeeId = null)
     {
         employeeId ??= await GetEmployeeIdAsync();
-        CurrentEmployeeId = employeeId; // <-- add this
+        CurrentEmployeeId = employeeId;
 
         if (employeeId == null && !IsApprover)
         {

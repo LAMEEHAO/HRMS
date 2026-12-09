@@ -379,6 +379,8 @@ public sealed class CatalogModel(
 
     public async Task<IActionResult> OnPostEnrollAsync(long courseId, CancellationToken ct)
     {
+        if (await navigation.GetModuleAccessAsync(User, "course-catalogue", ct) is null &&
+            await navigation.GetModuleAccessAsync(User, "courses-training", ct) is null) return Forbid();
         var companyId = companyContext.CompanyId ?? User.GetCompanyId();
         var employeeId = GetCurrentEmployeeId();
         if (!companyId.HasValue || !employeeId.HasValue)

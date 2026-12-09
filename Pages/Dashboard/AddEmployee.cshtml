@@ -81,8 +81,8 @@
             @await Html.PartialAsync("_NewEmployeePhotoField", Model.Input.Employment.FullName ?? L["New employee"].Value)
             <div class="company-form-grid">
                 <label><span>@L["Employee no."]</span><input value="Generated on save" readonly aria-readonly="true" class="add-employee-derived" /><small>@L["Assigned automatically when the employee is saved."]</small></label>
-                <label><span>@L["Full name"] <b>*</b></span><input asp-for="Input.Employment.FullName" required autocomplete="off" /><span asp-validation-for="Input.Employment.FullName" class="field-validation-message"></span></label>
-                <label><span>@L["Preferred name"]</span><input asp-for="Input.Employment.PreferredName" autocomplete="off" /><span asp-validation-for="Input.Employment.PreferredName" class="field-validation-message"></span></label>
+                <label><span>@L["Full name"] <b>*</b></span><input asp-for="Input.Employment.FullName" required autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Employment.FullName" class="field-validation-message"></span></label>
+                <label><span>@L["Preferred name"]</span><input asp-for="Input.Employment.PreferredName" autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Employment.PreferredName" class="field-validation-message"></span></label>
                 <label>
                     <span>@L["Branch / Site"] <b>*</b></span>
                     <select asp-for="Input.Employment.BranchId" required data-branch-select>
@@ -107,25 +107,21 @@
                     var hasReportsToMatch = selectedReportsToPosId.HasValue && Model.SupervisorGroups.Any(g =>
                         g.PositionId == selectedReportsToPosId.Value
                         && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
-                    var canBeCompanyLeader = selectedPosition != null && !selectedReportsToPosId.HasValue && (!Model.HasOtherCompanyLeader || selectedPosGrade >= Model.CurrentLeaderGradeLevel);
+                    var supervisorRequired = hasReportsToMatch;
                 }
                 <label>
-                    <span data-add-employee-supervisor-label>@(canBeCompanyLeader ? "Superior (blank only for the company leader)" : "Superior *")</span>
+                    <span data-add-employee-supervisor-label>@(supervisorRequired ? L["Supervisor *"] : L["Supervisor"])</span>
                     <select asp-for="Input.Employment.SuperiorId"
                             data-add-employee-supervisor
-                            data-has-other-leader="@(Model.HasOtherCompanyLeader ? "true" : "false")"
-                            data-leader-grade-level="@Model.CurrentLeaderGradeLevel"
                             data-highest-grade-level="@Model.HighestActiveGradeLevel"
-                            data-leader-label="@(Model.CurrentLeaderLabel ?? "")"
-                            required="@(!canBeCompanyLeader)"
-                            aria-required="@(!canBeCompanyLeader ? "true" : "false")">
-                        <option value="" data-company-leader-option>@(canBeCompanyLeader ? (string.IsNullOrWhiteSpace(Model.CurrentLeaderLabel) ? "Company leader (no supervisor)" : $"Company leader (no supervisor — replaces {Model.CurrentLeaderLabel} as top leader)") : "Select supervisor")</option>
+                            required="@supervisorRequired"
+                            aria-required="@(supervisorRequired ? "true" : "false")">
+                        <option value="" data-unassigned-option>@(supervisorRequired ? L["Select supervisor"] : L["No supervisor assigned"])</option>
                         @foreach (var group in Model.SupervisorGroups)
                         {
                             var groupEligible = selectedPosition == null
-                                || (hasReportsToMatch
-                                    ? group.PositionId == selectedReportsToPosId!.Value
-                                    : HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
+                                || ((!selectedReportsToPosId.HasValue || group.PositionId == selectedReportsToPosId.Value)
+                                    && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                             <optgroup label="@group.PositionTitle (@group.GradeName)"
                                       data-position-id="@group.PositionId"
                                       data-grade-level="@group.GradeLevel"
@@ -171,8 +167,8 @@
         <section class="content-card add-employee-card" id="personal" aria-labelledby="personal-title">
             <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="personal-title">@L["Personal"]</h2></div></header>
             <div class="company-form-grid" data-ic-dob-group>
-                <label><span>@L["NRIC / IC no."]</span><input asp-for="Input.Personal.IdentityNumber" type="text" autocomplete="off" spellcheck="false" maxlength="30" pattern="[A-Za-z0-9\-]{5,30}" placeholder="@L["e.g. 900101-14-1234"]" data-identity-input data-ic-source /><small>@L["Enter IC and/or Passport below. 12-digit Malaysian IC auto-fills date of birth."]</small><span asp-validation-for="Input.Personal.IdentityNumber" class="field-validation-message"></span></label>
-                <label><span>@L["Passport no."]</span><input asp-for="Input.Personal.PassportNumber" type="text" autocomplete="off" spellcheck="false" maxlength="30" pattern="[A-Za-z0-9\-]{5,30}" placeholder="@L["e.g. A12345678"]" data-identity-input /><small>@L["5 to 30 letters, digits or hyphens. Saved encrypted."]</small><span asp-validation-for="Input.Personal.PassportNumber" class="field-validation-message"></span></label>
+                <label><span>@L["NRIC / IC no."]</span><input asp-for="Input.Personal.IdentityNumber" type="text" autocomplete="off" spellcheck="false" maxlength="14" pattern="\d{6}-?\d{2}-?\d{4}" placeholder="@L["e.g. 900101-14-1234"]" data-identity-input data-ic-source data-uppercase data-validate="nric" /><small>@L["Enter IC and/or Passport below. 12-digit Malaysian IC auto-fills date of birth."]</small><span asp-validation-for="Input.Personal.IdentityNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Passport no."]</span><input asp-for="Input.Personal.PassportNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" pattern="[A-Za-z0-9]{6,20}" placeholder="@L["e.g. A12345678"]" data-identity-input data-uppercase data-validate="passport" /><small>@L["6 to 20 letters or digits. Saved encrypted."]</small><span asp-validation-for="Input.Personal.PassportNumber" class="field-validation-message"></span></label>
                 @if (Model.ShowDuplicateAcknowledgement)
                 {
                     @* The token names the identity that raised the warning; the server rejects it for any other identity. *@
@@ -184,7 +180,7 @@
                 }
                 <label><span>@L["Date of birth"] <b>*</b></span><input asp-for="Input.Personal.DateOfBirth" type="date" required data-dob-target /><span asp-validation-for="Input.Personal.DateOfBirth" class="field-validation-message"></span></label>
                 <label><span>@L["Passport expiry"]</span><input asp-for="Input.Personal.PassportExpiryDate" type="date" /><span asp-validation-for="Input.Personal.PassportExpiryDate" class="field-validation-message"></span></label>
-                <label><span>@L["Work pass type"]</span><input asp-for="Input.Personal.WorkPassType" autocomplete="off" /><span asp-validation-for="Input.Personal.WorkPassType" class="field-validation-message"></span></label>
+                <label><span>@L["Work pass type"]</span><input asp-for="Input.Personal.WorkPassType" autocomplete="off" data-uppercase /><span asp-validation-for="Input.Personal.WorkPassType" class="field-validation-message"></span></label>
                 <label><span>@L["Work pass expiry"]</span><input asp-for="Input.Personal.WorkPassExpiryDate" type="date" /><span asp-validation-for="Input.Personal.WorkPassExpiryDate" class="field-validation-message"></span></label>
                 <label><span>@L["Gender"]</span><select asp-for="Input.Personal.GenderId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("GENDER")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
                 <label><span>@L["Race"]</span><select asp-for="Input.Personal.RaceId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("RACE")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
@@ -197,12 +193,12 @@
         <section class="content-card add-employee-card" id="contact" aria-labelledby="contact-title">
             <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="contact-title">@L["Contact"]</h2></div></header>
             <div class="company-form-grid">
-                <label><span>@L["Mobile number"]<b>*</b></span><input asp-for="Input.Contact.MobileNumber" type="tel" required autocomplete="off" /><span asp-validation-for="Input.Contact.MobileNumber" class="field-validation-message"></span></label>
-                <label><span>@L["Home phone"]</span><input asp-for="Input.Contact.HomePhone" type="tel" autocomplete="off" /><span asp-validation-for="Input.Contact.HomePhone" class="field-validation-message"></span></label>
-                <label class="span-two"><span>@L["Personal email"]</span><input asp-for="Input.Contact.PersonalEmail" type="email" autocomplete="off" /><span asp-validation-for="Input.Contact.PersonalEmail" class="field-validation-message"></span></label>
-                <label class="span-two"><span>@L["Current address"]<b>*</b></span><textarea asp-for="Input.Contact.CurrentAddress" rows="3" required data-current-address></textarea><span asp-validation-for="Input.Contact.CurrentAddress" class="field-validation-message"></span></label>
+                <label><span>@L["Mobile number"]<b>*</b></span><input asp-for="Input.Contact.MobileNumber" type="tel" required autocomplete="off" data-validate="phone" /><span asp-validation-for="Input.Contact.MobileNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Home phone"]</span><input asp-for="Input.Contact.HomePhone" type="tel" autocomplete="off" data-validate="phone" /><span asp-validation-for="Input.Contact.HomePhone" class="field-validation-message"></span></label>
+                <label class="span-two"><span>@L["Personal email"]</span><input asp-for="Input.Contact.PersonalEmail" type="email" autocomplete="off" data-validate="email" /><span asp-validation-for="Input.Contact.PersonalEmail" class="field-validation-message"></span></label>
+                <label class="span-two"><span>@L["Current address"]<b>*</b></span><textarea asp-for="Input.Contact.CurrentAddress" rows="3" required data-current-address data-uppercase></textarea><span asp-validation-for="Input.Contact.CurrentAddress" class="field-validation-message"></span></label>
                 <label class="recruitment-check span-two"><input asp-for="Input.Contact.PermanentSameAsCurrent" data-same-address /><span>@L["Permanent address is the same as current address"]</span></label>
-                <label class="span-two"><span>@L["Permanent address"]</span><textarea asp-for="Input.Contact.PermanentAddress" rows="3" data-permanent-address></textarea><span asp-validation-for="Input.Contact.PermanentAddress" class="field-validation-message"></span></label>
+                <label class="span-two"><span>@L["Permanent address"]</span><textarea asp-for="Input.Contact.PermanentAddress" rows="3" data-permanent-address data-uppercase></textarea><span asp-validation-for="Input.Contact.PermanentAddress" class="field-validation-message"></span></label>
             </div>
         </section>
 
@@ -210,9 +206,9 @@
             <header class="company-card-header"><div><span>@L["Optional"]</span><h2 id="statutory-title">@L["Statutory"]</h2></div></header>
             <p class="add-employee-note">@L["Optional. Saved encrypted."]</p>
             <div class="company-form-grid">
-                <label><span>@L["EPF number"]</span><input asp-for="Input.Statutory.EpfNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.EpfNumber" class="field-validation-message"></span></label>
-                <label><span>@L["SOCSO number"]</span><input asp-for="Input.Statutory.SocsoNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.SocsoNumber" class="field-validation-message"></span></label>
-                <label><span>@L["Income tax number"]</span><input asp-for="Input.Statutory.IncomeTaxNumber" type="text" autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Statutory.IncomeTaxNumber" class="field-validation-message"></span></label>
+                <label><span>@L["EPF number"]</span><input asp-for="Input.Statutory.EpfNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. 12345678"]" data-uppercase data-validate="epf" /><small>@L["7 to 9 digits."]</small><span asp-validation-for="Input.Statutory.EpfNumber" class="field-validation-message"></span></label>
+                <label><span>@L["SOCSO number"]</span><input asp-for="Input.Statutory.SocsoNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. 900101-14-1234"]" data-uppercase data-validate="socso" /><small>@L["12-digit NRIC or 8–15 alphanumeric foreign worker number."]</small><span asp-validation-for="Input.Statutory.SocsoNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Income tax number"]</span><input asp-for="Input.Statutory.IncomeTaxNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. IG12345678900"]" data-uppercase data-validate="tin" /><small>@L["LHDN TIN (IG, SG or OG followed by 10–12 digits)."]</small><span asp-validation-for="Input.Statutory.IncomeTaxNumber" class="field-validation-message"></span></label>
                 <label><span>@L["Tax residency"]</span><select asp-for="Input.Statutory.TaxResidencyId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("TAX_RESIDENCY")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
             </div>
         </section>
@@ -221,9 +217,9 @@
             <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="bank-title">@L["Bank"]</h2></div></header>
             <p class="add-employee-note">@L["Required. Account number is saved encrypted."]</p>
             <div class="company-form-grid">
-                <label><span>@L["Bank"]<b>*</b></span><input asp-for="Input.Bank.BankName" type="text" maxlength="200" placeholder="@L["e.g. Maybank, CIMB Bank, Public Bank"]" required autocomplete="off" /><span asp-validation-for="Input.Bank.BankName" class="field-validation-message"></span></label>
-                <label><span>@L["Account holder"]<b>*</b></span><input asp-for="Input.Bank.AccountHolder" required autocomplete="off" /><span asp-validation-for="Input.Bank.AccountHolder" class="field-validation-message"></span></label>
-                <label class="span-two"><span>@L["Account number"]<b>*</b></span><input asp-for="Input.Bank.AccountNumber" type="text" inputmode="numeric" required autocomplete="off" spellcheck="false" /><span asp-validation-for="Input.Bank.AccountNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Bank"]<b>*</b></span><input asp-for="Input.Bank.BankName" type="text" maxlength="200" placeholder="@L["e.g. MAYBANK, CIMB BANK, PUBLIC BANK"]" required autocomplete="off" data-uppercase /><span asp-validation-for="Input.Bank.BankName" class="field-validation-message"></span></label>
+                <label><span>@L["Account holder"]<b>*</b></span><input asp-for="Input.Bank.AccountHolder" required autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Bank.AccountHolder" class="field-validation-message"></span></label>
+                <label class="span-two"><span>@L["Account number"]<b>*</b></span><input asp-for="Input.Bank.AccountNumber" type="text" inputmode="numeric" maxlength="25" required autocomplete="off" spellcheck="false" data-validate="bank-account" /><small>@L["8 to 20 digits."]</small><span asp-validation-for="Input.Bank.AccountNumber" class="field-validation-message"></span></label>
             </div>
         </section>
 
@@ -237,10 +233,10 @@
                         <article class="add-employee-row" data-repeat-row>
                             <header><h3>@L["Contact"] <span data-row-number>@(i + 1)</span></h3><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove contact"]" aria-label="@L["Remove contact"] @(i + 1)">@L["Remove"]</button></header>
                             <div class="company-form-grid">
-                                <label><span>@L["Name"]<b>*</b></span><input asp-for="Input.EmergencyContacts[i].ContactName" required autocomplete="off" /><span asp-validation-for="Input.EmergencyContacts[i].ContactName" class="field-validation-message"></span></label>
+                                <label><span>@L["Name"]<b>*</b></span><input asp-for="Input.EmergencyContacts[i].ContactName" required autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.EmergencyContacts[i].ContactName" class="field-validation-message"></span></label>
                                 <label><span>@L["Relationship"]<b>*</b></span><select asp-for="Input.EmergencyContacts[i].RelationshipId" required><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                                <label><span>@L["Phone"]<b>*</b></span><input asp-for="Input.EmergencyContacts[i].ContactNumber" type="tel" required autocomplete="off" /><span asp-validation-for="Input.EmergencyContacts[i].ContactNumber" class="field-validation-message"></span></label>
-                                <label><span>@L["Email"]</span><input asp-for="Input.EmergencyContacts[i].Email" type="email" autocomplete="off" /><span asp-validation-for="Input.EmergencyContacts[i].Email" class="field-validation-message"></span></label>
+                                <label><span>@L["Phone"]<b>*</b></span><input asp-for="Input.EmergencyContacts[i].ContactNumber" type="tel" required autocomplete="off" data-validate="phone" /><span asp-validation-for="Input.EmergencyContacts[i].ContactNumber" class="field-validation-message"></span></label>
+                                <label><span>@L["Email"]</span><input asp-for="Input.EmergencyContacts[i].Email" type="email" autocomplete="off" data-validate="email" /><span asp-validation-for="Input.EmergencyContacts[i].Email" class="field-validation-message"></span></label>
                                 <label class="recruitment-check"><input type="radio" name="Input.PrimaryEmergencyContact" value="@i" checked="@(Model.Input.PrimaryEmergencyContact == i)" data-primary-radio /><span>@L["Primary contact"]</span></label>
                             </div>
                         </article>
@@ -250,10 +246,10 @@
                     <article class="add-employee-row" data-repeat-row>
                         <header><h3>@L["Contact"] <span data-row-number></span></h3><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove contact"]" aria-label="@L["Remove contact"]">@L["Remove"]</button></header>
                         <div class="company-form-grid">
-                            <label><span>@L["Name"]<b>*</b></span><input type="text" id="Input_EmergencyContacts___index____ContactName" name="Input.EmergencyContacts[__index__].ContactName" maxlength="200" required autocomplete="off" /></label>
+                            <label><span>@L["Name"]<b>*</b></span><input type="text" id="Input_EmergencyContacts___index____ContactName" name="Input.EmergencyContacts[__index__].ContactName" maxlength="200" required autocomplete="off" data-uppercase data-validate="person-name" /></label>
                             <label><span>@L["Relationship"]<b>*</b></span><select id="Input_EmergencyContacts___index____RelationshipId" name="Input.EmergencyContacts[__index__].RelationshipId" required><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                            <label><span>@L["Phone"]<b>*</b></span><input type="tel" id="Input_EmergencyContacts___index____ContactNumber" name="Input.EmergencyContacts[__index__].ContactNumber" maxlength="50" required autocomplete="off" /></label>
-                            <label><span>@L["Email"]</span><input type="email" id="Input_EmergencyContacts___index____Email" name="Input.EmergencyContacts[__index__].Email" maxlength="320" autocomplete="off" /></label>
+                            <label><span>@L["Phone"]<b>*</b></span><input type="tel" id="Input_EmergencyContacts___index____ContactNumber" name="Input.EmergencyContacts[__index__].ContactNumber" maxlength="50" required autocomplete="off" data-validate="phone" /></label>
+                            <label><span>@L["Email"]</span><input type="email" id="Input_EmergencyContacts___index____Email" name="Input.EmergencyContacts[__index__].Email" maxlength="320" autocomplete="off" data-validate="email" /></label>
                             <label class="recruitment-check"><input type="radio" name="Input.PrimaryEmergencyContact" value="" data-primary-radio /><span>@L["Primary contact"]</span></label>
                         </div>
                     </article>
@@ -274,10 +270,10 @@
                         <article class="add-employee-row" data-repeat-row data-ic-dob-group>
                             <header><h4>@L["Dependant"] <span data-row-number>@(i + 1)</span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"] @(i + 1)">@L["Remove"]</button></header>
                             <div class="company-form-grid">
-                                <label><span>@L["Full name"]</span><input asp-for="Input.Dependants[i].FullName" autocomplete="off" /><span asp-validation-for="Input.Dependants[i].FullName" class="field-validation-message"></span></label>
+                                <label><span>@L["Full name"]</span><input asp-for="Input.Dependants[i].FullName" autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Dependants[i].FullName" class="field-validation-message"></span></label>
                                 <label><span>@L["Relationship"]</span><select asp-for="Input.Dependants[i].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
                                 <label><span>@L["Date of birth"]</span><input asp-for="Input.Dependants[i].DateOfBirth" type="date" data-dob-target /><span asp-validation-for="Input.Dependants[i].DateOfBirth" class="field-validation-message"></span></label>
-                                <label><span>@L["IC / passport"]</span><input asp-for="Input.Dependants[i].IcOrPassport" type="text" autocomplete="off" spellcheck="false" data-ic-source /><span asp-validation-for="Input.Dependants[i].IcOrPassport" class="field-validation-message"></span></label>
+                                <label><span>@L["IC / passport"]</span><input asp-for="Input.Dependants[i].IcOrPassport" type="text" autocomplete="off" spellcheck="false" data-ic-source data-uppercase data-validate="dependant-id" /><span asp-validation-for="Input.Dependants[i].IcOrPassport" class="field-validation-message"></span></label>
                             </div>
                         </article>
                     }
@@ -286,10 +282,10 @@
                     <article class="add-employee-row" data-repeat-row data-ic-dob-group>
                         <header><h4>@L["Dependant"] <span data-row-number></span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"]">@L["Remove"]</button></header>
                         <div class="company-form-grid">
-                            <label><span>@L["Full name"]</span><input type="text" id="Input_Dependants___index____FullName" name="Input.Dependants[__index__].FullName" maxlength="200" autocomplete="off" /></label>
+                            <label><span>@L["Full name"]</span><input type="text" id="Input_Dependants___index____FullName" name="Input.Dependants[__index__].FullName" maxlength="200" autocomplete="off" data-uppercase data-validate="person-name" /></label>
                             <label><span>@L["Relationship"]</span><select id="Input_Dependants___index____RelationshipId" name="Input.Dependants[__index__].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
                             <label><span>@L["Date of birth"]</span><input type="date" id="Input_Dependants___index____DateOfBirth" name="Input.Dependants[__index__].DateOfBirth" data-dob-target /></label>
-                            <label><span>@L["IC / passport"]</span><input type="text" id="Input_Dependants___index____IcOrPassport" name="Input.Dependants[__index__].IcOrPassport" maxlength="30" autocomplete="off" spellcheck="false" data-ic-source /></label>
+                            <label><span>@L["IC / passport"]</span><input type="text" id="Input_Dependants___index____IcOrPassport" name="Input.Dependants[__index__].IcOrPassport" maxlength="20" autocomplete="off" spellcheck="false" data-ic-source data-uppercase data-validate="dependant-id" /></label>
                         </div>
                     </article>
                 </template>
@@ -374,7 +370,7 @@
                 <input type="hidden" name="Input.LoginAccount.CreateLogin" value="true" />
                 <label data-login-field>
                     <span>@L["Login email"] <b>*</b></span>
-                    <input asp-for="Input.LoginAccount!.LoginEmail" type="email" maxlength="@HrmsLogin.Services.EmployeeCreationService.MaxEmailLength" autocomplete="off" spellcheck="false" data-login-input />
+                    <input asp-for="Input.LoginAccount!.LoginEmail" type="email" maxlength="@HrmsLogin.Services.EmployeeCreationService.MaxEmailLength" autocomplete="off" spellcheck="false" data-login-input data-validate="email" />
                     <small>@L["This becomes the employee's sign-in email, and the password setup link is sent here. It must be a working mailbox the employee can read."]</small>
                     <span asp-validation-for="Input.LoginAccount!.LoginEmail" class="field-validation-message"></span>
                 </label>

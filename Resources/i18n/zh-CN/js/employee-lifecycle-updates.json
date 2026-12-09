@@ -1,0 +1,16 @@
+{
+  "Acknowledge the headcount warning before saving.": "请确认编制人数警告后再保存。",
+  "Change an assignment field to continue.": "请更改一个岗位安排字段后继续。",
+  "Changed": "已更改",
+  "Could not cancel the schedule. Try again or refresh the page.": "无法取消排程。请重试或刷新页面。",
+  "Generated {0} · Current filtered position hierarchy": "生成日期：{0} · 当前筛选后的职位层级",
+  "No eligible supervisor holds the required position: {0}.": "所需职位 {0} 目前没有符合条件的主管。",
+  "No eligible supervisor is available for this position.": "此职位没有可用且符合条件的主管。",
+  "No supervisor assigned": "尚未指定主管",
+  "Required supervisor position: {0}.": "所需主管职位：{0}。",
+  "Return on or after {0} and select this date again to complete reactivation.": "请于 {0} 或之后返回并重新选择此日期，以完成重新启用。",
+  "Save assignment change": "保存分配更改",
+  "Schedule assignment change": "安排岗位变更",
+  "Supervisor": "上级",
+  "The earliest valid reactivation date is {0}.": "最早可于 {0} 重新启用。"
+}

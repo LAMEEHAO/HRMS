@@ -31,9 +31,10 @@ public class AllowanceDeductionModel : PageModel
     {
         var employeeIdClaim = User.FindFirst("employee_id")?.Value;
 
-        if (!int.TryParse(employeeIdClaim, out var employeeId))
+        if (!long.TryParse(employeeIdClaim, out var employeeId) || employeeId <= 0)
         {
             TempData["Toast"] = Loc.T("EmployeeID claim not found.");
+            return Page();
         }
 
         var today = DateTime.Today;

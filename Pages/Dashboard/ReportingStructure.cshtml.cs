@@ -54,10 +54,24 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
                 .Select(u=>u.EmployeeId).SingleOrDefaultAsync(ct);
             if(manager is null)return Forbid();
         }
-        var people=await db.Employees.AsNoTracking().Where(e=>e.CompanyId==company&&e.DeletedAt==null)
-            .Select(e=>new ReportingPerson(e.Id,e.EmployeeNo??"—",e.FullName??Loc.T("Unnamed employee"),e.Department!=null?e.Department.DepartmentName:Loc.T("Not assigned"),e.Position!=null?e.Position.PositionTitle:Loc.T("Not assigned"),e.SuperiorId,e.PhotoUrl,
-                e.Position != null && e.Position.JobGrade != null ? e.Position.JobGrade.GradeLevel : (int?)null,
-                e.Position != null && e.Position.JobGrade != null ? e.Position.JobGrade.GradeCode : null)).ToListAsync(ct);
+        var unassigned = Loc.T("Not assigned");
+        var unnamed = Loc.T("Unnamed employee");
+        var people = await (
+            from employee in db.Employees.AsNoTracking()
+            where employee.CompanyId == company && employee.IsActive && employee.DeletedAt == null
+            join department in db.Departments.AsNoTracking().Where(d => d.CompanyId == company)
+                on employee.DepartmentId equals department.Id into departments
+            from department in departments.DefaultIfEmpty()
+            join position in db.Positions.AsNoTracking().Where(p => p.CompanyId == company)
+                on employee.PositionId equals position.Id into positions
+            from position in positions.DefaultIfEmpty()
+            join grade in db.JobGrades.AsNoTracking()
+                on ((long?)position.JobGradeId ?? employee.JobGradeId) equals grade.Id into grades
+            from grade in grades.DefaultIfEmpty()
+            select new ReportingPerson(employee.Id, employee.EmployeeNo ?? "—", employee.FullName ?? unnamed,
+                department.DepartmentName ?? unassigned, position.PositionTitle ?? unassigned,
+                employee.SuperiorId, employee.PhotoUrl, (int?)grade.GradeLevel, grade.GradeCode))
+            .ToListAsync(ct);
         var all=EmployeeReportingStructure.Build(people,manager);
         DirectReportCounts=all.Where(r=>r.Person.SuperiorId.HasValue&&r.Person.SuperiorId!=r.Person.Id).GroupBy(r=>r.Person.SuperiorId!.Value).ToDictionary(g=>g.Key,g=>g.Count());
         Total=all.Count;Issues=all.Count(r=>r.Issue!=null);

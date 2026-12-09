@@ -91,6 +91,12 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next, ILogger<M
         {
             result = claimSaysSo;
         }
+        else if (context.Items.TryGetValue(SessionStamp.RequestUserItemKey, out var userObj)
+            && userObj is RequestUserSnapshot snapshot
+            && snapshot.UserId == userId)
+        {
+            result = snapshot.MustChangePassword;
+        }
         else
         {
             try

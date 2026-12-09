@@ -176,7 +176,7 @@
                     </form>
                 }
 
-                @if (currentStatus is "Calculated" or "Validated" && Model.CanManagePayroll)
+                @if (currentStatus is "Calculated" or "Validated" && Model.CanApprovePayroll)
                 {
                     <form method="post" asp-page-handler="ApproveBatch">
                         <input type="hidden" name="batchId" value="@Model.CurrentBatch.PayrollRunID" />

@@ -43,7 +43,7 @@ public static class NotificationMapping
                 x.CompanyId,
                 x.CreatedAt,
             });
-            e.HasOne<NotificationEvent>()
+            e.HasOne(x => x.Event)
                 .WithMany()
                 .HasForeignKey(x => x.EventId)
                 .OnDelete(DeleteBehavior.Restrict);

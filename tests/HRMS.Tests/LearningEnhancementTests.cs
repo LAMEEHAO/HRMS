@@ -1,3 +1,4 @@
+using HrmsLogin.Options;
 using System.Security.Claims;
 using System.Text;
 using HrmsLogin.Data;
@@ -598,11 +599,12 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var audit = new RecordingAuditWriter();
         var emailSender = new RecordingEmailSender();
 
-        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender)
+        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender, notificationOptions: Microsoft.Extensions.Options.Options.Create(new NotificationOptions { PublicBaseUrl = "https://hrms.example.invalid" }))
         {
             PageContext = CreatePageContext(supervisor)
         };
 
+        model.Request.Host = new HostString("untrusted.example.invalid");
         var result = await model.OnPostSendReminderAsync(e2, courseId, CancellationToken.None);
         Assert.IsType<RedirectToPageResult>(result);
         Assert.Contains("delivered", model.Message, StringComparison.OrdinalIgnoreCase);
@@ -624,7 +626,8 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         Assert.Contains("Workplace Security 101", msg.Subject);
         Assert.Contains("35%", msg.Text);
         Assert.NotNull(msg.Html);
-        Assert.Contains("/Learning/MyTraining", msg.Html);
+        Assert.Contains("https://hrms.example.invalid/Learning/MyTraining", msg.Html);
+        Assert.DoesNotContain("untrusted.example.invalid", msg.Html);
     }
 
     [Fact]
@@ -690,7 +693,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var emailSender = new RecordingEmailSender();
         var renderer = EmailTemplateTestSetup.Renderer(db);
 
-        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender, renderer)
+        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender, renderer, notificationOptions: Microsoft.Extensions.Options.Options.Create(new NotificationOptions { PublicBaseUrl = "https://hrms.example.invalid" }))
         {
             PageContext = CreatePageContext(supervisor)
         };
@@ -2938,7 +2941,7 @@ public sealed class LearningEnhancementTests(SqlServerFixture fixture) : IClassF
         var emailSender = new RecordingEmailSender();
         var renderer = EmailTemplateTestSetup.Renderer(db);
 
-        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender, renderer, companyTime: new TestCompanyTimeService())
+        var model = new TeamTrainingModel(db, nav, new TestCompanyContext(c1), audit, emailSender, renderer, companyTime: new TestCompanyTimeService(), notificationOptions: Microsoft.Extensions.Options.Options.Create(new NotificationOptions { PublicBaseUrl = "https://hrms.example.invalid" }))
         {
             PageContext = CreatePageContext(supervisor)
         };

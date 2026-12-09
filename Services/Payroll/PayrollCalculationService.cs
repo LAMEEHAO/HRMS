@@ -98,6 +98,10 @@ public sealed class PayrollCalculationService
     private readonly PcbCalculator _pcb = new();
     private readonly WorkingCalendarService _workingCalendar;
     private readonly EpfScheduleService _epfSchedules;
+    // Payroll runs calculate employees sequentially in one request. Each employee
+    // should use the same verified statutory tables for the run's tax year.
+    private readonly Dictionary<int, (List<PcbTaxBracket> Brackets, List<PcbTaxRelief> Reliefs)> _pcbTables = new();
+
 
     public PayrollCalculationService(
         HrmsDbContext context,
@@ -110,17 +114,63 @@ public sealed class PayrollCalculationService
         _epfSchedules = epfSchedules;
     }
 
+    internal sealed record RunInputs(
+        ILookup<long, EmployeeAllowance> Allowances,
+        ILookup<long, EmployeeDeduction> Deductions,
+        IReadOnlyDictionary<long, decimal> Overtime,
+        IReadOnlyDictionary<long, decimal> Bonuses);
+
+    internal async Task<RunInputs> LoadRunInputsAsync(
+        long[] employeeIds,
+        DateTime periodStart,
+        DateTime periodEnd,
+        int? payrollRunId,
+        CancellationToken ct)
+    {
+        if (employeeIds.Length == 0)
+            return new(Array.Empty<EmployeeAllowance>().ToLookup(row => row.EmployeeID),
+                Array.Empty<EmployeeDeduction>().ToLookup(row => row.EmployeeID),
+                new Dictionary<long, decimal>(), new Dictionary<long, decimal>());
+
+        var allowances = await ActiveAllowances(periodStart, periodEnd).AsNoTracking()
+            .Where(row => employeeIds.Contains(row.EmployeeID)).ToListAsync(ct);
+        var deductions = await ActiveDeductions(periodStart, periodEnd).AsNoTracking()
+            .Where(row => employeeIds.Contains(row.EmployeeID)).ToListAsync(ct);
+        var overtime = await ApprovedOvertime(periodEnd, payrollRunId)
+            .Where(row => employeeIds.Contains(row.EmployeeID))
+            .GroupBy(row => row.EmployeeID)
+            .Select(group => new { EmployeeId = group.Key, Amount = group.Sum(row => row.Amount) })
+            .ToDictionaryAsync(row => row.EmployeeId, row => row.Amount, ct);
+        var bonuses = await ApprovedBonuses(periodStart, payrollRunId)
+            .Where(row => employeeIds.Contains(row.EmployeeId))
+            .GroupBy(row => row.EmployeeId)
+            .Select(group => new { EmployeeId = group.Key, Amount = group.Sum(row => row.Amount) })
+            .ToDictionaryAsync(row => row.EmployeeId, row => row.Amount, ct);
+        return new(allowances.ToLookup(row => row.EmployeeID),
+            deductions.ToLookup(row => row.EmployeeID), overtime, bonuses);
+    }
+
     /// <param name="payrollRunId">
     /// The run being (re)calculated, when it already exists. Approved overtime and bonuses are
     /// locked to a run when it is created, so a refresh of that run must still see its own items.
     /// </param>
-    public async Task<PayrollCalculationResult> CalculateAsync(
+    public Task<PayrollCalculationResult> CalculateAsync(
         long employeeId,
         DateTime periodStart,
         DateTime periodEnd,
         PayrollSetup setup,
         CancellationToken cancellationToken = default,
         int? payrollRunId = null
+    ) => CalculateAsync(employeeId, periodStart, periodEnd, setup, cancellationToken, payrollRunId, null);
+
+    internal async Task<PayrollCalculationResult> CalculateAsync(
+        long employeeId,
+        DateTime periodStart,
+        DateTime periodEnd,
+        PayrollSetup setup,
+        CancellationToken cancellationToken,
+        int? payrollRunId,
+        RunInputs? inputs
     )
     {
         var salary = await GetEffectiveSalaryAsync(
@@ -139,12 +189,8 @@ public sealed class PayrollCalculationService
             );
 
         // ---------------- allowances: taxable / non-taxable, regular / additional ----------------
-        var allowances = await LoadActiveAllowancesAsync(
-            employeeId,
-            periodStart,
-            periodEnd,
-            cancellationToken
-        );
+        var allowances = inputs?.Allowances[employeeId] ?? await LoadActiveAllowancesAsync(
+            employeeId, periodStart, periodEnd, cancellationToken);
 
         decimal allowanceTotal = 0m,
             regularTaxable = 0m,
@@ -184,12 +230,8 @@ public sealed class PayrollCalculationService
         var nonTaxableAllowance = regularNonTaxable + additionalNonTaxable;
 
         // ---------------- other deductions ----------------
-        var deductions = await LoadActiveDeductionsAsync(
-            employeeId,
-            periodStart,
-            periodEnd,
-            cancellationToken
-        );
+        var deductions = inputs?.Deductions[employeeId] ?? await LoadActiveDeductionsAsync(
+            employeeId, periodStart, periodEnd, cancellationToken);
         decimal otherDeductions = 0m,
             taxableDeductions = 0m;
         foreach (var deduction in deductions)
@@ -198,6 +240,7 @@ public sealed class PayrollCalculationService
                 deduction.Amount,
                 deduction.Frequency,
                 deduction.EffectiveFrom,
+                deduction.EffectiveTo,
                 employeeId,
                 periodStart,
                 periodEnd,
@@ -219,47 +262,12 @@ public sealed class PayrollCalculationService
         otherDeductions += tabungHaji.Amount;
 
         // ---------------- approved overtime (unchanged) ----------------
-        var overtimeClaims = await _context
-            .EmployeeOvertimePay.Where(x =>
-                x.EmployeeID == employeeId
-                && x.Status == "Approved"
-                && (x.PayrollRunID == null || x.PayrollRunID == payrollRunId)
-                && x.OvertimeDate <= periodEnd
-            )
-            .ToListAsync(cancellationToken);
-
-        var hourlyRate = await CalculateHourlyRateAsync(
-            employeeId,
-            salary.BasicSalary,
-            setup,
-            periodStart,
-            periodEnd,
-            cancellationToken
-        );
-        decimal overtimeTotal = 0m;
-        foreach (var claim in overtimeClaims)
-        {
-            if (claim.OvertimeDate.Date >= periodStart.Date)
-            {
-                var multiplier = GetOtMultiplier(claim.OvertimeType, setup);
-                claim.HourlyRate = RoundMoney(hourlyRate);
-                claim.RateMultiplier = multiplier;
-                claim.Amount = RoundMoney(hourlyRate * claim.Hours * multiplier);
-            }
-            overtimeTotal += claim.Amount;
-        }
-
-        // ----------------  bonuses ----------------
-        var payPeriodKey = periodStart.ToString("yyyy-MM");
-        var bonuses = await _context
-            .EmployeeBonuses.AsNoTracking()
-            .Where(x =>
-                x.EmployeeId == employeeId
-                && (x.PayrollRunID == null || x.PayrollRunID == payrollRunId)
-                && string.Compare(x.PayPeriod, payPeriodKey) <= 0
-            )
-            .ToListAsync(cancellationToken);
-        var bonusTotal = RoundMoney(bonuses.Sum(x => x.Amount));
+        var overtimeTotal = inputs?.Overtime.GetValueOrDefault(employeeId)
+            ?? await ApprovedOvertime(periodEnd, payrollRunId)
+                .Where(row => row.EmployeeID == employeeId).SumAsync(row => row.Amount, cancellationToken);
+        var bonusTotal = RoundMoney(inputs?.Bonuses.GetValueOrDefault(employeeId)
+            ?? await ApprovedBonuses(periodStart, payrollRunId)
+                .Where(row => row.EmployeeId == employeeId).SumAsync(row => row.Amount, cancellationToken));
 
         var unpaidLeave = await CalculateUnpaidLeaveAsync(
             employeeId,
@@ -293,7 +301,7 @@ public sealed class PayrollCalculationService
         var age60Above = epfSetting?.Age60Above ?? false;
 
         var epfSchedule =
-            setup.EpfCalculationMode == EpfCalculationModes.Schedule
+            setup.EpfCalculationMode == EpfCalculationModes.Schedule && epfSetting?.IsExempt != true
                 ? await _epfSchedules.LoadAsync(periodEnd, cancellationToken)
                 : null;
         var epfPart = EpfScheduleService.ResolvePart(isMalaysianOrPr, age60Above);
@@ -318,7 +326,15 @@ public sealed class PayrollCalculationService
                 if (wage <= 0m)
                     return new EpfAmounts(0m, 0m);
                 if (epfSchedule.TryGetAmounts(epfPart, wage, out var fromTable))
-                    return fromTable;
+                {
+                    if (epfSetting?.EmployeeRateOverride == null && epfSetting?.EmployerRateOverride == null)
+                        return fromTable;
+                    var formula = _epf.Calculate(wage, isMalaysianOrPr, age60Above, setup, epfSetting);
+                    epfUsedFormula = true;
+                    return new EpfAmounts(
+                        epfSetting.EmployeeRateOverride.HasValue ? formula.Employee : fromTable.Employee,
+                        epfSetting.EmployerRateOverride.HasValue ? formula.Employer : fromTable.Employer);
+                }
                 epfUsedFormula = true; // above the top band: formula applies
             }
 
@@ -350,7 +366,7 @@ public sealed class PayrollCalculationService
 
         var pcbHistory = await CalculatePcbAsync(
             employeeId,
-            setup.Id,
+            setup,
             periodStart,
             taxableNormal,
             epfNormal.Employee,
@@ -423,7 +439,7 @@ public sealed class PayrollCalculationService
     /// <summary>Builds the MTD inputs from the profile, claims and earlier months, then runs the LHDN calculation.</summary>
     private async Task<EmployeePcbHistory> CalculatePcbAsync(
         long employeeId,
-        long setupId,
+        PayrollSetup setup,
         DateTime periodStart,
         decimal y1,
         decimal k1,
@@ -435,48 +451,12 @@ public sealed class PayrollCalculationService
         var year = periodStart.Year;
         var month = periodStart.Month;
 
-        // The year must have been verified on Payroll > PCB Tax Tables before PCB is calculated.
-        var taxYear = await _context
-            .Set<PcbTaxYear>()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(y => y.TaxYear == year, ct);
-        if (taxYear is not { IsVerified: true })
-            throw new InvalidOperationException(
-                $"The {year} PCB tax tables have not been verified. Open Payroll > PCB Tax Tables, "
-                    + "check them against LHDN's schedule and verify the year."
-            );
-
-        // One set of bands per year (the LHDN table is the same for every company).
-        var ownerId = await _context
-            .Set<PcbTaxBracket>()
-            .AsNoTracking()
-            .Where(b => b.IsActive && b.TaxYear == year)
-            .OrderBy(b => b.PayrollSetupId)
-            .Select(b => (int?)b.PayrollSetupId)
-            .FirstOrDefaultAsync(ct);
-
-        var brackets =
-            ownerId == null
-                ? new List<PcbTaxBracket>()
-                : await _context
-                    .Set<PcbTaxBracket>()
-                    .AsNoTracking()
-                    .Where(b => b.IsActive && b.TaxYear == year && b.PayrollSetupId == ownerId)
-                    .OrderBy(b => b.LowerLimit)
-                    .ToListAsync(ct);
-
-        if (brackets.Count == 0)
-            throw new InvalidOperationException($"No PCB tax brackets are set up for {year}.");
+        var (brackets, reliefs) = await LoadPcbTablesAsync(year, ct);
         var profile = await _context
             .Set<EmployeePcbProfile>()
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.EmployeeId == employeeId && p.TaxYear == year, ct);
 
-        var reliefs = await _context
-            .Set<PcbTaxRelief>()
-            .AsNoTracking()
-            .Where(r => r.IsActive && r.TaxYear == year)
-            .ToListAsync(ct);
         decimal Limit(string code, decimal fallback) =>
             reliefs.FirstOrDefault(r => r.Code == code)?.AnnualLimit ?? fallback;
         var reliefById = reliefs.ToDictionary(r => r.Id);
@@ -485,7 +465,9 @@ public sealed class PayrollCalculationService
         var earlier = await _context
             .Set<EmployeePcbHistory>()
             .AsNoTracking()
-            .Where(h => h.EmployeeId == employeeId && h.TaxYear == year && h.TaxMonth < month)
+            .Where(h => h.EmployeeId == employeeId && h.TaxYear == year && h.TaxMonth < month
+                && (h.PayrollRunId == null || _context.PayrollItems.Any(item =>
+                    item.PayrollRunId == h.PayrollRunId && item.EmployeeId == employeeId && !item.IsExcluded)))
             .ToListAsync(ct);
 
         // Approved TP1 claims: each relief and group is capped across the year, month by month.
@@ -567,12 +549,14 @@ public sealed class PayrollCalculationService
             ReliefsCurrent = lpCurrent,
             ZakatCurrent = zakatCurrent,
 
-            IndividualRelief = Limit("INDIVIDUAL", 9000m),
+            IndividualRelief = setup.PcbIndividualRelief,
             SpouseRelief = Limit("SPOUSE", 4000m),
             DisabledIndividualRelief = Limit("DISABLED_INDIVIDUAL", 7000m),
             DisabledSpouseRelief = Limit("DISABLED_SPOUSE", 6000m),
             ChildRelief = Limit("CHILD", 2000m),
-            EpfLimit = 4000m,
+            EpfLimit = setup.PcbEpfReliefLimit,
+            MinimumAmount = setup.PcbMinimumAmount,
+            RoundingUnit = setup.PcbRoundingUnit,
 
             Brackets = brackets
                 .Select(b => new PcbBracketRow(
@@ -617,6 +601,7 @@ public sealed class PayrollCalculationService
             NetNormalMtd = r.NetNormalMtd,
             AdditionalMtd = r.AdditionalMtd,
             MtdPaid = r.TotalMtd,
+            SpecVersion = setup.PcbSpecificationVersion,
             Notes =
                 profile == null
                     ? "No PCB profile: treated as resident, category 1, no children."
@@ -625,35 +610,81 @@ public sealed class PayrollCalculationService
     }
 
     /// <summary>Insert or replace this month's ledger row. The caller saves.</summary>
-    public async Task SavePcbHistoryAsync(
-        int payrollRunId,
-        EmployeePcbHistory? snapshot,
-        CancellationToken ct = default
-    )
+    private async Task<(List<PcbTaxBracket> Brackets, List<PcbTaxRelief> Reliefs)> LoadPcbTablesAsync(
+        int year, CancellationToken ct)
     {
-        if (snapshot == null)
-            return;
+        if (_pcbTables.TryGetValue(year, out var cached))
+            return cached;
 
-        var existing = await _context
-            .Set<EmployeePcbHistory>()
-            .FirstOrDefaultAsync(
-                h =>
-                    h.EmployeeId == snapshot.EmployeeId
-                    && h.TaxYear == snapshot.TaxYear
-                    && h.TaxMonth == snapshot.TaxMonth,
-                ct
+        // The year must have been verified on Payroll > PCB Tax Tables before PCB is calculated.
+        var taxYear = await _context
+            .Set<PcbTaxYear>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(y => y.TaxYear == year, ct);
+        if (taxYear is not { IsVerified: true })
+            throw new InvalidOperationException(
+                $"The {year} PCB tax tables have not been verified. Open Payroll > PCB Tax Tables, "
+                    + "check them against LHDN's schedule and verify the year."
             );
 
-        snapshot.PayrollRunId = payrollRunId;
-        if (existing == null)
-        {
-            _context.Set<EmployeePcbHistory>().Add(snapshot);
-            return;
-        }
+        // One set of bands per year (the LHDN table is the same for every company).
+        var ownerId = await _context
+            .Set<PcbTaxBracket>()
+            .AsNoTracking()
+            .Where(b => b.IsActive && b.TaxYear == year)
+            .OrderBy(b => b.PayrollSetupId)
+            .Select(b => (int?)b.PayrollSetupId)
+            .FirstOrDefaultAsync(ct);
 
-        snapshot.Id = existing.Id;
-        snapshot.CreatedAt = existing.CreatedAt;
-        _context.Entry(existing).CurrentValues.SetValues(snapshot);
+        var brackets =
+            ownerId == null
+                ? new List<PcbTaxBracket>()
+                : await _context
+                    .Set<PcbTaxBracket>()
+                    .AsNoTracking()
+                    .Where(b => b.IsActive && b.TaxYear == year && b.PayrollSetupId == ownerId)
+                    .OrderBy(b => b.LowerLimit)
+                    .ToListAsync(ct);
+
+        if (brackets.Count == 0)
+            throw new InvalidOperationException($"No PCB tax brackets are set up for {year}.");
+        var reliefs = await _context
+            .Set<PcbTaxRelief>()
+            .AsNoTracking()
+            .Where(r => r.IsActive && r.TaxYear == year)
+            .ToListAsync(ct);
+        return _pcbTables[year] = (brackets, reliefs);
+    }
+
+    public Task SavePcbHistoryAsync(
+        int payrollRunId, EmployeePcbHistory? snapshot, CancellationToken ct = default) =>
+        snapshot is null ? Task.CompletedTask : SavePcbHistoriesAsync(payrollRunId, [snapshot], ct);
+
+    internal async Task SavePcbHistoriesAsync(
+        int payrollRunId, IReadOnlyList<EmployeePcbHistory> snapshots, CancellationToken ct)
+    {
+        var histories = _context.Set<EmployeePcbHistory>();
+        foreach (var period in snapshots.GroupBy(row => (row.TaxYear, row.TaxMonth)))
+        {
+            var employeeIds = period.Select(row => row.EmployeeId).Distinct().ToArray();
+            var existing = (await histories.Where(row => row.TaxYear == period.Key.TaxYear
+                    && row.TaxMonth == period.Key.TaxMonth && employeeIds.Contains(row.EmployeeId))
+                .ToListAsync(ct)).ToDictionary(row => row.EmployeeId);
+            foreach (var snapshot in period)
+            {
+                snapshot.PayrollRunId = payrollRunId;
+                if (!existing.TryGetValue(snapshot.EmployeeId, out var saved))
+                {
+                    histories.Add(snapshot);
+                    existing.Add(snapshot.EmployeeId, snapshot);
+                    continue;
+                }
+
+                snapshot.Id = saved.Id;
+                snapshot.CreatedAt = saved.CreatedAt;
+                _context.Entry(saved).CurrentValues.SetValues(snapshot);
+            }
+        }
     }
 
     /// <summary>
@@ -688,6 +719,7 @@ public sealed class PayrollCalculationService
             .EmployeeBonuses.Where(x =>
                 employeeIds.Contains(x.EmployeeId)
                 && x.PayrollRunID == null
+                && x.ApprovedAt != null && x.RejectedAt == null
                 && string.Compare(x.PayPeriod, payPeriodKey) <= 0
             )
             .ToListAsync(cancellationToken);
@@ -695,35 +727,34 @@ public sealed class PayrollCalculationService
             bonus.PayrollRunID = payrollRunId;
     }
 
+    private IQueryable<EmployeeOvertimePay> ApprovedOvertime(DateTime periodEnd, int? payrollRunId) =>
+        _context.EmployeeOvertimePay.Where(row => row.Status == "Approved"
+            && (row.PayrollRunID == null || row.PayrollRunID == payrollRunId)
+            && row.OvertimeDate <= periodEnd);
+
+    private IQueryable<EmployeeBonus> ApprovedBonuses(DateTime periodStart, int? payrollRunId)
+    {
+        var period = periodStart.ToString("yyyy-MM");
+        return _context.EmployeeBonuses.Where(row => row.ApprovedAt != null && row.RejectedAt == null
+            && (row.PayrollRunID == null || row.PayrollRunID == payrollRunId)
+            && string.Compare(row.PayPeriod, period) <= 0);
+    }
+
+    private IQueryable<EmployeeAllowance> ActiveAllowances(DateTime periodStart, DateTime periodEnd) =>
+        _context.EmployeeAllowance.Where(row => row.IsActive && row.EffectiveFrom <= periodEnd
+            && (row.EffectiveTo == null || row.EffectiveTo >= periodStart));
+
     private Task<List<EmployeeAllowance>> LoadActiveAllowancesAsync(
-        long employeeId,
-        DateTime periodStart,
-        DateTime periodEnd,
-        CancellationToken cancellationToken
-    ) =>
-        _context
-            .EmployeeAllowance.Where(x =>
-                x.EmployeeID == employeeId
-                && x.IsActive
-                && x.EffectiveFrom <= periodEnd
-                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
-            )
-            .ToListAsync(cancellationToken);
+        long employeeId, DateTime periodStart, DateTime periodEnd, CancellationToken ct) =>
+        ActiveAllowances(periodStart, periodEnd).Where(row => row.EmployeeID == employeeId).ToListAsync(ct);
+
+    private IQueryable<EmployeeDeduction> ActiveDeductions(DateTime periodStart, DateTime periodEnd) =>
+        _context.EmployeeDeduction.Where(row => row.IsActive && row.EffectiveFrom <= periodEnd
+            && (row.EffectiveTo == null || row.EffectiveTo >= periodStart));
 
     private Task<List<EmployeeDeduction>> LoadActiveDeductionsAsync(
-        long employeeId,
-        DateTime periodStart,
-        DateTime periodEnd,
-        CancellationToken cancellationToken
-    ) =>
-        _context
-            .EmployeeDeduction.Where(x =>
-                x.EmployeeID == employeeId
-                && x.IsActive
-                && x.EffectiveFrom <= periodEnd
-                && (x.EffectiveTo == null || x.EffectiveTo >= periodStart)
-            )
-            .ToListAsync(cancellationToken);
+        long employeeId, DateTime periodStart, DateTime periodEnd, CancellationToken ct) =>
+        ActiveDeductions(periodStart, periodEnd).Where(row => row.EmployeeID == employeeId).ToListAsync(ct);
 
     /// <summary>
     /// Read-only explanation of the allowance, other-deduction and unpaid-leave figures for a
@@ -767,14 +798,7 @@ public sealed class PayrollCalculationService
             if (amount == 0m)
                 continue;
 
-            decimal? quantity = IsDaily(allowance.Frequency)
-                ? await _workingCalendar.CountWorkingDaysForEmployeeAsync(
-                    employeeId,
-                    periodStart,
-                    periodEnd,
-                    cancellationToken
-                )
-                : null;
+            decimal? quantity = IsDaily(allowance.Frequency) ? amount / allowance.Amount : null;
 
             allowanceLines.Add(
                 new AllowanceBreakdownLine(
@@ -803,6 +827,7 @@ public sealed class PayrollCalculationService
                 deduction.Amount,
                 deduction.Frequency,
                 deduction.EffectiveFrom,
+                deduction.EffectiveTo,
                 employeeId,
                 periodStart,
                 periodEnd,
@@ -811,14 +836,7 @@ public sealed class PayrollCalculationService
             if (amount == 0m)
                 continue;
 
-            decimal? quantity = IsDaily(deduction.Frequency)
-                ? await _workingCalendar.CountWorkingDaysForEmployeeAsync(
-                    employeeId,
-                    periodStart,
-                    periodEnd,
-                    cancellationToken
-                )
-                : null;
+            decimal? quantity = IsDaily(deduction.Frequency) ? amount / deduction.Amount : null;
 
             deductionLines.Add(
                 new DeductionBreakdownLine(
@@ -1000,8 +1018,8 @@ public sealed class PayrollCalculationService
         {
             var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
                 employeeId,
-                start,
-                end,
+                allowance.EffectiveFrom.Date > start.Date ? allowance.EffectiveFrom : start,
+                allowance.EffectiveTo is { } allowanceEnd && allowanceEnd.Date < end.Date ? allowanceEnd : end,
                 cancellationToken
             );
 
@@ -1027,6 +1045,7 @@ public sealed class PayrollCalculationService
         decimal amount,
         string frequency,
         DateTime effectiveFrom,
+        DateTime? effectiveTo,
         long employeeId,
         DateTime start,
         DateTime end,
@@ -1040,8 +1059,8 @@ public sealed class PayrollCalculationService
         {
             var workingDays = await _workingCalendar.CountWorkingDaysForEmployeeAsync(
                 employeeId,
-                start,
-                end,
+                effectiveFrom.Date > start.Date ? effectiveFrom : start,
+                effectiveTo is { } deductionEnd && deductionEnd.Date < end.Date ? deductionEnd : end,
                 cancellationToken
             );
 
@@ -1147,13 +1166,8 @@ public sealed class PayrollCalculationService
         if (employee == null)
             return new UnpaidLeaveResult(0m, 0m);
 
-        var userIds = await _context
-            .Users.Where(x => x.EmployeeId == employeeId)
-            .Select(x => x.Id.ToString())
-            .ToListAsync(cancellationToken);
-
-        if (userIds.Count == 0)
-            return new UnpaidLeaveResult(0m, 0m);
+        var userIds = _context.Users.Where(row => row.EmployeeId == employeeId)
+            .Select(row => row.Id.ToString());
 
         var applications = await _context
             .LeaveApplications.Where(x =>

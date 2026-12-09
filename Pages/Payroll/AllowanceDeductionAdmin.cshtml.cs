@@ -37,30 +37,29 @@ public class AllowanceDeductionAdminModel : PageModel
     {
         if (_navigation?.IsDatabaseDriven == true)
         {
-            var access =
-                await _navigation.GetModuleAccessAsync(
-                    User,
-                    "allowance-deduction-admin",
-                    HttpContext.RequestAborted
-                )
-                ?? await _navigation.GetModuleAccessAsync(
-                    User,
-                    "allowances-deductions",
-                    HttpContext.RequestAborted
-                );
-            if (access == null)
+            var access = await _navigation.GetModuleAccessAsync(User, "allowance-deduction-admin", HttpContext.RequestAborted)
+                ?? await _navigation.GetModuleAccessAsync(User, "allowances-deductions", HttpContext.RequestAborted);
+            var handler = handlerContext.HandlerMethod?.MethodInfo.Name;
+            var allowed = access != null && (!HttpMethods.IsPost(Request.Method) || access.IsSystemAccount ||
+                handler switch
+                {
+                    "OnPostAddAllowanceAsync" or "OnPostAddDeductionAsync" or "OnPostBulkAddAsync" => access.CanCreate,
+                    "OnPostDeactivateAllowanceAsync" or "OnPostDeactivateDeductionAsync" or "OnPostDeactivateGeneralAsync" => access.CanDelete,
+                    "OnPostUpdateAllowanceAsync" or "OnPostUpdateDeductionAsync" or "OnPostSyncGeneralAsync" => access.CanEdit,
+                    "OnPostSaveGeneralAsync" => (await Request.ReadFormAsync(HttpContext.RequestAborted))["id"].ToString() is "" or "0"
+                        ? access.CanCreate : access.CanEdit,
+                    _ => false
+                });
+            if (!allowed)
             {
                 handlerContext.Result = Forbid();
                 return;
             }
         }
-        else
+        else if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
         {
-            if (!User.IsInRole("HR_MANAGER") && !User.IsInRole("SUPER_ADMIN"))
-            {
-                handlerContext.Result = Forbid();
-                return;
-            }
+            handlerContext.Result = Forbid();
+            return;
         }
         await next();
     }
@@ -113,6 +112,9 @@ public class AllowanceDeductionAdminModel : PageModel
     // ============================================================
     // PAGE LOAD
     // ============================================================
+
+    private IQueryable<Employee> CompanyEmployees =>
+        _context.Employees.Where(e => e.CompanyId == _companyContext.RequireCompanyId() && e.DeletedAt == null);
 
     public async Task OnGetAsync()
     {
@@ -1168,8 +1170,7 @@ public class AllowanceDeductionAdminModel : PageModel
     /// <summary>Active employees of the company that the item covers.</summary>
     private async Task<List<long>> ResolveGeneralTargetsAsync(GeneralPayrollItem item)
     {
-        var query = _context
-            .Employees.AsNoTracking()
+        var query = CompanyEmployees.AsNoTracking()
             .Where(e => e.CompanyId == item.CompanyId && e.DeletedAt == null && e.IsActive);
 
         if (item.Scope == "Departments")

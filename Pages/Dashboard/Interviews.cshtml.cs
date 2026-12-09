@@ -16,7 +16,7 @@ namespace HrmsLogin.Pages.Dashboard;
 [Authorize]
 public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service, RecruitmentSecurity security,
     INavigationPermissionService navigation, ICompanyTimeService clock, IDataProtectionProvider protection,
-    PersonalDataProtector personal, IRecruitmentFileStorage? files = null) : PageModel
+    PersonalDataProtector personal, IRecruitmentFileStorage? files = null, RecruitmentSettings? settings = null) : PageModel
 {
     public RoleDashboardDefinition Definition { get; private set; } = null!;
     public ModuleAccess Access { get; private set; } = null!;
@@ -179,6 +179,7 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
 
         if (!Schedule.Id.HasValue && string.Equals(scheduleAction, "invite", StringComparison.OrdinalIgnoreCase))
         {
+            _ = settings?.PublicUrl("/Recruitment/InterviewSchedule");
             Schedule.Status = "PENDING_SLOT_SELECTION";
             if (Schedule.RoundNo < 1) Schedule.RoundNo = 1;
             var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Zone);
@@ -186,7 +187,8 @@ public sealed class InterviewsModel(HrmsDbContext db, RecruitmentService service
             Schedule.ScheduledEnd = Schedule.ScheduledStart.AddMinutes(30);
             Id = await service.SaveAsync("interviews", Schedule, ct);
             var token = await service.CreateInterviewBookingTokenAsync(Id.Value, protection, ct);
-            var bookingUrl = Url.Page("/Recruitment/InterviewSchedule", null, new { token }, Request.Scheme) ?? $"/Recruitment/InterviewSchedule?token={Uri.EscapeDataString(token)}";
+            var relativePath = $"/Recruitment/InterviewSchedule?token={Uri.EscapeDataString(token)}";
+            var bookingUrl = settings != null ? settings.PublicUrl(relativePath) : relativePath;
             await service.ResendInterviewBookingInvitationAsync(Id.Value, bookingUrl, ct);
             Mode = "view";
             Message = Loc.T("Interview self-scheduling invitation sent to candidate.");

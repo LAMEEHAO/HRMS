@@ -19,7 +19,7 @@ public sealed class RecruitmentPublicValidationTests
     {
         FullName = "Test Applicant", PersonalEmail = "applicant@example.test", MobileNo = "+60123456789",
         Address = "Current address", IdentityNumber = "900101-14-1234", DateOfBirth = new DateOnly(1990, 1, 1),
-        BankId = 1, BankAccountNumber = "1234567890",
+        BankId = 1, BankAccountNumber = "1234567890", BankAccountHolderName = "Test Applicant",
         DataConsent = true, InformationDeclaration = true,
         EmergencyContacts = [new() { ContactName = "Test Contact", RelationshipId = 1, ContactNo = "+60123456780" }],
         TechnicalRatings = new() { Programming = 8, DatabaseProgramming = 7, MobileAppProgramming = 6, CrystalReportDesign = 5, OvertimeTolerance = 8 }

@@ -1161,6 +1161,11 @@
             <div class="settings-section">
                 <h3>@L["Tabung Haji Deduction"]</h3>
 
+                <label class="setting-label">
+                    <input asp-for="Input.TabungHajiEnabled" disabled="@(!Model.CanEdit)" />
+                    @L["Enable Tabung Haji deductions"]
+                </label>
+
                 <p class="text-muted">
                     @L["A salary deduction paid into the employee's Tabung Haji account. It is an employee deduction only (no employer contribution). These are the company defaults; each enrolled employee can have their own amount or percentage."]
                 </p>

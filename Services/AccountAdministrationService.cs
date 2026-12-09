@@ -11,7 +11,8 @@ public sealed class AccountAdministrationService(
     ICurrentCompanyContext company,
     ICompanyTimeService companyTime,
     IHrmsAuditWriter audit,
-    PasswordLinkService? passwordLinks = null)
+    PasswordLinkService? passwordLinks = null,
+    ApprovalNotifier? approvalNotifier = null)
 {
     /// <summary>
     /// Emails a fresh 48-hour setup link to the login email stored on the account of an employee
@@ -93,6 +94,10 @@ public sealed class AccountAdministrationService(
         audit.Record("UserAccount", AuditAction.Update, account.Id,
             enabled ? "Login account enabled by an administrator." : "Login account disabled by an administrator.",
             new { employeeId, companyId, before, after = new { account.IsActive, account.LockedAt, account.FailedLoginAttempts } });
+        if (!enabled)
+            await ApprovalFlowService.ReassignUnavailableApproversAsync(
+                db, audit, approvalNotifier, [account.Id], cancellationToken);
+
         await db.SaveChangesAsync(cancellationToken);
     }
 

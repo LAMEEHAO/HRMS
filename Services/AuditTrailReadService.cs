@@ -121,7 +121,8 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
             var start = Boundary(activityDay, zone);
             var end = Boundary(activityDay.AddDays(1), zone);
             query = query.Where(a => a.CreatedAt >= start && a.CreatedAt < end);
-            total = await query.CountAsync(ct);
+            total = days.FirstOrDefault(day => day.Date == activityDay)?.Count
+                ?? await query.CountAsync(ct);
         }
         var pageSize = filter.PageSize;
         var last = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
@@ -170,7 +171,8 @@ public sealed class AuditTrailReadService(HrmsDbContext db, INavigationPermissio
         // All interpolated SQL fragments below come from this closed catalog, never request input.
         // JSON company keys must be unique, numeric, positive and agree with the recorded tenant.
         var types = (global ? AuditTrailCatalog.GlobalTypes : module.EntityTypes).Select(t => "N'" + t.Replace("'", "''") + "'");
-        var source = "a.entity_type IN (" + string.Join(",", types) + ")";
+        var source = "a.entity_type IN (" + string.Join(",", types) + ")"
+            + (global ? " AND a.company_id IS NULL" : " AND (a.company_id=@tenant OR a.company_id IS NULL)");
         if (module.Code == "SYSTEM_AUDIT_TRAIL")
         {
             // A setup actor can administer another scope. Never assign a target-company setting to the actor's tenant.

@@ -17,6 +17,8 @@ public static class ModuleCatalogPolicy
         "EMPLOYEE_NEW_HIRE",
         // Own company assignments are always available, like the company chooser.
         "MY_COMPANIES",
+        // The unused self-service tax-relief page was removed. Keep historic grants.
+        "MY_TAX_RELIEFS",
         // Consolidated into My Team > Employee List; retain rows and grants for history.
         "TEAM_EMPLOYMENT_INFORMATION",
         "TEAM_CONTACT_INFORMATION",

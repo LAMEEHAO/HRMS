@@ -23,7 +23,8 @@ public sealed class SystemParameterSetupModel(
     ISystemParameterService parameters,
     IHrmsAuditWriter audit,
     ICompanyEmailSettingsService? companyEmailSettings = null,
-    IHrmsEmailSender? emailSender = null) : PageModel
+    IHrmsEmailSender? emailSender = null,
+    ISettingsCacheSignal? settingsCacheSignal = null) : PageModel
 {
     private string _roleCode = string.Empty;
 
@@ -381,6 +382,7 @@ public sealed class SystemParameterSetupModel(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            settingsCacheSignal?.Invalidate();
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -455,6 +457,7 @@ public sealed class SystemParameterSetupModel(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            settingsCacheSignal?.Invalidate();
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -510,6 +513,7 @@ public sealed class SystemParameterSetupModel(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            settingsCacheSignal?.Invalidate();
             SuccessMessage = Loc.T("{0} now inherits the Global value.", Loc.T(parameter.Name));
         }
         catch (DbUpdateConcurrencyException)

@@ -2,8 +2,11 @@ using System.Data;
 using System.Data.Common;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Options;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 
@@ -16,7 +19,14 @@ public sealed record AppearanceState(string Mode, string CompanyDefault, bool Ha
     public static bool IsMode(string? value) => value is not null && Modes.Contains(value);
 }
 
-public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService companyTime, ILogger<AppearanceService> logger)
+public sealed class AppearanceService(
+    HrmsDbContext db,
+    ICompanyTimeService companyTime,
+    ILogger<AppearanceService> logger,
+    IMemoryCache? cache = null,
+    INavigationCacheSignal? navigationCacheSignal = null,
+    ISettingsCacheSignal? settingsCacheSignal = null,
+    IOptions<NavigationOptions>? navigationOptions = null)
 {
     public const string ChangeAction = "appearance.change";
 
@@ -25,10 +35,21 @@ public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService comp
         if (user.GetCompanyId() is not { } companyId || !TryGetUserId(user, out var userId))
             return new(AppearanceState.Light, AppearanceState.Light, false, false);
 
+        var cacheSeconds = navigationOptions?.Value.CacheSeconds ?? 60;
+        var cacheKey = cache is not null && cacheSeconds > 0
+            ? $"hrms:appearance:nv{navigationCacheSignal?.Version ?? 0}:sv{settingsCacheSignal?.Version ?? 0}:{companyId}:{userId}"
+            : null;
+        if (cacheKey is not null && cache!.TryGetValue(cacheKey, out AppearanceState? cachedState) && cachedState is not null)
+        {
+            return cachedState;
+        }
+
         var canChange = false;
+        var permissionOk = false;
         try
         {
             canChange = await CanChangeAsync(userId, companyId, ct);
+            permissionOk = true;
         }
         catch (SqlException ex)
         {
@@ -37,7 +58,7 @@ public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService comp
         var companyDefault = AppearanceState.Light;
         string? personalMode = null;
 
-        await WithConnectionAsync(async connection =>
+        var queryOk = await WithConnectionAsync(async connection =>
         {
             await using var command = connection.CreateCommand();
             command.CommandText = """
@@ -58,7 +79,12 @@ public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService comp
             return true;
         }, ct);
 
-        return new(personalMode ?? companyDefault, companyDefault, personalMode is not null, canChange);
+        var result = new AppearanceState(personalMode ?? companyDefault, companyDefault, personalMode is not null, canChange);
+        if (cacheKey is not null && permissionOk && queryOk == true)
+        {
+            cache!.Set(cacheKey, result, TimeSpan.FromSeconds(Math.Clamp(cacheSeconds, 1, 300)));
+        }
+        return result;
     }
 
     public async Task<bool> CanChangeAsync(long userId, long companyId, CancellationToken ct)
@@ -85,6 +111,26 @@ public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService comp
                 && module.WorkspaceScope == "COMPANY" && module.IsActive && module.DeletedAt == null
             select grant.Id
         ).AnyAsync(ct);
+    }
+
+    public async Task<bool> CanChangeCompanyDefaultAsync(long userId, long companyId, CancellationToken ct)
+    {
+        var today = await companyTime.GetTodayForCompanyAsync(db.CompanyAuthorizationEnabled ? null : companyId, ct);
+        const string developer = "SYSTEM_DEVELOPER";
+        if (db.CompanyAuthorizationEnabled)
+        {
+            return await db.PlatformUserRoles.AsNoTracking().AnyAsync(member =>
+                member.UserId == userId && member.User.IsActive && member.User.DeletedAt == null
+                && member.User.LockedAt == null && member.Role.IsActive && member.Role.DeletedAt == null
+                && member.Role.RoleCode == developer
+                && member.ValidFrom <= today && (member.ValidUntil == null || member.ValidUntil >= today), ct);
+        }
+
+        return await db.UserRoles.AsNoTracking().AnyAsync(member =>
+            member.UserId == userId && member.User.IsActive && member.User.DeletedAt == null
+            && member.User.LockedAt == null && member.Role.IsActive && member.Role.DeletedAt == null
+            && member.Role.RoleCode == developer
+            && member.ValidFrom <= today && (member.ValidUntil == null || member.ValidUntil >= today), ct);
     }
 
     public Task<bool?> SaveAsync(long companyId, long? userId, string mode, CancellationToken ct) =>
@@ -119,6 +165,7 @@ public sealed class AppearanceService(HrmsDbContext db, ICompanyTimeService comp
             command.Parameters.Add(new SqlParameter("@appearance", SqlDbType.VarChar, 8) { Value = mode });
             var saved = (await command.ExecuteScalarAsync(ct)) as bool?;
             await transaction.CommitAsync(ct);
+            settingsCacheSignal?.Invalidate();
             return saved;
         }, ct);
 

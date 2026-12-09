@@ -1,8 +1,14 @@
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using HrmsLogin.Models;
+using HrmsLogin.Pages.Accounting;
 using HrmsLogin.Pages.Leave.LeaveSetup;
+using HrmsLogin.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace HRMS.Tests;
@@ -23,6 +29,57 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         await using var reader=await cmd.ExecuteReaderAsync();await reader.ReadAsync();
         return reader.GetDecimal(reader.GetOrdinal("EntitlementDays"));
     }
+    [Theory]
+    [InlineData(AccDocTypes.PurchaseOrder, "Issued", "receive", "Received", "Record goods received")]
+    [InlineData(AccDocTypes.SalesOrder, "Draft", "confirm", "Confirmed", "Create delivery order")]
+    [InlineData(AccDocTypes.VendorBill, "Draft", "post", "Posted", null)]
+    [InlineData(AccDocTypes.SalesInvoice, "Draft", "issue", "Issued", null)]
+    public async Task Accounting_transitions_leave_stock_movements_to_explicit_actions(
+        string docType, string originalStatus, string action, string finalStatus, string? guidance)
+    {
+        await using var db = fixture.NewContext();
+        var company = new Company
+        {
+            CompanyCode = "ACC" + Guid.NewGuid().ToString("N")[..8],
+            CompanyName = "Accounting regression fixture", IsActive = true
+        };
+        db.Add(company);
+        await db.SaveChangesAsync();
+        var contact = new AccContact { CompanyId = company.Id, Name = "Test contact", IsCustomer = true, IsSupplier = true };
+        var item = new AccItem { CompanyId = company.Id, Code = "ITEM", Name = "Test stock item", TracksStock = true };
+        db.AddRange(contact, item);
+        await db.SaveChangesAsync();
+        var document = new AccDocument
+        {
+            CompanyId = company.Id, DocType = docType, DocNo = "TEST-001", ContactId = contact.Id,
+            Status = originalStatus, Total = 100m,
+            Lines = [new() { ItemId = item.Id, LineNumber = 1, Description = item.Name, Quantity = 1m, UnitPrice = 100m }]
+        };
+        db.Add(document);
+        await db.SaveChangesAsync();
+
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new(ClaimTypes.Role, "HR_MANAGER"), new(CompanyClaims.CompanyId, company.Id.ToString())],
+                "accounting-fixture"))
+        };
+        var context = new CurrentCompanyContext(new HttpContextAccessor { HttpContext = http });
+        var page = new DocumentModel(db, context, null!, null!, NullLogger<DocumentModel>.Instance)
+        {
+            Id = document.Id,
+            PageContext = new PageContext { HttpContext = http }
+        };
+
+        Assert.IsType<RedirectToPageResult>(await page.OnPostTransitionAsync(action, null));
+        Assert.True(page.IsSuccess);
+        if (guidance != null)
+            Assert.Contains(guidance, page.Message);
+        Assert.Equal(finalStatus, (await db.AccDocuments.AsNoTracking().SingleAsync(d => d.Id == document.Id)).Status);
+        Assert.False(await db.AccStockDocuments.AnyAsync(d => d.CompanyId == company.Id));
+        Assert.False(await db.AccStockMovements.AnyAsync(m => m.CompanyId == company.Id));
+    }
+
     [Fact]
     public async Task Rule_changes_deny_users_without_saved_edit_rights_before_accessing_records()
     {
@@ -61,6 +118,23 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         await svc.EnsureBalancesAsync(e.Id,2026);
         Assert.NotEmpty(await svc.GetBalancesAsync(e.Id,2026));
 
+        var monthly = new LeaveType
+        {
+            CompanyId = c.Id, Name = "Monthly accrual verification", DefaultDays = 12,
+            IsPaid = true, IsActive = true, AccrualMethod = "Monthly",
+            EntitlementBasis = "Annual", AccrualSchedule = "EmploymentAnniversary"
+        };
+        db.LeaveTypes.Add(monthly);
+        await db.SaveChangesAsync();
+        for (var replay = 0; replay < 2; replay++)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"EXEC dbo.usp_EnsureLeaveBalances @Year = {2021}, @EmployeeId = {e.Id}, @CompanyId = {c.Id}");
+            var balance = await db.LeaveBalances.AsNoTracking().SingleAsync(b =>
+                b.EmployeeID == e.Id && b.LeaveTypeID == monthly.LeaveTypeID && b.Year == 2021);
+            Assert.Equal(12m, balance.TotalDays);
+        }
+
         t.CarryForwardAllowed = true;
         t.MaxCarryForwardDays = 5;
         var previous = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.Year == 2026);
@@ -75,9 +149,10 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         await db.SaveChangesAsync();
 
         await svc.EnsureBalancesAsync(e.Id, 2027);
-        var next = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.Year == 2027);
+        var next = await db.LeaveBalances.SingleAsync(b => b.EmployeeID == e.Id && b.LeaveTypeID == t.LeaveTypeID && b.Year == 2027);
         Assert.Equal(0, next.CarriedForwardDays);
         Assert.Equal(8, next.ForfeitedDays);
+        var originalTotal = next.TotalDays;
 
         var election = new LeaveCarryForwardElection
         {
@@ -97,6 +172,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         await db.Entry(next).ReloadAsync();
         Assert.Equal(5, next.CarriedForwardDays);
         Assert.Equal(3, next.ForfeitedDays);
+        Assert.Equal(originalTotal + 5m, next.TotalDays);
 
         election.Choice = "Forfeit";
         await db.SaveChangesAsync();
@@ -105,6 +181,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         await db.Entry(next).ReloadAsync();
         Assert.Equal(0, next.CarriedForwardDays);
         Assert.Equal(8, next.ForfeitedDays);
+        Assert.Equal(originalTotal, next.TotalDays);
         Assert.Equal(1,await db.Modules.CountAsync(x=>x.RouteSlug=="acc-delivery-orders"));
         Assert.True(await db.Modules.AnyAsync(x=>x.ModuleCode=="LEGACY_ACC_DO"));
         Assert.Equal(1,await db.Employees.CountAsync(x=>x.Id==e.Id));

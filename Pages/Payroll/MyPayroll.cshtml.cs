@@ -46,8 +46,11 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
         if (employeeId == null)
             return Forbid();
 
+        var companyId = User.GetCompanyId();
         CurrentBatch = await context
-            .PayrollRuns.OrderByDescending(x => x.PayrollRunID)
+            .PayrollRuns.Where(x => x.CompanyId == companyId)
+            .Where(x => context.PayrollItems.Any(item => item.PayrollRunId == x.PayrollRunID && item.EmployeeId == employeeId.Value && !item.IsExcluded))
+            .OrderByDescending(x => x.PayrollRunID)
             .FirstOrDefaultAsync();
         if (CurrentBatch == null)
             return Page();
@@ -132,8 +135,10 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
                 Loc.T("Select at least one section and describe the issue (max 2000 characters).");
             return RedirectToPage();
         }
+        var companyId = User.GetCompanyId();
         var record = await context.PayrollItems.FirstOrDefaultAsync(x =>
-            x.Id == recordId && x.EmployeeId == employeeId.Value
+            x.Id == recordId && x.EmployeeId == employeeId.Value && !x.IsExcluded
+            && context.PayrollRuns.Any(run => run.PayrollRunID == x.PayrollRunId && run.CompanyId == companyId)
         );
         if (record == null)
             return NotFound();
@@ -163,14 +168,14 @@ public class MyPayrollModel(HrmsDbContext context, PayrollCalculationService cal
         return RedirectToPage();
     }
 
-    private async Task<int?> GetCurrentEmployeeIdAsync()
+    private async Task<long?> GetCurrentEmployeeIdAsync()
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return null;
-        var employeeId = await context
-            .Users.Where(u => u.Id == userId)
-            .Select(u => u.EmployeeId)
-            .FirstOrDefaultAsync();
-        return employeeId.HasValue ? checked((int)employeeId.Value) : null;
+        if (User.GetCompanyId() is not { } companyId) return null;
+        return await context.Users
+            .Where(u => u.Id == userId && u.IsActive && u.DeletedAt == null &&
+                context.Employees.Any(e => e.Id == u.EmployeeId && e.CompanyId == companyId && e.DeletedAt == null))
+            .Select(u => u.EmployeeId).FirstOrDefaultAsync();
     }
 }

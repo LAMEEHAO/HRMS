@@ -118,6 +118,7 @@ public sealed class RoleDashboardCatalog : IRoleDashboardCatalog
 /// </summary>
 public static class RetiredModuleSlugs
 {
+    public const string MyTaxReliefs = "my-tax-reliefs";
     // These former placeholders reuse the existing team-only directory, never company scope.
     public static bool IsTeamProfile(string? slug) => string.Equals(slug, "team-employment-information", StringComparison.OrdinalIgnoreCase)
         || string.Equals(slug, "team-contact-information", StringComparison.OrdinalIgnoreCase);

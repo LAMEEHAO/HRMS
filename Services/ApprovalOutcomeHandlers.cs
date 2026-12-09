@@ -88,9 +88,8 @@ public sealed class LeaveApprovalOutcomeHandler(
     )
     {
         var application = await db.LeaveApplications.FirstOrDefaultAsync(
-            x => x.Id == (int)request.EntityId,
-            ct
-        );
+            x => x.Id == (int)request.EntityId && x.UserId == request.ApplicantUserId.ToString()
+                && (x.CompanyId == null || x.CompanyId == request.CompanyId), ct);
         if (application == null)
             return Loc.T("The leave application no longer exists.");
         if (application.Status != "Pending")
@@ -104,42 +103,37 @@ public sealed class LeaveApprovalOutcomeHandler(
             return null;
         }
 
-        var employee = await db.Employees.FirstOrDefaultAsync(
-            e => e.Id == request.ApplicantEmployeeId,
-            ct
-        );
-        if (employee == null)
-            return Loc.T("Unable to determine the employee for this leave application.");
+        var employee = await db.Employees.AsNoTracking().FirstOrDefaultAsync(
+            e => e.Id == request.ApplicantEmployeeId && e.CompanyId == request.CompanyId && e.DeletedAt == null, ct);
+        return employee == null
+            ? Loc.T("Unable to determine the employee for this leave application.")
+            : await ApplyApprovedLeaveAsync(db, calendar, new LeaveYearService(db), application, employee, ct);
+    }
 
-        // Paid or unpaid is decided by the leave type's IsPaid flag (the same flag payroll uses to
-        // deduct unpaid leave), not by a type called "Unpaid Leave".
-        var types = await db
-            .LeaveTypes.AsNoTracking()
-            .Where(t => t.CompanyId == employee.CompanyId)
-            .ToListAsync(ct);
-        bool SameName(LeaveType t) =>
-            string.Equals(
-                t.Name.Trim(),
-                application.LeaveType.Trim(),
-                StringComparison.OrdinalIgnoreCase
-            );
-        var leaveType =
-            types.FirstOrDefault(t => t.IsActive && SameName(t)) ?? types.FirstOrDefault(SameName);
-        var isUnpaid =
-            leaveType != null
-                ? !leaveType.IsPaid
-                : application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
+    internal static async Task<string?> ApplyApprovedLeaveAsync(
+        HrmsDbContext db, WorkingCalendarService calendar, LeaveYearService years,
+        LeaveApplication application, Employee employee, CancellationToken ct)
+    {
+        if (await db.LeaveApplications.AnyAsync(other => other.Id != application.Id
+            && other.UserId == application.UserId && other.Status == "Approved"
+            && (other.CompanyId == null || other.CompanyId == employee.CompanyId)
+            && other.FromDate.Date <= application.ToDate.Date && other.ToDate.Date >= application.FromDate.Date, ct))
+            return Loc.T("This application overlaps approved leave.");
 
-        decimal requestedDays;
+        var name = application.LeaveType.Trim();
+        var leaveType = await db.LeaveTypes.AsNoTracking()
+            .Where(t => (t.CompanyId == employee.CompanyId || t.CompanyId == null) && t.Name.Trim() == name)
+            .OrderByDescending(t => t.CompanyId == employee.CompanyId).ThenByDescending(t => t.IsActive)
+            .FirstOrDefaultAsync(ct);
+        var isUnpaid = leaveType != null ? !leaveType.IsPaid : name.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
+        if (!isUnpaid && leaveType == null)
+            return Loc.T("The leave type '{0}' no longer exists.", Loc.T(name));
+
+        Dictionary<int, decimal> daysByYear;
         try
         {
-            requestedDays = await calendar.CalculateLeaveDaysForEmployeeAsync(
-                employee.Id,
-                application.FromDate,
-                application.ToDate,
-                application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
-                ct
-            );
+            daysByYear = await years.WorkingDaysByYearAsync(calendar, employee.CompanyId, employee.Id,
+                application.FromDate, application.ToDate, application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase), ct);
         }
         catch (InvalidOperationException ex)
         {

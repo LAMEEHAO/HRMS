@@ -20,15 +20,24 @@ public class CarryOverModel(
 {
     // HR_MANAGER / SUPER_ADMIN, or anyone given Edit on this module in Access Right Setup.
     private bool _canManage;
+    private bool _canView;
 
     public override async Task OnPageHandlerExecutionAsync(
         PageHandlerExecutingContext handlerContext,
         PageHandlerExecutionDelegate next
     )
     {
-        _canManage = await PayrollPageAccess.HasAsync(
-            navigation, User, "payroll-carry-over", a => a.CanEdit,
-            HttpContext.RequestAborted, "HR_MANAGER", "SUPER_ADMIN");
+        var ct = HttpContext.RequestAborted;
+        if (navigation?.IsDatabaseDriven == true)
+        {
+            var access = await navigation.GetModuleAccessAsync(User, "payroll-carry-over", ct)
+                ?? await navigation.GetModuleAccessAsync(User, "payroll-run", ct);
+            _canView = access != null && (access.IsSystemAccount || access.CanViewSensitive || access.CanEdit);
+            _canManage = access?.IsSystemAccount == true || access?.CanEdit == true;
+        }
+        else
+            _canView = _canManage = await PayrollPageAccess.HasAsync(navigation, User, "payroll-carry-over", _ => true,
+                ct, "HR_MANAGER", "SUPER_ADMIN");
         await next();
     }
 
@@ -47,6 +56,7 @@ public class CarryOverModel(
 
     public async Task<IActionResult> OnGetAsync()
     {
+        if (!_canView) return Forbid();
         var employees = CompanyEmployees();
         Items = await context
             .PayrollCarryOverItems.AsNoTracking()
@@ -95,7 +105,7 @@ public class CarryOverModel(
         // Added now, it belongs to the NEXT payroll run: stamping the latest run keeps an open run
         // from picking it up on Refresh.
         var latestRun = await context
-            .PayrollRuns.OrderByDescending(x => x.PayrollRunID)
+            .PayrollRuns.Where(x => x.CompanyId == companyContext.RequireCompanyId()).OrderByDescending(x => x.PayrollRunID)
             .Select(x => (int?)x.PayrollRunID)
             .FirstOrDefaultAsync();
         context.PayrollCarryOverItems.Add(

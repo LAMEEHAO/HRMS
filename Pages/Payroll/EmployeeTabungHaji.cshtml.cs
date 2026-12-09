@@ -419,6 +419,7 @@ public class EmployeeTabungHajiModel(
         var setting = new EmployeeTabungHajiSetting
         {
             EmployeeId = employeeId,
+            Enabled = true,
             Method = method,
             FixedAmount = fixedAmount.HasValue ? decimal.Round(fixedAmount.Value, 2) : null,
             Percentage = percentage.HasValue ? decimal.Round(percentage.Value, 4) : null,

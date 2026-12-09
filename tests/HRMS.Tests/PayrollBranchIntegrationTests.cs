@@ -14,11 +14,93 @@ using Microsoft.AspNetCore.Http;
 namespace HRMS.Tests;
 public sealed partial class LeavePayrollMergeTests
 {
+    [Fact]
+    public void Pcb_calculation_uses_the_configured_minimum_and_rounding_unit()
+    {
+        var calculator = new PcbCalculator();
+        Assert.Equal(0m, calculator.Calculate(new PcbInput
+        {
+            IsResident = false,
+            GrossNormal = 42m,
+            MinimumAmount = 15m,
+            RoundingUnit = 0.50m
+        }).TotalMtd);
+        Assert.Equal(13m, calculator.Calculate(new PcbInput
+        {
+            IsResident = false,
+            GrossNormal = 42m,
+            MinimumAmount = 5m,
+            RoundingUnit = 0.50m
+        }).TotalMtd);
+    }
+
     private static PayrollRunModel RunPage(HrmsLogin.Data.HrmsDbContext db,long company,INavigationPermissionService? navigation=null)
     {
         var http=Context();return new(db,null!,null!,null!,new CompanyScope(company),navigation)
         {PageContext=new PageContext{HttpContext=http},TempData=new TempDataDictionary(http,new EmptyTempData())};
     }
+    [Fact]
+    public async Task Payroll_batch_inputs_exclude_rejected_and_other_runs_claims_and_preserve_pcb_history()
+    {
+        await using var db = fixture.NewContext();
+        var company = Company();
+        db.Add(company);
+        await db.SaveChangesAsync();
+        var employee = new Employee { CompanyId = company.Id, FullName = "Batch test", IsActive = true };
+        var start = new DateTime(2026, 10, 1);
+        var end = start.AddMonths(1).AddDays(-1);
+        var previousRun = new PayrollRun { CompanyId = company.Id, PayPeriod = "2026-09", Status = "Paid" };
+        var currentRun = new PayrollRun { CompanyId = company.Id, PayPeriod = "2026-10", Status = "Calculated" };
+        db.AddRange(employee, previousRun, currentRun);
+        await db.SaveChangesAsync();
+
+        EmployeeOvertimePay Overtime(decimal amount, string status, int? runId = null) => new()
+        {
+            EmployeeID = employee.Id, OvertimeDate = start, OvertimeType = "Normal",
+            Amount = amount, Status = status, PayrollRunID = runId
+        };
+        EmployeeBonus Bonus(decimal amount, DateTime? approvedAt, int? runId = null, DateTime? rejectedAt = null) => new()
+        {
+            CompanyId = company.Id, EmployeeId = employee.Id, PayPeriod = "2026-10",
+            Amount = amount, ApprovedAt = approvedAt, RejectedAt = rejectedAt, PayrollRunID = runId
+        };
+        db.AddRange(
+            Overtime(10m, "Approved"),
+            Overtime(20m, "Approved", currentRun.PayrollRunID),
+            Overtime(300m, "Approved", previousRun.PayrollRunID),
+            Overtime(400m, "Pending"),
+            Bonus(11m, start),
+            Bonus(22m, start, currentRun.PayrollRunID),
+            Bonus(300m, start, previousRun.PayrollRunID),
+            Bonus(400m, null),
+            Bonus(500m, start, rejectedAt: start),
+            new EmployeeAllowance { EmployeeID = employee.Id, EffectiveFrom = end, Amount = 12m },
+            new EmployeeAllowance { EmployeeID = employee.Id, EffectiveFrom = end.AddDays(1), Amount = 99m },
+            new EmployeeDeduction { EmployeeID = employee.Id, EffectiveFrom = start, Amount = 13m });
+        var prior = new EmployeePcbHistory { EmployeeId = employee.Id, TaxYear = 2026, TaxMonth = 10, MtdPaid = 1m };
+        db.Add(prior);
+        await db.SaveChangesAsync();
+        var service = new PayrollCalculationService(db, new WorkingCalendarService(db), new EpfScheduleService(db));
+
+        var fresh = await service.LoadRunInputsAsync([employee.Id], start, end, null, default);
+        var refresh = await service.LoadRunInputsAsync([employee.Id], start, end, currentRun.PayrollRunID, default);
+        Assert.Equal(10m, fresh.Overtime[employee.Id]);
+        Assert.Equal(11m, fresh.Bonuses[employee.Id]);
+        Assert.Equal(30m, refresh.Overtime[employee.Id]);
+        Assert.Equal(33m, refresh.Bonuses[employee.Id]);
+        Assert.Equal(12m, Assert.Single(refresh.Allowances[employee.Id]).Amount);
+        Assert.Equal(13m, Assert.Single(refresh.Deductions[employee.Id]).Amount);
+
+        await service.SavePcbHistoriesAsync(currentRun.PayrollRunID,
+            [new EmployeePcbHistory { EmployeeId = employee.Id, TaxYear = 2026, TaxMonth = 10, MtdPaid = 42m }], default);
+        await db.SaveChangesAsync();
+        var history = await db.Set<EmployeePcbHistory>().AsNoTracking()
+            .SingleAsync(row => row.EmployeeId == employee.Id && row.TaxYear == 2026 && row.TaxMonth == 10);
+        Assert.Equal(prior.Id, history.Id);
+        Assert.Equal(currentRun.PayrollRunID, history.PayrollRunId);
+        Assert.Equal(42m, history.MtdPaid);
+    }
+
     [Fact]
     public async Task Opening_payroll_does_not_recalculate_save_or_lock_any_payroll_items()
     {

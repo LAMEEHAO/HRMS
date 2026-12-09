@@ -565,9 +565,9 @@ public class EpfSchedulesModel : PageModel
             ModuleKey,
             HttpContext.RequestAborted
         );
-        if (access == null || (requireEdit && !access.CanEdit))
+        if (access == null || (requireEdit && !(access.IsSystemAccount && access.CanEdit)))
             return Forbid();
-        CanEdit = access.CanEdit;
+        CanEdit = access.IsSystemAccount && access.CanEdit;
         return null;
     }
 

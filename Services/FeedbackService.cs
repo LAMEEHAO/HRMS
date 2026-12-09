@@ -3,7 +3,10 @@ using System.Data;
 using System.Text.Json;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Options;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 public sealed record FeedbackAnswer(int? Rating, string? Comment);
@@ -28,7 +31,13 @@ public sealed class FeedbackTask
     public string Employee { get; init; } = "";
     public string Reviewer { get; init; } = "";
 }
-public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization authorization, IHrmsAuditWriter audit, ICompanyTimeService time)
+public sealed class FeedbackService(
+    HrmsDbContext db,
+    AppraisalAuthorization authorization,
+    IHrmsAuditWriter audit,
+    ICompanyTimeService time,
+    IMemoryCache? cache = null,
+    IOptions<NavigationOptions>? navigationOptions = null)
 {
     public static readonly string[] Perspectives = ["PEER", "MANAGER", "DIRECT_REPORT", "COLLABORATOR"];
     public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json)!;
@@ -39,15 +48,17 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
             throw new UnauthorizedAccessException();
         return actor;
     }
-    public async Task<int> Pending(CancellationToken ct)
+    public Task<int> Pending(CancellationToken ct) => Pending(ct, skipReadyCheck: false);
+
+    public async Task<int> Pending(CancellationToken ct, bool skipReadyCheck)
     {
-        if (!db.CompanyAuthorizationEnabled || !await Ready(ct)) return 0;
+        if (!db.CompanyAuthorizationEnabled || (!skipReadyCheck && !await Ready(ct))) return 0;
         var count = 0;
         foreach (var (slug, kind) in new[] { ("assigned-peer-reviews", "PEER"), ("assigned-360-reviews", "360") })
         {
             AppraisalActor actor;
             try { actor = await Access(slug, ct); } catch (UnauthorizedAccessException) { continue; }
-            if (!actor.Access.CanEdit || !await db.Employees.AnyAsync(e => e.Id == actor.EmployeeId && e.CompanyId == actor.CompanyId && e.IsActive && e.DeletedAt == null, ct)) continue;
+            if (!actor.Access.CanEdit) continue;
             count += await (from a in db.Set<FeedbackAssignment>() join r in db.Set<FeedbackRound>() on a.RoundId equals r.Id
                             where r.CompanyId == actor.CompanyId && r.Kind == kind && r.State == "OPEN" && a.ReviewerId == actor.EmployeeId && a.SubmittedAt == null select a.Id).CountAsync(ct);
         }
@@ -69,8 +80,22 @@ public sealed class FeedbackService(HrmsDbContext db, AppraisalAuthorization aut
         var actor = await Hr("view", ct);
         return await db.Set<AppraisalCycle>().AsNoTracking().Where(c => c.CompanyId == actor.CompanyId && c.DeletedAt == null && c.WorkflowVersion == 2 && (includeClosed || c.IsActive) && (includeClosed || c.WorkflowState != "CLOSED")).OrderByDescending(c => c.PeriodStart).ToListAsync(ct);
     }
-    public async Task<bool> Ready(CancellationToken ct) =>
-        await db.Database.SqlQueryRaw<int>("SELECT CASE WHEN OBJECT_ID('dbo.feedback_summaries','U') IS NOT NULL AND ISNULL(COL_LENGTH('dbo.feedback_rounds','row_version'),0)=8 AND ISNULL(COL_LENGTH('dbo.feedback_assignments','row_version'),0)=8 AND ISNULL(COL_LENGTH('dbo.feedback_summaries','row_version'),0)=8 AND (SELECT COUNT(*) FROM sys.triggers WHERE name IN ('TR_feedback_round_guard','TR_feedback_assignment_guard','TR_feedback_summary_immutable','TR_feedback_summary_release_guard') AND is_disabled=0)=4 THEN 1 ELSE 0 END AS Value").SingleAsync(ct) == 1;
+    public async Task<bool> Ready(CancellationToken ct)
+    {
+        var cacheSeconds = navigationOptions?.Value.CacheSeconds ?? 60;
+        const string cacheKey = "hrms:feedback-ready";
+        if (cache is not null && cacheSeconds > 0 && cache.TryGetValue(cacheKey, out bool cachedReady))
+        {
+            return cachedReady;
+        }
+
+        var ready = await db.Database.SqlQueryRaw<int>("SELECT CASE WHEN OBJECT_ID('dbo.feedback_summaries','U') IS NOT NULL AND ISNULL(COL_LENGTH('dbo.feedback_rounds','row_version'),0)=8 AND ISNULL(COL_LENGTH('dbo.feedback_assignments','row_version'),0)=8 AND ISNULL(COL_LENGTH('dbo.feedback_summaries','row_version'),0)=8 AND (SELECT COUNT(*) FROM sys.triggers WHERE name IN ('TR_feedback_round_guard','TR_feedback_assignment_guard','TR_feedback_summary_immutable','TR_feedback_summary_release_guard') AND is_disabled=0)=4 THEN 1 ELSE 0 END AS Value").SingleAsync(ct) == 1;
+        if (cache is not null && cacheSeconds > 0 && ready)
+        {
+            cache.Set(cacheKey, true, TimeSpan.FromSeconds(Math.Clamp(cacheSeconds, 1, 300)));
+        }
+        return ready;
+    }
     public async Task<AppraisalActor> Hr(string right, CancellationToken ct)
     {
         var actor = await Access("appraisal-360", ct);

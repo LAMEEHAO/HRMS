@@ -602,7 +602,7 @@ await using (
                 BranchId = branch,
                 PositionId = position.Id,
                 SuperiorId = alternate,
-                EffectiveDate = EmployeeLifecycleService.Today.AddDays(-2),
+                EffectiveDate = await lifecycle.TodayAsync(ct),
                 ReasonId = changeReason,
                 AcknowledgeWarning = true,
             },
@@ -649,7 +649,7 @@ await using (
             EmployeeId = emp.Id,
             RowVersion = Convert.ToBase64String(emp.RowVersion),
             NoticeDate = EmployeeLifecycleService.Today.AddDays(-3),
-            LastWorkingDate = EmployeeLifecycleService.Today.AddDays(-1),
+            LastWorkingDate = await lifecycle.TodayAsync(ct),
             ExitTypeId = exitType,
             ReasonId = exitReason,
         };
@@ -671,7 +671,7 @@ await using (
             "exit closes assignment"
         );
         input.RowVersion = Convert.ToBase64String(exited.RowVersion);
-        input.EffectiveDate = EmployeeLifecycleService.Today;
+        input.EffectiveDate = await lifecycle.TodayAsync(ct);
         input.BranchId = branch;
         input.PositionId = position.Id;
         input.SuperiorId = superior;

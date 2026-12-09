@@ -76,7 +76,7 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
                 await EnsureLoginEmailFreeAsync(login.Email, ct);
             }
 
-            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct, isInteractiveOnboarding);
+            var (status, position, joined, probationEnd, confirmation) = await ValidateEmploymentAsync(input, today, ct);
 
             var icCiphertext = options?.Identity?.Ciphertext ?? protector.Encrypt(plan.Identity);
             var icBlindIndex = options?.Identity?.BlindIndex ?? (plan.Identity != null ? protector.BlindIndex(plan.Identity) : null);
@@ -98,22 +98,13 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             var salaryType = await lifecycle.ReferenceAsync("SALARY_TYPE", "MONTHLY", ct);
             var warning = await lifecycle.HeadcountWarningAsync(position.Id, null, ct);
             var isActive = EmployeeLifecycleService.ActiveStatus(status.ValueCode);
-            var previousLeaders = isInteractiveOnboarding && isActive && employment.SuperiorId == null
-                ? await db.Employees
-                    .Where(x => x.CompanyId == lifecycle.CompanyId && x.IsActive && x.DeletedAt == null && x.SuperiorId == null)
-                    .OrderBy(x => x.Id)
-                    .ToListAsync(ct)
-                : [];
-
             var e = new Employee
             {
                 CompanyId = lifecycle.CompanyId, EmployeeNo = await lifecycle.EmployeeNumberAsync(ct),
                 FullName = employment.FullName, PreferredName = employment.PreferredName,
                 BranchId = employment.BranchId, DepartmentId = position.DepartmentId, PositionId = position.Id,
                 JobGradeId = position.JobGradeId,
-                // Insert temporarily under the displaced leader (when one exists) so UX_employee_company_root
-                // stays satisfied until the previous leader is reassigned to e.Id.
-                SuperiorId = previousLeaders.Count > 0 ? previousLeaders[0].Id : employment.SuperiorId,
+                SuperiorId = employment.SuperiorId,
                 EmploymentTypeId = employment.EmploymentTypeId, StatusId = status.Id,
                 IsActive = isActive,
                 DateOfJoining = joined, ProbationEndDate = probationEnd, ConfirmationDate = confirmation,
@@ -121,41 +112,6 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             };
             db.Add(e);
             await db.SaveChangesAsync(ct);
-
-            if (previousLeaders.Count > 0)
-            {
-                foreach (var prev in previousLeaders)
-                {
-                    prev.SuperiorId = e.Id;
-                    var openPrevAssignment = await db.EmployeeAssignmentHistories.SingleOrDefaultAsync(h =>
-                        h.EmployeeId == prev.Id && h.CompanyId == lifecycle.CompanyId && h.DeletedAt == null && h.EffectiveTo == null, ct);
-                    if (openPrevAssignment is not null && openPrevAssignment.EffectiveFrom >= today)
-                    {
-                        openPrevAssignment.SuperiorId = e.Id;
-                        openPrevAssignment.Remarks = $"Reporting line updated to new company leader {e.EmployeeNo}.";
-                        openPrevAssignment.UpdatedAt = Now;
-                        openPrevAssignment.UpdatedBy = lifecycle.Actor;
-                    }
-                    else if (openPrevAssignment is not null)
-                    {
-                        await lifecycle.CloseAssignmentAsync(prev, today.AddDays(-1), ct);
-                        lifecycle.OpenAssignment(prev, today, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
-                    }
-                    else
-                    {
-                        lifecycle.OpenAssignment(prev, prev.DateOfJoining, null, $"Reporting line updated to new company leader {e.EmployeeNo}.");
-                    }
-                    lifecycle.Touch(prev);
-                }
-                await db.SaveChangesAsync(ct);
-                e.SuperiorId = null;
-                await db.SaveChangesAsync(ct);
-                audit.Record("EmployeeReporting", AuditAction.Update, e.Id,
-                    source == "RECRUITMENT_CONVERSION"
-                        ? "New company leader appointed during recruitment conversion; previous leader reassigned."
-                        : "New company leader appointed during employee creation; previous leader reassigned.",
-                    new { companyId = lifecycle.CompanyId, newLeaderId = e.Id, reassignedLeaderIds = previousLeaders.Select(x => x.Id).ToArray() });
-            }
 
             lifecycle.OpenAssignment(e, e.DateOfJoining, null, options?.AssignmentRemarks ?? "Initial employment assignment");
 
@@ -421,10 +377,11 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
     public bool IsAcknowledgementForIdentity(string? token, string? identityNumber, string? passportNumber = null)
     {
         if (string.IsNullOrEmpty(token)) return false;
-        var identity = Clean(identityNumber)?.ToUpperInvariant();
-        var passport = Clean(passportNumber)?.ToUpperInvariant();
-        if ((identity != null && !IdentityPattern().IsMatch(identity))
-            || (passport != null && !IdentityPattern().IsMatch(passport)))
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var identity = EmployeeFieldValidation.NormalizeNric(identityNumber);
+        var passport = EmployeeFieldValidation.NormalizePassport(passportNumber);
+        if ((identity != null && !EmployeeFieldValidation.IsValidMalaysianNric(identity, today))
+            || (passport != null && !EmployeeFieldValidation.IsValidPassport(passport)))
             return false;
         var icIndex = identity != null ? protector.BlindIndex(identity) : null;
         var passportIndex = passport != null ? protector.BlindIndex(passport) : null;
@@ -437,7 +394,6 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         List<NewEmployeeEducation> Education, List<NewEmployeePreviousEmployment> History);
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static bool ValidPhone(string value) => PhonePattern().IsMatch(value) && value.Count(char.IsDigit) >= 6;
 
     /// <summary>
     /// Trims the input (blank becomes null) and applies every rule that needs no
@@ -451,17 +407,22 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             throw new EmployeeRuleException(Loc.T("Use at most 30 entries in each section."));
 
         var employment = input.Employment;
-        employment.FullName = Clean(employment.FullName);
-        employment.PreferredName = Clean(employment.PreferredName);
+        employment.FullName = EmployeeFieldValidation.NormalizeUpper(employment.FullName);
+        employment.PreferredName = EmployeeFieldValidation.NormalizeUpper(employment.PreferredName);
         if (employment.FullName == null) throw new EmployeeRuleException(Loc.T("Full name is required."));
+        if (!EmployeeFieldValidation.IsValidPersonName(employment.FullName))
+            throw new EmployeeRuleException(Loc.T("Enter a valid full name using letters and Malaysian name punctuation only."));
+        if (employment.PreferredName != null && !EmployeeFieldValidation.IsValidPersonName(employment.PreferredName))
+            throw new EmployeeRuleException(Loc.T("Enter a valid preferred name using letters and Malaysian name punctuation only."));
         if (!employment.DateOfJoining.HasValue || employment.DateOfJoining < Earliest) throw new EmployeeRuleException(Loc.T("Enter a valid hire date."));
         if (employment.BasicSalary is not { } salary || salary <= 0 || salary > 999999999999.99m || decimal.Round(salary, 2) != salary)
             throw new EmployeeRuleException(Loc.T("Enter a monthly basic salary greater than zero with at most two decimal places."));
 
         var personal = input.Personal;
-        personal.IdentityNumber = Clean(personal.IdentityNumber)?.ToUpperInvariant();
-        personal.PassportNumber = Clean(personal.PassportNumber)?.ToUpperInvariant();
-        personal.WorkPassType = Clean(personal.WorkPassType);
+        personal.IdentityNumber = EmployeeFieldValidation.NormalizeNric(personal.IdentityNumber);
+        personal.PassportNumber = EmployeeFieldValidation.NormalizePassport(personal.PassportNumber);
+        personal.WorkPassType = EmployeeFieldValidation.NormalizeUpper(personal.WorkPassType);
+        personal.PlaceOfBirth = EmployeeFieldValidation.NormalizeUpper(personal.PlaceOfBirth);
         var hasPreparedIdentity = options?.Identity is { } prep
             && ((prep.Ciphertext is { Length: > 0 } && prep.BlindIndex is { Length: > 0 })
                 || (prep.PassportCiphertext is { Length: > 0 } && prep.PassportBlindIndex is { Length: > 0 }));
@@ -469,10 +430,10 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         {
             if (personal.IdentityNumber == null && personal.PassportNumber == null)
                 throw new EmployeeRuleException(Loc.T("Enter at least an NRIC / IC number or a passport number."));
-            if (personal.IdentityNumber != null && !IdentityPattern().IsMatch(personal.IdentityNumber))
-                throw new EmployeeRuleException(Loc.T("Enter an NRIC / IC number of 5 to 30 letters, digits or hyphens."));
-            if (personal.PassportNumber != null && !IdentityPattern().IsMatch(personal.PassportNumber))
-                throw new EmployeeRuleException(Loc.T("Enter a passport number of 5 to 30 letters, digits or hyphens."));
+            if (personal.IdentityNumber != null && !EmployeeFieldValidation.IsValidMalaysianNric(personal.IdentityNumber, today))
+                throw new EmployeeRuleException(Loc.T("Enter a valid 12-digit Malaysian NRIC / IC number (e.g. 900101-14-1234)."));
+            if (personal.PassportNumber != null && !EmployeeFieldValidation.IsValidPassport(personal.PassportNumber))
+                throw new EmployeeRuleException(Loc.T("Enter a valid passport number (6 to 20 letters or digits)."));
         }
         if (!personal.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(personal.IdentityNumber, today, out var parsedDob))
             personal.DateOfBirth = parsedDob;
@@ -480,40 +441,45 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
             throw new EmployeeRuleException(Loc.T("Enter a date of birth in the past."));
 
         var contact = input.Contact;
-        contact.PersonalEmail = Clean(contact.PersonalEmail);
-        contact.MobileNumber = Clean(contact.MobileNumber);
-        contact.HomePhone = Clean(contact.HomePhone);
-        contact.CurrentAddress = Clean(contact.CurrentAddress);
-        contact.PermanentAddress = contact.PermanentSameAsCurrent ? contact.CurrentAddress : Clean(contact.PermanentAddress);
+        contact.PersonalEmail = EmployeeFieldValidation.NormalizeEmail(contact.PersonalEmail);
+        contact.MobileNumber = EmployeeFieldValidation.NormalizePhone(contact.MobileNumber);
+        contact.HomePhone = EmployeeFieldValidation.NormalizePhone(contact.HomePhone);
+        contact.CurrentAddress = EmployeeFieldValidation.NormalizeUpper(contact.CurrentAddress);
+        contact.PermanentAddress = contact.PermanentSameAsCurrent ? contact.CurrentAddress : EmployeeFieldValidation.NormalizeUpper(contact.PermanentAddress);
         if (contact.MobileNumber == null) throw new EmployeeRuleException(Loc.T("Mobile number is required."));
-        if (!ValidPhone(contact.MobileNumber)) throw new EmployeeRuleException(Loc.T("Enter a valid mobile number."));
+        if (!EmployeeFieldValidation.IsValidPhone(contact.MobileNumber)) throw new EmployeeRuleException(Loc.T("Enter a valid mobile number."));
         if (isAddEmployeePage && contact.CurrentAddress == null) throw new EmployeeRuleException(Loc.T("Current address is required."));
-        if (contact.HomePhone != null && !ValidPhone(contact.HomePhone)) throw new EmployeeRuleException(Loc.T("Enter a valid home phone number."));
-        if (contact.PersonalEmail != null && !EmailRule.IsValid(contact.PersonalEmail)) throw new EmployeeRuleException(Loc.T("Enter a valid personal email."));
+        if (contact.HomePhone != null && !EmployeeFieldValidation.IsValidPhone(contact.HomePhone)) throw new EmployeeRuleException(Loc.T("Enter a valid home phone number."));
+        if (contact.PersonalEmail != null && !EmployeeFieldValidation.IsValidEmail(contact.PersonalEmail)) throw new EmployeeRuleException(Loc.T("Enter a valid personal email."));
 
         var statutory = input.Statutory;
-        statutory.EpfNumber = Clean(statutory.EpfNumber);
-        statutory.SocsoNumber = Clean(statutory.SocsoNumber);
-        statutory.IncomeTaxNumber = Clean(statutory.IncomeTaxNumber);
-        foreach (var number in new[] { statutory.EpfNumber, statutory.SocsoNumber, statutory.IncomeTaxNumber })
-            if (number != null && !StatutoryPattern().IsMatch(number))
-                throw new EmployeeRuleException(Loc.T("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens."));
+        statutory.EpfNumber = EmployeeFieldValidation.NormalizeEpf(statutory.EpfNumber);
+        statutory.SocsoNumber = EmployeeFieldValidation.NormalizeSocso(statutory.SocsoNumber, today);
+        statutory.IncomeTaxNumber = EmployeeFieldValidation.NormalizeIncomeTaxTin(statutory.IncomeTaxNumber);
+        if (statutory.EpfNumber != null && !EmployeeFieldValidation.IsValidEpf(statutory.EpfNumber))
+            throw new EmployeeRuleException(Loc.T("Enter a valid EPF number (7 to 9 digits)."));
+        if (statutory.SocsoNumber != null && !EmployeeFieldValidation.IsValidSocso(statutory.SocsoNumber, today))
+            throw new EmployeeRuleException(Loc.T("Enter a valid SOCSO number (12-digit NRIC or 8–15 alphanumeric foreign worker number)."));
+        if (statutory.IncomeTaxNumber != null && !EmployeeFieldValidation.IsValidIncomeTaxTin(statutory.IncomeTaxNumber))
+            throw new EmployeeRuleException(Loc.T("Enter a valid LHDN income tax number (e.g. IG12345678900)."));
         var hasStatutory = options?.Statutory is not null || statutory.EpfNumber != null || statutory.SocsoNumber != null
             || statutory.IncomeTaxNumber != null || statutory.TaxResidencyId.HasValue;
 
         var bank = input.Bank;
-        bank.BankName = Clean(bank.BankName);
-        bank.AccountHolder = Clean(bank.AccountHolder);
-        bank.AccountNumber = Clean(bank.AccountNumber);
+        bank.BankName = EmployeeFieldValidation.NormalizeUpper(bank.BankName);
+        bank.AccountHolder = EmployeeFieldValidation.NormalizeUpper(bank.AccountHolder);
+        bank.AccountNumber = EmployeeFieldValidation.NormalizeUpper(bank.AccountNumber);
         string? digits = null;
         var hasBankSelection = bank.BankId.HasValue || bank.BankName != null;
         if (isAddEmployeePage || hasBankSelection || bank.AccountHolder != null || bank.AccountNumber != null)
         {
             if (!hasBankSelection || bank.AccountHolder == null || bank.AccountNumber == null)
                 throw new EmployeeRuleException(Loc.T("Bank, account holder and account number are required."));
-            digits = string.Concat(bank.AccountNumber.Where(char.IsDigit));
-            if (!AccountPattern().IsMatch(bank.AccountNumber) || digits.Length is < 4 or > 40)
-                throw new EmployeeRuleException(Loc.T("Enter a valid bank account number."));
+            if (!EmployeeFieldValidation.IsValidPersonName(bank.AccountHolder))
+                throw new EmployeeRuleException(Loc.T("Enter a valid bank account holder name."));
+            if (!EmployeeFieldValidation.IsValidBankAccount(bank.AccountNumber, out var validDigits))
+                throw new EmployeeRuleException(Loc.T("Enter a valid bank account number (8 to 20 digits)."));
+            digits = validDigits;
         }
 
         var emergency = new List<NewEmployeeEmergencyContact>();
@@ -521,20 +487,22 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         for (var index = 0; index < input.EmergencyContacts.Count; index++)
         {
             var row = input.EmergencyContacts[index];
-            row.ContactName = Clean(row.ContactName);
-            row.ContactNumber = Clean(row.ContactNumber);
-            row.Email = Clean(row.Email);
+            row.ContactName = EmployeeFieldValidation.NormalizeUpper(row.ContactName);
+            row.ContactNumber = EmployeeFieldValidation.NormalizePhone(row.ContactNumber);
+            row.Email = EmployeeFieldValidation.NormalizeEmail(row.Email);
             if (row.ContactName == null)
             {
                 if (isAddEmployeePage && (row.RelationshipId.HasValue || row.ContactNumber != null || row.Email != null))
-                    throw new EmployeeRuleException("Enter a name for each emergency contact.");
+                    throw new EmployeeRuleException(Loc.T("Enter a name for each emergency contact."));
                 continue;
             }
+            if (!EmployeeFieldValidation.IsValidPersonName(row.ContactName))
+                throw new EmployeeRuleException(Loc.T("Enter a valid name for each emergency contact."));
             if (isAddEmployeePage && !row.RelationshipId.HasValue)
                 throw new EmployeeRuleException("Select a relationship for each emergency contact.");
-            if (row.ContactNumber == null || !ValidPhone(row.ContactNumber))
+            if (row.ContactNumber == null || !EmployeeFieldValidation.IsValidPhone(row.ContactNumber))
                 throw new EmployeeRuleException(Loc.T("Enter a valid phone number for each emergency contact."));
-            if (row.Email != null && !EmailRule.IsValid(row.Email)) throw new EmployeeRuleException(Loc.T("Enter a valid email for each emergency contact."));
+            if (row.Email != null && !EmployeeFieldValidation.IsValidEmail(row.Email)) throw new EmployeeRuleException(Loc.T("Enter a valid email for each emergency contact."));
             if (index == input.PrimaryEmergencyContact) primary = emergency.Count;
             emergency.Add(row);
         }
@@ -546,15 +514,17 @@ public sealed partial class EmployeeCreationService(HrmsDbContext db, EmployeeLi
         var dependants = new List<NewEmployeeDependant>();
         foreach (var row in input.Dependants)
         {
-            row.FullName = Clean(row.FullName);
-            row.IcOrPassport = Clean(row.IcOrPassport)?.ToUpperInvariant();
+            row.FullName = EmployeeFieldValidation.NormalizeUpper(row.FullName);
+            row.IcOrPassport = EmployeeFieldValidation.NormalizeDependantIdentity(row.IcOrPassport, today);
             if (row.FullName == null) continue;
+            if (!EmployeeFieldValidation.IsValidPersonName(row.FullName))
+                throw new EmployeeRuleException(Loc.T("Enter a valid full name for each dependant."));
             if (!row.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(row.IcOrPassport, today, out var depDob))
                 row.DateOfBirth = depDob;
             if (row.DateOfBirth > today || row.DateOfBirth < Earliest)
                 throw new EmployeeRuleException(Loc.T("Enter a valid date of birth for each dependant; it cannot be in the future."));
-            if (row.IcOrPassport != null && !IdentityPattern().IsMatch(row.IcOrPassport))
-                throw new EmployeeRuleException(Loc.T("A dependant's IC or passport must be 5 to 30 letters, digits or hyphens."));
+            if (row.IcOrPassport != null && !EmployeeFieldValidation.IsValidDependantIdentity(row.IcOrPassport, today))
+                throw new EmployeeRuleException(Loc.T("Enter a valid Malaysian NRIC or passport number (6–20 letters or digits) for each dependant."));
             dependants.Add(row);
         }
 

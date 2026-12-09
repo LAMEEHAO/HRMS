@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
@@ -81,73 +82,92 @@ public sealed class NotificationInbox(
             query = query.Where(x => x.ReadAt != null);
         if (actions)
             query = query.Where(x => x.RequiresAction && x.ResolvedAt == null);
-        var rows = await query
-            .OrderByDescending(x => x.CreatedAt)
-            .ThenByDescending(x => x.Id)
-            .ToListAsync(ct);
-        var company = await db
-            .Companies.Where(x => x.Id == owner.Company)
-            .Select(x => x.CompanyName)
-            .SingleAsync(ct);
-        var visible = new List<Item>();
-        foreach (var r in rows)
-        {
-            if (
-                !r.RequiresAction
-                && preferences.GetValueOrDefault(r.Category)?.InAppEnabled == false
-            )
-                continue;
-            if (!await access.CanViewAsync(r, ct))
-                continue;
-            var open = await access.IsOpenAsync(r, ct);
-            visible.Add(
-                new Item(
-                    r.Id,
-                    r.Title,
-                    r.Summary,
-                    r.Category,
-                    r.Kind,
-                    company,
-                    r.CreatedAt,
-                    r.ReadAt != null,
-                    open,
-                    r.RequiresAction && !open,
-                    "/Dashboard/"
-                        + Uri.EscapeDataString(role)
-                        + "/notifications?handler=Open&id="
-                        + r.Id
-                )
-            );
-        }
-        var unread =
-            string.IsNullOrEmpty(category)
-            && string.IsNullOrEmpty(kind)
-            && read != "read"
-            && !actions
-                ? visible.Count(x => !x.Read)
-                : await CountAsync(principal, ct);
-        var filtered = visible
-            .Where(x =>
-                (string.IsNullOrEmpty(category) || x.Category == category)
-                && (string.IsNullOrEmpty(kind) || x.Kind == kind)
-                && (
-                    read == "unread" ? !x.Read
-                    : read == "read" ? x.Read
-                    : true
-                )
-                && (!actions || x.ActionRequired)
-            )
-            .ToList();
+        var company = await db.Companies.Where(x => x.Id == owner.Company)
+            .Select(x => x.CompanyName).SingleAsync(ct);
+        var countUnreadWithPage = string.IsNullOrEmpty(category) && string.IsNullOrEmpty(kind)
+            && read != "read" && !actions;
         size = Math.Clamp(size, 1, 50);
-        var pages = Math.Max(1, (filtered.Count + size - 1) / size);
-        page = Math.Clamp(page, 1, pages);
-        return new Inbox(
-            unread,
-            filtered.Count,
-            page,
-            pages,
-            filtered.Skip((page - 1) * size).Take(size).ToList()
-        );
+        page = Math.Clamp(page, 1, int.MaxValue / size);
+        var skip = (page - 1) * size;
+        var selected = new List<NotificationRecipient>(size);
+        var tail = new Queue<NotificationRecipient>(size);
+        var total = 0;
+        var unread = 0;
+
+        await foreach (var row in VisibleRowsAsync(query, owner, preferences, ct))
+        {
+            // SQL collations may match different casing from the inbox's category and type filters.
+            if ((!string.IsNullOrEmpty(category) && row.Category != category)
+                || (!string.IsNullOrEmpty(kind) && row.Kind != kind)
+                || (actions && !await access.IsOpenAsync(row, ct)))
+                continue;
+
+            if (total >= skip && selected.Count < size)
+                selected.Add(row);
+            if (tail.Count == size)
+                tail.Dequeue();
+            tail.Enqueue(row);
+            total++;
+            if (countUnreadWithPage && row.ReadAt == null)
+                unread++;
+        }
+
+        if (!countUnreadWithPage)
+            unread = await CountAsync(principal, ct);
+
+        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        if (page > pages)
+        {
+            page = pages;
+            selected = tail.TakeLast(total - (page - 1) * size).ToList();
+        }
+
+        var items = new List<Item>(size);
+        foreach (var row in selected)
+        {
+            var open = actions || await access.IsOpenAsync(row, ct);
+            items.Add(new Item(row.Id, row.Title, row.Summary, row.Category, row.Kind,
+                company, row.CreatedAt, row.ReadAt != null, open, row.RequiresAction && !open,
+                "/Dashboard/" + Uri.EscapeDataString(role) + "/notifications?handler=Open&id=" + row.Id));
+        }
+
+        return new Inbox(unread, total, page, pages, items);
+    }
+
+    private async IAsyncEnumerable<NotificationRecipient> VisibleRowsAsync(
+        IQueryable<NotificationRecipient> query, (long User, long Company) owner,
+        IReadOnlyDictionary<string, NotificationPreference> preferences,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        const int batchSize = 128;
+        NotificationRecipient? cursor = null;
+        try
+        {
+            while (true)
+            {
+                var batchQuery = query;
+                if (cursor is { } after)
+                    batchQuery = batchQuery.Where(row => row.CreatedAt < after.CreatedAt
+                        || (row.CreatedAt == after.CreatedAt && row.Id < after.Id));
+                var rows = await batchQuery.OrderByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id)
+                    .Take(batchSize).ToListAsync(ct);
+                if (rows.Count == 0) break;
+
+                var candidates = rows.Where(row => row.RequiresAction ||
+                    preferences.GetValueOrDefault(row.Category)?.InAppEnabled != false).ToList();
+                await access.PrimeInboxEntitiesAsync(owner.User, owner.Company, candidates, ct);
+                foreach (var row in candidates)
+                    if (await access.CanViewAsync(row, ct))
+                        yield return row;
+
+                if (rows.Count < batchSize) break;
+                cursor = rows[^1];
+            }
+        }
+        finally
+        {
+            access.ClearInboxEntities();
+        }
     }
 
     public async Task<int> CountAsync(ClaimsPrincipal principal, CancellationToken ct)
@@ -159,19 +179,11 @@ public sealed class NotificationInbox(
             .NotificationPreferences.AsNoTracking()
             .Where(x => x.UserId == owner.User && x.CompanyId == owner.Company)
             .ToDictionaryAsync(x => x.Category, ct);
-        var rows = await db
-            .NotificationRecipients.AsNoTracking()
-            .Where(x => x.UserId == owner.User && x.CompanyId == owner.Company && x.ReadAt == null)
-            .ToListAsync(ct);
+        var query = db.NotificationRecipients.AsNoTracking()
+            .Where(x => x.UserId == owner.User && x.CompanyId == owner.Company && x.ReadAt == null);
         var count = 0;
-        foreach (var row in rows)
-            if (
-                (
-                    row.RequiresAction
-                    || preferences.GetValueOrDefault(row.Category)?.InAppEnabled != false
-                ) && await access.CanViewAsync(row, ct)
-            )
-                count++;
+        await foreach (var row in VisibleRowsAsync(query, owner, preferences, ct))
+            count++;
         return count;
     }
 

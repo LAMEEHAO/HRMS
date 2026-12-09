@@ -97,6 +97,20 @@ public sealed class LeaveYearService(HrmsDbContext db)
         return parts;
     }
 
+    public async Task<Dictionary<int, decimal>> WorkingDaysByYearAsync(
+        WorkingCalendarService calendar, long companyId, long employeeId,
+        DateTime from, DateTime to, bool halfDay, CancellationToken ct = default)
+    {
+        var quantities = new Dictionary<int, decimal>();
+        foreach (var part in await SplitAsync(companyId, from, to, ct))
+        {
+            var days = await calendar.CalculateLeaveDaysForEmployeeAsync(employeeId, part.From, part.To, halfDay, ct);
+            if (days > 0)
+                quantities[part.Period.Label] = quantities.GetValueOrDefault(part.Period.Label) + days;
+        }
+        return quantities;
+    }
+
     /// <summary>Stores a computed period so its label stays fixed even if the rule changes later.</summary>
     public async Task EnsureStoredAsync(
         long companyId,

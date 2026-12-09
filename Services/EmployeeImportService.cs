@@ -308,6 +308,22 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
         var today = await lifecycle.TodayAsync(ct);
         foreach (var row in rows)
         {
+            row.Cells[0] = EmployeeFieldValidation.NormalizeUpper(row.Cells[0]) ?? string.Empty;
+            row.Cells[1] = EmployeeFieldValidation.NormalizeUpper(row.Cells[1]) ?? string.Empty;
+            row.Cells[11] = EmployeeFieldValidation.NormalizeNric(row.Cells[11]) ?? string.Empty;
+            row.Cells[12] = EmployeeFieldValidation.NormalizePassport(row.Cells[12]) ?? string.Empty;
+            row.Cells[14] = EmployeeFieldValidation.NormalizePhone(row.Cells[14]) ?? string.Empty;
+            row.Cells[15] = EmployeeFieldValidation.NormalizeEmail(row.Cells[15]) ?? string.Empty;
+            row.Cells[16] = EmployeeFieldValidation.NormalizeUpper(row.Cells[16]) ?? string.Empty;
+            row.Cells[17] = EmployeeFieldValidation.NormalizeUpper(row.Cells[17]) ?? string.Empty;
+            row.Cells[18] = EmployeeFieldValidation.NormalizePhone(row.Cells[18]) ?? string.Empty;
+            row.Cells[24] = EmployeeFieldValidation.NormalizeEpf(row.Cells[24]) ?? string.Empty;
+            row.Cells[25] = EmployeeFieldValidation.NormalizeSocso(row.Cells[25], today) ?? string.Empty;
+            row.Cells[26] = EmployeeFieldValidation.NormalizeIncomeTaxTin(row.Cells[26]) ?? string.Empty;
+            row.Cells[29] = EmployeeFieldValidation.NormalizeUpper(row.Cells[29]) ?? string.Empty;
+            row.Cells[30] = EmployeeFieldValidation.NormalizeUpper(row.Cells[30]) ?? string.Empty;
+            row.Cells[31] = EmployeeFieldValidation.NormalizeEmail(row.Cells[31]) ?? string.Empty;
+
             if (string.IsNullOrWhiteSpace(row.Cells[13])
                 && MalaysianNricParser.TryParseDateOfBirth(row.Cells[11], today, out var parsedDob))
             {
@@ -319,7 +335,6 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
             .GroupBy(k => k)
             .ToDictionary(g => g.Key, g => g.Count());
         var emailCounts = rows.Where(x => x.Cells[31].Length > 0).GroupBy(x => x.Cells[31], StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Count(), StringComparer.OrdinalIgnoreCase);
-        var roots = rows.Count(x => string.IsNullOrWhiteSpace(x.Cells[4]));
         var results = new List<EmployeeImportPreviewRow>();
         foreach (var row in rows)
         {
@@ -330,7 +345,6 @@ public sealed class EmployeeImportService(HrmsDbContext db, AddEmployeeAccessSer
                 || (rowPassport.Length > 0 && identityCounts[rowPassport] > 1))
                 errors.Add(Loc.T("Identity is repeated in this workbook."));
             if (row.Cells[31].Length > 0 && emailCounts[row.Cells[31]] > 1) errors.Add(Loc.T("Login email is repeated in this workbook."));
-            if (roots > 1 && row.Cells[4].Length == 0) errors.Add(Loc.T("Only one employee can be the company leader. Supply an existing supervisor for the other rows."));
             try
             {
                 input = Map(row, choices);

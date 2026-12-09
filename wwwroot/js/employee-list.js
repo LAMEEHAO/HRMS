@@ -1,85 +1,61 @@
-// Employee details section navigation. The dashboard scrolls inside
-// .dashboard-main, so native fragment scrolling can stop under the fixed header.
+// Keep the section links usable as regular anchors before the employee profile initializes.
 (function () {
     "use strict";
 
-    var navigation = document.querySelector("[data-employee-profile-section-nav]:not([data-section-nav-ready])");
+    const navigation = document.querySelector("[data-employee-profile-section-nav]:not([data-section-nav-ready])");
     if (!navigation) return;
     navigation.dataset.sectionNavReady = "true";
 
-    var profile = navigation.closest(".employee-profile-view");
-    var dashboardMain = document.querySelector(".dashboard-main");
-    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const profile = navigation.closest(".employee-profile-view");
+    const links = [...navigation.querySelectorAll("a[href^='#']")];
+    const cards = [...profile.querySelectorAll(".employee-profile-card")];
+    const more = navigation.querySelector(".profile-more-tabs");
+    const moreLabel = more.querySelector("[data-profile-more-label]");
+    const defaultMoreLabel = moreLabel.textContent;
+    const reveal = profile.querySelector("[data-sensitive-reveal-form]");
+    const pathname = location.pathname;
+    const search = location.search;
 
-    function targetFor(link) {
-        if (!link || !link.hash) return null;
-        try {
-            return document.getElementById(decodeURIComponent(link.hash.slice(1)));
-        } catch (_) {
-            return null;
-        }
-    }
-
-    function select(link) {
-        navigation.querySelectorAll("a[href^='#']").forEach(function (item) {
-            var current = item === link;
-            item.classList.toggle("is-active", current);
-            if (current) item.setAttribute("aria-current", "location");
+    function select(hash) {
+        const link = links.find(item => item.hash === hash)
+            ?? links.find(item => item.hash === "#" + navigation.dataset.defaultSection)
+            ?? links[0];
+        if (!link) return;
+        links.forEach(item => {
+            if (item === link) item.setAttribute("aria-current", "page");
             else item.removeAttribute("aria-current");
         });
-
-        if (link) {
-            var linkCenter = link.offsetLeft + (link.offsetWidth / 2);
-            var nextLeft = linkCenter - (navigation.clientWidth / 2);
-            navigation.scrollTo({
-                left: Math.max(0, nextLeft),
-                behavior: reduceMotion.matches ? "auto" : "smooth"
-            });
+        cards.forEach(card => { card.hidden = "#" + card.id !== link.hash; });
+        moreLabel.textContent = more.contains(link) ? link.textContent.trim() : defaultMoreLabel;
+        if (reveal) {
+            const action = new URL(reveal.action);
+            action.hash = link.hash;
+            reveal.action = action;
         }
     }
 
-    function moveTo(link, smooth) {
-        var target = targetFor(link);
-        if (!target || !profile || !profile.contains(target)) return;
-        select(link);
-
-        if (!dashboardMain) {
-            target.scrollIntoView({
-                block: "start",
-                behavior: smooth && !reduceMotion.matches ? "smooth" : "auto"
-            });
-            return;
-        }
-
-        var topbar = dashboardMain.querySelector(".dashboard-topbar");
-        var topbarHeight = topbar ? topbar.getBoundingClientRect().height : 0;
-        var navigationHeight = navigation.getBoundingClientRect().height;
-        var destination = target.getBoundingClientRect().top
-            - dashboardMain.getBoundingClientRect().top
-            + dashboardMain.scrollTop
-            - topbarHeight
-            - navigationHeight
-            - 18;
-
-        dashboardMain.scrollTo({
-            top: Math.max(0, destination),
-            behavior: smooth && !reduceMotion.matches ? "smooth" : "auto"
-        });
-    }
-
-    navigation.addEventListener("click", function (event) {
-        var link = event.target.closest("a[href^='#']");
-        if (!link || !navigation.contains(link) || !targetFor(link)) return;
+    navigation.addEventListener("click", event => {
+        const link = event.target.closest("a[href^='#']");
+        if (!links.includes(link) || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         event.stopPropagation();
+        select(link.hash);
         window.history.replaceState(window.history.state, "", link.hash);
-        moveTo(link, true);
+        if (more.open) {
+            more.open = false;
+            more.querySelector("summary").focus({ preventScroll: true });
+        }
     });
 
-    if (window.location.hash) {
-        var initial = Array.prototype.find.call(
-            navigation.querySelectorAll("a[href^='#']"),
-            function (link) { return link.hash === window.location.hash; });
-        if (initial) window.requestAnimationFrame(function () { moveTo(initial, false); });
+    function syncHash() {
+        if (!profile.isConnected || location.pathname !== pathname || location.search !== search) return;
+        select(location.hash);
     }
+
+    const events = new AbortController();
+    window.addEventListener("hashchange", syncHash, { signal: events.signal });
+    document.addEventListener("hrms:page-ready", () => {
+        if (!profile.isConnected) events.abort();
+    }, { signal: events.signal });
+    syncHash();
 })();

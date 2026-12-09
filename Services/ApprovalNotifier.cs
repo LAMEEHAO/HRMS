@@ -17,20 +17,32 @@ public sealed class ApprovalNotifier(
     ILogger<ApprovalNotifier> log
 )
 {
-    // TODO: confirm the real route of your My Approvals page.
     private static string LinkFor(string processCode) =>
         processCode == ApprovalProcess.Leave
             ? "{{RECRUITMENT_PUBLIC_URL}}/Approval/LeaveApprovals"
             : "{{RECRUITMENT_PUBLIC_URL}}/Approvals/ClaimApproval";
 
+    private static string ApplicantLinkFor(string processCode) =>
+        processCode switch
+        {
+            ApprovalProcess.Leave => "{{RECRUITMENT_PUBLIC_URL}}/Leave/MyLeave",
+            ApprovalProcess.Claim => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/MyClaims",
+            ApprovalProcess.Overtime => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/OvertimeClaim",
+            ApprovalProcess.Bonus => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/MyPayroll",
+            _ => "{{RECRUITMENT_PUBLIC_URL}}/"
+        };
+
     public async Task ApproversAsync(
         ApprovalFlowRequest r,
         ApprovalFlowRequestStep step,
         string processName,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlyCollection<long>? unavailableApprovers = null
     )
     {
         var recipients = await ResolveApproversAsync(r, step, ct);
+        if (unavailableApprovers is not null)
+            recipients.RemoveAll(recipient => unavailableApprovers.Contains(recipient.Id));
         if (recipients.Count == 0)
             return;
         var applicant = await ApplicantNameAsync(r.ApplicantEmployeeId, ct);
@@ -90,7 +102,7 @@ public sealed class ApprovalNotifier(
             ["Decision"] = Loc.For(culture, decision),
             ["Summary"] = r.Summary,
             ["Comment"] = string.IsNullOrWhiteSpace(comment) ? "—" : comment,
-            ["ActionLink"] = LinkFor(r.ProcessCode),
+            ["ActionLink"] = ApplicantLinkFor(r.ProcessCode),
         };
         await SafeQueueAsync(
             r.CompanyId,
@@ -138,8 +150,7 @@ public sealed class ApprovalNotifier(
         if (!string.IsNullOrEmpty(step.RoleCode))
         {
             ids.UnionWith(
-                await db
-                    .UserRoles.AsNoTracking()
+                await ApprovalRoles.ForCompany(db, r.CompanyId)
                     .Where(x =>
                         x.Role.RoleCode == step.RoleCode
                         && x.ValidFrom <= today
@@ -162,17 +173,13 @@ public sealed class ApprovalNotifier(
         if (ids.Count == 0)
             return [];
 
-        var rows = await (
-            from u in db.Users.AsNoTracking()
-            join e in db.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
-            where
-                ids.Contains(u.Id)
-                && u.IsActive
-                && u.DeletedAt == null
-                && e.CompanyId == r.CompanyId
-                && e.DeletedAt == null
-            select new { u.Id, u.Email }
-        ).ToListAsync(ct);
+        var eligibleUsers = db.EligibleCompanyUsers(r.CompanyId);
+        var rows = await eligibleUsers
+            .Where(user => ids.Contains(user.Id) && user.IsActive && user.LockedAt == null
+                && (!user.EmployeeId.HasValue || db.Employees.Any(employee =>
+                    employee.Id == user.EmployeeId && employee.IsActive && employee.DeletedAt == null)))
+            .Select(user => new { user.Id, user.Email })
+            .ToListAsync(ct);
         return rows.Select(x => (x.Id, x.Email)).ToList();
     }
 
