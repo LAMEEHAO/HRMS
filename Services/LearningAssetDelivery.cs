@@ -57,6 +57,19 @@ public static class LearningAssetDelivery
         }
 
         if (!canAccess) return Results.NotFound();
+
+        var storedAsset = await db.LearningAssets
+            .AsNoTracking()
+            .Where(a => a.Url == url)
+            .Select(a => new { a.Content, a.ContentType })
+            .FirstOrDefaultAsync(ct);
+        if (storedAsset is not null)
+        {
+            context.Response.Headers.CacheControl = "private, no-store";
+            var contentType = string.IsNullOrWhiteSpace(storedAsset.ContentType) ? type : storedAsset.ContentType;
+            return Results.File(storedAsset.Content, contentType, enableRangeProcessing: true);
+        }
+
         var file = Path.Combine(environment.ContentRootPath, "App_Data", "uploads", "learning", folder, name);
         if (!File.Exists(file) && environment.WebRootPath != null)
             file = Path.Combine(environment.WebRootPath, "uploads", "learning", folder, name);

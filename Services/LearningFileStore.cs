@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using HrmsLogin.Data;
+using HrmsLogin.Models;
 using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Http;
 
@@ -31,16 +33,18 @@ public sealed partial class LearningFileStore : ILearningFileStore
     public const long MaxImageBytes = 10L * 1024 * 1024;
 
     private readonly string _storageRoot;
+    private readonly HrmsDbContext? _db;
 
     [ActivatorUtilitiesConstructor]
-    public LearningFileStore(IWebHostEnvironment env)
-        : this(Path.Combine(env.ContentRootPath, "App_Data"))
+    public LearningFileStore(IWebHostEnvironment env, HrmsDbContext db)
+        : this(Path.Combine(env.ContentRootPath, "App_Data"), db)
     {
     }
 
-    public LearningFileStore(string webRootPath)
+    public LearningFileStore(string webRootPath, HrmsDbContext? db = null)
     {
         _storageRoot = webRootPath;
+        _db = db;
     }
 
     public async Task<LearningFileUploadResult> SaveBlockFileAsync(IFormFile? file, string blockType, CancellationToken ct = default)
@@ -121,15 +125,35 @@ public sealed partial class LearningFileStore : ILearningFileStore
         }
 
         var safeBase = SanitizeBaseName(Path.GetFileNameWithoutExtension(file.FileName), fallbackBase);
-        var storedName = $"{Guid.NewGuid():N}_{safeBase}{ext}";
-        var targetDir = Path.Combine(_storageRoot, "uploads", "learning", subfolder);
-        Directory.CreateDirectory(targetDir);
-
-        var targetPath = Path.Combine(targetDir, storedName);
-        await File.WriteAllBytesAsync(targetPath, bytes, ct);
-
+        var assetId = Guid.NewGuid();
+        var storedName = $"{assetId:N}_{safeBase}{ext}";
         var url = $"/uploads/learning/{subfolder}/{storedName}";
         var displayName = $"{safeBase}{ext}";
+
+        if (_db is not null)
+        {
+            _db.LearningAssets.Add(new LearningAsset
+            {
+                Id = assetId,
+                Url = url,
+                Folder = subfolder,
+                StoredName = storedName,
+                ContentType = ResolveContentType(ext),
+                SizeBytes = bytes.Length,
+                Content = bytes,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await _db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            var targetDir = Path.Combine(_storageRoot, "uploads", "learning", subfolder);
+            Directory.CreateDirectory(targetDir);
+
+            var targetPath = Path.Combine(targetDir, storedName);
+            await File.WriteAllBytesAsync(targetPath, bytes, ct);
+        }
+
         return LearningFileUploadResult.Ok(url, displayName, bytes.Length);
     }
 
@@ -214,6 +238,18 @@ public sealed partial class LearningFileStore : ILearningFileStore
         if (string.IsNullOrWhiteSpace(safe)) return fallback;
         return safe.Length > 80 ? safe[..80].Trim('-', '.') : safe;
     }
+
+    private static string ResolveContentType(string ext) => ext switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".gif" => "image/gif",
+        ".pdf" => "application/pdf",
+        ".ppt" => "application/vnd.ms-powerpoint",
+        ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream"
+    };
 
     [GeneratedRegex("[^A-Za-z0-9._-]+")]
     private static partial Regex InvalidFilenameChars();
