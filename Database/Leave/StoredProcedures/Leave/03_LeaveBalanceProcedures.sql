@@ -937,17 +937,31 @@ BEGIN
        WHERE  CompanyId = @CompanyId
               AND EndDate = DATEADD(DAY, -1, @YearStart);
        SET @PrevLabel = COALESCE (@PrevLabel, @Year - 1);
-       WITH Calc AS
+       WITH Accruals AS
+       (
+           SELECT T.BalanceID,
+                  COALESCE(SUM(T.AccruedDays), 0) AS AccruedTotal
+           FROM   dbo.LeaveAccrualTransactions AS T
+           GROUP BY T.BalanceID
+       ),
+       Calc AS
        (
            SELECT LB.BalanceID,
+                  LB.TotalDays AS OldTotal,
                   LB.CarriedForwardDays AS OldCarry,
                   LB.ForfeitedDays AS OldForfeit,
                   COALESCE(CF.Carry, 0) AS NewCarry,
-                  COALESCE(CF.Forfeit, 0) AS NewForfeit
+                  COALESCE(CF.Forfeit, 0) AS NewForfeit,
+                  CASE
+                      WHEN COALESCE(A.AccruedTotal, 0) + COALESCE(CF.Carry, 0) < COALESCE(LB.UsedDays, 0)
+                      THEN COALESCE(LB.UsedDays, 0)
+                      ELSE COALESCE(A.AccruedTotal, 0) + COALESCE(CF.Carry, 0)
+                  END AS NewTotal
            FROM dbo.LeaveBalances AS LB
            JOIN dbo.Employees AS E ON E.id = LB.EmployeeID AND E.company_id = @CompanyId
            JOIN dbo.LeaveTypes AS LT ON LT.LeaveTypeID = LB.LeaveTypeID
                 AND (LT.CompanyId = @CompanyId OR LT.CompanyId IS NULL)
+           LEFT JOIN Accruals AS A ON A.BalanceID = LB.BalanceID
            LEFT JOIN dbo.fn_CarryForwardCalc(@PrevLabel, @CompanyId) AS CF
                 ON CF.EmployeeID = LB.EmployeeID AND CF.LeaveTypeID = LB.LeaveTypeID
            WHERE LB.Year = @Year
@@ -957,7 +971,7 @@ BEGIN
              AND LT.IsPaid = 1
        )
        UPDATE LB
-       SET    LB.TotalDays          = LB.TotalDays + (C.NewCarry - C.OldCarry),
+       SET    LB.TotalDays          = C.NewTotal,
               LB.CarriedForwardDays = C.NewCarry,
               LB.ForfeitedDays      = C.NewForfeit
        FROM   dbo.LeaveBalances AS LB
@@ -965,6 +979,7 @@ BEGIN
               Calc AS C
               ON C.BalanceID = LB.BalanceID
        WHERE  C.NewCarry <> C.OldCarry
-              OR C.NewForfeit <> COALESCE (C.OldForfeit, -1);
+              OR C.NewForfeit <> COALESCE (C.OldForfeit, -1)
+              OR C.NewTotal <> C.OldTotal;
        SELECT @@ROWCOUNT AS Updated;
 END

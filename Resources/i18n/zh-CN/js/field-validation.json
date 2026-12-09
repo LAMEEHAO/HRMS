@@ -1,0 +1,15 @@
+{
+  "This field is required.": "此字段为必填项。",
+  "Enter a valid name using letters and Malaysian name punctuation only.": "请输入仅包含字母及马来西亚姓名标点符号的有效姓名。",
+  "Enter a valid 12-digit Malaysian NRIC / IC number (e.g. 900101-14-1234).": "请输入有效的12位马来西亚身份证号码（例如 900101-14-1234）。",
+  "Enter a valid passport number (6 to 20 letters or digits).": "请输入有效的护照号码（6至20位字母或数字）。",
+  "Enter a valid 12-digit Malaysian NRIC / IC number or passport number (6 to 20 letters or digits).": "请输入有效的12位马来西亚身份证号或护照号（6至20位字母或数字）。",
+  "Enter a valid EPF number (7 to 9 digits).": "请输入有效的公积金号码（7至9位数字）。",
+  "Enter a valid SOCSO number (12-digit NRIC or 8–15 alphanumeric foreign worker number).": "请输入有效的社险号码（12位大马卡号或8–15位字母数字外籍员工号）。",
+  "Enter a valid LHDN income tax number (e.g. IG12345678900).": "请输入有效的LHDN所得税号码（例如 IG12345678900）。",
+  "Enter a valid bank account number (8 to 20 digits).": "请输入有效的银行账号（8至20位数字）。",
+  "Enter a valid phone number (8 to 15 digits).": "请输入有效的电话号码（8至15位数字）。",
+  "Enter a valid email address.": "请输入有效的电子邮箱地址。",
+  "Enter a valid 5-digit Malaysian postcode.": "请输入有效的5位马来西亚邮编。",
+  "Enter a valid postcode.": "请输入有效的邮编。"
+}

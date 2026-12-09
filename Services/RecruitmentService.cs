@@ -199,10 +199,31 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             ClearPreHire(i);i.GenderId=i.RaceId=i.ReligionId=i.NationalityId=i.MaritalStatusId=null;
         }
         var today = await TodayAsync(ct);
+        RecruitmentPublicValidation.NormalizeInput(i, today);
         if (!i.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(i.IdentityNumber, today, out var parsedDob))
             i.DateOfBirth = parsedDob;
         if (string.IsNullOrWhiteSpace(i.FullName) || string.IsNullOrWhiteSpace(i.PersonalEmail) || !i.DataConsent || string.IsNullOrWhiteSpace(i.PrivacyNoticeVersion))
             throw new EmployeeRuleException(Loc.T("Full name, email, PDPA consent and the privacy notice version are required."));
+        if (!EmployeeFieldValidation.IsValidPersonName(i.FullName))
+            throw new EmployeeRuleException(Loc.T("Enter a valid full name using letters and Malaysian name punctuation only."));
+        if (!string.IsNullOrWhiteSpace(i.PreferredName) && !EmployeeFieldValidation.IsValidPersonName(i.PreferredName))
+            throw new EmployeeRuleException(Loc.T("Enter a valid preferred name using letters and Malaysian name punctuation only."));
+        if (!EmployeeFieldValidation.IsValidEmail(i.PersonalEmail))
+            throw new EmployeeRuleException(Loc.T("Enter a valid personal email."));
+        if (!string.IsNullOrWhiteSpace(i.MobileNo) && !EmployeeFieldValidation.IsValidPhone(i.MobileNo))
+            throw new EmployeeRuleException(Loc.T("Enter a valid mobile number."));
+        if (!string.IsNullOrWhiteSpace(i.AddressPostcode) && !EmployeeFieldValidation.IsValidPostcode(i.AddressPostcode, i.AddressCountry))
+            throw new EmployeeRuleException(Loc.T("Enter a valid postcode."));
+        if (!string.IsNullOrWhiteSpace(i.IdentityNumber) && !EmployeeFieldValidation.IsValidMalaysianNric(i.IdentityNumber, today))
+            throw new EmployeeRuleException(Loc.T("Enter a valid 12-digit Malaysian NRIC / IC number (e.g. 900101-14-1234)."));
+        if (!string.IsNullOrWhiteSpace(i.PassportNumber) && !EmployeeFieldValidation.IsValidPassport(i.PassportNumber))
+            throw new EmployeeRuleException(Loc.T("Enter a valid passport number (6 to 20 letters or digits)."));
+        if (!string.IsNullOrWhiteSpace(i.EpfNo) && !EmployeeFieldValidation.IsValidEpf(i.EpfNo))
+            throw new EmployeeRuleException(Loc.T("Enter a valid EPF number (7 to 9 digits)."));
+        if (!string.IsNullOrWhiteSpace(i.SocsoNo) && !EmployeeFieldValidation.IsValidSocso(i.SocsoNo, today))
+            throw new EmployeeRuleException(Loc.T("Enter a valid SOCSO number (12-digit NRIC or 8–15 alphanumeric foreign worker number)."));
+        if (!string.IsNullOrWhiteSpace(i.IncomeTaxNo) && !EmployeeFieldValidation.IsValidIncomeTaxTin(i.IncomeTaxNo))
+            throw new EmployeeRuleException(Loc.T("Enter a valid LHDN income tax number (e.g. IG12345678900)."));
         if (i.DateOfBirth >= today || i.ExpectedSalary < 0 || i.NoticePeriodDays < 0)
             throw new EmployeeRuleException(Loc.T("Review date of birth, salary and notice period."));
         if (string.Join(", ", new[]{i.Address,i.AddressCity,i.AddressPostcode,i.AddressState,i.AddressCountry}.Where(x=>!string.IsNullOrWhiteSpace(x))).Length > 500)
@@ -240,11 +261,11 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         var p=await db.Set<ApplicantPersonalDetail>().SingleOrDefaultAsync(p=>p.ApplicationId==a.Id,ct);
         if(p==null){p=new(){ApplicationId=a.Id};db.Add(p);Stamp(p,true);} else Stamp(p,false);
         foreach(var pair in new[]{(i.GenderId,"GENDER"),(i.RaceId,"RACE"),(i.ReligionId,"RELIGION"),(i.NationalityId,"NATIONALITY"),(i.MaritalStatusId,"MARITAL_STATUS"),(i.TaxResidencyId,"TAX_RESIDENCY")}) await OptionalReference(pair.Item1,pair.Item2,ct);
-        p.FullName=i.FullName.Trim();p.DateOfBirth=i.DateOfBirth;p.PlaceOfBirth=i.PlaceOfBirth?.Trim();p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
+        p.FullName=i.FullName;p.DateOfBirth=i.DateOfBirth;p.PlaceOfBirth=i.PlaceOfBirth;p.GenderId=i.GenderId;p.RaceId=i.RaceId;p.ReligionId=i.ReligionId;p.NationalityId=i.NationalityId;p.MaritalStatusId=i.MaritalStatusId;
         p.PassportExpiryDate=i.PassportExpiryDate;p.WorkPassType=i.WorkPassType;p.WorkPassExpiryDate=i.WorkPassExpiryDate;
         p.Address=i.Address;p.AddressCity=i.AddressCity;p.AddressPostcode=i.AddressPostcode;p.AddressState=i.AddressState;p.AddressCountry=i.AddressCountry;p.PersonalEmail=i.PersonalEmail;p.MobileNo=i.MobileNo;
-        if(!string.IsNullOrWhiteSpace(i.IdentityNumber)){p.EncryptedNricOrPassport=protector.Encrypt(i.IdentityNumber.Trim().ToUpperInvariant());p.NricOrPassportBlindIndex=protector.BlindIndex(i.IdentityNumber);}
-        if(!string.IsNullOrWhiteSpace(i.PassportNumber)){p.EncryptedPassportNo=protector.Encrypt(i.PassportNumber.Trim().ToUpperInvariant());p.PassportNoBlindIndex=protector.BlindIndex(i.PassportNumber);}
+        if(!string.IsNullOrWhiteSpace(i.IdentityNumber)){p.EncryptedNricOrPassport=protector.Encrypt(i.IdentityNumber);p.NricOrPassportBlindIndex=protector.BlindIndex(i.IdentityNumber);}
+        if(!string.IsNullOrWhiteSpace(i.PassportNumber)){p.EncryptedPassportNo=protector.Encrypt(i.PassportNumber);p.PassportNoBlindIndex=protector.BlindIndex(i.PassportNumber);}
         var statutory=await db.Set<ApplicantStatutoryInfo>().SingleOrDefaultAsync(s=>s.ApplicationId==a.Id,ct);
         if(statutory==null){statutory=new(){ApplicationId=a.Id};db.Add(statutory);Stamp(statutory,true);}else Stamp(statutory,false);
         if(!string.IsNullOrWhiteSpace(i.EpfNo))statutory.EncryptedEpfNo=protector.Encrypt(i.EpfNo);
@@ -267,7 +288,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
             await ValidateRefAsync(row.EducationLevelId,"EDUCATION_LEVEL",ct);
             if(row.StartYear is <1900 || row.EndYear<row.StartYear || row.EndYear>(await TodayAsync(ct)).Year+10)throw new EmployeeRuleException(Loc.T("Review education years."));
             var e=row.Id.HasValue?await db.Set<ApplicantEducation>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException(Loc.T("Education entry is unavailable.")):new ApplicantEducation{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=row.Institution!.Trim();e.FieldOfStudy=row.FieldOfStudy;e.GradeOrCgpa=row.GradeOrCgpa;e.StartYear=row.StartYear;e.EndYear=row.EndYear;e.HonorsAwards=row.HonorsAwards?.Trim();
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.EducationLevelId=row.EducationLevelId;e.Institution=EmployeeFieldValidation.NormalizeUpper(row.Institution)!;e.FieldOfStudy=EmployeeFieldValidation.NormalizeUpper(row.FieldOfStudy);e.GradeOrCgpa=EmployeeFieldValidation.NormalizeUpper(row.GradeOrCgpa);e.StartYear=row.StartYear;e.EndYear=row.EndYear;e.HonorsAwards=EmployeeFieldValidation.NormalizeUpper(row.HonorsAwards);
         }
         var retainedEducation = i.Education.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.Institution)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEducation>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEducation.Contains(row.Id)).ToListAsync(ct))
@@ -276,7 +297,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         {
             if(string.IsNullOrWhiteSpace(row.Position)||row.EndDate<row.StartDate||row.LastSalary<0)throw new EmployeeRuleException(Loc.T("Review employment position, dates and salary."));
             var e=row.Id.HasValue?await db.Set<ApplicantEmploymentHistory>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException(Loc.T("Employment entry is unavailable.")):new ApplicantEmploymentHistory{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.CompanyName=row.CompanyName!.Trim();e.Position=row.Position!;e.StartDate=row.StartDate;e.EndDate=row.EndDate;e.CommencingSalary=row.CommencingSalary;e.LastSalary=row.LastSalary;e.ReasonForLeaving=row.ReasonForLeaving;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.CompanyName=EmployeeFieldValidation.NormalizeUpper(row.CompanyName)!;e.Position=EmployeeFieldValidation.NormalizeUpper(row.Position)!;e.StartDate=row.StartDate;e.EndDate=row.EndDate;e.CommencingSalary=row.CommencingSalary;e.LastSalary=row.LastSalary;e.ReasonForLeaving=row.ReasonForLeaving;
         }
         var retainedEmployment = i.Employment.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.CompanyName)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantEmploymentHistory>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedEmployment.Contains(row.Id)).ToListAsync(ct))
@@ -284,8 +305,14 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
         foreach(var row in i.References.Where(x=>!string.IsNullOrWhiteSpace(x.RefereeName)))
         {
             if(!row.ConsentObtained)throw new EmployeeRuleException(Loc.T("Confirm the referee's consent before storing their contact details."));
+            var refName = EmployeeFieldValidation.NormalizeUpper(row.RefereeName);
+            var refPhone = EmployeeFieldValidation.NormalizePhone(row.ContactNo);
+            var refEmail = EmployeeFieldValidation.NormalizeEmail(row.Email);
+            if (!EmployeeFieldValidation.IsValidPersonName(refName)) throw new EmployeeRuleException(Loc.T("Enter a valid referee name."));
+            if (refPhone != null && !EmployeeFieldValidation.IsValidPhone(refPhone)) throw new EmployeeRuleException(Loc.T("Enter a valid phone number."));
+            if (refEmail != null && !EmployeeFieldValidation.IsValidEmail(refEmail)) throw new EmployeeRuleException(Loc.T("Enter a valid email address."));
             var e=row.Id.HasValue?await db.Set<ApplicantReference>().SingleOrDefaultAsync(x=>x.Id==row.Id&&x.ApplicationId==id&&x.DeletedAt==null,ct)??throw new EmployeeRuleException(Loc.T("Reference is unavailable.")):new ApplicantReference{ApplicationId=id};
-            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.RefereeName=row.RefereeName!.Trim();e.Relationship=row.Relationship;e.ContactNo=row.ContactNo;e.Email=row.Email;e.CompanyName=row.CompanyName;e.Occupation=row.Occupation?.Trim();e.YearsKnown=row.YearsKnown;e.ConsentObtained=row.ConsentObtained;
+            if(!row.Id.HasValue)db.Add(e);Stamp(e,!row.Id.HasValue);e.RefereeName=refName!;e.Relationship=EmployeeFieldValidation.NormalizeUpper(row.Relationship);e.ContactNo=refPhone;e.Email=refEmail;e.CompanyName=EmployeeFieldValidation.NormalizeUpper(row.CompanyName);e.Occupation=EmployeeFieldValidation.NormalizeUpper(row.Occupation);e.YearsKnown=row.YearsKnown;e.ConsentObtained=row.ConsentObtained;
         }
         var retainedReferences = i.References.Where(row => row.Id.HasValue && !string.IsNullOrWhiteSpace(row.RefereeName)).Select(row => row.Id!.Value).ToArray();
         foreach (var removed in await db.Set<ApplicantReference>().Where(row => row.ApplicationId == id && row.DeletedAt == null && !retainedReferences.Contains(row.Id)).ToListAsync(ct))
@@ -754,7 +781,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
                 {
                     EmployeeId = result.EmployeeId,
                     BankNameId = statutory.BankId,
-                    AccountHolderName = !string.IsNullOrWhiteSpace(statutory.AccountHolderName) ? statutory.AccountHolderName : personal.FullName,
+                    AccountHolderName = EmployeeFieldValidation.NormalizeUpper(!string.IsNullOrWhiteSpace(statutory.AccountHolderName) ? statutory.AccountHolderName : personal.FullName) ?? personal.FullName,
                     EncryptedAccountNumber = statutory.EncryptedBankAccountNo,
                     AccountNumberLast4 = statutory.BankAccountNoLast4,
                     IsPrimary = true,
@@ -774,7 +801,7 @@ private DateTimeOffset Now => DateTimeOffset.UtcNow;
                 db.EmployeeDependents.Add(new EmployeeDependent
                 {
                     EmployeeId = result.EmployeeId,
-                    FullName = dep.FullName,
+                    FullName = EmployeeFieldValidation.NormalizeUpper(dep.FullName) ?? dep.FullName,
                     RelationshipId = depRelId,
                     DateOfBirth = dep.DateOfBirth,
                     EncryptedIcOrPassport = dep.EncryptedIcOrPassport,

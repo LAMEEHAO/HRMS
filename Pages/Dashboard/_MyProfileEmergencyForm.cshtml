@@ -4,7 +4,7 @@
     @if (Model.HasErrors) { <div asp-validation-summary="All" class="company-validation-summary"></div> }
     @if (Model.Input.Id.HasValue) { <input type="hidden" name="Emergency.Id" value="@Model.Input.Id" /> }
     <div class="my-profile-form-grid compact">
-        <label><span>@L["Name"]</span><input name="Emergency.ContactName" value="@Model.Input.ContactName" required maxlength="200" /></label>
+        <label><span>@L["Name"]</span><input name="Emergency.ContactName" value="@Model.Input.ContactName" required maxlength="200" data-uppercase="true" data-validate="person-name" /></label>
         <label><span>@L["Relationship"]</span>
             <select name="Emergency.RelationshipId">
                 <option value="">@L["Not specified"]</option>
@@ -14,8 +14,8 @@
                 }
             </select>
         </label>
-        <label><span>@L["Contact number"]</span><input name="Emergency.ContactNumber" value="@Model.Input.ContactNumber" type="tel" maxlength="50" /></label>
-        <label><span>@L["Email"]</span><input name="Emergency.Email" value="@Model.Input.Email" type="email" maxlength="320" /></label>
+        <label><span>@L["Contact number"]</span><input name="Emergency.ContactNumber" value="@Model.Input.ContactNumber" type="tel" maxlength="50" data-validate="phone" /></label>
+        <label><span>@L["Email"]</span><input name="Emergency.Email" value="@Model.Input.Email" type="email" maxlength="320" data-validate="email" /></label>
         <label class="my-profile-check"><input name="Emergency.IsPrimary" value="true" type="checkbox" checked="@Model.Input.IsPrimary" /><span>@L["Primary contact"]</span></label>
     </div>
     @await Html.PartialAsync("_MyProfileFormActions", Model.Input.Id.HasValue ? "Save" : "Add contact")

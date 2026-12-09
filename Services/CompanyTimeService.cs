@@ -1,5 +1,9 @@
+using System.Globalization;
 using HrmsLogin.Data;
+using HrmsLogin.Options;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 
@@ -17,7 +21,12 @@ public interface ICompanyTimeService
 /// Resolves business dates from the selected company's configured IANA/Windows time zone.
 /// Stored timestamps remain UTC; only date-bound business rules use local company time.
 /// </summary>
-public sealed class CompanyTimeService(HrmsDbContext db, ICurrentCompanyContext companyContext) : ICompanyTimeService
+public sealed class CompanyTimeService(
+    HrmsDbContext db,
+    ICurrentCompanyContext companyContext,
+    IMemoryCache? cache = null,
+    ISettingsCacheSignal? settingsCacheSignal = null,
+    IOptions<NavigationOptions>? navigationOptions = null) : ICompanyTimeService
 {
     public const string DefaultTimeZoneId = "Asia/Kuala_Lumpur";
     public const int MaxTimeZoneIdLength = 100;
@@ -99,12 +108,26 @@ public sealed class CompanyTimeService(HrmsDbContext db, ICurrentCompanyContext 
         if (!companyId.HasValue) return Resolve(DefaultTimeZoneId);
         if (_companyZones.TryGetValue(companyId.Value, out var cached)) return cached;
 
+        var cacheSeconds = navigationOptions?.Value.CacheSeconds ?? 60;
+        var cacheKey = cache is not null && cacheSeconds > 0
+            ? $"hrms:company-tz:v{settingsCacheSignal?.Version ?? 0}:{companyId.Value.ToString(CultureInfo.InvariantCulture)}"
+            : null;
+        if (cacheKey is not null && cache!.TryGetValue(cacheKey, out TimeZoneInfo? memCached) && memCached is not null)
+        {
+            _companyZones[companyId.Value] = memCached;
+            return memCached;
+        }
+
         var configured = await db.Companies.AsNoTracking()
             .Where(value => value.Id == companyId.Value && value.DeletedAt == null)
             .Select(value => value.Timezone)
             .SingleOrDefaultAsync(cancellationToken);
         var resolved = Resolve(configured);
         _companyZones[companyId.Value] = resolved;
+        if (cacheKey is not null)
+        {
+            cache!.Set(cacheKey, resolved, TimeSpan.FromSeconds(Math.Clamp(cacheSeconds, 1, 300)));
+        }
         return resolved;
     }
 

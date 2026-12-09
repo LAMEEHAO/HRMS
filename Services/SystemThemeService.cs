@@ -1,10 +1,14 @@
 using System.Data;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HrmsLogin.Data;
+using HrmsLogin.Options;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 
@@ -65,7 +69,12 @@ public interface ISystemThemeService
         CancellationToken cancellationToken = default);
 }
 
-public sealed class SystemThemeService(HrmsDbContext db, IHrmsAuditWriter? audit = null) : ISystemThemeService
+public sealed class SystemThemeService(
+    HrmsDbContext db,
+    IHrmsAuditWriter? audit = null,
+    IMemoryCache? cache = null,
+    ISettingsCacheSignal? settingsCacheSignal = null,
+    IOptions<NavigationOptions>? navigationOptions = null) : ISystemThemeService
 {
     private const string SettingKey = "ui.theme";
 
@@ -80,6 +89,24 @@ public sealed class SystemThemeService(HrmsDbContext db, IHrmsAuditWriter? audit
 
     private async Task<SystemThemeState> GetThemeAsync(long? companyId, CancellationToken cancellationToken)
     {
+        var cacheSeconds = navigationOptions?.Value.CacheSeconds ?? 60;
+        var cacheKey = cache is not null && cacheSeconds > 0
+            ? $"hrms:theme:v{settingsCacheSignal?.Version ?? 0}:{companyId?.ToString(CultureInfo.InvariantCulture) ?? "global"}"
+            : null;
+        if (cacheKey is not null && cache!.TryGetValue(cacheKey, out SystemThemeState? cachedState) && cachedState is not null)
+        {
+            return cachedState;
+        }
+
+        SystemThemeState CacheAndReturn(SystemThemeState state)
+        {
+            if (cacheKey is not null)
+            {
+                cache!.Set(cacheKey, state, TimeSpan.FromSeconds(Math.Clamp(cacheSeconds, 1, 300)));
+            }
+            return state;
+        }
+
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != ConnectionState.Open;
 
@@ -102,7 +129,7 @@ public sealed class SystemThemeService(HrmsDbContext db, IHrmsAuditWriter? audit
             command.Parameters.Add(new SqlParameter("@companyId", SqlDbType.BigInt) { Value = (object?)companyId ?? DBNull.Value });
 
             var storedValue = await command.ExecuteScalarAsync(cancellationToken) as string;
-            if (string.IsNullOrWhiteSpace(storedValue)) return DefaultState();
+            if (string.IsNullOrWhiteSpace(storedValue)) return CacheAndReturn(DefaultState());
 
             try
             {
@@ -114,25 +141,25 @@ public sealed class SystemThemeService(HrmsDbContext db, IHrmsAuditWriter? audit
                     var customColor = document.RootElement.TryGetProperty("customColor", out var colorProperty)
                         ? SystemThemes.NormalizeColor(colorProperty.GetString())
                         : SystemThemes.DefaultCustomColor;
-                    return new SystemThemeState(theme, customColor);
+                    return CacheAndReturn(new SystemThemeState(theme, customColor));
                 }
 
                 if (document.RootElement.ValueKind == JsonValueKind.String)
                 {
-                    return new SystemThemeState(
+                    return CacheAndReturn(new SystemThemeState(
                         SystemThemes.Normalize(document.RootElement.GetString()),
-                        SystemThemes.DefaultCustomColor);
+                        SystemThemes.DefaultCustomColor));
                 }
             }
             catch (JsonException)
             {
                 // Supports an older plain-string value if one was entered by an administrator.
-                return new SystemThemeState(
+                return CacheAndReturn(new SystemThemeState(
                     SystemThemes.Normalize(storedValue.Trim('"')),
-                    SystemThemes.DefaultCustomColor);
+                    SystemThemes.DefaultCustomColor));
             }
 
-            return DefaultState();
+            return CacheAndReturn(DefaultState());
         }
         catch (SqlException)
         {
@@ -246,6 +273,7 @@ public sealed class SystemThemeService(HrmsDbContext db, IHrmsAuditWriter? audit
             }
 
             await transaction.CommitAsync(cancellationToken);
+            settingsCacheSignal?.Invalidate();
         });
     }
 

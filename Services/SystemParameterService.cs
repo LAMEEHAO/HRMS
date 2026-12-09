@@ -3,8 +3,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
+using HrmsLogin.Options;
 using HrmsLogin.Services.Localization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
 
@@ -84,7 +87,12 @@ public interface ISystemParameterService
 /// It never reads arbitrary appsettings keys, environment variables, secrets,
 /// connection strings, API keys, or rows marked sensitive.
 /// </summary>
-public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyContext companyContext) : ISystemParameterService
+public sealed class SystemParameterService(
+    HrmsDbContext db,
+    ICurrentCompanyContext companyContext,
+    IMemoryCache? cache = null,
+    ISettingsCacheSignal? settingsCacheSignal = null,
+    IOptions<NavigationOptions>? navigationOptions = null) : ISystemParameterService
 {
     public const string TimeZoneCode = "TIMEZONE";
     public const string TimeZoneSettingKey = "parameter.timezone";
@@ -282,6 +290,16 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
         // Reading a dashboard/master page must not insert defaults or backfill data.
         // Missing company rows still inherit Global; explicit setup actions own initialization.
         var scope = companyContext.CompanyId;
+        var cacheSeconds = navigationOptions?.Value.CacheSeconds ?? 60;
+        var cacheKey = cache is not null && cacheSeconds > 0
+            ? $"hrms:runtime-params:v{settingsCacheSignal?.Version ?? 0}:{scope?.ToString(CultureInfo.InvariantCulture) ?? "global"}"
+            : null;
+        if (cacheKey is not null && cache!.TryGetValue(cacheKey, out SystemParameterRuntimeValues? cachedValues) && cachedValues is not null)
+        {
+            _runtimeValues = cachedValues;
+            return cachedValues;
+        }
+
         var candidates = await db.SystemSettings.AsNoTracking()
             .Where(s => SafeKeys.Contains(s.SettingKey) && !s.IsSensitive && s.DeletedAt == null
                 && (s.CompanyId == null || s.CompanyId == scope)).ToListAsync(cancellationToken);
@@ -326,6 +344,10 @@ public sealed class SystemParameterService(HrmsDbContext db, ICurrentCompanyCont
             int.TryParse(leaveYearValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leaveYear)
                 ? Math.Clamp(leaveYear, 2000, 2100) : defaults.DefaultLeaveYear,
             effectiveTz);
+        if (cacheKey is not null)
+        {
+            cache!.Set(cacheKey, _runtimeValues, TimeSpan.FromSeconds(Math.Clamp(cacheSeconds, 1, 300)));
+        }
         return _runtimeValues;
     }
 

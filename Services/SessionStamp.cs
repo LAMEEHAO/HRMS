@@ -1,11 +1,24 @@
 using System.Globalization;
 using System.Security.Claims;
 using HrmsLogin.Data;
+using HrmsLogin.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace HrmsLogin.Services;
+
+public sealed record RequestUserSnapshot(
+    long UserId,
+    DateTimeOffset? PasswordChangedAt,
+    bool IsActive,
+    DateTimeOffset? DeletedAt,
+    DateTimeOffset? LockedAt,
+    bool MustChangePassword,
+    long? EmployeeId,
+    string? DisplayName);
 
 /// <summary>
 /// Ends every other session of an account when its password changes. Sign-in stores the
@@ -18,6 +31,7 @@ public static class SessionStamp
 {
     public const string ClaimType = "pwd_stamp";
     public const string SessionTimeoutItemKey = "session_timeout_minutes";
+    public const string RequestUserItemKey = "hrms:request-user";
 
     public static string ValueFor(DateTimeOffset? passwordChangedAt) =>
         (passwordChangedAt?.UtcTicks ?? 0).ToString(CultureInfo.InvariantCulture);
@@ -38,7 +52,7 @@ public static class SessionStamp
         var db = context.HttpContext.RequestServices.GetRequiredService<HrmsDbContext>();
         var found = await db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new { user.PasswordChangedAt, user.IsActive, user.DeletedAt, user.LockedAt })
+            .Select(user => new { user.PasswordChangedAt, user.IsActive, user.DeletedAt, user.LockedAt, user.MustChangePassword, user.EmployeeId, user.DisplayName })
             .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
         var current = found is null ? null : ValueFor(found.PasswordChangedAt);
@@ -50,15 +64,49 @@ public static class SessionStamp
             return;
         }
 
+        context.HttpContext.Items[RequestUserItemKey] = new RequestUserSnapshot(
+            userId,
+            found.PasswordChangedAt,
+            found.IsActive,
+            found.DeletedAt,
+            found.LockedAt,
+            found.MustChangePassword,
+            found.EmployeeId,
+            found.DisplayName);
+
         var currentUtc = DateTimeOffset.UtcNow;
         var companyId = principal.GetCompanyId();
 
-        var timeoutSettingJson = await db.SystemSettings.AsNoTracking()
-            .Where(s => s.SettingKey == "parameter.session_timeout" && s.DeletedAt == null && s.IsActive
-                && (s.CompanyId == companyId || s.CompanyId == null))
-            .OrderByDescending(s => s.CompanyId)
-            .Select(s => s.ValueJson)
-            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+        var cache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
+        var navOptions = context.HttpContext.RequestServices.GetService<IOptions<NavigationOptions>>();
+        var settingsSignal = context.HttpContext.RequestServices.GetService<ISettingsCacheSignal>();
+        var cacheSeconds = navOptions?.Value.CacheSeconds ?? 60;
+
+        string? timeoutSettingJson;
+        if (cache is not null && cacheSeconds > 0)
+        {
+            var cacheKey = $"hrms:session-timeout:v{settingsSignal?.Version ?? 0}:{companyId?.ToString(CultureInfo.InvariantCulture) ?? "global"}";
+            if (!cache.TryGetValue(cacheKey, out string? cachedTimeoutJson))
+            {
+                cachedTimeoutJson = await db.SystemSettings.AsNoTracking()
+                    .Where(s => s.SettingKey == "parameter.session_timeout" && s.DeletedAt == null && s.IsActive
+                        && (s.CompanyId == companyId || s.CompanyId == null))
+                    .OrderByDescending(s => s.CompanyId)
+                    .Select(s => s.ValueJson)
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                cache.Set(cacheKey, cachedTimeoutJson ?? string.Empty, TimeSpan.FromSeconds(Math.Clamp(cacheSeconds, 1, 300)));
+            }
+            timeoutSettingJson = string.IsNullOrEmpty(cachedTimeoutJson) ? null : cachedTimeoutJson;
+        }
+        else
+        {
+            timeoutSettingJson = await db.SystemSettings.AsNoTracking()
+                .Where(s => s.SettingKey == "parameter.session_timeout" && s.DeletedAt == null && s.IsActive
+                    && (s.CompanyId == companyId || s.CompanyId == null))
+                .OrderByDescending(s => s.CompanyId)
+                .Select(s => s.ValueJson)
+                .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+        }
 
         int timeoutMinutes = 480;
         if (!string.IsNullOrWhiteSpace(timeoutSettingJson))

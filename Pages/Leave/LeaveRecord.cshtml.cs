@@ -14,11 +14,16 @@ public class LeaveRecordModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _companyContext;
+    private readonly INavigationPermissionService? _navigation;
 
-    public LeaveRecordModel(HrmsDbContext context, ICurrentCompanyContext companyContext)
+    public LeaveRecordModel(
+        HrmsDbContext context,
+        ICurrentCompanyContext companyContext,
+        INavigationPermissionService? navigation = null)
     {
         _context = context;
         _companyContext = companyContext;
+        _navigation = navigation;
     }
 
     // =====================================================
@@ -54,6 +59,20 @@ public class LeaveRecordModel : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
+        var allowed = await PayrollPageAccess.HasAsync(
+            _navigation,
+            User,
+            "leave-records",
+            _ => true,
+            HttpContext.RequestAborted,
+            "HR_MANAGER",
+            "SUPER_ADMIN",
+            "SYSTEM_DEVELOPER");
+        if (!allowed)
+        {
+            return Forbid();
+        }
+
         var companyId = _companyContext.RequireCompanyId();
 
         // -------------------------------------------------
@@ -78,9 +97,16 @@ public class LeaveRecordModel : PageModel
         // No additional table is required.
         // -------------------------------------------------
 
-        AvailableYears = await _context
-            .LeaveApplications.AsNoTracking()
-            .Select(x => x.FromDate.Year)
+        AvailableYears = await (
+            from leave in _context.LeaveApplications.AsNoTracking()
+            join user in _context.Users.AsNoTracking() on leave.UserId equals user.Id.ToString()
+            join employee in _context.Employees.AsNoTracking() on user.EmployeeId equals employee.Id
+            where
+                employee.CompanyId == companyId
+                && (leave.CompanyId == null || leave.CompanyId == companyId)
+                && (leave.Status == "Approved" || leave.Status == "Rejected")
+            select leave.FromDate.Year
+        )
             .Distinct()
             .OrderByDescending(x => x)
             .ToListAsync();
@@ -157,14 +183,14 @@ public class LeaveRecordModel : PageModel
             .ThenByDescending(x => x.SubmittedAt)
             .ToListAsync();
 
-        await FillMissingPositionsAsync(LeaveApplications);
+        await FillMissingPositionsAsync(LeaveApplications, companyId);
 
         return Page();
     }
 
     // Applications submitted before the position was stored have an empty EmployeePosition.
     // Fill it in from the employee's current position so the page never shows a blank.
-    private async Task FillMissingPositionsAsync(IEnumerable<LeaveApplication> applications)
+    private async Task FillMissingPositionsAsync(IEnumerable<LeaveApplication> applications, long companyId)
     {
         var missingUserIds = applications
             .Where(x => string.IsNullOrWhiteSpace(x.EmployeePosition))
@@ -181,7 +207,7 @@ public class LeaveRecordModel : PageModel
                 on account.EmployeeId equals (long?)employee.Id
             join position in _context.Positions.AsNoTracking()
                 on employee.PositionId equals position.Id
-            where missingUserIds.Contains(account.Id.ToString())
+            where employee.CompanyId == companyId && missingUserIds.Contains(account.Id.ToString())
             select new { UserId = account.Id.ToString(), position.PositionTitle }
         ).ToListAsync();
 

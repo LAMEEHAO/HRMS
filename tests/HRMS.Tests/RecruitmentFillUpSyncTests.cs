@@ -270,16 +270,16 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
         Assert.Equal(availability, app.AvailabilityDate);
 
         var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == appId);
-        Assert.Equal("Penang", personal.PlaceOfBirth);
+        Assert.Equal("PENANG", personal.PlaceOfBirth);
 
         var edu = await db.Set<ApplicantEducation>().SingleAsync(e => e.ApplicationId == appId);
-        Assert.Equal("Dean's List 2016-2018", edu.HonorsAwards);
+        Assert.Equal("DEAN'S LIST 2016-2018", edu.HonorsAwards);
 
         var empHist = await db.Set<ApplicantEmploymentHistory>().SingleAsync(e => e.ApplicationId == appId);
         Assert.Equal(3500m, empHist.CommencingSalary);
 
         var referee = await db.Set<ApplicantReference>().SingleAsync(r => r.ApplicationId == appId);
-        Assert.Equal("Engineering VP", referee.Occupation);
+        Assert.Equal("ENGINEERING VP", referee.Occupation);
         Assert.Equal(4, referee.YearsKnown);
     }
 
@@ -467,7 +467,7 @@ public sealed class RecruitmentFillUpSyncTests(SqlServerFixture fixture) : IClas
 
         // Verify Stage 1 Employee data
         var empProfile = await db.EmployeePersonalProfiles.SingleAsync(p => p.EmployeeId == result.EmployeeId);
-        Assert.Equal("Georgetown, Penang", empProfile.PlaceOfBirth);
+        Assert.Equal("GEORGETOWN, PENANG", empProfile.PlaceOfBirth);
         Assert.Equal("National Scholarship Award 2011", empProfile.AcademicHonors);
 
         var empEdu = await db.Set<EmployeeEducation>().SingleAsync(e => e.EmployeeId == result.EmployeeId);

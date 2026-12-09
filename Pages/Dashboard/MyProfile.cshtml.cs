@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Services;
@@ -59,12 +58,6 @@ public sealed partial class MyProfileModel(
     private const long MaximumDocumentBytes = 10 * 1024 * 1024;
     private static readonly HashSet<string> AllowedDocumentExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".png", ".jpg", ".jpeg" };
-
-    [GeneratedRegex("^[0-9 -]+$")]
-    private static partial Regex BankAccountPattern();
-
-    [GeneratedRegex("^[A-Za-z0-9 /-]{1,50}$")]
-    private static partial Regex StatutoryNumberPattern();
     private static readonly (string Key, string Label, string Slug)[] SectionDefinitions =
     [
         ("employment", "Employment Information", "my-employment-information"),
@@ -200,6 +193,9 @@ public sealed partial class MyProfileModel(
             action = AuditAction.Create;
         }
 
+        var normalizedOku = EmployeeFieldValidation.NormalizeUpper(personal.OkuRegistrationNumber);
+        personal.OkuRegistrationNumber = normalizedOku;
+
         var personalChanges = action == AuditAction.Create
             ? new[] { "dateOfBirth", "passportExpiryDate", "gender", "race", "religion", "nationality", "maritalStatus", "disabilityStatus", "okuRegistrationNumber" }
             : ChangedFields(
@@ -211,7 +207,7 @@ public sealed partial class MyProfileModel(
                 ("nationality", profile.NationalityId, personal.NationalityId),
                 ("maritalStatus", profile.MaritalStatusId, personal.MaritalStatusId),
                 ("disabilityStatus", profile.DisabilityStatus, personal.DisabilityStatus),
-                ("okuRegistrationNumber", profile.OkuRegistrationNumber, Normalize(personal.OkuRegistrationNumber)));
+                ("okuRegistrationNumber", profile.OkuRegistrationNumber, normalizedOku));
 
         profile.DateOfBirth = personal.DateOfBirth;
         profile.PassportExpiryDate = personal.PassportExpiryDate;
@@ -221,7 +217,7 @@ public sealed partial class MyProfileModel(
         profile.NationalityId = personal.NationalityId;
         profile.MaritalStatusId = personal.MaritalStatusId;
         profile.DisabilityStatus = personal.DisabilityStatus;
-        profile.OkuRegistrationNumber = Normalize(personal.OkuRegistrationNumber);
+        profile.OkuRegistrationNumber = normalizedOku;
         profile.UpdatedAt = now;
         profile.UpdatedBy = userId;
         audit.Record("EmployeePersonalProfile", action, profile.Id, "Employee updated their own personal information.",
@@ -240,6 +236,24 @@ public sealed partial class MyProfileModel(
         var result = await PrepareAsync(roleDashboard, "contact", cancellationToken, loadInputs: false);
         if (result is not null) return result;
         if (!CanEditCurrent || Employee is null) return Forbid();
+
+        var personalEmail = EmployeeFieldValidation.NormalizeEmail(contact.PersonalEmail);
+        var mobileNumber = EmployeeFieldValidation.NormalizePhone(contact.MobileNumber);
+        var homePhone = EmployeeFieldValidation.NormalizePhone(contact.HomePhone);
+        var currentAddress = EmployeeFieldValidation.NormalizeUpper(contact.CurrentAddress);
+        var permanentAddress = EmployeeFieldValidation.NormalizeUpper(contact.PermanentAddress);
+        contact.PersonalEmail = personalEmail;
+        contact.MobileNumber = mobileNumber;
+        contact.HomePhone = homePhone;
+        contact.CurrentAddress = currentAddress;
+        contact.PermanentAddress = permanentAddress;
+
+        if (personalEmail != null && !EmployeeFieldValidation.IsValidEmail(personalEmail))
+            ModelState.AddModelError(nameof(contact.PersonalEmail), HrmsLogin.Services.Localization.Loc.T("Enter a valid personal email."));
+        if (mobileNumber != null && !EmployeeFieldValidation.IsValidPhone(mobileNumber))
+            ModelState.AddModelError(nameof(contact.MobileNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid mobile number."));
+        if (homePhone != null && !EmployeeFieldValidation.IsValidPhone(homePhone))
+            ModelState.AddModelError(nameof(contact.HomePhone), HrmsLogin.Services.Localization.Loc.T("Enter a valid home phone number."));
 
         if (!ModelState.IsValid)
         {
@@ -268,17 +282,17 @@ public sealed partial class MyProfileModel(
         var contactChanges = action == AuditAction.Create
             ? new[] { "personalEmail", "mobileNumber", "homePhone", "currentAddress", "permanentAddress" }
             : ChangedFields(
-                ("personalEmail", detail.PersonalEmail, Normalize(contact.PersonalEmail)),
-                ("mobileNumber", detail.MobileNumber, Normalize(contact.MobileNumber)),
-                ("homePhone", detail.HomePhone, Normalize(contact.HomePhone)),
-                ("currentAddress", detail.CurrentAddress, Normalize(contact.CurrentAddress)),
-                ("permanentAddress", detail.PermanentAddress, Normalize(contact.PermanentAddress)));
+                ("personalEmail", detail.PersonalEmail, personalEmail),
+                ("mobileNumber", detail.MobileNumber, mobileNumber),
+                ("homePhone", detail.HomePhone, homePhone),
+                ("currentAddress", detail.CurrentAddress, currentAddress),
+                ("permanentAddress", detail.PermanentAddress, permanentAddress));
 
-        detail.PersonalEmail = Normalize(contact.PersonalEmail);
-        detail.MobileNumber = Normalize(contact.MobileNumber);
-        detail.HomePhone = Normalize(contact.HomePhone);
-        detail.CurrentAddress = Normalize(contact.CurrentAddress);
-        detail.PermanentAddress = Normalize(contact.PermanentAddress);
+        detail.PersonalEmail = personalEmail;
+        detail.MobileNumber = mobileNumber;
+        detail.HomePhone = homePhone;
+        detail.CurrentAddress = currentAddress;
+        detail.PermanentAddress = permanentAddress;
         detail.UpdatedAt = now;
         detail.UpdatedBy = userId;
         audit.Record("EmployeeContactDetail", action, detail.Id, "Employee updated their own contact information.",
@@ -298,9 +312,26 @@ public sealed partial class MyProfileModel(
         if (result is not null) return result;
         if (Employee is null || (emergency.Id.HasValue ? !CanEditCurrent : !CanCreateCurrent)) return Forbid();
 
+        var contactName = EmployeeFieldValidation.NormalizeUpper(emergency.ContactName);
+        var contactNumber = EmployeeFieldValidation.NormalizePhone(emergency.ContactNumber);
+        var contactEmail = EmployeeFieldValidation.NormalizeEmail(emergency.Email);
+        emergency.ContactName = contactName ?? string.Empty;
+        emergency.ContactNumber = contactNumber;
+        emergency.Email = contactEmail;
+
         await ValidateReferenceAsync(emergency.RelationshipId, "RELATIONSHIP", nameof(emergency.RelationshipId), cancellationToken);
-        if (string.IsNullOrWhiteSpace(emergency.ContactNumber) && string.IsNullOrWhiteSpace(emergency.Email))
+        if (contactName == null
+            && ModelState[nameof(emergency.ContactName)]?.Errors.Count is not > 0
+            && ModelState[$"Emergency.{nameof(emergency.ContactName)}"]?.Errors.Count is not > 0)
+            ModelState.AddModelError(nameof(emergency.ContactName), HrmsLogin.Services.Localization.Loc.T("Enter a name for each emergency contact."));
+        else if (contactName != null && !EmployeeFieldValidation.IsValidPersonName(contactName))
+            ModelState.AddModelError(nameof(emergency.ContactName), HrmsLogin.Services.Localization.Loc.T("Enter a valid name for each emergency contact."));
+        if (contactNumber == null && contactEmail == null)
             ModelState.AddModelError(nameof(emergency.ContactNumber), HrmsLogin.Services.Localization.Loc.T("Enter a contact number or email address."));
+        if (contactNumber != null && !EmployeeFieldValidation.IsValidPhone(contactNumber))
+            ModelState.AddModelError(nameof(emergency.ContactNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid emergency contact phone number."));
+        if (contactEmail != null && !EmployeeFieldValidation.IsValidEmail(contactEmail))
+            ModelState.AddModelError(nameof(emergency.Email), HrmsLogin.Services.Localization.Loc.T("Enter a valid emergency contact email."));
         if (!ModelState.IsValid)
         {
             EmergencyDraft = emergency;
@@ -332,16 +363,16 @@ public sealed partial class MyProfileModel(
         var emergencyChanges = action == AuditAction.Create
             ? new[] { "contactName", "relationship", "contactNumber", "email", "isPrimary" }
             : ChangedFields(
-                ("contactName", contact.ContactName, emergency.ContactName.Trim()),
+                ("contactName", contact.ContactName, contactName!),
                 ("relationship", contact.RelationshipId, emergency.RelationshipId),
-                ("contactNumber", contact.ContactNumber, Normalize(emergency.ContactNumber)),
-                ("email", contact.Email, Normalize(emergency.Email)),
+                ("contactNumber", contact.ContactNumber, contactNumber),
+                ("email", contact.Email, contactEmail),
                 ("isPrimary", contact.IsPrimary, emergency.IsPrimary));
 
-        contact.ContactName = emergency.ContactName.Trim();
+        contact.ContactName = contactName!;
         contact.RelationshipId = emergency.RelationshipId;
-        contact.ContactNumber = Normalize(emergency.ContactNumber);
-        contact.Email = Normalize(emergency.Email);
+        contact.ContactNumber = contactNumber;
+        contact.Email = contactEmail;
         contact.IsPrimary = emergency.IsPrimary;
         audit.Record("EmployeeEmergencyContact", action, contact.Id, "Employee maintained their own emergency contact.",
             new { employeeId = Employee.Id, companyId = Employee.CompanyId, changedFields = emergencyChanges });
@@ -401,6 +432,14 @@ public sealed partial class MyProfileModel(
         if (Employee is null || (dependant.Id.HasValue ? !CanEditCurrent : !CanCreateCurrent)) return Forbid();
 
         await ValidateReferenceAsync(dependant.RelationshipId, "RELATIONSHIP", nameof(dependant.RelationshipId), cancellationToken);
+        var fullName = EmployeeFieldValidation.NormalizeUpper(dependant.FullName);
+        dependant.FullName = fullName ?? string.Empty;
+        if (fullName == null
+            && ModelState[nameof(dependant.FullName)]?.Errors.Count is not > 0
+            && ModelState[$"Dependant.{nameof(dependant.FullName)}"]?.Errors.Count is not > 0)
+            ModelState.AddModelError(nameof(dependant.FullName), HrmsLogin.Services.Localization.Loc.T("Full name is required."));
+        else if (fullName != null && !EmployeeFieldValidation.IsValidPersonName(fullName))
+            ModelState.AddModelError(nameof(dependant.FullName), HrmsLogin.Services.Localization.Loc.T("Enter a valid dependant full name."));
         if (dependant.DateOfBirth > await companyTime.GetTodayAsync(cancellationToken))
             ModelState.AddModelError(nameof(dependant.DateOfBirth), HrmsLogin.Services.Localization.Loc.T("Date of birth cannot be in the future."));
         if (dependant.IsNominee && !dependant.NominationPercentage.HasValue)
@@ -435,13 +474,13 @@ public sealed partial class MyProfileModel(
         var dependantChanges = action == AuditAction.Create
             ? new[] { "fullName", "relationship", "dateOfBirth", "isNominee", "nominationPercentage" }
             : ChangedFields(
-                ("fullName", record.FullName, dependant.FullName.Trim()),
+                ("fullName", record.FullName, fullName!),
                 ("relationship", record.RelationshipId, dependant.RelationshipId),
                 ("dateOfBirth", record.DateOfBirth, dependant.DateOfBirth),
                 ("isNominee", record.IsNominee, dependant.IsNominee),
                 ("nominationPercentage", record.NominationPercentage, dependant.IsNominee ? dependant.NominationPercentage : null));
 
-        record.FullName = dependant.FullName.Trim();
+        record.FullName = fullName!;
         record.RelationshipId = dependant.RelationshipId;
         record.DateOfBirth = dependant.DateOfBirth;
         record.IsNominee = dependant.IsNominee;
@@ -509,17 +548,22 @@ public sealed partial class MyProfileModel(
         }
 
         await ValidateReferenceAsync(bank.BankNameId, "BANK", nameof(bank.BankNameId), cancellationToken);
-        if (string.IsNullOrWhiteSpace(bank.AccountHolderName)
+        var trimmedHolder = EmployeeFieldValidation.NormalizeUpper(bank.AccountHolderName);
+        if (trimmedHolder is null
             && ModelState[nameof(bank.AccountHolderName)]?.Errors.Count is not > 0
             && ModelState[$"{nameof(Bank)}.{nameof(bank.AccountHolderName)}"]?.Errors.Count is not > 0)
         {
             ModelState.AddModelError(nameof(bank.AccountHolderName), HrmsLogin.Services.Localization.Loc.T("Account holder name is required."));
         }
+        else if (trimmedHolder is not null && !EmployeeFieldValidation.IsValidPersonName(trimmedHolder))
+        {
+            ModelState.AddModelError(nameof(bank.AccountHolderName), HrmsLogin.Services.Localization.Loc.T("Enter a valid bank account holder name."));
+        }
 
         if (bank.ValidFrom.HasValue && bank.ValidUntil.HasValue && bank.ValidUntil < bank.ValidFrom)
             ModelState.AddModelError(nameof(bank.ValidUntil), HrmsLogin.Services.Localization.Loc.T("Valid until must be on or after valid from."));
 
-        var rawAccountNumber = Normalize(bank.AccountNumber);
+        var rawAccountNumber = EmployeeFieldValidation.NormalizeUpper(bank.AccountNumber);
         string? digits = null;
         var needsAccountNumber = account is null || account.EncryptedAccountNumber is not { Length: > 0 };
         if (rawAccountNumber is null)
@@ -529,9 +573,10 @@ public sealed partial class MyProfileModel(
         }
         else
         {
-            digits = string.Concat(rawAccountNumber.Where(char.IsDigit));
-            if (rawAccountNumber.Length > 60 || !BankAccountPattern().IsMatch(rawAccountNumber) || digits.Length is < 4 or > 40)
-                ModelState.AddModelError(nameof(bank.AccountNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid bank account number."));
+            if (!EmployeeFieldValidation.IsValidBankAccount(rawAccountNumber, out var validDigits))
+                ModelState.AddModelError(nameof(bank.AccountNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid bank account number (8 to 20 digits)."));
+            else
+                digits = validDigits;
         }
 
         if (!ModelState.IsValid)
@@ -540,7 +585,7 @@ public sealed partial class MyProfileModel(
             {
                 Id = bank.Id ?? account?.Id,
                 BankNameId = bank.BankNameId,
-                AccountHolderName = bank.AccountHolderName ?? string.Empty,
+                AccountHolderName = trimmedHolder ?? string.Empty,
                 ValidFrom = bank.ValidFrom,
                 ValidUntil = bank.ValidUntil
             };
@@ -550,7 +595,7 @@ public sealed partial class MyProfileModel(
         var userId = CurrentUserId();
         var now = DateTimeOffset.UtcNow;
         var action = AuditAction.Update;
-        var trimmedHolder = bank.AccountHolderName!.Trim();
+        var resolvedHolder = trimmedHolder!;
         var bankChangesList = new List<string>();
         if (account is null)
         {
@@ -584,13 +629,13 @@ public sealed partial class MyProfileModel(
         {
             bankChangesList.AddRange(ChangedFields(
                 ("bank", account.BankNameId, bank.BankNameId),
-                ("accountHolderName", account.AccountHolderName, trimmedHolder),
+                ("accountHolderName", account.AccountHolderName, resolvedHolder),
                 ("validFrom", account.ValidFrom, bank.ValidFrom),
                 ("validUntil", account.ValidUntil, bank.ValidUntil)));
         }
 
         account.BankNameId = bank.BankNameId;
-        account.AccountHolderName = trimmedHolder;
+        account.AccountHolderName = resolvedHolder;
         account.ValidFrom = bank.ValidFrom;
         account.ValidUntil = bank.ValidUntil;
         if (digits is not null)
@@ -632,22 +677,24 @@ public sealed partial class MyProfileModel(
 
         await ValidateReferenceAsync(statutory.TaxResidencyId, "TAX_RESIDENCY", nameof(statutory.TaxResidencyId), cancellationToken);
 
+        var today = await companyTime.GetTodayAsync(cancellationToken);
+        var epfNumber = EmployeeFieldValidation.NormalizeEpf(statutory.EpfNumber);
+        var socsoNumber = EmployeeFieldValidation.NormalizeSocso(statutory.SocsoNumber, today);
+        var incomeTaxNumber = EmployeeFieldValidation.NormalizeIncomeTaxTin(statutory.IncomeTaxNumber);
+
+        if (epfNumber is not null && !EmployeeFieldValidation.IsValidEpf(epfNumber))
+            ModelState.AddModelError(nameof(statutory.EpfNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid EPF number (7 to 9 digits)."));
+        if (socsoNumber is not null && !EmployeeFieldValidation.IsValidSocso(socsoNumber, today))
+            ModelState.AddModelError(nameof(statutory.SocsoNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid SOCSO number (12-digit NRIC or 8–15 alphanumeric foreign worker number)."));
+        if (incomeTaxNumber is not null && !EmployeeFieldValidation.IsValidIncomeTaxTin(incomeTaxNumber))
+            ModelState.AddModelError(nameof(statutory.IncomeTaxNumber), HrmsLogin.Services.Localization.Loc.T("Enter a valid LHDN income tax number (e.g. IG12345678900)."));
+
         var entries = new (string FieldName, string AuditKey, string? Value, Action<EmployeeStatutoryProfile, byte[]> Apply)[]
         {
-            (nameof(statutory.EpfNumber), "epfNumber", Normalize(statutory.EpfNumber), (p, bytes) => p.EncryptedEpfNumber = bytes),
-            (nameof(statutory.SocsoNumber), "socsoNumber", Normalize(statutory.SocsoNumber), (p, bytes) => p.EncryptedSocsoNumber = bytes),
-            (nameof(statutory.IncomeTaxNumber), "incomeTaxNumber", Normalize(statutory.IncomeTaxNumber), (p, bytes) => p.EncryptedIncomeTaxNumber = bytes)
+            (nameof(statutory.EpfNumber), "epfNumber", epfNumber, (p, bytes) => p.EncryptedEpfNumber = bytes),
+            (nameof(statutory.SocsoNumber), "socsoNumber", socsoNumber, (p, bytes) => p.EncryptedSocsoNumber = bytes),
+            (nameof(statutory.IncomeTaxNumber), "incomeTaxNumber", incomeTaxNumber, (p, bytes) => p.EncryptedIncomeTaxNumber = bytes)
         };
-
-        foreach (var entry in entries)
-        {
-            if (entry.Value is not null && !StatutoryNumberPattern().IsMatch(entry.Value))
-            {
-                ModelState.AddModelError(
-                    entry.FieldName,
-                    HrmsLogin.Services.Localization.Loc.T("Statutory numbers may contain only letters, digits, spaces, slashes and hyphens."));
-            }
-        }
 
         if (!ModelState.IsValid)
         {

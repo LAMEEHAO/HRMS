@@ -56,7 +56,7 @@ public sealed partial class InterviewWorkflowTests
                 {"Input.Address","123 Test Street"},{"Input.IdentityNumber","900101-14-1234"},{"Input.DateOfBirth","1990-01-01"},
                 {"Input.HomePhone","0312345678"},{"Input.OldIdentityCardNo","A9988776"},
                 {"Input.VacancySource","Others"},{"Input.VacancySourceOther","Campus career portal"},
-                {"Input.EpfNo","EPF123456"},{"Input.ExpectedSalary","5200"},
+                {"Input.EpfNo","12345678"},{"Input.ExpectedSalary","5200"},
                 {"Input.BankId","1"},{"Input.BankAccountNumber","1234567890"},{"Input.BankAccountHolderName","Fictional candidate"},
                 {"Input.CurrentlyPursuingCourse","true"},{"Input.PursuingCourseDetails","Part-time MSc"},
                 {"Input.CurrentEmployment.OrganizationName","Current Test Corp"},{"Input.CurrentEmployment.CurrentPosition","Senior QA"},
@@ -76,7 +76,7 @@ public sealed partial class InterviewWorkflowTests
             var submitted=await db.Set<ApplicantFillUpSubmission>().AsNoTracking().SingleAsync(f=>f.FillUpFormId==form.Id&&f.ApplicationId==app.Id);
             var stored=JsonSerializer.Deserialize<RecruitmentInput>(protection.CreateProtector("Recruitment.FillUpSubmission.v1").Unprotect(submitted.ProtectedPayload))!;
             if(stored.PreInterview != null) Assert.Equal("Fictional answer: Motivation",stored.PreInterview.Motivation);
-            Assert.Equal("Fictional candidate",(await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==app.Id)).FullName);
+            Assert.Equal("FICTIONAL CANDIDATE",(await db.Set<ApplicantPersonalDetail>().AsNoTracking().SingleAsync(p=>p.ApplicationId==app.Id)).FullName);
             Assert.False(await db.Set<ApplicantDocument>().AnyAsync(d=>d.ApplicationId==app.Id));
 
             // Test interactive preview mode GET
@@ -262,7 +262,7 @@ public sealed partial class InterviewWorkflowTests
         Assert.False(await db.Set<RecruitmentEmail>().AnyAsync(r=>r.CompanyId==s.Company&&r.TemplateCode=="VERIFY_APPLICATION"));
         var location=result.Headers.Location!.ToString();
         var candidatePage=await client.GetAsync(location);var candidateHtml=await candidatePage.Content.ReadAsStringAsync();
-        Assert.Equal(HttpStatusCode.OK,candidatePage.StatusCode);Assert.Contains("New fictional applicant",candidateHtml);
+        Assert.Equal(HttpStatusCode.OK,candidatePage.StatusCode);Assert.Contains("NEW FICTIONAL APPLICANT",candidateHtml);
         // Retrying the public link neither resumes nor exposes the existing profile.
         result=await client.PostAsync("/Recruitment/Apply",new FormUrlEncodedContent(values));var duplicateHtml=await result.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK,result.StatusCode);Assert.Contains("already been used for this job vacancy",duplicateHtml);

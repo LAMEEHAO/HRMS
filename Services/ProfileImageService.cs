@@ -11,7 +11,7 @@ namespace HrmsLogin.Services;
 public sealed record SavedPicture(string Url, string Version, string Kind, long Id);
 
 public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionService navigation, ICompanyContextService companies,
-    IDataProtectionProvider protection, IHttpContextAccessor http, CompanyBrowseAccess? companyDirectory = null)
+    IDataProtectionProvider protection, IHttpContextAccessor http, CompanyBrowseAccess? companyDirectory = null, ISettingsCacheSignal? settingsCacheSignal = null)
 {
     public static string Url(Guid id) => "/ProfileImages/" + id.ToString("N");
     public static bool IsManaged(string? value) => value != null && Regex.IsMatch(value, "^/ProfileImages/[a-f0-9]{32}$", RegexOptions.CultureInvariant);
@@ -84,6 +84,7 @@ public sealed class ProfileImageService(HrmsDbContext db, INavigationPermissionS
                 RequestId = http.HttpContext?.TraceIdentifier,
                 MetadataJson = System.Text.Json.JsonSerializer.Serialize(new { operation = "PictureUpdated", imageId, previousManagedImageId = IsManaged(old) ? old![15..] : null, hadPreviousPicture = !string.IsNullOrEmpty(old), Width = processed.Width, Height = processed.Height }) });
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+            if (kind == "company") settingsCacheSignal?.Invalidate();
             return new SavedPicture(url, Convert.ToBase64String(target.Employee?.RowVersion ?? target.Company!.RowVersion), kind, id);
         });
     }

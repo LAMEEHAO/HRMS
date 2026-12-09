@@ -722,19 +722,22 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
         }
     }
 
-    private string BuildBookingUrl(string token)
+    private string BuildBookingUrl(string token, bool allowRelativeFallback = false)
     {
+        var relativePath = $"/Recruitment/InterviewSchedule?token={Uri.EscapeDataString(token)}";
         if (settings != null)
         {
+            if (!allowRelativeFallback)
+                return settings.PublicUrl(relativePath);
             try
             {
-                return settings.PublicUrl($"/Recruitment/InterviewSchedule?token={Uri.EscapeDataString(token)}");
+                return settings.PublicUrl(relativePath);
             }
             catch (EmployeeRuleException)
             {
             }
         }
-        return Url.Page("/Recruitment/InterviewSchedule", null, new { token }, Request.Scheme) ?? $"/Recruitment/InterviewSchedule?token={token}";
+        return relativePath;
     }
 
     public async Task<IActionResult> OnPostResendBookingLinkAsync(string roleDashboard, long interviewId, CancellationToken ct)
@@ -911,6 +914,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                 Input.ScheduledStart=localNow.AddDays(7);
                 Input.ScheduledEnd=Input.ScheduledStart.AddMinutes(30);
 
+                _ = settings?.PublicUrl("/Recruitment/InterviewSchedule");
                 var savedId=await service.SaveAsync(Section,Input,ct);
                 var token=await service.CreateInterviewBookingTokenAsync(savedId,protection,ct);
                 var bookingUrl=BuildBookingUrl(token);
@@ -1275,7 +1279,7 @@ public sealed partial class RecruitmentModel(HrmsDbContext db, RecruitmentServic
                     {
                         var token=await service.CreateInterviewBookingTokenAsync(row.Id,protection,ct);
                         row.BookingToken=token;
-                        row.BookingUrl=BuildBookingUrl(token);
+                        row.BookingUrl=BuildBookingUrl(token, allowRelativeFallback: true);
                     }
                     catch{}
                 }

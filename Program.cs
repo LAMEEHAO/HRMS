@@ -533,7 +533,12 @@ builder.Services.AddScoped<IUserAccessGroupService, UserAccessGroupService>();
 builder.Services.AddSingleton<IRoleDashboardCatalog, RoleDashboardCatalog>();
 builder.Services.AddSingleton<IRoleDashboardResolver, RoleDashboardResolver>();
 builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 builder.Services.AddSingleton<INavigationCacheSignal, NavigationCacheSignal>();
+builder.Services.AddSingleton<ISettingsCacheSignal, SettingsCacheSignal>();
 builder.Services.AddScoped<INavigationPermissionService, NavigationPermissionService>();
 builder.Services.AddScoped<SystemAccountGuard>();
 builder.Services.AddScoped<UserGroupGrantService>();
@@ -671,6 +676,7 @@ app.Use(async (context, next) =>
     }
     await next();
 });
+app.UseResponseCompression();
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/uploads/learning", StringComparison.OrdinalIgnoreCase),
     assets => assets.UseStaticFiles());
 app.UseMiddleware<HrmsLogin.Services.Localization.TranslationScriptMiddleware>();

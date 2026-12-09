@@ -232,15 +232,27 @@ public sealed partial class RecruitmentService
     private async Task SaveFillUpDataAsync(JobApplication application, ApplicantFillUpForm form, RecruitmentInput input,
         IDataProtectionProvider protection, string? ip, CancellationToken ct)
     {
-        // 1. Validation
+        // 1. Normalization & Validation
+        var today = await TodayAsync(ct);
+        RecruitmentPublicValidation.NormalizeInput(input, today);
+
         if (string.IsNullOrWhiteSpace(input.FullName)) throw new RecruitmentFieldRuleException("Input.FullName", Loc.T("Full name as per NRIC is required."));
-        if (string.IsNullOrWhiteSpace(input.PersonalEmail) || !new EmailAddressAttribute().IsValid(input.PersonalEmail))
+        if (!EmployeeFieldValidation.IsValidPersonName(input.FullName))
+            throw new RecruitmentFieldRuleException("Input.FullName", Loc.T("Enter a valid full name using letters and Malaysian name punctuation only."));
+        if (!string.IsNullOrWhiteSpace(input.PreferredName) && !EmployeeFieldValidation.IsValidPersonName(input.PreferredName))
+            throw new RecruitmentFieldRuleException("Input.PreferredName", Loc.T("Enter a valid preferred name using letters and Malaysian name punctuation only."));
+        if (!EmployeeFieldValidation.IsValidEmail(input.PersonalEmail))
             throw new RecruitmentFieldRuleException("Input.PersonalEmail", Loc.T("Enter a valid personal email address."));
-        if (string.IsNullOrWhiteSpace(input.MobileNo) || !System.Text.RegularExpressions.Regex.IsMatch(input.MobileNo, @"^[0-9+()\- ]{6,50}$"))
+        if (!EmployeeFieldValidation.IsValidPhone(input.MobileNo))
             throw new RecruitmentFieldRuleException("Input.MobileNo", Loc.T("Enter a valid mobile phone number."));
+        if (!string.IsNullOrWhiteSpace(input.HomePhone) && !EmployeeFieldValidation.IsValidPhone(input.HomePhone))
+            throw new RecruitmentFieldRuleException("Input.HomePhone", Loc.T("Enter a valid home phone number."));
         if (string.IsNullOrWhiteSpace(input.Address))
             throw new RecruitmentFieldRuleException("Input.Address", Loc.T("Residential address is required."));
-        var today = await TodayAsync(ct);
+        if (!string.IsNullOrWhiteSpace(input.AddressPostcode) && !EmployeeFieldValidation.IsValidPostcode(input.AddressPostcode, input.AddressCountry))
+            throw new RecruitmentFieldRuleException("Input.AddressPostcode", Loc.T("Enter a valid postcode."));
+        if (!string.IsNullOrWhiteSpace(input.CorrespondencePostcode) && !EmployeeFieldValidation.IsValidPostcode(input.CorrespondencePostcode, "OTHER"))
+            throw new RecruitmentFieldRuleException("Input.CorrespondencePostcode", Loc.T("Enter a valid correspondence postcode."));
         if (!input.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(input.IdentityNumber, today, out var detectedDob))
         {
             input.DateOfBirth = detectedDob;
@@ -251,50 +263,76 @@ public sealed partial class RecruitmentService
         var hasPassport = !string.IsNullOrWhiteSpace(input.PassportNumber);
         if (!hasIc && !hasPassport)
             throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Provide at least an NRIC / IC number or a passport number."));
-        if (hasIc && !System.Text.RegularExpressions.Regex.IsMatch(input.IdentityNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"))
-            throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Enter a valid NRIC / IC number (5–30 characters)."));
-        if (hasPassport && !System.Text.RegularExpressions.Regex.IsMatch(input.PassportNumber!.Trim(), "^[A-Za-z0-9-]{5,30}$"))
-            throw new RecruitmentFieldRuleException("Input.PassportNumber", Loc.T("Enter a valid passport number (5–30 characters)."));
+        if (hasIc && !EmployeeFieldValidation.IsValidMalaysianNric(input.IdentityNumber, today))
+            throw new RecruitmentFieldRuleException("Input.IdentityNumber", Loc.T("Enter a valid 12-digit Malaysian NRIC / IC number (e.g. 900101-14-1234)."));
+        if (hasPassport && !EmployeeFieldValidation.IsValidPassport(input.PassportNumber))
+            throw new RecruitmentFieldRuleException("Input.PassportNumber", Loc.T("Enter a valid passport number (6 to 20 letters or digits)."));
         if (!input.DateOfBirth.HasValue || input.DateOfBirth.Value >= today || input.DateOfBirth.Value < new DateOnly(1900, 1, 1))
             throw new RecruitmentFieldRuleException("Input.DateOfBirth", Loc.T("Enter a valid date of birth."));
+        if (!string.IsNullOrWhiteSpace(input.EpfNo) && !EmployeeFieldValidation.IsValidEpf(input.EpfNo))
+            throw new RecruitmentFieldRuleException("Input.EpfNo", Loc.T("Enter a valid EPF number (7 to 9 digits)."));
+        if (!string.IsNullOrWhiteSpace(input.SocsoNo) && !EmployeeFieldValidation.IsValidSocso(input.SocsoNo, today))
+            throw new RecruitmentFieldRuleException("Input.SocsoNo", Loc.T("Enter a valid SOCSO number (12-digit NRIC or 8–15 alphanumeric foreign worker number)."));
+        if (!string.IsNullOrWhiteSpace(input.IncomeTaxNo) && !EmployeeFieldValidation.IsValidIncomeTaxTin(input.IncomeTaxNo))
+            throw new RecruitmentFieldRuleException("Input.IncomeTaxNo", Loc.T("Enter a valid LHDN income tax number (e.g. IG12345678900)."));
         var resolvedBankId = await ResolveBankIdAsync(input.BankName, input.BankId, application.AppliedCompanyId, ct);
         if (resolvedBankId <= 0)
             throw new RecruitmentFieldRuleException("Input.BankName", Loc.T("The entered bank name is not recognized. Please select or enter a valid bank name."));
         await ValidateRefAsync(resolvedBankId, "BANK", ct);
-        var rawBankNo = input.BankAccountNumber?.Trim() ?? "";
-        var bankDigits = string.Concat(rawBankNo.Where(char.IsDigit));
-        if (string.IsNullOrWhiteSpace(rawBankNo) || bankDigits.Length is < 4 or > 40)
-            throw new RecruitmentFieldRuleException("Input.BankAccountNumber", Loc.T("Enter a valid bank account number (4–40 digits)."));
-        if (!input.EmergencyContacts.Any(x => !string.IsNullOrWhiteSpace(x.ContactName) && !string.IsNullOrWhiteSpace(x.ContactNo)))
+        if (!EmployeeFieldValidation.IsValidBankAccount(input.BankAccountNumber, out var bankDigits))
+            throw new RecruitmentFieldRuleException("Input.BankAccountNumber", Loc.T("Enter a valid bank account number (8 to 20 digits)."));
+        if (!string.IsNullOrWhiteSpace(input.BankAccountHolderName) && !EmployeeFieldValidation.IsValidPersonName(input.BankAccountHolderName))
+            throw new RecruitmentFieldRuleException("Input.BankAccountHolderName", Loc.T("Enter a valid bank account holder name."));
+        if (!input.EmergencyContacts.Any(x => EmployeeFieldValidation.IsValidPersonName(x.ContactName) && EmployeeFieldValidation.IsValidPhone(x.ContactNo)))
             throw new RecruitmentFieldRuleException("Input.EmergencyContacts", Loc.T("Add at least one emergency contact with a name and phone number."));
+        for (var idx = 0; idx < input.EmergencyContacts.Count; idx++)
+        {
+            var ec = input.EmergencyContacts[idx];
+            if (string.IsNullOrWhiteSpace(ec.ContactName) && string.IsNullOrWhiteSpace(ec.ContactNo) && string.IsNullOrWhiteSpace(ec.Email)) continue;
+            if (!EmployeeFieldValidation.IsValidPersonName(ec.ContactName))
+                throw new RecruitmentFieldRuleException($"Input.EmergencyContacts[{idx}].ContactName", Loc.T("Enter a valid name for each emergency contact."));
+            if (!EmployeeFieldValidation.IsValidPhone(ec.ContactNo))
+                throw new RecruitmentFieldRuleException($"Input.EmergencyContacts[{idx}].ContactNo", Loc.T("Valid emergency contact phone number is required."));
+            if (!string.IsNullOrWhiteSpace(ec.Email) && !EmployeeFieldValidation.IsValidEmail(ec.Email))
+                throw new RecruitmentFieldRuleException($"Input.EmergencyContacts[{idx}].Email", Loc.T("Enter a valid emergency contact email."));
+        }
+        for (var idx = 0; idx < input.Dependants.Count; idx++)
+        {
+            var dep = input.Dependants[idx];
+            if (string.IsNullOrWhiteSpace(dep.FullName)) continue;
+            if (!EmployeeFieldValidation.IsValidPersonName(dep.FullName))
+                throw new RecruitmentFieldRuleException($"Input.Dependants[{idx}].FullName", Loc.T("Enter a valid dependant full name."));
+            if (!string.IsNullOrWhiteSpace(dep.IcOrPassport) && !EmployeeFieldValidation.IsValidDependantIdentity(dep.IcOrPassport, today))
+                throw new RecruitmentFieldRuleException($"Input.Dependants[{idx}].IcOrPassport", Loc.T("Enter a valid 12-digit Malaysian NRIC / IC number or passport number (6 to 20 letters or digits) for each dependant."));
+        }
         if (!input.InformationDeclaration || !input.DataConsent)
             throw new RecruitmentFieldRuleException("Input.InformationDeclaration", Loc.T("Confirm the applicant declaration and recruitment privacy consent."));
 
         // 2. Personal Detail
         var personal = await db.Set<ApplicantPersonalDetail>().SingleAsync(p => p.ApplicationId == application.Id && p.DeletedAt == null, ct);
-        personal.FullName = input.FullName.Trim();
-        personal.PreferredName = input.PreferredName?.Trim();
-        personal.PlaceOfBirth = input.PlaceOfBirth?.Trim();
-        personal.AcademicHonors = input.AcademicHonors?.Trim();
-        personal.PersonalEmail = input.PersonalEmail.Trim();
-        personal.MobileNo = input.MobileNo.Trim();
-        personal.Address = input.Address.Trim();
-        personal.AddressCity = input.AddressCity?.Trim();
-        personal.AddressPostcode = input.AddressPostcode?.Trim();
-        personal.AddressState = input.AddressState?.Trim();
-        personal.AddressCountry = input.AddressCountry?.Trim() ?? "Malaysia";
+        personal.FullName = input.FullName;
+        personal.PreferredName = input.PreferredName;
+        personal.PlaceOfBirth = input.PlaceOfBirth;
+        personal.AcademicHonors = input.AcademicHonors;
+        personal.PersonalEmail = input.PersonalEmail!;
+        personal.MobileNo = input.MobileNo!;
+        personal.Address = input.Address;
+        personal.AddressCity = input.AddressCity;
+        personal.AddressPostcode = input.AddressPostcode;
+        personal.AddressState = input.AddressState;
+        personal.AddressCountry = input.AddressCountry ?? "MALAYSIA";
         var currentCombined = string.Join(", ", new[] { personal.Address, personal.AddressCity, personal.AddressPostcode, personal.AddressState, personal.AddressCountry }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        var permRaw = input.PermanentAddress?.Trim();
-        var permPostcode = input.CorrespondencePostcode?.Trim();
+        var permRaw = input.PermanentAddress;
+        var permPostcode = input.CorrespondencePostcode;
         var permCombined = !string.IsNullOrWhiteSpace(permRaw)
             ? (!string.IsNullOrWhiteSpace(permPostcode) && !permRaw.Contains(permPostcode) ? $"{permRaw}, {permPostcode}" : permRaw)
             : currentCombined;
-        personal.PermanentAddress = string.IsNullOrWhiteSpace(permRaw) || permRaw == personal.Address.Trim() || permRaw == currentCombined
+        personal.PermanentAddress = string.IsNullOrWhiteSpace(permRaw) || permRaw == personal.Address || permRaw == currentCombined
             ? currentCombined
             : permCombined;
         if (hasIc)
         {
-            var normalizedIc = input.IdentityNumber!.Trim().ToUpperInvariant();
+            var normalizedIc = input.IdentityNumber!;
             personal.EncryptedNricOrPassport = protector.Encrypt(normalizedIc);
             personal.NricOrPassportBlindIndex = protector.BlindIndex(normalizedIc);
         }
@@ -305,7 +343,7 @@ public sealed partial class RecruitmentService
         }
         if (hasPassport)
         {
-            var normalizedPassport = input.PassportNumber!.Trim().ToUpperInvariant();
+            var normalizedPassport = input.PassportNumber!;
             personal.EncryptedPassportNo = protector.Encrypt(normalizedPassport);
             personal.PassportNoBlindIndex = protector.BlindIndex(normalizedPassport);
         }
@@ -316,7 +354,7 @@ public sealed partial class RecruitmentService
         }
         personal.DateOfBirth = input.DateOfBirth;
         personal.PassportExpiryDate = input.PassportExpiryDate;
-        personal.WorkPassType = input.WorkPassType?.Trim();
+        personal.WorkPassType = input.WorkPassType;
         personal.WorkPassExpiryDate = input.WorkPassExpiryDate;
         foreach (var pair in new[] { (input.GenderId, "GENDER"), (input.RaceId, "RACE"), (input.ReligionId, "RELIGION"), (input.NationalityId, "NATIONALITY"), (input.MaritalStatusId, "MARITAL_STATUS"), (input.TaxResidencyId, "TAX_RESIDENCY") })
             await OptionalReference(pair.Item1, pair.Item2, ct);
@@ -364,12 +402,12 @@ public sealed partial class RecruitmentService
         var createStatutory = statutory == null;
         statutory ??= new ApplicantStatutoryInfo { ApplicationId = application.Id };
         if (createStatutory) db.Add(statutory);
-        if (!string.IsNullOrWhiteSpace(input.EpfNo)) statutory.EncryptedEpfNo = protector.Encrypt(input.EpfNo.Trim());
-        if (!string.IsNullOrWhiteSpace(input.SocsoNo)) statutory.EncryptedSocsoNo = protector.Encrypt(input.SocsoNo.Trim());
-        if (!string.IsNullOrWhiteSpace(input.IncomeTaxNo)) statutory.EncryptedIncomeTaxNo = protector.Encrypt(input.IncomeTaxNo.Trim());
+        if (!string.IsNullOrWhiteSpace(input.EpfNo)) statutory.EncryptedEpfNo = protector.Encrypt(input.EpfNo);
+        if (!string.IsNullOrWhiteSpace(input.SocsoNo)) statutory.EncryptedSocsoNo = protector.Encrypt(input.SocsoNo);
+        if (!string.IsNullOrWhiteSpace(input.IncomeTaxNo)) statutory.EncryptedIncomeTaxNo = protector.Encrypt(input.IncomeTaxNo);
         statutory.TaxResidencyId = input.TaxResidencyId;
         statutory.BankId = resolvedBankId;
-        statutory.AccountHolderName = string.IsNullOrWhiteSpace(input.BankAccountHolderName) ? personal.FullName : input.BankAccountHolderName.Trim();
+        statutory.AccountHolderName = string.IsNullOrWhiteSpace(input.BankAccountHolderName) ? personal.FullName : input.BankAccountHolderName;
         statutory.EncryptedBankAccountNo = protector.Encrypt(bankDigits);
         statutory.BankAccountNoLast4 = bankDigits[^4..];
         statutory.PrehireSubmittedAt = Now;
@@ -442,13 +480,13 @@ public sealed partial class RecruitmentService
                     ?? throw new EmployeeRuleException(Loc.T("A dependant entry is unavailable."))
                 : new ApplicantDependent { ApplicationId = application.Id };
             if (!dep.Id.HasValue) db.Add(depEntity);
-            depEntity.FullName = dep.FullName!.Trim();
+            depEntity.FullName = EmployeeFieldValidation.NormalizeUpper(dep.FullName)!;
             depEntity.RelationshipId = dep.RelationshipId;
             depEntity.DateOfBirth = !dep.DateOfBirth.HasValue && MalaysianNricParser.TryParseDateOfBirth(dep.IcOrPassport, today, out var depDob)
                 ? depDob
                 : dep.DateOfBirth;
             if (!string.IsNullOrWhiteSpace(dep.IcOrPassport))
-                depEntity.EncryptedIcOrPassport = protector.Encrypt(dep.IcOrPassport.Trim().ToUpperInvariant());
+                depEntity.EncryptedIcOrPassport = protector.Encrypt(EmployeeFieldValidation.NormalizeDependantIdentity(dep.IcOrPassport, today)!);
             Stamp(depEntity, !dep.Id.HasValue);
         }
         personal.DependentsCount = validDependantRows.Count;

@@ -977,8 +977,8 @@ else
                     <div class="company-form-grid">
                         <h3 class="employee-edit-group span-two">@L["Employee information"]</h3>
                         <label><span>@L["Employee ID"] <b>*</b></span><input asp-for="Input.EmployeeNo" readonly /><small>@L["Assigned when the employee was added."]</small><span asp-validation-for="Input.EmployeeNo" class="field-validation-message"></span></label>
-                        <label><span>@L["Full Name"] <b>*</b></span><input asp-for="Input.FullName" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
-                        <label class="span-two"><span>@L["Preferred Name"]</span><input asp-for="Input.PreferredName" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
+                        <label><span>@L["Full Name"] <b>*</b></span><input asp-for="Input.FullName" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.FullName" class="field-validation-message"></span></label>
+                        <label class="span-two"><span>@L["Preferred Name"]</span><input asp-for="Input.PreferredName" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.PreferredName" class="field-validation-message"></span></label>
                         <input asp-for="Input.BranchId" type="hidden" /><input asp-for="Input.DepartmentId" type="hidden" />
                         <input asp-for="Input.PositionId" type="hidden" /><input asp-for="Input.JobGradeId" type="hidden" />
                         <input asp-for="Input.SuperiorId" type="hidden" /><input asp-for="Input.DateOfJoining" type="hidden" />

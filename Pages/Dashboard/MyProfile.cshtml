@@ -102,7 +102,7 @@
                                 <label><span>@L["Race"]</span><select asp-for="Personal.RaceId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.RaceOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
                                 <label><span>@L["Religion"]</span><select asp-for="Personal.ReligionId"><option value="">@L["Not specified"]</option>@foreach (var option in Model.ReligionOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
                                 <label class="my-profile-check"><input asp-for="Personal.DisabilityStatus" type="checkbox" /><span>@L["Disability / OKU status declared"]</span></label>
-                                <label class="span-two"><span>@L["OKU registration number"]</span><input asp-for="Personal.OkuRegistrationNumber" autocomplete="off" /></label>
+                                <label class="span-two"><span>@L["OKU registration number"]</span><input asp-for="Personal.OkuRegistrationNumber" autocomplete="off" data-uppercase="true" /></label>
                             </div>
                             @await Html.PartialAsync("_MyProfileFormActions", "Save")
                         </form>
@@ -143,11 +143,11 @@
                               asp-route-roleDashboard="@roleDashboard" asp-route-section="contact" class="my-profile-form" data-smooth-submit="profile" data-profile-form data-invalid="@(!ViewData.ModelState.IsValid ? "true" : null)">
                             <div asp-validation-summary="All" class="company-validation-summary"></div>
                             <div class="my-profile-form-grid">
-                                <label><span>@L["Personal email"]</span><input asp-for="Contact.PersonalEmail" type="email" /></label>
-                                <label><span>@L["Mobile number"]</span><input asp-for="Contact.MobileNumber" type="tel" /></label>
-                                <label><span>@L["Home phone"]</span><input asp-for="Contact.HomePhone" type="tel" /></label>
-                                <label class="span-two"><span>@L["Current address"]</span><textarea asp-for="Contact.CurrentAddress" rows="3"></textarea></label>
-                                <label class="span-two"><span>@L["Permanent address"]</span><textarea asp-for="Contact.PermanentAddress" rows="3"></textarea></label>
+                                <label><span>@L["Personal email"]</span><input asp-for="Contact.PersonalEmail" type="email" data-validate="email" /></label>
+                                <label><span>@L["Mobile number"]</span><input asp-for="Contact.MobileNumber" type="tel" data-validate="phone" /></label>
+                                <label><span>@L["Home phone"]</span><input asp-for="Contact.HomePhone" type="tel" data-validate="phone" /></label>
+                                <label class="span-two"><span>@L["Current address"]</span><textarea asp-for="Contact.CurrentAddress" rows="3" data-uppercase="true"></textarea></label>
+                                <label class="span-two"><span>@L["Permanent address"]</span><textarea asp-for="Contact.PermanentAddress" rows="3" data-uppercase="true"></textarea></label>
                             </div>
                             @await Html.PartialAsync("_MyProfileFormActions", "Save")
                         </form>
@@ -205,11 +205,11 @@
                             <input asp-for="Bank.Id" type="hidden" />
                             <div class="my-profile-form-grid">
                                 <label><span>@L["Bank"]</span><select asp-for="Bank.BankNameId"><option value="">@L["Not specified"]</option>@foreach(var option in Model.BankOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
-                                <label><span>@L["Account holder *"]</span><input asp-for="Bank.AccountHolderName" required maxlength="200" /></label>
+                                <label><span>@L["Account holder *"]</span><input asp-for="Bank.AccountHolderName" required maxlength="200" data-uppercase="true" data-validate="person-name" /></label>
                                 <label>
                                     <span>@(isAddingBank ? L["Account number *"] : L["Account number"])</span>
                                     <input asp-for="Bank.AccountNumber" type="text" value="" inputmode="numeric" autocomplete="off" maxlength="60"
-                                           required="@isAddingBank"
+                                           required="@isAddingBank" data-validate="bank-account"
                                            placeholder="@(isAddingBank ? L["Enter account number"].Value : L["Leave blank to keep current (•••• {0})", Model.BankAccount!.AccountNumberLast4 ?? "••••"].Value)" />
                                 </label>
                                 <label><span>@L["Valid from"]</span><input asp-for="Bank.ValidFrom" type="date" /></label>
@@ -251,18 +251,18 @@
                             <div class="my-profile-form-grid">
                                 <label>
                                     <span>@L["EPF number"]</span>
-                                    <input asp-for="Statutory.EpfNumber" type="text" value="" autocomplete="off" maxlength="50"
-                                           placeholder="@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter EPF number"].Value)" />
+                                    <input asp-for="Statutory.EpfNumber" type="text" value="" autocomplete="off" maxlength="50" data-uppercase="true" data-validate="epf"
+                                           placeholder="@(Model.StatutoryProfile?.EncryptedEpfNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter 7 to 9 digit EPF number"].Value)" />
                                 </label>
                                 <label>
                                     <span>@L["SOCSO number"]</span>
-                                    <input asp-for="Statutory.SocsoNumber" type="text" value="" autocomplete="off" maxlength="50"
-                                           placeholder="@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter SOCSO number"].Value)" />
+                                    <input asp-for="Statutory.SocsoNumber" type="text" value="" autocomplete="off" maxlength="50" data-uppercase="true" data-validate="socso"
+                                           placeholder="@(Model.StatutoryProfile?.EncryptedSocsoNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter 12-digit NRIC or foreign SOCSO number"].Value)" />
                                 </label>
                                 <label>
                                     <span>@L["Income tax number"]</span>
-                                    <input asp-for="Statutory.IncomeTaxNumber" type="text" value="" autocomplete="off" maxlength="50"
-                                           placeholder="@(Model.StatutoryProfile?.EncryptedIncomeTaxNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["Enter income tax number"].Value)" />
+                                    <input asp-for="Statutory.IncomeTaxNumber" type="text" value="" autocomplete="off" maxlength="50" data-uppercase="true" data-validate="tin"
+                                           placeholder="@(Model.StatutoryProfile?.EncryptedIncomeTaxNumber?.Length > 0 ? L["Leave blank to keep current"].Value : L["e.g. IG12345678900"].Value)" />
                                 </label>
                                 <label>
                                     <span>@L["Tax residency"]</span>
@@ -305,7 +305,7 @@
                                     <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveDependant" asp-route-roleDashboard="@roleDashboard" data-smooth-submit="profile">
                                         <input type="hidden" name="Dependant.Id" value="@dependant.Id" />
                                         <div class="my-profile-form-grid compact">
-                                            <label><span>@L["Full name"]</span><input name="Dependant.FullName" value="@dependant.FullName" required maxlength="200" /></label>
+                                            <label><span>@L["Full name"]</span><input name="Dependant.FullName" value="@dependant.FullName" required maxlength="200" data-uppercase="true" data-validate="person-name" /></label>
                                             <label><span>@L["Relationship"]</span><select name="Dependant.RelationshipId"><option value="">@L["Not specified"]</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id" selected="@(option.Id == dependant.RelationshipId)">@option.ValueName</option>}</select></label>
                                             <label><span>@L["Date of birth"]</span><input name="Dependant.DateOfBirth" value="@(dependant.DateOfBirth?.ToString("yyyy-MM-dd"))" type="date" /></label>
                                             <label><span>@L["Nomination %"]</span><input name="Dependant.NominationPercentage" value="@dependant.NominationPercentage" type="number" min="0" max="100" step="0.01" /></label>
@@ -331,7 +331,7 @@
                         <form method="post" asp-page="/Dashboard/MyProfile" asp-page-handler="SaveDependant" asp-route-roleDashboard="@roleDashboard" class="my-profile-form" data-smooth-submit="profile">
                             <div asp-validation-summary="All" class="company-validation-summary"></div>
                             <div class="my-profile-form-grid">
-                                <label><span>@L["Full name *"]</span><input name="Dependant.FullName" required maxlength="200" /></label>
+                                <label><span>@L["Full name *"]</span><input name="Dependant.FullName" required maxlength="200" data-uppercase="true" data-validate="person-name" /></label>
                                 <label><span>@L["Relationship"]</span><select name="Dependant.RelationshipId"><option value="">@L["Not specified"]</option>@foreach(var option in Model.RelationshipOptions){<option value="@option.Id">@option.ValueName</option>}</select></label>
                                 <label><span>@L["Date of birth"]</span><input name="Dependant.DateOfBirth" type="date" /></label>
                                 <label><span>@L["Nomination %"]</span><input name="Dependant.NominationPercentage" type="number" min="0" max="100" step="0.01" /></label>

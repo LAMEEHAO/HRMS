@@ -15128,3 +15128,31 @@ body.modal-open {
     grid-template-columns: 1fr;
   }
 }
+
+[data-uppercase] {
+  text-transform: uppercase;
+}
+
+.company-form input.input-validation-error,
+.company-form select.input-validation-error,
+.company-form textarea.input-validation-error,
+.my-profile-form input.input-validation-error,
+.my-profile-form textarea.input-validation-error {
+  border-color: #c23d3d !important;
+  box-shadow: 0 0 0 3px rgba(194, 61, 61, 0.14);
+}
+
+.field-validation-message.field-validation-error,
+.company-form-grid .field-validation-message.field-validation-error,
+.setup-page .company-form-grid .field-validation-message.field-validation-error,
+.live-validation-message.field-validation-error {
+  display: block;
+  color: #b91c1c;
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-top: 4px;
+}
+
+.live-validation-message.field-validation-valid {
+  display: none;
+}

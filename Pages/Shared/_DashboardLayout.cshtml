@@ -1,5 +1,9 @@
 @using System.Security.Claims
+@using HrmsLogin.Options
 @using HrmsLogin.Services
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.Caching.Memory
+@using Microsoft.Extensions.Options
 @inject IRoleDashboardCatalog DashboardCatalog
 @inject INavigationPermissionService Navigation
 @inject ISystemThemeService ThemeService
@@ -8,29 +12,7 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject HrmsLogin.Data.HrmsDbContext PictureDb
 @{
-    var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-    var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
-        ?? ViewData["DashboardDefinition"] as RoleDashboardDefinition
-        ?? DashboardCatalog.FindByRoleCode(roleCode);
-    var feedback = Context.RequestServices.GetService<FeedbackService>();
-    var hasFeedbackMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => AppraisalAuthorization.FeedbackSlugs.Contains(i.Slug)) == true;
-    var hasAssignedReviews = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug is "assigned-peer-reviews" or "assigned-360-reviews") == true;
-    var feedbackReady = hasFeedbackMenu && PictureDb.CompanyAuthorizationEnabled && feedback != null && await feedback.Ready(Context.RequestAborted);
-    var feedbackPending = feedbackReady && hasAssignedReviews ? await feedback!.Pending(Context.RequestAborted) : 0;
-    var email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name ?? "Unknown";
-    var roleName = User.FindFirstValue("role_name") ?? definition?.RoleName ?? roleCode;
-    var roleLabel = string.IsNullOrEmpty(roleName) ? roleName : L[roleName].Value;
-    static DashboardNavItem WithSidebarTitle(DashboardNavItem item) => item.Slug switch
-    {
-        RetiredModuleSlugs.EmploymentManagementSlug => item with { Title = "Assignment" },
-        RetiredModuleSlugs.EmployeeExitSlug => item with { Title = "Exits" },
-        _ => item
-    };
-    var currentModule = ViewData["CurrentModule"]?.ToString()
-        ?? ViewContext.RouteData.Values["moduleSlug"]?.ToString();
-    var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
-    var initials = string.Concat(initialParts.Take(2).Select(x => char.ToUpperInvariant(x[0])));
-    if (string.IsNullOrWhiteSpace(initials)) initials = "HQ";
+    var isEmbeddedForm = ViewData["EmbeddedForm"] is true;
     var themeState = User.GetCompanyId() is { } themeCompanyId
         ? await ThemeService.GetCompanyThemeAsync(themeCompanyId, Context.RequestAborted)
         : await ThemeService.GetThemeStateAsync(Context.RequestAborted);
@@ -40,69 +22,7 @@
         : await appearanceService.GetAsync(User, Context.RequestAborted);
     var runtimeParameters = await SystemParameters.GetRuntimeValuesAsync(Context.RequestAborted);
     var systemName = runtimeParameters.SystemName;
-    // Link only to a profile section this user may open. Some groups have only
-    // contact or statutory access, so defaulting every shortcut to employment can fail.
-    string? profileSection = null;
-    if (definition is not null)
-    {
-        var profileSections = new[] {
-            (Key: "employment", Slug: "my-employment-information"),
-            (Key: "personal", Slug: "my-personal-information"),
-            (Key: "contact", Slug: "my-contact-information"),
-            (Key: "emergency", Slug: "my-emergency-contacts"),
-            (Key: "bank", Slug: "my-bank-information"),
-            (Key: "statutory", Slug: "my-statutory-information"),
-            (Key: "dependants", Slug: "my-dependants"),
-            (Key: "documents", Slug: "my-documents")
-        };
-        if (Navigation.IsDatabaseDriven)
-        {
-            if (await Navigation.GetModuleAccessAsync(User, "my-profile", Context.RequestAborted) is not null)
-                profileSection = "employment";
-            else
-                foreach (var section in profileSections)
-                    if (await Navigation.GetModuleAccessAsync(User, section.Slug, Context.RequestAborted) is not null)
-                    { profileSection = section.Key; break; }
-        }
-        else
-        {
-            var profileSlugs = definition.Groups.SelectMany(group => group.Items)
-                .Where(item => !item.IsSection).Select(item => item.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            profileSection = profileSlugs.Contains("my-profile") ? "employment"
-                : profileSections.Where(section => profileSlugs.Contains(section.Slug)).Select(section => section.Key).FirstOrDefault();
-        }
-    }
-    var avatarUserId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedAvatarUserId) ?
-parsedAvatarUserId : 0;
-    var avatarRecord = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
-        from account in PictureDb.Users
-        join staff in PictureDb.Employees on account.EmployeeId equals staff.Id
-        where account.Id == avatarUserId && account.IsActive && account.LockedAt == null && account.DeletedAt == null &&
-staff.DeletedAt == null
-        select new { staff.Id, staff.PhotoUrl, account.DisplayName, staff.FullName, staff.IsActive, staff.CompanyId },
-Context.RequestAborted);
-    var avatarUrl = ProfileImageService.SafeSource(avatarRecord?.PhotoUrl);
-    var accountDisplayName = avatarRecord?.DisplayName;
-    if (accountDisplayName is not null) initials = string.Concat(accountDisplayName.Split(' ',
-StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
-    var accountLabel = accountDisplayName ?? roleLabel;
-    var activePictureCompany = User.GetCompanyId();
-    var isCurrentCompanyEmployee = avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany;
-    var isUnassigned = string.IsNullOrWhiteSpace(roleCode) || string.Equals(roleCode, "UNASSIGNED", StringComparison.OrdinalIgnoreCase);
-    var companyPictureUrl = ProfileImageService.SafeSource(await
-Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
-        PictureDb.Companies.Where(c => c.Id == activePictureCompany && c.DeletedAt == null).Select(c => c.LogoUrl),
-Context.RequestAborted));
-    var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleLabel, email, definition is null ? null : L[definition.ScopeLabel].Value,
-        profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
-        profileSection is not null && isCurrentCompanyEmployee);
     var currentTheme = themeState.Theme;
-    var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
-    var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await
-Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
-    var returnUrl = Context.Request.Path + Context.Request.QueryString;
-    var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
-    var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
 }
 <!DOCTYPE html>
 <html lang="@AppCultures.HtmlLang" data-theme="@currentTheme" data-appearance="@appearance.Mode" data-employee-id-prefix="@runtimeParameters.EmployeeIdPrefix"
@@ -136,15 +56,120 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
     <link rel="stylesheet" href="~/css/appearance.css" asp-append-version="true" />
 </head>
 
-<body class="dashboard-body @(ViewData["EmbeddedForm"] is true ? "dashboard-embedded-form" : null)">
-    @if (ViewData["EmbeddedForm"] is true)
+<body class="dashboard-body @(isEmbeddedForm ? "dashboard-embedded-form" : null)">
+    @if (isEmbeddedForm)
     {
         @RenderBody()
+        <script src="~/js/uppercase-fields.js" asp-append-version="true"></script>
+        <script src="~/js/field-validation.js" asp-append-version="true"></script>
         <script src="~/js/picture-editor.js" asp-append-version="true"></script>
         @await RenderSectionAsync("Scripts", required: false)
     }
     else
     {
+        var roleCode = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var definition = await Navigation.GetDefinitionAsync(User, Context.RequestAborted)
+            ?? ViewData["DashboardDefinition"] as RoleDashboardDefinition
+            ?? DashboardCatalog.FindByRoleCode(roleCode);
+        var feedback = Context.RequestServices.GetService<FeedbackService>();
+        var hasFeedbackMenu = definition?.Groups.SelectMany(g => g.Items).Any(i => AppraisalAuthorization.FeedbackSlugs.Contains(i.Slug)) == true;
+        var hasAssignedReviews = definition?.Groups.SelectMany(g => g.Items).Any(i => i.Slug is "assigned-peer-reviews" or "assigned-360-reviews") == true;
+        var feedbackReady = hasFeedbackMenu && PictureDb.CompanyAuthorizationEnabled && feedback != null && await feedback.Ready(Context.RequestAborted);
+        var feedbackPending = feedbackReady && hasAssignedReviews ? await feedback!.Pending(Context.RequestAborted, skipReadyCheck: true) : 0;
+        var email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name ?? "Unknown";
+        var roleName = User.FindFirstValue("role_name") ?? definition?.RoleName ?? roleCode;
+        var roleLabel = string.IsNullOrEmpty(roleName) ? roleName : L[roleName].Value;
+        static DashboardNavItem WithSidebarTitle(DashboardNavItem item) => item.Slug switch
+        {
+            RetiredModuleSlugs.EmploymentManagementSlug => item with { Title = "Assignment" },
+            RetiredModuleSlugs.EmployeeExitSlug => item with { Title = "Exits" },
+            _ => item
+        };
+        var currentModule = ViewData["CurrentModule"]?.ToString()
+            ?? ViewContext.RouteData.Values["moduleSlug"]?.ToString();
+        var initialParts = email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var initials = string.Concat(initialParts.Take(2).Select(x => char.ToUpperInvariant(x[0])));
+        if (string.IsNullOrWhiteSpace(initials)) initials = "HQ";
+        // Link only to a profile section this user may open. Some groups have only
+        // contact or statutory access, so defaulting every shortcut to employment can fail.
+        string? profileSection = null;
+        if (definition is not null)
+        {
+            var profileSections = new[] {
+                (Key: "employment", Slug: "my-employment-information"),
+                (Key: "personal", Slug: "my-personal-information"),
+                (Key: "contact", Slug: "my-contact-information"),
+                (Key: "emergency", Slug: "my-emergency-contacts"),
+                (Key: "bank", Slug: "my-bank-information"),
+                (Key: "statutory", Slug: "my-statutory-information"),
+                (Key: "dependants", Slug: "my-dependants"),
+                (Key: "documents", Slug: "my-documents")
+            };
+            if (Navigation.IsDatabaseDriven)
+            {
+                if (await Navigation.GetModuleAccessAsync(User, "my-profile", Context.RequestAborted) is not null)
+                    profileSection = "employment";
+                else
+                    foreach (var section in profileSections)
+                        if (await Navigation.GetModuleAccessAsync(User, section.Slug, Context.RequestAborted) is not null)
+                        { profileSection = section.Key; break; }
+            }
+            else
+            {
+                var profileSlugs = definition.Groups.SelectMany(group => group.Items)
+                    .Where(item => !item.IsSection).Select(item => item.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                profileSection = profileSlugs.Contains("my-profile") ? "employment"
+                    : profileSections.Where(section => profileSlugs.Contains(section.Slug)).Select(section => section.Key).FirstOrDefault();
+            }
+        }
+        var avatarUserId = long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedAvatarUserId) ? parsedAvatarUserId : 0;
+        var avatarRecord = await (
+            from account in PictureDb.Users.AsNoTracking()
+            join staff in PictureDb.Employees.AsNoTracking() on account.EmployeeId equals staff.Id
+            where account.Id == avatarUserId && account.IsActive && account.LockedAt == null && account.DeletedAt == null && staff.DeletedAt == null
+            select new { staff.Id, staff.PhotoUrl, account.DisplayName, staff.FullName, staff.IsActive, staff.CompanyId }
+        ).FirstOrDefaultAsync(Context.RequestAborted);
+        var avatarUrl = ProfileImageService.SafeSource(avatarRecord?.PhotoUrl);
+        var accountDisplayName = avatarRecord?.DisplayName;
+        if (accountDisplayName is not null) initials = string.Concat(accountDisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+        var accountLabel = accountDisplayName ?? roleLabel;
+        var activePictureCompany = User.GetCompanyId();
+        var isCurrentCompanyEmployee = avatarRecord?.IsActive == true && avatarRecord.CompanyId == activePictureCompany;
+        var isUnassigned = string.IsNullOrWhiteSpace(roleCode) || string.Equals(roleCode, "UNASSIGNED", StringComparison.OrdinalIgnoreCase);
+        var logoCache = Context.RequestServices.GetService<IMemoryCache>();
+        var logoNavOptions = Context.RequestServices.GetService<IOptions<NavigationOptions>>();
+        var logoSettingsSignal = Context.RequestServices.GetService<ISettingsCacheSignal>();
+        var logoCacheSeconds = logoNavOptions?.Value.CacheSeconds ?? 60;
+        string? rawCompanyLogo = null;
+        if (activePictureCompany.HasValue && logoCache is not null && logoCacheSeconds > 0)
+        {
+            var logoCacheKey = $"hrms:company-logo:v{logoSettingsSignal?.Version ?? 0}:{activePictureCompany.Value}";
+            if (!logoCache.TryGetValue(logoCacheKey, out string? cachedLogo))
+            {
+                cachedLogo = await PictureDb.Companies.AsNoTracking()
+                    .Where(c => c.Id == activePictureCompany && c.DeletedAt == null)
+                    .Select(c => c.LogoUrl)
+                    .FirstOrDefaultAsync(Context.RequestAborted) ?? string.Empty;
+                logoCache.Set(logoCacheKey, cachedLogo, TimeSpan.FromSeconds(Math.Clamp(logoCacheSeconds, 1, 300)));
+            }
+            rawCompanyLogo = string.IsNullOrEmpty(cachedLogo) ? null : cachedLogo;
+        }
+        else if (activePictureCompany.HasValue)
+        {
+            rawCompanyLogo = await PictureDb.Companies.AsNoTracking()
+                .Where(c => c.Id == activePictureCompany && c.DeletedAt == null)
+                .Select(c => c.LogoUrl)
+                .FirstOrDefaultAsync(Context.RequestAborted);
+        }
+        var companyPictureUrl = ProfileImageService.SafeSource(rawCompanyLogo);
+        var profile = new HrmsLogin.Models.DashboardProfileView(initials, roleLabel, email, definition is null ? null : L[definition.ScopeLabel].Value,
+            profileSection is not null ? definition?.Slug : null, profileSection, avatarUrl, avatarRecord?.Id, accountDisplayName,
+            profileSection is not null && isCurrentCompanyEmployee);
+        var isSystemDeveloper = string.Equals(roleCode, "SYSTEM_DEVELOPER", StringComparison.OrdinalIgnoreCase);
+        var isSystemAccount = isSystemDeveloper || Navigation.IsSystemRoleCode(roleCode) || await Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
+        var returnUrl = Context.Request.Path + Context.Request.QueryString;
+        var activeCompanyName = User.FindFirstValue(CompanyClaims.CompanyName);
+        var activeCompanyCode = User.FindFirstValue(CompanyClaims.CompanyCode);
 
     <div class="dashboard-shell" data-dashboard-shell data-navigation-user="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value">
         <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="@L["HRMS navigation"]">
@@ -433,6 +458,8 @@ Navigation.IsSystemAccountAsync(User, Context.RequestAborted);
                     <script src="~/js/sidebar-menu-details.js" asp-append-version="true"></script>
                     <script src="~/js/dashboard-panels.js" asp-append-version="true"></script>
                     <script src="~/js/module-panels.js" asp-append-version="true"></script>
+                    <script src="~/js/uppercase-fields.js" asp-append-version="true"></script>
+                    <script src="~/js/field-validation.js" asp-append-version="true"></script>
                     <script src="~/js/picture-editor.js" asp-append-version="true"></script>
                     @await Html.PartialAsync("_ProfilePhotoViewer")
                     <script src="~/js/profile-photo-viewer.js" asp-append-version="true"></script>

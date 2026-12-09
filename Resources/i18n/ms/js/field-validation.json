@@ -1,0 +1,15 @@
+{
+  "This field is required.": "Medan ini diperlukan.",
+  "Enter a valid name using letters and Malaysian name punctuation only.": "Masukkan nama yang sah menggunakan huruf dan tanda baca nama Malaysia sahaja.",
+  "Enter a valid 12-digit Malaysian NRIC / IC number (e.g. 900101-14-1234).": "Masukkan nombor KP / MyKad Malaysia 12 digit yang sah (cth. 900101-14-1234).",
+  "Enter a valid passport number (6 to 20 letters or digits).": "Masukkan nombor pasport yang sah (6 hingga 20 huruf atau digit).",
+  "Enter a valid 12-digit Malaysian NRIC / IC number or passport number (6 to 20 letters or digits).": "Masukkan nombor KP Malaysia 12 digit atau nombor pasport yang sah (6 hingga 20 huruf atau digit).",
+  "Enter a valid EPF number (7 to 9 digits).": "Masukkan nombor KWSP yang sah (7 hingga 9 digit).",
+  "Enter a valid SOCSO number (12-digit NRIC or 8–15 alphanumeric foreign worker number).": "Masukkan nombor PERKESO yang sah (no. KP 12 digit atau no. pekerja asing 8–15 aksara alfanumerik).",
+  "Enter a valid LHDN income tax number (e.g. IG12345678900).": "Masukkan nombor cukai pendapatan LHDN yang sah (cth. IG12345678900).",
+  "Enter a valid bank account number (8 to 20 digits).": "Masukkan nombor akaun bank yang sah (8 hingga 20 digit).",
+  "Enter a valid phone number (8 to 15 digits).": "Masukkan nombor telefon yang sah (8 hingga 15 digit).",
+  "Enter a valid email address.": "Masukkan alamat e-mel yang sah.",
+  "Enter a valid 5-digit Malaysian postcode.": "Masukkan poskod Malaysia 5 digit yang sah.",
+  "Enter a valid postcode.": "Masukkan poskod yang sah."
+}

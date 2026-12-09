@@ -559,16 +559,18 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         Assert.Contains(availableGroups,g=>g.Id==assignableGroup.Id);
         Assert.DoesNotContain(availableGroups,g=>g.Id==restrictedGroup.Id);
 
+        var alphaTag = new string(key[..6].Select(c => (char)('A' + (c % 16))).ToArray());
+        var nricTail = (Math.Abs(key.GetHashCode()) % 9000 + 1000).ToString("D4");
         EmployeeCreationInput BaseInput(long groupId)=>new()
         {
             Employment=new NewEmployeeEmployment
             {
-                FullName="New Top Leader "+key,BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=null,
+                FullName="New Top Leader "+alphaTag,BranchId=branchId,PositionId=ceoPos.Id,SuperiorId=null,
                 DateOfJoining=today,EmploymentTypeId=empType.Id,StatusId=confirmed.Id,ConfirmationDate=today,BasicSalary=15000m
             },
-            Personal=new NewEmployeePersonal{IdentityNumber="900101-10-"+key[..4],DateOfBirth=new DateOnly(1990,1,1)},
+            Personal=new NewEmployeePersonal{IdentityNumber="900101-10-"+nricTail,DateOfBirth=new DateOnly(1990,1,1)},
             Contact=new NewEmployeeContact{MobileNumber="0123456789",CurrentAddress="10 JalanAmpang, Kuala Lumpur"},
-            Bank=new NewEmployeeBank{BankName="Custom Written Bank "+key,AccountHolder="New Top Leader "+key,AccountNumber="1234567890"},
+            Bank=new NewEmployeeBank{BankName="Custom Written Bank "+key,AccountHolder="New Top Leader "+alphaTag,AccountNumber="1234567890"},
             EmergencyContacts=[new NewEmployeeEmergencyContact{ContactName="Jane Doe",RelationshipId=relRef.Id,ContactNumber="0198765432"}],
             PrimaryEmergencyContact=0,
             LoginAccount=new NewEmployeeLoginAccount{CreateLogin=true,LoginEmail="leader."+key+"@example.invalid",UserGroupId=groupId}
@@ -601,7 +603,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests(SqlServerFixture 
         Assert.Null(oldLeader.SuperiorId);
         var savedBank=await db.EmployeeBankAccounts.AsNoTracking().SingleAsync(b=>b.EmployeeId==created.EmployeeId);
         var createdBankRef=await db.ReferenceValues.AsNoTracking().SingleAsync(r=>r.Id==savedBank.BankNameId);
-        Assert.Equal("Custom Written Bank "+key,createdBankRef.ValueName);
+        Assert.Equal("CUSTOM WRITTEN BANK "+key.ToUpperInvariant(),createdBankRef.ValueName);
     }
 
     [Fact]

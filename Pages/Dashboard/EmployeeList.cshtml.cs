@@ -371,6 +371,10 @@ public sealed class EmployeeListModel(
                         EmployeeId = e.Id, ChangeTypeId = changeType, FieldName = field, OldValue = before,
                         NewValue = after, ChangedBy = CurrentUserId(), ChangedAt = now });
                 }
+                if (!EmployeeFieldValidation.IsValidPersonName(Input.FullName))
+                    throw new EmployeeRuleException(Loc.T("Enter a valid full name using letters and Malaysian name punctuation only."));
+                if (Input.PreferredName != null && !EmployeeFieldValidation.IsValidPersonName(Input.PreferredName))
+                    throw new EmployeeRuleException(Loc.T("Enter a valid preferred name using letters and Malaysian name punctuation only."));
                 if (Input.ConfirmationDate.HasValue && (Input.ConfirmationDate < e.DateOfJoining || Input.ConfirmationDate > _today))
                     throw new EmployeeRuleException(Loc.T("Confirmation date must be between hire date and today."));
                 if (status.ValueCode == "CONFIRMED" && !Input.ConfirmationDate.HasValue)
@@ -981,8 +985,8 @@ public sealed class EmployeeListModel(
     private void NormalizeInput()
     {
         Input.EmployeeNo = Input.EmployeeNo?.Trim().ToUpperInvariant() ?? string.Empty;
-        Input.FullName = Input.FullName?.Trim() ?? string.Empty;
-        Input.PreferredName = string.IsNullOrWhiteSpace(Input.PreferredName) ? null : Input.PreferredName.Trim();
+        Input.FullName = EmployeeFieldValidation.NormalizeUpper(Input.FullName) ?? string.Empty;
+        Input.PreferredName = EmployeeFieldValidation.NormalizeUpper(Input.PreferredName);
     }
 
     private RedirectToPageResult RedirectToDirectory(string roleDashboard, string? scope) =>

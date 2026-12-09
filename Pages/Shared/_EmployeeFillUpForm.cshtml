@@ -224,45 +224,45 @@
     <div class="fields" data-ic-dob-group>
         <div class="span-two">
             <label asp-for="Input.FullName">@L[cfg?.Label("FullName", "Full Name (as per NRIC / Passport)") ?? "Full Name (as per NRIC / Passport)"] *</label>
-            <input asp-for="Input.FullName" autocomplete="name" required />
+            <input asp-for="Input.FullName" autocomplete="name" required data-uppercase="true" data-validate="person-name" />
             <span asp-validation-for="Input.FullName"></span>
         </div>
         @if (cfg?.IsVisible("PreferredName", true) ?? true)
         {
             <div>
                 <label asp-for="Input.PreferredName">@L[cfg?.Label("PreferredName", "Preferred Name / Alias (optional)") ?? "Preferred Name / Alias (optional)"]</label>
-                <input asp-for="Input.PreferredName" />
+                <input asp-for="Input.PreferredName" data-uppercase="true" data-validate="person-name" />
                 <span asp-validation-for="Input.PreferredName"></span>
             </div>
         }
         <div>
             <label asp-for="Input.PersonalEmail">@L[cfg?.Label("PersonalEmail", "Personal Email Address") ?? "Personal Email Address"] *</label>
-            <input asp-for="Input.PersonalEmail" type="email" autocomplete="email" required />
+            <input asp-for="Input.PersonalEmail" type="email" autocomplete="email" required data-validate="email" />
             <span asp-validation-for="Input.PersonalEmail"></span>
         </div>
         <div>
             <label asp-for="Input.MobileNo">@L[cfg?.Label("MobileNo", "Mobile Phone Number") ?? "Mobile Phone Number"] *</label>
-            <input asp-for="Input.MobileNo" autocomplete="tel" required />
+            <input asp-for="Input.MobileNo" autocomplete="tel" required data-validate="phone" />
             <span asp-validation-for="Input.MobileNo"></span>
         </div>
         @if (cfg?.IsVisible("HomePhone", true) ?? true)
         {
             <div>
                 <label asp-for="Input.HomePhone">@L[cfg?.Label("HomePhone", "Home Contact Number") ?? "Home Contact Number"]</label>
-                <input asp-for="Input.HomePhone" autocomplete="tel" />
+                <input asp-for="Input.HomePhone" autocomplete="tel" data-validate="phone" />
                 <span asp-validation-for="Input.HomePhone"></span>
             </div>
         }
         <div>
             <label asp-for="Input.IdentityNumber">@L[cfg?.Label("IdentityNumber", "NRIC / IC No. (New)") ?? "NRIC / IC No. (New)"]</label>
-            <input asp-for="Input.IdentityNumber" autocomplete="off" placeholder="@L["e.g. 900101-14-1234"]" data-ic-source />
+            <input asp-for="Input.IdentityNumber" autocomplete="off" placeholder="@L["e.g. 900101-14-1234"]" data-ic-source data-uppercase="true" data-validate="nric" />
             <span asp-validation-for="Input.IdentityNumber"></span>
         </div>
         @if (cfg?.IsVisible("PassportNumber", true) ?? true)
         {
             <div>
                 <label asp-for="Input.PassportNumber">@L[cfg?.Label("PassportNumber", "Passport No.") ?? "Passport No."]</label>
-                <input asp-for="Input.PassportNumber" autocomplete="off" placeholder="@L["e.g. A12345678"]" />
+                <input asp-for="Input.PassportNumber" autocomplete="off" placeholder="@L["e.g. A12345678"]" data-uppercase="true" data-validate="passport" />
                 <span asp-validation-for="Input.PassportNumber"></span>
             </div>
         }
@@ -270,7 +270,7 @@
         {
             <div>
                 <label asp-for="Input.OldIdentityCardNo">@L[cfg?.Label("OldIdentityCardNo", "Identity Card No. (Old, if applicable)") ?? "Identity Card No. (Old, if applicable)"]</label>
-                <input asp-for="Input.OldIdentityCardNo" autocomplete="off" />
+                <input asp-for="Input.OldIdentityCardNo" autocomplete="off" data-uppercase="true" />
                 <span asp-validation-for="Input.OldIdentityCardNo"></span>
             </div>
         }
@@ -283,7 +283,7 @@
         {
             <div>
                 <label asp-for="Input.PlaceOfBirth">@L[cfg?.Label("PlaceOfBirth", "Place of Birth") ?? "Place of Birth"]</label>
-                <input asp-for="Input.PlaceOfBirth" placeholder="@L["e.g. Kuala Lumpur, Penang"]" />
+                <input asp-for="Input.PlaceOfBirth" placeholder="@L["e.g. Kuala Lumpur, Penang"]" data-uppercase="true" />
                 <span asp-validation-for="Input.PlaceOfBirth"></span>
             </div>
         }
@@ -369,14 +369,14 @@
         <!-- Residential Address -->
         <div class="span-two">
             <label asp-for="Input.Address">@L[cfg?.Label("Address", "Residential Address") ?? "Residential Address"] *</label>
-            <textarea asp-for="Input.Address" rows="2" required></textarea>
+            <textarea asp-for="Input.Address" rows="2" required data-uppercase="true"></textarea>
             <span asp-validation-for="Input.Address"></span>
         </div>
         @if (cfg?.IsVisible("AddressPostcode", true) ?? true)
         {
             <div>
                 <label asp-for="Input.AddressPostcode">@L[cfg?.Label("AddressPostcode", "Residential Postcode") ?? "Residential Postcode"]</label>
-                <input asp-for="Input.AddressPostcode" />
+                <input asp-for="Input.AddressPostcode" data-uppercase="true" data-validate="postcode" data-postcode-country="#Input_AddressCountry" />
                 <span asp-validation-for="Input.AddressPostcode"></span>
             </div>
         }
@@ -384,7 +384,7 @@
         {
             <div>
                 <label asp-for="Input.AddressCity">@L[cfg?.Label("AddressCity", "Residential City") ?? "Residential City"]</label>
-                <input asp-for="Input.AddressCity" />
+                <input asp-for="Input.AddressCity" data-uppercase="true" />
                 <span asp-validation-for="Input.AddressCity"></span>
             </div>
         }
@@ -392,7 +392,7 @@
         {
             <div>
                 <label asp-for="Input.AddressState">@L[cfg?.Label("AddressState", "Residential State") ?? "Residential State"]</label>
-                <input asp-for="Input.AddressState" />
+                <input asp-for="Input.AddressState" data-uppercase="true" />
                 <span asp-validation-for="Input.AddressState"></span>
             </div>
         }
@@ -400,7 +400,7 @@
         {
             <div>
                 <label asp-for="Input.AddressCountry">@L[cfg?.Label("AddressCountry", "Residential Country") ?? "Residential Country"]</label>
-                <input asp-for="Input.AddressCountry" />
+                <input asp-for="Input.AddressCountry" data-uppercase="true" />
                 <span asp-validation-for="Input.AddressCountry"></span>
             </div>
         }
@@ -410,7 +410,7 @@
         {
             <div class="span-two">
                 <label asp-for="Input.PermanentAddress">@L[cfg?.Label("PermanentAddress", "Correspondence / Permanent Address (leave blank if same as residential)") ?? "Correspondence / Permanent Address (leave blank if same as residential)"]</label>
-                <textarea asp-for="Input.PermanentAddress" rows="2"></textarea>
+                <textarea asp-for="Input.PermanentAddress" rows="2" data-uppercase="true"></textarea>
                 <span asp-validation-for="Input.PermanentAddress"></span>
             </div>
         }
@@ -418,7 +418,7 @@
         {
             <div>
                 <label asp-for="Input.CorrespondencePostcode">@L[cfg?.Label("CorrespondencePostcode", "Correspondence Postcode") ?? "Correspondence Postcode"]</label>
-                <input asp-for="Input.CorrespondencePostcode" />
+                <input asp-for="Input.CorrespondencePostcode" data-uppercase="true" data-validate="postcode-any" />
                 <span asp-validation-for="Input.CorrespondencePostcode"></span>
             </div>
         }
@@ -428,7 +428,7 @@
         {
             <div>
                 <label asp-for="Input.EpfNo">@L[cfg?.Label("EpfNo", "EPF No. (KWSP)") ?? "EPF No. (KWSP)"]</label>
-                <input asp-for="Input.EpfNo" autocomplete="off" />
+                <input asp-for="Input.EpfNo" autocomplete="off" data-uppercase="true" data-validate="epf" />
                 <span asp-validation-for="Input.EpfNo"></span>
             </div>
         }
@@ -436,7 +436,7 @@
         {
             <div>
                 <label asp-for="Input.SocsoNo">@L[cfg?.Label("SocsoNo", "SOCSO No. (PERKESO)") ?? "SOCSO No. (PERKESO)"]</label>
-                <input asp-for="Input.SocsoNo" autocomplete="off" />
+                <input asp-for="Input.SocsoNo" autocomplete="off" data-uppercase="true" data-validate="socso" />
                 <span asp-validation-for="Input.SocsoNo"></span>
             </div>
         }
@@ -444,7 +444,7 @@
         {
             <div>
                 <label asp-for="Input.IncomeTaxNo">@L[cfg?.Label("IncomeTaxNo", "Income Tax No. (LHDN)") ?? "Income Tax No. (LHDN)"]</label>
-                <input asp-for="Input.IncomeTaxNo" autocomplete="off" />
+                <input asp-for="Input.IncomeTaxNo" autocomplete="off" data-uppercase="true" data-validate="tin" />
                 <span asp-validation-for="Input.IncomeTaxNo"></span>
             </div>
         }
@@ -452,18 +452,18 @@
         <!-- Bank Details -->
         <div>
             <label asp-for="Input.BankName">@L[cfg?.Label("BankId", "Bank (for Salary Disbursement)") ?? "Bank (for Salary Disbursement)"] *</label>
-            <input type="text" asp-for="Input.BankName" placeholder="@L["e.g. Maybank, CIMB Bank, Public Bank"]" required autocomplete="off" />
+            <input type="text" asp-for="Input.BankName" placeholder="@L["e.g. Maybank, CIMB Bank, Public Bank"]" required autocomplete="off" data-uppercase="true" />
             <span asp-validation-for="Input.BankName"></span>
             <span asp-validation-for="Input.BankId"></span>
         </div>
         <div>
             <label asp-for="Input.BankAccountNumber">@L[cfg?.Label("BankAccountNumber", "Bank Account Number") ?? "Bank Account Number"] *</label>
-            <input asp-for="Input.BankAccountNumber" autocomplete="off" required />
+            <input asp-for="Input.BankAccountNumber" autocomplete="off" required data-validate="bank-account" />
             <span asp-validation-for="Input.BankAccountNumber"></span>
         </div>
         <div class="span-two">
             <label asp-for="Input.BankAccountHolderName">@L[cfg?.Label("BankAccountHolderName", "Bank Account Holder Name") ?? "Bank Account Holder Name"] *</label>
-            <input asp-for="Input.BankAccountHolderName" autocomplete="name" required />
+            <input asp-for="Input.BankAccountHolderName" autocomplete="name" required data-uppercase="true" data-validate="person-name" />
             <span asp-validation-for="Input.BankAccountHolderName"></span>
         </div>
     </div>
@@ -497,9 +497,9 @@
                                 <strong>@L[input.FamilyMembers[n].MemberType ?? ""]</strong>
                                 <input type="hidden" asp-for="Input.FamilyMembers[n].MemberType" />
                             </td>
-                            <td><input asp-for="Input.FamilyMembers[n].Name" placeholder="@L["Full name"]" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="@L["Occupation"]" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="@L["Employer"]" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Name" placeholder="@L["Full name"]" data-uppercase="true" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="@L["Occupation"]" data-uppercase="true" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="@L["Employer"]" data-uppercase="true" /></td>
                             <td class="action-col">
                                 @if (!preview && !isFixed)
                                 {
@@ -549,7 +549,7 @@
                         <tr class="family-member-row family-child-row">
                             <td>
                                 <input type="hidden" asp-for="Input.FamilyMembers[n].MemberType" value="Child" />
-                                <input asp-for="Input.FamilyMembers[n].Name" placeholder="@L["Child's full name"]" />
+                                <input asp-for="Input.FamilyMembers[n].Name" placeholder="@L["Child's full name"]" data-uppercase="true" />
                             </td>
                             <td>
                                 <select asp-for="Input.FamilyMembers[n].Gender">
@@ -559,8 +559,8 @@
                                 </select>
                             </td>
                             <td><input asp-for="Input.FamilyMembers[n].Age" type="number" min="0" max="60" placeholder="@L["Age"]" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="@L["Occupation / School"]" /></td>
-                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="@L["Employer / Institution"]" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Occupation" placeholder="@L["Occupation / School"]" data-uppercase="true" /></td>
+                            <td><input asp-for="Input.FamilyMembers[n].Employer" placeholder="@L["Employer / Institution"]" data-uppercase="true" /></td>
                             <td class="action-col">
                                 @if (!preview)
                                 {
@@ -611,7 +611,7 @@
                 <div class="fields">
                     <div class="span-two">
                         <label>@L["Name of University / College / School"]</label>
-                        <input asp-for="Input.Education[n].Institution" placeholder="@L["Institution name"]" />
+                        <input asp-for="Input.Education[n].Institution" placeholder="@L["Institution name"]" data-uppercase="true" />
                         <span asp-validation-for="Input.Education[n].Institution"></span>
                     </div>
                     <div>
@@ -626,15 +626,15 @@
                     </div>
                     <div>
                         <label>@L["Qualification Achieved / Degree / Diploma"]</label>
-                        <input asp-for="Input.Education[n].FieldOfStudy" placeholder="@L["e.g. Bachelor of Computer Science"]" />
+                        <input asp-for="Input.Education[n].FieldOfStudy" placeholder="@L["e.g. Bachelor of Computer Science"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Result / CGPA"]</label>
-                        <input asp-for="Input.Education[n].GradeOrCgpa" placeholder="@L["e.g. 3.75, First Class"]" />
+                        <input asp-for="Input.Education[n].GradeOrCgpa" placeholder="@L["e.g. 3.75, First Class"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Honors / Awards"]</label>
-                        <input asp-for="Input.Education[n].HonorsAwards" placeholder="@L["e.g. Dean's List, First Class"]" />
+                        <input asp-for="Input.Education[n].HonorsAwards" placeholder="@L["e.g. Dean's List, First Class"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Start & End Year"]</label>
@@ -673,8 +673,8 @@
                 @for (var n = 0; n < input.ProfessionalMemberships.Count; n++)
                 {
                     <tr class="membership-row">
-                        <td><input asp-for="Input.ProfessionalMemberships[n].Institution" placeholder="@L["Institute / Organisation name"]" /></td>
-                        <td><input asp-for="Input.ProfessionalMemberships[n].GradeOfMembership" placeholder="@L["e.g. Member, Fellow, Graduate"]" /></td>
+                        <td><input asp-for="Input.ProfessionalMemberships[n].Institution" placeholder="@L["Institute / Organisation name"]" data-uppercase="true" /></td>
+                        <td><input asp-for="Input.ProfessionalMemberships[n].GradeOfMembership" placeholder="@L["e.g. Member, Fellow, Graduate"]" data-uppercase="true" /></td>
                         <td><input asp-for="Input.ProfessionalMemberships[n].DateJoined" placeholder="@L["MM/YYYY"]" /></td>
                         <td class="action-col">
                             @if (!preview)
@@ -711,7 +711,7 @@
         </div>
         <div class="span-two">
             <label asp-for="Input.AcademicHonors">@L["List academic honors, scholarship, honorary societies, or extracurricular participation"]</label>
-            <textarea asp-for="Input.AcademicHonors" rows="3"></textarea>
+            <textarea asp-for="Input.AcademicHonors" rows="3" data-uppercase="true"></textarea>
         </div>
     </div>
 </section>
@@ -725,15 +725,15 @@
     <div class="fields">
         <div>
             <label asp-for="Input.CurrentEmployment.OrganizationName">@L["Organization Name"]</label>
-            <input asp-for="Input.CurrentEmployment.OrganizationName" />
+            <input asp-for="Input.CurrentEmployment.OrganizationName" data-uppercase="true" />
         </div>
         <div>
             <label asp-for="Input.CurrentEmployment.CurrentPosition">@L["Current Position"]</label>
-            <input asp-for="Input.CurrentEmployment.CurrentPosition" />
+            <input asp-for="Input.CurrentEmployment.CurrentPosition" data-uppercase="true" />
         </div>
         <div>
             <label asp-for="Input.CurrentEmployment.CommencingPosition">@L["Commencing Position"]</label>
-            <input asp-for="Input.CurrentEmployment.CommencingPosition" />
+            <input asp-for="Input.CurrentEmployment.CommencingPosition" data-uppercase="true" />
         </div>
         <div>
             <label>@L["Employment Dates (From – To)"]</label>
@@ -763,7 +763,7 @@
         </div>
         <div>
             <label asp-for="Input.CurrentEmployment.ReportingTo">@L["Reporting To"]</label>
-            <input asp-for="Input.CurrentEmployment.ReportingTo" placeholder="@L["Designation / Name"]" />
+            <input asp-for="Input.CurrentEmployment.ReportingTo" placeholder="@L["Designation / Name"]" data-uppercase="true" />
         </div>
         <div>
             <label asp-for="Input.CurrentEmployment.EmployeesSupervised">@L["No. of Employees Supervised"]</label>
@@ -783,7 +783,7 @@
                 <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.ObjectionToContactPresentEmployer" value="false" /><span>@L["No"]</span></label>
                 <label class="choice-pill"><input type="radio" asp-for="Input.CurrentEmployment.ObjectionToContactPresentEmployer" value="true" /><span>@L["Yes, but may contact at a later date"]</span></label>
             </div>
-            <input asp-for="Input.CurrentEmployment.ContactPersonAndNo" style="margin-top:8px;" placeholder="@L["Contact Person & Phone No. (if No objection)"]" />
+            <input asp-for="Input.CurrentEmployment.ContactPersonAndNo" style="margin-top:8px;" placeholder="@L["Contact Person & Phone No. (if No objection)"]" data-uppercase="true" />
         </div>
     </div>
 
@@ -810,11 +810,11 @@
                 <div class="fields">
                     <div>
                         <label>@L["Name of Employer"]</label>
-                        <input asp-for="Input.Employment[n].CompanyName" placeholder="@L["Company name"]" />
+                        <input asp-for="Input.Employment[n].CompanyName" placeholder="@L["Company name"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Last Position Held"]</label>
-                        <input asp-for="Input.Employment[n].Position" placeholder="@L["Position"]" />
+                        <input asp-for="Input.Employment[n].Position" placeholder="@L["Position"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Salary (Commencing RM – Last Drawn RM)"]</label>
@@ -927,7 +927,7 @@
                             }
                             else
                             {
-                                <input asp-for="Input.LanguagesProficiency[n].Language" placeholder="@L["Language / dialect name"]" />
+                                <input asp-for="Input.LanguagesProficiency[n].Language" placeholder="@L["Language / dialect name"]" data-uppercase="true" />
                             }
                         </td>
                         <td>
@@ -990,7 +990,7 @@
                 <label class="choice-pill"><input type="radio" asp-for="Input.OtherInfo.AppliedOrWorkedHereBefore" value="true" /><span>@L["Yes"]</span></label>
             </div>
             <div style="display:flex;gap:8px;margin-top:8px;">
-                <input asp-for="Input.OtherInfo.PreviousPosition" placeholder="@L["Position held (if yes)"]" style="width:50%;" />
+                <input asp-for="Input.OtherInfo.PreviousPosition" placeholder="@L["Position held (if yes)"]" style="width:50%;" data-uppercase="true" />
                 <input asp-for="Input.OtherInfo.PreviousPeriodEmployed" placeholder="@L["Period employed"]" style="width:50%;" />
             </div>
         </div>
@@ -1017,9 +1017,9 @@
                 @for (var n = 0; n < input.OtherInfo.Relatives.Count; n++)
                 {
                     <tr class="relative-row">
-                        <td><input asp-for="Input.OtherInfo.Relatives[n].Name" placeholder="@L["Full name"]" /></td>
-                        <td><input asp-for="Input.OtherInfo.Relatives[n].Designation" placeholder="@L["Designation"]" /></td>
-                        <td><input asp-for="Input.OtherInfo.Relatives[n].Relationship" placeholder="@L["Relationship"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Relatives[n].Name" placeholder="@L["Full name"]" data-uppercase="true" /></td>
+                        <td><input asp-for="Input.OtherInfo.Relatives[n].Designation" placeholder="@L["Designation"]" data-uppercase="true" /></td>
+                        <td><input asp-for="Input.OtherInfo.Relatives[n].Relationship" placeholder="@L["Relationship"]" data-uppercase="true" /></td>
                         <td class="action-col">
                             @if (!preview)
                             {
@@ -1054,8 +1054,8 @@
                 @for (var n = 0; n < input.OtherInfo.Directorships.Count; n++)
                 {
                     <tr class="directorship-row">
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].CompanyName" placeholder="@L["Company name"]" /></td>
-                        <td><input asp-for="Input.OtherInfo.Directorships[n].Occupation" placeholder="@L["Occupation"]" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].CompanyName" placeholder="@L["Company name"]" data-uppercase="true" /></td>
+                        <td><input asp-for="Input.OtherInfo.Directorships[n].Occupation" placeholder="@L["Occupation"]" data-uppercase="true" /></td>
                         <td><input asp-for="Input.OtherInfo.Directorships[n].DateOfAppointment" placeholder="@L["YYYY or Date"]" /></td>
                         <td><input asp-for="Input.OtherInfo.Directorships[n].TotalSharesHeld" placeholder="@L["e.g. 10%"]" /></td>
                         <td><input asp-for="Input.OtherInfo.Directorships[n].Remark" placeholder="@L["Remark"]" /></td>
@@ -1106,16 +1106,16 @@
                 <div class="fields">
                     <div>
                         <label>@L["Referee Name *"]</label>
-                        <input asp-for="Input.References[n].RefereeName" placeholder="@L["Full name"]" />
+                        <input asp-for="Input.References[n].RefereeName" placeholder="@L["Full name"]" data-uppercase="true" data-validate="person-name" />
                         <span asp-validation-for="Input.References[n].RefereeName"></span>
                     </div>
                     <div>
                         <label>@L["Occupation / Designation"]</label>
-                        <input asp-for="Input.References[n].Occupation" placeholder="@L["Designation"]" />
+                        <input asp-for="Input.References[n].Occupation" placeholder="@L["Designation"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Contact Phone No. *"]</label>
-                        <input asp-for="Input.References[n].ContactNo" placeholder="@L["Phone number"]" />
+                        <input asp-for="Input.References[n].ContactNo" placeholder="@L["Phone number"]" data-validate="phone" />
                         <span asp-validation-for="Input.References[n].ContactNo"></span>
                     </div>
                     <div>
@@ -1124,11 +1124,11 @@
                     </div>
                     <div>
                         <label>@L["Company / Organisation"]</label>
-                        <input asp-for="Input.References[n].CompanyName" placeholder="@L["Company name"]" />
+                        <input asp-for="Input.References[n].CompanyName" placeholder="@L["Company name"]" data-uppercase="true" />
                     </div>
                     <div>
                         <label>@L["Email Address"]</label>
-                        <input asp-for="Input.References[n].Email" type="email" placeholder="@L["Email"]" />
+                        <input asp-for="Input.References[n].Email" type="email" placeholder="@L["Email"]" data-validate="email" />
                     </div>
                     <div class="span-two">
                         <label class="consent">
@@ -1174,7 +1174,7 @@
                 <div class="fields">
                     <div>
                         <label>@L["Contact Name *"]</label>
-                        <input asp-for="Input.EmergencyContacts[n].ContactName" required />
+                        <input asp-for="Input.EmergencyContacts[n].ContactName" required data-uppercase="true" data-validate="person-name" />
                         <span asp-validation-for="Input.EmergencyContacts[n].ContactName"></span>
                     </div>
                     <div>
@@ -1190,12 +1190,12 @@
                     </div>
                     <div>
                         <label>@L["Contact Phone Number *"]</label>
-                        <input asp-for="Input.EmergencyContacts[n].ContactNo" required />
+                        <input asp-for="Input.EmergencyContacts[n].ContactNo" required data-validate="phone" />
                         <span asp-validation-for="Input.EmergencyContacts[n].ContactNo"></span>
                     </div>
                     <div>
                         <label>@L["Email Address"]</label>
-                        <input asp-for="Input.EmergencyContacts[n].Email" type="email" />
+                        <input asp-for="Input.EmergencyContacts[n].Email" type="email" data-validate="email" />
                     </div>
                     <div class="span-two">
                         <label class="consent">
@@ -1308,7 +1308,7 @@
         <div class="fields">
             <div class="span-two">
                 <label>@L["Name of University / College / School"]</label>
-                <input name="Input.Education[999].Institution" placeholder="@L["Institution name"]" />
+                <input name="Input.Education[999].Institution" placeholder="@L["Institution name"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Education Level"]</label>
@@ -1322,15 +1322,15 @@
             </div>
             <div>
                 <label>@L["Qualification Achieved / Degree / Diploma"]</label>
-                <input name="Input.Education[999].FieldOfStudy" placeholder="@L["e.g. Bachelor of Computer Science"]" />
+                <input name="Input.Education[999].FieldOfStudy" placeholder="@L["e.g. Bachelor of Computer Science"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Result / CGPA"]</label>
-                <input name="Input.Education[999].GradeOrCgpa" placeholder="@L["e.g. 3.75, First Class"]" />
+                <input name="Input.Education[999].GradeOrCgpa" placeholder="@L["e.g. 3.75, First Class"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Honors / Awards"]</label>
-                <input name="Input.Education[999].HonorsAwards" placeholder="@L["e.g. Dean's List, First Class"]" />
+                <input name="Input.Education[999].HonorsAwards" placeholder="@L["e.g. Dean's List, First Class"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Start & End Year"]</label>
@@ -1358,11 +1358,11 @@
         <div class="fields">
             <div>
                 <label>@L["Name of Employer"]</label>
-                <input name="Input.Employment[999].CompanyName" placeholder="@L["Company name"]" />
+                <input name="Input.Employment[999].CompanyName" placeholder="@L["Company name"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Last Position Held"]</label>
-                <input name="Input.Employment[999].Position" placeholder="@L["Position"]" />
+                <input name="Input.Employment[999].Position" placeholder="@L["Position"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Salary (Commencing RM – Last Drawn RM)"]</label>
@@ -1401,7 +1401,7 @@
         <div class="fields">
             <div>
                 <label>@L["Contact Name *"]</label>
-                <input name="Input.EmergencyContacts[999].ContactName" required />
+                <input name="Input.EmergencyContacts[999].ContactName" required data-uppercase="true" data-validate="person-name" />
             </div>
             <div>
                 <label>@L["Relationship *"]</label>
@@ -1415,11 +1415,11 @@
             </div>
             <div>
                 <label>@L["Contact Phone Number *"]</label>
-                <input name="Input.EmergencyContacts[999].ContactNo" required />
+                <input name="Input.EmergencyContacts[999].ContactNo" required data-validate="phone" />
             </div>
             <div>
                 <label>@L["Email Address"]</label>
-                <input name="Input.EmergencyContacts[999].Email" type="email" />
+                <input name="Input.EmergencyContacts[999].Email" type="email" data-validate="email" />
             </div>
             <div class="span-two">
                 <label class="consent">
@@ -1446,15 +1446,15 @@
         <div class="fields">
             <div>
                 <label>@L["Referee Name *"]</label>
-                <input name="Input.References[999].RefereeName" placeholder="@L["Full name"]" />
+                <input name="Input.References[999].RefereeName" placeholder="@L["Full name"]" data-uppercase="true" data-validate="person-name" />
             </div>
             <div>
                 <label>@L["Occupation / Designation"]</label>
-                <input name="Input.References[999].Occupation" placeholder="@L["Designation"]" />
+                <input name="Input.References[999].Occupation" placeholder="@L["Designation"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Contact Phone No. *"]</label>
-                <input name="Input.References[999].ContactNo" placeholder="@L["Phone number"]" />
+                <input name="Input.References[999].ContactNo" placeholder="@L["Phone number"]" data-validate="phone" />
             </div>
             <div>
                 <label>@L["Years Known"]</label>
@@ -1462,11 +1462,11 @@
             </div>
             <div>
                 <label>@L["Company / Organisation"]</label>
-                <input name="Input.References[999].CompanyName" placeholder="@L["Company name"]" />
+                <input name="Input.References[999].CompanyName" placeholder="@L["Company name"]" data-uppercase="true" />
             </div>
             <div>
                 <label>@L["Email Address"]</label>
-                <input name="Input.References[999].Email" type="email" placeholder="@L["Email"]" />
+                <input name="Input.References[999].Email" type="email" placeholder="@L["Email"]" data-validate="email" />
             </div>
             <div class="span-two">
                 <label class="consent">
@@ -1529,9 +1529,9 @@
         tr.className = 'family-member-row family-sibling-row';
         tr.innerHTML = `
             <td><strong>@L["Sibling"]</strong><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Sibling" /></td>
-            <td><input name="Input.FamilyMembers[999].Name" placeholder="@L["Sibling's full name"]" /></td>
-            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="@L["Occupation"]" /></td>
-            <td><input name="Input.FamilyMembers[999].Employer" placeholder="@L["Employer"]" /></td>
+            <td><input name="Input.FamilyMembers[999].Name" placeholder="@L["Sibling's full name"]" data-uppercase="true" /></td>
+            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="@L["Occupation"]" data-uppercase="true" /></td>
+            <td><input name="Input.FamilyMembers[999].Employer" placeholder="@L["Employer"]" data-uppercase="true" /></td>
             <td class="action-col">
                 <button type="button" class="btn-remove-row" data-action="remove-family" title="@L["Remove Sibling"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -1547,11 +1547,11 @@
         const tr = document.createElement('tr');
         tr.className = 'family-member-row family-child-row';
         tr.innerHTML = `
-            <td><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Child" /><input name="Input.FamilyMembers[999].Name" placeholder="@L["Child's full name"]" /></td>
+            <td><input type="hidden" name="Input.FamilyMembers[999].MemberType" value="Child" /><input name="Input.FamilyMembers[999].Name" placeholder="@L["Child's full name"]" data-uppercase="true" /></td>
             <td><select name="Input.FamilyMembers[999].Gender"><option value="">@L["Choose..."]</option><option value="Male">@L["Male"]</option><option value="Female">@L["Female"]</option></select></td>
             <td><input name="Input.FamilyMembers[999].Age" type="number" min="0" max="60" placeholder="@L["Age"]" /></td>
-            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="@L["Occupation / School"]" /></td>
-            <td><input name="Input.FamilyMembers[999].Employer" placeholder="@L["Employer / Institution"]" /></td>
+            <td><input name="Input.FamilyMembers[999].Occupation" placeholder="@L["Occupation / School"]" data-uppercase="true" /></td>
+            <td><input name="Input.FamilyMembers[999].Employer" placeholder="@L["Employer / Institution"]" data-uppercase="true" /></td>
             <td class="action-col">
                 <button type="button" class="btn-remove-row" data-action="remove-family" title="@L["Remove Child"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -1591,8 +1591,8 @@
         const tr = document.createElement('tr');
         tr.className = 'membership-row';
         tr.innerHTML = `
-            <td><input name="Input.ProfessionalMemberships[999].Institution" placeholder="@L["Institute / Organisation name"]" /></td>
-            <td><input name="Input.ProfessionalMemberships[999].GradeOfMembership" placeholder="@L["e.g. Member, Fellow, Graduate"]" /></td>
+            <td><input name="Input.ProfessionalMemberships[999].Institution" placeholder="@L["Institute / Organisation name"]" data-uppercase="true" /></td>
+            <td><input name="Input.ProfessionalMemberships[999].GradeOfMembership" placeholder="@L["e.g. Member, Fellow, Graduate"]" data-uppercase="true" /></td>
             <td><input name="Input.ProfessionalMemberships[999].DateJoined" placeholder="@L["MM/YYYY"]" /></td>
             <td class="action-col">
                 <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="membership-row" data-placeholder="#empty-membership-placeholder" data-prefix="Input.ProfessionalMemberships" title="@L["Remove membership"]">
@@ -1627,7 +1627,7 @@
         const tr = document.createElement('tr');
         tr.className = 'language-row';
         tr.innerHTML = `
-            <td><input name="Input.LanguagesProficiency[999].Language" placeholder="@L["Language / dialect name"]" /></td>
+            <td><input name="Input.LanguagesProficiency[999].Language" placeholder="@L["Language / dialect name"]" data-uppercase="true" /></td>
             <td>
                 <select name="Input.LanguagesProficiency[999].WrittenRating">
                     <option value="1">@L["1 - Excellent"]</option>
@@ -1661,9 +1661,9 @@
         const tr = document.createElement('tr');
         tr.className = 'relative-row';
         tr.innerHTML = `
-            <td><input name="Input.OtherInfo.Relatives[999].Name" placeholder="@L["Full name"]" /></td>
-            <td><input name="Input.OtherInfo.Relatives[999].Designation" placeholder="@L["Designation"]" /></td>
-            <td><input name="Input.OtherInfo.Relatives[999].Relationship" placeholder="@L["Relationship"]" /></td>
+            <td><input name="Input.OtherInfo.Relatives[999].Name" placeholder="@L["Full name"]" data-uppercase="true" /></td>
+            <td><input name="Input.OtherInfo.Relatives[999].Designation" placeholder="@L["Designation"]" data-uppercase="true" /></td>
+            <td><input name="Input.OtherInfo.Relatives[999].Relationship" placeholder="@L["Relationship"]" data-uppercase="true" /></td>
             <td class="action-col">
                 <button type="button" class="btn-remove-row" data-action="remove-table-row" data-row-class="relative-row" data-placeholder="#empty-relatives-placeholder" data-prefix="Input.OtherInfo.Relatives" title="@L["Remove"]">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -1681,8 +1681,8 @@
         const tr = document.createElement('tr');
         tr.className = 'directorship-row';
         tr.innerHTML = `
-            <td><input name="Input.OtherInfo.Directorships[999].CompanyName" placeholder="@L["Company name"]" /></td>
-            <td><input name="Input.OtherInfo.Directorships[999].Occupation" placeholder="@L["Occupation"]" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].CompanyName" placeholder="@L["Company name"]" data-uppercase="true" /></td>
+            <td><input name="Input.OtherInfo.Directorships[999].Occupation" placeholder="@L["Occupation"]" data-uppercase="true" /></td>
             <td><input name="Input.OtherInfo.Directorships[999].DateOfAppointment" placeholder="@L["YYYY or Date"]" /></td>
             <td><input name="Input.OtherInfo.Directorships[999].TotalSharesHeld" placeholder="@L["e.g. 10%"]" /></td>
             <td><input name="Input.OtherInfo.Directorships[999].Remark" placeholder="@L["Remark"]" /></td>

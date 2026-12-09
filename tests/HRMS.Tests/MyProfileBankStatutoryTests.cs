@@ -66,7 +66,7 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
 
         var afterKeep = await db.EmployeeBankAccounts.AsNoTracking().SingleAsync(b => b.Id == existing.Id);
         Assert.Equal(seed.Maybank.Id, afterKeep.BankNameId);
-        Assert.Equal("Updated Holder", afterKeep.AccountHolderName);
+        Assert.Equal("UPDATED HOLDER", afterKeep.AccountHolderName);
         Assert.Equal("3333", afterKeep.AccountNumberLast4);
         Assert.Equal("111122223333", protector.DecryptForAuthorizedView(afterKeep.EncryptedAccountNumber));
 
@@ -101,7 +101,7 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
         var getModel = Profile(db, nav, seed, protector);
         Assert.IsType<PageResult>(await getModel.OnGetAsync("employee", "bank", default));
         Assert.Null(getModel.Bank.AccountNumber);
-        Assert.Equal("Updated Holder", getModel.Bank.AccountHolderName);
+        Assert.Equal("UPDATED HOLDER", getModel.Bank.AccountHolderName);
     }
 
     [Fact]
@@ -227,9 +227,9 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             "employee",
             new MyProfileModel.StatutoryForm
             {
-                EpfNumber = "EPF-123456",
-                SocsoNumber = "SOCSO/789",
-                IncomeTaxNumber = "SG 102030",
+                EpfNumber = "12345678",
+                SocsoNumber = "FW90123456",
+                IncomeTaxNumber = "SG 1020304050",
                 TaxResidencyId = seed.Resident.Id
             },
             default);
@@ -239,17 +239,17 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
 
         var created = await db.EmployeeStatutoryProfiles.AsNoTracking()
             .SingleAsync(s => s.EmployeeId == seed.Employee.Id && s.DeletedAt == null);
-        Assert.Equal("EPF-123456", protector.DecryptForAuthorizedView(created.EncryptedEpfNumber));
-        Assert.Equal("SOCSO/789", protector.DecryptForAuthorizedView(created.EncryptedSocsoNumber));
-        Assert.Equal("SG 102030", protector.DecryptForAuthorizedView(created.EncryptedIncomeTaxNumber));
+        Assert.Equal("12345678", protector.DecryptForAuthorizedView(created.EncryptedEpfNumber));
+        Assert.Equal("FW90123456", protector.DecryptForAuthorizedView(created.EncryptedSocsoNumber));
+        Assert.Equal("SG1020304050", protector.DecryptForAuthorizedView(created.EncryptedIncomeTaxNumber));
         Assert.Equal(seed.Resident.Id, created.TaxResidencyId);
 
         var createAudit = await db.AuditLogs.AsNoTracking()
             .SingleAsync(a => a.EntityType == "EmployeeStatutoryProfile" && a.EntityId == created.Id);
         Assert.Equal("Employee created their own statutory information.", createAudit.ActionDescription);
-        Assert.DoesNotContain("EPF-123456", createAudit.MetadataJson!);
-        Assert.DoesNotContain("SOCSO/789", createAudit.MetadataJson!);
-        Assert.DoesNotContain("SG 102030", createAudit.MetadataJson!);
+        Assert.DoesNotContain("12345678", createAudit.MetadataJson!);
+        Assert.DoesNotContain("FW90123456", createAudit.MetadataJson!);
+        Assert.DoesNotContain("SG1020304050", createAudit.MetadataJson!);
 
         // GET never prefills sensitive numbers
         var getModel = Profile(db, nav, seed, protector);
@@ -271,9 +271,9 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
 
         var updated = await db.EmployeeStatutoryProfiles.AsNoTracking()
             .SingleAsync(s => s.Id == created.Id);
-        Assert.Equal("EPF-123456", protector.DecryptForAuthorizedView(updated.EncryptedEpfNumber));
-        Assert.Equal("SOCSO/789", protector.DecryptForAuthorizedView(updated.EncryptedSocsoNumber));
-        Assert.Equal("SG 102030", protector.DecryptForAuthorizedView(updated.EncryptedIncomeTaxNumber));
+        Assert.Equal("12345678", protector.DecryptForAuthorizedView(updated.EncryptedEpfNumber));
+        Assert.Equal("FW90123456", protector.DecryptForAuthorizedView(updated.EncryptedSocsoNumber));
+        Assert.Equal("SG1020304050", protector.DecryptForAuthorizedView(updated.EncryptedIncomeTaxNumber));
         Assert.Equal(seed.NonResident.Id, updated.TaxResidencyId);
 
         // Soft-deleted record revival avoids UQ_employee_statutory_employee conflict and clears stale numbers
@@ -287,14 +287,14 @@ public sealed class MyProfileBankStatutoryTests(SqlServerFixture fixture) : ICla
             "employee",
             new MyProfileModel.StatutoryForm
             {
-                EpfNumber = "EPF-NEW-1",
+                EpfNumber = "87654321",
                 TaxResidencyId = seed.Resident.Id
             },
             default));
 
         var revived = await db.EmployeeStatutoryProfiles.AsNoTracking()
             .SingleAsync(s => s.EmployeeId == seed.Employee.Id && s.DeletedAt == null);
-        Assert.Equal("EPF-NEW-1", protector.DecryptForAuthorizedView(revived.EncryptedEpfNumber));
+        Assert.Equal("87654321", protector.DecryptForAuthorizedView(revived.EncryptedEpfNumber));
         Assert.Null(revived.EncryptedSocsoNumber);
         Assert.Null(revived.EncryptedIncomeTaxNumber);
         Assert.Equal(seed.Resident.Id, revived.TaxResidencyId);

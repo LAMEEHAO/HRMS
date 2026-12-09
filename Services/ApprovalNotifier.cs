@@ -17,11 +17,20 @@ public sealed class ApprovalNotifier(
     ILogger<ApprovalNotifier> log
 )
 {
-    // TODO: confirm the real route of your My Approvals page.
     private static string LinkFor(string processCode) =>
         processCode == ApprovalProcess.Leave
             ? "{{RECRUITMENT_PUBLIC_URL}}/Leave/LeaveApproval"
             : "{{RECRUITMENT_PUBLIC_URL}}/Approvals/MyApprovals";
+
+    private static string ApplicantLinkFor(string processCode) =>
+        processCode switch
+        {
+            ApprovalProcess.Leave => "{{RECRUITMENT_PUBLIC_URL}}/Leave/MyLeave",
+            ApprovalProcess.Claim => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/MyClaims",
+            ApprovalProcess.Overtime => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/OvertimeClaim",
+            ApprovalProcess.Bonus => "{{RECRUITMENT_PUBLIC_URL}}/Payroll/MyPayroll",
+            _ => "{{RECRUITMENT_PUBLIC_URL}}/"
+        };
 
     public async Task ApproversAsync(
         ApprovalFlowRequest r,
@@ -93,7 +102,7 @@ public sealed class ApprovalNotifier(
             ["Decision"] = Loc.For(culture, decision),
             ["Summary"] = r.Summary,
             ["Comment"] = string.IsNullOrWhiteSpace(comment) ? "—" : comment,
-            ["ActionLink"] = LinkFor(r.ProcessCode),
+            ["ActionLink"] = ApplicantLinkFor(r.ProcessCode),
         };
         await SafeQueueAsync(
             r.CompanyId,

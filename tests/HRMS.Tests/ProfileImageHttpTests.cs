@@ -168,7 +168,7 @@ public sealed partial class ProfileImageTests
             var firstContactId = await db.EmployeeEmergencyContacts.Where(c => c.EmployeeId == s.Employee && c.IsPrimary).Select(c => c.Id).SingleAsync();
             await SaveProfileSection("SaveEmergency", new() { ["emergency.ContactName"] = "Second contact", ["emergency.ContactNumber"] = "+60123456782", ["emergency.IsPrimary"] = "true" });
             await SaveProfileSection("SaveEmergency", new() { ["emergency.Id"] = firstContactId.ToString(), ["emergency.ContactName"] = "Updated first contact", ["emergency.ContactNumber"] = "+60123456781", ["emergency.IsPrimary"] = "true" });
-            Assert.Equal("Updated first contact", await db.EmployeeEmergencyContacts.Where(c => c.EmployeeId == s.Employee && c.IsPrimary).Select(c => c.ContactName).SingleAsync());
+            Assert.Equal("UPDATED FIRST CONTACT", await db.EmployeeEmergencyContacts.Where(c => c.EmployeeId == s.Employee && c.IsPrimary).Select(c => c.ContactName).SingleAsync());
             Assert.Contains("Profile 100% complete", await client.GetStringAsync(profile));
 
             var companyPath = "/Dashboard/hr-manager/module/company?mode=edit&id=" + s.Company;
