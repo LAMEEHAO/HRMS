@@ -41,9 +41,12 @@ public class EmployeeOvertimePay
 
     public string? CreatedBy { get; set; }
 
-    public DateTime? ApprovedAt { get; set; }
+    public DateTime? DecidedAt { get; set; }
 
-    public string? ApprovedBy { get; set; }
+    public long? DecidedBy { get; set; }
+
+    [MaxLength(1000)]
+    public string? Comment { get; set; }
 
     [ForeignKey(nameof(EmployeeID))]
     public virtual Employee? Employee { get; set; }

@@ -1,7 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
-using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Services.Localization;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
@@ -146,7 +146,9 @@ public sealed class LeaveApprovalOutcomeHandler(
             return ex.Message;
         }
         if (requestedDays <= 0)
-            return Loc.T("This leave contains no working days for the employee's shift because rest days and public holidays are excluded.");
+            return Loc.T(
+                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded."
+            );
 
         // Refresh the stored days so the balance and payroll use the current shift / calendar.
         application.Days = requestedDays;
@@ -154,7 +156,10 @@ public sealed class LeaveApprovalOutcomeHandler(
         if (!isUnpaid)
         {
             if (leaveType == null)
-                return Loc.T("The leave type '{0}' no longer exists.", Loc.T(application.LeaveType));
+                return Loc.T(
+                    "The leave type '{0}' no longer exists.",
+                    Loc.T(application.LeaveType)
+                );
 
             var balance = await db.LeaveBalances.FirstOrDefaultAsync(
                 b =>
@@ -164,12 +169,22 @@ public sealed class LeaveApprovalOutcomeHandler(
                 ct
             );
             if (balance == null)
-                return Loc.T("No {0} leave balance was found for {1} ({2}).", application.FromDate.Year, application.EmployeeName, Loc.T(application.LeaveType));
+                return Loc.T(
+                    "No {0} leave balance was found for {1} ({2}).",
+                    application.FromDate.Year,
+                    application.EmployeeName,
+                    Loc.T(application.LeaveType)
+                );
 
             var remaining = balance.TotalDays - balance.UsedDays;
             if (requestedDays > remaining)
-                return Loc.T("Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
-                    Loc.T(application.LeaveType), application.EmployeeName, remaining.ToString("0.#"), requestedDays.ToString("0.#"));
+                return Loc.T(
+                    "Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
+                    Loc.T(application.LeaveType),
+                    application.EmployeeName,
+                    remaining.ToString("0.#"),
+                    requestedDays.ToString("0.#")
+                );
 
             balance.UsedDays = balance.UsedDays + requestedDays;
         }
@@ -195,12 +210,14 @@ public sealed class LeaveApprovalOutcomeHandler(
 }
 
 /// <summary>Overtime claims. Flows can be narrowed by overtime type and by claim amount.</summary>
+/// <summary>Overtime claims. Flows can be narrowed by overtime type and by claim amount.</summary>
 public sealed class OvertimeApprovalOutcomeHandler(HrmsDbContext db) : IApprovalOutcomeHandler
 {
     public string ProcessCode => ApprovalProcess.Overtime;
     public string ProcessName => "Overtime";
     public string ValueLabel => "Claim amount (RM)";
     public string CategoryLabel => "Overtime type";
+
     public IReadOnlyList<string> Categories => ["Normal", "Rest Day", "Public Holiday"];
 
     public async Task<string?> ApplyAsync(
@@ -211,24 +228,30 @@ public sealed class OvertimeApprovalOutcomeHandler(HrmsDbContext db) : IApproval
         CancellationToken ct
     )
     {
-        var claim = await db.EmployeeOvertimePay.FirstOrDefaultAsync(
-            x => x.EmployeeOvertimeID == (int)request.EntityId,
-            ct
-        );
+        if (request.EntityId <= 0 || request.EntityId > int.MaxValue)
+            return Loc.T("Invalid overtime claim reference.");
+
+        var claim = await (
+            from overtime in db.EmployeeOvertimePay
+            join employee in db.Employees on overtime.EmployeeID equals employee.Id
+            where
+                overtime.EmployeeOvertimeID == (int)request.EntityId
+                && employee.CompanyId == request.CompanyId
+                && employee.DeletedAt == null
+            select overtime
+        ).FirstOrDefaultAsync(ct);
+
         if (claim == null)
             return Loc.T("The overtime claim no longer exists.");
+
         if (claim.Status != "Pending")
             return Loc.T("This overtime claim is no longer pending.");
 
-        if (!approved)
-        {
-            claim.Status = "Rejected";
-            return null;
-        }
+        claim.Status = approved ? "Approved" : "Rejected";
+        claim.DecidedAt = DateTime.UtcNow;
+        claim.DecidedBy = decidedByUserId;
+        claim.Comment = ApprovalHandlerSupport.CleanComment(comment);
 
-        claim.Status = "Approved";
-        claim.ApprovedAt = DateTime.UtcNow;
-        claim.ApprovedBy = await ApprovalHandlerSupport.ActorNameAsync(db, decidedByUserId, ct);
         return null;
     }
 }

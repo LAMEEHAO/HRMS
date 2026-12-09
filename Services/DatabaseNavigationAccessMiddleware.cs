@@ -42,7 +42,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/CompanyEmailTemplates"] = EmailTemplateAdminService.CompanySlug,
         ["/Leave/ShiftSetup"] = "department-shifts",
         ["/Approvals/ApprovalSetup"] = "approval-setup",
-        ["/Approvals/MyApprovals"] = "my-approvals",
+        ["/Approvals/ClaimApproval"] = "claim-approval",
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)

@@ -3716,3 +3716,40 @@
   align-items: flex-end;
   gap: 0.35rem;
 }
+/* Claim receipt attachment highlight */
+.approval-attachment {
+    display: block;
+    margin-top: 9px;
+}
+
+.approval-attachment a {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border: 1px solid #c7d2fe;
+    border-radius: 7px;
+    background: #eef2ff;
+    color: #4338ca;
+    font-size: 12px;
+    font-weight: 650;
+    text-decoration: none;
+    transition: all .18s ease;
+}
+
+.approval-attachment a:hover {
+    background: #e0e7ff;
+    border-color: #818cf8;
+    color: #3730a3;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, .12);
+}
+
+.approval-attachment a > i:first-child {
+    font-size: 13px;
+}
+
+.approval-attachment .attachment-open-icon {
+    font-size: 10px;
+    opacity: .7;
+    margin-left: 2px;
+}

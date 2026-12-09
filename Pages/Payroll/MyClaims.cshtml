@@ -80,18 +80,19 @@
                                     <td>
                                         <strong class="company-cell-primary">@L[c.ClaimType]</strong>
                                         <small>@c.Description</small>
-                                        @if (!string.IsNullOrEmpty(c.ReceiptPath))
+                                        @if (!string.IsNullOrEmpty(c.ReceiptFileName))
                                         {
                                             <a class="module-link" asp-page-handler="Receipt" asp-route-id="@c.Id" target="_blank"
                                                rel="noopener">
-                                                📎 @(string.IsNullOrEmpty(c.ReceiptFileName) ? L["Attachment"].Value :
-                                                                                                                                                                                                                                    c.ReceiptFileName)
+                                                📎 @c.ReceiptFileName
                                             </a>
                                         }
                                     </td>
                                     <td class="num claims-amount">RM @c.Amount.ToString("N2")</td>
                                     <td>
-                                        <span class="company-status @statusClass"><i></i>@L[c.Status ?? ""]</span>
+                                        <span class="company-status @statusClass">
+                                            <i></i>@L[status]
+                                        </span>
                                         @if (Model.Flows.TryGetValue(c.Id, out var flow))
                                         {
                                             <div class="claims-approval-progress">

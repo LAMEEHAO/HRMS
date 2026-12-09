@@ -519,8 +519,8 @@ public sealed class ModuleModel(
                 "/Approvals/PayrollApprovalSetup",
                 new { roleDashboard, scope = "full" }
             );
-        if (moduleSlug.Equals("my-approvals", StringComparison.OrdinalIgnoreCase))
-            return RedirectToPage("/Approvals/MyApprovals", new { roleDashboard, scope = "own" });
+        if (moduleSlug.Equals("claim-approval", StringComparison.OrdinalIgnoreCase))
+            return RedirectToPage("/Approvals/ClaimApproval", new { roleDashboard, scope = "own" });
 
         if (moduleSlug.Equals("employee-epf", StringComparison.OrdinalIgnoreCase))
             return RedirectToPage("/Payroll/EmployeeEPF", new { roleDashboard, scope = "own" });

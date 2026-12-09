@@ -97,6 +97,7 @@ public sealed partial class HrmsDbContext(
     public DbSet<PayrollErrorReport> PayrollErrorReports { get; set; } = null!;
     public DbSet<PayrollCarryOverItem> PayrollCarryOverItems { get; set; } = null!;
     public DbSet<ClaimApplication> ClaimApplications { get; set; } = null!;
+    public DbSet<ClaimAttachment> ClaimAttachments => Set<ClaimAttachment>();
     public DbSet<CompanyShift> CompanyShifts { get; set; } = null!;
     public DbSet<DepartmentShift> DepartmentShifts => Set<DepartmentShift>();
     public DbSet<DepartmentShiftDay> DepartmentShiftDays => Set<DepartmentShiftDay>();
@@ -425,7 +426,8 @@ public sealed partial class HrmsDbContext(
                 .IsUnique();
             entity.HasIndex(x => new { x.CompanyId, x.Status });
         });
-        builder.Entity<LeaveEntitlementTier>()
+        builder
+            .Entity<LeaveEntitlementTier>()
             .HasIndex(t => new { t.LeaveTypeID, t.MinYearsOfService })
             .IsUnique();
         builder
@@ -1156,9 +1158,7 @@ public sealed partial class HrmsDbContext(
                 .Property(x => x.NricOrPassportBlindIndex)
                 .HasColumnName("nric_or_passport_blind_index")
                 .HasMaxLength(64);
-            entity
-                .Property(x => x.EncryptedPassportNo)
-                .HasColumnName("encrypted_passport_no");
+            entity.Property(x => x.EncryptedPassportNo).HasColumnName("encrypted_passport_no");
             entity
                 .Property(x => x.PassportNoBlindIndex)
                 .HasColumnName("passport_no_blind_index")
@@ -2083,7 +2083,18 @@ public sealed partial class HrmsDbContext(
             .WithMany()
             .HasForeignKey(h => h.PayrollRunId)
             .OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ClaimAttachment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
 
+            entity
+                .HasOne(x => x.ClaimApplication)
+                .WithMany()
+                .HasForeignKey(x => x.ClaimApplicationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(x => x.ClaimApplicationId).IsUnique();
+        });
         builder.Entity<EmployeePcbReliefClaim>().ToTable("EmployeePcbReliefClaims");
 
         builder.Entity<EmployeePcbReliefClaim>().HasKey(x => x.Id);
