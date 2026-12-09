@@ -1,0 +1,219 @@
+@model HrmsLogin.Pages.Leave.ShiftSetupModel
+
+@* Holidays sub-tab of Shift Setup. Moved here from Company Calendar > Holiday Settings.
+   Put this file in Pages/Leave/ next to ShiftSetup.cshtml. *@
+
+<div class="company-workspace panel-wide">
+    <div class="module-main">
+        <section class="company-metric-grid cols-2" aria-label="@L["Holiday summary"]">
+            <article><span class="company-metric-icon total">PH</span>
+                <div><strong>@Model.Holidays.Count</strong><small>@L["Public holidays"]</small></div>
+            </article>
+            <article><span class="company-metric-icon info">↻</span>
+                <div><strong>@Model.Holidays.Count(h => h.IsRecurringYearly)</strong><small>@L["Repeat every year"]</small></div>
+            </article>
+        </section>
+
+        <!-- PUBLIC HOLIDAY LIST -->
+        <section class="content-cards company-list-card">
+            <header class="company-card-header">
+                <div><span>@L["Public holidays"]</span>
+                    <h2>@L["Public Holidays"]</h2>
+                </div>
+                <small>@L["{0} holiday(s)", Model.Holidays.Count]</small>
+            </header>
+            <p class="module-note">@L["Holidays currently configured for this company"]</p>
+
+            <div class="company-table-wrap">
+                <table class="company-table holiday-table">
+                    <thead>
+                        <tr>
+                            <th>@L["Date"]</th>
+                            <th>@L["Holiday"]</th>
+                            <th>@L["Branch"]</th>
+                            @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
+                            {
+                                <th class="num">@L["Actions"]</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Holidays.Any())
+                        {
+                            @foreach (var holiday in Model.Holidays)
+                            {
+                                <tr>
+                                    <td class="nowrap">@holiday.Date.ToString("dd MMM yyyy")</td>
+                                    <td>
+                                        <strong class="company-cell-primary">@holiday.Name</strong>
+                                        @if (holiday.IsRecurringYearly)
+                                        {
+                                            <span class="company-status info"><i></i>@L["Every year"]</span>
+                                        }
+                                    </td>
+                                    <td>@(holiday.Branch?.SiteName ?? L["Branch unavailable"].Value)</td>
+                                    @if (Model.CanEditHolidays || Model.CanDeleteHolidays)
+                                    {
+                                        <td class="num actions">
+                                            <div class="module-actions end">
+                                                @if (Model.CanEditHolidays)
+                                                {
+                                                    <button type="button" class="ms-mini-button sm edit-holiday" data-id="@holiday.Id"
+                                                            data-name="@holiday.Name" data-date="@holiday.Date.ToString("yyyy-MM-dd")"
+                                                            data-branch-id="@holiday.BranchId"
+                                                            data-recurring="@holiday.IsRecurringYearly.ToString().ToLower()">
+                                                        @L["Edit"]
+                                                    </button>
+                                                }
+                                                @if (Model.CanDeleteHolidays)
+                                                {
+                                                    <form method="post" asp-page-handler="DeleteHoliday"
+                                                          onsubmit='return confirm(@Json.Serialize(L["Delete this holiday?"].Value));'>
+                                                        <input type="hidden" name="id" value="@holiday.Id" />
+                                                        <button type="submit" class="ms-mini-button sm danger"
+                                                                title="@L["Delete holiday"]">@L["Delete"]</button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="@(Model.CanEditHolidays || Model.CanDeleteHolidays ? 4 : 3)">
+                                    <div class="company-empty">
+                                        <span>▤</span>
+                                        <strong>@L["No public holidays added"]</strong>
+                                        <small>@(Model.CanCreateHolidays ? L["Click “Add holiday” to create one."] : L["No holidays have been set up for this company yet."])</small>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <!-- ADD / EDIT HOLIDAY PANEL (one panel is used for both operations) -->
+    <aside id="holidayModal" class="content-cards company-editor module-panel" data-module-panel
+           aria-labelledby="holidayModalTitle" hidden>
+        <header>
+            <div><span>@L["Public holiday"]</span>
+                <h2 id="holidayModalTitle">@L["Add holiday"]</h2>
+            </div>
+            <button type="button" id="closeHolidayButton" data-module-panel-close aria-label="@L["Close"]">×</button>
+        </header>
+
+        <form method="post" id="holidayForm" class="company-form">
+            <!-- Empty when adding, the holiday id when editing -->
+            <input type="hidden" id="holidayId" name="id" value="" />
+
+            <div class="company-form-grid">
+                <div class="module-field span-two">
+                    <label asp-for="HolidayInput.Date">@L["Date"]</label>
+                    <input asp-for="HolidayInput.Date" type="date" required />
+                </div>
+
+                <div class="module-field span-two">
+                    <label asp-for="HolidayInput.Name">@L["Name"]</label>
+                    <input asp-for="HolidayInput.Name" type="text" maxlength="150"
+                           placeholder="@L["e.g. Hari Raya Aidilfitri"]" required />
+                </div>
+
+                <div class="module-field span-two">
+                    <label asp-for="HolidayInput.BranchId">@L["Branch"]</label>
+                    <select asp-for="HolidayInput.BranchId" required>
+                        <option value="">@L["Select branch"]</option>
+                        @foreach (var branch in Model.Branches)
+                        {
+                            <option value="@branch.Id">@branch.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <label class="company-status-toggle">
+                <input asp-for="HolidayInput.IsRecurringYearly" />
+                <span><i></i></span>
+                <p><strong>@L["Repeat every year"]</strong><small>@L["The holiday appears on the same date each year."]</small></p>
+            </label>
+
+            <footer>
+                <button type="button" class="dashboard-button company-cancel-button"
+                        id="cancelHolidayButton">@L["Cancel"]</button>
+                <button type="submit" class="dashboard-button company-primary-button"
+                        id="holidaySaveButton">@L["Save"]</button>
+            </footer>
+        </form>
+    </aside>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const modal = document.getElementById("holidayModal");
+        if (!modal) return;
+
+        const openButton = document.getElementById("openHolidayButton"); // lives in the page header
+        const closeButton = document.getElementById("closeHolidayButton");
+        const cancelButton = document.getElementById("cancelHolidayButton");
+        const form = document.getElementById("holidayForm");
+        const modalTitle = document.getElementById("holidayModalTitle");
+        const saveButton = document.getElementById("holidaySaveButton");
+        const holidayId = document.getElementById("holidayId");
+        const dateInput = document.getElementById("HolidayInput_Date");
+        const nameInput = document.getElementById("HolidayInput_Name");
+        const branchInput = document.getElementById("HolidayInput_BranchId");
+        const recurringInput = document.getElementById("HolidayInput_IsRecurringYearly");
+
+        function openModal() {
+            modal.hidden = false;
+            document.body.classList.add("holiday-modal-open");
+        }
+
+        function closeHolidayModal() {
+            modal.hidden = true;
+            document.body.classList.remove("holiday-modal-open");
+        }
+
+        function openAddModal() {
+            modalTitle.textContent = @Json.Serialize(L["Add holiday"].Value);
+            saveButton.textContent = @Json.Serialize(L["Save"].Value);
+            form.reset();
+            holidayId.value = "";
+            recurringInput.checked = false;
+            branchInput.value = "";
+            dateInput.value = new Date().toISOString().split("T")[0];
+            form.action = "?handler=AddHoliday";
+            openModal();
+        }
+
+        function openEditModal(button) {
+            modalTitle.textContent = @Json.Serialize(L["Edit holiday"].Value);
+            saveButton.textContent = @Json.Serialize(L["Save changes"].Value);
+            holidayId.value = button.dataset.id;
+            nameInput.value = button.dataset.name;
+            dateInput.value = button.dataset.date;
+            branchInput.value = button.dataset.branchId || "";
+            recurringInput.checked = button.dataset.recurring === "true";
+            form.action = "?handler=EditHoliday";
+            openModal();
+        }
+
+        if (openButton) openButton.addEventListener("click", openAddModal);
+
+        document.querySelectorAll(".edit-holiday").forEach(function (button) {
+            button.addEventListener("click", function () { openEditModal(button); });
+        });
+
+        if (closeButton) closeButton.addEventListener("click", closeHolidayModal);
+        if (cancelButton) cancelButton.addEventListener("click", closeHolidayModal);
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !modal.hidden) closeHolidayModal();
+        });
+    });
+</script>
