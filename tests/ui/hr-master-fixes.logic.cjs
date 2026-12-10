@@ -18,6 +18,6 @@ test('archived login is distinguishable and cannot display replacement-account c
  assert.match(read('Services/ExistingEmployeeLoginService.cs'),/Where\(u => u.EmployeeId == employeeId\)/);
 });
 test('clearance register uses the shared status, supports review filtering and still uses accessible table controls',()=>{
- const view=read('Pages/Dashboard/AssetExitClearance.cshtml');assert.match(view,/var state=row.Status/);assert.match(view,/value="REVIEW_REQUIRED"/);assert.match(view,/aria-label="@L\["Clearance pages"\]"/);
- const page=read('Pages/Dashboard/AssetExitClearance.cshtml.cs');assert.match(page,/Status=="REVIEW_REQUIRED"/);assert.match(page,/x.ReviewRequired/);
+ const view=read('Pages/Dashboard/_AssetClearanceRegister.cshtml');assert.match(view,/var state = row.Status/);assert.match(view,/"REVIEW_REQUIRED"/);assert.match(view,/aria-label="@L\["Clearance pages"\]"/);
+ const page=read('Pages/Dashboard/AssetExitClearance.cshtml.cs');assert.match(page,/"REVIEW_REQUIRED" =>/);assert.match(page,/row.ReviewRequired/);
 });

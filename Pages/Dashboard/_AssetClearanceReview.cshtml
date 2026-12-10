@@ -1,0 +1,72 @@
+@model HrmsLogin.Pages.Dashboard.AssetExitClearanceModel
+@using HrmsLogin.Pages.Dashboard
+<div data-asset-action-panel data-clearance-saved="@(Model.SavedInModal ? "true" : null)">
+@if (Model.Message != null) { <div class="company-alert success" role="status">@Model.Message</div> }
+<div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+@if(Model.Detail is { } detail)
+{
+    var record=detail.Case;
+    var process=detail.CurrentExit && !detail.OwnCase;
+    var open=record.Clearance?.Status=="OPEN" && process;
+    <section class="content-card asset-panel">
+        <header class="asset-panel-heading"><div><span class="asset-panel-kicker">@record.Employee.EmployeeNo · @L["Exit #{0}", record.Exit.Id]</span><h2>@record.Employee.FullName</h2></div><span class="asset-status @AssetExitClearanceModel.Tone(detail.Status)">@AssetExitClearanceModel.Label(detail.Status)</span></header>
+        <dl class="clearance-facts"><div><dt>@L["Notice date"]</dt><dd>@(record.Exit.NoticeDate?.ToString("dd MMM yyyy")?? L["Not recorded"].Value)</dd></div><div><dt>@L["Last working date"]</dt><dd>@(record.Exit.LastWorkingDate?.ToString("dd MMM yyyy")?? L["Not recorded"].Value)</dd></div><div><dt>@L["Employment exit"]</dt><dd>@(record.Exit.CompletedAt.HasValue? L["Finalized"] : L["Notice recorded"])</dd></div><div><dt>@L["Clearance completed"] · @Model.Zone.Id</dt><dd>@Model.Timestamp(record.Clearance?.CompletedAt)</dd></div></dl>
+        <div class="clearance-summary" aria-label="@L["Asset summary"]"><div><strong>@detail.Items.Count</strong><span>@L["Assets to account for"]</span></div><div><strong>@detail.Items.Count(i=>i.Outstanding)</strong><span>@L["Awaiting action"]</span></div><div><strong>@detail.Items.Count(i=>!i.Outstanding)</strong><span>@L["Returned / resolved"]</span></div></div>
+        @if(!detail.CurrentExit){<p class="clearance-notice" role="status">@L["This exit was cancelled or superseded. Saved clearance history is read-only."]</p>}
+        @if(detail.OwnCase){<p class="clearance-notice" role="status">@L["Your clearance is read-only. Another authorized administrator must receive and review your assets."]</p>}
+        @if(detail.ForeignAssets){<p class="clearance-notice" role="alert">@L["An outstanding assignment belongs to another company. Ask the asset administrators to resolve company ownership before completing this clearance."]</p>}
+        @if(detail.NeedsReview){<p class="clearance-notice" role="alert">@L["The exit or its assets changed after completion. Reopen and review this clearance."]</p>}
+        @if(record.Clearance==null && process && Model.Access.CanCreate){
+            <form method="post" action="@Model.ReviewLink()" asp-antiforgery="true" data-asset-create-form="@(Model.AssetModal ? "" : null)"><input type="hidden" name="Input.ExitId" value="@record.Exit.Id"/><input type="hidden" name="Input.ExitVersion" value="@AssetExitClearanceModel.Version(record.Exit.RowVersion)"/><button name="action" value="start" class="dashboard-button company-primary-button">@L["Start clearance"]</button></form>
+        }
+    </section>
+    <section class="content-card asset-panel"><header class="asset-section-heading"><div><span>@L["Company property"]</span><h2>@L["Assigned assets"]</h2><p>@L["Physical returns update the existing assignment. Missing items stay outstanding in custody records even when an exception is approved."]</p></div></header>
+    @if(detail.Items.Count==0){<div class="asset-empty compact"><strong>@L["No assets to return"]</strong><p>@L["No relevant assignments were found. An authorized approver can complete the clearance after checking this departure."]</p></div>}
+    <div class="clearance-items">
+    @foreach(var item in detail.Items){
+        var a=item.Assignment;
+        var submitted=Model.Input.AssignmentId==a.Id;
+        var canReturn=open && Model.Access.CanEdit && a.ReturnDate==null;
+        var canReview=open && Model.Access.CanApprove && item.State is "MISSING" or "DAMAGED";
+        <article class="clearance-item">
+            <header><div><span class="asset-panel-kicker">@item.Asset.Code</span><h3>@item.Asset.Name</h3><small>@(item.Asset.SerialNumber?? L["No serial number"].Value)</small></div><span class="asset-status @AssetExitClearanceModel.Tone(item.State)">@AssetExitClearanceModel.Label(item.State)</span></header>
+            <dl class="clearance-facts"><div><dt>@L["Assigned"]</dt><dd>@a.AssignedDate.ToString("dd MMM yyyy")</dd></div><div><dt>@L["Expected return"]</dt><dd>@(a.ExpectedReturnDate?.ToString("dd MMM yyyy")?? L["Not set"].Value)</dd></div><div><dt>@L["Returned"]</dt><dd>@(a.ReturnDate?.ToString("dd MMM yyyy")?? L["Not received"].Value)</dd></div><div><dt>@L["Condition"]</dt><dd>@(a.ReturnCondition??a.IssueCondition)</dd></div></dl>
+            @if(!string.IsNullOrWhiteSpace(item.Review?.Notes)){<p class="clearance-item-note"><strong>@L["Recorded note"]</strong><span>@item.Review.Notes</span></p>}
+            @if(item.Review?.ReviewedBy is { } reviewer){<small>@L["Reviewed by User #{0}", reviewer] · @Model.Timestamp(item.Review.ReviewedAt) (@Model.Zone.Id)</small>}
+            @if(canReturn || canReview){
+                <details class="clearance-tools" open="@submitted"><summary>@L["Update this asset"]</summary>
+                <form method="post" action="@Model.ReviewLink()" asp-antiforgery="true" data-asset-create-form="@(Model.AssetModal ? "" : null)" class="company-form clearance-item-form">
+                    <input type="hidden" name="Input.ExitId" value="@record.Exit.Id"/><input type="hidden" name="Input.Version" value="@AssetExitClearanceModel.Version(record.Clearance!.RowVersion)"/><input type="hidden" name="Input.ExitVersion" value="@AssetExitClearanceModel.Version(record.Exit.RowVersion)"/>
+                    <input type="hidden" name="Input.AssignmentId" value="@a.Id"/><input type="hidden" name="Input.AssignmentVersion" value="@AssetExitClearanceModel.Version(a.RowVersion)"/><input type="hidden" name="Input.AssetVersion" value="@AssetExitClearanceModel.Version(item.Asset.RowVersion)"/>
+                    <div class="company-form-grid">
+                    <label><span>@L["Action"]</span><select name="action" required>
+                        @if(canReturn){<option value="return" selected="@(submitted && Model.SubmittedAction=="return")">@L["Receive physical return"]</option>@if(item.State!="WAIVED"){<option value="missing" selected="@(submitted && Model.SubmittedAction=="missing")">@L["Report missing asset"]</option>}}
+                        @if(canReview && item.State=="MISSING"){<option value="waive" selected="@(submitted && Model.SubmittedAction=="waive")">@L["Approve missing-item exception"]</option>}
+                        @if(canReview && item.State=="DAMAGED"){<option value="resolve" selected="@(submitted && Model.SubmittedAction=="resolve")">@L["Acknowledge damage resolution"]</option>}
+                    </select></label>
+                    @if(canReturn){
+                        <label><span>@L["Return date · physical returns only"]</span><input type="date" name="Input.Date" value="@((submitted && Model.Input.Date!=default?Model.Input.Date:Model.Today).ToString("yyyy-MM-dd"))" max="@Model.Today.ToString("yyyy-MM-dd")" min="@a.AssignedDate.ToString("yyyy-MM-dd")"/></label>
+                        <label><span>@L["Return outcome"]</span><select name="Input.Outcome"><option value="AVAILABLE">@L["Good · available for use"]</option><option value="DAMAGED" selected="@(submitted && Model.Input.Outcome=="DAMAGED")">@L["Damaged · review required"]</option></select></label>
+                        <label><span>@L["Condition · required for a physical return"]</span><input name="Input.Condition" value="@(submitted?Model.Input.Condition:null)" maxlength="500" placeholder="@L["Condition and included accessories"]"/></label>
+                    }
+                    <label class="span-two"><span>@L["Notes / resolution"]</span><textarea name="Input.Notes" maxlength="2000" rows="3" placeholder="@L["Required for a missing report or exception approval. Do not include payroll instructions."]">@(submitted?Model.Input.Notes:null)</textarea></label>
+                    </div><div class="asset-form-actions"><button type="submit" class="dashboard-button company-primary-button">@L["Save asset update"]</button></div>
+                </form></details>
+            }
+        </article>
+    }
+    </div></section>
+    <section class="content-card asset-panel"><header class="asset-section-heading"><div><span>@L["Authorized review"]</span><h2>@L["Clearance decision"]</h2><p>@L["Completion confirms asset accountability only. It does not finalize employment, calculate charges or deduct salary."]</p></div></header>
+    @if(record.Clearance?.CompletionNote is { } note){<p class="clearance-item-note"><strong>@L["Completion summary"]</strong><span>@note</span></p>}
+    @if(record.Clearance!=null && process && Model.Access.CanApprove){
+        <form method="post" action="@Model.ReviewLink()" asp-antiforgery="true" data-asset-create-form="@(Model.AssetModal ? "" : null)" class="company-form" data-clearance-confirm="@(open? L["Complete this asset clearance? Approved missing-item exceptions are not physical returns. No payroll deduction will be made."] : L["Reopen this clearance for review?"])">
+            <input type="hidden" name="Input.ExitId" value="@record.Exit.Id"/><input type="hidden" name="Input.Version" value="@AssetExitClearanceModel.Version(record.Clearance.RowVersion)"/><input type="hidden" name="Input.ExitVersion" value="@AssetExitClearanceModel.Version(record.Exit.RowVersion)"/>
+            <label class="clearance-decision"><span>@(open? L["Completion summary"] : L["Reason to reopen"]) *</span><textarea name="Input.Notes" maxlength="2000" rows="3" required>@(Model.SubmittedAction is "complete" or "reopen"?Model.Input.Notes:null)</textarea></label>
+            <div class="asset-form-actions"><button name="action" value="@(open?"complete":"reopen")" class="dashboard-button company-primary-button" disabled="@(open && (detail.Items.Any(i=>i.Outstanding)||detail.ForeignAssets))">@(open? L["Complete clearance"] : L["Reopen clearance"])</button></div>
+            @if(open && detail.Items.Any(i=>i.Outstanding)){<p class="clearance-help">@L["Resolve all outstanding items to enable completion."]</p>}
+        </form>
+    }else{<p class="clearance-help">@(record.Clearance==null? L["Start a clearance to begin the review."] : L["Only an authorized approver can complete or reopen this clearance."])</p>}
+    </section>
+    <footer class="clearance-footer"><a class="dashboard-button company-cancel-button" href="@Model.RegisterLink(page: Model.PageNumber)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@(Model.AssetModal ? L["Close review"] : L["← Back to list"])</a></footer>
+}
+</div>

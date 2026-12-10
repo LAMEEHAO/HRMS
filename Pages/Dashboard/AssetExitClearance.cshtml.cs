@@ -15,6 +15,8 @@ public sealed class AssetExitClearanceModel(AssetExitClearanceService service, I
     public RoleDashboardDefinition Definition {get;private set;}=null!;
     public ModuleAccess Access {get;private set;}=null!;
     [BindProperty(SupportsGet=true)] public long? ExitId {get;set;}
+    [BindProperty(SupportsGet = true)] public bool AssetModal { get; set; }
+    public bool SavedInModal { get; private set; }
     [BindProperty(SupportsGet=true)] public string? Search {get;set;}
     [BindProperty(SupportsGet=true)] public string? Status {get;set;}
     [BindProperty(SupportsGet=true)] public int PageNumber {get;set;}=1;
@@ -86,10 +88,17 @@ public sealed class AssetExitClearanceModel(AssetExitClearanceService service, I
         if (filter != null) values[filter] = value;
         return Url.Page("/Dashboard/AssetExitClearance", values)!;
     }
+    public string ReviewLink() => Url.Page("/Dashboard/AssetExitClearance", new
+    {
+        roleDashboard = Definition.Slug, ExitId, Search, Status, Sort, PageNumber, PageSize,
+        AssetModal = AssetModal ? (bool?)true : null
+    })!;
+    private IActionResult ReviewResult() => AssetModal && Detail != null ? Partial("_AssetClearanceReview", this) : Page();
+
     public async Task<IActionResult> OnGetAsync(string roleDashboard,CancellationToken ct)
     {
-        try{await InitializeAsync(ct);if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,ExitId,Search,Status,PageNumber,PageSize,Sort});
-            await LoadAsync(ct);Input.Date=Today;return Page();}
+        try{await InitializeAsync(ct);if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,ExitId,Search,Status,PageNumber,PageSize,Sort,AssetModal});
+            await LoadAsync(ct);Input.Date=Today;return ReviewResult();}
         catch(UnauthorizedAccessException){return Forbid();}catch(AssetRuleException){return NotFound();}
     }
     public async Task<IActionResult> OnPostAsync(string action,CancellationToken ct)
@@ -99,15 +108,24 @@ public sealed class AssetExitClearanceModel(AssetExitClearanceService service, I
         try
         {
             await InitializeAsync(ct);
-            if(!ModelState.IsValid){if(!await TryLoadAsync(ct))return NotFound();return Page();}
+            if(!ModelState.IsValid){if(!await TryLoadAsync(ct))return NotFound();return ReviewResult();}
             await service.SaveAsync(action,Input,ct);Message=action=="complete"?Loc.T("Asset exit clearance completed. No payroll changes were made."):Loc.T("Clearance updated.");
+            if (AssetModal)
+            {
+                ModelState.Clear();
+                SubmittedAction = null;
+                Input = new() { Date = Today };
+                SavedInModal = true;
+                if (!await TryLoadAsync(ct)) return NotFound();
+                return ReviewResult();
+            }
             return RedirectToPage(new{roleDashboard=Definition.Slug,ExitId,Search,Status,PageNumber,PageSize,Sort});
         }
         catch(UnauthorizedAccessException){return Forbid();}
         catch(Exception ex) when(ex is AssetRuleException or ValidationException or DbUpdateConcurrencyException)
         {
             ModelState.AddModelError("",ex is DbUpdateConcurrencyException?Loc.T("This record changed. Refresh before trying again."):ex.Message);
-            if(!await TryLoadAsync(ct))return NotFound();return Page();
+            if(!await TryLoadAsync(ct))return NotFound();return ReviewResult();
         }
     }
     private async Task<bool> TryLoadAsync(CancellationToken ct)

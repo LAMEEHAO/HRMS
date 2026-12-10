@@ -1,15 +1,17 @@
-document.querySelectorAll('form[data-clearance-confirm]').forEach(form => {
-    form.addEventListener('submit', event => {
-        if (!window.confirm(form.dataset.clearanceConfirm)) event.preventDefault();
-    });
-});
-document.querySelectorAll('.clearance-item-form').forEach(form => {
-    form.addEventListener('submit', event => {
+(() => {
+    const page = document.querySelector('.clearance-page');
+    if (!page || page.dataset.clearanceConfirmReady) return;
+    page.dataset.clearanceConfirmReady = 'true';
+    page.addEventListener('submit', event => {
+        const form = event.target;
+        const decision = form.dataset.clearanceConfirm;
+        if (decision && !window.confirm(decision)) event.preventDefault();
+        if (!form.matches('.clearance-item-form')) return;
         const action = form.querySelector('select[name="action"]')?.value;
         if (action === 'waive' && !window.confirm(t('Approve this missing-item exception? The asset has not been returned. No payroll deduction will be made.'))) event.preventDefault();
         if (action === 'resolve' && !window.confirm(t('Acknowledge the damaged return and its recorded resolution? No payroll deduction will be made.'))) event.preventDefault();
-    });
-});
+    }, true);
+})();
 
 (() => {
     const root = document.querySelector('[data-clearance-register]');

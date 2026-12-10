@@ -111,7 +111,7 @@
                                 <small>@progressText</small>
                             }
                         </td>
-                        <td class="ar-actions-cell"><div class="ar-row-actions"><a class="ar-control" data-clearance-review href="@Model.RegisterLink(page: Model.PageNumber, exitId: row.Exit.Id)" aria-label="@L["Review clearance for {0}", name]">@L["Review"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a></div></td>
+                        <td class="ar-actions-cell"><div class="ar-row-actions"><a class="ar-control" data-clearance-review data-asset-create-open="@L["Review clearance"]" data-smooth-navigation="off" aria-haspopup="dialog" href="@Model.RegisterLink(page: Model.PageNumber, exitId: row.Exit.Id)" aria-label="@L["Review clearance for {0}", name]">@L["Review"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a></div></td>
                     </tr>
                 }
                 </tbody>

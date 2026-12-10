@@ -64,7 +64,8 @@ test('new model has no administrative bypass and permission caching cannot retai
   const nav = read('Services/NavigationPermissionService.cs');
   assert.match(nav, /if \(db.CompanyAuthorizationEnabled\) return false/);
   assert.match(nav, /SystemRoleCodes => db.CompanyAuthorizationEnabled \? \[\]/);
-  assert.match(nav, /!db.CompanyAuthorizationEnabled && _options.CacheSeconds/);
+  assert.match(nav, /RequestPermissionSnapshot.Key\(user, cacheSignal.Version, db.CompanyAuthorizationEnabled\)/);
+  assert.match(nav, /navigation:v\{cacheSignal.Version\}/);
   assert.match(nav, /platformRoleIds.Contains\(x.RoleId\)/);
 });
 

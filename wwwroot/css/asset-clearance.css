@@ -24,5 +24,12 @@
 .clearance-notice { border:1px solid var(--asset-warning-border);border-radius:12px;background:var(--asset-warning-bg);color:var(--asset-warning);padding:1rem;line-height:1.6; }
 .clearance-page .asset-status { white-space:nowrap; }
 .clearance-footer { padding:0 0 1.5rem; }
+.clearance-review-dialog .clearance-review-close {
+  display: inline-grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px;
+  border: 1px solid var(--dash-border); border-radius: 10px;
+  background: var(--dash-surface); color: var(--dash-ink); cursor: pointer;
+}
+.clearance-review-close svg { display: block; width: 20px; height: 20px; }
+.clearance-review-dialog .clearance-review-close:hover { background: var(--dash-blue-soft); color: var(--dash-blue-dark); }
 @media(max-width:1000px) { .clearance-page .clearance-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:580px) { .clearance-summary { grid-template-columns:1fr; }.clearance-summary>div { flex-direction:row;align-items:center;gap:1rem; }.clearance-item { padding:1rem; }.clearance-page .asset-status { white-space:normal;line-height:1.4;overflow-wrap:anywhere; } }

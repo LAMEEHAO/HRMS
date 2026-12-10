@@ -5,33 +5,40 @@ const path=require('node:path');
 const read=file=>fs.readFileSync(path.resolve(__dirname,'../..',file),'utf8');
 test('workflow pages render a separate register instead of duplicate inventory and history lists',()=>{
   const view=read('Pages/Dashboard/Assets.cshtml');
-  assert.match(view,/Model.WorkflowRegister[\s\S]*PartialAsync\("_AssetWorkflowRegister", Model\)/);
+  assert.match(view,/else if \(maintenance\)[\s\S]*PartialAsync\("_AssetWorkflowRegister", Model\)/);
   assert.match(view,/Identification \/ Warranty/);
   assert.match(view,/Model.Detail!=null \|\| Model.Scoped/);
   assert.match(view,/Model.Detail != null && Model.Maintenance.Count/);
   const register=read('Pages/Dashboard/_AssetWorkflowRegister.cshtml');
-  for(const text of ['Assignment & return register','Maintenance register','Custody status','Service status','Return asset','Start service','Service provider','No matching service jobs']) assert.ok(register.includes(text),text);
+  for(const text of ['Maintenance register','Service status','Start service','Service provider','No jobs match your filters']) assert.ok(register.includes(text),text);
+  const assignments=read('Pages/Dashboard/_AssetAssignments.cshtml');
+  for(const text of ['Assignment records','Custody status','Return asset']) assert.ok(assignments.includes(text),text);
 });
 test('workflow filters paginate with independent asset and transaction statuses',()=>{
   const model=read('Pages/Dashboard/Assets.cshtml.cs');
   assert.match(model,/WorkStatus switch/);
-  assert.match(model,/x.ReturnDate==null && x.ExpectedReturnDate<Today/);
-  assert.match(model,/m.Status==WorkStatus/);
+  assert.match(model,/x.ReturnDate == null && x.ExpectedReturnDate < Today/);
+  assert.match(model,/job.Status == WorkStatus/);
   assert.match(model,/m.Provider.Contains\(Provider\)/);
-  assert.match(model,/PageNumber,WorkStatus,Provider,ChooseAsset,historyPage=/);
+  assert.match(model,/MaintenancePage = page == 1/);
   assert.match(model,/service.CompanyAssets.AsNoTracking\(\).Where\(a=>jobAssets.Contains\(a.Id\)\)/);
 });
-test('row actions reuse existing permission-gated editors, and asset selection is an explicit separate view',()=>{
+test('row actions reuse permission-gated editors and the asset picker keeps its fallback route',()=>{
   const partial=read('Pages/Dashboard/_AssetWorkflowRegister.cshtml');
-  assert.match(partial,/Model.Can\("asset-assignments","edit"\)/);
-  assert.match(partial,/Model.Can\("asset-maintenance","edit"\)/);
+  const assignments=read('Pages/Dashboard/_AssetAssignments.cshtml');
+  assert.match(assignments,/Model.Can\("asset-assignments", "edit"\)/);
+  assert.match(assignments,/Model.Link\(Model.Section, "return",/);
+  assert.match(partial,/Model.Can\(Model.Section, "edit"\)/);
   assert.match(partial,/Model.Scoped/);
   assert.doesNotMatch(partial,/method="post"/);
-  for(const mode of ['return','start','complete','cancel'])assert.ok(partial.includes(`"${mode}"`));
+  for(const mode of ['start','complete','cancel'])assert.ok(partial.includes(`"${mode}"`));
   const view=read('Pages/Dashboard/Assets.cshtml');
   assert.match(view,/name="ChooseAsset" value="true"/);
   assert.match(view,/Select & assign/);
   assert.match(view,/Select for service/);
+  const picker=read('Pages/Dashboard/_AssetPicker.cshtml');
+  assert.match(picker,/data-asset-picker-search/);
+  assert.match(picker,/data-asset-dialog-step/);
 });
 test('register styling is versioned, responsive and scoped to asset pages',()=>{
   assert.match(read('Pages/Dashboard/Assets.cshtml'),/href="~\/css\/asset-registers.css" asp-append-version="true"/);
@@ -41,8 +48,8 @@ test('register styling is versioned, responsive and scoped to asset pages',()=>{
   assert.match(css,/\.asset-page \.asset-workflow-table/);
 });
 test('details expose only their own workflow and master lifecycle actions live in edit mode',()=>{
-  const view=read('Pages/Dashboard/Assets.cshtml');
-  const details=view.slice(view.indexOf('@if (Model.Detail != null && Model.Mode == "view")'),view.indexOf('@if (Model.Section == "asset-setup")'));
+  const view=read('Pages/Dashboard/_AssetActionPanels.cshtml');
+  const details=view.slice(view.indexOf('@if (Model.Detail != null && Model.Mode == "view")'),view.length);
   assert.match(details,/Model.Section == "assets" && Model.Can\("assets", "edit"\)/);
   for(const mode of ['AVAILABLE','ASSIGNED']) assert.match(details,new RegExp(`Model.Section == "asset-assignments" && Model.Detail.Status == "${mode}"`));
   assert.match(details,/Model.Section == "asset-maintenance" && Model.Detail.Status/);

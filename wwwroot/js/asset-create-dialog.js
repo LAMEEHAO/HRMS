@@ -11,6 +11,7 @@
     let trigger;
     let loading;
     let saving = false;
+    let refreshOnClose = false;
 
     function announce(message = "") {
         notice.textContent = message;
@@ -24,6 +25,11 @@
         if (!dialog.open || signal?.aborted) return;
         content.replaceChildren(panel);
         announce();
+        if (panel.dataset.clearanceSaved === "true") {
+            refreshOnClose = true;
+            close.focus();
+            return;
+        }
         const target = invalid
             ? panel.querySelector(".input-validation-error, .validation-summary-errors")
             : panel.querySelector('[name="Input.Name"], input:not([type=hidden]), select, textarea');
@@ -83,6 +89,10 @@
     dialog.addEventListener("close", () => {
         loading?.abort();
         content.replaceChildren();
+        if (refreshOnClose) {
+            window.location.reload();
+            return;
+        }
         trigger?.focus();
     });
 
@@ -95,12 +105,13 @@
             await loadAssetPanel(url);
             return;
         }
-        if (!form.matches("[data-asset-create-form]")) return;
+        if (event.defaultPrevented || !form.matches("[data-asset-create-form]")) return;
         event.preventDefault();
         if (saving) return;
         saving = true;
         announce();
         const submit = event.submitter || form.querySelector("[type=submit]");
+        const fields = new FormData(form, event.submitter);
         const cancel = form.querySelector("button[data-asset-create-close]");
         const idle = form.querySelector("[data-asset-create-idle]");
         const progress = form.querySelector("[data-asset-create-saving]");
@@ -112,7 +123,7 @@
         form.setAttribute("aria-busy", "true");
 
         try {
-            const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
+            const response = await fetch(form.getAttribute("action") || window.location.href, { method: "POST", body: fields });
             if (!response.ok || response.redirected) throw new Error("Could not save asset.");
             if (response.headers.get("Content-Type")?.includes("application/json")) {
                 const { url } = await response.json();

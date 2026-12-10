@@ -9,7 +9,6 @@
 .clearance-register-page :is([data-clearance-tone="OVERDUE"], [data-clearance-tone="REVIEW_REQUIRED"]) { --ar-tone: var(--clearance-red); }
 .clearance-register-page .clearance-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
 .clearance-register-page .clearance-metrics > .appraisal-metric { padding: 20px; border-radius: 12px; }
-.clearance-register-page .clearance-metrics > .appraisal-metric[aria-current="true"] { border-color: var(--ar-accent); }
 .clearance-register-page .clearance-metrics .appraisal-metric-label { text-transform: uppercase; letter-spacing: .03em; }
 .clearance-register-page .clearance-metrics strong { font-size: 28px; font-weight: 650; }
 .clearance-register-page .clearance-metrics .appraisal-metric-icon {

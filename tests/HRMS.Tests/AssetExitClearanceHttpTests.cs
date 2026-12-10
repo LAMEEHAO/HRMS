@@ -277,11 +277,18 @@ public sealed partial class AssetExitClearanceTests
             Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsync(path,new FormUrlEncodedContent(new Dictionary<string,string>{{"action","start"},{"Input.ExitId",s.Exit.ToString()}}))).StatusCode);
             var detailPath=path+"?ExitId="+s.Exit;var detail=await client.GetAsync(detailPath);html=await detail.Content.ReadAsStringAsync();Assert.True(detail.StatusCode==HttpStatusCode.OK,html);
             Assert.Contains("Start clearance",html);Assert.Contains("Fixture laptop",html);Assert.Contains("Back to list",html);Assert.DoesNotContain("Clearance register",html);
-            var csrf=WebUtility.HtmlDecode(Regex.Match(html,"name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);Assert.NotEmpty(csrf);
+            var modalPath = detailPath + "&AssetModal=true";
+            var modal = await client.GetStringAsync(modalPath);
+            Assert.Contains("data-asset-action-panel", modal);
+            Assert.Contains("Close review", modal);
+            Assert.DoesNotContain("data-dashboard-shell", modal);
+            var csrf=WebUtility.HtmlDecode(Regex.Match(modal,"name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);Assert.NotEmpty(csrf);
             var values=new Dictionary<string,string>{{"action","start"},{"Input.ExitId",s.Exit.ToString()},{"Input.ExitVersion",(await Input(s)).ExitVersion!},{"__RequestVerificationToken",csrf}};
             using(var forbidden=new HttpRequestMessage(HttpMethod.Post,detailPath){Content=new FormUrlEncodedContent(values)}){forbidden.Headers.Add("X-Denied","true");Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(forbidden)).StatusCode);}
-            var saved=await client.PostAsync(detailPath,new FormUrlEncodedContent(values));Assert.Equal(HttpStatusCode.Redirect,saved.StatusCode);
-            var opened=await client.GetStringAsync(saved.Headers.Location);Assert.Contains("In progress",opened);Assert.Contains("Update this asset",opened);Assert.Contains("Complete clearance",opened);
+            var saved=await client.PostAsync(modalPath,new FormUrlEncodedContent(values));Assert.Equal(HttpStatusCode.OK,saved.StatusCode);
+            var opened=await saved.Content.ReadAsStringAsync();
+            Assert.Contains("data-clearance-saved=\"true\"", opened);Assert.DoesNotContain("data-dashboard-shell", opened);
+            Assert.Contains("In progress",opened);Assert.Contains("Update this asset",opened);Assert.Contains("Complete clearance",opened);
             csrf=WebUtility.HtmlDecode(Regex.Match(opened,"name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value);
             var returnInput=await Input(s);
             var returned=await client.PostAsync(detailPath,new FormUrlEncodedContent(new Dictionary<string,string>{
