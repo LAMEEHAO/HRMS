@@ -1,7 +1,7 @@
 using HrmsLogin.Data;
 using HrmsLogin.Models;
-using Microsoft.EntityFrameworkCore;
 using HrmsLogin.Services.Localization;
+using Microsoft.EntityFrameworkCore;
 
 namespace HrmsLogin.Services;
 
@@ -260,7 +260,20 @@ public sealed class ApprovalFlowService
                 ct
             );
         string RoleName(string code) => roleNames.TryGetValue(code, out var n) ? n : code;
-        var fallbackRoleCode = await ResolveFallbackRoleAsync(_db, input.CompanyId, ct);
+        var useSystemDeveloper =
+            roleNames.ContainsKey("SYSTEM_DEVELOPER")
+            && await _db
+                .SystemSettings.AsNoTracking()
+                .AnyAsync(
+                    setting =>
+                        setting.CompanyId == input.CompanyId
+                        && setting.SettingKey == SystemDeveloperFallbackSetting
+                        && setting.ValueJson == "{\"enabled\":true}"
+                        && setting.IsActive
+                        && setting.DeletedAt == null,
+                    ct
+                );
+        var fallbackRoleCode = useSystemDeveloper ? "SYSTEM_DEVELOPER" : FallbackRoleCode;
 
         var levels = flow.Levels.OrderBy(l => l.LevelOrder).ToList();
         var request = new ApprovalFlowRequest
@@ -564,7 +577,13 @@ public sealed class ApprovalFlowService
         if (request == null)
             return new(false, Loc.T("Approval request not found."));
         if (request.Status != ApprovalStatuses.Pending)
-            return new(false, Loc.T("This request is already {0}.", Loc.T(request.Status).ToLower(System.Globalization.CultureInfo.CurrentUICulture)));
+            return new(
+                false,
+                Loc.T(
+                    "This request is already {0}.",
+                    Loc.T(request.Status).ToLower(System.Globalization.CultureInfo.CurrentUICulture)
+                )
+            );
 
         var step = request.Steps.FirstOrDefault(s =>
             s.LevelOrder == request.CurrentLevel && s.Status == ApprovalStatuses.Pending
@@ -575,10 +594,15 @@ public sealed class ApprovalFlowService
         if (DecidedEarlierLevel(request, step, userId))
             return new(
                 false,
-                Loc.T("You already decided an earlier level of this request. A different approver must decide this level.")
+                Loc.T(
+                    "You already decided an earlier level of this request. A different approver must decide this level."
+                )
             );
         if (!CanAct(me, request, step))
-            return new(false, Loc.T("You are not an approver for the current level of this request."));
+            return new(
+                false,
+                Loc.T("You are not an approver for the current level of this request.")
+            );
 
         comment = string.IsNullOrWhiteSpace(comment) ? null : Truncate(comment.Trim(), 1000);
         if (!approve && comment == null)
@@ -625,14 +649,20 @@ public sealed class ApprovalFlowService
             next.Status = ApprovalStatuses.Pending;
             request.CurrentLevel = next.LevelOrder;
             advancedTo = next;
-            message = Loc.T("Approved. It now goes to level {0} ({1}).", next.LevelOrder, next.LevelName);
+            message = Loc.T(
+                "Approved. It now goes to level {0} ({1}).",
+                next.LevelOrder,
+                next.LevelName
+            );
         }
         else
         {
             request.Status = ApprovalStatuses.Approved;
             request.CompletedAt = now;
             error = await handler.ApplyAsync(request, true, userId, comment, ct);
-            message = Loc.T("Approved. That was the last level, so the request is now fully approved.");
+            message = Loc.T(
+                "Approved. That was the last level, so the request is now fully approved."
+            );
         }
 
         if (error != null)
@@ -678,7 +708,9 @@ public sealed class ApprovalFlowService
             _db.ChangeTracker.Clear();
             return new(
                 false,
-                Loc.T("Someone else has just decided this request. Refresh to see its current state.")
+                Loc.T(
+                    "Someone else has just decided this request. Refresh to see its current state."
+                )
             );
         }
         return new(true, message, request.Status);
@@ -805,7 +837,10 @@ public sealed class ApprovalFlowService
                     .Where(s => s.RequestId == x.Request.Id)
                     .OrderBy(s => s.LevelOrder)
                     .ToList(),
-                ApplicantName = names.GetValueOrDefault(x.Request.ApplicantEmployeeId, Loc.T("Employee")),
+                ApplicantName = names.GetValueOrDefault(
+                    x.Request.ApplicantEmployeeId,
+                    Loc.T("Employee")
+                ),
             })
             .ToList();
     }
@@ -839,7 +874,10 @@ public sealed class ApprovalFlowService
             {
                 Request = x.Request,
                 Step = x.Step,
-                ApplicantName = names.GetValueOrDefault(x.Request.ApplicantEmployeeId, Loc.T("Employee")),
+                ApplicantName = names.GetValueOrDefault(
+                    x.Request.ApplicantEmployeeId,
+                    Loc.T("Employee")
+                ),
             })
             .ToList();
     }

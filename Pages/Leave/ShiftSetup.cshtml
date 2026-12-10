@@ -17,6 +17,7 @@
         shiftId = e.ShiftId,
         shiftName = e.ShiftName,
     }));
+    var onHolidays = Model.IsHolidayTab;
 }
 
 <div class="dashboard-enter company-page setup-page module-page shift-setup-page">
@@ -25,18 +26,35 @@
     <header class="page-heading company-page-heading">
         <div>
             <span class="page-kicker">@L["Leave"]</span>
-            <h1>@L["Shifts"]</h1>
+            <h1>@L["Shifts & Holiday"]</h1>
             <p>
                 @L["Set working times, rest days and holiday rules, and assign shifts by department or to a specific employee of {0}", Model.CurrentCompanyName]
             </p>
         </div>
         <div class="company-heading-actions">
             <a class="dashboard-button company-cancel-button" asp-page="/Leave/LeaveSetupAudit">@L["View Audit Trail"]</a>
-            <button type="button" class="dashboard-button company-primary-button" onclick="openChooser()">
-                <span aria-hidden="true">＋</span> @L["Add Shift"]
-            </button>
+            @if (!onHolidays)
+            {
+                <button type="button" class="dashboard-button company-primary-button" onclick="openChooser()">
+                    <span aria-hidden="true">＋</span> @L["Add Shift"]
+                </button>
+            }
+            else if (Model.CanCreateHolidays)
+            {
+                <button type="button" class="dashboard-button company-primary-button" id="openHolidayButton">
+                    <span aria-hidden="true">＋</span> @L["Add holiday"]
+                </button>
+            }
         </div>
     </header>
+
+    <nav class="module-tabs page-tabs" aria-label="@L["Shift setup sections"]">
+        <a class="@(!onHolidays ? "active" : "")" asp-page="./ShiftSetup" asp-route-tab="shifts">@L["Shifts"]</a>
+        @if (Model.CanViewHolidays)
+        {
+            <a class="@(onHolidays ? "active" : "")" asp-page="./ShiftSetup" asp-route-tab="holidays">@L["Holidays"]</a>
+        }
+    </nav>
 
     @if (!string.IsNullOrEmpty(Model.Message))
     {
@@ -45,78 +63,84 @@
             <p>@Model.Message</p>
         </div>
     }
-
-    <details class="company-support-note setup-guidance" open>
-        <summary>
-            <span class="setup-guidance-icon" aria-hidden="true">i</span>
-            <span class="setup-guidance-heading">
-                <strong>@L["How shifts are assigned"]</strong>
-                <small>@L["By department, by employee, or none."]</small>
-            </span>
-            <span class="setup-guidance-action" aria-hidden="true"></span>
-        </summary>
-        <div class="setup-guidance-body">
-            <p>
-                @L["A shift is assigned"] <strong> @L["by department"]</strong> @L["(every employee of the department), to a"]
-                <strong>@L["specific employee"]</strong>@L[", or to"] <strong>@L["none"]</strong> @L["(a general shift you can give to individual employees from the Employee List). An employee's own shift wins over their department's shift; without either, the company working calendar applies."]
-                @L["Working hours are calculated from each day's start and end time. A"] <strong>@L["rest day"]</strong> @L["or"]
-                <strong>@L["holiday"]</strong> @L["between two working days of an unpaid leave is deducted at the factor set on the shift (0 = not deducted, 1 = a full day, 0.5 = half a day)."]
-            </p>
-        </div>
-    </details>
-
-    <section class="company-metric-grid" aria-label="@L["Shift summary"]">
-        <article><span class="company-metric-icon total">SH</span>
-            <div><strong>@Model.Shifts.Count</strong><small>@L["Shifts"]</small></div>
-        </article>
-        <article><span class="company-metric-icon active">✓</span>
-            <div><strong>@Model.Shifts.Count(r => r.Shift.IsActive)</strong><small>@L["Active"]</small></div>
-        </article>
-        <article><span class="company-metric-icon inactive">–</span>
-            <div><strong>@Model.Shifts.Count(r => !r.Shift.IsActive)</strong><small>@L["Inactive"]</small></div>
-        </article>
-    </section>
-
-    <div class="company-workspace panel-wide">
-        <section class="content-cards company-list-card">
-            <header class="company-card-header">
-                <div><span>@L["Working time"]</span>
-                    <h2>@L["Shifts"]</h2>
-                </div>
-                <small id="shiftCount"></small>
-            </header>
-
-            <div class="company-filter-bar module-filter-bar single">
-                <label>
-                    <span class="sr-only">@L["Assigned by"]</span>
-                    <select id="assignmentFilter" aria-label="@L["Assigned by"]">
-                        <option value="">@L["All shifts"]</option>
-                        <option value="Department">@L["By department"]</option>
-                        <option value="Employee">@L["By employee"]</option>
-                        <option value="None">@L["None"]</option>
-                    </select>
-                </label>
+    @if (onHolidays)
+    {
+        <partial name="_HolidaySettings" model="Model" />
+    }
+    else
+    {
+        <details class="company-support-note setup-guidance" open>
+            <summary>
+                <span class="setup-guidance-icon" aria-hidden="true">i</span>
+                <span class="setup-guidance-heading">
+                    <strong>@L["How shifts are assigned"]</strong>
+                    <small>@L["By department, by employee, or none."]</small>
+                </span>
+                <span class="setup-guidance-action" aria-hidden="true"></span>
+            </summary>
+            <div class="setup-guidance-body">
+                <p>
+                    @L["A shift is assigned"] <strong> @L["by department"]</strong> @L["(every employee of the department), to a"]
+                    <strong>@L["specific employee"]</strong>@L[", or to"] <strong>@L["none"]</strong> @L["(a general shift you can give to individual employees from the Employee List). An employee's own shift wins over their department's shift; without either, the company working calendar applies."]
+                    @L["Working hours are calculated from each day's start and end time. A"] <strong>@L["rest day"]</strong>
+                    @L["or"]
+                    <strong>@L["holiday"]</strong> @L["between two working days of an unpaid leave is deducted at the factor set on the shift (0 = not deducted, 1 = a full day, 0.5 = half a day)."]
+                </p>
             </div>
+        </details>
 
-            <div class="company-table-wrap">
-                <table class="company-table shift-table">
-                    <thead>
-                        <tr>
-                            <th>@L["Shift"]</th>
-                            <th>@L["Assigned by"]</th>
-                            <th>@L["Week pattern"]</th>
-                            <th>@L["Holidays"]</th>
-                            <th>@L["Deduction inside unpaid leave"]</th>
-                            <th>@L["Status"]</th>
-                            <th class="num">@L["Actions"]</th>
-                        </tr>
-                    </thead>
-                    <tbody id="shiftRows">
-                        @if (Model.Shifts.Count == 0)
-                        {
-                            <tr id="noShiftsRow">
-                                <td colspan="7">
-                                    <div class="company-empty"><span>⌕</span><strong>@L["No shifts yet"]</strong><small>@L["Click “Add Shift” to create one."]</small></div>
+        <section class="company-metric-grid" aria-label="@L["Shift summary"]">
+            <article><span class="company-metric-icon total">SH</span>
+                <div><strong>@Model.Shifts.Count</strong><small>@L["Shifts"]</small></div>
+            </article>
+            <article><span class="company-metric-icon active">✓</span>
+                <div><strong>@Model.Shifts.Count(r => r.Shift.IsActive)</strong><small>@L["Active"]</small></div>
+            </article>
+            <article><span class="company-metric-icon inactive">–</span>
+                <div><strong>@Model.Shifts.Count(r => !r.Shift.IsActive)</strong><small>@L["Inactive"]</small></div>
+            </article>
+        </section>
+
+        <div class="company-workspace panel-wide">
+            <section class="content-cards company-list-card">
+                <header class="company-card-header">
+                    <div><span>@L["Working time"]</span>
+                        <h2>@L["Shifts"]</h2>
+                    </div>
+                    <small id="shiftCount"></small>
+                </header>
+
+                <div class="company-filter-bar module-filter-bar single">
+                    <label>
+                        <span class="sr-only">@L["Assigned by"]</span>
+                        <select id="assignmentFilter" aria-label="@L["Assigned by"]">
+                            <option value="">@L["All shifts"]</option>
+                            <option value="Department">@L["By department"]</option>
+                            <option value="Employee">@L["By employee"]</option>
+                            <option value="None">@L["None"]</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="company-table-wrap">
+                    <table class="company-table shift-table">
+                        <thead>
+                            <tr>
+                                <th>@L["Shift"]</th>
+                                <th>@L["Assigned by"]</th>
+                                <th>@L["Week pattern"]</th>
+                                <th>@L["Holidays"]</th>
+                                <th>@L["Deduction inside unpaid leave"]</th>
+                                <th>@L["Status"]</th>
+                                <th class="num">@L["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody id="shiftRows">
+                            @if (Model.Shifts.Count == 0)
+                            {
+                                <tr id="noShiftsRow">
+                                    <td colspan="7">
+                                        <div class="company-empty"><span>⌕</span><strong>@L["No shifts yet"]</strong><small>@L["Click “Add Shift” to create one."]</small></div>
                                     </td>
                                 </tr>
                             }
@@ -155,7 +179,8 @@
                                         <span
                                             class="company-status @(shift.IsDefault ? "active" : row.AssignmentType == ShiftAssignmentType.Department ? "info" : row.AssignmentType == ShiftAssignmentType.Employee ? "warn" : "neutral")">
                                             <i></i>
-                                            @(shift.IsDefault ? L["Default Shift"] : L[ShiftAssignmentType.Label(row.AssignmentType)])
+                                            @(shift.IsDefault ? L["Default Shift"] :
+                                    L[ShiftAssignmentType.Label(row.AssignmentType)])
                                         </span>
                                         <small>
                                             @if (row.AssignmentType == ShiftAssignmentType.Department)
@@ -218,238 +243,240 @@
                             <tr id="noMatchRow" style="display:none;">
                                 <td colspan="7">
                                     <div class="company-empty"><span>⌕</span><strong>@L["No matches"]</strong><small>@L["No shifts match this assignment type."]</small></div>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ADD / EDIT SHIFT PANEL -->
+            <aside id="shiftPopup" class="content-cards company-editor module-panel" data-module-panel
+                   aria-label="@L["Shift"]" style="display:none;">
+                <header>
+                    <div><span>@L["Shift"]</span>
+                        <h2 id="shiftPopupTitle">@L["Add Shift"]</h2>
                     </div>
-                </section>
+                    <button type="button" onclick="closeShiftPopup()" data-module-panel-close
+                            aria-label="@L["Close shift panel"]">×</button>
+                </header>
 
-                <!-- ADD / EDIT SHIFT PANEL -->
-                <aside id="shiftPopup" class="content-cards company-editor module-panel" data-module-panel aria-label="@L["Shift"]"
-                       style="display:none;">
-                    <header>
-                        <div><span>@L["Shift"]</span>
-                            <h2 id="shiftPopupTitle">@L["Add Shift"]</h2>
+                <form method="post" asp-page-handler="Save" id="shiftForm" class="company-form">
+                    <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
+
+                    <div class="company-form-grid">
+                        <div class="module-field span-two">
+                            <label for="Input_Name">@L["Shift Name"]</label>
+                            <input name="Input.Name" id="Input_Name" maxlength="100"
+                                   placeholder="@L["e.g. Office Hours (Mon–Fri)"]" required />
                         </div>
-                        <button type="button" onclick="closeShiftPopup()" data-module-panel-close
-                                aria-label="@L["Close shift panel"]">×</button>
-                    </header>
-
-                    <form method="post" asp-page-handler="Save" id="shiftForm" class="company-form">
-                        <input type="hidden" name="Input.Id" id="Input_Id" value="0" />
-
-                        <div class="company-form-grid">
-                            <div class="module-field span-two">
-                                <label for="Input_Name">@L["Shift Name"]</label>
-                                <input name="Input.Name" id="Input_Name" maxlength="100"
-                                       placeholder="@L["e.g. Office Hours (Mon–Fri)"]" required />
-                            </div>
-                            <div class="module-field span-two">
-                                <label for="Input_Description">@L["Description (Optional)"]</label>
-                                <input name="Input.Description" id="Input_Description" maxlength="500" />
-                            </div>
+                        <div class="module-field span-two">
+                            <label for="Input_Description">@L["Description (Optional)"]</label>
+                            <input name="Input.Description" id="Input_Description" maxlength="500" />
                         </div>
+                    </div>
 
-                        <div class="module-panel-section">
-                            <h3>@L["Weekly pattern"]</h3>
-                            <div class="company-table-wrap shift-week-wrap">
-                                <table class="company-table compact shift-week-table">
-                                    <thead>
+                    <div class="module-panel-section">
+                        <h3>@L["Weekly pattern"]</h3>
+                        <div class="company-table-wrap shift-week-wrap">
+                            <table class="company-table compact shift-week-table">
+                                <thead>
+                                    <tr>
+                                        <th>@L["Day"]</th>
+                                        <th>@L["Type"]</th>
+                                        <th>@L["Start"]</th>
+                                        <th>@L["End"]</th>
+                                        <th>@L["Hours"]</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var i = 0; i < dayNames.Length; i++)
+                                    {
                                         <tr>
-                                            <th>@L["Day"]</th>
-                                            <th>@L["Type"]</th>
-                                            <th>@L["Start"]</th>
-                                            <th>@L["End"]</th>
-                                            <th>@L["Hours"]</th>
+                                            <td>
+                                                @L[dayNames[i].ToString()]
+                                                <input type="hidden" name="Input.Days[@i].DayOfWeek"
+                                                       value="@((int)dayNames[i])" />
+                                            </td>
+                                            <td>
+                                                <select name="Input.Days[@i].IsWorkingDay" class="module-cell-input day-type"
+                                                        data-day="@((int)dayNames[i])">
+                                                    <option value="true">@L["Working day"]</option>
+                                                    <option value="false">@L["Rest day"]</option>
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <input name="Input.Days[@i].StartTime" class="module-cell-input day-start"
+                                                       data-day="@((int)dayNames[i])" type="time" value="09:00" />
+                                            </td>
+                                            <td>
+                                                <input name="Input.Days[@i].EndTime" class="module-cell-input day-end"
+                                                       data-day="@((int)dayNames[i])" type="time" value="18:00" />
+                                            </td>
+                                            <td class="nowrap">
+                                                <span class="shift-hours" data-day="@((int)dayNames[i])">—</span>
+                                            </td>
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        @for (var i = 0; i < dayNames.Length; i++)
-                                        {
-                                            <tr>
-                                                <td>
-                                                    @L[dayNames[i].ToString()]
-                                                    <input type="hidden" name="Input.Days[@i].DayOfWeek"
-                                                           value="@((int)dayNames[i])" />
-                                                </td>
-                                                <td>
-                                                    <select name="Input.Days[@i].IsWorkingDay" class="module-cell-input day-type"
-                                                            data-day="@((int)dayNames[i])">
-                                                        <option value="true">@L["Working day"]</option>
-                                                        <option value="false">@L["Rest day"]</option>
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <input name="Input.Days[@i].StartTime" class="module-cell-input day-start"
-                                                           data-day="@((int)dayNames[i])" type="time" value="09:00" />
-                                                </td>
-                                                <td>
-                                                    <input name="Input.Days[@i].EndTime" class="module-cell-input day-end"
-                                                           data-day="@((int)dayNames[i])" type="time" value="18:00" />
-                                                </td>
-                                                <td class="nowrap">
-                                                    <span class="shift-hours" data-day="@((int)dayNames[i])">—</span>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                            <p>
-                                @L["Hours are calculated from the start and end time. An end time earlier than the start (for example 22:00 to 06:00) means the shift finishes the next day."]
-                            </p>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <p>
+                            @L["Hours are calculated from the start and end time. An end time earlier than the start (for example 22:00 to 06:00) means the shift finishes the next day."]
+                        </p>
+                    </div>
+
+                    <label class="company-status-toggle">
+                        <input type="checkbox" name="Input.ObservePublicHolidays" id="Input_ObservePublicHolidays"
+                               value="true" checked />
+                        <span><i></i></span>
+                        <p><strong>@L["Observe public holidays"]</strong><small>@L["Public holidays from Holiday Calendar are treated as holidays for this shift."]</small></p>
+                        <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
+                    </label>
+
+                    <div class="company-form-grid module-panel-section">
+                        <div class="module-field">
+                            <label for="Input_RestDayDeductionDays">@L["Rest day deduction (days)"]</label>
+                            <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" type="number"
+                                   step="0.25" min="0" max="1" value="0" />
+                            <small>@L["Salary days deducted for each rest day between two unpaid-leave working days."]</small>
+                        </div>
+                        <div class="module-field">
+                            <label for="Input_HolidayDeductionDays">@L["Holiday deduction (days)"]</label>
+                            <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" type="number"
+                                   step="0.25" min="0" max="1" value="0" />
+                            <small>@L["Salary days deducted for each holiday between two unpaid-leave working days."]</small>
+                        </div>
+                    </div>
+                    <!-- ASSIGNMENT -->
+                    <div class="module-panel-section">
+                        <div class="module-field">
+                            <label for="Input_AssignmentType">@L["Assigned by"]</label>
+                            <select name="Input.AssignmentType" id="Input_AssignmentType">
+                                <option value="Department">@L["By department"]</option>
+                                <option value="Employee">@L["By employee"]</option>
+                                <option value="None">@L["None"]</option>
+                            </select>
                         </div>
 
-                        <label class="company-status-toggle">
-                            <input type="checkbox" name="Input.ObservePublicHolidays" id="Input_ObservePublicHolidays"
-                                   value="true" checked />
-                            <span><i></i></span>
-                            <p><strong>@L["Observe public holidays"]</strong><small>@L["Public holidays from Holiday Calendar are treated as holidays for this shift."]</small></p>
-                                <input type="hidden" name="Input.ObservePublicHolidays" value="false" />
-                            </label>
+                        <!-- SHARED EMPLOYEE BRANCH FILTER -->
+                        <div id="employeeBranchFilterPanel" class="module-field" style="display:none;">
+                            <label for="employeeBranchFilter">@L["Filter by branch"]</label>
+                            <select id="employeeBranchFilter">
+                                <option value="">@L["All branches"]</option>
+                                @foreach (var branch in Model.Branches)
+                                {
+                                    <option value="@branch.Id">@branch.Name</option>
+                                }
+                            </select>
+                        </div>
 
-                            <div class="company-form-grid module-panel-section">
-                                <div class="module-field">
-                                    <label for="Input_RestDayDeductionDays">@L["Rest day deduction (days)"]</label>
-                                    <input name="Input.RestDayDeductionDays" id="Input_RestDayDeductionDays" type="number"
-                                           step="0.25" min="0" max="1" value="0" />
-                                    <small>@L["Salary days deducted for each rest day between two unpaid-leave working days."]</small>
-                                </div>
-                                <div class="module-field">
-                                    <label for="Input_HolidayDeductionDays">@L["Holiday deduction (days)"]</label>
-                                    <input name="Input.HolidayDeductionDays" id="Input_HolidayDeductionDays" type="number"
-                                           step="0.25" min="0" max="1" value="0" />
-                                    <small>@L["Salary days deducted for each holiday between two unpaid-leave working days."]</small>
-                                </div>
+                        <!-- DEPARTMENT ASSIGNMENT -->
+                        <div id="panelDepartment" class="module-field">
+                            <span class="module-label">@L["Applies to departments"]</span>
+
+                            <div class="module-check-list">
+                                @if (Model.Departments.Count == 0)
+                                {
+                                    <span class="module-muted">@L["No active departments found for this company."]</span>
+                                }
+
+                                @foreach (var dept in Model.Departments)
+                                {
+                                    <label class="module-check" for="dept_@dept.Id">
+                                        <input class="dept-check" type="checkbox" name="Input.DepartmentIds" value="@dept.Id"
+                                               id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
+
+                                        <span>
+                                            @dept.Name
+                                            @if (dept.ShiftName != null)
+                                            {
+                                                <small>@L["(currently: {0})", dept.ShiftName]</small>
+                                            }
+                                        </span>
+                                    </label>
+                                }
                             </div>
 
-                            <!-- ASSIGNMENT -->
-                            <div class="module-panel-section">
-                                <div class="module-field">
-                                    <label for="Input_AssignmentType">@L["Assigned by"]</label>
-                                    <select name="Input.AssignmentType" id="Input_AssignmentType">
-                                        <option value="Department">@L["By department"]</option>
-                                        <option value="Employee">@L["By employee"]</option>
-                                        <option value="None">@L["None"]</option>
-                                    </select>
-                                </div>
+                            <small>
+                                @L["A department can only follow one shift. Departments already in another active shift are disabled — remove them from that shift first."]
+                            </small>
+                        </div>
 
-                                <!-- SHARED EMPLOYEE BRANCH FILTER -->
-                                <div id="employeeBranchFilterPanel" class="module-field" style="display:none;">
-                                    <label for="employeeBranchFilter">@L["Filter by branch"]</label>
-                                    <select id="employeeBranchFilter">
-                                        <option value="">@L["All branches"]</option>
-                                        @foreach (var branch in Model.Branches)
-                                        {
-                                            <option value="@branch.Id">@branch.Name</option>
-                                        }
-                                    </select>
-                                </div>
-
-                                <!-- DEPARTMENT ASSIGNMENT -->
-                                <div id="panelDepartment" class="module-field">
-                                    <span class="module-label">@L["Applies to departments"]</span>
-
-                                    <div class="module-check-list">
-                                        @if (Model.Departments.Count == 0)
-                                        {
-                                            <span class="module-muted">@L["No active departments found for this company."]</span>
-                                        }
-
-                                        @foreach (var dept in Model.Departments)
-                                        {
-                                            <label class="module-check" for="dept_@dept.Id">
-                                                <input class="dept-check" type="checkbox" name="Input.DepartmentIds" value="@dept.Id"
-                                                       id="dept_@dept.Id" data-shift-id="@dept.ShiftId" />
-
-                                                <span>
-                                                    @dept.Name
-                                                    @if (dept.ShiftName != null)
-                                                    {
-                                                        <small>@L["(currently: {0})", dept.ShiftName]</small>
-                                                    }
-                                                </span>
-                                            </label>
-                                        }
-                                    </div>
+                        <!-- SINGLE EMPLOYEE ASSIGNMENT -->
+                        <div id="panelEmployee" style="display:none;">
+                            <div class="company-form-grid">
+                                <div class="module-field span-two">
+                                    <label for="Input_EmployeeId">@L["Employee"]</label>
+                                    <select name="Input.EmployeeId" id="Input_EmployeeId"></select>
 
                                     <small>
-                                        @L["A department can only follow one shift. Departments already in another active shift are disabled — remove them from that shift first."]
+                                        @L["An employee can only have one dedicated shift. Employees who already have one are disabled — change it in that shift first."]
                                     </small>
                                 </div>
+                            </div>
+                        </div>
 
-                                <!-- SINGLE EMPLOYEE ASSIGNMENT -->
-                                <div id="panelEmployee" style="display:none;">
+                        <!-- GENERAL / DEFAULT SHIFT -->
+                        <div id="panelNone" style="display:none;">
+                            <div class="module-panel-section">
+
+                                <label class="company-status-toggle">
+                                    <input type="checkbox" name="Input.IsDefault" id="Input_IsDefault" value="true" />
+
+                                    <span><i></i></span>
+
+                                    <p>
+                                        <strong>@L["Default Shift"]</strong>
+                                        <small>
+                                            @L["Use this shift as the company's default working shift when an employee has no dedicated employee or department shift."]
+                                        </small>
+                                    </p>
+
+                                    <input type="hidden" name="Input.IsDefault" value="false" />
+                                </label>
+
+                                <div id="panelNoneEmployees" class="module-field" style="display:none;">
+                                    <label>@L["Assign to employees (Optional)"]</label>
+
                                     <div class="company-form-grid">
                                         <div class="module-field span-two">
-                                            <label for="Input_EmployeeId">@L["Employee"]</label>
-                                            <select name="Input.EmployeeId" id="Input_EmployeeId"></select>
+                                            <div id="employeeCheckboxList" class="module-check-list">
+                                                <!-- Populated by JavaScript -->
+                                            </div>
 
                                             <small>
-                                                @L["An employee can only have one dedicated shift. Employees who already have one are disabled — change it in that shift first."]
+                                                @L["Select the employees who should use this shift. Employees already assigned to another dedicated shift cannot be selected. Leave all employees unchecked to keep the shift generally available from Employee List."]
                                             </small>
                                         </div>
                                     </div>
                                 </div>
-
-                                <!-- GENERAL / DEFAULT SHIFT -->
-                                <div id="panelNone" style="display:none;">
-                                    <div class="module-panel-section">
-
-                                        <label class="company-status-toggle">
-                                            <input type="checkbox" name="Input.IsDefault" id="Input_IsDefault" value="true" />
-
-                                            <span><i></i></span>
-
-                                            <p>
-                                                <strong>@L["Default Shift"]</strong>
-                                                <small>
-                                                    @L["Use this shift as the company's default working shift when an employee has no dedicated employee or department shift."]
-                                                </small>
-                                            </p>
-
-                                            <input type="hidden" name="Input.IsDefault" value="false" />
-                                        </label>
-
-                                        <div id="panelNoneEmployees" class="module-field" style="display:none;">
-                                            <label>@L["Assign to employees (Optional)"]</label>
-
-                                            <div class="company-form-grid">
-                                                <div class="module-field span-two">
-                                                    <div id="employeeCheckboxList" class="module-check-list">
-                                                        <!-- Populated by JavaScript -->
-                                                    </div>
-
-                                                    <small>
-                                                        @L["Select the employees who should use this shift. Employees already assigned to another dedicated shift cannot be selected. Leave all employees unchecked to keep the shift generally available from Employee List."]
-                                                    </small>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
                             </div>
-
-                            <label class="company-status-toggle">
-                                <input type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true" checked />
-                                <span><i></i></span>
-                                <p><strong>@L["Active"]</strong><small>@L["Inactive shifts no longer apply to departments or employees."]</small></p>
-                                    <input type="hidden" name="Input.IsActive" value="false" />
-                                </label>
-
-                                <footer>
-                                    <button type="button" class="dashboard-button company-cancel-button"
-                                            onclick="closeShiftPopup()">@L["Cancel"]</button>
-                                    <button type="submit" class="dashboard-button company-primary-button" id="shiftSaveButton">@L["Save Shift"]</button>
-                                    </footer>
-                                </form>
-                            </aside>
                         </div>
                     </div>
 
-                    @section Scripts {
-                        <script>
+                    <label class="company-status-toggle">
+                        <input type="checkbox" name="Input.IsActive" id="Input_IsActive" value="true" checked />
+                        <span><i></i></span>
+                        <p><strong>@L["Active"]</strong><small>@L["Inactive shifts no longer apply to departments or employees."]</small></p>
+                        <input type="hidden" name="Input.IsActive" value="false" />
+                    </label>
+
+                    <footer>
+                        <button type="button" class="dashboard-button company-cancel-button"
+                                onclick="closeShiftPopup()">@L["Cancel"]</button>
+                        <button type="submit" class="dashboard-button company-primary-button" id="shiftSaveButton">@L["Save Shift"]</button>
+                    </footer>
+                </form>
+            </aside>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    @if (!onHolidays)
+    {
+        <script>
                             const i18n = {
                                 ofShifts: @Json.Serialize(L["{0} of {1} shift(s)"].Value),
                                 restDay: @Json.Serialize(L["Rest day"].Value),
@@ -767,5 +794,6 @@
                                     e.target.style.display = 'none';
                                 }
                             });
-                        </script>
-                    }
+        </script>
+    }
+}

@@ -183,6 +183,7 @@
                     </div>
                 </div>
 
+                
                 <!-- EMPLOYEE INFORMATION -->
                 <dl class="module-kv payslip-information">
                     <div class="span-two">
@@ -190,14 +191,23 @@
                         <dd id="modalEmployee"></dd>
                     </div>
                     <div>
+                        <dt>@L["Department"]</dt>
+                        <dd id="modalDepartment"></dd>
+                    </div>
+                    <div>
                         <dt>@L["Position"]</dt>
                         <dd id="modalPosition"></dd>
                     </div>
                     <div>
-                        <dt>@L["Bank"]</dt>
-                        <dd id="modalBank"></dd>
+                        <dt>@L["Bank Name"]</dt>
+                        <dd id="modalBankName"></dd>
+                    </div>
+                    <div>
+                        <dt>@L["Bank Account Number"]</dt>
+                        <dd id="modalBankAccountNumber"></dd>
                     </div>
                 </dl>
+
 
                 <!-- EARNINGS -->
                 <div class="module-panel-section">
@@ -418,12 +428,17 @@
                 document.getElementById("modalEmployee").textContent =
                     `${payslip.employeeName} (${payslip.employeeId})`;
 
+                document.getElementById("modalDepartment").textContent =
+                    payslip.department || "N/A";
+
                 document.getElementById("modalPosition").textContent =
-                    `${payslip.position} · ${payslip.location}`;
+                    payslip.position || "N/A";
 
-                document.getElementById("modalBank").textContent =
-                    payslip.bank;
+                document.getElementById("modalBankName").textContent =
+                    payslip.bankName || "N/A";
 
+                document.getElementById("modalBankAccountNumber").textContent =
+                    payslip.bankAccountNumber || "N/A";
 
                 // -------------------------------------------------
                 // EARNINGS

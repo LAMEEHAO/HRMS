@@ -23,7 +23,7 @@ Integration corrections:
 - Do not reinstate incoming payroll hard deletion. Both the old `DeleteTestRun` and incoming `DeletePayrollRun` handlers deny deletion, including in Development and for administrator roles. Payroll records/audit history remain intact.
 - Retain payroll-history run selection/closing and its sensitive employee-breakdown permission check.
 - Database-driven payroll module grants take precedence over named-role claims in the incoming shared action helper, carry-over and EPF authorization. Missing grants and View-only grants cannot become Edit/Approve merely because a role is named HR_MANAGER, SUPER_ADMIN or SYSTEM_DEVELOPER. Legacy non-database-driven role fallback remains supported.
-- Remove the holiday-calendar null-navigation unconditional allow path; legacy fallback requires an authenticated authorized role.
+- Remove the company-calendar null-navigation unconditional allow path; legacy fallback requires an authenticated authorized role.
 - Update direct PageModel tests to execute the new permission filters with a valid Razor Page context instead of skipping them.
 
 The incoming recruitment form versions, EPF editor, payroll report/correction/carry-over changes, payroll filters, calendar/shift improvements and related UI are retained. Earlier local asset styling, menu error handling, payroll icon and company-card action changes are also retained.

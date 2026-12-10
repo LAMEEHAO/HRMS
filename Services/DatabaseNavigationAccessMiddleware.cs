@@ -33,9 +33,9 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/EmployeeImport"] = AddEmployeeAccessService.ModuleSlug,
         ["/Dashboard/SystemParameterSetup"] = "system-parameter-setup",
         ["/Dashboard/CompanyAccessSetup"] = "company-access-setup",
+        ["/Leave/CompanyCalendar"] = "company-calendar",
         ["/Leave/LeaveApproval"] = "leave-approval",
         ["/Leave/LeaveRecord"] = "leave-records",
-        ["/Leave/HolidayCalendar"] = "holiday-calendar",
         ["/Payroll/PayrollRecords"] = "payroll-records",
         ["/Leave/LeaveSetupAudit"] = "leave-setup-audit",
         ["/Payroll/PayrollAudit"] = "payroll-audit",
@@ -44,7 +44,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         ["/Dashboard/CompanyEmailTemplates"] = EmailTemplateAdminService.CompanySlug,
         ["/Leave/ShiftSetup"] = "department-shifts",
         ["/Approvals/ApprovalSetup"] = "approval-setup",
-        ["/Approvals/MyApprovals"] = "my-approvals",
+        ["/Approvals/ClaimApproval"] = "claim-approval",
     };
 
     public async Task InvokeAsync(HttpContext context, INavigationPermissionService navigation)
@@ -60,35 +60,77 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
                 ? mappedSlug
             : string.Equals(protectedPage, "/Dashboard/Module", StringComparison.OrdinalIgnoreCase)
                 ? context.Request.RouteValues["moduleSlug"]?.ToString()
-            : string.Equals(protectedPage, "/Dashboard/AuditTrail", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(
+                protectedPage,
+                "/Dashboard/AuditTrail",
+                StringComparison.OrdinalIgnoreCase
+            )
                 ? context.Request.RouteValues["auditModule"]?.ToString()
-            : (string.Equals(protectedPage, "/Dashboard/Appraisals", StringComparison.OrdinalIgnoreCase) || string.Equals(protectedPage, "/Dashboard/Feedback", StringComparison.OrdinalIgnoreCase) || string.Equals(protectedPage, "/Dashboard/TaskCalendar", StringComparison.OrdinalIgnoreCase))
+            : (
+                string.Equals(
+                    protectedPage,
+                    "/Dashboard/Appraisals",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                || string.Equals(
+                    protectedPage,
+                    "/Dashboard/Feedback",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                || string.Equals(
+                    protectedPage,
+                    "/Dashboard/TaskCalendar",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
                 ? context.Request.RouteValues["section"]?.ToString()
             : null;
 
-        if (string.Equals(moduleSlug, "360-appraisal", StringComparison.OrdinalIgnoreCase)) moduleSlug = "appraisal-360";
+        if (string.Equals(moduleSlug, "360-appraisal", StringComparison.OrdinalIgnoreCase))
+            moduleSlug = "appraisal-360";
 
         // The read-only guide checks the user's appraisal access on its own page.
         // Keep links from older sidebar renders working during an app update.
-        if (protectedPage == "/Dashboard/Module" && moduleSlug == "calculation-guide" && HttpMethods.IsGet(context.Request.Method))
+        if (
+            protectedPage == "/Dashboard/Module"
+            && moduleSlug == "calculation-guide"
+            && HttpMethods.IsGet(context.Request.Method)
+        )
             moduleSlug = null;
 
-        if (context.RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()?.CompanyAuthorizationEnabled == true)
+        if (
+            context
+                .RequestServices.GetService<HrmsLogin.Data.HrmsDbContext>()
+                ?.CompanyAuthorizationEnabled == true
+        )
         {
             async Task<string> PostedScope(string name, string fallback)
             {
                 if (context.Request.HasFormContentType)
                 {
                     var form = await context.Request.ReadFormAsync(context.RequestAborted);
-                    if (form.ContainsKey(name)) return form[name].ToString();
+                    if (form.ContainsKey(name))
+                        return form[name].ToString();
                 }
-                return context.Request.Query.TryGetValue(name, out var value) ? value.ToString() : fallback;
+                return context.Request.Query.TryGetValue(name, out var value)
+                    ? value.ToString()
+                    : fallback;
             }
             if (protectedPage == "/Dashboard/SystemParameterSetup")
-                moduleSlug = await PostedScope("ParameterScope", "company") == "global" ? "system-parameter-global" : "system-parameter-company";
+                moduleSlug =
+                    await PostedScope("ParameterScope", "company") == "global"
+                        ? "system-parameter-global"
+                        : "system-parameter-company";
             if (protectedPage == "/Dashboard/AccessRightSetup")
-                moduleSlug = string.Equals(context.Request.RouteValues["permissionEditor"]?.ToString(), "platform-access-rights", StringComparison.OrdinalIgnoreCase)
-                    || await PostedScope("EditorScope", "company") == "platform" ? "platform-access-rights" : "access-right-setup";
+                moduleSlug =
+                    string.Equals(
+                        context.Request.RouteValues["permissionEditor"]?.ToString(),
+                        "platform-access-rights",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                    || await PostedScope("EditorScope", "company") == "platform"
+                        ? "platform-access-rights"
+                        : "access-right-setup";
         }
 
         // The approval setup pages open for every signed-in user and decide for themselves what to
@@ -107,7 +149,10 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
         // Employee List access rather than their (now inactive) module rows.
         if (RetiredModuleSlugs.IsTeamProfile(moduleSlug))
             moduleSlug = "team-employee-list";
-        if (RetiredModuleSlugs.IsEmployeeProfile(moduleSlug) || string.Equals(moduleSlug, "add-employee", StringComparison.OrdinalIgnoreCase))
+        if (
+            RetiredModuleSlugs.IsEmployeeProfile(moduleSlug)
+            || string.Equals(moduleSlug, "add-employee", StringComparison.OrdinalIgnoreCase)
+        )
             moduleSlug = RetiredModuleSlugs.EmployeeListSlug;
         // The four legacy employment links now share one consolidated page. Keep old
         // bookmarks authorized against the surviving module instead of returning 403.
@@ -150,7 +195,7 @@ public sealed class DatabaseNavigationAccessMiddleware(RequestDelegate next)
             if (
                 string.Equals(
                     protectedPage,
-                    "/Leave/HolidayCalendar",
+                    "/Leave/CompanyCalendar",
                     StringComparison.OrdinalIgnoreCase
                 ) && HttpMethods.IsPost(context.Request.Method)
             )

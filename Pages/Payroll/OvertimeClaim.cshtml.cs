@@ -4,12 +4,12 @@ using HrmsLogin.Data;
 using HrmsLogin.Models;
 using HrmsLogin.Models.EmployeeDetails;
 using HrmsLogin.Services;
+using HrmsLogin.Services.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using HrmsLogin.Services.Localization;
 
 namespace HrmsLogin.Pages.Payroll;
 
@@ -373,7 +373,11 @@ public class OvertimeClaimModel : PageModel
         {
             ModelState.AddModelError(
                 "Input.OvertimeType",
-                Loc.T("{0} Please choose \"{1}\".", dayType.Value.Description, Loc.T(dayType.Value.Type))
+                Loc.T(
+                    "{0} Please choose \"{1}\".",
+                    dayType.Value.Description,
+                    Loc.T(dayType.Value.Type)
+                )
             );
 
             await LoadPageDataAsync(employeeId.Value);
@@ -547,7 +551,10 @@ public class OvertimeClaimModel : PageModel
             });
 
         TempData["SuccessMessage"] =
-            Loc.T("Overtime claim submitted successfully. Claim amount: RM {0}.", amount.ToString("N2"))
+            Loc.T(
+                "Overtime claim submitted successfully. Claim amount: RM {0}.",
+                amount.ToString("N2")
+            )
             + (followsFlow ? Loc.T(" It needs approval from more than one person, in order.") : "");
 
         return RedirectToPage();
@@ -555,18 +562,28 @@ public class OvertimeClaimModel : PageModel
 
     public async Task<IActionResult> OnPostApplyApprovalRulesAsync()
     {
-        if(!IsApprover || User.GetCompanyId() is not long companyId || companyId<=0)return Forbid();
-        var applied=0;
-        await _context.Database.CreateExecutionStrategy().ExecuteAsync(async()=>
-        {
-            _context.ChangeTracker.Clear();
-            await using var tx=await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,HttpContext.RequestAborted);
-            applied=await ApplyFlowsToPendingClaimsAsync(companyId);
-            await tx.CommitAsync(HttpContext.RequestAborted);
-        });
-        TempData["SuccessMessage"]=Loc.T("Approval rules applied to {0} pending claim(s). Existing approval chains were preserved.", applied);
+        if (!IsApprover || User.GetCompanyId() is not long companyId || companyId <= 0)
+            return Forbid();
+        var applied = 0;
+        await _context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
+                await using var tx = await _context.Database.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable,
+                    HttpContext.RequestAborted
+                );
+                applied = await ApplyFlowsToPendingClaimsAsync(companyId);
+                await tx.CommitAsync(HttpContext.RequestAborted);
+            });
+        TempData["SuccessMessage"] = Loc.T(
+            "Approval rules applied to {0} pending claim(s). Existing approval chains were preserved.",
+            applied
+        );
         return RedirectToPage();
     }
+
     // Explicit, authorized POST only. StartAsync audits each new approval request.
     private async Task<int> ApplyFlowsToPendingClaimsAsync(long companyId)
     {
@@ -634,19 +651,26 @@ public class OvertimeClaimModel : PageModel
         return applied;
     }
 
-
     // =========================================================
     // HR / ADMIN: APPROVE OVERTIME CLAIM
     // =========================================================
-
     public async Task<IActionResult> OnPostApproveAsync(int id)
     {
         if (!IsApprover)
             return Forbid();
 
-        var claim = await _context.EmployeeOvertimePay.FirstOrDefaultAsync(x =>
-            x.EmployeeOvertimeID == id && _context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId())
-        );
+        if (User.GetCompanyId() is not long companyId || companyId <= 0)
+            return Forbid();
+
+        var claim = await (
+            from overtime in _context.EmployeeOvertimePay
+            join employee in _context.Employees on overtime.EmployeeID equals employee.Id
+            where
+                overtime.EmployeeOvertimeID == id
+                && employee.CompanyId == companyId
+                && employee.DeletedAt == null
+            select overtime
+        ).FirstOrDefaultAsync();
 
         if (claim == null)
             return NotFound();
@@ -658,6 +682,7 @@ public class OvertimeClaimModel : PageModel
         }
 
         var myEmployeeId = await GetEmployeeIdAsync();
+
         if (myEmployeeId.HasValue && claim.EmployeeID == myEmployeeId.Value)
         {
             TempData["ErrorMessage"] = Loc.T("You cannot approve your own overtime claim.");
@@ -666,19 +691,26 @@ public class OvertimeClaimModel : PageModel
 
         if (await _approvals.HasRequestAsync(ApprovalProcess.Overtime, claim.EmployeeOvertimeID))
         {
-            TempData["ErrorMessage"] =
-                Loc.T("This overtime claim follows a multi-level approval flow. Decide it in My Approvals.");
+            TempData["ErrorMessage"] = Loc.T(
+                "This overtime claim follows a multi-level approval flow. Decide it in My Approvals."
+            );
             return RedirectToPage();
         }
 
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Forbid();
+
         claim.Status = "Approved";
-        claim.ApprovedAt = DateTime.UtcNow;
-        claim.ApprovedBy = User.Identity?.Name ?? "System";
+        claim.DecidedAt = DateTime.UtcNow;
+        claim.DecidedBy = userId;
+        claim.Comment = null;
 
         await _context.SaveChangesAsync();
 
-        TempData["SuccessMessage"] =
-            Loc.T("Overtime claim approved. It will be included in the next payroll calculation.");
+        TempData["SuccessMessage"] = Loc.T(
+            "Overtime claim approved. It will be included in the next payroll calculation."
+        );
+
         return RedirectToPage();
     }
 
@@ -696,7 +728,11 @@ public class OvertimeClaimModel : PageModel
         }
 
         var claim = await _context.EmployeeOvertimePay.FirstOrDefaultAsync(x =>
-            x.EmployeeOvertimeID == id && x.EmployeeID == employeeId.Value && _context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId())
+            x.EmployeeOvertimeID == id
+            && x.EmployeeID == employeeId.Value
+            && _context.Employees.Any(e =>
+                e.Id == x.EmployeeID && e.CompanyId == User.GetCompanyId()
+            )
         );
 
         if (claim == null)
@@ -743,7 +779,11 @@ public class OvertimeClaimModel : PageModel
         {
             Claims = await _context
                 .EmployeeOvertimePay.Include(x => x.Employee)
-                .Where(x=>_context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId()))
+                .Where(x =>
+                    _context.Employees.Any(e =>
+                        e.Id == x.EmployeeID && e.CompanyId == User.GetCompanyId()
+                    )
+                )
                 .OrderByDescending(x => x.OvertimeDate)
                 .ThenByDescending(x => x.EmployeeOvertimeID)
                 .ToListAsync();
@@ -751,7 +791,12 @@ public class OvertimeClaimModel : PageModel
         else
         {
             Claims = await _context
-                .EmployeeOvertimePay.Where(x => x.EmployeeID == employeeId.Value && _context.Employees.Any(e=>e.Id==x.EmployeeID&&e.CompanyId==User.GetCompanyId()))
+                .EmployeeOvertimePay.Where(x =>
+                    x.EmployeeID == employeeId.Value
+                    && _context.Employees.Any(e =>
+                        e.Id == x.EmployeeID && e.CompanyId == User.GetCompanyId()
+                    )
+                )
                 .OrderByDescending(x => x.OvertimeDate)
                 .ThenByDescending(x => x.EmployeeOvertimeID)
                 .ToListAsync();
@@ -812,9 +857,25 @@ public class OvertimeClaimModel : PageModel
 
     private async Task<long?> GetEmployeeIdAsync()
     {
-        if(!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var userId) || User.GetCompanyId() is not long company)return null;
-        var id=await (from u in _context.Users.AsNoTracking() join e in _context.Employees.AsNoTracking() on u.EmployeeId equals (long?)e.Id
-            where u.Id==userId&&u.IsActive&&u.DeletedAt==null&&e.DeletedAt==null&&e.CompanyId==company select (long?)e.Id).SingleOrDefaultAsync();
-        return id is > 0 ? id : null;
+        if (
+            !long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            || User.GetCompanyId() is not long companyId
+        )
+        {
+            return null;
+        }
+
+        return await (
+            from user in _context.Users.AsNoTracking()
+            join employee in _context.Employees.AsNoTracking()
+                on user.EmployeeId equals (long?)employee.Id
+            where
+                user.Id == userId
+                && user.IsActive
+                && user.DeletedAt == null
+                && employee.DeletedAt == null
+                && employee.CompanyId == companyId
+            select (long?)employee.Id
+        ).SingleOrDefaultAsync();
     }
 }

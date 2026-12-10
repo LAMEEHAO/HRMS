@@ -1,0 +1,243 @@
+@page
+@model HrmsLogin.Pages.CompanyCalendar.CompanyCalendarModel
+
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Company Calendar"].Value;
+    ViewData["CurrentModule"] = "company-calendar";
+
+    var firstDayOfMonth =
+        new DateTime(Model.SelectedYear, Model.SelectedMonth, 1);
+
+    var daysInMonth =
+        DateTime.DaysInMonth(Model.SelectedYear, Model.SelectedMonth);
+
+    // Convert Sunday = 0 to Monday = 0
+    var startingDay =
+        ((int)firstDayOfMonth.DayOfWeek + 6) % 7;
+
+    var previousMonth =
+        firstDayOfMonth.AddMonths(-1);
+
+    var nextMonth =
+        firstDayOfMonth.AddMonths(1);
+
+    var today = DateTime.Today;
+}
+
+<div class="dashboard-enter company-page setup-page module-page company-calendar-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Company Calendar"].Value))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Company Calendar"]</h1>
+            <p>@L["Manage company working days and public holidays"]</p>
+        </div>
+        <div class="company-heading-actions">
+            @if (Model.CanCreateHolidays || Model.CanEditHolidays || Model.CanDeleteHolidays)
+            {
+                <a class="dashboard-button company-cancel-button" asp-page="/Leave/ShiftSetup" asp-route-tab="holidays">
+                    @L["Manage holidays"]
+                </a>
+            }
+        </div>
+    </header>
+
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="@(Model.IsSuccess ? "status" : "alert")">
+            <span>@(Model.IsSuccess ? "✓" : "!")</span>
+            <p>@Model.StatusMessage</p>
+        </div>
+    }
+
+    <div class="company-workspace panel-wide">
+        <div class="module-main">
+            <section class="content-cards company-list-card module-calendar-card">
+                <header class="company-card-header">
+                    <div><span>@L["Public holidays"]</span>
+                        <h2>@Model.MonthYear</h2>
+                    </div>
+                    <div class="module-card-actions">
+                        <a class="ms-mini-button sm" asp-page="./CompanyCalendar"
+                           asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@previousMonth.Month"
+                           asp-route-year="@previousMonth.Year" asp-route-employeeId="@Model.RouteEmployeeId"
+                           aria-label="@L["Previous month"]">‹ @L["Prev"]</a>
+                        @if (Model.SelectedMonth != today.Month || Model.SelectedYear != today.Year)
+                        {
+                            <a class="ms-mini-button sm" asp-page="./CompanyCalendar"
+                               asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@today.Month"
+                               asp-route-year="@today.Year" asp-route-employeeId="@Model.RouteEmployeeId">@L["Go to Current Month"]</a>
+                        }
+                        <a class="ms-mini-button sm" asp-page="./CompanyCalendar"
+                           asp-route-companyId="@Model.SelectedCompanyId" asp-route-month="@nextMonth.Month"
+                           asp-route-year="@nextMonth.Year" asp-route-employeeId="@Model.RouteEmployeeId"
+                           aria-label="@L["Next month"]">@L["Next"] ›</a>
+                    </div>
+                </header>
+
+                <!-- WORKING DAYS FOR (employee picker) -->
+                <form method="get" class="company-filter-bar module-filter-bar single calendar-employee-picker">
+                    <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                    <input type="hidden" name="year" value="@Model.SelectedYear" />
+                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                    @if (Model.EmployeeOptions.Count > 0 || Model.CanPickEmployee)
+                    {
+                        <label>
+                            <span class="sr-only">@L["Working days for"]</span>
+                            <select id="employeeId" name="employeeId" onchange="this.form.submit()"
+                                    aria-label="@L["Working days for"]">
+                                <option value="0" selected="@(Model.SelectedEmployeeId == null)">@L["Company default calendar"]</option>
+                                @foreach (var option in Model.EmployeeOptions)
+                                {
+                                    <option value="@option.Id" selected="@(Model.SelectedEmployeeId == option.Id)">
+                                        @(option.Name + (string.IsNullOrEmpty(option.Department) ? "" : " — " + option.Department))
+                                    </option>
+                                }
+                            </select>
+                        </label>
+                        <noscript><button type="submit" class="company-filter-button">@L["Show"]</button></noscript>
+                    }
+                    <span class="calendar-pattern-source module-muted">@Model.PatternSourceText</span>
+                </form>
+
+                <div class="module-calendar-scroll">
+                    <div class="module-calendar">
+                        <div class="module-calendar-weekdays">
+                            <div>@L["MON"]</div>
+                            <div>@L["TUE"]</div>
+                            <div>@L["WED"]</div>
+                            <div>@L["THU"]</div>
+                            <div>@L["FRI"]</div>
+                            <div>@L["SAT"]</div>
+                            <div>@L["SUN"]</div>
+                        </div>
+
+                        <div class="module-calendar-grid">
+                            @for (int i = 0; i < startingDay; i++)
+                            {
+                                <div class="module-calendar-day empty"></div>
+                            }
+
+                            @for (int day = 1; day <= daysInMonth; day++)
+                            {
+                                var currentDate =
+                                    new DateTime(
+                                        Model.SelectedYear,
+                                        Model.SelectedMonth,
+                                        day
+                                    );
+
+                                var dayHolidays = Model.Holidays
+                                    .Where(h =>
+                                        h.Date.Month == currentDate.Month &&
+                                        h.Date.Day == currentDate.Day &&
+                                        (
+                                            h.Date.Year == currentDate.Year ||
+                                            h.IsRecurringYearly
+                                        )
+                                    )
+                                    .ToList();
+
+                                // Working day / rest day follow the selected employee's department shift
+                                // (or the company calendar when the employee has no shift).
+                                var isWorkingDay =
+                                    Model.ViewPattern.IsWorkingWeekday(currentDate.DayOfWeek);
+
+                                // A working weekday that is an observed public holiday is a day off.
+                                // Also true when a holiday is listed on the day itself, so the cell colour always
+                                // agrees with the holiday badge shown inside it (company default and shift views).
+                                var isHolidayOff =
+                                    Model.ViewPattern.ObservePublicHolidays &&
+                                    (Model.ViewHolidayDates.Contains(currentDate.Date) || dayHolidays.Any());
+                                Model.ViewPattern.WorkingHours.TryGetValue(
+                                    currentDate.DayOfWeek, out var dayHours);
+
+                                var isToday =
+                                    currentDate.Date == today.Date;
+
+                                <div class="module-calendar-day @(isToday ? "today" : "") @(isHolidayOff ? "holiday-off" : isWorkingDay ? "working-day" : "non-working-day")">
+                                    <div class="day-number">
+                                        @day
+                                        @if (isToday)
+                                        {
+                                            <span class="today-dot"></span>
+                                        }
+                                    </div>
+
+                                    @if (isHolidayOff)
+                                    {
+                                        <div class="module-day-pattern"></div>
+                                    }
+                                    else if (isWorkingDay)
+                                    {
+                                        <div class="module-day-pattern" title="@L["Working day"]">
+                                            @if (Model.ViewPattern.WorkingTimes.TryGetValue(currentDate.DayOfWeek, out var dayTimes))
+                                            {
+                                                <span>@dayTimes (@dayHours.ToString("0.##")h)</span>
+                                            }
+                                            else if (dayHours > 0)
+                                            {
+                                                <span>@dayHours.ToString("0.##")h</span>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="module-day-pattern">@L["Rest day"]</div>
+                                    }
+
+                                    <div class="module-day-holidays">
+                                        @foreach (var holiday in dayHolidays)
+                                        {
+                                            <div class="module-holiday-event">
+                                                <div>
+                                                    <strong>@holiday.Name</strong>
+                                                    <small>@(holiday.Branch?.SiteName ?? L["Branch unavailable"].Value)</small>
+                                                </div>
+
+                                                @if (Model.CanDeleteHolidays)
+                                                {
+                                                    <form method="post" asp-page-handler="Delete"
+                                                          onsubmit='return confirm(@Json.Serialize(L["Delete this holiday?"].Value));'>
+                                                        <input type="hidden" name="id" value="@holiday.Id" />
+                                                        <input type="hidden" name="companyId" value="@Model.SelectedCompanyId" />
+                                                        <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                                        <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                                        <button type="submit" class="module-holiday-delete" title="@L["Delete holiday"]"
+                                                                aria-label="@L["Delete holiday"]">×</button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            @{
+                                var totalCells =
+                                    startingDay + daysInMonth;
+
+                                var remainingCells =
+                                    (7 - (totalCells % 7)) % 7;
+                            }
+
+                            @for (int i = 0; i < remainingCells; i++)
+                            {
+                                <div class="module-calendar-day empty"></div>
+                            }
+                        </div>
+
+                        <div class="module-calendar-legend">
+                            <div class="module-legend-item"><span class="module-legend-box working"></span><span>@L["Working Day"]</span></div>
+                            <div class="module-legend-item"><span class="module-legend-box rest"></span><span>@L["Rest Day"]</span></div>
+                            <div class="module-legend-item"><span class="module-legend-box holiday-off"></span><span>@L["Holiday (day off)"]</span></div>
+                            <div class="module-legend-item"><span class="module-legend-box today-legend"></span><span>@L["Today"]</span></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>

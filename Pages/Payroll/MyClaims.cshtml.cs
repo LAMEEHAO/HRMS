@@ -14,8 +14,7 @@ namespace HrmsLogin.Pages.Payroll;
 public class MyClaimsModel(
     HrmsDbContext context,
     ICurrentCompanyContext companyContext,
-    ApprovalFlowService approvals,
-    IWebHostEnvironment env
+    ApprovalFlowService approvals
 ) : PageModel
 {
     public static readonly string[] Types =
@@ -61,20 +60,37 @@ public class MyClaimsModel(
     {
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
             return Forbid();
+
         var employees = CompanyEmployees();
 
-        var path = await context
+        // Confirm claim ownership and current company.
+        var claim = await context
             .ClaimApplications.AsNoTracking()
             .Where(x => x.Id == id && x.UserId == uid && employees.Contains(x.EmployeeId))
-            .Select(x => x.ReceiptPath)
+            .Select(x => x.Id)
             .FirstOrDefaultAsync();
 
-        var full = ClaimReceipts.Resolve(env, path);
-        if (full == null || !System.IO.File.Exists(full))
+        if (claim == 0)
+            return NotFound();
+
+        // Retrieve receipt from SQL Server.
+        var attachment = await context
+            .ClaimAttachments.AsNoTracking()
+            .Where(x => x.ClaimApplicationId == claim)
+            .Select(x => new
+            {
+                x.FileName,
+                x.ContentType,
+                x.FileData,
+            })
+            .FirstOrDefaultAsync();
+
+        if (attachment == null)
             return NotFound();
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return PhysicalFile(full, ClaimReceipts.ContentType(path));
+
+        return File(attachment.FileData, attachment.ContentType, attachment.FileName);
     }
 
     public async Task<IActionResult> OnPostSubmitAsync(
@@ -117,63 +133,87 @@ public class MyClaimsModel(
         var roundedAmount = decimal.Round(amount, 2);
         var followsFlow = false;
 
-        string? receiptPath = null;
         string? receiptName = null;
+        string? receiptContentType = null;
+
         if (receiptBytes != null)
         {
-            receiptPath = await ClaimReceipts.SaveAsync(env, companyId, receiptBytes, receiptExt!);
             receiptName = ClaimReceipts.SafeName(receipt!.FileName);
-        }
 
+            var contentTypeProvider =
+                new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+
+            if (
+                !contentTypeProvider.TryGetContentType(
+                    "receipt." + receiptExt!.TrimStart('.'),
+                    out receiptContentType
+                )
+            )
+            {
+                receiptContentType = "application/octet-stream";
+            }
+        }
         // The claim and its approval chain are saved together, so a claim that needs several
         // approvers can never end up without them.
-        try
-        {
-            await context
-                .Database.CreateExecutionStrategy()
-                .ExecuteAsync(async () =>
-                {
-                    context.ChangeTracker.Clear();
-                    await using var transaction = await context.Database.BeginTransactionAsync();
-                    var claim = new ClaimApplication
-                    {
-                        EmployeeId = employeeId.Value,
-                        UserId = uid,
-                        ClaimType = claimType,
-                        ClaimDate = claimDate.Date,
-                        Amount = roundedAmount,
-                        Description = description,
-                        ReceiptPath = receiptPath,
-                        ReceiptFileName = receiptName,
-                        Status = "Pending",
-                        SubmittedAt = DateTime.Now,
-                    };
-                    context.ClaimApplications.Add(claim);
-                    await context.SaveChangesAsync(); // notifies approvers
 
-                    var request = await approvals.StartAsync(
-                        new ApprovalStartInput(
-                            companyId,
-                            ApprovalProcess.Claim,
-                            claim.Id,
-                            uid,
-                            employeeId.Value,
-                            claimType,
-                            roundedAmount,
-                            $"{claimType} claim RM {roundedAmount:N2}"
-                        )
+        await context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(async () =>
+            {
+                context.ChangeTracker.Clear();
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                var claim = new ClaimApplication
+                {
+                    EmployeeId = employeeId.Value,
+                    UserId = uid,
+                    ClaimType = claimType,
+                    ClaimDate = claimDate.Date,
+                    Amount = roundedAmount,
+                    Description = description,
+                    ReceiptFileName = receiptName,
+                    Status = "Pending",
+                    SubmittedAt = DateTime.Now,
+                };
+
+                context.ClaimApplications.Add(claim);
+                await context.SaveChangesAsync();
+
+                // Save the receipt bytes in SQL Server.
+                if (receiptBytes != null)
+                {
+                    context.ClaimAttachments.Add(
+                        new ClaimAttachment
+                        {
+                            ClaimApplicationId = claim.Id,
+                            FileName = receiptName!,
+                            ContentType = receiptContentType!,
+                            FileExtension = receiptExt!,
+                            FileData = receiptBytes,
+                            UploadedAt = DateTime.Now,
+                        }
                     );
-                    followsFlow = request != null;
-                    if (request != null)
-                        await context.SaveChangesAsync();
-                    await transaction.CommitAsync();
-                });
-        }
-        catch
-        {
-            ClaimReceipts.Delete(env, receiptPath); // do not leave an orphan file behind
-            throw;
-        }
+
+                    await context.SaveChangesAsync();
+                }
+                // notifies approvers
+
+                var request = await approvals.StartAsync(
+                    new ApprovalStartInput(
+                        companyId,
+                        ApprovalProcess.Claim,
+                        claim.Id,
+                        uid,
+                        employeeId.Value,
+                        claimType,
+                        roundedAmount,
+                        $"{claimType} claim RM {roundedAmount:N2}"
+                    )
+                );
+                followsFlow = request != null;
+                if (request != null)
+                    await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
 
         TempData["Toast"] = followsFlow
             ? Loc.T("Claim submitted. It needs approval from more than one person, in order.")
