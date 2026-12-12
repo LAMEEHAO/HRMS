@@ -162,7 +162,9 @@ public sealed partial class AssetExitClearanceTests
                 Assert.DoesNotContain("mode=return",panel);Assert.DoesNotContain("mode=complete",panel);
             }
             var lifecycleEditor=await client.GetStringAsync(registers+$"assets?mode=edit&id={availableAsset.Id}");
-            Assert.Contains("Asset lifecycle",lifecycleEditor);Assert.Contains("Change condition / retire",lifecycleEditor);
+            Assert.Contains("Asset status", lifecycleEditor);
+            Assert.Contains("data-asset-create-dialog", lifecycleEditor);
+            Assert.Contains("data-asset-create-open=\"Change status\"", lifecycleEditor);
             Assert.Contains("mode=status",lifecycleEditor);Assert.Contains("Remove unused asset",lifecycleEditor);
             var serviceDetails=await client.GetStringAsync(registers+$"asset-maintenance?mode=view&id={serviceAsset.Id}");
             Assert.Contains("Start service",serviceDetails);Assert.Contains("Complete maintenance",serviceDetails);Assert.Contains("Cancel maintenance",serviceDetails);
@@ -183,8 +185,16 @@ public sealed partial class AssetExitClearanceTests
                 var panel = await client.GetStringAsync(actionPath);
                 Assert.Contains("data-asset-action-panel", panel);
                 Assert.DoesNotContain("data-dashboard-shell", panel);
+                if (mode == "edit")
+                    Assert.Contains("data-asset-dialog-step=\"Change status\"", panel);
                 if (mode == "view")
+                {
                     Assert.Contains("Unassigned fixture equipment", panel);
+                    Assert.Contains("data-asset-detail-panel", panel);
+                    Assert.Contains("data-asset-copy=", panel);
+                    Assert.Contains("asset-detail-footer", panel);
+                    Assert.Contains("returnToDetails=True", panel, StringComparison.OrdinalIgnoreCase);
+                }
                 else
                 {
                     Assert.Contains("data-asset-create-form", panel);
@@ -198,6 +208,9 @@ public sealed partial class AssetExitClearanceTests
                 deniedModal.Headers.Add("X-Denied", "true");
                 Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(deniedModal)).StatusCode);
             }
+            var editFromDetails = await client.GetStringAsync(registers + $"assets?mode=edit&id={availableAsset.Id}&AssetModal=true&returnToDetails=true");
+            Assert.Contains("Back to asset details", editFromDetails);
+            Assert.Contains("data-asset-detail-open", editFromDetails);
             var assignmentsHtml=await client.GetStringAsync(registers+"asset-assignments?WorkStatus=OVERDUE");
             Assert.Contains("aria-label=\"Assignment records\"",assignmentsHtml);Assert.Contains("Return asset",assignmentsHtml);
             Assert.Contains("Overdue",assignmentsHtml);Assert.DoesNotContain("Historic issue",assignmentsHtml);
@@ -206,7 +219,7 @@ public sealed partial class AssetExitClearanceTests
             Assert.Contains("Returned",returnedHtml);Assert.DoesNotContain("mode=return",returnedHtml);
             Assert.Contains("Reassign", returnedHtml);
             Assert.Contains("data-asset-create-open=\"Reassign\"", returnedHtml);
-            Assert.Contains("data-asset-create-open=\"Asset details\"", returnedHtml);
+            Assert.Contains("data-asset-create-open=\"View details\"", returnedHtml);
             var pickerModalPath = registers + "asset-assignments?ChooseAsset=true&AssetModal=true&Search=AVAILABLE-DETAIL";
             var pickerModal = await client.GetStringAsync(pickerModalPath);
             Assert.Contains("data-asset-dialog-step=\"Assign asset\"", pickerModal);

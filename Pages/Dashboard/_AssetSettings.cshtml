@@ -1,0 +1,151 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@{
+    var counts = Model.CategoryCounts.ToDictionary(category => category.Id, category => category.Count);
+    var active = Model.Categories.Count(category => category.IsActive);
+    var canEdit = Model.Can("asset-setup", "edit");
+    var canRemove = Model.Can("asset-setup", "delete");
+    var metrics = new[]
+    {
+        (Key: "all", Label: L["Total categories"].Value, Count: Model.Categories.Count, Icon: "tag", Tone: "indigo"),
+        (Key: "active", Label: L["Active"].Value, Count: active, Icon: "met", Tone: "green"),
+        (Key: "inactive", Label: L["Inactive"].Value, Count: Model.Categories.Count - active, Icon: "pause", Tone: "gray")
+    };
+    var guide = new Dictionary<string, (string Meaning, string Icon, string Tone)>
+    {
+        ["AVAILABLE"] = (L["Ready to assign"].Value, "met", "green"),
+        ["ASSIGNED"] = (L["With an employee"].Value, "user", "indigo"),
+        ["UNDER_MAINTENANCE"] = (L["Being repaired or serviced"].Value, "wrench", "amber"),
+        ["DAMAGED"] = (L["Needs repair"].Value, "alert-triangle", "red"),
+        ["LOST"] = (L["Cannot be located"].Value, "search-x", "orange"),
+        ["RETIRED"] = (L["No longer in use"].Value, "archived", "gray"),
+        ["DISPOSED"] = (L["Removed from inventory"].Value, "trash", "slate")
+    };
+    static string CategoryIcon(string name)
+    {
+        var label = name.ToLowerInvariant();
+        return label switch
+        {
+            var value when value.Contains("laptop") || value.Contains("computer") => "laptop",
+            var value when value.Contains("phone") || value.Contains("tablet") => "phone",
+            var value when value.Contains("key") => "key",
+            var value when value.Contains("badge") || value.Contains("access card") => "badge",
+            var value when value.Contains("vehicle") || value is "car" or "cars" => "car",
+            var value when value.Contains("tool") => "wrench",
+            _ => "tag"
+        };
+    }
+    var blockedReason = L["This category has assets. Deactivate it to preserve their history."];
+}
+<div data-asset-settings>
+    <div class="appraisal-metric-grid asset-settings-metrics" aria-label="@L["Category summary"]">
+        @foreach (var metric in metrics)
+        {
+            <button type="button" class="appraisal-metric" data-category-filter="@metric.Key" aria-pressed="@(metric.Key == "all" ? "true" : "false")" data-settings-tone="@metric.Tone">
+                <span class="appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", metric.Icon)</span>
+                <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@metric.Label</small><strong data-appraisal-count>@metric.Count</strong></span>
+            </button>
+        }
+        <div class="appraisal-metric" data-settings-tone="slate">
+            <span class="appraisal-metric-icon">@await Html.PartialAsync("_CorporateKpiIcon", "archived")</span>
+            <span class="appraisal-metric-copy"><small class="appraisal-metric-label">@L["Assets in use"]</small><strong data-appraisal-count>@Model.Categories.Sum(category => counts.GetValueOrDefault(category.Id))</strong></span>
+        </div>
+    </div>
+    <section class="ar-card settings-category-card" aria-label="@L["Asset categories"]">
+        <div class="settings-toolbar">
+            <div class="ar-search settings-search">
+                @await Html.PartialAsync("_CorporateKpiIcon", "search")
+                <input type="search" aria-label="@L["Search categories"]" placeholder="@L["Search categories"]" data-category-search />
+                <button type="button" class="ar-clear-search" data-category-clear aria-label="@L["Clear search"]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+            </div>
+            <div class="settings-segment" role="group" aria-label="@L["Category status"]">
+                @foreach (var (key, label) in new[] { ("all", L["All"]), ("active", L["Active"]), ("inactive", L["Inactive"]) })
+                {
+                    <button type="button" data-category-filter="@key" aria-pressed="@(key == "all" ? "true" : "false")">@label</button>
+                }
+            </div>
+            <div class="settings-count">
+                <span class="ar-result-count" data-category-count data-many="@L["{0} categories"]" data-one="@L["{0} category"]" role="status">@(Model.Categories.Count == 1 ? L["{0} category", 1] : L["{0} categories", Model.Categories.Count])</span>
+                <span class="settings-info">
+                    <button type="button" aria-label="@L["About asset categories"]" aria-describedby="category-help">@await Html.PartialAsync("_CorporateKpiIcon", "info")</button>
+                    <span id="category-help" role="tooltip">@L["Deactivate categories you no longer use. Existing records keep their category."]</span>
+                </span>
+            </div>
+        </div>
+        <div class="ar-loading" aria-hidden="true"><span></span><span></span><span></span></div>
+        <table class="ar-table settings-category-table" aria-label="@L["Asset categories"]" hidden="@(Model.Categories.Count == 0)">
+            <thead><tr><th scope="col">@L["Category"]</th><th scope="col" class="settings-status-cell">@L["Category status"]</th><th scope="col" class="ar-actions-cell">@L["Actions"]</th></tr></thead>
+            <tbody>
+            @foreach (var category in Model.Categories)
+            {
+                var count = counts.GetValueOrDefault(category.Id);
+                var state = category.IsActive ? "active" : "inactive";
+                var icon = CategoryIcon(category.Name);
+                var menuId = $"category-menu-{category.Id}";
+                var blocked = Model.CategoriesWithHistory.Contains(category.Id);
+                <tr data-category-row="@state" data-category-name="@category.Name">
+                    <td>
+                        <div class="ar-identity"><span class="ar-asset-icon settings-category-icon" data-category-icon="@icon" data-category-tint="@(category.Id % 5)">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+                            <div><strong class="settings-category-name" title="@category.Name">@category.Name</strong><small>@(count == 1 ? L["{0} asset", count] : L["{0} assets", count])</small></div>
+                        </div>
+                    </td>
+                    <td class="settings-status-cell"><span class="ar-status" data-settings-tone="@(category.IsActive ? "green" : "gray")"><span class="ar-dot" aria-hidden="true"></span>@(category.IsActive ? L["Active"] : L["Inactive"])</span></td>
+                    <td class="ar-actions-cell">
+                        <div class="ar-row-actions">
+                            @if (canEdit)
+                            {
+                                <a class="ar-control" href="@Model.Link("asset-setup", "category", category.Id)" data-asset-create-open="@L["Edit category"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "edit") @L["Edit"]</a>
+                            }
+                            @if ((canEdit && category.IsActive) || canRemove)
+                            {
+                                <button type="button" class="ar-control ar-more" popovertarget="@menuId" data-category-menu aria-label="@L["Actions for {0}", category.Name]">@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
+                                <div class="ar-menu" id="@menuId" popover aria-label="@L["Category actions"]">
+                                    @if (canEdit && category.IsActive)
+                                    {
+                                        <a href="@Model.DeactivateCategoryLink(category.Id)" data-asset-create-open="@L["Deactivate category"]" data-asset-dialog-compact data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "pause") @L["Deactivate"]</a>
+                                    }
+                                    @if (canRemove)
+                                    {
+                                        <div class="settings-remove">
+                                            @if (blocked)
+                                            {
+                                                <button type="button" aria-disabled="true" title="@blockedReason" aria-label="@L["Remove"]. @blockedReason">@await Html.PartialAsync("_CorporateKpiIcon", "trash") @L["Remove"]</button>
+                                            }
+                                            else
+                                            {
+                                                <a href="@Model.Link("asset-setup", "delete-category", category.Id)"
+                                                   data-asset-create-open="@L["Remove category"]" data-asset-dialog-compact
+                                                   data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "trash") @L["Remove"]</a>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <div class="ar-empty settings-empty" data-category-empty hidden="@(Model.Categories.Count != 0)">
+            <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", "search")</span>
+            <h2>@(Model.Categories.Count == 0 ? L["No categories yet"] : L["No categories match your search"])</h2>
+            @if (Model.Categories.Count != 0) { <button class="ar-clear" type="button" data-category-clear>@L["Clear search"]</button> }
+        </div>
+    </section>
+    <section class="ar-card settings-guide" aria-labelledby="asset-statuses-title">
+        <h2 id="asset-statuses-title">@L["Asset statuses"]</h2>
+        <p>@L["Current asset counts by status."]</p>
+        <ul class="settings-guide-grid">
+            @foreach (var key in HrmsLogin.Services.AssetService.Statuses)
+            {
+                var status = guide.TryGetValue(key, out var entry) ? entry : (Meaning: "", Icon: "tag", Tone: "gray");
+                var total = Model.Counts.GetValueOrDefault(key);
+                <li data-settings-tone="@status.Tone">
+                    <span class="ar-asset-icon">@await Html.PartialAsync("_CorporateKpiIcon", status.Icon)</span>
+                    <span><strong>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(key)</strong><small>@status.Meaning</small></span>
+                    <span class="ar-tab-count" aria-label="@(total == 1 ? L["{0} asset", total] : L["{0} assets", total])">@total</span>
+                </li>
+            }
+        </ul>
+    </section>
+</div>

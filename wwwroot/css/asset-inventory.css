@@ -159,7 +159,7 @@
 .ar-copy[data-copied] .ar-copy-default { opacity: 0; transform: scale(.85); }
 .ar-copy[data-copied] .ar-copy-success { opacity: 1; transform: none; }
 @media (hover: hover) and (pointer: fine) {
-  .ar-copy:not(:focus-visible), .ar-check-cell input:not(:checked, :indeterminate, :focus-visible) { opacity: 0; pointer-events: none; }
+  .ar-table .ar-copy:not(:focus-visible), .ar-check-cell input:not(:checked, :indeterminate, :focus-visible) { opacity: 0; pointer-events: none; }
   .ar-table:hover [data-ar-select-all], .ar-table tr:hover :is([data-ar-select], .ar-copy) { opacity: 1; pointer-events: auto; }
 }
 .ar-avatar { box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%; font-size: 11px; font-weight: 700; }

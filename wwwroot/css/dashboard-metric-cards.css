@@ -1,9 +1,9 @@
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid {
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
     gap: 12px;
 }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > .appraisal-metric {
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > .appraisal-metric {
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -23,26 +23,26 @@
     text-decoration: none;
     font: inherit;
 }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > :is(a, button).appraisal-metric {
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > :is(a, button).appraisal-metric {
     cursor: pointer;
     transition: border-color 200ms ease-out, box-shadow 200ms ease-out, transform 200ms ease-out;
 }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > :is(a, button).appraisal-metric[data-metric-pressed] {
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > :is(a, button).appraisal-metric[data-metric-pressed] {
     border-color: var(--dash-blue);
     box-shadow: inset 0 0 0 1px var(--dash-blue);
 }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > :is(a, button).appraisal-metric:focus-visible {
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > :is(a, button).appraisal-metric:focus-visible {
     outline: 2px solid var(--dash-blue-dark);
     outline-offset: 3px;
 }
 @media (hover: hover) {
-    :is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > :is(a, button).appraisal-metric:hover {
+    :is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > :is(a, button).appraisal-metric:hover {
         border-color: var(--dash-blue);
         transform: translateY(-2px);
     }
 }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > :is(a, button).appraisal-metric:active { transform: scale(.97); }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric .appraisal-metric-icon {
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > :is(a, button).appraisal-metric:active { transform: scale(.97); }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric .appraisal-metric-icon {
     display: grid;
     place-items: center;
     flex: 0 0 38px;
@@ -55,12 +55,12 @@
     background: var(--dash-blue-soft);
     color: var(--dash-blue-dark);
 }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-icon svg { width: 18px; height: 18px; }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric :is([data-tone="DRAFT"], [data-tone="draft"], [data-kpi-status="draft"]) { background: light-dark(#f1f3f7, var(--appearance-dark-subtle, #252e3d)); color: var(--dash-muted); }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) :is(.appraisal-metric[data-tone="met"] .appraisal-metric-icon, .appraisal-metric .appraisal-metric-icon:is([data-tone="met"], [data-tone="CLOSED"], [data-tone="released"], [data-kpi-status="met"])) { background: light-dark(#dcf2e8, color-mix(in srgb, #dcf2e8 12%, #161d29)); color: light-dark(#185c43, color-mix(in srgb, #185c43 29%, #edf1f8)); }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-copy { display: flex; flex-direction: column; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric .appraisal-metric-label { order: -1; color: var(--dash-muted); font-size: 12px; font-weight: 600; line-height: 1.25; }
-:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric strong { margin: 0; color: var(--dash-ink); font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-icon svg { width: 18px; height: 18px; }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric :is([data-tone="DRAFT"], [data-tone="draft"], [data-kpi-status="draft"]) { background: light-dark(#f1f3f7, var(--appearance-dark-subtle, #252e3d)); color: var(--dash-muted); }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) :is(.appraisal-metric[data-tone="met"] .appraisal-metric-icon, .appraisal-metric .appraisal-metric-icon:is([data-tone="met"], [data-tone="CLOSED"], [data-tone="released"], [data-kpi-status="met"])) { background: light-dark(#dcf2e8, color-mix(in srgb, #dcf2e8 12%, #161d29)); color: light-dark(#185c43, color-mix(in srgb, #185c43 29%, #edf1f8)); }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-copy { display: flex; flex-direction: column; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric .appraisal-metric-label { order: -1; color: var(--dash-muted); font-size: 12px; font-weight: 600; line-height: 1.25; }
+:is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric strong { margin: 0; color: var(--dash-ink); font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
-    :is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page) .appraisal-metric-grid > :is(a, button).appraisal-metric { transform: none; transition: none; }
+    :is(.kpi-appraisal-page, .directory-ui, .asset-assignment-page, .asset-maintenance-page, .clearance-register-page, .asset-settings-page) .appraisal-metric-grid > :is(a, button).appraisal-metric { transform: none; transition: none; }
 }

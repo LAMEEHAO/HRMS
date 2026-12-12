@@ -345,8 +345,9 @@
   border-top: 1px solid var(--dash-border);
 }
 .asset-danger-button {
-  border-color: var(--asset-danger) !important;
-  background: var(--asset-danger) !important;
+  /* Asset dialogs can sit outside the asset page that defines this token. */
+  border-color: var(--asset-danger, #b94b4b) !important;
+  background: var(--asset-danger, #b94b4b) !important;
   color: #fff !important;
 }
 .asset-danger-button:hover {
@@ -910,6 +911,78 @@ a.asset-name:hover {
 .asset-create-content [data-asset-action-panel] .company-form-grid :is(input, select) { height: 46px; }
 .asset-create-content [data-asset-action-panel] .company-validation-summary { font-size: 13px; }
 .asset-create-content [data-asset-action-panel] [aria-busy="true"] { cursor: progress; }
+
+.asset-panel.asset-lifecycle-actions {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 12px;
+}
+.asset-lifecycle-heading {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.asset-lifecycle-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--dash-blue-soft);
+  color: var(--dash-blue-dark);
+}
+.asset-lifecycle-icon svg { width: 20px; height: 20px; }
+.asset-lifecycle-heading h2 { margin: 0; font-size: 18px; }
+.asset-lifecycle-heading p, .asset-lifecycle-hint {
+  margin: 4px 0 0;
+  color: var(--dash-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.asset-lifecycle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dash-border);
+}
+.asset-lifecycle-controls .asset-lifecycle-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  background: var(--dash-surface);
+  color: var(--dash-blue-dark);
+  font-size: 14px;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.asset-lifecycle-controls .asset-lifecycle-button:hover { background: var(--dash-blue-soft); }
+.asset-lifecycle-button:focus-visible { outline: 2px solid var(--dash-blue-dark); outline-offset: 2px; }
+.asset-lifecycle-controls .asset-lifecycle-remove { color: light-dark(#a52c25, #ffb4aa); }
+.asset-lifecycle-controls .asset-lifecycle-remove:hover { background: light-dark(#fff0ef, #39282c); }
+.asset-lifecycle-button svg, .asset-lifecycle-hint svg { width: 16px; height: 16px; flex: none; }
+.asset-lifecycle-hint {
+  display: flex;
+  align-items: baseline;
+  flex: 1 0 100%;
+  gap: 8px;
+  margin: 0;
+}
+.asset-lifecycle-hint svg { align-self: start; margin-top: 3px; }
+@media (max-width: 639px) {
+  .asset-panel.asset-lifecycle-actions { padding: 16px; }
+  .asset-lifecycle-controls > .asset-lifecycle-button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .asset-lifecycle-controls .asset-lifecycle-button { transition: none; }
+}
 .asset-picker { display: grid; gap: 16px; }
 .asset-picker-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .asset-picker-search input {

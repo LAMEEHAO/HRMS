@@ -39,7 +39,6 @@
         var tabLabel = status switch
         {
             "" => L["All"].Value,
-            "UNDER_MAINTENANCE" => L["Under maintenance"].Value,
             _ => HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)
         };
         var count = status.Length == 0 ? Model.Counts.Values.Sum() : Model.Counts.GetValueOrDefault(status);
@@ -147,7 +146,7 @@
                     @foreach (var asset in Model.Rows)
                     {
                         var statusAction = canEdit && CanChangeStatus(asset.Status);
-                        var statusLabel = asset.Status == "UNDER_MAINTENANCE" ? L["Under maintenance"].Value : HrmsLogin.Pages.Dashboard.AssetsModel.Label(asset.Status);
+                        var statusLabel = HrmsLogin.Pages.Dashboard.AssetsModel.Label(asset.Status);
                         var expired = asset.WarrantyExpiryDate < Model.Today;
                         var warranty = asset.WarrantyExpiryDate.HasValue
                             ? L["Warranty ends {0}", asset.WarrantyExpiryDate.Value.ToString("dd MMM yyyy")].Value : "";
@@ -195,21 +194,16 @@
                                 }
                                 else
                                 {
-                                    <div class="ar-unassigned ar-muted">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <circle cx="12" cy="8" r="3" /><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2" />
-                                        </svg>
-                                        <span>@L["Unassigned"]</span>
-                                    </div>
+                                    @await Html.PartialAsync("/Pages/Dashboard/_AssetUnassigned.cshtml")
                                 }
                             </td>
                             <td><span class="ar-status" data-tone="@asset.Status"><span class="ar-dot" aria-hidden="true"></span>@statusLabel</span></td>
                             <td class="ar-actions-cell">
                                 <div class="ar-row-actions">
-                                    <a class="ar-control" data-ar-view href="@Model.Link("assets", "view", asset.Id)" data-asset-create-open="@L["View details"]" data-smooth-navigation="off" aria-haspopup="dialog" aria-label="@L["View {0}", asset.Name]">@L["View"]</a>
+                                    <a class="ar-control" data-ar-view href="@Model.Link("assets", "view", asset.Id)" data-asset-create-open="@L["View details"]" data-asset-detail-open data-smooth-navigation="off" aria-haspopup="dialog" aria-label="@L["View {0}", asset.Name]">@L["View"]</a>
                                     <button type="button" class="ar-control ar-more" popovertarget="ar-menu-@asset.Id" aria-label="@L["More actions for {0}", asset.Name]" hidden>@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
                                     <div class="ar-menu" popover id="ar-menu-@asset.Id">
-                                        <a href="@Model.Link("assets", "view", asset.Id)" data-asset-create-open="@L["View details"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["View details"]</a>
+                                        <a href="@Model.Link("assets", "view", asset.Id)" data-asset-create-open="@L["View details"]" data-asset-detail-open data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["View details"]</a>
                                         @if (canEdit) { <a href="@Model.Link("assets", "edit", asset.Id)" data-asset-create-open="@L["Edit"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "draft") @L["Edit"]</a> }
                                         @if (canAssign && asset.Status == "AVAILABLE")
                                         {

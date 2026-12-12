@@ -53,10 +53,11 @@ test('details expose only their own workflow and master lifecycle actions live i
   assert.match(details,/Model.Section == "assets" && Model.Can\("assets", "edit"\)/);
   for(const mode of ['AVAILABLE','ASSIGNED']) assert.match(details,new RegExp(`Model.Section == "asset-assignments" && Model.Detail.Status == "${mode}"`));
   assert.match(details,/Model.Section == "asset-maintenance" && Model.Detail.Status/);
-  assert.doesNotMatch(details,/Change condition \/ retire|Remove asset|Remove unused asset/);
+  assert.doesNotMatch(details,/Change status|Remove asset|Remove unused asset/);
   const lifecycle=view.slice(view.indexOf('@if(Model.Section=="assets" && Model.Mode=="edit"'),view.indexOf('@if (Model.Detail != null && Model.Mode == "view")'));
   assert.match(lifecycle,/Model.Can\("assets","edit"\)/);
   assert.match(lifecycle,/Model.Can\("assets","delete"\)/);
   assert.match(lifecycle,/Model.Detail.Status is not \("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED"\)/);
-  assert.match(lifecycle,/Change condition \/ retire/);
+  assert.match(lifecycle,/data-asset-create-open=".*Change status/);
+  assert.match(lifecycle,/data-asset-dialog-step=".*Change status/);
 });

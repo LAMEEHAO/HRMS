@@ -1,6 +1,8 @@
 @model HrmsLogin.Pages.Dashboard.AssetsModel
 @{
-    var editing = Model.Mode != null && Model.Mode != "view";
+     var editing = Model.Mode != null && Model.Mode != "view";
+     var deactivating = Model.Section == "asset-setup" && Model.Mode == "category" && Model.DeactivateCategory;
+     var backToDetails = Model.AssetModal && Model.Section == "assets" && Model.Mode == "edit" && Model.ReturnToDetails;
 }
 <div data-asset-action-panel>
 @if (editing)
@@ -18,11 +20,24 @@
         </header>
         <form method="post" class="company-form" data-asset-create-form="@(Model.AssetModal ? "" : null)"
                 asp-page="/Dashboard/Assets" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section"
-                asp-route-mode="@Model.Mode" asp-route-id="@Model.Detail?.Id" asp-route-assetModal="@(Model.AssetModal ? true : (bool?)null)">
+                asp-route-mode="@Model.Mode" asp-route-id="@Model.Detail?.Id" asp-route-assetModal="@(Model.AssetModal ? true : (bool?)null)"
+                asp-route-deactivateCategory="@(deactivating ? true : (bool?)null)"
+                asp-route-returnToDetails="@(backToDetails ? true : (bool?)null)">
             <input asp-for="Input.Id" type="hidden" /><input asp-for="Input.RowVersion" type="hidden" />
             <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
             <div class="company-form-grid">
-                @if (Model.Mode == "category")
+                @if (deactivating)
+                {
+                    <input asp-for="Input.Name" type="hidden" />
+                    <div class="span-two asset-confirmation">
+                        <span aria-hidden="true">!</span>
+                        <div>
+                            <strong>@L["Deactivate {0}?", Model.Input.Name]</strong>
+                            <p>@L["You can no longer select this category for new assets. Existing assets keep their category."]</p>
+                        </div>
+                    </div>
+                }
+                else if (Model.Mode == "category")
                 {
                     <label><span>@L["Category name *"]</span><input asp-for="Input.Name" maxlength="100" required /></label>
                     <label class="asset-check"><input asp-for="Input.IsActive" /><span>@L["Active — available when adding assets"]</span></label>
@@ -94,29 +109,61 @@
                                                                                                                                                                                            rows="3" required="@(Model.Mode is "maintain" or "status")"></textarea></label>
                                 }
                             </div>
-                            <div class="asset-actions asset-form-actions"><a class="dashboard-button company-cancel-button"
-                                                                                 href="@Model.Link(Model.Section)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@L["Cancel"]</a><button type="submit"
-                                                                                class="dashboard-button @(Model.Mode is "archive" or "delete-category"?"asset-danger-button":"company-primary-button")">@(Model.Mode == "assign" ? L["Assign asset"] : Model.Mode == "return" ? L["Record return"] : Model.Mode == "archive" ||
+                            <div class="asset-actions asset-form-actions">
+                                @if (backToDetails)
+                                {
+                                    <a class="dashboard-button company-cancel-button" href="@Model.Link("assets", "view", Model.Detail?.Id ?? Model.Input.Id)"
+                                       data-asset-dialog-step="@L["View details"]" data-asset-detail-open data-smooth-navigation="off">
+                                        @await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Back to asset details"]
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@L["Cancel"]</a>
+                                }
+                                <button type="submit"
+                                                                                class="dashboard-button @(Model.Mode is "archive" or "delete-category"?"asset-danger-button":"company-primary-button")">@(deactivating ? L["Deactivate"] : Model.Mode == "assign" ? L["Assign asset"] : Model.Mode == "return" ? L["Record return"] : Model.Mode == "archive" ||
                                                                                 Model.Mode == "delete-category" ? L["Remove record"] : L["Save changes"])</button></div>
                             </form>
                         </section>
                     }
                     @if(Model.Section=="assets" && Model.Mode=="edit" && Model.Detail!=null)
                     {
-                        <section class="content-card asset-panel asset-lifecycle-actions" aria-label="@L["Asset lifecycle actions"]">
-                            <header class="asset-section-heading"><div><span>@L["Asset lifecycle"]</span><h2>@L["Condition & retirement"]</h2><p>@L["Save your edits before opening a lifecycle action. Each action is validated and recorded separately."]</p></div></header>
-                            <div class="asset-actions">
+                        <section class="content-card asset-panel asset-lifecycle-actions" aria-labelledby="asset-status-heading">
+                            <header class="asset-lifecycle-heading">
+                                <span class="asset-lifecycle-icon">@await Html.PartialAsync("_CorporateKpiIcon", "wrench")</span>
+                                <div>
+                                    <h2 id="asset-status-heading">@L["Asset status"]</h2>
+                                    <p>@L["Mark this asset as damaged, lost, or retired. Save any changes above before updating its status."]</p>
+                                </div>
+                            </header>
+                            <div class="asset-lifecycle-controls">
                                 @if(Model.Detail.Status is not ("ASSIGNED" or "UNDER_MAINTENANCE" or "DISPOSED") && Model.Can("assets","edit"))
                                 {
-                                    <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","status",Model.Detail.Id)">@L["Change condition / retire"]</a>
+                                    <a class="dashboard-button asset-lifecycle-button" href="@Model.Link("assets","status",Model.Detail.Id)"
+                                       data-asset-create-open="@(Model.AssetModal ? null : L["Change status"].Value)"
+                                       data-asset-dialog-step="@(Model.AssetModal ? L["Change status"].Value : null)"
+                                       data-smooth-navigation="off" aria-haspopup="dialog">
+                                        <span>@L["Change status"]</span>
+                                        @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
+                                    </a>
                                 }
                                 else
                                 {
-                                    <p class="ms-field-hint">@L["Return assigned assets or close maintenance before changing their condition. Disposed assets cannot change status."]</p>
+                                    <p class="asset-lifecycle-hint">
+                                        @await Html.PartialAsync("_CorporateKpiIcon", "info")
+                                        <span>@L["Return assigned assets or close maintenance before changing their condition. Disposed assets cannot change status."]</span>
+                                    </p>
                                 }
                                 @if(Model.Can("assets","delete") && !Model.HasAssetActivity && Model.History.Count==0 && Model.Maintenance.Count==0)
                                 {
-                                    <a class="dashboard-button company-cancel-button" href="@Model.Link("assets","archive",Model.Detail.Id)">@L["Remove unused asset"]</a>
+                                    <a class="dashboard-button asset-lifecycle-button asset-lifecycle-remove" href="@Model.Link("assets","archive",Model.Detail.Id)"
+                                       data-asset-create-open="@(Model.AssetModal ? null : L["Remove unused asset"].Value)"
+                                       data-asset-dialog-step="@(Model.AssetModal ? L["Remove unused asset"].Value : null)"
+                                       data-asset-dialog-compact data-smooth-navigation="off" aria-haspopup="dialog">
+                                        @await Html.PartialAsync("_CorporateKpiIcon", "trash")
+                                        <span>@L["Remove unused asset"]</span>
+                                    </a>
                                 }
                             </div>
                         </section>

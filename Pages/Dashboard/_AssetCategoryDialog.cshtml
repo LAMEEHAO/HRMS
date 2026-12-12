@@ -1,0 +1,66 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@{
+    var creating = Model.Input.Id == 0;
+    var deactivating = Model.DeactivateCategory && !creating;
+    var removingAsset = Model.Mode == "archive";
+    var removingCategory = Model.Mode == "delete-category";
+    var removing = removingAsset || removingCategory;
+}
+<form method="post" class="asset-category-form" data-asset-create-form
+      asp-page="/Dashboard/Assets" asp-route-roleDashboard="@Model.Definition.Slug" asp-route-section="@Model.Section"
+      asp-route-mode="@Model.Mode" asp-route-id="@(removing ? Model.Input.Id : (long?)null)"
+      asp-route-assetModal="true" asp-route-deactivateCategory="@(deactivating ? true : (bool?)null)">
+    <input asp-for="Input.Id" type="hidden" />
+    <input asp-for="Input.RowVersion" type="hidden" />
+    <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
+    @if (removingAsset)
+    {
+        <div class="asset-category-confirmation" data-asset-confirmation>
+            <span class="asset-category-confirm-icon">@await Html.PartialAsync("_CorporateKpiIcon", "trash")</span>
+            <h3>@L["Remove unused asset?"]</h3>
+            <p>@L["This asset will be removed from active lists. Its record will be retained."]</p>
+            @if (Model.Detail is { } asset)
+            {
+                <div class="asset-category-context">
+                    <span>@await Html.PartialAsync("_CorporateKpiIcon", "tag")</span>
+                    <strong>@asset.Name · @asset.Code</strong>
+                </div>
+            }
+        </div>
+    }
+    else if (deactivating || removingCategory)
+    {
+        <div class="asset-category-confirmation" data-category-confirmation>
+            <span class="asset-category-confirm-icon">@await Html.PartialAsync("_CorporateKpiIcon", removingCategory ? "trash" : "pause")</span>
+            <h3>@(removingCategory ? L["Remove category?"] : L["Deactivate category?"])</h3>
+            <p>@(removingCategory ? L["This category will be removed from active lists. Categories with asset history can only be deactivated."] : L["You can no longer select this category for new assets. Existing assets keep their category."])</p>
+            <input asp-for="Input.Name" type="hidden" />
+            <div class="asset-category-context">
+                <span>@await Html.PartialAsync("_CorporateKpiIcon", "tag")</span>
+                <strong>@Model.Input.Name</strong>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="asset-category-fields">
+            <label class="asset-category-name">
+                <span>@L["Category name"] <span aria-hidden="true">*</span></span>
+                <input asp-for="Input.Name" maxlength="100" required />
+                <span asp-validation-for="Input.Name"></span>
+            </label>
+            <label class="asset-category-active">
+                <span><strong>@L["Active"]</strong><small>@L["Available when adding assets"]</small></span>
+                <input asp-for="Input.IsActive" />
+            </label>
+        </div>
+    }
+    <div class="asset-category-actions">
+        <button type="button" class="dashboard-button company-cancel-button" data-asset-create-close
+                data-asset-initial-focus="@(deactivating || removing ? "true" : null)">@L["Cancel"]</button>
+        <button type="submit" class="dashboard-button @(removing ? "asset-danger-button" : "company-primary-button")">
+            <span data-asset-create-idle>@(removing ? L["Remove"] : deactivating ? L["Deactivate"] : creating ? L["Add category"] : L["Save changes"])</span>
+            <span data-asset-create-saving hidden>@L["Saving…"]</span>
+        </button>
+    </div>
+</form>

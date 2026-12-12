@@ -163,10 +163,10 @@
                             </td>
                             <td class="ar-actions-cell">
                                 <div class="ar-row-actions">
-                                    <a class="ar-control" href="@detailUrl" data-asset-create-open="@L["Asset details"]" data-smooth-navigation="off" aria-haspopup="dialog" aria-label="@L["View asset details for {0}", row.AssetName]">@L["View"]</a>
+                                    <a class="ar-control" href="@detailUrl" data-asset-create-open="@L["View details"]" data-asset-detail-open data-smooth-navigation="off" aria-haspopup="dialog" aria-label="@L["View asset details for {0}", row.AssetName]">@L["View"]</a>
                                     <button type="button" class="ar-control ar-more" popovertarget="@menuId" aria-label="@L["More actions for {0}", row.AssetName]" data-register-menu>@await Html.PartialAsync("_CorporateKpiIcon", "ellipsis")</button>
                                     <div class="ar-menu" id="@menuId" popover aria-label="@L["Assignment actions"]">
-                                        <a href="@detailUrl" data-asset-create-open="@L["Asset details"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Asset details"]</a>
+                                        <a href="@detailUrl" data-asset-create-open="@L["View details"]" data-asset-detail-open data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "eye") @L["Asset details"]</a>
                                         @if (!returned && row.AssetStatus == "ASSIGNED" && canReturn)
                                         {
                                             <a href="@Model.Link(Model.Section, "return", entry.AssetId)">@await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["Return asset"]</a>

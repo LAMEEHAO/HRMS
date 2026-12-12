@@ -18,11 +18,14 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     [BindProperty(SupportsGet=true)] public string Section {get;set;}="assets";
     [BindProperty(SupportsGet=true)] public string? Mode {get;set;}
     [BindProperty(SupportsGet=true)] public bool AssetModal { get; set; }
+    [BindProperty(SupportsGet=true)] public bool ReturnToDetails { get; set; }
+    [BindProperty(SupportsGet = true)] public bool DeactivateCategory { get; set; }
     [BindProperty(SupportsGet=true)] public bool ShowAssignmentHistory { get; set; }
     public bool HasAssetActivity { get; private set; }
-    private bool IsRegisterActionModal => AssetModal && (Section == "assets" && Mode is ("view" or "edit" or "status")
+    private bool IsRegisterActionModal => AssetModal && (Section == "assets" && Mode is ("view" or "edit" or "status" or "archive")
         || Section == "asset-assignments" && Mode is ("view" or "assign")
-        || Section == "asset-maintenance" && Mode == "maintain");
+        || Section == "asset-maintenance" && Mode == "maintain"
+        || Section == "asset-setup" && Mode is ("category" or "delete-category"));
     private bool IsAssetPickerModal => AssetModal && Section is ("asset-assignments" or "asset-maintenance") && ChooseAsset && Mode is null;
     private bool IsCreateModal => AssetModal && Section == "assets" && Mode == "create";
     [BindProperty(SupportsGet=true)] public string? Search {get;set;}
@@ -78,7 +81,9 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public List<TimelineRow> Timeline {get;private set;}=[];
     public Dictionary<string,int> Counts {get;private set;}=[];
     public List<ChoiceCount> CategoryCounts {get;private set;}=[];
+    public HashSet<long> CategoriesWithHistory { get; private set; } = [];
     public CompanyAsset? Detail {get;private set;}
+    public DetailCustodian? Custodian { get; private set; }
     public int Count {get;private set;}
     public bool IsInventoryRegister => Section == "assets" && Mode is null && !ChooseAsset;
     public bool IsAssignmentRegister => Section == "asset-assignments" && Mode is null && !ChooseAsset;
@@ -93,6 +98,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public string Currency {get;private set;}="";
     public sealed record Choice(long Id,string Label);
     public sealed record ChoiceCount(long Id,string Label,int Count);
+    public sealed record DetailCustodian(string Name, string? PhotoUrl);
     public sealed record TimelineRow(DateTimeOffset At,string Text);
     public sealed class AssetRow
     {
@@ -124,7 +130,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public async Task<IActionResult> OnGetAsync(string roleDashboard,long? id,CancellationToken ct)
     {
         if(!await InitializeAsync(ct))return Forbid();
-        if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode,id,AssetModal,ChooseAsset,Search,PageNumber,ShowAssignmentHistory,HistoryPage});
+        if(roleDashboard!=Definition.Slug)return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode,id,AssetModal,ChooseAsset,Search,PageNumber,ShowAssignmentHistory,HistoryPage,DeactivateCategory,ReturnToDetails});
         if(Mode is not (null or "view" or "create" or "edit" or "category" or "assign" or "return" or "maintain" or "start" or "complete" or "cancel" or "status" or "archive" or "delete-category"))return BadRequest();
         Input.Date=await time.GetTodayAsync(ct);
         if(id.HasValue)
@@ -133,7 +139,7 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
             {
                 var category=await db.Set<AssetCategory>().AsNoTracking().SingleOrDefaultAsync(c=>c.Id==id && c.CompanyId==service.CompanyId && c.DeletedAt==null,ct);
                 if(category==null)return NotFound();
-                Input.Id=category.Id;Input.Name=category.Name;Input.IsActive=category.IsActive;Input.RowVersion=Convert.ToBase64String(category.RowVersion);
+                Input.Id=category.Id;Input.Name=category.Name;Input.IsActive=category.IsActive && !(Mode == "category" && DeactivateCategory);Input.RowVersion=Convert.ToBase64String(category.RowVersion);
             }
             else
             {
@@ -185,13 +191,23 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if(!await InitializeAsync(ct) || !CanAction(Mode??""))return Forbid();
+        if (Section == "asset-setup" && Mode == "category" && DeactivateCategory)
+        {
+            if (Input.Id == 0) return BadRequest();
+            Input.IsActive = false;
+        }
         if (Mode == "create" && !IsCreateModal) return BadRequest();
         try
         {
+            if (Mode == "delete-category" && Input.Id == 0) return BadRequest();
             if(!ModelState.IsValid)throw new AssetRuleException(Loc.T("Review the highlighted fields."));
             var id=await service.SaveAsync(Section,Mode!,Input,ct);Message=Loc.T("Changes saved.");
             if (IsCreateModal || IsRegisterActionModal)
-                return new JsonResult(new { url = Link(Section, "view", id) });
+                return new JsonResult(new
+                {
+                    url = Section == "asset-setup" || Mode == "archive" ? Link(Section) : Link(Section, "view", id),
+                    showDetails = AssetModal && Section == "assets" && Mode == "edit" && ReturnToDetails
+                });
             return RedirectToPage(new{roleDashboard=Definition.Slug,Section,Mode=Section=="asset-setup" || Mode=="archive"?null:"view",id=Section=="asset-setup" || Mode=="archive"?(long?)null:id});
         }
         catch(UnauthorizedAccessException){return Forbid();}
@@ -208,12 +224,27 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
     private async Task<PartialViewResult> LoadRegisterActionModalAsync(CancellationToken ct)
     {
         Response.Headers.CacheControl = "private, no-store";
+        if (Mode == "archive" || Section == "asset-setup" && Mode is ("category" or "delete-category"))
+            return Partial("_AssetCategoryDialog", this);
         if (Mode == "view" && ShowAssignmentHistory && Detail != null)
         {
             await LoadAssignmentHistoryAsync(null, ct);
             return Partial("_AssetCustodyHistoryDialog", this);
         }
         if (Mode is "view" or "edit") await LoadAssetRecordOptionsAsync(ct);
+        if (Mode == "view" && Detail is { } viewedAsset)
+        {
+            Today = Input.Date;
+            var staff = db.Employees.AsNoTracking().Where(employee => employee.CompanyId == service.CompanyId);
+            if (_scope != null) staff = staff.Where(employee => _scope.Contains(employee.Id));
+            var unknownEmployee = Loc.T("Unknown employee");
+            Custodian = await (from assignment in db.Set<AssetAssignment>().AsNoTracking()
+                join employee in staff on assignment.EmployeeId equals employee.Id
+                where assignment.AssetId == viewedAsset.Id && assignment.ReturnDate == null
+                select new DetailCustodian(employee.FullName ?? employee.EmployeeNo ?? unknownEmployee, employee.PhotoUrl))
+                .FirstOrDefaultAsync(ct);
+            return Partial("_AssetDetailsDialog", this);
+        }
         if (Mode == "assign")
         {
             Employees = await db.Employees.AsNoTracking()
@@ -257,6 +288,13 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
             Employees=await staff.Where(e=>Mode!="assign" || e.IsActive).OrderBy(e=>e.FullName).Select(e=>new Choice(e.Id,e.EmployeeNo+" · "+e.FullName)).ToListAsync(ct);
             Counts=await assets.GroupBy(a=>a.Status).Select(g=>new {Status=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Status,g=>g.Count,ct);
             CategoryCounts=await (from a in assets join c in db.Set<AssetCategory>() on a.CategoryId equals c.Id group a by new { c.Id, c.Name } into g select new ChoiceCount(g.Key.Id,g.Key.Name,g.Count())).ToListAsync(ct);
+            if (Section == "asset-setup" && Can(Section, "delete"))
+            {
+                var categoryIds = Categories.Select(category => category.Id).ToArray();
+                CategoriesWithHistory = (await db.Set<CompanyAsset>().AsNoTracking()
+                    .Where(asset => categoryIds.Contains(asset.CategoryId)).Select(asset => asset.CategoryId)
+                    .Distinct().ToListAsync(ct)).ToHashSet();
+            }
         }
         if(!string.IsNullOrWhiteSpace(Search))assets=assets.Where(a=>a.Code.Contains(Search) || a.Name.Contains(Search) || (a.SerialNumber!=null && a.SerialNumber.Contains(Search)) || (a.PlateNumber!=null && a.PlateNumber.Contains(Search)));
         if(!string.IsNullOrWhiteSpace(Status))assets=assets.Where(a=>a.Status==Status);
@@ -372,7 +410,11 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
                 row.Asset.Code, row.Asset.Name, row.Asset.Status)).ToListAsync(ct);
     }
 
-    public string Link(string section,string? mode=null,long? id=null,string? status=null,long? category=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status,category})!;
+    public string Link(string section,string? mode=null,long? id=null,string? status=null,long? category=null,bool? returnToDetails=null)=>Url.Page("/Dashboard/Assets",new{roleDashboard=Definition.Slug,section,mode,id,status,category,returnToDetails})!;
+    public string DeactivateCategoryLink(long id) => Url.Page("/Dashboard/Assets", new
+    {
+        roleDashboard = Definition.Slug, Section, Mode = "category", id, deactivateCategory = true
+    })!;
     public string RegisterLink(string? filter = null, string? value = null, int page = 1)
     {
         var values = new Microsoft.AspNetCore.Routing.RouteValueDictionary(new
@@ -432,7 +474,8 @@ public sealed class AssetsModel(HrmsDbContext db,AssetService service,INavigatio
         }
         return label;
     }
-    public static string Label(string value)=>Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_',' ').ToLowerInvariant()));
+    public static string Label(string value) => value == "UNDER_MAINTENANCE" ? Loc.T("Under maintenance")
+        : Loc.T(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_',' ').ToLowerInvariant()));
     public static string StatusClass(string value)=>value switch
     {
         "AVAILABLE" or "COMPLETED"=>"is-positive",

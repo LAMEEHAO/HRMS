@@ -10,8 +10,10 @@
     var overview = Model.Section == "asset-dashboard";
     var editing = Model.Mode != null && Model.Mode != "view";
     var register = Model.IsInventoryRegister;
+    var assetEditor = Model.Section == "assets" && Model.Mode == "edit" && Model.Can("assets", "edit");
     var assignments = Model.IsAssignmentRegister;
     var maintenance = Model.IsMaintenanceRegister;
+    var settings = Model.Section == "asset-setup";
 }
 <link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/asset-registers.css" asp-append-version="true" />
@@ -20,18 +22,27 @@
     <link rel="stylesheet" href="~/css/asset-overview.css" asp-append-version="true" />
     <script src="~/js/asset-overview.js" asp-append-version="true" defer></script>
 }
-@if (register || assignments || maintenance)
+@if (register || assignments || maintenance || settings)
 {
     <link rel="stylesheet" href="~/css/asset-inventory.css" asp-append-version="true" />
+}
+@if (register || assignments)
+{
+    <link rel="stylesheet" href="~/css/asset-details-dialog.css" asp-append-version="true" />
 }
 @if (register)
 {
     <script src="~/js/asset-inventory.js" asp-append-version="true" defer></script>
 }
-@if (assignments || maintenance)
+@if (assignments || maintenance || settings)
 {
     <link rel="stylesheet" href="~/css/dashboard-metric-cards.css" asp-append-version="true" />
-    <script src="~/js/asset-assignments.js" asp-append-version="true" defer></script>
+    @if (!settings) { <script src="~/js/asset-assignments.js" asp-append-version="true" defer></script> }
+}
+@if (settings || register || assignments || assetEditor)
+{
+    <link rel="stylesheet" href="~/css/asset-settings.css" asp-append-version="true" />
+    @if (settings) { <script src="~/js/asset-settings.js" asp-append-version="true" defer></script> }
 }
 @if (maintenance)
 {
@@ -41,23 +52,29 @@
 {
     <link rel="stylesheet" href="~/css/asset-assignments.css" asp-append-version="true" />
 }
-@if (register || assignments || (Model.Section == "asset-maintenance" && Model.Can("asset-maintenance", "create")) || (overview && Model.Can("assets", "create")))
+@if (register || assetEditor || assignments || (settings && (Model.Can("asset-setup", "create") || Model.Can("asset-setup", "edit") || Model.Can("asset-setup", "delete"))) || (Model.Section == "asset-maintenance" && Model.Can("asset-maintenance", "create")) || (overview && Model.Can("assets", "create")))
 {
     <script src="~/js/asset-create-dialog.js" asp-append-version="true" defer></script>
-    <dialog class="asset-create-dialog" data-asset-create-dialog data-asset-create-url="@Model.Link("assets", "create")"
+    <dialog class="asset-create-dialog @(settings ? "asset-category-dialog" : null)" data-asset-create-dialog data-asset-create-url="@Model.Link("assets", "create")"
             aria-labelledby="asset-create-title">
         <header class="asset-create-header">
             <h2 id="asset-create-title">@L["Add asset"]</h2>
-            <button type="button" class="dashboard-button company-cancel-button" data-asset-create-close aria-label="@L["Close"]">
+            <button type="button" class="@(settings ? "asset-category-close" : "dashboard-button company-cancel-button")" data-asset-create-close aria-label="@L["Close"]">
                 @await Html.PartialAsync("_DirectoryIcon", "close")
             </button>
         </header>
         <p class="asset-create-notice" role="status" data-asset-create-notice
-           data-loading="@L["Loading details…"]" data-error="@L["Page could not open"]" data-save-error="@L["Could not save. Please retry."]" hidden></p>
+           data-loading="@L["Loading details…"]" data-error="@L["Page could not open"]" data-save-error="@L["Could not save. Please retry."]"
+           data-details-title="@L["View details"]" hidden></p>
+        @if (register || assignments)
+        {
+            <div class="asset-detail-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <div class="hrms-toast-region" data-asset-copy-toasts aria-label="@L["Status messages"]"></div>
+        }
         <div class="asset-create-content" data-asset-create-content></div>
     </dialog>
 }
-<div class="company-page setup-page asset-page @(overview ? "asset-overview" : null) @(register || assignments || maintenance ? "asset-inventory-page" : null) @(assignments ? "asset-assignment-page" : null) @(maintenance ? "asset-maintenance-page" : null)" data-asset-inventory="@(register ? "" : null)" data-assets-page>
+<div class="company-page setup-page asset-page @(overview ? "asset-overview" : null) @(register || assignments || maintenance || settings ? "asset-inventory-page" : null) @(assignments ? "asset-assignment-page" : null) @(maintenance ? "asset-maintenance-page" : null) @(settings ? "asset-settings-page" : null)" data-asset-inventory="@(register ? "" : null)" data-assets-page>
     <nav class="breadcrumb"><a asp-page="/Dashboard/Role"
                                    asp-route-roleDashboard="@role">@L["Dashboard"]</a><span>›</span><span>@L["Asset Management"]</span><span>›</span><strong>@Model.Title</strong></nav>
         <header class="page-heading company-page-heading asset-page-heading">
@@ -102,7 +119,7 @@
                         @if (Model.Section == "asset-setup" && Model.Can("asset-setup", "create"))
                         {
                             <a
-                                class="dashboard-button company-primary-button" href="@Model.Link("asset-setup","category")">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add category"]</a>
+                                class="dashboard-button company-primary-button" href="@Model.Link("asset-setup","category")" data-asset-create-open="@L["Add category"]" data-smooth-navigation="off" aria-haspopup="dialog">@await Html.PartialAsync("_CorporateKpiIcon", "plus") @L["Add category"]</a>
                             }
                         }
                     </div>
@@ -119,70 +136,9 @@
                 {
                     <partial name="_AssetActionPanels" model="Model" />
                 }
-                                                @if (Model.Section == "asset-setup")
-                                                {
-                                                    <section class="content-card asset-panel">
-                                                        <header class="asset-section-heading">
-                                                            <div><span>@L["Company configuration"]</span>
-                                                                <h2>@L["Asset categories"]</h2>
-                                                                <p>@L["Deactivate categories you no longer use. Existing records keep their category."]</p>
-                                                            </div><small>@L["{0} total", Model.Categories.Count]</small>
-                                                        </header>
-                                                        <div class="company-table-wrap">
-                                                            <table class="company-table asset-setup-table">
-                                                                <thead>
-                                                                    <tr>
-                                                                        <th>@L["Category"]</th>
-                                                                        <th>@L["Status"]</th>
-                                                                        <th>@L["Actions"]</th>
-                                                                    </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                    @foreach (var c in Model.Categories)
-                                                                    {
-                                                                        <tr>
-                                                                            <td><strong>@c.Name</strong></td>
-                                                                            <td><span
-                                                                                class="asset-status @(c.IsActive?"is-positive":"is-neutral")"><i></i>@(c.IsActive? L["Active"] : L["Inactive"])</span>
-                                                                            </td>
-                                                                            <td class="asset-action-cell">
-                                                                                <div class="asset-inline-actions">@if(Model.Access.CanEdit){
-                                                                                    <a class="asset-text-action"
-                                                                                       href="@Model.Link("asset-setup","category",c.Id)">@L["Edit"]</a>
-                                                                                }
-                                                                                @if (Model.Access.CanDelete)
-                                                                                {
-                                                                                    <a
-                                                                                    class="asset-text-action danger"
-                                                                                    href="@Model.Link("asset-setup","delete-category",c.Id)">@L["Remove"]</a>
-                                                                                }
-                                                                            </div>
-                                                                        </td>
-                                                                    </tr>
-                                                                }
-                                                                @if (Model.Categories.Count == 0)
-                                                                {
-                                                                    <tr>
-                                                                        <td colspan="3">@L["Add a category to start registering assets."]</td>
-                                                                    </tr>
-                                                                }
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                </section>
-                                                <section class="content-card asset-panel">
-                                                    <header class="asset-section-heading">
-                                                        <div><span>@L["Lifecycle guide"]</span>
-                                                            <h2>@L["Asset statuses"]</h2>
-                                                            <p>@L["Statuses update through assignment, return, service and retirement actions."]</p>
-                                                        </div>
-                                                    </header>
-                                                    <div class="asset-status-guide">@foreach(var status in AssetService.Statuses){
-                                                        <span
-                                                        class="asset-status @HrmsLogin.Pages.Dashboard.AssetsModel.StatusClass(status)"><i></i>@HrmsLogin.Pages.Dashboard.AssetsModel.Label(status)</span>
-                                                    }
-                                                </div>
-                                            </section>
+                                        @if (settings)
+                                        {
+                                            <partial name="_AssetSettings" model="Model" />
                                         }
                                         else if (assignments)
                                         {

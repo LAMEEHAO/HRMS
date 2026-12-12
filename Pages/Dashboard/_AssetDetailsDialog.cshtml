@@ -1,0 +1,138 @@
+@model HrmsLogin.Pages.Dashboard.AssetsModel
+@using HrmsLogin.Pages.Dashboard
+@{
+    var asset = Model.Detail!;
+    var category = Model.Categories.FirstOrDefault(item => item.Id == asset.CategoryId)?.Name;
+    var site = Model.Branches.FirstOrDefault(item => item.Id == asset.BranchId)?.Label ?? L["Company inventory"].Value;
+    var location = string.Join(" · ", new[] { category, site }.Where(value => !string.IsNullOrWhiteSpace(value)));
+    var brand = string.Join(" ", new[] { asset.Brand, asset.Model }.Where(value => !string.IsNullOrWhiteSpace(value)));
+    var cost = asset.PurchaseCost is { } amount ? $"{Model.Currency} {amount:N2}" : null;
+    var expiry = asset.WarrantyExpiryDate?.ToString("dd MMM yyyy");
+    var expired = asset.WarrantyExpiryDate < Model.Today;
+    var warrantyTone = expiry == null ? "neutral" : expired ? "expired" : "active";
+    var warrantyLabel = expiry == null ? L["No warranty"] : expired ? L["Expired {0}", expiry] : L["Active until {0}", expiry];
+    var icon = (category ?? "").ToLowerInvariant() switch
+    {
+        var name when name.Contains("phone") || name.Contains("tablet") => "phone",
+        var name when name.Contains("laptop") || name.Contains("computer") => "laptop",
+        var name when name.Contains("vehicle") => "car",
+        var name when name.Contains("key") => "key",
+        var name when name.Contains("tool") => "wrench",
+        _ => "tag"
+    };
+    var custodian = Model.Custodian;
+    var photo = HrmsLogin.Services.ProfileImageService.SafeSource(custodian?.PhotoUrl);
+    var initials = custodian == null ? "" : string.Concat(custodian.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => char.ToUpperInvariant(word[0])));
+}
+<div class="asset-detail-panel" data-asset-action-panel data-asset-detail-panel>
+    <div class="asset-detail-body">
+        <div class="asset-detail-identity">
+            <span class="asset-detail-icon">@await Html.PartialAsync("_CorporateKpiIcon", icon)</span>
+            <div class="asset-detail-name">
+                <h3>@asset.Name</h3>
+                <div class="asset-detail-code"><code>@asset.Code</code>
+                    <button type="button" class="ar-copy asset-detail-copy" data-asset-copy="@asset.Code" data-copy-success="@L["Asset code copied"]"
+                            data-copy-error="@L["Could not copy"]" aria-label="@L["Copy code"]" title="@L["Copy code"]">
+                        <span class="ar-copy-default">@await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "copy")</span>
+                        <span class="ar-copy-success">@await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "check")</span>
+                    </button>
+                </div>
+            </div>
+            <div class="asset-detail-status">
+                <span class="asset-detail-pill" data-asset-tone="@asset.Status"><i aria-hidden="true"></i>@AssetsModel.Label(asset.Status)</span>
+                <small>@location</small>
+            </div>
+        </div>
+
+        <div class="asset-detail-highlights">
+            <div><span>@L["Warranty"]</span><strong data-warranty-tone="@warrantyTone">@warrantyLabel</strong></div>
+            @if (!Model.Scoped)
+            {
+                <div><span>@L["Purchase cost"]</span><strong>@(cost ?? L["Not recorded"].Value)</strong></div>
+            }
+            <div>
+                <span>@L["Assigned to"]</span>
+                <strong class="asset-detail-assignee">
+                    @if (custodian is null)
+                    {
+                        @await Html.PartialAsync("/Pages/Dashboard/_AssetUnassigned.cshtml")
+                    }
+                    else
+                    {
+                        <span class="asset-detail-avatar" aria-hidden="true">
+                            <span>@(initials.Length == 0 ? "?" : initials)</span>
+                            @if (photo is not null) { <img src="@photo" alt="" decoding="async" referrerpolicy="no-referrer" /> }
+                        </span>
+                        @custodian.Name
+                    }
+                </strong>
+            </div>
+        </div>
+
+        <div class="asset-detail-sections">
+            @if (!string.IsNullOrWhiteSpace(asset.SerialNumber) || brand.Length > 0 || !string.IsNullOrWhiteSpace(asset.PlateNumber))
+            {
+                <section>
+                    <h4>@await Html.PartialAsync("_CorporateKpiIcon", "badge") @L["Identification"]</h4>
+                    <dl>
+                        @if (!string.IsNullOrWhiteSpace(asset.SerialNumber))
+                        {
+                            <div><dt>@L["Serial number"]</dt><dd><span>@asset.SerialNumber</span>
+                                <button type="button" class="ar-copy asset-detail-copy" data-asset-copy="@asset.SerialNumber" data-copy-success="@L["Serial number copied"]"
+                                        data-copy-error="@L["Could not copy"]" aria-label="@L["Copy serial number"]" title="@L["Copy serial number"]">
+                                    <span class="ar-copy-default">@await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "copy")</span>
+                                    <span class="ar-copy-success">@await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "check")</span>
+                                </button></dd></div>
+                        }
+                        @if (brand.Length > 0) { <div><dt>@L["Brand / model"]</dt><dd>@brand</dd></div> }
+                        @if (!string.IsNullOrWhiteSpace(asset.PlateNumber)) { <div><dt>@L["Vehicle plate"]</dt><dd>@asset.PlateNumber</dd></div> }
+                    </dl>
+                </section>
+            }
+            @if (expiry != null || (!Model.Scoped && (asset.PurchaseDate.HasValue || cost != null)))
+            {
+                <section>
+                    <h4>@await Html.PartialAsync("_CorporateKpiIcon", "calendar") @L["Purchase and warranty"]</h4>
+                    <dl>
+                        @if (!Model.Scoped && asset.PurchaseDate is { } purchaseDate) { <div><dt>@L["Purchase date"]</dt><dd>@purchaseDate.ToString("dd MMM yyyy")</dd></div> }
+                        @if (!Model.Scoped && cost != null) { <div><dt>@L["Purchase cost"]</dt><dd>@cost</dd></div> }
+                        @if (expiry != null) { <div><dt>@L["Warranty expiry"]</dt><dd><span class="asset-detail-warranty" data-warranty-tone="@warrantyTone">@warrantyLabel</span></dd></div> }
+                    </dl>
+                </section>
+            }
+            <section>
+                <h4>@await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "building") @L["Location"]</h4>
+                <dl>
+                    @if (!string.IsNullOrWhiteSpace(category)) { <div><dt>@L["Category"]</dt><dd>@category</dd></div> }
+                    <div><dt>@L["Branch / site"]</dt><dd>@site</dd></div>
+                </dl>
+            </section>
+        </div>
+        @if (!Model.Scoped)
+        {
+            <section class="asset-detail-notes">
+                <h4>@L["Notes"]</h4>
+                <p class="@(string.IsNullOrWhiteSpace(asset.Notes) ? "is-empty" : null)">@(string.IsNullOrWhiteSpace(asset.Notes) ? L["No notes"].Value : asset.Notes)</p>
+            </section>
+        }
+    </div>
+    <footer class="asset-detail-footer">
+        <a class="dashboard-button company-cancel-button" href="@Model.AssignmentHistoryLink()" data-asset-dialog-step="@L["Assignment and return history"]" data-smooth-navigation="off">
+            @await Html.PartialAsync("_CorporateKpiIcon", "rotate-ccw") @L["View assignment history"]
+        </a>
+        @if (Model.Section == "asset-assignments" && asset.Status == "AVAILABLE" && Model.Can("asset-assignments", "create"))
+        {
+            <a class="dashboard-button company-primary-button" href="@Model.Link("asset-assignments", "assign", asset.Id)" data-asset-dialog-step="@L["Assign asset"]" data-smooth-navigation="off">@L["Assign asset"]</a>
+        }
+        @if (Model.Section == "asset-assignments" && asset.Status == "ASSIGNED" && Model.Can("asset-assignments", "edit"))
+        {
+            <a class="dashboard-button company-primary-button" href="@Model.Link("asset-assignments", "return", asset.Id)">@L["Return asset"]</a>
+        }
+        @if (Model.Section == "assets" && Model.Can("assets", "edit"))
+        {
+            <a class="dashboard-button company-primary-button" href="@Model.Link("assets", "edit", asset.Id, returnToDetails: true)" data-asset-dialog-step="@L["Edit asset"]" data-smooth-navigation="off">
+                @await Html.PartialAsync("/Pages/Dashboard/_DirectoryIcon.cshtml", "edit") @L["Edit asset"]
+            </a>
+        }
+    </footer>
+</div>

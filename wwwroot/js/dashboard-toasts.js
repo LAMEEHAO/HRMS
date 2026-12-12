@@ -5,13 +5,18 @@
     region.className = "hrms-toast-region";
     region.setAttribute("aria-label", t('Status messages'));
     document.body.appendChild(region);
-    const active = new Map();
+    const activeByRegion = new WeakMap();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    const show = ({ message, type = "info", title, action, actionLabel = t('Try again') } = {}) => {
+    const show = ({ message, type = "info", title, action, actionLabel = t('Try again'), target = region } = {}) => {
         message = String(message || "").trim();
         if (!message) return null;
         if (!["success", "error", "warning", "info"].includes(type)) type = "info";
+        let active = activeByRegion.get(target);
+        if (!active) {
+            active = new Map();
+            activeByRegion.set(target, active);
+        }
         const key = `${type}:${message}`;
         if (active.has(key)) return active.get(key);
         const toast = document.createElement("div");
@@ -85,7 +90,7 @@
         });
         toast.addEventListener("keydown", event => { if (event.key === "Escape") dismiss(); });
         toast.append(icon, copy, close);
-        region.appendChild(toast);
+        target.appendChild(toast);
         const handle = { dismiss };
         active.set(key, handle);
         // Limit the visible stack on small screens. Do not alter the notification inbox.
