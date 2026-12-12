@@ -4,10 +4,15 @@ public static class DashboardIconCatalog
 {
     public static string ForModule(string moduleCode, string? configuredIcon)
     {
-        // Existing installations share the legacy wallet default between both finance groups.
-        // Give Payroll its own calculation symbol without changing module records or custom icons.
-        if (moduleCode.Equals("PAYROLL", StringComparison.OrdinalIgnoreCase)
-            && (string.IsNullOrWhiteSpace(configuredIcon) || configuredIcon == "wallet")) return "calculator";
-        return string.IsNullOrWhiteSpace(configuredIcon) ? "settings" : configuredIcon;
+        var icon = string.IsNullOrWhiteSpace(configuredIcon) ? null : configuredIcon;
+        // Replace shared legacy defaults while preserving other configured icons.
+        return moduleCode.ToUpperInvariant() switch
+        {
+            "MY_SPACE" when icon is null or "people" => "personal-space",
+            "MY_TEAM" when icon is null or "people" => "team-structure",
+            "ACCOUNTING" when icon is null or "wallet" => "ledger",
+            "PAYROLL" when icon is null or "wallet" => "calculator",
+            _ => icon ?? "settings"
+        };
     }
 }

@@ -21,12 +21,20 @@
             empty.hidden = visible > 0;
         }
         search?.addEventListener('input', filterRows);
-        for (const button of filters) {
-            button.addEventListener('click', () => {
-                active = button.dataset.cycleFilter;
-                for (const filter of filters) filter.setAttribute('aria-pressed', String(filter === button));
-                filterRows();
-            });
+        function setFilter(value) {
+            active = value;
+            for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.cycleFilter === active));
+            filterRows();
+        }
+        for (const button of filters) button.addEventListener('click', () => setFilter(button.dataset.cycleFilter));
+
+        if (search) {
+            window.hrmsReturn?.registerFilters(participants, 'cycleParticipants',
+                () => ({ query: search.value, active }),
+                saved => {
+                    search.value = saved.query;
+                    setFilter(saved.active);
+                });
         }
 
         for (const trigger of participants.querySelectorAll('.cycle-more-actions')) {

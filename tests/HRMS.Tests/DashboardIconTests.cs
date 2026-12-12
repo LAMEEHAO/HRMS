@@ -13,7 +13,12 @@ public sealed class DashboardIconTests
     [InlineData("PAYSLIP_CLAIMS", "wallet", "wallet")]
     [InlineData("CUSTOM", "wallet", "wallet")]
     [InlineData("OTHER", null, "settings")]
-    public void Payroll_has_a_distinct_default_without_replacing_other_module_or_custom_icons(string module, string? saved, string expected)
+    [InlineData("MY_SPACE", "people", "personal-space")]
+    [InlineData("MY_TEAM", "people", "team-structure")]
+    [InlineData("ACCOUNTING", "wallet", "ledger")]
+    [InlineData("MY_TEAM", "calendar", "calendar")]
+    [InlineData("ACCOUNTING", null, "ledger")]
+    public void Modules_have_distinct_defaults_and_preserve_custom_icons(string module, string? saved, string expected)
         => Assert.Equal(expected, DashboardIconCatalog.ForModule(module, saved));
 
     [Fact]

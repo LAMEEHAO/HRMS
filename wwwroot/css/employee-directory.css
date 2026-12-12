@@ -838,3 +838,29 @@
 @media (prefers-reduced-motion: reduce) {
   #employee-login :is(.employee-login-resend .dashboard-button, .employee-login-disable) { transition: none; }
 }
+
+.directory-ui .directory-reporting-dialog {
+  width: min(1248px, calc(100% - 32px));
+  height: min(920px, calc(100dvh - 32px));
+}
+.directory-employee-dialog > iframe, .directory-reporting-skeleton { grid-area: 2 / 1; }
+.directory-employee-dialog > iframe[data-popup-suspended] { visibility: hidden; }
+.directory-reporting-skeleton:not([hidden]) {
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  place-content: center;
+  gap: 14px;
+  padding: 20px;
+  background: var(--dash-canvas);
+}
+.directory-reporting-skeleton span {
+  height: 88px;
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+  background: var(--dash-surface);
+  animation: directory-reporting-loading 900ms ease-in-out infinite alternate;
+}
+.directory-reporting-skeleton span:first-child { grid-column: 1 / -1; justify-self: center; width: 48%; }
+@keyframes directory-reporting-loading { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .directory-reporting-skeleton span { animation: none; } }

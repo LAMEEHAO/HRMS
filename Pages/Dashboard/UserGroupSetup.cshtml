@@ -197,7 +197,7 @@
                         <h2>@L["Members of {0}", selected.GroupName]</h2>
                         <small>@(Model.Members.Count == 1 ? L["{0} current member", Model.Members.Count] : L["{0} current members", Model.Members.Count])</small>
                     </div>
-                    <a class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
+                    <a data-dashboard-return class="ms-mini-button" asp-page="/Dashboard/UserGroupSetup"
                        asp-route-roleDashboard="@roleDashboard" asp-route-selectedId="@selected.Id">@L["← Back to group"]</a>
                 </header>
 

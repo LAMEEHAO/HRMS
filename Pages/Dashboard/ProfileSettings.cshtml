@@ -9,7 +9,7 @@
 }
 <div class="dashboard-enter profile-settings-page setup-page" data-profile-settings>
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">@L["My Profile"]</a><span>›</span><strong>@L["Profile settings"]</strong></nav>
-    <header class="page-heading company-page-heading"><div><span class="page-kicker">@L["Your account"]</span><h1>@L["Profile settings"]</h1><p>@L["Personalize your appearance and manage your password in one place."]</p></div><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">← @L["Back to My Profile"]</a></header>
+    <header class="page-heading company-page-heading"><div><span class="page-kicker">@L["Your account"]</span><h1>@L["Profile settings"]</h1><p>@L["Personalize your appearance and manage your password in one place."]</p></div><a data-dashboard-return class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">← @L["Back to My Profile"]</a></header>
     @if(Model.SuccessMessage is { } success){<div class="company-alert success" role="status"><span>✓</span><p>@success</p></div>}
     @if(Model.ErrorMessage is { } error){<div class="company-alert error" role="alert"><span>!</span><p>@error</p></div>}
     <nav class="profile-settings-jump" aria-label="@L["Settings sections"]"><a href="#profile-appearance">@L["Appearance"]</a><a href="#profile-security">@L["Security"]</a></nav>
@@ -41,5 +41,5 @@
             <footer><button class="dashboard-button company-primary-button" type="submit">@L["Change password"]</button></footer>
         </form>
     </section>
-    <footer class="profile-settings-bottom"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">← @L["Back to My Profile"]</a><span>@L["Display name and password are saved separately."]</span></footer>
+    <footer class="profile-settings-bottom"><a data-dashboard-return class="dashboard-button company-cancel-button" asp-page="/Dashboard/MyProfile" asp-route-roleDashboard="@role" asp-route-section="@Model.ProfileSection">← @L["Back to My Profile"]</a><span>@L["Display name and password are saved separately."]</span></footer>
 </div>

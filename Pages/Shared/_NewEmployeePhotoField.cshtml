@@ -12,7 +12,7 @@
     </div>
     <div class="new-photo-copy">
         <span class="new-photo-heading">@L["Employee profile picture"] <small class="new-photo-optional">(@L["optional"])</small></span>
-        <p class="new-photo-hint">@L["Upload and crop the employee's face photo (JPG, PNG or WebP · up to 5 MB). Saved together with the employee record."]</p>
+        <p class="new-photo-hint">@L["Add and crop a clear photo of the employee. Use JPG, PNG or WebP up to 5 MB."]</p>
         <div class="new-photo-actions">
             <button type="button" class="dashboard-button company-cancel-button picture-change-button" data-new-photo-open aria-haspopup="dialog" aria-controls="@dialogId" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -42,14 +42,14 @@
             </header>
             <div class="picture-dialog-body">
                 <label class="picture-file-label">@L["Choose an image"]<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-new-photo-picker /></label>
-                <small>@L["JPG, PNG or WebP · up to 5 MB · no animation. Your original file is not retained."]</small>
+                <small>@L["Use a still JPG, PNG or WebP up to 5 MB. Only the cropped photo is saved."]</small>
                 <div class="picture-workspace">
                     <div>
                         <div class="picture-crop-stage is-avatar" data-new-photo-stage>
                             <canvas width="512" height="512" data-new-photo-canvas aria-label="@L["Crop preview. Drag to position, or use the position sliders below."]"></canvas>
                             <p data-new-photo-placeholder>@L["Select an image to start"]</p>
                         </div>
-                        <p class="picture-drag-hint">@L["Drag the image to position it. Sliders also work with the keyboard."]</p>
+                        <p class="picture-drag-hint">@L["Drag the photo or use the sliders to move it. The sliders work with the keyboard."]</p>
                     </div>
                     <aside class="picture-controls">
                         <div class="picture-result">
@@ -65,7 +65,7 @@
                         </div>
                     </aside>
                 </div>
-                <p class="picture-save-note">@L["The cropped photo will be encrypted and saved when you submit this form."]</p>
+                <p class="picture-save-note">@L["The cropped photo is stored securely when you save the form."]</p>
                 <p class="picture-upload-status" data-new-photo-status role="status" aria-live="polite"></p>
             </div>
             <footer>

@@ -30,7 +30,7 @@
     <!-- Player Header Bar -->
     <div class="player-top-bar" aria-label="@L["Course Learning Header"]">
         <div class="player-header-left">
-            <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="player-back-btn" title="@L["Back to My Training"]" aria-label="@L["Back to My Training"]">
+            <a data-dashboard-return asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="player-back-btn" title="@L["Back to My Training"]" aria-label="@L["Back to My Training"]">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             </a>
             <h2 class="player-course-title">@Model.CourseData.Title</h2>
@@ -155,7 +155,7 @@
                             @L["This course is currently locked outside its availability window."]
                         }
                     </p>
-                    <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button primary">
+                    <a data-dashboard-return asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button primary">
                         @L["Back to My Training"]
                     </a>
                 </div>
@@ -373,7 +373,7 @@
                             }
                             else
                             {
-                                <a class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
+                                <a data-dashboard-return class="dashboard-button secondary" asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role">
                                     @L["Back to My Training"]
                                 </a>
                             }

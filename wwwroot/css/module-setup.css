@@ -130,7 +130,7 @@ html[data-theme="custom"] .module-setup-redesign {
     padding-inline-start: calc(8px + var(--ms-depth) * var(--ms-indent));
 }
 .module-setup-redesign .ms-tree-row:hover { background: light-dark(color-mix(in srgb, var(--ms-tint), white 45%), var(--appearance-dark-hover)); }
-.module-setup-redesign .ms-tree-row.selected { background: var(--ms-tint); box-shadow: inset 2px 0 var(--ms-primary); }
+.module-setup-redesign .ms-tree-row.selected { background: var(--ms-tint); box-shadow: inset 0 0 0 1px var(--dash-accent-border); }
 .module-setup-redesign .ms-tree-row.ancestor-hidden { opacity: 1; }
 .module-setup-redesign .ms-tree-item > .ms-tree-children { position: relative; }
 .module-setup-redesign .ms-tree-item > .ms-tree-children::before {

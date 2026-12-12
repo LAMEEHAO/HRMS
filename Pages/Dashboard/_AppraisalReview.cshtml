@@ -33,7 +33,7 @@
         _ => L["Review is read-only"]
     };
 }
-<div class="appraisal-toolbar"><a href="@Model.Link()" class="dashboard-button company-cancel-button">← @(personal ? L["Back to My Appraisal"] : L["Back to list"])</a>@if (!personal) { <span class="appraisal-badge">@AppraisalsModel.Label(d.State)</span> }</div>
+<div class="appraisal-toolbar"><a data-dashboard-return href="@Model.Link()" class="dashboard-button company-cancel-button">← @(personal ? L["Back to My Appraisal"] : L["Back to list"])</a>@if (!personal) { <span class="appraisal-badge">@AppraisalsModel.Label(d.State)</span> }</div>
 @if (personal)
 {
     @await Html.PartialAsync("_MyAppraisalProgress",

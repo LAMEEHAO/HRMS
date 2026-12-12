@@ -112,7 +112,7 @@
                             <div class="asset-actions asset-form-actions">
                                 @if (backToDetails)
                                 {
-                                    <a class="dashboard-button company-cancel-button" href="@Model.Link("assets", "view", Model.Detail?.Id ?? Model.Input.Id)"
+                                    <a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link("assets", "view", Model.Detail?.Id ?? Model.Input.Id)"
                                        data-asset-dialog-step="@L["View details"]" data-asset-detail-open data-smooth-navigation="off">
                                         @await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Back to asset details"]
                                     </a>
@@ -238,7 +238,7 @@
                                             @L["View assignment history"] @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")
                                         </a>
                                     }
-                                    <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@L["Back to list"]</a>
+                                    <a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@L["Back to list"]</a>
                                 </div>
                             </section>
                         }

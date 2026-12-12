@@ -90,29 +90,30 @@
         searchInput.addEventListener("input", applyFilters);
     }
 
-    filterButtons.forEach(function (btn) {
-        btn.addEventListener("click", function () {
-            activeFilter = (btn.getAttribute("data-tpl-filter") || "ALL").toUpperCase();
-            filterButtons.forEach(function (other) {
-                const selected = other === btn;
-                other.classList.toggle("is-active", selected);
-                other.setAttribute("aria-pressed", selected ? "true" : "false");
-            });
-            applyFilters();
+    function setFormat(format) {
+        activeFilter = format;
+        filterButtons.forEach(button => {
+            const selected = (button.dataset.tplFilter || "ALL").toUpperCase() === activeFilter;
+            button.classList.toggle("is-active", selected);
+            button.setAttribute("aria-pressed", String(selected));
         });
-    });
+        applyFilters();
+    }
 
-    if (resetFiltersBtn) {
-        resetFiltersBtn.addEventListener("click", function () {
-            if (searchInput) searchInput.value = "";
-            activeFilter = "ALL";
-            filterButtons.forEach(function (btn) {
-                const isAll = (btn.getAttribute("data-tpl-filter") || "").toUpperCase() === "ALL";
-                btn.classList.toggle("is-active", isAll);
-                btn.setAttribute("aria-pressed", isAll ? "true" : "false");
+    filterButtons.forEach(button => {
+        button.addEventListener("click", () => setFormat((button.dataset.tplFilter || "ALL").toUpperCase()));
+    });
+    resetFiltersBtn?.addEventListener("click", () => {
+        if (searchInput) searchInput.value = "";
+        setFormat("ALL");
+    });
+    if (searchInput) {
+        window.hrmsReturn?.registerFilters(searchInput, "offerTemplateFilters",
+            () => ({ query: searchInput.value, format: activeFilter }),
+            state => {
+                searchInput.value = state.query;
+                setFormat(state.format);
             });
-            applyFilters();
-        });
     }
 
     // Card more-actions popover ------------------------------------------

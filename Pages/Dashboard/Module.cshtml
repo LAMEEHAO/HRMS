@@ -32,7 +32,7 @@
         <span class="placeholder-kicker">@(deferredAppraisal?L["Not available yet"]:L["Module page prepared"])</span>
         <h2>@L[Model.Module.Item.Title]</h2>
         <p>@(deferredAppraisal?L["Use the available goals, self-assessment and assigned manager review pages. Peer and 360° reviews require a separate review design and are deferred."]:L["The navigation, authentication and role access boundary are active. Business forms, tables and workflows can be added here later without changing the dashboard structure."])</p>
-        <a class="dashboard-button primary" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Back to dashboard"]</a>
+        <a data-dashboard-return class="dashboard-button primary" asp-page="/Dashboard/Role" asp-route-roleDashboard="@Model.Definition.Slug">@L["Back to dashboard"]</a>
     </section>
 
     <section class="content-card related-pages-card">

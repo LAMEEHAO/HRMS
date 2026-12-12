@@ -259,6 +259,9 @@
     let navigationSequence = 0;
     let pendingNavigationUrl = null;
     let scrollStateQueued = false;
+    let restoringHistory = false;
+    const scrolledElements = new Set();
+    const initialScroll = window.history.state?.scroll;
     let navigationNotice = null;
 
     const clearNavigationNotice = () => {
@@ -338,25 +341,43 @@
 
     const captureScrollState = () => {
         const elements = {};
-        document.querySelectorAll("[data-smooth-scroll-key]").forEach((element) => {
+        document.querySelectorAll("[data-smooth-scroll-key]").forEach(element => {
             const key = element.dataset.smoothScrollKey;
-            if (!key) return;
-            elements[key] = { top: element.scrollTop, left: element.scrollLeft };
+            if (key) elements[key] = { top: element.scrollTop, left: element.scrollLeft };
         });
+        const containers = [];
+        for (const element of scrolledElements) {
+            if (!element.isConnected || !pageContent?.contains(element)) {
+                scrolledElements.delete(element);
+                continue;
+            }
+            if (element.dataset.smoothScrollKey || (!element.scrollTop && !element.scrollLeft)) continue;
+            const path = [];
+            for (let current = element; current !== pageContent; current = current.parentElement) {
+                path.unshift(Array.prototype.indexOf.call(current.parentElement.children, current));
+            }
+            containers.push({ path, tag: element.tagName, className: element.getAttribute("class"), top: element.scrollTop, left: element.scrollLeft });
+        }
+        const filters = Object.create(null);
+        document.dispatchEvent(new CustomEvent("hrms:capture-return-filters", { detail: filters }));
         return {
             x: dashboardMain?.scrollLeft ?? window.scrollX,
             y: dashboardMain?.scrollTop ?? window.scrollY,
-            elements
+            elements, containers, filters,
+            context: shell.dataset.navigationContext
         };
     };
 
     const rememberCurrentScroll = () => {
+        if (restoringHistory) return;
         const state = { ...(window.history.state || {}), hrmsDashboard: true, scroll: captureScrollState() };
+        if (window.hrmsReturn) state.hrmsReturn = window.hrmsReturn.metadata();
         window.history.replaceState(state, "", window.location.href);
     };
 
-    const queueScrollState = () => {
-        if (scrollStateQueued) return;
+    const queueScrollState = (event) => {
+        if (event.target?.nodeType === 1 && pageContent?.contains(event.target)) scrolledElements.add(event.target);
+        if (scrollStateQueued || restoringHistory) return;
         scrollStateQueued = true;
         window.requestAnimationFrame(() => {
             scrollStateQueued = false;
@@ -365,21 +386,25 @@
     };
 
     const restoreScrollState = (state, immediate = false) => {
-        const scroll = state || { x: 0, y: 0, elements: {} };
+        const scroll = state?.context && state.context !== shell.dataset.navigationContext ? {} : state || {};
         const restore = () => {
+            if (scroll.filters) document.dispatchEvent(new CustomEvent("hrms:restore-return-filters", { detail: scroll.filters }));
+            const keyed = [...document.querySelectorAll("[data-smooth-scroll-key]")];
             Object.entries(scroll.elements || {}).forEach(([key, position]) => {
-                const element = [...document.querySelectorAll("[data-smooth-scroll-key]")]
-                    .find((candidate) => candidate.dataset.smoothScrollKey === key);
+                const element = keyed.find(candidate => candidate.dataset.smoothScrollKey === key);
                 if (element) {
-                    element.scrollTop = position.top || 0;
-                    element.scrollLeft = position.left || 0;
+                    element.scrollTop = position.top;
+                    element.scrollLeft = position.left;
                 }
             });
-            if (dashboardMain) {
-                dashboardMain.scrollTo({ left: scroll.x || 0, top: scroll.y || 0, behavior: "instant" });
-            } else {
-                window.scrollTo({ left: scroll.x || 0, top: scroll.y || 0, behavior: "instant" });
+            for (const position of scroll.containers ?? []) {
+                const element = position.path.reduce((node, index) => node?.children[index], pageContent);
+                if (element?.tagName !== position.tag || element.getAttribute("class") !== position.className) continue;
+                element.scrollTop = position.top;
+                element.scrollLeft = position.left;
+                scrolledElements.add(element);
             }
+            (dashboardMain ?? window).scrollTo({ left: scroll.x || 0, top: scroll.y || 0, behavior: "instant" });
         };
         if (immediate) restore();
         else window.requestAnimationFrame(restore);
@@ -441,7 +466,8 @@
             if (type && type !== "text/javascript" && type !== "module") return false;
             if (!script.src) return script.textContent.trim().length > 0;
             const path = new URL(script.src, window.location.origin).pathname.toLocaleLowerCase();
-            return !path.endsWith("/js/dashboard.js") && !path.endsWith("/js/dashboard-toasts.js");
+            return !path.endsWith("/js/dashboard.js") && !path.endsWith("/js/dashboard-return.js") &&
+                !path.endsWith("/js/dashboard-toasts.js");
         })
         .map((script) => ({
             src: script.src,
@@ -524,11 +550,17 @@
         if (navigationController && pendingNavigationUrl === requestedUrl.href) return;
         if (document.dispatchEvent(new CustomEvent("hrms:before-navigate", { cancelable: true, detail: { url: requestedUrl.href } })) === false) {
             // A canceled browser Back/Forward has already changed the address. Keep it aligned with the unsaved page.
-            if (options.historyMode === "pop" && window.location.href !== renderedNavigationUrl)
-                window.history.pushState({ hrmsDashboard: true, scroll: captureScrollState() }, "", renderedNavigationUrl);
+            if (options.historyMode === "pop" && window.location.href !== renderedNavigationUrl) {
+                if (!window.hrmsReturn?.rollback(renderedNavigationUrl)) {
+                    window.history.pushState({
+                        hrmsDashboard: true, scroll: captureScrollState(), hrmsReturn: window.hrmsReturn?.metadata()
+                    }, "", renderedNavigationUrl);
+                }
+            }
             return;
         }
 
+        const sourceUrl = window.location.href;
         const samePath = requestedUrl.pathname === window.location.pathname;
         const currentScroll = captureScrollState();
         const destinationScroll = options.restoreScroll
@@ -580,6 +612,8 @@
 
             const responseUrl = new URL(response.url, window.location.origin);
             if (!isDashboardUrl(responseUrl)) {
+                rememberCurrentScroll();
+                window.hrmsReturn?.departure();
                 window.location.assign(responseUrl.href);
                 return;
             }
@@ -589,6 +623,7 @@
                 return;
             }
 
+            if (requestedUrl.hash && requestedUrl.pathname === responseUrl.pathname) responseUrl.hash = requestedUrl.hash;
             const responseHtml = await response.text();
             if (sequence !== navigationSequence || controller.signal.aborted) return;
 
@@ -603,7 +638,7 @@
 
                 if (options.historyMode !== "pop") {
                     window.history.replaceState(
-                        { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll },
+                        { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll, hrmsReturn: window.hrmsReturn?.metadata() },
                         "",
                         window.location.href);
                 }
@@ -619,11 +654,12 @@
 
                 if (options.historyMode !== "pop") {
                     window.history.pushState(
-                        { hrmsDashboard: true, scroll: destinationScroll },
+                        { hrmsDashboard: true, scroll: destinationScroll, hrmsReturn: window.hrmsReturn?.next(sourceUrl, options.refinement && samePath && responseUrl.pathname === requestedUrl.pathname) },
                         "",
                         responseUrl.href);
                 }
 
+                window.hrmsReturn?.activate(window.history.state);
                 syncSidebarSelection(responseUrl, nextDocument);
                 renderedNavigationUrl = responseUrl.href;
                 return true;
@@ -657,9 +693,10 @@
             contentUpdated = true;
             await runPageScripts(scripts);
             if (sequence !== navigationSequence || controller.signal.aborted) return;
-            restoreScrollState(destinationScroll);
             focusUpdatedContent(samePath);
             document.dispatchEvent(new CustomEvent("hrms:page-ready", { detail: { url: responseUrl.href } }));
+            restoreScrollState(destinationScroll);
+
         } catch (error) {
             if (error?.name === "AbortError" || sequence !== navigationSequence) return;
             if (contentUpdated) {
@@ -677,6 +714,7 @@
                     slideCycleIndicator(currentIndicator, cycleBounds(currentIndicator));
                 navigationController = null;
                 pendingNavigationUrl = null;
+                if (!contentUpdated && options.historyMode === "pop") window.hrmsReturn?.rollback(renderedNavigationUrl);
                 dashboardMain?.classList.remove("is-navigating");
                 pageContent.removeAttribute("aria-busy");
             }
@@ -758,7 +796,7 @@
                 if (sequence !== navigationSequence || controller.signal.aborted) return;
                 if (response.redirected) {
                     window.history.replaceState(
-                        { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll },
+                        { ...(window.history.state || {}), hrmsDashboard: true, scroll: currentScroll, hrmsReturn: window.hrmsReturn?.metadata() },
                         "",
                         window.location.href);
                 }
@@ -788,9 +826,10 @@
 
                 if (response.redirected && responseUrl.href !== window.location.href) {
                     window.history.pushState(
-                        { hrmsDashboard: true, scroll: destinationScroll },
+                        { hrmsDashboard: true, scroll: destinationScroll, hrmsReturn: window.hrmsReturn?.next(window.location.href, false) },
                         "",
                         responseUrl.href);
+                    window.hrmsReturn?.activate(window.history.state);
                 }
 
                 syncSidebarSelection(responseUrl, nextDocument);
@@ -890,15 +929,27 @@
         const data = new FormData(form, event.submitter || undefined);
         url.search = new URLSearchParams([...data.entries()].map(([key, value]) => [key, String(value)])).toString();
         event.preventDefault();
-        navigateDashboard(url.href);
+        navigateDashboard(url.href, { refinement: true });
     });
 
-    window.addEventListener("popstate", (event) => {
-        navigateDashboard(window.location.href, {
-            historyMode: "pop",
-            restoreScroll: event.state?.scroll
-        });
+    window.addEventListener("popstate", async (event) => {
+        if (window.hrmsReturn?.ignoreRollback(window.location.href)) return;
+        if (!isDashboardUrl(new URL(window.location.href))) {
+            window.hrmsReturn?.activate(event.state);
+            return;
+        }
+        restoringHistory = true;
+        try {
+            await navigateDashboard(window.location.href, {
+                historyMode: "pop",
+                restoreScroll: event.state?.scroll
+            });
+        } finally {
+            restoringHistory = false;
+        }
     });
+    window.addEventListener("pagehide", rememberCurrentScroll);
+
     window.addEventListener("scroll", queueScrollState, { passive: true });
     document.addEventListener("scroll", queueScrollState, { passive: true, capture: true });
 
@@ -1065,6 +1116,15 @@
         }, 10000);
     }
 
-    rememberCurrentScroll();
+    if (initialScroll) {
+        restoringHistory = true;
+        window.addEventListener("load", () => {
+            restoreScrollState(initialScroll, true);
+            restoringHistory = false;
+            rememberCurrentScroll();
+        }, { once: true });
+    } else {
+        rememberCurrentScroll();
+    }
     window.requestAnimationFrame(() => shell.classList.add("smooth-navigation-ready"));
 })();

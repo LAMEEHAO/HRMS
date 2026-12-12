@@ -1957,7 +1957,7 @@ body:has(.corporate-kpi-modal[open]) { overflow: hidden; }
 .my-appraisal-page .my-review-section-title p{display:none;}
 .my-appraisal-page .my-review-section-title h2{font-size:18px;margin:0;}
 .my-compact-review{position:relative;overflow:hidden;border:1px solid var(--ap-line);border-radius:16px;background:light-dark(#fff, var(--appearance-dark-surface, #1b2230));padding:16px 20px;min-width:0;}
-.my-compact-review::before{position:absolute;content:"";width:4px;inset:0 auto 0 0;background:var(--dash-blue);}
+.my-compact-review::before{position:absolute;content:"";inline-size:4px;inset-block:8px;inset-inline-start:4px;border-radius:999px;background:var(--dash-blue);}
 .my-compact-review.is-cancelled{background:light-dark(#f6f7fb, var(--appearance-dark-subtle, #252e3d));color:var(--ap-muted);}.my-compact-review.is-cancelled::before{background:#9ca3af;}.my-compact-review.is-released::before{background:#16a34a;}
 .my-compact-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}.my-compact-title{flex:1;min-width:180px;}.my-compact-title h3{margin:0 0 8px;font-size:16px;line-height:1.4;overflow-wrap:anywhere;}
 .my-reviewer{display:flex;align-items:center;gap:8px;color:var(--ap-muted);font-size:13px;}.my-reviewer-avatar{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--dash-blue-soft);color:var(--dash-blue);font-size:10px;flex-shrink:0;}

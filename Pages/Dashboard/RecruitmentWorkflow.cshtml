@@ -107,7 +107,7 @@ else{
 }
 @if(Model.Section=="decisions"){<label class="span-two recruitment-confirmation"><input asp-for="Input.SendRejectionEmail" type="checkbox"/><span>@L["Send the candidate a standard rejection email if I choose Reject. Internal feedback and reasons are not included."]</span></label>}
 </div><div class="company-form-actions">
-<a class="dashboard-button company-cancel-button recruitment-return-link" href="@listUrl">← @L["Back to list"]</a>
+<a data-dashboard-return class="dashboard-button company-cancel-button recruitment-return-link" href="@listUrl">← @L["Back to list"]</a>
 @if((Model.Section is "hiring-requests" or "requisitions")){
 @if(Model.CanEditRequisition){<button name="Input.Action" value="save" class="dashboard-button company-cancel-button">@L["Save draft"]</button><button name="Input.Action" value="submit" class="dashboard-button company-primary-button">@L["Submit request"]</button>}
 @if(Model.CanCompleteSalary && !Model.UseHrReview){<button name="Input.Action" value="salary" class="dashboard-button company-primary-button">@L["Complete HR salary range"]</button>}

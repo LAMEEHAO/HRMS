@@ -67,6 +67,6 @@
         </form>
     }else{<p class="clearance-help">@(record.Clearance==null? L["Start a clearance to begin the review."] : L["Only an authorized approver can complete or reopen this clearance."])</p>}
     </section>
-    <footer class="clearance-footer"><a class="dashboard-button company-cancel-button" href="@Model.RegisterLink(page: Model.PageNumber)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@(Model.AssetModal ? L["Close review"] : L["← Back to list"])</a></footer>
+    <footer class="clearance-footer"><a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.RegisterLink(page: Model.PageNumber)" data-asset-create-close="@(Model.AssetModal ? "" : null)">@(Model.AssetModal ? L["Close review"] : L["← Back to list"])</a></footer>
 }
 </div>

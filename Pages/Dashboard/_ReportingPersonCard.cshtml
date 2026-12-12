@@ -1,16 +1,44 @@
-@model (HrmsLogin.Services.ReportingRow Row, bool PositionView, int DirectCount, bool HasChildren)
+@model (HrmsLogin.Services.ReportingRow Row, bool PositionView, string? ProfileUrl)
 @{
     var row = Model.Row;
-    var directCount = Model.DirectCount;
-    var hasChildren = Model.HasChildren;
+    var person = row.Person;
+    var photo = HrmsLogin.Services.ProfileImageService.SafeSource(person.PhotoUrl);
+    var initials = string.Concat(person.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    var grade = person.GradeCode ?? L["Unranked"].Value;
+    var gradeDescription = person.GradeLevel is { } level ? L["{0} · Job grade level {1}", grade, level].Value : grade;
 }
-<article class="reporting-person">
-    <div class="reporting-person-heading">@await Html.PartialAsync("_ProfilePhoto",new HrmsLogin.Models.ProfilePhotoView(row.Person.PhotoUrl,row.Person.Name,"reporting-avatar",row.Person.Id))<div><strong>@(Model.PositionView ? row.Person.Position : row.Person.Name)</strong><small>@row.Person.Number <span class="reporting-department">@row.Person.Department</span></small></div><span class="reporting-level-label">@(Model.PositionView ? row.Person.GradeCode ?? L["Unranked"].Value : L["Level {0}", row.Depth+1].Value)</span></div>
-    <div class="reporting-role"><span class="reporting-field-label">@(Model.PositionView ? L["Employee"] : L["Position"])</span><p>@(Model.PositionView ? row.Person.Name : row.Person.Position)</p></div>
-    @if (!Model.PositionView)
+<article class="reporting-person" data-reporting-level="@(Model.PositionView ? null : (row.Depth + 1).ToString())">
+    <button class="reporting-node" type="button" aria-pressed="false" aria-label="@L["Select {0}, {1}", person.Name, person.Position]"
+            data-person-id="@person.Id" data-superior-id="@person.SuperiorId" data-person-name="@person.Name"
+            data-person-number="@person.Number" data-person-position="@person.Position" data-person-department="@person.Department"
+            data-person-grade="@gradeDescription" data-person-manager="@row.ReportsTo" data-person-issue="@row.Issue" data-profile-url="@Model.ProfileUrl">
+        <span class="reporting-avatar" aria-hidden="true">
+            <span>@(initials.Length > 0 ? initials : "?")</span>
+            @if (photo is not null) { <img src="@photo" alt="" referrerpolicy="no-referrer" draggable="false" /> }
+        </span>
+        <span class="reporting-node-text">
+            <strong title="@(Model.PositionView ? person.Position : person.Name)">@(Model.PositionView ? person.Position : person.Name)</strong>
+            <span title="@(Model.PositionView ? person.Name : person.Position)">@(Model.PositionView ? person.Name : person.Position)</span>
+        </span>
+        <span class="reporting-node-tags">
+            @if (!Model.PositionView)
+            {
+                <span class="reporting-number" title="@person.Number">@person.Number</span>
+                <span class="reporting-department" title="@person.Department">@person.Department</span>
+            }
+            <span class="reporting-level-label" title="@(Model.PositionView ? gradeDescription : null)">@(Model.PositionView ? grade : L["Level {0}", row.Depth + 1].Value)</span>
+        </span>
+    </button>
+    @if (Model.PositionView)
     {
-        <div class="reporting-supervisor"><span class="reporting-field-label">@L["Reports to"]</span><p>@row.ReportsTo</p></div>
-        <div class="reporting-branch-actions"><span class="reporting-report-count">@(directCount==1?L["{0} direct report", directCount]:L["{0} direct reports", directCount])</span>@if(hasChildren){<button type="button" class="reporting-toggle" aria-expanded="true" aria-label="@L["Collapse reports under {0}", row.Person.Name]">@L["Collapse"]</button>}</div>
-        @if(row.Issue!=null){<span class="reporting-issue">@row.Issue</span>}
+        <div class="reporting-print-node-details">@person.Number · @person.Department</div>
+    }
+    else
+    {
+        <div class="reporting-print-node-details">@L["Reports to"] · @row.ReportsTo @if (row.Issue is not null) { <span class="reporting-issue">@row.Issue</span> }</div>
+        @if (row.Issue is not null)
+        {
+            <span class="reporting-node-issue" title="@row.Issue">@await Html.PartialAsync("_DirectoryIcon", "warning")<span class="reporting-sr-only">@row.Issue</span></span>
+        }
     }
 </article>

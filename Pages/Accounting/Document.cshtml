@@ -51,7 +51,7 @@
             </p>
         </div>
         <div class="company-heading-actions">
-            <a class="dashboard-button company-cancel-button" asp-page="@Model.ListPage" asp-route-type="@info.Code">
+            <a data-dashboard-return class="dashboard-button company-cancel-button" asp-page="@Model.ListPage" asp-route-type="@info.Code">
                 @L["Back to list"]
             </a>
             @if (doc != null && doc.Status == "Draft" && Model.CanDelete)

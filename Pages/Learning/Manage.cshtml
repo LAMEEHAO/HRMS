@@ -160,7 +160,7 @@
                 <div class="lms-btn-group">
                     @if (Model.ViewingArchived)
                     {
-                        <a class="dashboard-button secondary sm" asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="courses">
+                        <a data-dashboard-return class="dashboard-button secondary sm" asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="courses">
                             @L["Back to Active Courses"]
                         </a>
                     }
@@ -205,7 +205,7 @@
                     {
                         <h3 class="lms-empty-title">@L["No Archived Courses"]</h3>
                         <p class="lms-empty-desc">@L["Archived company courses will appear here and can be restored anytime."]</p>
-                        <a class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="courses">
+                        <a data-dashboard-return class="dashboard-button secondary" asp-page="/Learning/Manage" asp-route-roleDashboard="@role" asp-route-tab="courses">
                             @L["Back to Active Courses"]
                         </a>
                     }

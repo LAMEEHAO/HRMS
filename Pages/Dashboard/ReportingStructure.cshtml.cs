@@ -20,6 +20,7 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
     [BindProperty(SupportsGet=true)] public string? Department { get; set; }
     [BindProperty(SupportsGet=true)] public string View { get; set; } = "hierarchy";
     public IReadOnlyList<ReportingRow> Rows { get; private set; } = [];
+    public IReadOnlyList<ReportingRow> ChartRows { get; private set; } = [];
     public IReadOnlyList<string> Departments { get; private set; } = [];
     public IReadOnlyDictionary<long,int> DirectReportCounts { get; private set; } = new Dictionary<long,int>();
     public bool CanExport { get; private set; }
@@ -79,6 +80,23 @@ public sealed class ReportingStructureModel(HrmsDbContext db, INavigationPermiss
         View = View is "list" or "position" ? View : "hierarchy";
         Rows=all.Where(r=>(string.IsNullOrWhiteSpace(Search)||r.Person.Name.Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase)||r.Person.Number.Contains(Search.Trim(),StringComparison.OrdinalIgnoreCase))
             &&(string.IsNullOrEmpty(Department)||r.Person.Department==Department)).ToArray();
+        ChartRows = Rows;
+        if (View == "hierarchy" && Rows.Count > 0 && !string.IsNullOrWhiteSpace(Search))
+        {
+            // Present only in-scope managers as search context. The filtered Rows remain the export and list source.
+            var byId = all.ToDictionary(row => row.Person.Id);
+            var included = Rows.Select(row => row.Person.Id).ToHashSet();
+            foreach (var match in Rows)
+            {
+                var row = match;
+                while (row.Person.SuperiorId is { } id && byId.TryGetValue(id, out var parent) && parent.Depth < row.Depth)
+                {
+                    if (!included.Add(id)) break;
+                    row = parent;
+                }
+            }
+            ChartRows = all.Where(row => included.Contains(row.Person.Id)).ToArray();
+        }
         return Page();
     }
     // Same scoped/export checks as the page; the client cannot supply an image URL.

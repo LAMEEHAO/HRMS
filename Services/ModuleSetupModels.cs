@@ -17,7 +17,8 @@ public static class ModuleSetupConstants
     public const int MaxDepth = 4;
 
     public static readonly string[] IconKeys =
-        ["settings", "people", "briefcase", "assets", "target", "calendar", "wallet", "calculator", "learning"];
+        ["settings", "people", "briefcase", "assets", "target", "calendar", "wallet", "calculator", "learning",
+         "personal-space", "team-structure", "ledger"];
 }
 
 /// <summary>A single node in the module tree, with computed display state.</summary>

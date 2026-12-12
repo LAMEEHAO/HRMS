@@ -16,7 +16,7 @@
     var steps = new[] { "TODO", "IN_PROGRESS", "SUBMITTED", "APPROVED" };
     var current = item.Status == "RETURNED" ? 1 : Array.IndexOf(steps, item.Status);
 }
-<a class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
+<a data-dashboard-return class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
 <h2>@item.Title</h2>
 @if (Model.Team && !Model.EmployeesWithActiveLogins.Contains(item.EmployeeId))
 {

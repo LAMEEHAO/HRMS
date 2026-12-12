@@ -17,7 +17,7 @@
             <p>@L["Central configuration for recruitment forms, approval chains, interview templates, reference lists, and delivery monitors."]</p>
         </div>
         <div class="header-actions">
-            <a class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOverview", new { roleDashboard = Model.Definition.Slug })">
+            <a data-dashboard-return class="dashboard-button secondary" href="@Url.Page("/Dashboard/RecruitmentOverview", new { roleDashboard = Model.Definition.Slug })">
                 @L["Back to overview"]
             </a>
         </div>

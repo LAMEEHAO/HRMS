@@ -92,9 +92,10 @@
         box-shadow: 0 6px 16px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.24);
     }
 
-    .tpl-btn-primary:hover {
-        background: var(--dash-blue-dark, #2939bd);
+    .tpl-btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
+        background: light-dark(var(--dash-blue-dark, #2939bd), color-mix(in srgb, var(--dash-blue, #4358ed) 85%, white));
         color: #ffffff;
+        box-shadow: 0 8px 20px rgba(var(--dash-accent-rgb, 67, 88, 237), 0.34);
     }
 
     .tpl-btn-secondary {
@@ -960,7 +961,7 @@
                 <a class="tpl-btn tpl-btn-secondary" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
                     @L["Job Offers"]
                 </a>
-                <a class="tpl-btn tpl-btn-secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+                <a data-dashboard-return class="tpl-btn tpl-btn-secondary" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
                     @L["Back to Recruitment Setup"]
                 </a>
             </div>

@@ -50,7 +50,7 @@
                 <p>@instruction</p>
             </div>
         </header>
-    @if(Model.Template?.ScoringVersion==1){<div class="company-alert"><p>@L["Historical scoring configuration. Existing criteria and scores retain their original meaning."]</p></div><table class="company-table"><thead><tr><th>@L["Criterion"]</th><th>@L["Weight"]</th><th>@L["Scale"]</th></tr></thead><tbody>@foreach(var c in Model.TemplateCriteria){<tr><td>@c.CriterionName</td><td>@c.WeightPercentage.ToString("0.##")%</td><td>@c.MinScore.ToString("0.##") – @c.MaxScore.ToString("0.##")</td></tr>}</tbody></table><footer class="appraisal-actions"><a class="dashboard-button company-cancel-button" href="@Model.Link("templates")" data-template-return>@L["Back to templates"]</a>@if(Model.Can("create","template.manage")){<a class="dashboard-button company-primary-button" data-appraisal-create="template" aria-haspopup="dialog" href="@Model.Link("template")">@L["Create new template"]</a>}</footer>}
+    @if(Model.Template?.ScoringVersion==1){<div class="company-alert"><p>@L["Historical scoring configuration. Existing criteria and scores retain their original meaning."]</p></div><table class="company-table"><thead><tr><th>@L["Criterion"]</th><th>@L["Weight"]</th><th>@L["Scale"]</th></tr></thead><tbody>@foreach(var c in Model.TemplateCriteria){<tr><td>@c.CriterionName</td><td>@c.WeightPercentage.ToString("0.##")%</td><td>@c.MinScore.ToString("0.##") – @c.MaxScore.ToString("0.##")</td></tr>}</tbody></table><footer class="appraisal-actions"><a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link("templates")" data-template-return>@L["Back to templates"]</a>@if(Model.Can("create","template.manage")){<a class="dashboard-button company-primary-button" data-appraisal-create="template" aria-haspopup="dialog" href="@Model.Link("template")">@L["Create new template"]</a>}</footer>}
     else
     {
         <form method="post" class="appraisal-form" data-template-form>
@@ -111,9 +111,9 @@
                 <p id="template-weight-hint" class="@(Model.Template == null ? "editor-assistive" : null)" data-weight-hint role="status">@L["Section weights must total 100% before saving."]</p>
             </aside></div>
             @if(editable){<footer class="appraisal-actions template-editor-footer">
-            @if (Model.Template == null) { <a href="@Model.Link("templates")" class="editor-back-link">← @L["Back to templates"]</a> }
+            @if (Model.Template == null) { <a data-dashboard-return href="@Model.Link("templates")" class="editor-back-link">← @L["Back to templates"]</a> }
             @if (Model.Template == null) { <span data-save-tooltip><button name="operation" value="save-template" class="dashboard-button company-cancel-button">@L["Save draft"]</button></span> }
-            <span data-save-tooltip><button name="operation" value="save-template" aria-describedby="template-weight-hint" class="dashboard-button company-primary-button">@(Model.Template == null ? L["Create template"] : L["Save template"])</button></span>@if (Model.Template != null) { <a href="@Model.Link("templates")" class="dashboard-button company-cancel-button" data-template-return>@L["Back to templates"]</a> }</footer>}
+            <span data-save-tooltip><button name="operation" value="save-template" aria-describedby="template-weight-hint" class="dashboard-button company-primary-button">@(Model.Template == null ? L["Create template"] : L["Save template"])</button></span>@if (Model.Template != null) { <a data-dashboard-return href="@Model.Link("templates")" class="dashboard-button company-cancel-button" data-template-return>@L["Back to templates"]</a> }</footer>}
         </form>
         @if(Model.Template!=null)
         {
@@ -134,7 +134,7 @@ else if(Model.Mode=="cycle")
     }
     else if(currentCycle?.WorkflowVersion==1)
     {
-        <section class="content-card appraisal-panel"><h2>@L["Historical cycle details"]</h2><p>@L["This cycle uses the historical appraisal workflow. Its records are read-only; create a new cycle to assign employees to the current workflow."]</p><dl class="appraisal-grid"><div><dt>@L["Cycle code"]</dt><dd>@currentCycle.CycleCode</dd></div><div><dt>@L["Cycle name"]</dt><dd>@currentCycle.CycleName</dd></div><div><dt>@L["Review period starts"]</dt><dd>@currentCycle.PeriodStart.ToString("dd MMM yyyy")</dd></div><div><dt>@L["Review period ends"]</dt><dd>@currentCycle.PeriodEnd.ToString("dd MMM yyyy")</dd></div><div><dt>@L["Stage deadlines"]</dt><dd>@L["Not configured for this historical workflow."]</dd></div></dl><footer class="appraisal-actions"><a class="dashboard-button company-cancel-button" href="@Model.Link()">@L["Back to cycles"]</a>@if(Model.Can("create","cycle.manage")){<a class="dashboard-button company-primary-button" data-appraisal-create="cycle" aria-haspopup="dialog" href="@Model.Link("cycle")">@L["Add new cycle"]</a>}</footer></section>
+        <section class="content-card appraisal-panel"><h2>@L["Historical cycle details"]</h2><p>@L["This cycle uses the historical appraisal workflow. Its records are read-only; create a new cycle to assign employees to the current workflow."]</p><dl class="appraisal-grid"><div><dt>@L["Cycle code"]</dt><dd>@currentCycle.CycleCode</dd></div><div><dt>@L["Cycle name"]</dt><dd>@currentCycle.CycleName</dd></div><div><dt>@L["Review period starts"]</dt><dd>@currentCycle.PeriodStart.ToString("dd MMM yyyy")</dd></div><div><dt>@L["Review period ends"]</dt><dd>@currentCycle.PeriodEnd.ToString("dd MMM yyyy")</dd></div><div><dt>@L["Stage deadlines"]</dt><dd>@L["Not configured for this historical workflow."]</dd></div></dl><footer class="appraisal-actions"><a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link()">@L["Back to cycles"]</a>@if(Model.Can("create","cycle.manage")){<a class="dashboard-button company-primary-button" data-appraisal-create="cycle" aria-haspopup="dialog" href="@Model.Link("cycle")">@L["Add new cycle"]</a>}</footer></section>
     }
     else
     {
@@ -370,7 +370,7 @@ else if(Model.Mode=="cycle")
             </button>
         }}
         @if(currentCycle!=null){<a class="dashboard-button company-cancel-button" href="@Model.Link("progress",currentCycle.Id)">@L["View participant progress"]</a>}
-        <a class="dashboard-button company-cancel-button appraisal-cycle-back" href="@Model.Link()">@(Model.Input.Id == 0 ? L["Cancel"] : L["Back to cycles"])</a>
+        <a data-dashboard-return class="dashboard-button company-cancel-button appraisal-cycle-back" href="@Model.Link()">@(Model.Input.Id == 0 ? L["Cancel"] : L["Back to cycles"])</a>
     </footer></form>
     </section>
     }

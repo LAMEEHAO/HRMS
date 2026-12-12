@@ -19,8 +19,8 @@
             <p>@L["Define job-related criteria and clear evidence anchors. Each scheduled round keeps its own copy."]</p>
         </div>
         <div style="display:flex;gap:10px;">
-            <a asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role" class="dashboard-button company-cancel-button">@L["Back to setup hub"]</a>
-            <a asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" class="dashboard-button secondary">@L["Back to interviews"]</a>
+            <a data-dashboard-return asp-page="/Dashboard/RecruitmentSetup" asp-route-roleDashboard="@role" class="dashboard-button company-cancel-button">@L["Back to setup hub"]</a>
+            <a data-dashboard-return asp-page="/Dashboard/RecruitmentInterviews" asp-route-roleDashboard="@role" class="dashboard-button secondary">@L["Back to interviews"]</a>
         </div>
     </header>
 

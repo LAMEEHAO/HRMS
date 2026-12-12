@@ -144,7 +144,7 @@
             </div>
         </div>
         <footer class="appraisal-actions appraisal-cycle-actions cycle-edit-footer">
-            <a class="cycle-wizard-link" href="@Model.Link()">@L["Back to cycles"]</a>
+            <a data-dashboard-return class="cycle-wizard-link" href="@Model.Link()">@L["Back to cycles"]</a>
             <div class="cycle-edit-footer-actions">
                 <a class="cycle-wizard-link cycle-wizard-ghost" href="@Model.Link("progress", cycle.Id)">@await Html.PartialAsync("_CorporateKpiIcon", "user-check") @L["View participant progress"]</a>
                 <button type="button" class="dashboard-button company-cancel-button" data-create-cancel>@L["Cancel"]</button>

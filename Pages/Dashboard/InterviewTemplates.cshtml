@@ -14,7 +14,7 @@
         <div><span class="eyebrow">@L["Recruitment Tools"]</span>
             <h1>@L["Interview scorecard templates"]</h1>
             <p>@L["Define job-related criteria and clear evidence anchors. Each scheduled round keeps its own copy."]</p>
-        </div><a asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role"
+        </div><a data-dashboard-return asp-page="/Dashboard/Interviews" asp-route-roleDashboard="@role"
                  class="dashboard-button company-cancel-button">@L["Back to interviews"]</a>
     </header>
     @if (Model.Message != null)

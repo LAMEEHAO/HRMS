@@ -17,13 +17,21 @@
     var selectedPosition = Model.Positions.FirstOrDefault(p => p.Id == Model.Input.Employment.PositionId);
     var relationships = Model.Ref("RELATIONSHIP").ToList();
     var educationLevels = Model.Ref("EDUCATION_LEVEL").ToList();
+    var steps = new (string Id, string Title, bool Required)[]
+    {
+        ("employment", "Employment", true), ("personal", "Personal", true),
+        ("contact", "Contact", true), ("statutory", "Statutory", false),
+        ("bank", "Bank", true), ("emergency", "Emergency contacts", true),
+        ("family", "Family & background", false), ("login-account", "Login account", true)
+    };
 }
 
 @if (Model.InPopup)
 {
     <link rel="stylesheet" href="~/css/employee-directory.css" asp-append-version="true" />
 }
-<div class="dashboard-enter company-page setup-page employee-management-page add-employee-page">
+<link rel="stylesheet" href="~/css/add-employee-modal.css" asp-append-version="true" />
+<div class="dashboard-enter company-page setup-page employee-management-page add-employee-page @(Model.InPopup ? "add-employee-modal" : null)">
     @if (!Model.InPopup)
     {
 
@@ -61,6 +69,27 @@
         <div class="company-support-note"><span>!</span><p>@Model.WarningMessage</p></div>
     }
 
+    @if (Model.InPopup)
+    {
+        <div class="employee-stepper" data-employee-stepper hidden>
+            <nav aria-label="@L["Form sections"]">
+                @foreach (var step in steps)
+                {
+                    <a href="#@step.Id" data-employee-step data-required="@(step.Required ? "true" : "false")">
+                        <span data-step-check hidden>@await Html.PartialAsync("_DirectoryIcon", "check")</span>
+                        <span data-step-dot aria-hidden="true" hidden></span>
+                        <span data-step-title>@L[step.Title]</span>
+                        <span class="employee-step-state" data-step-state></span>
+                    </a>
+                }
+            </nav>
+            <div class="employee-step-progress">
+                <span data-steps-complete></span>
+                <progress max="@steps.Length" value="0" aria-label="@L["Sections completed"]"></progress>
+                <span data-steps-required></span>
+            </div>
+        </div>
+    }
     <nav class="add-employee-jump" aria-label="@L["Form sections"]" data-add-employee-section-nav>
         <a href="#employment">@L["Employment"]</a>
         <a href="#personal">@L["Personal"]</a>
@@ -72,15 +101,16 @@
         <a href="#login-account">@L["Login account"]</a>
     </nav>
 
-    <form method="post" enctype="multipart/form-data" class="company-form add-employee-form" data-smooth-submit data-add-employee-form>
+    <form method="post" enctype="multipart/form-data" class="company-form add-employee-form" data-smooth-submit data-add-employee-form
+          data-employee-failed-submit="@(Model.InPopup && ViewData.ModelState.ErrorCount > 0 ? "true" : null)">
         <input type="hidden" asp-for="SubmissionToken" />
         <div asp-validation-summary="All" class="company-validation-summary" role="alert"></div>
 
         <section class="content-card add-employee-card" id="employment" aria-labelledby="employment-title">
-            <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="employment-title">@L["Employment"]</h2></div></header>
+            <header class="company-card-header"><div><h2 id="employment-title">@L["Employment"]</h2><span class="employee-section-kind" data-kind="required">@L["Required"]</span><p class="add-employee-header-note">@L["Enter the employee’s job, start date and salary."]</p></div></header>
             @await Html.PartialAsync("_NewEmployeePhotoField", Model.Input.Employment.FullName ?? L["New employee"].Value)
             <div class="company-form-grid">
-                <label><span>@L["Employee no."]</span><input value="Generated on save" readonly aria-readonly="true" class="add-employee-derived" /><small>@L["Assigned automatically when the employee is saved."]</small></label>
+                <label><span>@L["Employee no."]</span><input value="Generated on save" readonly aria-readonly="true" class="add-employee-derived" /><small>@L["Created automatically when you save."]</small></label>
                 <label><span>@L["Full name"] <b>*</b></span><input asp-for="Input.Employment.FullName" required autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Employment.FullName" class="field-validation-message"></span></label>
                 <label><span>@L["Preferred name"]</span><input asp-for="Input.Employment.PreferredName" autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Employment.PreferredName" class="field-validation-message"></span></label>
                 <label>
@@ -93,14 +123,15 @@
                 </label>
                 <label>
                     <span>@L["Position"] <b>*</b></span>
-                    <select asp-for="Input.Employment.PositionId" required data-position-select>
+                    <select asp-for="Input.Employment.PositionId" required data-position-select aria-describedby="add-employee-position-hint">
                         <option value="0">@L["Select position"]</option>
                         @foreach (var item in Model.Positions) { <option value="@item.Id" data-branch-id="@item.BranchId" data-department="@item.DepartmentName" data-grade="@item.GradeLabel" data-grade-level="@item.GradeLevel" data-reports-to-position-id="@(item.ReportsToPositionId?.ToString() ?? "")">@item.Title · @item.DepartmentName</option> }
                     </select>
+                    <small id="add-employee-position-hint">@L["Department and job grade fill in automatically."]</small>
                     <span asp-validation-for="Input.Employment.PositionId" class="field-validation-message"></span>
                 </label>
-                <label><span>@L["Department"]</span><input value="@(selectedPosition?.DepartmentName)" readonly aria-readonly="true" class="add-employee-derived" data-derived-department placeholder="@L["Select a position"]" /><small>@L["From the selected position"]</small></label>
-                <label><span>@L["Job grade"]</span><input value="@(selectedPosition?.GradeLabel)" readonly aria-readonly="true" class="add-employee-derived" data-derived-grade placeholder="@L["Select a position"]" /><small>@L["From the selected position"]</small></label>
+                <label><span>@L["Department"]</span><input value="@(selectedPosition?.DepartmentName)" readonly aria-readonly="true" class="add-employee-derived" data-derived-department placeholder="@L["Select a position"]" /></label>
+                <label><span>@L["Job grade"]</span><input value="@(selectedPosition?.GradeLabel)" readonly aria-readonly="true" class="add-employee-derived" data-derived-grade placeholder="@L["Select a position"]" /></label>
                 @{
                     var selectedPosGrade = selectedPosition?.GradeLevel ?? 0;
                     var selectedReportsToPosId = selectedPosition?.ReportsToPositionId;
@@ -109,38 +140,47 @@
                         && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(g.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
                     var supervisorRequired = hasReportsToMatch;
                 }
-                <label>
-                    <span data-add-employee-supervisor-label>@(supervisorRequired ? L["Supervisor *"] : L["Supervisor"])</span>
-                    <select asp-for="Input.Employment.SuperiorId"
-                            data-add-employee-supervisor
-                            data-highest-grade-level="@Model.HighestActiveGradeLevel"
-                            required="@supervisorRequired"
-                            aria-required="@(supervisorRequired ? "true" : "false")">
-                        <option value="" data-unassigned-option>@(supervisorRequired ? L["Select supervisor"] : L["No supervisor assigned"])</option>
-                        @foreach (var group in Model.SupervisorGroups)
-                        {
-                            var groupEligible = selectedPosition == null
-                                || ((!selectedReportsToPosId.HasValue || group.PositionId == selectedReportsToPosId.Value)
-                                    && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
-                            <optgroup label="@group.PositionTitle (@group.GradeName)"
-                                      data-position-id="@group.PositionId"
-                                      data-grade-level="@group.GradeLevel"
-                                      hidden="@(!groupEligible)"
-                                      disabled="@(!groupEligible)">
-                                @foreach (var sup in group.Supervisors)
-                                {
-                                    <option value="@sup.Id"
-                                            data-position-id="@sup.PositionId"
-                                            data-grade-level="@sup.GradeLevel"
-                                            hidden="@(!groupEligible)"
-                                            disabled="@(!groupEligible)">@sup.Label</option>
-                                }
-                            </optgroup>
-                        }
-                    </select>
-                    <small>@L["Grouped by position. Supervisors with a higher grade level are listed (same tier is allowed only for the highest active job grade)."]</small>
-                    <span asp-validation-for="Input.Employment.SuperiorId" class="field-validation-message"></span>
-                </label>
+                <div class="add-employee-supervisor-field">
+                    <label>
+                        <span data-add-employee-supervisor-label>@(supervisorRequired ? L["Supervisor *"] : L["Supervisor"])</span>
+                        <select asp-for="Input.Employment.SuperiorId"
+                                data-add-employee-supervisor
+                                data-highest-grade-level="@Model.HighestActiveGradeLevel"
+                                required="@supervisorRequired"
+                                aria-required="@(supervisorRequired ? "true" : "false")">
+                            <option value="" data-unassigned-option>@(supervisorRequired ? L["Select supervisor"] : L["No supervisor assigned"])</option>
+                            @foreach (var group in Model.SupervisorGroups)
+                            {
+                                var groupEligible = selectedPosition == null
+                                    || ((!selectedReportsToPosId.HasValue || group.PositionId == selectedReportsToPosId.Value)
+                                        && HrmsLogin.Services.EmployeeLifecycleService.IsEligibleSupervisorGrade(group.GradeLevel, selectedPosGrade, Model.HighestActiveGradeLevel));
+                                <optgroup label="@group.PositionTitle (@group.GradeName)"
+                                          data-position-id="@group.PositionId"
+                                          data-grade-level="@group.GradeLevel"
+                                          hidden="@(!groupEligible)"
+                                          disabled="@(!groupEligible)">
+                                    @foreach (var sup in group.Supervisors)
+                                    {
+                                        <option value="@sup.Id"
+                                                data-position-id="@sup.PositionId"
+                                                data-grade-level="@sup.GradeLevel"
+                                                hidden="@(!groupEligible)"
+                                                disabled="@(!groupEligible)">@sup.Label</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.Employment.SuperiorId" class="field-validation-message"></span>
+                    </label>
+                    <details class="add-employee-field-help">
+                        <summary>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "info")
+                            <span>@L["Who can I choose?"]</span>
+                            @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")
+                        </summary>
+                        <small>@L["Choose a supervisor with a higher grade. A supervisor at the same grade is allowed only at the highest active grade. Supervisors are grouped by position."]</small>
+                    </details>
+                </div>
                 <label><span>@L["Date of joining"] <b>*</b></span><input asp-for="Input.Employment.DateOfJoining" type="date" required /><span asp-validation-for="Input.Employment.DateOfJoining" class="field-validation-message"></span></label>
                 <label>
                     <span>@L["Employment type"] <b>*</b></span>
@@ -165,22 +205,22 @@
         </section>
 
         <section class="content-card add-employee-card" id="personal" aria-labelledby="personal-title">
-            <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="personal-title">@L["Personal"]</h2></div></header>
+            <header class="company-card-header"><div><h2 id="personal-title">@L["Personal"]</h2><span class="employee-section-kind" data-kind="required">@L["Required"]</span><p class="add-employee-header-note">@L["Enter identity details and date of birth."]</p></div></header>
             <div class="company-form-grid" data-ic-dob-group>
-                <label><span>@L["NRIC / IC no."]</span><input asp-for="Input.Personal.IdentityNumber" type="text" autocomplete="off" spellcheck="false" maxlength="14" pattern="\d{6}-?\d{2}-?\d{4}" placeholder="@L["e.g. 900101-14-1234"]" data-identity-input data-ic-source data-uppercase data-validate="nric" /><small>@L["Enter IC and/or Passport below. 12-digit Malaysian IC auto-fills date of birth."]</small><span asp-validation-for="Input.Personal.IdentityNumber" class="field-validation-message"></span></label>
-                <label><span>@L["Passport no."]</span><input asp-for="Input.Personal.PassportNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" pattern="[A-Za-z0-9]{6,20}" placeholder="@L["e.g. A12345678"]" data-identity-input data-uppercase data-validate="passport" /><small>@L["6 to 20 letters or digits. Saved encrypted."]</small><span asp-validation-for="Input.Personal.PassportNumber" class="field-validation-message"></span></label>
+                <label><span>@L["NRIC / IC no."]</span><input asp-for="Input.Personal.IdentityNumber" type="text" autocomplete="off" spellcheck="false" maxlength="14" pattern="\d{6}-?\d{2}-?\d{4}" placeholder="@L["e.g. 900101-14-1234"]" data-identity-input data-ic-source data-uppercase data-validate="nric" /><small>@L["Use IC or passport. A Malaysian IC fills in the date of birth."]</small><span asp-validation-for="Input.Personal.IdentityNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Passport no."]</span><input asp-for="Input.Personal.PassportNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" pattern="[A-Za-z0-9]{6,20}" placeholder="@L["e.g. A12345678"]" data-identity-input data-uppercase data-validate="passport" /><small>@L["6–20 letters or numbers."]</small><span asp-validation-for="Input.Personal.PassportNumber" class="field-validation-message"></span></label>
                 @if (Model.ShowDuplicateAcknowledgement)
                 {
                     @* The token names the identity that raised the warning; the server rejects it for any other identity. *@
                     <div class="span-two" data-duplicate-ack>
                         <div class="company-support-note"><span>!</span><p>@L[HrmsLogin.Services.EmployeeCreationService.DuplicateIdentityMessage]</p></div>
                         <input type="hidden" asp-for="Input.DuplicateAcknowledgementToken" data-duplicate-ack-token />
-                        <label class="recruitment-check"><input asp-for="Input.AcknowledgeDuplicate" /><span>@L["I reviewed the possible rehire / duplicate-identity warning for this NRIC / passport number."]</span></label>
+                        <label class="recruitment-check"><input asp-for="Input.AcknowledgeDuplicate" /><span>@L["I checked the warning about an existing record with this IC or passport number."]</span></label>
                     </div>
                 }
                 <label><span>@L["Date of birth"] <b>*</b></span><input asp-for="Input.Personal.DateOfBirth" type="date" required data-dob-target /><span asp-validation-for="Input.Personal.DateOfBirth" class="field-validation-message"></span></label>
                 <label><span>@L["Passport expiry"]</span><input asp-for="Input.Personal.PassportExpiryDate" type="date" /><span asp-validation-for="Input.Personal.PassportExpiryDate" class="field-validation-message"></span></label>
-                <label><span>@L["Work pass type"]</span><input asp-for="Input.Personal.WorkPassType" autocomplete="off" data-uppercase /><span asp-validation-for="Input.Personal.WorkPassType" class="field-validation-message"></span></label>
+                <label><span>@L["Work pass type"]</span><input asp-for="Input.Personal.WorkPassType" autocomplete="off" data-uppercase placeholder="@L["e.g. Employment Pass"]" aria-describedby="work-pass-type-hint" /><small id="work-pass-type-hint">@L["Leave blank if it doesn’t apply."]</small><span asp-validation-for="Input.Personal.WorkPassType" class="field-validation-message"></span></label>
                 <label><span>@L["Work pass expiry"]</span><input asp-for="Input.Personal.WorkPassExpiryDate" type="date" /><span asp-validation-for="Input.Personal.WorkPassExpiryDate" class="field-validation-message"></span></label>
                 <label><span>@L["Gender"]</span><select asp-for="Input.Personal.GenderId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("GENDER")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
                 <label><span>@L["Race"]</span><select asp-for="Input.Personal.RaceId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("RACE")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
@@ -191,187 +231,265 @@
         </section>
 
         <section class="content-card add-employee-card" id="contact" aria-labelledby="contact-title">
-            <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="contact-title">@L["Contact"]</h2></div></header>
+            <header class="company-card-header"><div><h2 id="contact-title">@L["Contact"]</h2><span class="employee-section-kind" data-kind="required">@L["Required"]</span><p class="add-employee-header-note">@L["Add the employee’s phone and address."]</p></div></header>
             <div class="company-form-grid">
                 <label><span>@L["Mobile number"]<b>*</b></span><input asp-for="Input.Contact.MobileNumber" type="tel" required autocomplete="off" data-validate="phone" /><span asp-validation-for="Input.Contact.MobileNumber" class="field-validation-message"></span></label>
                 <label><span>@L["Home phone"]</span><input asp-for="Input.Contact.HomePhone" type="tel" autocomplete="off" data-validate="phone" /><span asp-validation-for="Input.Contact.HomePhone" class="field-validation-message"></span></label>
                 <label class="span-two"><span>@L["Personal email"]</span><input asp-for="Input.Contact.PersonalEmail" type="email" autocomplete="off" data-validate="email" /><span asp-validation-for="Input.Contact.PersonalEmail" class="field-validation-message"></span></label>
                 <label class="span-two"><span>@L["Current address"]<b>*</b></span><textarea asp-for="Input.Contact.CurrentAddress" rows="3" required data-current-address data-uppercase></textarea><span asp-validation-for="Input.Contact.CurrentAddress" class="field-validation-message"></span></label>
-                <label class="recruitment-check span-two"><input asp-for="Input.Contact.PermanentSameAsCurrent" data-same-address /><span>@L["Permanent address is the same as current address"]</span></label>
+                <label class="add-employee-choice span-two">
+                    <input asp-for="Input.Contact.PermanentSameAsCurrent" data-same-address />
+                    <span>@L["Use current address as permanent address"]</span>
+                </label>
                 <label class="span-two"><span>@L["Permanent address"]</span><textarea asp-for="Input.Contact.PermanentAddress" rows="3" data-permanent-address data-uppercase></textarea><span asp-validation-for="Input.Contact.PermanentAddress" class="field-validation-message"></span></label>
             </div>
         </section>
 
         <section class="content-card add-employee-card" id="statutory" aria-labelledby="statutory-title">
-            <header class="company-card-header"><div><span>@L["Optional"]</span><h2 id="statutory-title">@L["Statutory"]</h2></div></header>
-            <p class="add-employee-note">@L["Optional. Saved encrypted."]</p>
+            <header class="company-card-header">
+                <div>
+                    <h2 id="statutory-title">@L["Statutory"]</h2>
+                    <span class="employee-section-kind" data-kind="optional">@L["Optional"]</span>
+                    <p class="add-employee-header-note">@L["Stored securely."]</p>
+                </div>
+            </header>
             <div class="company-form-grid">
-                <label><span>@L["EPF number"]</span><input asp-for="Input.Statutory.EpfNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. 12345678"]" data-uppercase data-validate="epf" /><small>@L["7 to 9 digits."]</small><span asp-validation-for="Input.Statutory.EpfNumber" class="field-validation-message"></span></label>
-                <label><span>@L["SOCSO number"]</span><input asp-for="Input.Statutory.SocsoNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. 900101-14-1234"]" data-uppercase data-validate="socso" /><small>@L["12-digit NRIC or 8–15 alphanumeric foreign worker number."]</small><span asp-validation-for="Input.Statutory.SocsoNumber" class="field-validation-message"></span></label>
-                <label><span>@L["Income tax number"]</span><input asp-for="Input.Statutory.IncomeTaxNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. IG12345678900"]" data-uppercase data-validate="tin" /><small>@L["LHDN TIN (IG, SG or OG followed by 10–12 digits)."]</small><span asp-validation-for="Input.Statutory.IncomeTaxNumber" class="field-validation-message"></span></label>
+                <label><span>@L["EPF number"]</span><input asp-for="Input.Statutory.EpfNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. 12345678"]" data-uppercase data-validate="epf" /><small>@L["7–9 digits."]</small><span asp-validation-for="Input.Statutory.EpfNumber" class="field-validation-message"></span></label>
+                <label><span>@L["SOCSO number"]</span><input asp-for="Input.Statutory.SocsoNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. 900101-14-1234"]" data-uppercase data-validate="socso" /><small>@L["Use a 12-digit IC or a foreign worker number with 8–15 letters or digits."]</small><span asp-validation-for="Input.Statutory.SocsoNumber" class="field-validation-message"></span></label>
+                <label><span>@L["Income tax number"]</span><input asp-for="Input.Statutory.IncomeTaxNumber" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="@L["e.g. IG12345678900"]" data-uppercase data-validate="tin" /><small>@L["Enter IG, SG or OG, then 10–12 digits."]</small><span asp-validation-for="Input.Statutory.IncomeTaxNumber" class="field-validation-message"></span></label>
                 <label><span>@L["Tax residency"]</span><select asp-for="Input.Statutory.TaxResidencyId"><option value="">@L["Not provided"]</option>@foreach (var item in Model.Ref("TAX_RESIDENCY")) { <option value="@item.Id">@item.ValueName</option> }</select></label>
             </div>
         </section>
 
         <section class="content-card add-employee-card" id="bank" aria-labelledby="bank-title">
-            <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="bank-title">@L["Bank"]</h2></div></header>
-            <p class="add-employee-note">@L["Required. Account number is saved encrypted."]</p>
+            <header class="company-card-header">
+                <div>
+                    <h2 id="bank-title">@L["Bank"]</h2>
+                    <span class="employee-section-kind" data-kind="required">@L["Required"]</span>
+                    <p class="add-employee-header-note">@L["The account number is stored securely."]</p>
+                </div>
+            </header>
             <div class="company-form-grid">
                 <label><span>@L["Bank"]<b>*</b></span><input asp-for="Input.Bank.BankName" type="text" maxlength="200" placeholder="@L["e.g. MAYBANK, CIMB BANK, PUBLIC BANK"]" required autocomplete="off" data-uppercase /><span asp-validation-for="Input.Bank.BankName" class="field-validation-message"></span></label>
                 <label><span>@L["Account holder"]<b>*</b></span><input asp-for="Input.Bank.AccountHolder" required autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Bank.AccountHolder" class="field-validation-message"></span></label>
-                <label class="span-two"><span>@L["Account number"]<b>*</b></span><input asp-for="Input.Bank.AccountNumber" type="text" inputmode="numeric" maxlength="25" required autocomplete="off" spellcheck="false" data-validate="bank-account" /><small>@L["8 to 20 digits."]</small><span asp-validation-for="Input.Bank.AccountNumber" class="field-validation-message"></span></label>
+                <label class="span-two"><span>@L["Account number"]<b>*</b></span><input asp-for="Input.Bank.AccountNumber" type="text" inputmode="numeric" maxlength="25" required autocomplete="off" spellcheck="false" data-validate="bank-account" /><small>@L["8–20 digits."]</small><span asp-validation-for="Input.Bank.AccountNumber" class="field-validation-message"></span></label>
             </div>
         </section>
 
         <section class="content-card add-employee-card" id="emergency" aria-labelledby="emergency-title">
-            <header class="company-card-header"><div><span>@L["Required"]</span><h2 id="emergency-title">@L["Emergency contacts"]</h2></div></header>
-            <p class="add-employee-note">@L["At least one complete emergency contact (name, relationship, and phone number) is required. Exactly one contact is primary."]</p>
+            <header class="company-card-header">
+                <div>
+                    <h2 id="emergency-title">@L["Emergency contacts"]</h2>
+                    <span class="employee-section-kind" data-kind="required">@L["Required"]</span>
+                    <p class="add-employee-header-note">@L["Add at least one contact with a name, relationship and phone number. Choose one as the primary contact."]</p>
+                </div>
+            </header>
             <div class="add-employee-repeat" data-repeat-list="EmergencyContacts" data-repeat-min="1" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows">
                 <div data-repeat-rows>
                     @for (var i = 0; i < Model.Input.EmergencyContacts.Count; i++)
                     {
-                        <article class="add-employee-row" data-repeat-row>
-                            <header><h3>@L["Contact"] <span data-row-number>@(i + 1)</span></h3><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove contact"]" aria-label="@L["Remove contact"] @(i + 1)">@L["Remove"]</button></header>
+                        <article class="add-employee-row add-employee-contact-row" data-repeat-row>
+                            <header>
+                                <div class="add-employee-contact-title">
+                                    <span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user")</span>
+                                    <h3>@L["Contact"] <span data-row-number>@(i + 1)</span></h3>
+                                </div>
+                                <div class="add-employee-contact-actions">
+                                    <label class="add-employee-choice add-employee-primary-contact"><input type="radio" name="Input.PrimaryEmergencyContact" value="@i" aria-label="@L["Primary contact"]" checked="@(Model.Input.PrimaryEmergencyContact == i)" data-primary-radio /><span>@(Model.InPopup ? L["Primary"] : L["Primary contact"])</span></label>
+                                    <button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove contact"]" aria-label="@L["Remove contact"] @(i + 1)">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button>
+                                </div>
+                            </header>
                             <div class="company-form-grid">
                                 <label><span>@L["Name"]<b>*</b></span><input asp-for="Input.EmergencyContacts[i].ContactName" required autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.EmergencyContacts[i].ContactName" class="field-validation-message"></span></label>
                                 <label><span>@L["Relationship"]<b>*</b></span><select asp-for="Input.EmergencyContacts[i].RelationshipId" required><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
                                 <label><span>@L["Phone"]<b>*</b></span><input asp-for="Input.EmergencyContacts[i].ContactNumber" type="tel" required autocomplete="off" data-validate="phone" /><span asp-validation-for="Input.EmergencyContacts[i].ContactNumber" class="field-validation-message"></span></label>
-                                <label><span>@L["Email"]</span><input asp-for="Input.EmergencyContacts[i].Email" type="email" autocomplete="off" data-validate="email" /><span asp-validation-for="Input.EmergencyContacts[i].Email" class="field-validation-message"></span></label>
-                                <label class="recruitment-check"><input type="radio" name="Input.PrimaryEmergencyContact" value="@i" checked="@(Model.Input.PrimaryEmergencyContact == i)" data-primary-radio /><span>@L["Primary contact"]</span></label>
+                                <label class="span-two"><span>@L["Email"]</span><input asp-for="Input.EmergencyContacts[i].Email" type="email" autocomplete="off" data-validate="email" /><span asp-validation-for="Input.EmergencyContacts[i].Email" class="field-validation-message"></span></label>
                             </div>
                         </article>
                     }
                 </div>
                 <template data-repeat-template>
-                    <article class="add-employee-row" data-repeat-row>
-                        <header><h3>@L["Contact"] <span data-row-number></span></h3><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove contact"]" aria-label="@L["Remove contact"]">@L["Remove"]</button></header>
+                    <article class="add-employee-row add-employee-contact-row" data-repeat-row>
+                        <header>
+                            <div class="add-employee-contact-title">
+                                <span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user")</span>
+                                <h3>@L["Contact"] <span data-row-number></span></h3>
+                            </div>
+                            <div class="add-employee-contact-actions">
+                                <label class="add-employee-choice add-employee-primary-contact"><input type="radio" name="Input.PrimaryEmergencyContact" value="" aria-label="@L["Primary contact"]" data-primary-radio /><span>@(Model.InPopup ? L["Primary"] : L["Primary contact"])</span></label>
+                                <button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove contact"]" aria-label="@L["Remove contact"]">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button>
+                            </div>
+                        </header>
                         <div class="company-form-grid">
                             <label><span>@L["Name"]<b>*</b></span><input type="text" id="Input_EmergencyContacts___index____ContactName" name="Input.EmergencyContacts[__index__].ContactName" maxlength="200" required autocomplete="off" data-uppercase data-validate="person-name" /></label>
                             <label><span>@L["Relationship"]<b>*</b></span><select id="Input_EmergencyContacts___index____RelationshipId" name="Input.EmergencyContacts[__index__].RelationshipId" required><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
                             <label><span>@L["Phone"]<b>*</b></span><input type="tel" id="Input_EmergencyContacts___index____ContactNumber" name="Input.EmergencyContacts[__index__].ContactNumber" maxlength="50" required autocomplete="off" data-validate="phone" /></label>
-                            <label><span>@L["Email"]</span><input type="email" id="Input_EmergencyContacts___index____Email" name="Input.EmergencyContacts[__index__].Email" maxlength="320" autocomplete="off" data-validate="email" /></label>
-                            <label class="recruitment-check"><input type="radio" name="Input.PrimaryEmergencyContact" value="" data-primary-radio /><span>@L["Primary contact"]</span></label>
+                            <label class="span-two"><span>@L["Email"]</span><input type="email" id="Input_EmergencyContacts___index____Email" name="Input.EmergencyContacts[__index__].Email" maxlength="320" autocomplete="off" data-validate="email" /></label>
                         </div>
                     </article>
                 </template>
-                <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>@L["+ Add contact"]</button>
+                <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "plus") <span>@L["Add contact"]</span>
+                </button>
                 <span class="visually-hidden" aria-live="polite" data-repeat-status></span>
             </div>
         </section>
 
         <section class="content-card add-employee-card" id="family" aria-labelledby="family-title">
-            <header class="company-card-header"><div><span>@L["Optional"]</span><h2 id="family-title">@L["Family & background"]</h2></div></header>
+            <header class="company-card-header">
+                <div>
+                    <h2 id="family-title">@L["Family & background"]</h2>
+                    <span class="employee-section-kind" data-kind="optional">@L["Optional"]</span>
+                    <p class="add-employee-header-note">@L["Add any family, education or work history you have."]</p>
+                </div>
+            </header>
 
-            <h3 class="add-employee-subheading">@L["Dependants"]</h3>
-            <div class="add-employee-repeat" data-repeat-list="Dependants" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows">
-                <div data-repeat-rows>
-                    @for (var i = 0; i < Model.Input.Dependants.Count; i++)
-                    {
+            <details class="add-employee-repeat add-employee-background-list" data-repeat-list="Dependants" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows" open="@(!Model.InPopup || Model.Input.Dependants.Count > 0)">
+                <summary class="add-employee-background-heading">
+                    <span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user")</span>
+                    <div class="add-employee-background-title">
+                        <span class="employee-repeat-title">@L["Dependants"]</span>
+                        <span role="status" data-repeat-status></span>
+                    </div>
+                    <span class="employee-repeat-count" data-repeat-count>@L["{0} added", Model.Input.Dependants.Count]</span>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")
+                </summary>
+                <div class="add-employee-background-body">
+                    <p class="add-employee-background-empty">@L["No dependants added yet."]</p>
+                    <div data-repeat-rows>
+                        @for (var i = 0; i < Model.Input.Dependants.Count; i++)
+                        {
+                            <article class="add-employee-row" data-repeat-row data-ic-dob-group>
+                                <header><div class="add-employee-contact-title"><span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user")</span><h4>@L["Dependant"] <span data-row-number>@(i + 1)</span></h4></div><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"] @(i + 1)">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button></header>
+                                <div class="company-form-grid">
+                                    <label><span>@L["Full name"]</span><input asp-for="Input.Dependants[i].FullName" autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Dependants[i].FullName" class="field-validation-message"></span></label>
+                                    <label><span>@L["Relationship"]</span><select asp-for="Input.Dependants[i].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
+                                    <label><span>@L["Date of birth"]</span><input asp-for="Input.Dependants[i].DateOfBirth" type="date" data-dob-target /><span asp-validation-for="Input.Dependants[i].DateOfBirth" class="field-validation-message"></span></label>
+                                    <label><span>@L["IC / passport"]</span><input asp-for="Input.Dependants[i].IcOrPassport" type="text" autocomplete="off" spellcheck="false" data-ic-source data-uppercase data-validate="dependant-id" /><span asp-validation-for="Input.Dependants[i].IcOrPassport" class="field-validation-message"></span></label>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                    <template data-repeat-template>
                         <article class="add-employee-row" data-repeat-row data-ic-dob-group>
-                            <header><h4>@L["Dependant"] <span data-row-number>@(i + 1)</span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"] @(i + 1)">@L["Remove"]</button></header>
+                            <header><div class="add-employee-contact-title"><span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "user")</span><h4>@L["Dependant"] <span data-row-number></span></h4></div><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"]">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button></header>
                             <div class="company-form-grid">
-                                <label><span>@L["Full name"]</span><input asp-for="Input.Dependants[i].FullName" autocomplete="off" data-uppercase data-validate="person-name" /><span asp-validation-for="Input.Dependants[i].FullName" class="field-validation-message"></span></label>
-                                <label><span>@L["Relationship"]</span><select asp-for="Input.Dependants[i].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                                <label><span>@L["Date of birth"]</span><input asp-for="Input.Dependants[i].DateOfBirth" type="date" data-dob-target /><span asp-validation-for="Input.Dependants[i].DateOfBirth" class="field-validation-message"></span></label>
-                                <label><span>@L["IC / passport"]</span><input asp-for="Input.Dependants[i].IcOrPassport" type="text" autocomplete="off" spellcheck="false" data-ic-source data-uppercase data-validate="dependant-id" /><span asp-validation-for="Input.Dependants[i].IcOrPassport" class="field-validation-message"></span></label>
+                                <label><span>@L["Full name"]</span><input type="text" id="Input_Dependants___index____FullName" name="Input.Dependants[__index__].FullName" maxlength="200" autocomplete="off" data-uppercase data-validate="person-name" /></label>
+                                <label><span>@L["Relationship"]</span><select id="Input_Dependants___index____RelationshipId" name="Input.Dependants[__index__].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
+                                <label><span>@L["Date of birth"]</span><input type="date" id="Input_Dependants___index____DateOfBirth" name="Input.Dependants[__index__].DateOfBirth" data-dob-target /></label>
+                                <label><span>@L["IC / passport"]</span><input type="text" id="Input_Dependants___index____IcOrPassport" name="Input.Dependants[__index__].IcOrPassport" maxlength="20" autocomplete="off" spellcheck="false" data-ic-source data-uppercase data-validate="dependant-id" /></label>
                             </div>
                         </article>
-                    }
+                    </template>
+                    <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>
+                        @await Html.PartialAsync("_CorporateKpiIcon", "plus") <span>@L["Add dependant"]</span>
+                    </button>
                 </div>
-                <template data-repeat-template>
-                    <article class="add-employee-row" data-repeat-row data-ic-dob-group>
-                        <header><h4>@L["Dependant"] <span data-row-number></span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove dependant"]" aria-label="@L["Remove dependant"]">@L["Remove"]</button></header>
-                        <div class="company-form-grid">
-                            <label><span>@L["Full name"]</span><input type="text" id="Input_Dependants___index____FullName" name="Input.Dependants[__index__].FullName" maxlength="200" autocomplete="off" data-uppercase data-validate="person-name" /></label>
-                            <label><span>@L["Relationship"]</span><select id="Input_Dependants___index____RelationshipId" name="Input.Dependants[__index__].RelationshipId"><option value="">@L["Select…"]</option>@foreach (var item in relationships) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                            <label><span>@L["Date of birth"]</span><input type="date" id="Input_Dependants___index____DateOfBirth" name="Input.Dependants[__index__].DateOfBirth" data-dob-target /></label>
-                            <label><span>@L["IC / passport"]</span><input type="text" id="Input_Dependants___index____IcOrPassport" name="Input.Dependants[__index__].IcOrPassport" maxlength="20" autocomplete="off" spellcheck="false" data-ic-source data-uppercase data-validate="dependant-id" /></label>
-                        </div>
-                    </article>
-                </template>
-                <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>@L["+ Add dependant"]</button>
-                <span class="visually-hidden" aria-live="polite" data-repeat-status></span>
-            </div>
+            </details>
 
-            <h3 class="add-employee-subheading">@L["Education"]</h3>
-            <div class="add-employee-repeat" data-repeat-list="Education" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows">
-                <div data-repeat-rows>
-                    @for (var i = 0; i < Model.Input.Education.Count; i++)
-                    {
+            <details class="add-employee-repeat add-employee-background-list" data-repeat-list="Education" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows" open="@(!Model.InPopup || Model.Input.Education.Count > 0)">
+                <summary class="add-employee-background-heading">
+                    <span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "book-open")</span>
+                    <div class="add-employee-background-title">
+                        <span class="employee-repeat-title">@L["Education"]</span>
+                        <span role="status" data-repeat-status></span>
+                    </div>
+                    <span class="employee-repeat-count" data-repeat-count>@L["{0} added", Model.Input.Education.Count]</span>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")
+                </summary>
+                <div class="add-employee-background-body">
+                    <p class="add-employee-background-empty">@L["No education added yet."]</p>
+                    <div data-repeat-rows>
+                        @for (var i = 0; i < Model.Input.Education.Count; i++)
+                        {
+                            <article class="add-employee-row" data-repeat-row>
+                                <header><div class="add-employee-contact-title"><span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "book-open")</span><h4>@L["Education"] <span data-row-number>@(i + 1)</span></h4></div><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove education"]" aria-label="@L["Remove education"] @(i + 1)">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button></header>
+                                <div class="company-form-grid">
+                                    <label><span>@L["Institution"]</span><input asp-for="Input.Education[i].Institution" autocomplete="off" /><span asp-validation-for="Input.Education[i].Institution" class="field-validation-message"></span></label>
+                                    <label><span>@L["Level"]</span><select asp-for="Input.Education[i].EducationLevelId"><option value="">@L["Select…"]</option>@foreach (var item in educationLevels) { <option value="@item.Id">@item.ValueName</option> }</select></label>
+                                    <label><span>@L["Field of study"]</span><input asp-for="Input.Education[i].FieldOfStudy" autocomplete="off" /><span asp-validation-for="Input.Education[i].FieldOfStudy" class="field-validation-message"></span></label>
+                                    <label><span>@L["Grade / CGPA"]</span><input asp-for="Input.Education[i].GradeOrCgpa" autocomplete="off" /><span asp-validation-for="Input.Education[i].GradeOrCgpa" class="field-validation-message"></span></label>
+                                    <label><span>@L["Start year"]</span><input asp-for="Input.Education[i].StartYear" type="number" min="1900" /><span asp-validation-for="Input.Education[i].StartYear" class="field-validation-message"></span></label>
+                                    <label><span>@L["End year"]</span><input asp-for="Input.Education[i].EndYear" type="number" min="1900" /><span asp-validation-for="Input.Education[i].EndYear" class="field-validation-message"></span></label>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                    <template data-repeat-template>
                         <article class="add-employee-row" data-repeat-row>
-                            <header><h4>@L["Education"] <span data-row-number>@(i + 1)</span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove education"]" aria-label="@L["Remove education"] @(i + 1)">@L["Remove"]</button></header>
+                            <header><div class="add-employee-contact-title"><span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "book-open")</span><h4>@L["Education"] <span data-row-number></span></h4></div><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove education"]" aria-label="@L["Remove education"]">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button></header>
                             <div class="company-form-grid">
-                                <label><span>@L["Institution"]</span><input asp-for="Input.Education[i].Institution" autocomplete="off" /><span asp-validation-for="Input.Education[i].Institution" class="field-validation-message"></span></label>
-                                <label><span>@L["Level"]</span><select asp-for="Input.Education[i].EducationLevelId"><option value="">@L["Select…"]</option>@foreach (var item in educationLevels) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                                <label><span>@L["Field of study"]</span><input asp-for="Input.Education[i].FieldOfStudy" autocomplete="off" /><span asp-validation-for="Input.Education[i].FieldOfStudy" class="field-validation-message"></span></label>
-                                <label><span>@L["Grade / CGPA"]</span><input asp-for="Input.Education[i].GradeOrCgpa" autocomplete="off" /><span asp-validation-for="Input.Education[i].GradeOrCgpa" class="field-validation-message"></span></label>
-                                <label><span>@L["Start year"]</span><input asp-for="Input.Education[i].StartYear" type="number" min="1900" /><span asp-validation-for="Input.Education[i].StartYear" class="field-validation-message"></span></label>
-                                <label><span>@L["End year"]</span><input asp-for="Input.Education[i].EndYear" type="number" min="1900" /><span asp-validation-for="Input.Education[i].EndYear" class="field-validation-message"></span></label>
+                                <label><span>@L["Institution"]</span><input type="text" id="Input_Education___index____Institution" name="Input.Education[__index__].Institution" maxlength="300" autocomplete="off" /></label>
+                                <label><span>@L["Level"]</span><select id="Input_Education___index____EducationLevelId" name="Input.Education[__index__].EducationLevelId"><option value="">@L["Select…"]</option>@foreach (var item in educationLevels) { <option value="@item.Id">@item.ValueName</option> }</select></label>
+                                <label><span>@L["Field of study"]</span><input type="text" id="Input_Education___index____FieldOfStudy" name="Input.Education[__index__].FieldOfStudy" maxlength="300" autocomplete="off" /></label>
+                                <label><span>@L["Grade / CGPA"]</span><input type="text" id="Input_Education___index____GradeOrCgpa" name="Input.Education[__index__].GradeOrCgpa" maxlength="50" autocomplete="off" /></label>
+                                <label><span>@L["Start year"]</span><input type="number" min="1900" id="Input_Education___index____StartYear" name="Input.Education[__index__].StartYear" /></label>
+                                <label><span>@L["End year"]</span><input type="number" min="1900" id="Input_Education___index____EndYear" name="Input.Education[__index__].EndYear" /></label>
                             </div>
                         </article>
-                    }
+                    </template>
+                    <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>
+                        @await Html.PartialAsync("_CorporateKpiIcon", "plus") <span>@L["Add education"]</span>
+                    </button>
                 </div>
-                <template data-repeat-template>
-                    <article class="add-employee-row" data-repeat-row>
-                        <header><h4>@L["Education"] <span data-row-number></span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove education"]" aria-label="@L["Remove education"]">@L["Remove"]</button></header>
-                        <div class="company-form-grid">
-                            <label><span>@L["Institution"]</span><input type="text" id="Input_Education___index____Institution" name="Input.Education[__index__].Institution" maxlength="300" autocomplete="off" /></label>
-                            <label><span>@L["Level"]</span><select id="Input_Education___index____EducationLevelId" name="Input.Education[__index__].EducationLevelId"><option value="">@L["Select…"]</option>@foreach (var item in educationLevels) { <option value="@item.Id">@item.ValueName</option> }</select></label>
-                            <label><span>@L["Field of study"]</span><input type="text" id="Input_Education___index____FieldOfStudy" name="Input.Education[__index__].FieldOfStudy" maxlength="300" autocomplete="off" /></label>
-                            <label><span>@L["Grade / CGPA"]</span><input type="text" id="Input_Education___index____GradeOrCgpa" name="Input.Education[__index__].GradeOrCgpa" maxlength="50" autocomplete="off" /></label>
-                            <label><span>@L["Start year"]</span><input type="number" min="1900" id="Input_Education___index____StartYear" name="Input.Education[__index__].StartYear" /></label>
-                            <label><span>@L["End year"]</span><input type="number" min="1900" id="Input_Education___index____EndYear" name="Input.Education[__index__].EndYear" /></label>
-                        </div>
-                    </article>
-                </template>
-                <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>@L["+ Add education"]</button>
-                <span class="visually-hidden" aria-live="polite" data-repeat-status></span>
-            </div>
+            </details>
 
-            <h3 class="add-employee-subheading">@L["Previous employment"]</h3>
-            <div class="add-employee-repeat" data-repeat-list="EmploymentHistory" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows">
-                <div data-repeat-rows>
-                    @for (var i = 0; i < Model.Input.EmploymentHistory.Count; i++)
-                    {
+            <details class="add-employee-repeat add-employee-background-list" data-repeat-list="EmploymentHistory" data-repeat-max="@HrmsLogin.Services.EmployeeCreationService.MaxRows" open="@(!Model.InPopup || Model.Input.EmploymentHistory.Count > 0)">
+                <summary class="add-employee-background-heading">
+                    <span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "badge")</span>
+                    <div class="add-employee-background-title">
+                        <span class="employee-repeat-title">@L["Previous employment"]</span>
+                        <span role="status" data-repeat-status></span>
+                    </div>
+                    <span class="employee-repeat-count" data-repeat-count>@L["{0} added", Model.Input.EmploymentHistory.Count]</span>
+                    @await Html.PartialAsync("_CorporateKpiIcon", "chevron-down")
+                </summary>
+                <div class="add-employee-background-body">
+                    <p class="add-employee-background-empty">@L["No previous employment added yet."]</p>
+                    <div data-repeat-rows>
+                        @for (var i = 0; i < Model.Input.EmploymentHistory.Count; i++)
+                        {
+                            <article class="add-employee-row" data-repeat-row>
+                                <header><div class="add-employee-contact-title"><span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "badge")</span><h4>@L["Employer"] <span data-row-number>@(i + 1)</span></h4></div><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove employer"]" aria-label="@L["Remove employer"] @(i + 1)">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button></header>
+                                <div class="company-form-grid">
+                                    <label><span>@L["Company"]</span><input asp-for="Input.EmploymentHistory[i].CompanyName" autocomplete="off" /><span asp-validation-for="Input.EmploymentHistory[i].CompanyName" class="field-validation-message"></span></label>
+                                    <label><span>@L["Position"]</span><input asp-for="Input.EmploymentHistory[i].Position" autocomplete="off" /><span asp-validation-for="Input.EmploymentHistory[i].Position" class="field-validation-message"></span></label>
+                                    <label><span>@L["Start date"]</span><input asp-for="Input.EmploymentHistory[i].StartDate" type="date" /><span asp-validation-for="Input.EmploymentHistory[i].StartDate" class="field-validation-message"></span></label>
+                                    <label><span>@L["End date"]</span><input asp-for="Input.EmploymentHistory[i].EndDate" type="date" /><span asp-validation-for="Input.EmploymentHistory[i].EndDate" class="field-validation-message"></span></label>
+                                    <label><span>@L["Last salary"]</span><input asp-for="Input.EmploymentHistory[i].LastSalary" type="number" min="0" step="0.01" inputmode="decimal" /><span asp-validation-for="Input.EmploymentHistory[i].LastSalary" class="field-validation-message"></span></label>
+                                    <label><span>@L["Reason for leaving"]</span><input asp-for="Input.EmploymentHistory[i].ReasonForLeaving" autocomplete="off" /><span asp-validation-for="Input.EmploymentHistory[i].ReasonForLeaving" class="field-validation-message"></span></label>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                    <template data-repeat-template>
                         <article class="add-employee-row" data-repeat-row>
-                            <header><h4>@L["Employer"] <span data-row-number>@(i + 1)</span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove employer"]" aria-label="@L["Remove employer"] @(i + 1)">@L["Remove"]</button></header>
+                            <header><div class="add-employee-contact-title"><span class="add-employee-background-icon">@await Html.PartialAsync("_CorporateKpiIcon", "badge")</span><h4>@L["Employer"] <span data-row-number></span></h4></div><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove employer"]" aria-label="@L["Remove employer"]">@await Html.PartialAsync("_CorporateKpiIcon", "trash") <span class="employee-remove-text">@L["Remove"]</span></button></header>
                             <div class="company-form-grid">
-                                <label><span>@L["Company"]</span><input asp-for="Input.EmploymentHistory[i].CompanyName" autocomplete="off" /><span asp-validation-for="Input.EmploymentHistory[i].CompanyName" class="field-validation-message"></span></label>
-                                <label><span>@L["Position"]</span><input asp-for="Input.EmploymentHistory[i].Position" autocomplete="off" /><span asp-validation-for="Input.EmploymentHistory[i].Position" class="field-validation-message"></span></label>
-                                <label><span>@L["Start date"]</span><input asp-for="Input.EmploymentHistory[i].StartDate" type="date" /><span asp-validation-for="Input.EmploymentHistory[i].StartDate" class="field-validation-message"></span></label>
-                                <label><span>@L["End date"]</span><input asp-for="Input.EmploymentHistory[i].EndDate" type="date" /><span asp-validation-for="Input.EmploymentHistory[i].EndDate" class="field-validation-message"></span></label>
-                                <label><span>@L["Last salary"]</span><input asp-for="Input.EmploymentHistory[i].LastSalary" type="number" min="0" step="0.01" inputmode="decimal" /><span asp-validation-for="Input.EmploymentHistory[i].LastSalary" class="field-validation-message"></span></label>
-                                <label><span>@L["Reason for leaving"]</span><input asp-for="Input.EmploymentHistory[i].ReasonForLeaving" autocomplete="off" /><span asp-validation-for="Input.EmploymentHistory[i].ReasonForLeaving" class="field-validation-message"></span></label>
+                                <label><span>@L["Company"]</span><input type="text" id="Input_EmploymentHistory___index____CompanyName" name="Input.EmploymentHistory[__index__].CompanyName" maxlength="300" autocomplete="off" /></label>
+                                <label><span>@L["Position"]</span><input type="text" id="Input_EmploymentHistory___index____Position" name="Input.EmploymentHistory[__index__].Position" maxlength="200" autocomplete="off" /></label>
+                                <label><span>@L["Start date"]</span><input type="date" id="Input_EmploymentHistory___index____StartDate" name="Input.EmploymentHistory[__index__].StartDate" /></label>
+                                <label><span>@L["End date"]</span><input type="date" id="Input_EmploymentHistory___index____EndDate" name="Input.EmploymentHistory[__index__].EndDate" /></label>
+                                <label><span>@L["Last salary"]</span><input type="number" min="0" step="0.01" inputmode="decimal" id="Input_EmploymentHistory___index____LastSalary" name="Input.EmploymentHistory[__index__].LastSalary" /></label>
+                                <label><span>@L["Reason for leaving"]</span><input type="text" id="Input_EmploymentHistory___index____ReasonForLeaving" name="Input.EmploymentHistory[__index__].ReasonForLeaving" maxlength="500" autocomplete="off" /></label>
                             </div>
                         </article>
-                    }
+                    </template>
+                    <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>
+                        @await Html.PartialAsync("_CorporateKpiIcon", "plus") <span>@L["Add employer"]</span>
+                    </button>
                 </div>
-                <template data-repeat-template>
-                    <article class="add-employee-row" data-repeat-row>
-                        <header><h4>@L["Employer"] <span data-row-number></span></h4><button type="button" class="dashboard-button company-cancel-button" data-repeat-remove data-remove-label="@L["Remove employer"]" aria-label="@L["Remove employer"]">@L["Remove"]</button></header>
-                        <div class="company-form-grid">
-                            <label><span>@L["Company"]</span><input type="text" id="Input_EmploymentHistory___index____CompanyName" name="Input.EmploymentHistory[__index__].CompanyName" maxlength="300" autocomplete="off" /></label>
-                            <label><span>@L["Position"]</span><input type="text" id="Input_EmploymentHistory___index____Position" name="Input.EmploymentHistory[__index__].Position" maxlength="200" autocomplete="off" /></label>
-                            <label><span>@L["Start date"]</span><input type="date" id="Input_EmploymentHistory___index____StartDate" name="Input.EmploymentHistory[__index__].StartDate" /></label>
-                            <label><span>@L["End date"]</span><input type="date" id="Input_EmploymentHistory___index____EndDate" name="Input.EmploymentHistory[__index__].EndDate" /></label>
-                            <label><span>@L["Last salary"]</span><input type="number" min="0" step="0.01" inputmode="decimal" id="Input_EmploymentHistory___index____LastSalary" name="Input.EmploymentHistory[__index__].LastSalary" /></label>
-                            <label><span>@L["Reason for leaving"]</span><input type="text" id="Input_EmploymentHistory___index____ReasonForLeaving" name="Input.EmploymentHistory[__index__].ReasonForLeaving" maxlength="500" autocomplete="off" /></label>
-                        </div>
-                    </article>
-                </template>
-                <button type="button" class="dashboard-button company-cancel-button" data-repeat-add>@L["+ Add employer"]</button>
-                <span class="visually-hidden" aria-live="polite" data-repeat-status></span>
-            </div>
+            </details>
         </section>
 
         <section class="content-card add-employee-card" id="login-account" aria-labelledby="login-account-title" data-login-account>
-            <header class="company-card-header"><div><span>@L["Access"]</span><h2 id="login-account-title">@L["Login account"]</h2></div></header>
+            <header class="company-card-header"><div><h2 id="login-account-title">@L["Login account"]</h2><span class="employee-section-kind" data-kind="required">@L["Required"]</span><p class="add-employee-header-note">@L["Set up the employee’s sign-in access."]</p></div></header>
             <div class="company-form-grid">
                 <input type="hidden" name="Input.LoginAccount.CreateLogin" value="true" />
                 <label data-login-field>
                     <span>@L["Login email"] <b>*</b></span>
                     <input asp-for="Input.LoginAccount!.LoginEmail" type="email" maxlength="@HrmsLogin.Services.EmployeeCreationService.MaxEmailLength" autocomplete="off" spellcheck="false" data-login-input data-validate="email" />
-                    <small>@L["This becomes the employee's sign-in email, and the password setup link is sent here. It must be a working mailbox the employee can read."]</small>
+                    <small>@L["Use an email the employee can access."]</small>
                     <span asp-validation-for="Input.LoginAccount!.LoginEmail" class="field-validation-message"></span>
                 </label>
                 <label data-login-field>
@@ -380,29 +498,56 @@
                         <option value="">@L["Select user group"]</option>
                         @foreach (var group in Model.UserGroups) { <option value="@group.Id">@group.Name</option> }
                     </select>
-                    <small>@L["Assign an HRMS user group for the new employee login."]</small>
+                    <small>@L["Controls what the employee can access."]</small>
                     <span asp-validation-for="Input.LoginAccount!.UserGroupId" class="field-validation-message"></span>
                 </label>
-                <div class="company-support-note span-two" data-login-field><span>i</span><p>@L["No password is set for the new account. A setup link, valid for 48 hours, is emailed to the login email after the employee is saved. The employee cannot sign in until they use it."]</p></div>
+                <div class="company-support-note span-two" data-login-field><span>@await Html.PartialAsync("_CorporateKpiIcon", "info")</span><p>@L["The employee gets a 48-hour link to set their password."]</p></div>
                 <div class="company-support-note span-two" data-login-field data-join-warning hidden><span>!</span><p data-join-warning-text></p></div>
             </div>
         </section>
 
         <footer class="add-employee-footer">
+            @if (Model.InPopup)
+            {
+                <p class="employee-step-notice" data-employee-step-notice role="status" hidden></p>
+            }
             @if (Model.CanOpenEmployeeList)
             {
                 <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company" data-employee-popup-close>@L["Cancel"]</a>
             }
             else
             {
-                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Role" asp-route-roleDashboard="@role">@L["Cancel"]</a>
+                <a class="dashboard-button company-cancel-button" asp-page="/Dashboard/Role" asp-route-roleDashboard="@role" data-employee-popup-close="@(Model.InPopup ? "" : null)">@L["Cancel"]</a>
+            }
+            @if (Model.InPopup)
+            {
+                <button class="dashboard-button company-cancel-button" type="button" data-employee-back hidden>@await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Back"]</button>
+                <button class="dashboard-button company-primary-button" type="button" data-employee-next hidden><span></span>@await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</button>
             }
             <button class="dashboard-button company-primary-button" type="submit" data-add-employee-submit>@await Html.PartialAsync("_DirectoryIcon", "plus") @L["Add employee"]</button>
         </footer>
     </form>
+    @if (Model.InPopup)
+    {
+        <dialog class="employee-discard-dialog" data-employee-discard-dialog aria-labelledby="employee-discard-title" aria-describedby="employee-discard-description">
+            <form method="dialog">
+                <span class="employee-discard-icon">@await Html.PartialAsync("_CorporateKpiIcon", "alert-triangle")</span>
+                <h2 id="employee-discard-title">@L["Discard this employee form?"]</h2>
+                <p id="employee-discard-description">@L["Your unsaved changes will be lost."]</p>
+                <div class="employee-discard-actions">
+                    <button type="submit" value="keep" class="dashboard-button company-cancel-button" autofocus>@L["Keep editing"]</button>
+                    <button type="submit" value="discard" class="dashboard-button employee-discard-confirm">@L["Discard changes"]</button>
+                </div>
+            </form>
+        </dialog>
+    }
 </div>
 
 @section Scripts {
     <script src="~/js/ic-dob.js" asp-append-version="true"></script>
     <script src="~/js/add-employee.js" asp-append-version="true"></script>
+    @if (Model.InPopup)
+    {
+        <script src="~/js/add-employee-modal.js" asp-append-version="true"></script>
+    }
 }

@@ -539,7 +539,7 @@
                     </div>
 
                     <div class="lms-card-footer-split">
-                        <a class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
+                        <a data-dashboard-return class="dashboard-button secondary" asp-page="/Learning/SharedLibrary" asp-route-roleDashboard="@role">
                             @L["Back to Shared Courses"]
                         </a>
                         @if (!isLocked)

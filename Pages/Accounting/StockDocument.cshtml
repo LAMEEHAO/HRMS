@@ -34,7 +34,7 @@
                 </p>
             </div>
             <div class="company-heading-actions">
-                <a class="dashboard-button company-cancel-button" asp-page="./Document"
+                <a data-dashboard-return class="dashboard-button company-cancel-button" asp-page="./Document"
                    asp-route-id="@Model.Source.Id">@L["Back to {0}", sourceLabel]</a>
                 @if (doc != null)
                 {

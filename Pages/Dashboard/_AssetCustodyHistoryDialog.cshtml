@@ -18,7 +18,7 @@
         }
     </div>
     <footer class="asset-detail-footer">
-        <a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section, "view", Model.Detail?.Id)"
+        <a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section, "view", Model.Detail?.Id)"
            data-asset-dialog-step="@L["View details"]" data-asset-detail-open data-smooth-navigation="off">
             @await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Back to asset details"]
         </a>

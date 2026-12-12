@@ -173,10 +173,66 @@
         const dialog = directory.querySelector("[data-directory-employee-dialog]");
         if (!dialog) return;
         const frame = dialog.querySelector("iframe");
+        const heading = dialog.querySelector("[data-employee-dialog-title]");
+        const closeButton = dialog.querySelector('form[method="dialog"] button');
+        const skeleton = dialog.querySelector("[data-directory-reporting-skeleton]");
+        const wiredDocuments = new WeakSet();
+        let next;
         let importCompleted = false;
-        frame.addEventListener("load", () => {
-            if (!dialog.open || !frame.contentDocument) return;
-            const documentInFrame = frame.contentDocument;
+
+        function restoreFrame(restoreFocus) {
+            const { frame: child, trigger } = next;
+            next = undefined;
+            child.remove();
+            frame.inert = false;
+            frame.removeAttribute("data-popup-suspended");
+            frame.removeAttribute("aria-hidden");
+            skeleton.hidden = true;
+            heading.textContent = frame.title;
+            if (restoreFocus) trigger.focus({ preventScroll: true });
+        }
+
+        function requestClose(event) {
+            event.preventDefault();
+            const activeFrame = next?.frame ?? frame;
+            const form = activeFrame.contentDocument?.querySelector("[data-add-employee-form]");
+            if (form && !form.dispatchEvent(new Event("employee-popup-close-request", { cancelable: true }))) return;
+            if (next) restoreFrame(true);
+            else dialog.close();
+        }
+
+        function openNext(event, link) {
+            if (next || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const url = new URL(link.href);
+            if (url.origin !== location.origin || url.protocol !== location.protocol) return;
+            event.preventDefault();
+
+            // Keep the source document mounted at its original size so closing restores its exact state.
+            url.searchParams.set("popup", "1");
+            const child = document.createElement("iframe");
+            child.title = link.dataset.employeePopupNext;
+            const returnUrl = new URL(link.ownerDocument.URL);
+            returnUrl.searchParams.delete("popup");
+            next = { frame: child, trigger: link, returnUrl: returnUrl.href };
+            closeButton.focus();
+            frame.inert = true;
+            frame.setAttribute("data-popup-suspended", "");
+            frame.setAttribute("aria-hidden", "true");
+            heading.textContent = child.title;
+            skeleton.hidden = false;
+            child.addEventListener("load", () => onLoad(child));
+            child.src = url.href;
+            dialog.append(child);
+        }
+
+        dialog.addEventListener("cancel", requestClose);
+        dialog.querySelector('form[method="dialog"]')?.addEventListener("submit", requestClose);
+        frame.addEventListener("load", () => onLoad(frame));
+
+        function onLoad(loadedFrame) {
+            if (!dialog.open || loadedFrame !== (next?.frame ?? frame) || !loadedFrame.contentDocument) return;
+            const documentInFrame = loadedFrame.contentDocument;
+            skeleton.hidden = true;
             importCompleted ||= Boolean(documentInFrame.querySelector('[data-import-completed="true"]'));
             const loginUpdate = documentInFrame.querySelector("[data-directory-login-update]");
             if (loginUpdate) {
@@ -205,20 +261,31 @@
             }
             const title = documentInFrame.querySelector("[data-employee-popup-title]")?.dataset.employeePopupTitle;
             if (title) {
-                dialog.querySelector("[data-employee-dialog-title]").textContent = title;
-                frame.title = title;
+                heading.textContent = title;
+                loadedFrame.title = title;
             }
+            if (next) {
+                const back = documentInFrame.querySelector("[data-employee-details-back]");
+                if (back) {
+                    back.textContent = next.trigger.dataset.employeePopupReturn;
+                    back.href = next.returnUrl;
+                }
+            }
+            if (wiredDocuments.has(documentInFrame)) return;
+            wiredDocuments.add(documentInFrame);
             documentInFrame.addEventListener("click", event => {
-                if (!event.target.closest("[data-employee-popup-close]")) return;
-                event.preventDefault();
-                dialog.close();
+                if (event.defaultPrevented || loadedFrame !== (next?.frame ?? frame)) return;
+                const link = event.target.closest("[data-employee-popup-next]");
+                if (link) openNext(event, link);
+                else if (event.target.closest("[data-employee-popup-close]") &&
+                    !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) requestClose(event);
             });
             documentInFrame.addEventListener("keydown", event => {
-                if (event.key === "Escape" && !documentInFrame.querySelector("dialog[open]")) {
-                    event.preventDefault();
-                    dialog.close();
+                if (!event.defaultPrevented && event.key === "Escape" && !documentInFrame.querySelector("dialog[open]")) {
+                    requestClose(event);
                 }
             });
+            documentInFrame.addEventListener("employee-popup-discard", () => dialog.close());
             documentInFrame.querySelector("[data-add-employee-form]")?.addEventListener("submit", event => {
                 const form = event.currentTarget;
                 if (form.dataset.addEmployeeSubmitting === "true") {
@@ -228,8 +295,9 @@
                 form.dataset.addEmployeeSubmitting = "true";
                 if (event.submitter) event.submitter.disabled = true;
             });
-        });
+        }
         dialog.addEventListener("close", () => {
+            if (next) restoreFrame(false);
             frame.removeAttribute("src");
             if (importCompleted) location.reload();
         });
@@ -295,6 +363,9 @@
                 dialog.querySelector("[data-employee-dialog-title]").textContent = title;
                 const frame = dialog.querySelector("iframe");
                 frame.title = title;
+                const reporting = popupLink.hasAttribute("data-reporting-popup");
+                dialog.classList.toggle("directory-reporting-dialog", reporting);
+                dialog.querySelector("[data-directory-reporting-skeleton]").hidden = !reporting;
                 frame.src = url.href;
                 dialog.showModal();
                 return;

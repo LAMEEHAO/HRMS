@@ -19,10 +19,10 @@
             <p>@L["Configure 2-step user group approvals for candidate job offers. Department overrides take precedence over the company default."]</p>
         </div>
         <div class="header-actions" style="display:flex; gap:8px;">
-            <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
+            <a data-dashboard-return class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/RecruitmentSetup", new { roleDashboard = role })">
                 @L["Back to setup hub"]
             </a>
-            <a class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
+            <a data-dashboard-return class="dashboard-button company-cancel-button" href="@Url.Page("/Dashboard/RecruitmentOffers", new { roleDashboard = role })">
                 @L["Back to offers"]
             </a>
         </div>

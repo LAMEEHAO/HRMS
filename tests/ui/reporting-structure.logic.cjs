@@ -1,20 +1,64 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('./helpers/localized-vm.cjs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../../wwwroot/js/reporting-structure.js'),'utf8');
-function setup(){let click;const rows=[0,1,2,1,0].map((depth,i)=>{const row={dataset:{reportingDepth:String(depth),personId:String(i),superiorId:i===1||i===3?"0":i===2?"1":""},children:[],append(child){this.children.push(child);},hidden:false};if(i<2){row.button={attributes:{'aria-expanded':'true'},getAttribute(k){return this.attributes[k];},setAttribute(k,v){this.attributes[k]=v;},closest(){return row;}};}row.querySelector=s=>s==='strong'?{textContent:`Employee ${i}`}:(row.button?.getAttribute('aria-expanded')==='false'?row.button:null);return row;});const tree={dataset:{},classList:{add(){}},children:rows,addEventListener(n,fn){click=fn;}};const context=vm.createContext({document:{querySelector:s=>s==='.reporting-tree'?tree:null,createElement:()=>({className:"",children:[],classList:{contains(){return true;}},append(child){this.children.push(child);}})}});vm.runInContext(source,context);return{rows,click:i=>click({target:{closest:()=>rows[i].button}}),reload:()=>vm.runInContext(source,context)};}
-test('collapsing a branch hides descendants and preserves unrelated roots',()=>{const s=setup();s.click(0);assert.deepEqual(s.rows.map(r=>r.hidden),[false,true,true,true,false]);s.click(0);assert.deepEqual(s.rows.map(r=>r.hidden),[false,false,false,false,false]);});
-test('expanding a parent preserves a previously collapsed nested branch',()=>{const s=setup();s.click(1);s.click(0);s.reload();s.click(0);assert.deepEqual(s.rows.map(r=>r.hidden),[false,false,true,false,false]);assert.equal(s.rows[0].button.getAttribute('aria-expanded'),'true');assert.equal(s.rows[1].button.getAttribute('aria-expanded'),'false');});
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { buildBranches, wheelZoom } = require('../../wwwroot/js/reporting-structure.js');
 
-test('chart nests each employee under their actual manager',()=>{const s=setup();assert.equal(s.rows[0].children[0].children[0],s.rows[1]);assert.equal(s.rows[0].children[0].children[1],s.rows[3]);assert.equal(s.rows[1].children[0].children[0],s.rows[2]);assert.equal(s.rows[4].children.length,0);});
-
-function zoomSetup(){
- let wheel;const style={};const custom={value:'custom',hidden:true};
- const zoom={value:'0.8',options:[custom,{value:'1'},{value:'0.8'},{value:'0.6'}],querySelector:()=>custom,addEventListener(){}};
- const canvas={scrollLeft:0,scrollTop:0,scrollWidth:1000,clientWidth:200,clientHeight:500,getBoundingClientRect:()=>({left:0,top:0}),addEventListener(n,fn,options){assert.equal(n,'wheel');assert.equal(options.passive,false);wheel=fn;}};
- const tree={dataset:{},children:[],classList:{add(){}},style:{setProperty(k,v){style[k]=v;}},addEventListener(){}};
- vm.runInNewContext(source,{document:{querySelector:s=>s==='.reporting-tree'?tree:s==='.reporting-chart-scroll'?canvas:zoom},requestAnimationFrame:fn=>fn()});
- return {canvas,zoom,style,wheel(deltaY,extra={}){let prevented=false;wheel({deltaY,deltaX:0,deltaMode:0,clientX:100,clientY:100,preventDefault(){prevented=true;},...extra});return prevented;}};
+function row(personId, superiorId, reportingDepth) {
+    return { dataset: { personId, superiorId, reportingDepth } };
 }
-test('Ctrl wheel and trackpad pinch zoom around pointer and synchronize the percentage',()=>{const s=zoomSetup();assert.equal(s.wheel(-50,{ctrlKey:true}),true);const first=Number(s.style['--chart-zoom']);assert.ok(first>.8);assert.ok(s.canvas.scrollLeft>400);assert.equal(s.zoom.value,String(first));assert.equal(s.wheel(50,{ctrlKey:true}),true);assert.ok(Number(s.style['--chart-zoom'])<first);});
-test('zoom is bounded and horizontal/shift gestures retain native panning',()=>{const s=zoomSetup();assert.equal(s.wheel(50,{shiftKey:true}),false);assert.equal(s.wheel(5,{deltaX:100}),false);for(let i=0;i<100;i++)s.wheel(-100,{ctrlKey:true});assert.equal(Number(s.style['--chart-zoom']),2);for(let i=0;i<100;i++)s.wheel(100,{ctrlKey:true});assert.equal(Number(s.style['--chart-zoom']),.25);});
 
-test('two-finger swipes in all directions never zoom or prevent native scrolling',()=>{const s=zoomSetup();for(const [deltaX,deltaY] of [[0,50],[0,-50],[50,0],[-50,0],[20,50],[-20,-50]])assert.equal(s.wheel(deltaY,{deltaX}),false);assert.equal(s.style['--chart-zoom'],undefined);assert.equal(s.zoom.value,'0.8');});
+function build(rows) {
+    return buildBranches(rows, () => {
+        const children = [];
+        return { children, list: { append: child => children.push(child) } };
+    });
+}
+
+test('the chart groups each employee under their actual manager', () => {
+    const root = row('1', '', '0');
+    const manager = row('2', '1', '1');
+    const direct = row('3', '1', '1');
+    const indirect = row('4', '2', '2');
+    const { parents, branches } = build([root, manager, indirect, direct]);
+    assert.deepEqual(branches.get(root).children, [manager, direct]);
+    assert.deepEqual(branches.get(manager).children, [indirect]);
+    assert.equal(parents.get(indirect), manager);
+});
+
+test('filters do not connect an employee to an unrelated adjacent row', () => {
+    const root = row('1', '', '0');
+    const withoutManager = row('3', '2', '2');
+    const { parents, branches } = build([root, withoutManager]);
+    assert.equal(parents.size, 0);
+    assert.equal(branches.size, 0);
+});
+
+test('self links and circular back links do not make circular branches', () => {
+    const root = row('1', '2', '0');
+    const child = row('2', '1', '1');
+    const self = row('3', '3', '0');
+    const { parents, branches } = build([root, child, self]);
+    assert.deepEqual([...parents], [[child, root]]);
+    assert.equal(branches.size, 1);
+});
+
+function wheel(deltaY, options = {}, scale = 1) {
+    return wheelZoom({ deltaX: 0, deltaY, deltaMode: 0, ...options }, scale, 500);
+}
+
+test('vertical wheel and Ctrl-wheel trackpad pinch zoom in and out', () => {
+    assert.ok(wheel(-60) > 1);
+    assert.ok(wheel(60) < 1);
+    assert.ok(wheel(-50, { deltaX: 60, ctrlKey: true }) > 1);
+});
+
+test('horizontal and shift-wheel gestures remain available to scroll', () => {
+    assert.equal(wheel(2, { deltaX: 40 }), null);
+    assert.equal(wheel(40, { shiftKey: true }), null);
+    assert.equal(wheel(0), null);
+});
+
+test('wheel zoom normalizes deltas and stays within 25–200 percent', () => {
+    assert.equal(wheel(-1000, {}, 1.99), 2);
+    assert.equal(wheel(1000, {}, .26), .25);
+    assert.equal(wheel(-4, { deltaMode: 1 }), wheel(-64));
+});

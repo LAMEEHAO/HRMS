@@ -128,7 +128,7 @@ public sealed partial class EmployeeDirectoryOrganizationTests
             Assert.Contains("Reporting hierarchy",structureHtml);Assert.Contains(s.Current.FullName!,structureHtml);
             Assert.DoesNotContain(s.Foreign.FullName!,structureHtml);Assert.DoesNotContain(s.Deleted.FullName!,structureHtml);
             var listHtml=await client.GetStringAsync(reportingPath+"?View=list");Assert.Contains("Reporting list",listHtml);Assert.Contains("Reports to",listHtml);
-            var emptyHtml=await client.GetStringAsync(reportingPath+"?Search=does-not-exist");Assert.Contains("No employees match this view.",emptyHtml);
+            var emptyHtml=await client.GetStringAsync(reportingPath+"?Search=does-not-exist");Assert.Contains("No employees match your filters",emptyHtml);
             using var reportingDenied=new HttpRequestMessage(HttpMethod.Get,reportingPath);reportingDenied.Headers.Add("X-Directory-Deny","true");
             Assert.Equal(HttpStatusCode.Forbidden,(await client.SendAsync(reportingDenied)).StatusCode);
             if(hold>0){Console.WriteLine("Fictional employee-directory preview: "+host.Urls.Single()+path);await Task.Delay(TimeSpan.FromSeconds(hold));}

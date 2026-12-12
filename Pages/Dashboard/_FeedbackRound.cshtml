@@ -31,7 +31,7 @@
 <div class="feedback-detail" data-feedback-detail>
 <nav class="detail-breadcrumb" aria-label="@L["Breadcrumb"]">
     <div>
-        <a class="feedback-back" href="@Model.Link()" aria-label="@L["Back to feedback rounds"]">
+        <a data-dashboard-return class="feedback-back" href="@Model.Link()" aria-label="@L["Back to feedback rounds"]">
             @await Html.PartialAsync("_CorporateKpiIcon", "arrow-left") @L["Feedback rounds"]
         </a>
         <span aria-hidden="true">/</span><span aria-current="page">@round.Name</span>

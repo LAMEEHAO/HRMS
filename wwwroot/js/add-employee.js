@@ -13,7 +13,7 @@
     // The dashboard scrolls inside .dashboard-main rather than the window. A
     // normal fragment link is therefore unreliable after smooth page swaps and
     // can leave the target hidden under the sticky top bar and section picker.
-    var sectionNavigation = document.querySelector("[data-add-employee-section-nav]");
+    var sectionNavigation = form.closest(".add-employee-modal") ? null : document.querySelector("[data-add-employee-section-nav]");
     var dashboardMain = document.querySelector(".dashboard-main");
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -269,30 +269,41 @@
             }
         });
         var max = parseInt(list.dataset.repeatMax || "30", 10);
+        var count = list.querySelector("[data-repeat-count]");
+        if (count) count.textContent = t("{0} added", rows.length);
         var add = list.querySelector("[data-repeat-add]");
         if (add) add.disabled = rows.length >= max;
         ensurePrimary(list);
-    }
-
-    function announce(list, message) {
-        var region = list.querySelector("[data-repeat-status]");
-        if (region) region.textContent = message;
     }
 
     form.querySelectorAll("[data-repeat-list]").forEach(function (list) {
         var container = list.querySelector("[data-repeat-rows]");
         var template = list.querySelector("template[data-repeat-template]");
         var add = list.querySelector("[data-repeat-add]");
+        var status = list.querySelector("[data-repeat-status]");
+        var statusTimer;
+        function announce(message, removed) {
+            if (!status) return;
+            clearTimeout(statusTimer);
+            status.toggleAttribute("data-removed", Boolean(removed));
+            status.textContent = message;
+            statusTimer = setTimeout(function () {
+                status.removeAttribute("data-removed");
+                status.textContent = "";
+            }, 2000);
+        }
         if (add && container && template) {
             add.addEventListener("click", function () {
                 var max = parseInt(list.dataset.repeatMax || "30", 10);
                 if (rowsOf(list).length >= max) return;
                 var fragment = template.content.cloneNode(true);
                 var row = fragment.querySelector("[data-repeat-row]");
+                if (row) row.classList.add("add-employee-row-enter");
                 container.appendChild(fragment);
                 reindex(list);
-                announce(list, t("Row added"));
-                var first = row && row.querySelector("input, select, textarea");
+                announce(t("Row added"));
+                form.dispatchEvent(new Event("employee-rows-change"));
+                var first = row && row.querySelector("input:not([data-primary-radio]), select, textarea");
                 if (first) first.focus();
             });
         }
@@ -303,10 +314,38 @@
             if (rowsOf(list).length <= min) return;
             var row = remove.closest("[data-repeat-row]");
             if (!row) return;
-            row.remove();
-            reindex(list);
-            announce(list, t("Row removed"));
-            if (add) add.focus();
+            function removeRow() {
+                row.remove();
+                reindex(list);
+                announce(t("Removed"), true);
+                form.dispatchEvent(new Event("employee-rows-change"));
+                if (add) add.focus();
+            }
+            if (!form.closest(".add-employee-modal")) {
+                removeRow();
+                return;
+            }
+            var confirmation = row.querySelector("[data-repeat-confirm]");
+            if (confirmation) {
+                confirmation.querySelector("button").focus();
+                return;
+            }
+            confirmation = document.createElement("div");
+            confirmation.className = "employee-repeat-confirm";
+            confirmation.setAttribute("data-repeat-confirm", "");
+            var question = document.createElement("span");
+            question.textContent = t("Remove this entry?");
+            var cancel = document.createElement("button");
+            cancel.type = "button";
+            cancel.textContent = t("Cancel");
+            cancel.addEventListener("click", function () { confirmation.remove(); remove.focus(); });
+            var confirm = document.createElement("button");
+            confirm.type = "button";
+            confirm.textContent = t("Remove");
+            confirm.addEventListener("click", removeRow);
+            confirmation.append(question, cancel, confirm);
+            row.querySelector("header").after(confirmation);
+            cancel.focus();
         });
         reindex(list);
     });

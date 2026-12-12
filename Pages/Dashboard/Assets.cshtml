@@ -158,7 +158,7 @@
                                                 <header class="asset-section-heading">
                                                     <div><span>@(Model.Scoped? L["Assigned inventory"] : L["Company inventory"])</span>
                                                         <h2>@(Model.ChooseAsset? L["Choose an asset"] : L["Asset records"])</h2>
-                                                        @if(Model.ChooseAsset){<p>@L["Select an asset to continue. No new asset record will be created."]</p><a class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Back to register"]</a>}
+                                                        @if(Model.ChooseAsset){<p>@L["Select an asset to continue. No new asset record will be created."]</p><a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link(Model.Section)">@L["Back to register"]</a>}
                                                     </div><small>@(Model.Count==1?L["{0} record", Model.Count]:L["{0} records", Model.Count])</small>
                                                 </header>
                                                 <form method="get" class="asset-filters" aria-label="@L["Filter assets"]">

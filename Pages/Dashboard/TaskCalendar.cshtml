@@ -158,7 +158,7 @@
                     }
                     else if (Model.SelectedMilestone is { } milestone)
                     {
-                        <a class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
+                        <a data-dashboard-return class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
                         <h2>@L[milestone.Title]</h2>
                         <div class="task-detail-badges">
                             <span class="task-chip" data-task-status="@(milestone.CompletedAt.HasValue ? "APPROVED" : milestone.Due < Model.Today ? "OVERDUE" : "TODO")">

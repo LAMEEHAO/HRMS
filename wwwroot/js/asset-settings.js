@@ -62,6 +62,13 @@
     }
 
     const lifetime = new AbortController();
+    window.hrmsReturn?.registerFilters(root, "assetCategories",
+        () => ({ query: search.value, active }),
+        saved => {
+            search.value = saved.query;
+            active = saved.active;
+            update();
+        });
     window.addEventListener('scroll', event => {
         const menu = root.querySelector('.ar-menu:popover-open');
         if (menu && (!(event.target instanceof Node) || !menu.contains(event.target))) menu.hidePopover();

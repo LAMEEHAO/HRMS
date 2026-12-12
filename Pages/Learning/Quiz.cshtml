@@ -28,7 +28,7 @@
         <!-- Top Action Bar -->
         <div class="player-top-bar lms-quiz-sticky-bar">
             <div>
-                <a asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId"
+                <a data-dashboard-return asp-page="/Learning/Player" asp-route-roleDashboard="@role" asp-route-courseId="@Model.CourseData.Id" asp-route-enrollmentId="@Model.EnrollmentId"
                    class="dashboard-button secondary sm">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
                     @L["Back to Course Modules"]
@@ -116,7 +116,7 @@
                             @L["Retake Assessment"]
                         </a>
                     }
-                    <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
+                    <a data-dashboard-return asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
                         @L["Back to My Training"]
                     </a>
                 </div>
@@ -197,7 +197,7 @@
                         @L["This assessment is currently locked."]
                     }
                 </p>
-                <a asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
+                <a data-dashboard-return asp-page="/Learning/MyTraining" asp-route-roleDashboard="@role" class="dashboard-button secondary">
                     @L["Back to My Training"]
                 </a>
             </section>

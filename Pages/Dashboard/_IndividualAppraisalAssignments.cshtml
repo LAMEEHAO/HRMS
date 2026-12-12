@@ -11,7 +11,7 @@
     {
     <div class="appraisal-actions">
         <h2>@(Model.CanManageAssignment("assign") ? L["Assign appraisals"] : L["Manage existing assignments"])</h2>
-        <a class="dashboard-button company-cancel-button" href="@Model.Link()">@L["Back to Individual Appraisals"]</a>
+        <a data-dashboard-return class="dashboard-button company-cancel-button" href="@Model.Link()">@L["Back to Individual Appraisals"]</a>
         @if (Model.Id is long cycleId)
         {
             @if (Model.CanManageAssignment("assign"))

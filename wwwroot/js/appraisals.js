@@ -126,9 +126,7 @@
         const empty = page.querySelector('[data-kpi-no-status]');
         const announcement = page.querySelector('[data-kpi-filter-result]');
         statusChips.hidden = false;
-        statusChips.addEventListener('click', event => {
-            const button = event.target.closest('[data-kpi-filter]');
-            if (!button) return;
+        function applyStatus(button) {
             const status = button.dataset.kpiFilter;
             buttons.forEach(chip => chip.setAttribute('aria-pressed', String(chip === button)));
             records.forEach(record => { record.hidden = status !== 'all' && record.dataset.kpiRecord !== status; });
@@ -136,8 +134,17 @@
             const count = records.filter(record => !record.hidden && (!visibleView || visibleView.contains(record))).length;
             empty.hidden = status === 'all' || count > 0;
             announcement.textContent = t('{0} KPIs shown on this page', count);
-
+        }
+        statusChips.addEventListener('click', event => {
+            const button = event.target.closest('[data-kpi-filter]');
+            if (button) applyStatus(button);
         });
+        window.hrmsReturn?.registerFilters(page, 'appraisalKpiStatus',
+            () => buttons.find(button => button.getAttribute('aria-pressed') === 'true')?.dataset.kpiFilter,
+            status => {
+                const button = buttons.find(item => item.dataset.kpiFilter === status);
+                if (button) applyStatus(button);
+            });
     }
 
     const viewLinks = [...page.querySelectorAll('[data-corporate-view-select]')];

@@ -26,7 +26,7 @@ html[data-theme="custom"] {
     text-decoration: none;
     white-space: normal;
     box-shadow: none;
-    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+    transition: translate 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, box-shadow 120ms ease-out, filter 120ms ease-out;
 }
 
 .company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-primary-button, .dashboard-button.primary, .button-primary) {
@@ -38,9 +38,9 @@ html[data-theme="custom"] {
 .company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-primary-button, .dashboard-button.primary, .button-primary):hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--appraisal-button-label);
     background: var(--appraisal-button-hover);
-    box-shadow: none;
+    box-shadow: 0 4px 10px rgba(var(--dash-accent-rgb), 0.22);
     transform: none;
-    filter: none;
+    filter: brightness(.93);
 }
 
 .company-page.kpi-appraisal-page :is(a, button):is(.dashboard-button.company-cancel-button, .dashboard-button.secondary, .button-secondary):not(.guide-icon-button, .cycle-danger-button) {

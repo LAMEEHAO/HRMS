@@ -1,6 +1,6 @@
 @model HrmsLogin.Pages.Dashboard.TaskCalendarModel
 @using HrmsLogin.Pages.Dashboard
-<a class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
+<a data-dashboard-return class="task-back" href="@Model.Link()">@L["Back to tasks"]</a>
 <h2>@(Model.Team ? L["Assign task"] : L["Add task"])</h2>
 <form method="post" enctype="multipart/form-data" data-task-create data-smooth-navigation="off" class="task-form">
     <input type="hidden" name="Input.RequestId" value="@(Model.Input.RequestId == Guid.Empty ? Guid.NewGuid() : Model.Input.RequestId)" />

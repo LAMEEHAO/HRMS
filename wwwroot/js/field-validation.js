@@ -263,7 +263,7 @@
         if (!el || el.disabled || el.readOnly) return false;
         if (el.closest("[hidden]")) return false;
         var details = el.closest("details");
-        if (details && !details.open) return false;
+        if (details && !details.open && !details.matches(".add-employee-background-list")) return false;
         return true;
     }
 
@@ -328,6 +328,11 @@
         if (firstInvalid) {
             event.preventDefault();
             event.stopImmediatePropagation();
+            var accordion = firstInvalid.closest("details.add-employee-background-list");
+            if (accordion) accordion.open = true;
+            if (form.closest(".add-employee-modal")) {
+                form.dispatchEvent(new CustomEvent("employee-field-error", { detail: firstInvalid }));
+            }
             var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             firstInvalid.focus({ preventScroll: true });
             firstInvalid.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
