@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Models;
 using HrmsLogin.Pages.Approval;
+using HrmsLogin.Pages.Approvals;
 using HrmsLogin.Pages.CompanyCalendar;
 using HrmsLogin.Pages.Payroll;
 using HrmsLogin.Services;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Primitives;
 using Xunit;
@@ -72,6 +74,193 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         };
 
     [Fact]
+    public async Task LeaveApprovalSplitsWorkingDaysBetweenCompanyPeriodsBeforeUsingBalances()
+    {
+        await using var db = fixture.NewContext();
+        var company = Company();
+        db.Companies.Add(company);
+        await db.SaveChangesAsync();
+
+        var employee = new Employee
+        {
+            CompanyId = company.Id, EmployeeNo = "FISCAL-1", FullName = "Synthetic leave applicant",
+            IsActive = true, DateOfJoining = new DateOnly(2024, 1, 1)
+        };
+        var type = new LeaveType { CompanyId = company.Id, Name = "Annual leave", DefaultDays = 12 };
+        db.AddRange(employee, type);
+        var firstDay = new DateTime(2026, 12, 4); // Friday
+        var secondDay = firstDay.AddDays(3); // Monday
+        db.Set<LeavePeriod>().AddRange(
+            new LeavePeriod
+            {
+                CompanyId = company.Id, Label = 2025, StartDate = new DateTime(2025, 12, 7),
+                EndDate = secondDay.AddDays(-1)
+            },
+            new LeavePeriod
+            {
+                CompanyId = company.Id, Label = 2027, StartDate = secondDay,
+                EndDate = new DateTime(2027, 12, 6)
+            });
+        await db.SaveChangesAsync();
+
+        var prior = new LeaveBalance { EmployeeID = employee.Id, LeaveTypeID = type.LeaveTypeID, Year = 2025, TotalDays = 12 };
+        var current = new LeaveBalance { EmployeeID = employee.Id, LeaveTypeID = type.LeaveTypeID, Year = 2027, TotalDays = 1, UsedDays = 1 };
+        var application = new LeaveApplication
+        {
+            CompanyId = company.Id, UserId = "1", ApproverUserId = "2", EmployeeName = employee.FullName,
+            LeaveType = type.Name, FromDate = firstDay, ToDate = secondDay, Days = 4, Reason = "Test request"
+        };
+        db.AddRange(prior, current, application);
+        await db.SaveChangesAsync();
+
+        var calendar = new WorkingCalendarService(db);
+        await calendar.EnsureDefaultScheduleAsync(company.Id);
+        var outcome = new LeaveApprovalOutcomeHandler(db, calendar, new LeaveYearService(db), new CompanyScope(company.Id));
+        var request = new ApprovalFlowRequest
+        {
+            CompanyId = company.Id, ApplicantEmployeeId = employee.Id, ApplicantUserId = 1, EntityId = application.Id
+        };
+
+        var error = await outcome.ApplyAsync(request, true, 2, null, default);
+        Assert.NotNull(error);
+        Assert.Contains("2027", error);
+        Assert.Equal("Pending", application.Status);
+        Assert.Equal(0m, prior.UsedDays);
+        Assert.Equal(1m, current.UsedDays);
+
+        current.TotalDays = 12;
+        await db.SaveChangesAsync();
+        Assert.Null(await outcome.ApplyAsync(request, true, 2, null, default));
+        await db.SaveChangesAsync();
+
+        await using var reloaded = fixture.NewContext();
+        Assert.Equal(1m, (await reloaded.LeaveBalances.FindAsync(prior.BalanceID))!.UsedDays);
+        Assert.Equal(2m, (await reloaded.LeaveBalances.FindAsync(current.BalanceID))!.UsedDays);
+        var approved = (await reloaded.LeaveApplications.FindAsync(application.Id))!;
+        Assert.Equal("Approved", approved.Status);
+        Assert.Equal(2m, approved.Days);
+    }
+
+    [Fact]
+    public async Task LeaveSubmissionRoutesToLocalApproverAndProtectsTheSupportingDocument()
+    {
+        await using var db = fixture.NewContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            "EXEC sys.sp_set_session_context @key=N'ApproveMergedBranchSetup',@value=1; CREATE TABLE dbo.hrms_setup_versions(version_key varchar(150) PRIMARY KEY);");
+        foreach (var script in new[]
+        {
+            "Leave/143_LeaveAccrualTransactions.sql",
+            "Leave/179_MergedLeaveAccountingCompatibility.sql",
+            "Leave/181_LeaveCarryForwardElections.sql",
+            "Leave/StoredProcedures/Leave/EntitledLeavesCalcRules.sql",
+            "Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql"
+        })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Database", script));
+            foreach (var batch in System.Text.RegularExpressions.Regex.Split(sql, @"^\s*GO\s*$",
+                         System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                if (!string.IsNullOrWhiteSpace(batch))
+                    await db.Database.ExecuteSqlRawAsync(batch);
+        }
+
+        var company = Company();
+        var other = Company();
+        db.Companies.AddRange(company, other);
+        await db.SaveChangesAsync();
+
+        var position = new Position { CompanyId = company.Id, PositionCode = "LEAVE-TEST", PositionTitle = "Test position" };
+        var applicant = new Employee { CompanyId = company.Id, EmployeeNo = "E1", FullName = "Applicant", Position = position, IsActive = true, DateOfJoining = new DateOnly(2024, 1, 1) };
+        var localManager = new Employee { CompanyId = company.Id, EmployeeNo = "E2", FullName = "Local manager", IsActive = true };
+        var otherManager = new Employee { CompanyId = other.Id, EmployeeNo = "E3", FullName = "Other manager", IsActive = true };
+        var role = new Role { RoleCode = "HR_MANAGER", RoleName = "HR manager", IsActive = true };
+        var type = new LeaveType { CompanyId = company.Id, Name = "Documented leave", DefaultDays = 12, RequiresAttachment = true, IsProrated = false };
+        db.AddRange(applicant, localManager, otherManager, role, type);
+        db.Set<LeavePeriod>().Add(new LeavePeriod
+        {
+            CompanyId = company.Id, Label = 2027, StartDate = new DateTime(2026, 7, 1), EndDate = new DateTime(2027, 6, 30)
+        });
+        await db.SaveChangesAsync();
+
+        async Task<long> AddAccount(Employee employee, bool isApprover)
+        {
+            var id = await fixture.AddUserAsync($"leave-{Guid.NewGuid():N}@example.invalid");
+            var account = await db.Users.SingleAsync(account => account.Id == id);
+            account.EmployeeId = employee.Id;
+            if (isApprover)
+                db.UserRoles.Add(new UserRole { UserId = id, RoleId = role.Id, ValidFrom = new DateOnly(2024, 1, 1) });
+            await db.SaveChangesAsync();
+            return id;
+        }
+
+        var otherApprover = await AddAccount(otherManager, true);
+        var approver = await AddAccount(localManager, true);
+        var applicantId = await AddAccount(applicant, false);
+        var http = Context("EMPLOYEE");
+        ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, applicantId.ToString()));
+        var scope = new CompanyScope(company.Id);
+        var years = new LeaveYearService(db);
+        var balances = new LeaveBalanceService(db, years);
+        var calendar = new WorkingCalendarService(db);
+        var audit = new HrmsAuditWriter(db, new HttpContextAccessor { HttpContext = http });
+        var approvals = new ApprovalFlowService(db, [], audit, TestApprovalNotifier(db));
+        var temp = Directory.CreateTempSubdirectory("hrms-leave-test-");
+        try
+        {
+            var environment = new TestEnvironment { ContentRootPath = temp.FullName };
+            using var services = new ServiceCollection().AddSingleton<IWebHostEnvironment>(environment).BuildServiceProvider();
+            http.RequestServices = services;
+            var pdf = "%PDF-1.4 synthetic test document"u8.ToArray();
+            using var attachment = new MemoryStream(pdf);
+            var day = new DateTime(2026, 7, 6);
+            var submit = new HrmsLogin.Pages.Leave.MyLeave.LeaveModel(
+                db, calendar, balances, scope, approvals, new LeaveCarryElectionService(db, years, balances, audit), years)
+            {
+                PageContext = new PageContext { HttpContext = http },
+                TempData = new TempDataDictionary(http, new EmptyTempData()),
+                LeaveType = type.Name, FromDate = day, ToDate = day, Reason = "Synthetic test",
+                Attachment = new FormFile(attachment, 0, pdf.Length, "Attachment", "test.pdf")
+            };
+            var submitted = await submit.OnPostAsync();
+            Assert.True(submitted is RedirectToPageResult, string.Join(", ", submit.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+            var request = await db.LeaveApplications.SingleAsync(row => row.UserId == applicantId.ToString());
+            Assert.Equal(approver.ToString(), request.ApproverUserId);
+            Assert.Equal(company.Id, request.CompanyId);
+            Assert.Null(await db.LeaveBalances.SingleOrDefaultAsync(b => b.EmployeeID == applicant.Id && b.Year == day.Year));
+
+            LeaveApprovalsModel Review(long companyId, long userId, string roleName)
+            {
+                var reviewHttp = Context(roleName);
+                ((ClaimsIdentity)reviewHttp.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, userId.ToString()));
+                return new LeaveApprovalsModel(db, balances, calendar, new CompanyScope(companyId), approvals, years)
+                {
+                    PageContext = new PageContext { HttpContext = reviewHttp },
+                    TempData = new TempDataDictionary(reviewHttp, new EmptyTempData())
+                };
+            }
+
+            var foreign = Review(other.Id, otherApprover, "HR_MANAGER");
+            Assert.IsType<NotFoundResult>(await foreign.OnGetAttachmentAsync(request.Id, environment));
+            Assert.IsType<NotFoundResult>(await foreign.OnPostApproveAsync(request.Id));
+            var employee = Review(company.Id, applicantId, "EMPLOYEE");
+            Assert.IsType<ForbidResult>(await employee.OnGetAttachmentAsync(request.Id, environment));
+            var reviewer = Review(company.Id, approver, "HR_MANAGER");
+            var download = Assert.IsType<PhysicalFileResult>(await reviewer.OnGetAttachmentAsync(request.Id, environment));
+            Assert.Equal(pdf, await File.ReadAllBytesAsync(download.FileName));
+            Assert.Equal("application/pdf", download.ContentType);
+
+            Assert.IsType<RedirectToPageResult>(await reviewer.OnPostApproveAsync(request.Id));
+            Assert.Equal("Approved", (await db.LeaveApplications.AsNoTracking().SingleAsync(a => a.Id == request.Id)).Status);
+            Assert.Equal(1m, (await db.LeaveBalances.AsNoTracking()
+                .SingleAsync(b => b.EmployeeID == applicant.Id && b.LeaveTypeID == type.LeaveTypeID && b.Year == 2027)).UsedDays);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CalendarViewIsReadOnlyAndListsEachWeekdayOnceEvenWithBranchRows()
     {
         await using var db = fixture.NewContext();
@@ -94,7 +283,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
             }
         );
         await db.SaveChangesAsync();
-        await model.OnGetAsync(2026, 10, other.Id, "settings");
+        Assert.IsType<PageResult>(await model.OnGetAsync(2026, 10, other.Id, "calendar"));
         Assert.Equal(company.Id, model.SelectedCompanyId);
         Assert.Single(model.Companies);
         Assert.Equal(7, model.WorkingDays.Count);
@@ -105,8 +294,6 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.IsType<ForbidResult>(
             await model.OnPostSaveShiftsAsync(other.Id, 2026, 10, [], [], [], [], [])
         );
-        Assert.IsType<ForbidResult>(await model.OnPostAddAsync(other.Id, 2026, 10));
-        Assert.IsType<ForbidResult>(await model.OnPostEditAsync(Guid.NewGuid(), other.Id));
         Assert.IsType<ForbidResult>(
             await model.OnPostDeleteAsync(Guid.NewGuid(), other.Id, 2026, 10)
         );
@@ -300,7 +487,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         db.PayrollRuns.Add(run);
         await db.SaveChangesAsync();
         var http = Context(role);
-        var model = new HistoryModel(db, new TestEnvironment { EnvironmentName = environment })
+        var model = new HistoryModel(db, new TestEnvironment { EnvironmentName = environment }, new CompanyScope(company.Id))
         {
             PageContext = new PageContext { HttpContext = http },
         };
@@ -322,11 +509,12 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
     public async Task DisposableTestDeletionCannotRemovePayrollAuditHistory()
     {
         await using var db = fixture.NewContext();
-        var run = new PayrollRun { PayPeriod = "DISPOSABLE-TEST", Status = "Paid" };
+        var company = Company(); db.Add(company); await db.SaveChangesAsync();
+        var run = new PayrollRun { CompanyId = company.Id, PayPeriod = "DISPOSABLE-TEST", Status = "Paid" };
         db.PayrollRuns.Add(run);
         await db.SaveChangesAsync();
         var http = Context();
-        var model = new HistoryModel(db, new TestEnvironment())
+        var model = new HistoryModel(db, new TestEnvironment(), new CompanyScope(company.Id))
         {
             PageContext = new PageContext { HttpContext = http },
             TempData = new TempDataDictionary(http, new EmptyTempData()),
@@ -360,17 +548,6 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         var http = Context();
         ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, uid.ToString()));
         var scope = new CompanyScope(company.Id);
-        var approvals = new ClaimsApprovalModel(db, scope, new TestEnvironment()) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
-        await InitializePermissions(approvals);
-        await approvals.OnGetAsync();
-        Assert.Equal(new[] { ownClaim.Id }, approvals.Claims.Select(x => x.Id));
-        await approvals.OnPostApproveAsync(foreignClaim.Id, "forged");
-        Assert.Equal("Pending", foreignClaim.Status);
-        await approvals.OnPostApproveAsync(ownClaim.Id, "checked");
-        Assert.Equal("Approved", ownClaim.Status);
-        Assert.Single(await db.PayrollCarryOverItems.Where(x => x.ClaimId == ownClaim.Id).ToListAsync());
-        await approvals.OnPostApproveAsync(ownClaim.Id, "retry");
-        Assert.Single(await db.PayrollCarryOverItems.Where(x => x.ClaimId == ownClaim.Id).ToListAsync());
         var carry = new CarryOverModel(db, scope) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
         await InitializePermissions(carry);
         await carry.OnGetAsync();
@@ -381,29 +558,12 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         Assert.Single(await db.PayrollCarryOverItems.Where(x => x.EmployeeId == foreign.Id).ToListAsync());
         await carry.OnPostCancelAsync(localCarry.Id);
         Assert.Equal("Cancelled", localCarry.Status);
-        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}), TestApprovalNotifier(db)), new TestEnvironment()) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
+        var mine = new MyClaimsModel(db, scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db,new HttpContextAccessor{HttpContext=http}), TestApprovalNotifier(db))) { PageContext = new PageContext { HttpContext = http }, TempData = new TempDataDictionary(http, new EmptyTempData()) };
         await mine.OnGetAsync();
         Assert.Empty(mine.Claims);
         await mine.OnPostCancelAsync(foreignClaim.Id);
         Assert.Equal("Pending", foreignClaim.Status);
         Assert.IsType<ForbidResult>(await mine.OnPostSubmitAsync("Travel", DateTime.Today, 10, "Wrong company", null));
-
-        db.ClaimApplications.AddRange(Enumerable.Range(1, 31).Select(number => new ClaimApplication
-        {
-            EmployeeId = local.Id, UserId = uid + 1, ClaimType = "Travel", Description = $"Local claim {number}",
-            Amount = 10, ClaimDate = DateTime.Today
-        }));
-        await db.SaveChangesAsync();
-        await approvals.OnGetAsync();
-        Assert.Equal(2, approvals.TotalPages);
-        Assert.Equal(30, approvals.Claims.Count);
-        Assert.All(approvals.Claims, claim => Assert.Equal("Pending", claim.Status));
-        approvals.PageNumber = int.MaxValue;
-        await approvals.OnGetAsync();
-        Assert.Equal(2, approvals.PageNumber);
-        Assert.Equal(2, approvals.Claims.Count);
-        Assert.Equal(ownClaim.Id, approvals.Claims[^1].Id);
-        Assert.All(approvals.Claims, claim => Assert.Equal(local.Id, claim.EmployeeId));
     }
 
     [Fact]
@@ -423,11 +583,15 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         var today = DateTime.Today;
         var monthStart = new DateTime(today.Year, today.Month, 1);
         var submitted = monthStart.AddMonths(-3).AddHours(17);
+        var sunday = Enumerable.Range(0, 7).Select(offset => monthStart.AddDays(offset)).First(d => d.DayOfWeek == DayOfWeek.Sunday);
+        var holiday = sunday.AddDays(1);
+        var lastDay = sunday.AddDays(2);
+        db.PublicHolidays.Add(new PublicHoliday { CompanyId = company.Id, Date = holiday, Name = "Test public holiday" });
         db.LeaveApplications.AddRange(
             new LeaveApplication
             {
                 CompanyId = company.Id, UserId = userId.ToString(), EmployeeName = "Spanning",
-                Status = "Approved", FromDate = monthStart.AddDays(-2), ToDate = monthStart.AddDays(1),
+                Status = "Approved", FromDate = monthStart.AddDays(-2), ToDate = lastDay,
                 SubmittedAt = submitted, ApprovedAt = submitted.AddDays(31).AddHours(12)
             },
             new LeaveApplication
@@ -438,7 +602,7 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
             new LeaveApplication
             {
                 CompanyId = previousCompany.Id, UserId = userId.ToString(), EmployeeName = "Previous company",
-                Status = "Approved", FromDate = monthStart, ToDate = monthStart.AddDays(1),
+                Status = "Approved", FromDate = monthStart, ToDate = lastDay,
                 SubmittedAt = submitted, ApprovedAt = submitted.AddDays(50)
             });
         await db.SaveChangesAsync();
@@ -454,9 +618,22 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         await InitializePermissions(page);
 
         Assert.IsType<PageResult>(await page.OnGetAsync());
-        Assert.Equal(new[] { monthStart, monthStart.AddDays(1) }, page.LeaveEntries.Select(row => row.Date));
+        var expected = Enumerable.Range(0, (lastDay - monthStart).Days + 1)
+            .Select(offset => monthStart.AddDays(offset))
+            .Where(day => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && day != holiday)
+            .ToArray();
+        Assert.Equal(expected, page.LeaveEntries.Select(row => row.Date));
         Assert.All(page.LeaveEntries, row => Assert.Equal("Spanning", row.EmployeeName));
         Assert.Equal(31.5m, page.Summary.AverageApprovalTime);
+
+        ((ClaimsIdentity)http.User.Identity!).AddClaim(new Claim(ClaimTypes.NameIdentifier, userId.ToString()));
+        var team = new HrmsLogin.Pages.Leave.TeamLeaveModel(db, new CompanyScope(company.Id), new WorkingCalendarService(db))
+        {
+            PageContext = new PageContext { HttpContext = http }
+        };
+        await team.OnGetAsync();
+        Assert.Equal(expected, team.LeaveEntries.Select(row => row.Date));
+        Assert.All(team.LeaveEntries, row => Assert.Equal("Spanning", row.EmployeeName));
     }
 
     [Fact]
@@ -481,17 +658,22 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
         await using var db = fixture.NewContext();
         var company = Company(); db.Companies.Add(company); await db.SaveChangesAsync();
         var http = Context(role);
-        var navigation = new MergeNavigation(Grant("company-calendar"), Grant("claims-approval"),
+        var navigation = new MergeNavigation(Grant("company-calendar"), Grant("leave-approval"),
             Grant("payroll-carry-over"), Grant("employee-epf"));
         var calendar = CalendarModel(db, company.Id, http, navigation);
         await InitializePermissions(calendar);
         Assert.False(calendar.CanChangeShifts);
-        Assert.IsType<ForbidResult>(await calendar.OnPostAddAsync(company.Id, 2026, 10));
+        Assert.IsType<ForbidResult>(
+            await calendar.OnPostSaveShiftsAsync(company.Id, 2026, 10, [], [], [], [], []));
         var scope = new CompanyScope(company.Id);
-        var claims = new ClaimsApprovalModel(db, scope, new TestEnvironment(), navigation: navigation)
+        using var services = new ServiceCollection().AddSingleton<INavigationPermissionService>(navigation).BuildServiceProvider();
+        http.RequestServices = services;
+        var years = new LeaveYearService(db);
+        var leave = new LeaveApprovalsModel(db, new LeaveBalanceService(db, years), new WorkingCalendarService(db),
+            scope, new ApprovalFlowService(db, [], new HrmsAuditWriter(db, new HttpContextAccessor()), TestApprovalNotifier(db)), years)
         { PageContext = new PageContext { HttpContext = http } };
-        await InitializePermissions(claims);
-        Assert.IsType<ForbidResult>(await claims.OnPostApproveAsync(1, "denied"));
+        Assert.IsType<ForbidResult>(await leave.OnPostApproveAsync(1));
+        Assert.IsType<ForbidResult>(await leave.OnPostRejectAsync(1, "denied"));
         var carry = new CarryOverModel(db, scope, navigation)
         { PageContext = new PageContext { HttpContext = http } };
         await InitializePermissions(carry);

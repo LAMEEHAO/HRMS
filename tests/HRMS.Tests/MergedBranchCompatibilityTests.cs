@@ -122,7 +122,7 @@ public sealed class MergedBranchCompatibilityTests(SqlServerFixture fixture) : I
         {
             CompanyId = c.Id, Name = "Monthly accrual verification", DefaultDays = 12,
             IsPaid = true, IsActive = true, AccrualMethod = "Monthly",
-            EntitlementBasis = "Annual", AccrualSchedule = "EmploymentAnniversary"
+            AccrualSchedule = "EmploymentAnniversary"
         };
         db.LeaveTypes.Add(monthly);
         await db.SaveChangesAsync();

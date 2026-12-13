@@ -116,7 +116,8 @@ public sealed class QaAuditRemainingFixesTests(SqlServerFixture fixture) : IClas
                 "Leave/179_MergedLeaveAccountingCompatibility.sql",
                 "Leave/181_LeaveCarryForwardElections.sql",
                 "Leave/StoredProcedures/Leave/EntitledLeavesCalcRules.sql",
-                "Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql"
+                "Leave/StoredProcedures/Leave/03_LeaveBalanceProcedures.sql",
+                "227_FixLeaveCarryForwardTotals.sql"
             })
             {
                 var sql = await File.ReadAllTextAsync(Path.Combine(ModuleAuditNavigationMigrationTests.Root(), "Database", script));

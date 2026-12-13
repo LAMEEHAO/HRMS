@@ -97,6 +97,10 @@ public sealed class SqlServerFixture : IAsyncLifetime
         await db.Database.EnsureCreatedAsync();
         await db.Database.ExecuteSqlRawAsync(
             """
+            -- The live leave procedures still read this SQL-only setting.
+            IF COL_LENGTH('dbo.LeaveTypes', 'EntitlementBasis') IS NULL
+                ALTER TABLE dbo.LeaveTypes ADD EntitlementBasis nvarchar(30) NOT NULL DEFAULT(N'Annual');
+
             DECLARE @sql nvarchar(max) = N'';
             SELECT @sql += N'ALTER TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N' NOCHECK CONSTRAINT ALL;' FROM sys.tables;
             EXEC sp_executesql @sql;
