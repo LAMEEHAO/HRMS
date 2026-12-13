@@ -139,19 +139,18 @@
                                         <td class="approval-reason" style="width: 5%;">@application.Reason</td>
 
                                         <td class="num">
-                                            @{
-                                                var balanceAfter = Model.GetBalanceAfter(application.Id);
-                                            }
-                                            @if (balanceAfter.HasValue)
+                                            @if (Model.BalancesAfter.TryGetValue(application.Id, out var balancesAfter))
                                             {
-                                                <span class="@(balanceAfter < 0 ? "module-negative" : "")">
-                                                    @(Math.Floor(balanceAfter.Value) + (balanceAfter.Value -
-                                    Math.Floor(balanceAfter.Value) >= 0.5m ? 0.5m : 0m)) d
-                                                </span>
+                                                @foreach (var balance in balancesAfter)
+                                                {
+                                                    <div class="@(balance.Remaining < 0 ? "module-negative" : "")">
+                                                        @(balancesAfter.Count > 1 ? $"{balance.Year} · " : "")@balance.Remaining.ToString("0.##") d
+                                                    </div>
+                                                }
                                             }
                                             else
                                             {
-                                                <span class="module-muted">-</span>
+                                                <span class="module-muted">—</span>
                                             }
                                         </td>
 
@@ -213,7 +212,11 @@
                                                     </div>
                                                 }
 
-                                                if (flow != null && !Model.CanDecide.Contains(application.Id))
+                                                if (!Model.CanApproveLeave)
+                                                {
+                                                    <span class="module-muted">@L["View only"]</span>
+                                                }
+                                                else if (flow != null && !Model.CanDecide.Contains(application.Id))
                                                 {
                                                     var waitingOn = flow.Steps.FirstOrDefault(x => x.LevelOrder == flow.CurrentLevel);
 

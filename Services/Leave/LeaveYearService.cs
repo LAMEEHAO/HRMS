@@ -102,6 +102,11 @@ public sealed class LeaveYearService(HrmsDbContext db)
         DateTime from, DateTime to, bool halfDay, CancellationToken ct = default)
     {
         var quantities = new Dictionary<int, decimal>();
+        if (halfDay)
+        {
+            var days = await calendar.CalculateLeaveDaysForEmployeeAsync(employeeId, from, to, true, ct);
+            if (days == 0) return quantities;
+        }
         foreach (var part in await SplitAsync(companyId, from, to, ct))
         {
             var days = await calendar.CalculateLeaveDaysForEmployeeAsync(employeeId, part.From, part.To, halfDay, ct);

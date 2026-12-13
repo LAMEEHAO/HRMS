@@ -560,12 +560,11 @@ public sealed partial class NotificationRouter(
             where u.Id == employeeUser && emp.DeletedAt == null
             select (long?)emp.CompanyId
         ).SingleOrDefaultAsync(ct);
-        if (!company.HasValue)
+        if (!company.HasValue || (leave.CompanyId.HasValue && leave.CompanyId.Value != company.Value))
             return;
-        if (
-            leave.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase)
-            && long.TryParse(leave.ApproverUserId, out var approver)
-        )
+        if (leave.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!long.TryParse(leave.ApproverUserId, out var approver)) return;
             await Add(
                 e,
                 approver,
@@ -582,6 +581,7 @@ public sealed partial class NotificationRouter(
                 false,
                 ct
             );
+        }
         else
             await Add(
                 e,

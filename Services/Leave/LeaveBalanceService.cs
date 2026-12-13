@@ -86,8 +86,7 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             .Where(e => e.Id == employeeId)
             .Select(e => (long?)e.CompanyId)
             .FirstOrDefaultAsync(ct);
-        if (companyId != null)
-            await _years.EnsureLabelAsync(companyId.Value, year, ct);
+        var period = companyId != null ? await _years.EnsureLabelAsync(companyId.Value, year, ct) : null;
 
         await _context.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -97,6 +96,12 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             """,
             ct
         );
+        // A balance generated before rollover may have provisional carry-forward.
+        // Refresh the current leave year's carry from the prior period's latest balance.
+        if (companyId is long company && period is not null
+            && DateTime.Today >= period.Start && DateTime.Today <= period.End)
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"EXEC dbo.usp_RecalculateCarryForward @Year = {year}, @CompanyId = {company}, @EmployeeId = {employeeId}", ct);
     }
 
     public static int CompletedYears(DateOnly start, DateOnly asAt)

@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using HrmsLogin.Models;
 using HrmsLogin.Pages.Approval;
-using HrmsLogin.Pages.HolidayCalendar;
+using HrmsLogin.Pages.CompanyCalendar;
 using HrmsLogin.Pages.Payroll;
 using HrmsLogin.Services;
 using Microsoft.AspNetCore.Hosting;

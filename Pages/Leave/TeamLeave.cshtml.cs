@@ -11,10 +11,12 @@ public class TeamLeaveModel : PageModel
 {
     private readonly HrmsDbContext _context;
     private readonly ICurrentCompanyContext _currentCompanyContext;
+    private readonly WorkingCalendarService _calendar;
 
-    public TeamLeaveModel(HrmsDbContext context, ICurrentCompanyContext currentCompanyContext)
+    public TeamLeaveModel(HrmsDbContext context, ICurrentCompanyContext currentCompanyContext, WorkingCalendarService calendar)
     {
         _context = context;
+        _calendar = calendar;
         _currentCompanyContext = currentCompanyContext;
     }
 
@@ -57,42 +59,13 @@ public class TeamLeaveModel : PageModel
 
         var branchId = me.BranchId;
 
-        // Accounts of active employees in the SAME company and the SAME branch.
-        var teamUserIds = await (
-            from account in _context.Users.AsNoTracking()
-            join employee in _context.Employees.AsNoTracking()
-                on account.EmployeeId equals (long?)employee.Id
-            where
-                employee.CompanyId == me.CompanyId
-                && employee.BranchId == branchId
-                && employee.DeletedAt == null
-            select account.Id.ToString()
-        ).ToListAsync();
-
-        if (teamUserIds.Count == 0)
-            return;
-
-        var approvedLeaves = await _context
-            .LeaveApplications.AsNoTracking()
-            .Where(x => x.Status == "Approved" && teamUserIds.Contains(x.UserId))
-            .OrderBy(x => x.FromDate)
-            .ToListAsync();
-
-        foreach (var leave in approvedLeaves)
+        var employees = _context.Employees.AsNoTracking().Where(employee => employee.CompanyId == companyId
+            && employee.BranchId == branchId && employee.DeletedAt == null && employee.IsActive);
+        LeaveEntries = await LeaveCoverage.ReadAsync(_context, _calendar, companyId, employees, (date, leave) => new LeaveEntry
         {
-            for (var date = leave.FromDate.Date; date <= leave.ToDate.Date; date = date.AddDays(1))
-            {
-                LeaveEntries.Add(
-                    new LeaveEntry
-                    {
-                        Date = date,
-                        EmployeeName = leave.EmployeeName,
-                        LeaveType = leave.LeaveType,
-                        ShortCode = GetLeaveShortCode(leave.LeaveType),
-                    }
-                );
-            }
-        }
+            Date = date, EmployeeName = leave.EmployeeName,
+            LeaveType = leave.LeaveType, ShortCode = GetLeaveShortCode(leave.LeaveType),
+        }, HttpContext.RequestAborted);
     }
 
     private static string GetLeaveShortCode(string leaveType) =>

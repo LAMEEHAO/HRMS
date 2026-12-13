@@ -53,6 +53,7 @@ internal static class ApprovalHandlerSupport
 public sealed class LeaveApprovalOutcomeHandler(
     HrmsDbContext db,
     WorkingCalendarService calendar,
+    LeaveYearService years,
     ICurrentCompanyContext companyContext
 ) : IApprovalOutcomeHandler
 {
@@ -88,11 +89,13 @@ public sealed class LeaveApprovalOutcomeHandler(
     )
     {
         var application = await db.LeaveApplications.FirstOrDefaultAsync(
-            x => x.Id == (int)request.EntityId,
-            ct
-        );
-        if (application == null)
-            return Loc.T("The leave application no longer exists.");
+            x => x.Id == (int)request.EntityId
+                && x.UserId == request.ApplicantUserId.ToString()
+                && (x.CompanyId == null || x.CompanyId == request.CompanyId), ct);
+        var employee = await db.Employees.FirstOrDefaultAsync(e =>
+            e.Id == request.ApplicantEmployeeId && e.CompanyId == request.CompanyId && e.DeletedAt == null, ct);
+        if (application == null || employee == null)
+            return Loc.T("The leave application no longer exists in this company.");
         if (application.Status != "Pending")
             return Loc.T("This leave application is no longer pending.");
 
@@ -104,104 +107,8 @@ public sealed class LeaveApprovalOutcomeHandler(
             return null;
         }
 
-        var employee = await db.Employees.FirstOrDefaultAsync(
-            e => e.Id == request.ApplicantEmployeeId,
-            ct
-        );
-        if (employee == null)
-            return Loc.T("Unable to determine the employee for this leave application.");
-
-        // Paid or unpaid is decided by the leave type's IsPaid flag (the same flag payroll uses to
-        // deduct unpaid leave), not by a type called "Unpaid Leave".
-        var types = await db
-            .LeaveTypes.AsNoTracking()
-            .Where(t => t.CompanyId == employee.CompanyId)
-            .ToListAsync(ct);
-        bool SameName(LeaveType t) =>
-            string.Equals(
-                t.Name.Trim(),
-                application.LeaveType.Trim(),
-                StringComparison.OrdinalIgnoreCase
-            );
-        var leaveType =
-            types.FirstOrDefault(t => t.IsActive && SameName(t)) ?? types.FirstOrDefault(SameName);
-        var isUnpaid =
-            leaveType != null
-                ? !leaveType.IsPaid
-                : application.LeaveType.Equals("Unpaid Leave", StringComparison.OrdinalIgnoreCase);
-
-        decimal requestedDays;
-        try
-        {
-            requestedDays = await calendar.CalculateLeaveDaysForEmployeeAsync(
-                employee.Id,
-                application.FromDate,
-                application.ToDate,
-                application.Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
-                ct
-            );
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ex.Message;
-        }
-        if (requestedDays <= 0)
-            return Loc.T(
-                "This leave contains no working days for the employee's shift because rest days and public holidays are excluded."
-            );
-
-        // Refresh the stored days so the balance and payroll use the current shift / calendar.
-        application.Days = requestedDays;
-
-        if (!isUnpaid)
-        {
-            if (leaveType == null)
-                return Loc.T(
-                    "The leave type '{0}' no longer exists.",
-                    Loc.T(application.LeaveType)
-                );
-
-            var balance = await db.LeaveBalances.FirstOrDefaultAsync(
-                b =>
-                    b.EmployeeID == employee.Id
-                    && b.LeaveTypeID == leaveType.LeaveTypeID
-                    && b.Year == application.FromDate.Year,
-                ct
-            );
-            if (balance == null)
-                return Loc.T(
-                    "No {0} leave balance was found for {1} ({2}).",
-                    application.FromDate.Year,
-                    application.EmployeeName,
-                    Loc.T(application.LeaveType)
-                );
-
-            var remaining = balance.TotalDays - balance.UsedDays;
-            if (requestedDays > remaining)
-                return Loc.T(
-                    "Insufficient {0} balance for {1}. Available: {2} day(s). Requested: {3} day(s).",
-                    Loc.T(application.LeaveType),
-                    application.EmployeeName,
-                    remaining.ToString("0.#"),
-                    requestedDays.ToString("0.#")
-                );
-
-            balance.UsedDays = balance.UsedDays + requestedDays;
-        }
-        else if (leaveType != null)
-        {
-            // Unpaid leave is never blocked by the balance, but it is still counted as used so
-            // the Unpaid Leave summary card goes down.
-            var unpaidBalance = await db.LeaveBalances.FirstOrDefaultAsync(
-                b =>
-                    b.EmployeeID == employee.Id
-                    && b.LeaveTypeID == leaveType.LeaveTypeID
-                    && b.Year == application.FromDate.Year,
-                ct
-            );
-            if (unpaidBalance != null)
-                unpaidBalance.UsedDays = unpaidBalance.UsedDays + requestedDays;
-        }
+        var error = await LeaveRequestBalances.ApplyAsync(db, years, calendar, application, employee, ct);
+        if (error != null) return error;
 
         application.Status = "Approved";
         application.ApprovedAt = DateTime.Now;

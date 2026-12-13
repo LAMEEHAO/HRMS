@@ -428,6 +428,17 @@ public sealed class WorkingCalendarService
     }
 
     /// <summary>Working days (not a rest day, not an observed holiday) in the range.</summary>
+    internal async Task<HashSet<DateTime>> ListWorkingDatesAsync(long employeeId, DateTime start, DateTime end, CancellationToken ct)
+    {
+        var pattern = await GetEmployeePatternAsync(employeeId, ct);
+        var holidays = await GetPatternHolidaysAsync(pattern, start, end, ct);
+        var workingDays = new HashSet<DateTime>();
+        for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
+            if (pattern.IsWorkingWeekday(date.DayOfWeek) && !holidays.Contains(date))
+                workingDays.Add(date);
+        return workingDays;
+    }
+
     public async Task<int> CountWorkingDaysAsync(
         WorkPattern pattern,
         DateTime start,
