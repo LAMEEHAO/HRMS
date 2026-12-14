@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - consolidate the five Recruitment menu entries into one page.
+    HRMS - consolidate the five Recruitment menu entries into one page.
 
     JOB_VACANCIES is reused as the surviving module record. Existing permissions
     from every recruitment stage are unioned into it before the obsolete permission

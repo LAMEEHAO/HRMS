@@ -1,6 +1,6 @@
 # Interface language: English / 中文 / Bahasa Melayu
 
-HQ HRMS shows its interface in English (`en`), Simplified Chinese (`zh-CN`) or Malay (`ms`).
+HRMS shows its interface in English (`en`), Simplified Chinese (`zh-CN`) or Malay (`ms`).
 Users switch with the **EN | 中文 | BM** control (profile menu, login page, careers and candidate pages).
 
 ## How it works

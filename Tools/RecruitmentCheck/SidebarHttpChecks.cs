@@ -66,7 +66,7 @@ internal static class SidebarHttpChecks
                 var profileDropdown = Regex.Match(sidebar, "<div class=\"profile-dropdown\">[\\s\\S]*?</small>").Value;
                 if (!profileDropdown.Contains(WebUtility.HtmlEncode(member.User.Email)))
                     throw new Exception("Profile email must remain in the click-to-open dropdown.");
-                if (sidebar.Contains("HQ HRMS") || sidebar.Contains("dashboard-brand")
+                if (sidebar.Contains("HRMS") || sidebar.Contains("dashboard-brand")
                     || sidebar.IndexOf("sidebar-profile", StringComparison.Ordinal) > sidebar.IndexOf("<nav", StringComparison.Ordinal)
                     || !sidebar.Contains("sidebar-profile-menu") || !sidebar.Contains("sidebar-toggle-expand")
                     || !sidebar.Contains("sidebar-toggle-collapse") || !sidebar.Contains("/Logout")

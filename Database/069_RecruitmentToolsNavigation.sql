@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - split supporting recruitment tools from the five-stage pipeline.
+    HRMS - split supporting recruitment tools from the five-stage pipeline.
 
     The new PAGE row is a real navigation and access-right boundary. Existing
     Recruitment Management rights are copied once so current authorized users

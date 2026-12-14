@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 146: LMS Audit Trail Sidebar Navigation
+    HRMS - Migration 146: LMS Audit Trail Sidebar Navigation
     - Adds LEARNING_AUDIT_TRAIL module under Learning (LMS) group (id = 9)
     - Sets sort_order = 6 so it appears right after Training Records:
         1. Course Catalogue (COURSE_CATALOGUE)

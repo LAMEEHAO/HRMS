@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Permission Migration from Combined Recruitment to Stage Modules
+    HRMS - Verify Permission Migration from Combined Recruitment to Stage Modules
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

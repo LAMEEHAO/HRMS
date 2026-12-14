@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Onboarding User Groups Setup & Restricted Roles Migration (187)
+    HRMS - Verify Onboarding User Groups Setup & Restricted Roles Migration (187)
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

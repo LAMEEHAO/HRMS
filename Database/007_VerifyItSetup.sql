@@ -1,4 +1,4 @@
-/* HQ HRMS - read-only IT Setup and navigation integrity verification. */
+/* HRMS - read-only IT Setup and navigation integrity verification. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 GO

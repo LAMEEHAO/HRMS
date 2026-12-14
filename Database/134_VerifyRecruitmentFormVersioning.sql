@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verification 134: Recruitment Form Versioning
+    HRMS - Verification 134: Recruitment Form Versioning
     - Verifies form_config_version column on dbo.job_applications
     - Verifies RECRUITMENT_FORM_VERSIONING_V1 version key in dbo.hrms_setup_versions
 */

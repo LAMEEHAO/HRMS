@@ -48,7 +48,7 @@ public sealed class SystemParameterRetirementTests(SqlServerFixture fixture) : I
         Assert.Null(await service.FindSafeSettingAsync(legacy.Id));
         Assert.Null(await service.FindSafeSettingAsync(legacyDefaultCompany.Id));
         Assert.Equal("Singapore", (await service.GetRuntimeValuesAsync()).DefaultCountry);
-        Assert.Equal("HQ HRMS", (await service.GetRuntimeValuesAsync()).SystemName);
+        Assert.Equal("HRMS", (await service.GetRuntimeValuesAsync()).SystemName);
 
         legacy.IsActive = false;
         legacy.DeletedAt = DateTimeOffset.UtcNow;

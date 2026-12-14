@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - consolidate Employee Exit navigation into one real workflow.
+    HRMS - consolidate Employee Exit navigation into one real workflow.
 
     RESIGNATION_TERMINATION is reused as Exit Management & History. EXIT_DETAILS
     and CLEARANCE remain stored for historical permissions but are inactive. Rights

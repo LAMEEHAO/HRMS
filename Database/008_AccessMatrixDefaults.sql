@@ -1,4 +1,4 @@
-/* HQ HRMS - one-time reconciliation of the PDF access matrix.
+/* HRMS - one-time reconciliation of the PDF access matrix.
 
    Profiles applied:
      SYSTEM_DEVELOPER, SUPER_ADMIN, HR_MANAGER, MANAGER_SUPERVISOR, EMPLOYEE.

@@ -1,4 +1,4 @@
-/* HQ HRMS - Interface language preference (English / Chinese / Malay).
+/* HRMS - Interface language preference (English / Chinese / Malay).
    Stores the language each user picked with the EN | 中文 | BM switcher so it follows
    them across devices and is used for e-mails sent to them. Safe to run repeatedly. */
 SET NOCOUNT ON;

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 147: Learning (LMS) Enhancements & Integrity
+    HRMS - Migration 147: Learning (LMS) Enhancements & Integrity
     - Creates sequence and table dbo.course_enrollment_progress (enrollment_id, module_id, completed_at)
     - Migrates existing valid completed_items_csv values to dbo.course_enrollment_progress
     - Creates sequence and table dbo.quiz_attempts (enrollment_id, quiz_id, started_at, submitted_at, score, passed, answers_json)

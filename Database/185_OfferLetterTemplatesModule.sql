@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Offer Letter Templates Setup Child Module and Permissions Migration (185)
+    HRMS - Offer Letter Templates Setup Child Module and Permissions Migration (185)
 
     1. Creates child setup module OFFER_LETTER_TEMPLATES under RECRUITMENT_SETUP with route 'offer-letter-templates'.
     2. Grants default view permission to roles that can view OFFER_APPROVAL_SETUP or RECRUITMENT_OFFERS,

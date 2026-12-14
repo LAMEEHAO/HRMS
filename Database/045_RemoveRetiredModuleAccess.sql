@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - permanently remove retired menu entries from the configurable
+    HRMS - permanently remove retired menu entries from the configurable
     module/access catalogue.
 
     Earlier consolidation scripts first copied the strongest legacy permissions

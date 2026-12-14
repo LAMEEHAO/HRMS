@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 152: Verification for Course Enrollment Removal Marker
+    HRMS - Migration 152: Verification for Course Enrollment Removal Marker
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

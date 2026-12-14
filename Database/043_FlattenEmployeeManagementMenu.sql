@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - remove unnecessary Employee Management section dividers.
+    HRMS - remove unnecessary Employee Management section dividers.
 
     The four implemented pages become direct children of the EMPLOYEE top-level
     module in sidebar order. Former section groups remain stored for historical

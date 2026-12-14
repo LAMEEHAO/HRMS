@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verification 156: Course Quiz Per Version & Backfill Fix
+    HRMS - Verification 156: Course Quiz Per Version & Backfill Fix
     - Validates UQ_course_quizzes_course is dropped
     - Validates UQ_course_quizzes_version is unique and filtered
     - Validates UQ_course_quizzes_course_legacy is unique and filtered

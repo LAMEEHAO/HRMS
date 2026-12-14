@@ -15,7 +15,7 @@ function merge(range,text,{fill='#FFFFFF',size=11,bold=false,color='#26364D',hei
 }
 merge('B1:H1','',{fill:'#4652DE',height:6});
 merge('B2:C4','HR',{size:28,bold:true,color:'#4652DE',align:'center'});
-merge('D2:H2','HQ HRMS',{size:13,bold:true,color:'#4B5C73',height:28});
+merge('D2:H2','HRMS',{size:13,bold:true,color:'#4B5C73',height:28});
 merge('D3:H3','Employee information form',{size:21,bold:true,color:'#1C2A40',height:34});
 merge('D4:H4','Complete and return to your HR team',{size:10,color:'#66758A',height:22});
 s.getRange('B2:H4').format.borders={preset:'outside',style:'thin',color:'#DCE3EF'};

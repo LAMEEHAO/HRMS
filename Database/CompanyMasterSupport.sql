@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Company master extension
+    HRMS - Company master extension
     Safe to run repeatedly against the existing dbo.companies table.
     This does not create a replacement company table.
 */

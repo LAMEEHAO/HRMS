@@ -1,4 +1,4 @@
-/* HQ HRMS - read-only verification for 035_EmployeeListSensitive.sql. */
+/* HRMS - read-only verification for 035_EmployeeListSensitive.sql. */
 SET NOCOUNT ON;
 
 IF NOT EXISTS

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Recruitment Form Fields Configuration Navigation and Module
+    HRMS - Verify Recruitment Form Fields Configuration Navigation and Module
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

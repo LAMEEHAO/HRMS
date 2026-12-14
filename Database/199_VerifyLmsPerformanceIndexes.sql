@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 198: LMS Performance Indexes
+    HRMS - Verify Migration 198: LMS Performance Indexes
 */
 SET NOCOUNT ON;
 

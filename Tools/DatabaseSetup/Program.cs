@@ -365,8 +365,8 @@ await summary.ReadAsync();
 
 Console.WriteLine();
 Console.WriteLine(verifyOnly
-    ? "HQ HRMS System Setup verification completed successfully."
-    : "HQ HRMS database setup completed successfully.");
+    ? "HRMS System Setup verification completed successfully."
+    : "HRMS database setup completed successfully.");
 Console.WriteLine(
     $"Verified companies={summary.GetInt32(0)}, users={summary.GetInt32(1)}, "
     + $"modules={summary.GetInt32(2)}, permissions={summary.GetInt32(3)}.");

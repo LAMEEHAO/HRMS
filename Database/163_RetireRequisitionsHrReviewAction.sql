@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 163: Retire requisitions.hr_review Action
+    HRMS - Migration 163: Retire requisitions.hr_review Action
     - Requisition review authority is configured directly via Requisition Approval Setup
       (Two-Step User Group Approval) rather than an action permission checkbox.
     - Retires the redundant requisitions.hr_review action from dbo.module_actions so it no

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - internal identifier migration
+    HRMS - internal identifier migration
 
     Converts every dbo table whose single-column primary key is a varchar/nvarchar
     column named id to bigint. All declared foreign keys that reference those keys,

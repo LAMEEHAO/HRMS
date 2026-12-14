@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - keep requisitions in Recruitment Management and make the final
+    HRMS - keep requisitions in Recruitment Management and make the final
     approval an automatically assigned Super Admin responsibility.
 */
 SET NOCOUNT ON;

@@ -1,4 +1,4 @@
-/* HQ HRMS development seed generated from the bigint rehearsal database. */
+/* HRMS development seed generated from the bigint rehearsal database. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;

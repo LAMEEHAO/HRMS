@@ -273,7 +273,7 @@ public sealed class SystemParameterSetupModel(
         try
         {
             var subject = Loc.T("[TEST] Outgoing email check · {0}", ParameterScopeLabel);
-            var body = Loc.T("This is a test email from HQ HRMS verifying outgoing mail delivery for {0}.\nSender: {1} <{2}>\nSMTP server: {3}:{4}",
+            var body = Loc.T("This is a test email from HRMS verifying outgoing mail delivery for {0}.\nSender: {1} <{2}>\nSMTP server: {3}:{4}",
                 ParameterScopeLabel, effective.FromName, effective.FromEmail, effective.Host, effective.Port);
             await emailSender.SendAsync(new EmailMessage(recipient, subject, body, CompanyId: ParameterCompanyId), cancellationToken);
             SuccessMessage = Loc.T("Test email sent to {0} from {1}.", recipient, effective.FromEmail);

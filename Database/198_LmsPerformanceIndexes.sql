@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 198: LMS Performance Indexes
+    HRMS - Migration 198: LMS Performance Indexes
     - Adds targeted filtered and covering indexes to eliminate full-table/key-lookup scans
       on course_modules, course_enrollments, course_versions, and audit_logs.
     Safe to run repeatedly.

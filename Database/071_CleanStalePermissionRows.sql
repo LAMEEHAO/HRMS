@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - remove role_module_permissions rows that no screen can show or clear.
+    HRMS - remove role_module_permissions rows that no screen can show or clear.
 
     Access Right Setup and the live sidebar only read a permission row when its
     company_id matches its module's workspace scope:

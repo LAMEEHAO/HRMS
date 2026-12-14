@@ -1269,7 +1269,7 @@
   "Enter a valid recipient email address to send a test email.": "Masukkan alamat e-mel penerima yang sah untuk menghantar e-mel ujian.",
   "Save a valid sender email and SMTP host before sending a test email.": "Simpan e-mel pengirim dan hos SMTP yang sah sebelum menghantar e-mel ujian.",
   "[TEST] Outgoing email check · {0}": "[UJIAN] Semakan e-mel keluar · {0}",
-  "This is a test email from HQ HRMS verifying outgoing mail delivery for {0}.\nSender: {1} <{2}>\nSMTP server: {3}:{4}": "Ini ialah e-mel ujian daripada HQ HRMS untuk mengesahkan penghantaran e-mel bagi {0}.\nPengirim: {1} <{2}>\nPelayan SMTP: {3}:{4}",
+  "This is a test email from HRMS verifying outgoing mail delivery for {0}.\nSender: {1} <{2}>\nSMTP server: {3}:{4}": "Ini ialah e-mel ujian daripada HRMS untuk mengesahkan penghantaran e-mel bagi {0}.\nPengirim: {1} <{2}>\nPelayan SMTP: {3}:{4}",
   "Test email sent to {0} from {1}.": "E-mel ujian berjaya dihantar ke {0} daripada {1}.",
   "Test email failed ({0}). Check the SMTP host, port, mailbox credentials, and sender address.": "E-mel ujian gagal ({0}). Sila semak hos SMTP, port, kelayakan peti mel dan alamat pengirim.",
   "Archived Job Grades": "Gred Jawatan Diarkibkan",

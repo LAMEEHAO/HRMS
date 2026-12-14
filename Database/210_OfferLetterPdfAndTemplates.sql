@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 210: Formal PDF Offer Letters, Signed Offer PDFs & Company Master Offer Templates
+    HRMS - Migration 210: Formal PDF Offer Letters, Signed Offer PDFs & Company Master Offer Templates
     - Extends dbo.job_offers with HR formal offer PDF metadata and candidate/HR signed offer PDF metadata.
     - Extends dbo.job_offer_document_versions with snapshot PDF metadata.
     - Creates dbo.company_offer_letter_templates for per-company downloadable DOCX/PDF offer templates.

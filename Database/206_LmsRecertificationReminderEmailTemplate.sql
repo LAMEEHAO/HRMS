@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 206: LMS Training Recertification Reminder Email Template & Legacy Version Sync
+    HRMS - Migration 206: LMS Training Recertification Reminder Email Template & Legacy Version Sync
     - Installs built-in zh-CN and ms translations for TRAINING_RECERTIFICATION_REMINDER
       in dbo.system_email_template_defaults (matching Migration 194).
     - Syncs legacy dbo.course_versions rows where parent dbo.courses.status = 'Published'

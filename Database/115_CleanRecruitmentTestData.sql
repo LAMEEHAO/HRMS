@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Clean Recruitment Test Data
+    HRMS - Clean Recruitment Test Data
 
     Cleanly deletes all transactional and operational recruitment records from the database
     so recruitment stages (Overview, Requisitions, Vacancies & Postings, Candidates & Applicants,

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Company context and Company Access Setup registration.
+    HRMS - Company context and Company Access Setup registration.
 
     The core company-access schema is part of 002_BaselineSchema.sql. This
     repeatable script deliberately reuses dbo.user_company_access and

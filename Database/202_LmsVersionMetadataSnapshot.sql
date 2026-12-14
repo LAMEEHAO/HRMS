@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 202: LMS Per-Version Course Metadata Snapshot
+    HRMS - Migration 202: LMS Per-Version Course Metadata Snapshot
     - Adds per-version metadata columns to dbo.course_versions:
       title, category, description, skills, duration_minutes, is_mandatory,
       training_type, thumbnail_url, certificate_validity_months.

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 116: Company Career Settings and Vacancy Public Fields
+    HRMS - Migration 116: Company Career Settings and Vacancy Public Fields
     - Creates sequence dbo.seq_company_career_settings
     - Creates table dbo.company_career_settings
     - Adds public_slug, public_summary, public_benefits, show_salary_on_career_page to dbo.job_vacancies

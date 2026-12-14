@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 149: LMS Recertification Cycles, Server-Side Quiz Timer & Audit Rights Correction
+    HRMS - Migration 149: LMS Recertification Cycles, Server-Side Quiz Timer & Audit Rights Correction
     - Adds cycle (int NOT NULL DEFAULT 1) to dbo.quiz_attempts
     - Makes submitted_at, score, passed, answers_json nullable on dbo.quiz_attempts to support server-tracked active attempts
     - Adds recert_cycle (int NOT NULL DEFAULT 1) and recert_started_at (datetimeoffset NULL) to dbo.course_enrollments

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 144: Course Publishing Target Audience (All / Dept / Individual)
+    HRMS - Migration 144: Course Publishing Target Audience (All / Dept / Individual)
     - Adds target_audience_type, auto_enroll, and due_days to dbo.courses
     - Adds due_date to dbo.course_enrollments
     - Creates dbo.course_target_departments and dbo.course_target_employees

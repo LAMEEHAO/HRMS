@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verification 148: Verify LMS Enhancements & Integrity
+    HRMS - Verification 148: Verify LMS Enhancements & Integrity
     - Validates dbo.course_enrollment_progress table and unique index
     - Validates dbo.quiz_attempts table and index
     - Validates max_attempts and retake_cooldown_minutes columns on dbo.course_quizzes

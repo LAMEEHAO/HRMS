@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Career Page Setup Child Module and Permissions (117)
+    HRMS - Verify Career Page Setup Child Module and Permissions (117)
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

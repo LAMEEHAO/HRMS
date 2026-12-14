@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 165: Clean Up Redundant and Dead-Code Access Rights in Recruitment
+    HRMS - Verify Migration 165: Clean Up Redundant and Dead-Code Access Rights in Recruitment
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

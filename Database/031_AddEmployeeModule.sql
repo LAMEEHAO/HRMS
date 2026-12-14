@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Add Employee module (Part A: full employee record, no login account).
+    HRMS - Add Employee module (Part A: full employee record, no login account).
 
     Adds Employee Management > New Employee (GROUP) > Add Employee (PAGE, slug
     add-employee). The module rows are repeatable NOT EXISTS inserts and never

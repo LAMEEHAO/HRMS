@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 145: Activate Team Training Module
+    HRMS - Migration 145: Activate Team Training Module
     - Activates TEAM_TRAINING module in dbo.modules
     - Sets sort_order:
         1. Course Catalogue (COURSE_CATALOGUE)

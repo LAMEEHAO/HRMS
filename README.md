@@ -1,4 +1,4 @@
-# HQ HRMS Login (.NET 10 Razor Pages)
+# HRMS Login (.NET 10 Razor Pages)
 
 Employee lifecycle and recruitment changes, database notes and the acceptance checklist are documented in [the implementation and testing guide](docs/employee-lifecycle-and-recruitment.md).
 

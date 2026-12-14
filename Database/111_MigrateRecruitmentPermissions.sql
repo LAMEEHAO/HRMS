@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Permission Migration from Combined Recruitment to Stage Modules
+    HRMS - Permission Migration from Combined Recruitment to Stage Modules
 
     Copies existing permissions from recruitment-management (id 19) and recruitment-tools (id 255)
     to the new stage modules and setup hub child modules.

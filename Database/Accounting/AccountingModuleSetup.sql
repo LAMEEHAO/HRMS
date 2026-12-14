@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Accounting module (Purchase / Procurement and Sales)
+    HRMS - Accounting module (Purchase / Procurement and Sales)
 
     Purchase side : Request for Quotation (RFQ) -> Purchase Order (PO) -> Purchase Invoice (Vendor Bill)
     Sales side    : Sales Quotation -> Customer Purchase Order (Sales Order) -> Sales Invoice

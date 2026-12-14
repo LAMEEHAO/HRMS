@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 155: Course Quiz Per Version & Migration 153 Backfill Fix
+    HRMS - Migration 155: Course Quiz Per Version & Migration 153 Backfill Fix
     - Drops legacy UQ_course_quizzes_course (unique on course_id)
     - Adds filtered unique index on course_quizzes(course_version_id) where course_version_id IS NOT NULL AND deleted_at IS NULL
     - Adds filtered unique index on course_quizzes(course_id) where course_version_id IS NULL AND deleted_at IS NULL (legacy)

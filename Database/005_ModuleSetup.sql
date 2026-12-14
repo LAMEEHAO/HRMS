@@ -1,4 +1,4 @@
-/* HQ HRMS - Module Setup (Phase 1 of IT Setup).
+/* HRMS - Module Setup (Phase 1 of IT Setup).
    Idempotent. Safe to run repeatedly and on both fresh and existing databases.
    1. Adds Module Setup columns to dbo.modules (guarded by COL_LENGTH).
    2. Adds CHECK constraints and a filtered unique index on route_slug.

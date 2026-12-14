@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Split My Interviews and Interviews Modules (118)
+    HRMS - Split My Interviews and Interviews Modules (118)
 
     1. Activates MY_INTERVIEWS as an independent module under RECRUITMENT group:
        - Positioned at sort_order = 2 (directly below Overview at 1).

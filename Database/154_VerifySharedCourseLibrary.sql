@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verification Script 154: Verify Shared Course Library & Versions
+    HRMS - Verification Script 154: Verify Shared Course Library & Versions
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

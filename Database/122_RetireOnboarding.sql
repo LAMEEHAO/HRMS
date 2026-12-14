@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Retire Onboarding Stage
+    HRMS - Retire Onboarding Stage
 
     Retires RECRUITMENT_ONBOARDING and ONBOARDING_STAGES_SETUP from the
     sidebar, Module Setup, and Access Right Setup by archiving them and revoking

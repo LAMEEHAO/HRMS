@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Recruitment Form Fields Configuration Navigation and Module
+    HRMS - Recruitment Form Fields Configuration Navigation and Module
 
     Creates the RECRUITMENT_FORM_FIELDS module under the RECRUITMENT group
     with route_slug 'form-fields-setup'. Copies permissions from Recruitment Management.

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Stage Modules, Setup Hub Modules and Named Actions
+    HRMS - Verify Stage Modules, Setup Hub Modules and Named Actions
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

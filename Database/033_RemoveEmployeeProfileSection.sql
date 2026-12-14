@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - retire the Employee Management > Employee Profile section.
+    HRMS - retire the Employee Management > Employee Profile section.
 
     Every profile section (employment, personal, contact, emergency contacts, bank,
     statutory, dependants, documents) is now shown in Employee List > View details,

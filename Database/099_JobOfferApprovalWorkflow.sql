@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 099: Configurable Job Offer Approval Workflow & Extended Job Offer Terms
+    HRMS - Migration 099: Configurable Job Offer Approval Workflow & Extended Job Offer Terms
     - Extends dbo.job_offers with employment terms, offer template, submission/send audit fields, and terms hash.
     - Seeds RETURNED_FOR_REVISION and DECLINED statuses into OFFER_STATUS.
     - Creates configurable company-level approval workflow tables:

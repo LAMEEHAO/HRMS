@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Retire Combined Recruitment Modules
+    HRMS - Retire Combined Recruitment Modules
 
     Retires recruitment-management and recruitment-tools from the sidebar,
     Module Setup, and Access Right Setup by archiving them and revoking

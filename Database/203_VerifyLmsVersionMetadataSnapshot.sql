@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 202: LMS Per-Version Course Metadata Snapshot
+    HRMS - Verify Migration 202: LMS Per-Version Course Metadata Snapshot
 */
 SET NOCOUNT ON;
 

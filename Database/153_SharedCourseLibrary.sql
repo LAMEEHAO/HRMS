@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 153: Platform-Managed Shared Course Library & Course Versions
+    HRMS - Migration 153: Platform-Managed Shared Course Library & Course Versions
     - Adds platform module SHARED_COURSE_LIBRARY (SYSTEM workspace scope, company_id NULL)
     - Adds enrolment_mode, audience_scope, copied_from_course_id to dbo.courses
     - Creates dbo.course_audience_companies and dbo.course_audience_departments

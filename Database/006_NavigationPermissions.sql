@@ -1,4 +1,4 @@
-/* HQ HRMS - Navigation permissions (makes the sidebar database-driven).
+/* HRMS - Navigation permissions (makes the sidebar database-driven).
    Idempotent. Safe to run repeatedly. Never deletes or rewrites existing rows.
 
    Why this script exists

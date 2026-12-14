@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Relocation of Onboarding User Groups Setup & Email Delivery Status (191)
+    HRMS - Verify Relocation of Onboarding User Groups Setup & Email Delivery Status (191)
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

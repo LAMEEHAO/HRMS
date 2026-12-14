@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verification 207: LMS Recertification Reminder Email Template & Legacy Version Sync
+    HRMS - Verification 207: LMS Recertification Reminder Email Template & Legacy Version Sync
 */
 SET NOCOUNT ON;
 

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 163: Retire requisitions.hr_review Action
+    HRMS - Verify Migration 163: Retire requisitions.hr_review Action
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 107: Module Actions and Role Action Permissions Schema
+    HRMS - Migration 107: Module Actions and Role Action Permissions Schema
     - Creates dbo.seq_module_actions and dbo.seq_role_module_action_permissions.
     - Creates table dbo.module_actions (named actions per module).
     - Creates table dbo.role_module_action_permissions (company-scoped and global role action grants).

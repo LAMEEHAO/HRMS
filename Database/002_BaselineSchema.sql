@@ -1,4 +1,4 @@
-/* HQ HRMS baseline schema generated from the bigint rehearsal database. */
+/* HRMS baseline schema generated from the bigint rehearsal database. */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;

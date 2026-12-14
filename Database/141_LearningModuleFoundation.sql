@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 141: Learning (LMS) Foundation
+    HRMS - Migration 141: Learning (LMS) Foundation
     - Creates sequences and tables for Courses, Modules, Content Blocks, Quizzes, Questions, Options, Enrollments, and Certificates
     - Enables company-scoped and global courses
     - Links enrollments and certificates to dbo.employees and dbo.companies
@@ -269,7 +269,7 @@ Passwords are the first line of defense against unauthorized access to our compa
         'Markdown',
         N'# Understanding PDPA Guidelines
 
-As employees of HQ HRMS, we handle personal data of job candidates, employees, and clients daily.
+As employees of HRMS, we handle personal data of job candidates, employees, and clients daily.
 
 ### The 7 Core Data Protection Principles:
 1. **General Principle**: Personal data shall only be processed with consent.

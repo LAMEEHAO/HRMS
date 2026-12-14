@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 165: Clean Up Redundant and Dead-Code Access Rights in Recruitment
+    HRMS - Migration 165: Clean Up Redundant and Dead-Code Access Rights in Recruitment
     
     1. Retire unused / dead-code module actions in dbo.module_actions:
        - candidates.archive (unused in UI/backend)

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - consolidate four duplicate Employment Management menu pages.
+    HRMS - consolidate four duplicate Employment Management menu pages.
 
     ASSIGNMENT_TRANSFER is reused as the surviving page so no module or permission
     records need to be duplicated. Its label and route become Assignment & History /

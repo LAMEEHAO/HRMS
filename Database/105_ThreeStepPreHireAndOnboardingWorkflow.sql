@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 105: 3-Step Pre-Hire Information Form, HR Account Transfer & Orientation/Onboarding Tasks
+    HRMS - Migration 105: 3-Step Pre-Hire Information Form, HR Account Transfer & Orientation/Onboarding Tasks
     1. Extends dbo.applicant_statutory_info with bank_id, account_holder_name, encrypted_bank_account_no,
        bank_account_no_last4, and prehire_submitted_at.
     2. Creates dbo.seq_applicant_dependents and dbo.applicant_dependents to store candidate family/dependants

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 151: Course Enrollment Removal Marker
+    HRMS - Migration 151: Course Enrollment Removal Marker
     - Adds removed_by_hr (bit NOT NULL DEFAULT 0) to dbo.course_enrollments
     - Adds removal_reason (nvarchar(255) NULL) to dbo.course_enrollments
 */

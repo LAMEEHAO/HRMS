@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - make Employee List details able to show its sensitive cards.
+    HRMS - make Employee List details able to show its sensitive cards.
 
     Employee List (EMPLOYEE_LIST) was seeded with is_sensitive = 0. The application
     ANDs every View sensitive grant with modules.is_sensitive, so nobody (not even a

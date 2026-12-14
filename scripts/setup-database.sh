@@ -241,6 +241,6 @@ run_sql_file Database/222_VerifySplitIcAndPassport.sql
 
 port="${MSSQL_PORT:-1434}"
 echo
-echo "HQ HRMS Docker database setup is complete."
+echo "HRMS Docker database setup is complete."
 echo "For this terminal, configure the app with:"
 echo "export ConnectionStrings__HRMS='Server=localhost,$port;Database=$database_name;User Id=sa;Password=<the password from .env>;Encrypt=True;TrustServerCertificate=True'"

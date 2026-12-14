@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace HrmsLogin.Services.Localization;
 
-/// <summary>The interface languages HQ HRMS offers and how a request's language is chosen.</summary>
+/// <summary>The interface languages HRMS offers and how a request's language is chosen.</summary>
 public static class AppCultures
 {
     public const string English = "en";

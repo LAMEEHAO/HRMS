@@ -1,4 +1,4 @@
-/* HQ HRMS - E-mail templates in the recipient's language (English / Chinese / Malay).
+/* HRMS - E-mail templates in the recipient's language (English / Chinese / Malay).
    E-mails are rendered in the recipient's saved interface language (dbo.user_preferences, 189).
 
    1. dbo.system_email_template_defaults holds the built-in Chinese (zh-CN) and Malay (ms) wording of

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 197: Register Dedicated LMS "Assign Users" Module & Access Rights
+    HRMS - Migration 197: Register Dedicated LMS "Assign Users" Module & Access Rights
     - Adds LEARNING_ASSIGN_USERS page module under Learning (LMS) group (route 'learning-assign-users')
     - Sets supports_create = 1, supports_edit = 1, supports_delete = 1 so Access Right Setup exposes
       View / Create (Assign Staff & Sync) / Edit (Visibility Rules & Move Version) / Delete (Unassign)

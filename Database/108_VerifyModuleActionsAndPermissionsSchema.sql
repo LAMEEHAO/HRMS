@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 108: Verify Module Actions and Role Action Permissions Schema
+    HRMS - Migration 108: Verify Module Actions and Role Action Permissions Schema
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 200: LMS Draft Course Pre-Assignments
+    HRMS - Verify Migration 200: LMS Draft Course Pre-Assignments
 */
 SET NOCOUNT ON;
 

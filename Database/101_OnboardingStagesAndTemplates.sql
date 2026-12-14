@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 101: Configurable Onboarding Stages & Task Templates (Phase 1)
+    HRMS - Migration 101: Configurable Onboarding Stages & Task Templates (Phase 1)
     - Creates dbo.seq_onboarding_stage_definitions and dbo.seq_onboarding_task_templates.
     - Creates table dbo.onboarding_stage_definitions.
     - Creates table dbo.onboarding_task_templates.

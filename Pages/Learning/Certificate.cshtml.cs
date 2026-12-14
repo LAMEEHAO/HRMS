@@ -88,7 +88,7 @@ public sealed class CertificateModel(
             ? cert.Enrollment.Version.ResolveTitle(cert.Course)
             : (cert.Course?.Title ?? string.Empty);
         LearnerName = cert.Employee?.FullName ?? Loc.T("Valued Team Member");
-        CompanyName = cert.Employee?.Company?.CompanyName ?? "HQ HRMS";
+        CompanyName = cert.Employee?.Company?.CompanyName ?? "HRMS";
 
         return Page();
     }

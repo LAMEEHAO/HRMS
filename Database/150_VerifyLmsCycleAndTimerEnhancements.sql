@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 150: Verification for LMS Recertification Cycles, Server-Side Quiz Timer & Audit Rights Correction
+    HRMS - Migration 150: Verification for LMS Recertification Cycles, Server-Side Quiz Timer & Audit Rights Correction
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

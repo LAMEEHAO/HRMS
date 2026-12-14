@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Stage Modules and Setup Hub Modules Migration
+    HRMS - Stage Modules and Setup Hub Modules Migration
 
     Creates the new stage PAGE modules under the RECRUITMENT group:
     - Overview (recruitment-overview)

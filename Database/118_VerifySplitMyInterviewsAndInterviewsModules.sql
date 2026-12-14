@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Split My Interviews and Interviews Modules (118)
+    HRMS - Verify Split My Interviews and Interviews Modules (118)
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

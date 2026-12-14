@@ -8,7 +8,7 @@
    1. DESIGN TOKENS
    -------------------------------------------------------------------------- */
 :root {
-  /* Brand & Core Palette (Synchronized with HQ HRMS System Theme) */
+  /* Brand & Core Palette (Synchronized with HRMS System Theme) */
   --lms-primary: var(--dash-blue, #4358ed);
   --lms-primary-hover: var(--dash-blue-dark, color-mix(in srgb, var(--lms-primary) 85%, #000000));
   --lms-primary-active: var(--dash-blue-deep, color-mix(in srgb, var(--lms-primary) 70%, #000000));

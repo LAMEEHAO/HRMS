@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Onboarding User Groups Setup & Restricted Roles Table Migration (187)
+    HRMS - Onboarding User Groups Setup & Restricted Roles Table Migration (187)
 
     1. Creates dbo.seq_recruitment_restricted_roles and dbo.recruitment_restricted_roles.
        No rows are pre-seeded (Option B / Option 1: all active groups start checked/assignable).

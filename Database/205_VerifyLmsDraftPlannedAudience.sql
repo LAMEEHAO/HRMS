@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verification 205: LMS Draft Planned Audience Snapshot
+    HRMS - Verification 205: LMS Draft Planned Audience Snapshot
 */
 SET NOCOUNT ON;
 

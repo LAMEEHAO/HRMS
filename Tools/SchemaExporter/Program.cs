@@ -55,7 +55,7 @@ var urns = database.Tables.Cast<Table>()
 
 var scripter = new Scripter(server) { Options = options };
 await using var writer = new StreamWriter(args[2], false, new UTF8Encoding(false));
-await writer.WriteLineAsync("/* HQ HRMS baseline schema generated from the bigint rehearsal database. */");
+await writer.WriteLineAsync("/* HRMS baseline schema generated from the bigint rehearsal database. */");
 await writer.WriteLineAsync("SET ANSI_NULLS ON;");
 await writer.WriteLineAsync("SET QUOTED_IDENTIFIER ON;");
 await writer.WriteLineAsync("SET XACT_ABORT ON;");
@@ -71,7 +71,7 @@ Console.WriteLine($"Wrote schema for {database.Tables.Cast<Table>().Count(table 
 if (args.Length == 4)
 {
     await using var seedWriter = new StreamWriter(args[3], false, new UTF8Encoding(false));
-    await seedWriter.WriteLineAsync("/* HQ HRMS development seed generated from the bigint rehearsal database. */");
+    await seedWriter.WriteLineAsync("/* HRMS development seed generated from the bigint rehearsal database. */");
     await seedWriter.WriteLineAsync("SET NOCOUNT ON;");
     await seedWriter.WriteLineAsync("SET XACT_ABORT ON;");
     await seedWriter.WriteLineAsync("SET ANSI_NULLS ON;");

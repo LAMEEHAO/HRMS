@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Relocate Onboarding User Groups Setup & Email Delivery Status to System Setup (190)
+    HRMS - Relocate Onboarding User Groups Setup & Email Delivery Status to System Setup (190)
 
     Preserves module IDs, route slugs, workspace/data scopes, and existing role_module_permissions / module_actions.
     1. Moves RECRUITMENT_USER_GROUPS_SETUP under SYSTEM_COMPANY_ADMIN (Current Company Administration, sort_order = 40).

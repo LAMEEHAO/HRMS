@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 167: Retire candidates.view_sensitive_contact Action
+    HRMS - Verify Migration 167: Retire candidates.view_sensitive_contact Action
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

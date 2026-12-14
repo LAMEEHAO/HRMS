@@ -1,4 +1,4 @@
-/* HQ HRMS - Reusable inline images for Global & Company email templates.
+/* HRMS - Reusable inline images for Global & Company email templates.
    Images with company_id IS NULL belong to Global templates and are visible as
    shared assets across company templates. Encrypted image bytes are stored as
    varbinary(max) and referenced in template bodies via [[img:<32hex>]] tokens.

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - retire recruitment pages superseded by Recruitment Management.
+    HRMS - retire recruitment pages superseded by Recruitment Management.
 
     These legacy pages duplicated the consolidated recruitment workflow and were
     still rendered by the database-driven sidebar, Module Setup and Access Right

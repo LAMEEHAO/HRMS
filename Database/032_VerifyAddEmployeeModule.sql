@@ -1,4 +1,4 @@
-/* HQ HRMS - read-only verification for 031_AddEmployeeModule.sql. */
+/* HRMS - read-only verification for 031_AddEmployeeModule.sql. */
 SET NOCOUNT ON;
 
 IF NOT EXISTS

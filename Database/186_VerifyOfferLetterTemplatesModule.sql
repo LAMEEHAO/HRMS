@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Offer Letter Templates Child Module and Permissions (185)
+    HRMS - Verify Offer Letter Templates Child Module and Permissions (185)
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

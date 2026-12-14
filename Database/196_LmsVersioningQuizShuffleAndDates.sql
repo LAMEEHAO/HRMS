@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 196: LMS Split Assignment, Quiz Shuffle/Draw, Course Versioning & Availability Dates
+    HRMS - Migration 196: LMS Split Assignment, Quiz Shuffle/Draw, Course Versioning & Availability Dates
     - Adds available_from / available_until (DATE NULL) to dbo.course_versions
     - Adds questions_to_draw / shuffle_questions / shuffle_options to dbo.course_quizzes
     - Adds question_paper_json to dbo.quiz_attempts

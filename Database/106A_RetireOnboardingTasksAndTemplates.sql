@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 107: Retire Onboarding Task Templates & Checklists
+    HRMS - Migration 107: Retire Onboarding Task Templates & Checklists
     Candidate data, statutory, bank details, and company email credentials
     are collected during pre-hire submission and directly transferred to HRMS
     during employee conversion. Task checklist templates are retired.

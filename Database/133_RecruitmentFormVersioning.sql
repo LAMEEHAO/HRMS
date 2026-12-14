@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 133: Recruitment Form Versioning
+    HRMS - Migration 133: Recruitment Form Versioning
     - Adds form_config_version int NULL to dbo.job_applications
     - Idempotent and guarded
     - Registers RECRUITMENT_FORM_VERSIONING_V1 in dbo.hrms_setup_versions

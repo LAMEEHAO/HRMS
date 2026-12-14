@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Retire Onboarding Stage
+    HRMS - Verify Retire Onboarding Stage
 */
 SET NOCOUNT ON;
 

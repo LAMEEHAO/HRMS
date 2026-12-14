@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 204: LMS Draft Planned Audience Snapshot
+    HRMS - Migration 204: LMS Draft Planned Audience Snapshot
     - Adds nullable [planned_audience_json] NVARCHAR(MAX) column to [dbo].[course_versions]
       so Platform Admins can pre-manage audience & enrolment rules for Shared Course Draft
       versions (v1 or v2+) without modifying the live published version until publish.

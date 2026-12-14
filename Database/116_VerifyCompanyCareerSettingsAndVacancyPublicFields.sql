@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Migration 116: Company Career Settings and Vacancy Public Fields
+    HRMS - Verify Migration 116: Company Career Settings and Vacancy Public Fields
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;

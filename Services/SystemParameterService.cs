@@ -49,7 +49,7 @@ public sealed record SystemParameterRuntimeValues(
     string TimeZone = CompanyTimeService.DefaultTimeZoneId)
 {
     // Fixed product branding for login pages and exports, not an editable parameter.
-    public string SystemName => "HQ HRMS";
+    public string SystemName => "HRMS";
 
     public static SystemParameterRuntimeValues Defaults { get; } = new(
         "EMP", "Malaysia", "MYR", "dd MMM yyyy", 20, 480, DateTime.UtcNow.Year, CompanyTimeService.DefaultTimeZoneId);

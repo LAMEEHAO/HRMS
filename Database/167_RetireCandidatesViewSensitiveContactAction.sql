@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 167: Retire candidates.view_sensitive_contact Action
+    HRMS - Migration 167: Retire candidates.view_sensitive_contact Action
     - Unifies sensitive candidate data access into the standard module-level Sensitive permission.
     - Retires the candidates.view_sensitive_contact action from dbo.module_actions so only
       the standard Sensitive column checkbox appears for Candidates in Access Right Setup.

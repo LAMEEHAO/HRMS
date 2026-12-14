@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 200: LMS Draft Course Pre-Assignments
+    HRMS - Migration 200: LMS Draft Course Pre-Assignments
     - Creates dbo.seq_course_version_pre_assignments
     - Creates dbo.course_version_pre_assignments to stage learner assignments on Draft / PendingApproval
       course versions without creating live enrollments or notifying learners until publish.

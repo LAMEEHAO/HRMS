@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Career Page Setup Child Module and Permissions Migration (117)
+    HRMS - Career Page Setup Child Module and Permissions Migration (117)
 
     1. Creates child setup module CAREER_PAGE_SETUP under RECRUITMENT_SETUP with route 'career-page-setup'.
     2. Ensures module actions vacancies.publish_posting and vacancies.close exist under RECRUITMENT_VACANCIES.

@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Migration 159: Archive Legacy Consolidated Learning (LMS) Modules
+    HRMS - Migration 159: Archive Legacy Consolidated Learning (LMS) Modules
     - Sets deleted_at = SYSUTCDATETIME() and is_active = 0 for the 9 redundant legacy LMS modules
       that were merged into unified hubs in Migration 143:
         1. TRAINING_ASSIGNMENT (merged into Course Management)

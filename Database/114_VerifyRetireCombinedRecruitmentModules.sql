@@ -1,5 +1,5 @@
 /*
-    HQ HRMS - Verify Retirement of Combined Recruitment Modules
+    HRMS - Verify Retirement of Combined Recruitment Modules
 */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;

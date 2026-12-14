@@ -1,4 +1,4 @@
-/* HQ HRMS - read-only verification for 033_RemoveEmployeeProfileSection.sql. */
+/* HRMS - read-only verification for 033_RemoveEmployeeProfileSection.sql. */
 SET NOCOUNT ON;
 
 DECLARE @retired TABLE (module_code varchar(100) NOT NULL PRIMARY KEY, module_type varchar(20) NOT NULL);
