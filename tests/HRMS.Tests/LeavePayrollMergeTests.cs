@@ -253,6 +253,20 @@ public sealed partial class LeavePayrollMergeTests(SqlServerFixture fixture)
             Assert.Equal("Approved", (await db.LeaveApplications.AsNoTracking().SingleAsync(a => a.Id == request.Id)).Status);
             Assert.Equal(1m, (await db.LeaveBalances.AsNoTracking()
                 .SingleAsync(b => b.EmployeeID == applicant.Id && b.LeaveTypeID == type.LeaveTypeID && b.Year == 2027)).UsedDays);
+
+            // Some installed readers omit schedule metadata. My Leave still needs to load the actual balance.
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                DECLARE @reader nvarchar(max) = OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_GetLeaveBalances'));
+                SET @reader = N'ALTER ' + SUBSTRING(@reader, CHARINDEX(N'PROCEDURE dbo.usp_GetLeaveBalances', @reader), LEN(@reader));
+                SET @reader = REPLACE(@reader, N'LT.AccrualSchedule,', N'');
+                EXEC sys.sp_executesql @reader;
+                """);
+            await submit.OnGetAsync();
+            Assert.Contains(submit.MyLeaveApplications, item => item.Id == request.Id && item.Status == "Approved");
+            var balance = Assert.Single(await balances.GetBalancesAsync(applicant.Id, 2027),
+                item => item.LeaveTypeId == type.LeaveTypeID);
+            Assert.Equal(1m, balance.UsedDays);
         }
         finally
         {

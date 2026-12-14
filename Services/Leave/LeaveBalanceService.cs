@@ -63,7 +63,6 @@ public sealed class LeaveBalanceRecord
     public string? AccrualMethod { get; set; }
     public int? MaxCarryForwardDays { get; set; }
     public int? DefaultDays { get; set; }
-    public string? AccrualSchedule { get; set; }
     public string? ProrationBasis { get; set; }
     public int? ProrationFixedDays { get; set; }
 }
@@ -216,7 +215,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
             var accrualMethod = reader.GetOrdinal("AccrualMethod");
             var maxCarryForwardDays = reader.GetOrdinal("MaxCarryForwardDays");
             var defaultDays = reader.GetOrdinal("DefaultDays");
-            var accrualSchedule = reader.GetOrdinal("AccrualSchedule");
             var prorationBasis = reader.GetOrdinal("ProrationBasis");
             var prorationFixedDays = reader.GetOrdinal("ProrationFixedDays");
 
@@ -276,10 +274,6 @@ public sealed class LeaveBalanceService : ILeaveBalanceService
                         DefaultDays = reader.IsDBNull(defaultDays)
                             ? null
                             : reader.GetInt32(defaultDays),
-
-                        AccrualSchedule = reader.IsDBNull(accrualSchedule)
-                            ? null
-                            : reader.GetString(accrualSchedule),
 
                         ProrationBasis = reader.IsDBNull(prorationBasis)
                             ? null
