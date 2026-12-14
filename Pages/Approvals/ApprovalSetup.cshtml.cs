@@ -627,7 +627,7 @@ public sealed class PayrollApprovalSetupModel(
     protected override string ModuleSlug => "payroll-approval-setup";
     protected override string[] ProcessCodes =>
         [ApprovalProcess.Claim, ApprovalProcess.Overtime, ApprovalProcess.Bonus];
-    public override string PageTitle => Loc.T("Payroll Approval Setup");
+    public override string PageTitle => Loc.T("Approval Flows");
     public override string PageDescription =>
         Loc.T("Decide which claims, overtime claims and bonuses need approval from more than one person, and who approves at each level");
     public override string Example => Loc.T("require two levels only for claims of RM 100 and above");

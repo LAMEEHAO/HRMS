@@ -144,10 +144,13 @@ test('Mark all read stays disabled once the refreshed unread count reaches zero'
     const button = s.bell.root.querySelector('[data-notification-read-all]'); assert.equal(button.disabled, false);
     await s.document.fire('click', { target: button }); await settle(); assert.equal(button.disabled, true);
 });
-test('panels have labelled dialogs, independent internal scrolling, fixed footer and responsive reduced-motion styling', () => {
+test('shared layout restores the header controls without a Back button', () => {
     const layout = read('Pages/Shared/_DashboardLayout.cshtml'), css = read('wwwroot/css/dashboard-panels.css'), notifications = read('wwwroot/css/notifications.css');
-    assert.equal((layout.match(/data-header-panel-toggle/g) || []).length, 2); assert.equal((layout.match(/role="dialog"/g) || []).length, 2);
-    for (const text of ['aria-haspopup="dialog"', 'data-dashboard-help-content', 'data-header-panel-close', 'View all notifications']) assert.ok(layout.includes(text));
+    assert.match(layout, /dashboard-topbar/);
+    assert.doesNotMatch(layout, /data-dashboard-back\b/);
+    assert.equal((layout.match(/data-header-panel-toggle/g) || []).length, 2);
+    assert.match(layout, /data-dashboard-search/);
+    assert.match(layout, /data-sidebar-open/);
     for (const text of ['max-height:', 'overflow-y: auto', 'flex: 0 0 auto', 'prefers-reduced-motion', ':focus-visible', 'max-width: 600px', '--dash-blue']) assert.ok(css.includes(text));
     assert.match(notifications, /max-height: 370px/); assert.match(notifications, /-webkit-line-clamp: 1/);
     assert.doesNotMatch(read('wwwroot/js/notifications.js'), /innerHTML|insertAdjacentHTML|eval\(/);

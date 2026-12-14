@@ -77,7 +77,7 @@ public class LeaveApprovalsModel : PageModel
         if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return;
 
-        var me = await _approvals.GetContextAsync(userId);
+        var me = await _approvals.GetContextAsync(userId, HttpContext.RequestAborted, companyId);
 
         foreach (var application in LeaveApplications)
         {

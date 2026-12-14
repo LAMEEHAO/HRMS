@@ -8,6 +8,15 @@
     ViewData["DashboardDefinition"] = Model.Definition;
     ViewData["CurrentModule"] = "employee-list";
     var role = Model.Definition.Slug;
+    var activeStep = Model.Preview switch
+    {
+        { Batch.Status: "Completed" } => 4,
+        { Batch.Status: "Preview", Mapping: { Mapping: null } } => 2,
+        { Batch.Status: "Preview", Mapping: { CandidateForm: true, HrValues: null } } => 2,
+        { Batch.Status: "Preview" } => 3,
+        _ => 1
+    };
+    var steps = new[] { "Upload Excel", "Review details", "Preview & confirm" };
 }
 <link rel="stylesheet" href="~/css/employee-import.css" asp-append-version="true" />
 @if (Model.InPopup)
@@ -24,19 +33,68 @@
         @if (Model.CanOpenEmployeeList) { <div class="company-heading-actions"><a class="dashboard-button company-cancel-button" asp-page="/Dashboard/EmployeeList" asp-route-roleDashboard="@role" asp-route-scope="company">@L["Employee list"]</a></div> }
     </header>
     }
-    @if (Model.ErrorMessage != null) { <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div> }
-    <ol class="import-steps" aria-label="@L["Import steps"]"><li><span>1</span> @L["Upload Excel"]</li><li><span>2</span> @L["Review details"]</li><li><span>3</span> @L["Preview & confirm"]</li></ol>
-    <section class="content-card import-upload" aria-labelledby="upload-title">
-        <div class="import-upload-copy"><span class="page-kicker">@L["Start here"]</span><h2 id="upload-title">@L["Choose the right template"]</h2><p><strong>@L["For candidates:"]</strong> @L["download the organized employee information form. Each candidate fills one workbook and returns it to HR. Upload it here, then complete employment, salary and optional login details."]</p>
-            <a class="dashboard-button company-primary-button" asp-route-popup="@Model.PopupRoute" asp-page-handler="CandidateTemplate" asp-route-roleDashboard="@role" data-smooth-navigation="off">@L["↓ Download candidate form"]</a>
-            <p><strong>@L["For HR bulk entry:"]</strong> @L["keep one employee per row, or upload an existing spreadsheet and match its columns. Existing employees are never overwritten."]</p>
-            <a class="dashboard-button company-cancel-button" asp-route-popup="@Model.PopupRoute" asp-page-handler="Template" asp-route-roleDashboard="@role" download="Employee-import-template.xlsx">@L["↓ Download bulk template"]</a>
+    @if (Model.ErrorMessage != null && Model.Preview != null) { <div class="company-alert error" role="alert"><span>!</span><p>@Model.ErrorMessage</p></div> }
+    <ol class="import-steps" aria-label="@L["Import steps"]">
+        @for (var step = 1; step <= steps.Length; step++)
+        {
+            <li class="@(step < activeStep ? "is-done" : step == activeStep ? "is-active" : null)" aria-current="@(step == activeStep ? "step" : null)">
+                <span aria-hidden="true">@(step < activeStep ? "✓" : step.ToString())</span>
+                <strong>@L[steps[step - 1]]</strong>
+                @if (step < activeStep) { <span class="sr-only">@L["Completed"]</span> }
+            </li>
+        }
+    </ol>
+    <section class="import-upload" aria-labelledby="upload-title">
+        <div class="import-upload-copy">
+            <h2 id="upload-title">@L["1. Get a template"]</h2>
+            <div class="import-template-options" role="radiogroup" aria-labelledby="upload-title">
+                <div class="import-template-option">
+                    <label class="import-template-label">
+                        <input class="sr-only" type="radio" name="import-template-choice" value="candidate" checked />
+                        <span class="import-icon-tile">@await Html.PartialAsync("_CorporateKpiIcon", "user-plus")</span>
+                        <strong>@L["Candidate form"]</strong><span class="import-template-check" aria-hidden="true">✓</span>
+                    </label>
+                    <p>@L["Candidates fill in one workbook each, then HR completes employment, salary and login details."]</p>
+                    <a class="dashboard-button import-secondary" asp-route-popup="@Model.PopupRoute" asp-page-handler="CandidateTemplate" asp-route-roleDashboard="@role" data-smooth-navigation="off">@await Html.PartialAsync("_CorporateKpiIcon", "download") @L["Download candidate form"]</a>
+                </div>
+                <div class="import-template-option">
+                    <label class="import-template-label">
+                        <input class="sr-only" type="radio" name="import-template-choice" value="bulk" />
+                        <span class="import-icon-tile">@await Html.PartialAsync("_CorporateKpiIcon", "table")</span>
+                        <strong>@L["HR bulk entry"]</strong><span class="import-template-check" aria-hidden="true">✓</span>
+                    </label>
+                    <p>@L["One employee per row, or match columns from your own spreadsheet. Existing employees are never overwritten."]</p>
+                    <a class="dashboard-button import-secondary" asp-route-popup="@Model.PopupRoute" asp-page-handler="Template" asp-route-roleDashboard="@role" download="Employee-import-template.xlsx">@await Html.PartialAsync("_CorporateKpiIcon", "download") @L["Download bulk template"]</a>
+                </div>
+            </div>
         </div>
-        <form method="post" enctype="multipart/form-data" asp-route-popup="@Model.PopupRoute" asp-page-handler="Upload" asp-route-roleDashboard="@role" class="import-upload-form">
-            <label for="Workbook">@L["Excel workbook"] <span>@L[".xlsx · up to 2 MB · 100 employees"]</span></label>
-            <input asp-for="Workbook" type="file" accept=".xlsx" required />
-            <p>@L["Uploading creates a private preview only. Employee, salary and login records are added after you confirm."]</p>
-            <button class="dashboard-button company-primary-button" type="submit">@L["Upload & preview"]</button>
+        <form method="post" enctype="multipart/form-data" asp-route-popup="@Model.PopupRoute" asp-page-handler="Upload" asp-route-roleDashboard="@role" class="import-upload-form" data-import-upload
+              data-smooth-navigation="off" data-max-bytes="@EmployeeImportWorkbook.MaxBytes"
+              data-type-error="@L["Choose an .xlsx workbook."]" data-size-error="@L["The workbook must be between 1 byte and 2 MB."]"
+              data-count-error="@L["Choose one workbook at a time."]">
+            <h2>@L["2. Upload a workbook"]</h2>
+            <label class="sr-only" for="Workbook">@L["Excel workbook"]</label>
+            <input asp-for="Workbook" type="file" accept=".xlsx" required aria-describedby="import-upload-error" />
+            <div class="import-drop-area" data-import-drop hidden>
+                <button class="import-drop-trigger" type="button" data-import-browse>
+                    <span class="import-icon-tile">@await Html.PartialAsync("_CorporateKpiIcon", "upload-cloud")</span>
+                    <strong>@L["Drag your Excel file here or"] <span class="import-browse-link">@L["Browse"]</span></strong>
+                    <span class="import-limit-list"><span>.xlsx</span><span>@L["Up to 2 MB"]</span><span>@L["Up to 100 employees"]</span></span>
+                </button>
+                <div class="import-file-row" data-import-file hidden>
+                    <span class="import-icon-tile">@await Html.PartialAsync("_CorporateKpiIcon", "file")</span>
+                    <div><strong data-import-filename></strong><small data-import-filesize></small></div>
+                    <span class="import-status is-ready">@L["Ready"]</span>
+                    <button class="import-file-remove" type="button" data-import-remove aria-label="@L["Remove workbook"]">@await Html.PartialAsync("_CorporateKpiIcon", "clear")</button>
+                </div>
+            </div>
+            <div id="import-upload-error" class="import-upload-error" role="status" aria-live="polite" hidden="@(string.IsNullOrEmpty(Model.ErrorMessage) || Model.Preview != null)">
+                @await Html.PartialAsync("_CorporateKpiIcon", "alert-circle") <span data-import-error>@(Model.Preview == null ? Model.ErrorMessage : null)</span>
+            </div>
+            <p class="import-upload-note">@await Html.PartialAsync("_CorporateKpiIcon", "info") <span>@L["Uploading creates a private preview. Records are added after you confirm."]</span></p>
+            <button class="dashboard-button company-primary-button import-submit" type="submit">
+                <span class="import-spinner" aria-hidden="true"></span><span data-import-submit-label>@L["Upload & preview"]</span><span data-import-loading-label hidden>@L["Uploading…"]</span>
+            </button>
         </form>
     </section>
     @if (Model.Preview is { } preview)
@@ -122,9 +180,48 @@
             else { <p class="import-explanation">@L["This preview is {0}. Its uploaded data has been removed. No employee records were created from it.", L[preview.Batch.Status].Value.ToLowerInvariant()]</p> }
         </section>
     }
-    <section class="content-card import-history" aria-labelledby="history-title">
-        <header class="import-section-heading"><div><span class="page-kicker">@L["Your activity"]</span><h2 id="history-title">@L["Recent imports"]</h2><p>@L["Your last 20 uploads in this company. Completed imports remain here for reference."]</p></div></header>
-        @if (Model.History.Count == 0) { <div class="import-empty"><strong>@L["No imports yet"]</strong><p>@L["Start by downloading the Excel template above."]</p></div> }
-        else { <div class="import-table-scroll"><table class="company-table"><thead><tr><th scope="col">@L["Uploaded"]</th><th scope="col">@L["Rows"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>@foreach (var batch in Model.History) { <tr><td>@Model.DisplayTime(batch.CreatedAt).ToString("dd MMM yyyy, HH:mm")</td><td>@batch.RowCount</td><td><span class="import-status @(batch.Status == "Completed" ? "is-ready" : "")">@L[batch.Status]</span></td><td><a asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@role" asp-route-id="@batch.Id" asp-route-popup="@Model.PopupRoute">@(batch.Status == "Preview" ? L["Review preview"] : L["View outcome"]) →</a></td></tr> }</tbody></table></div> }
+    <section class="content-card import-history" aria-labelledby="history-title" data-import-history>
+        <header class="import-section-heading">
+            <div><h2 id="history-title">@L["Recent imports"]</h2><p>@L["Last 20 uploads"]</p></div>
+            @if (Model.History.Count > 0)
+            {
+                <label class="import-history-filter" hidden><span class="sr-only">@L["Filter import status"]</span>
+                    <select data-import-status-filter><option value="">@L["All"]</option><option value="Completed">@L["Completed"]</option><option value="Expired">@L["Expired"]</option><option value="Cancelled">@L["Cancelled"]</option></select>
+                </label>
+            }
+        </header>
+        @if (Model.History.Count == 0)
+        {
+            <div class="import-empty"><span class="import-icon-tile">@await Html.PartialAsync("_CorporateKpiIcon", "file")</span><strong>@L["No imports yet"]</strong><p>@L["Your uploaded workbooks will appear here."]</p></div>
+        }
+        else
+        {
+            <div class="import-table-scroll">
+                <table class="company-table" aria-labelledby="history-title"><thead><tr><th scope="col">@L["Uploaded"]</th><th scope="col">@L["Rows"]</th><th scope="col">@L["Status"]</th><th scope="col">@L["Action"]</th></tr></thead><tbody>
+                @foreach (var batch in Model.History)
+                {
+                    var uploaded = Model.DisplayTime(batch.CreatedAt);
+                    var badgeClass = batch.Status switch { "Completed" => "is-ready", "Expired" => "is-expired", "Cancelled" => "is-error", _ => "" };
+                    <tr data-import-status="@batch.Status">
+                        <td data-label="@L["Uploaded"]"><span><strong>@uploaded.ToString("dd MMM yyyy")</strong><small>@uploaded.ToString("HH:mm")</small></span></td>
+                        <td data-label="@L["Rows"]">@batch.RowCount</td>
+                        <td data-label="@L["Status"]"><span class="import-status @badgeClass">@L[batch.Status == "Preview" ? "In progress" : batch.Status]</span></td>
+                        <td data-label="@L["Action"]">
+                            @if (batch.Status == "Expired")
+                            {
+                                <button type="button" class="dashboard-button import-secondary import-outcome" disabled title="@L["This preview has expired."]">@L["View outcome"]</button>
+                            }
+                            else
+                            {
+                                <a class="dashboard-button import-secondary import-outcome" asp-page="/Dashboard/EmployeeImport" asp-route-roleDashboard="@role" asp-route-id="@batch.Id" asp-route-popup="@Model.PopupRoute">@(batch.Status == "Preview" ? L["Review preview"] : L["View outcome"]) @await Html.PartialAsync("_CorporateKpiIcon", "arrow-right")</a>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody></table>
+            </div>
+            <div class="import-empty" data-import-filter-empty role="status" hidden><strong>@L["No imports match this status"]</strong></div>
+        }
     </section>
 </div>
+<script src="~/js/employee-import.js" asp-append-version="true"></script>

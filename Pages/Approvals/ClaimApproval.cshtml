@@ -4,19 +4,19 @@
 
 @{
     Layout = "_DashboardLayout";
-    ViewData["Title"] = L["Claim Approval"].Value;
+    ViewData["Title"] = L["Claim & Overtime Approvals"].Value;
     ViewData["CurrentModule"] = "claim-approval";
 }
 
 <div class="dashboard-enter company-page setup-page module-page claim-approval-page">
     @await Html.PartialAsync(
     "_ModuleBreadcrumb",
-    (L["Claims"].Value, L["Claim Approval"].Value))
+    (L["Claims"].Value, L["Claim & Overtime Approvals"].Value))
 
     <header class="page-heading company-page-heading">
         <div>
             <span class="page-kicker">@L["Claims"]</span>
-            <h1>@L["Claim Approval"]</h1>
+            <h1>@L["Claim & Overtime Approvals"]</h1>
             <p>
                 @L["Review submitted claims, view supporting receipts and make your approval decisions."]
             </p>

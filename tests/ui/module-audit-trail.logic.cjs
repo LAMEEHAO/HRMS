@@ -86,3 +86,9 @@ test('LMS and Platform audit trails reuse the shared module audit trail design a
   assert.match(sharedBody, /data-audit-form/);
   assert.doesNotMatch(sharedBody, /Html\.Raw|MetadataJson|ActionDescription|onclick=/);
 });
+
+test('leave Change History opens the audit page directly from the sidebar', () => {
+  const layout = read('Pages/Shared/_DashboardLayout.cshtml');
+  assert.match(layout, /"leave-setup-audit"\s*=>\s*"\/Leave\/LeaveSetupAudit"/);
+  assert.ok(layout.includes('data-smooth-navigation="@(item.Slug == "leave-setup-audit" ? "off" : null)"'));
+});

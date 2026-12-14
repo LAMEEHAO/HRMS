@@ -16,6 +16,6 @@
     </header>
     @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage)) { <div class="company-alert success" role="status"><span aria-hidden="true">✓</span><p>@Model.SuccessMessage</p></div> }
     <nav class="company-browse-tabs" aria-label="@L["Company views"]"><a class="is-selected" aria-current="page" asp-page="/Dashboard/MyCompanies" asp-route-roleDashboard="@Model.Definition.Slug">@L["My Companies"]</a>@if (Model.CanViewDirectory) { <a asp-page="/Dashboard/CompanyDirectory" asp-route-roleDashboard="@Model.Definition.Slug">@L["Company Directory"]</a> }</nav>
-    <div class="company-browse-notice"><span class="company-browse-notice-icon" aria-hidden="true">✓</span><div><strong>@L["Your company access"]</strong><span>@L["Only your home company and valid assignments appear here. Use the company chip in the header to switch workspaces."]</span></div></div>
+    <div class="company-browse-notice"><span class="company-browse-notice-icon" aria-hidden="true">✓</span><div><strong>@L["Your company access"]</strong><span>@L["Only your home company and valid assignments appear here."]</span></div></div>
     @await Html.PartialAsync("_CompanyBrowse", new CompanyBrowseView(Model.Results, Model.Definition.Slug, false, Model.Search, Model.Status, Model.CanViewCompany, Model.CanEditCompany))
 </div>
