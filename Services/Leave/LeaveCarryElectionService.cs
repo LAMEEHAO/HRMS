@@ -38,6 +38,7 @@ public sealed class LeaveCarryElectionService(
     public async Task<Window> GetAsync(
         long companyId,
         long employeeId,
+        bool previewWhenClosed = false,
         CancellationToken ct = default
     )
     {
@@ -63,7 +64,7 @@ public sealed class LeaveCarryElectionService(
             defaultChoice,
             new List<Card>()
         );
-        if (!open)
+        if (!open && !previewWhenClosed)
             return window;
 
         var elections = await db.Set<LeaveCarryForwardElection>()
@@ -111,7 +112,7 @@ public sealed class LeaveCarryElectionService(
         if (choice is not (Carry or Forfeit))
             return (false, "Choose whether to carry the days forward or forfeit them.");
 
-        var w = await GetAsync(companyId, employeeId, ct);
+        var w = await GetAsync(companyId, employeeId, ct: ct);
         if (!w.Enabled)
             return (false, "Carry-forward choices are not turned on for your company.");
         if (!w.Open)

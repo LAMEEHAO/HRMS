@@ -1,0 +1,266 @@
+@page
+@model HrmsLogin.Pages.Leave.CarryForwardModel
+@{
+    Layout = "_DashboardLayout";
+    ViewData["Title"] = L["Carry-forward Choices"].Value;
+    ViewData["CurrentModule"] = "my-leave";
+    var w = Model.Window;
+    var open = w is { Open: true };
+}
+
+<div class="dashboard-enter company-page setup-page module-page carry-forward-page">
+    @await Html.PartialAsync("_ModuleBreadcrumb", (L["Leave"].Value, L["Carry-forward Choices"].Value))
+
+    <header class="page-heading company-page-heading">
+        <div>
+            <span class="page-kicker">@L["Leave"]</span>
+            <h1>@L["Carry-forward Choices"]</h1>
+            <p>
+                @if (Model.HasEmployee && Model.CurrentLeave != null)
+                {
+                    <strong>@Model.EmployeeName</strong>
+                    <text> · @L["Leave year {0}", Model.CurrentLeave.Label]
+                        (@Model.CurrentLeave.Start.ToString("dd MMM yyyy") – @Model.CurrentLeave.End.ToString("dd MMM yyyy"))</text>
+                    }
+                else
+                    {
+                        @L["Choose what happens to your unused leave at year end."]
+                    }
+                </p>
+            </div>
+            <div class="company-heading-actions">
+                <a class="dashboard-button company-cancel-button" asp-page="/Leave/MyLeave">@L["Back to My Leave"]</a>
+            </div>
+        </header>
+
+        @if (!string.IsNullOrEmpty(Model.Message))
+        {
+            <div class="company-alert @(Model.IsSuccess ? "success" : "error")" role="@(Model.IsSuccess ? "status" : "alert")">
+                <span>@(Model.IsSuccess ? "✓" : "!")</span>
+                <p>@Model.Message</p>
+            </div>
+        }
+
+        @if (!Model.HasEmployee || w == null)
+        {
+            <div class="company-support-note">
+                <span aria-hidden="true">!</span>
+                <p><strong>@L["No employee record"]</strong>@L["Your account is not linked to an employee in the current company, so there are no leave balances to show."]</p>
+            </div>
+            return;
+        }
+
+        <!-- WHAT STATE ARE WE IN -->
+        @if (!w.Enabled)
+        {
+            <div class="company-support-note">
+                <span aria-hidden="true">i</span>
+                <p>
+                    <strong>@L["Choices are not turned on"]</strong>
+                    @L["Your company has not turned on carry-forward choices. Unused days carry forward automatically at year end, up to the limit for each leave type."]
+                </p>
+            </div>
+        }
+        else if (!w.Open)
+        {
+            <div class="company-support-note">
+                <span aria-hidden="true">i</span>
+                <p>
+                    <strong>@L["Choices open on {0}", w.OpensOn.ToString("dd MMM yyyy")]</strong>
+                    @L["You can choose until {0}. Until then this page only shows what would happen.", w.End.ToString("dd MMM yyyy")]
+                    @L["If you do not choose, the default is: {0}.", w.DefaultChoice == "Carry" ? L["carry forward"].Value :
+                L["forfeit"].Value]
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="company-support-note">
+                <span aria-hidden="true">✓</span>
+                <p>
+                    <strong>@L["Choices are open until {0}", w.End.ToString("dd MMM yyyy")]</strong>
+                    @L["Unused days can be carried into {0}, up to the limit for each leave type. Anything above the limit, or everything if you forfeit, is lost. You can change your choice until {1}.", w.NextLabel, w.End.ToString("dd MMM yyyy")]
+                    @L["If you do not choose, the default is: {0}.", w.DefaultChoice == "Carry" ? L["carry forward"].Value :
+                L["forfeit"].Value]
+                </p>
+            </div>
+        }
+
+        <section class="company-metric-grid cols-3" aria-label="@L["Carry-forward summary"]">
+            <article><span class="company-metric-icon total">UN</span>
+                <div><strong>@Model.TotalUnused.ToString("0.##")</strong><small>@L["Unused days that can be carried"]</small></div>
+            </article>
+            <article><span class="company-metric-icon active">→</span>
+                <div><strong>@Model.TotalCarry.ToString("0.##")</strong><small>@L["Will carry into {0}",
+                                        w.NextLabel]</small></div>
+                </article>
+                <article><span class="company-metric-icon warn">–</span>
+                    <div><strong>@Model.TotalForfeit.ToString("0.##")</strong><small>@L["Will be forfeited"]</small></div>
+                </article>
+            </section>
+
+            <!-- YOUR LEAVE TYPES -->
+            <section class="content-card company-list-card">
+                <header class="company-card-header">
+                    <div><span>@L["Year end"]</span>
+                        <h2>@L["Your unused leave"]</h2>
+                    </div>
+                    <small>@L["Based on your balance for {0}", w.Label]</small>
+                </header>
+
+                @if (!w.Cards.Any())
+                {
+                    <div class="module-card-body">
+                        <div class="company-empty">
+                            <span>▤</span>
+                            <strong>@L["Nothing to carry forward"]</strong>
+                            <small>@L["You have no unused days in a leave type that allows carry-forward."]</small>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @* The form is always a real element so its tag helpers run. It only has inputs and a button while the window is open. *@
+                    <form method="post" asp-page-handler="Save" class="company-form">
+                        <div class="company-table-wrap">
+                            <table class="company-table">
+                                <thead>
+                                    <tr>
+                                        <th>@L["Leave type"]</th>
+                                        <th class="num">@L["Unused"]</th>
+                                        <th class="num">@L["Limit"]</th>
+                                        <th>@L["Your choice"]</th>
+                                        <th class="num">@L["Carried"]</th>
+                                        <th class="num">@L["Forfeited"]</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var c in w.Cards)
+                                    {
+                                        <tr>
+                                            <td><strong class="company-cell-primary">@L[c.LeaveType]</strong></td>
+                                            <td class="num">@c.Unused.ToString("0.##")</td>
+                                            <td class="num">@c.Cap</td>
+                                            <td>
+                                                @if (open)
+                                                {
+                                                    <label class="module-check">
+                                                        <input type="radio" name="choices[@c.LeaveTypeId]" value="Carry"
+                                                               checked="@(c.Choice == "Carry")" />
+                                                        <span>@L["Carry forward"]</span>
+                                                    </label>
+                                                    <label class="module-check">
+                                                        <input type="radio" name="choices[@c.LeaveTypeId]" value="Forfeit"
+                                                               checked="@(c.Choice == "Forfeit")" />
+                                                        <span>@L["Forfeit all"]</span>
+                                                    </label>
+                                                    @if (c.Choice == null)
+                                                    {
+                                                        <small class="module-muted">@L["Not chosen yet. The default applies."]</small>
+                                                    }
+                                                }
+                                                else if (!w.Enabled)
+                                                {
+                                                    <span>@L["Automatic: carry forward"]</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>@(Model.EffectiveChoice(c) == "Carry" ? L["Carry forward"].Value : L["Forfeit all"].Value)</span>
+                                                    <small class="module-muted">@L["Default until you choose"]</small>
+                                                }
+                                            </td>
+                                            <td class="num module-positive">@Model.CarryDays(c).ToString("0.##")</td>
+                                            <td class="num module-negative">@Model.ForfeitDays(c).ToString("0.##")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @if (open)
+                        {
+                            <footer>
+                                <small class="module-muted">@L["You can change your choices until {0}.", w.End.ToString("dd MMM yyyy")]</small>
+                                <button type="submit" class="dashboard-button company-primary-button">@L["Save choices"]</button>
+                            </footer>
+                        }
+                    </form>
+                }
+            </section>
+
+            <!-- BROUGHT FORWARD INTO THIS YEAR -->
+            @if (Model.BroughtForward.Any())
+            {
+                <section class="content-card company-list-card">
+                    <header class="company-card-header">
+                        <div><span>@L["Last year end"]</span>
+                            <h2>@L["Brought into {0}", w.Label]</h2>
+                        </div>
+                    </header>
+                    <div class="company-table-wrap">
+                        <table class="company-table compact">
+                            <thead>
+                                <tr>
+                                    <th>@L["Leave type"]</th>
+                                    <th class="num">@L["Carried in"]</th>
+                                    <th class="num">@L["Forfeited"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var b in Model.BroughtForward)
+                                {
+                                    <tr>
+                                        <td>@L[b.LeaveType]</td>
+                                        <td class="num module-positive">@b.Carried.ToString("0.##")</td>
+                                        <td class="num module-negative">@b.Forfeited.ToString("0.##")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            <!-- PAST CHOICES -->
+            <section class="content-card company-list-card">
+                <header class="company-card-header">
+                    <div><span>@L["History"]</span>
+                        <h2>@L["Your past choices"]</h2>
+                    </div>
+                    <small>@L["{0} record(s)", Model.History.Count]</small>
+                </header>
+                <div class="company-table-wrap">
+                    <table class="company-table compact">
+                        <thead>
+                            <tr>
+                                <th>@L["Leave year"]</th>
+                                <th>@L["Leave type"]</th>
+                                <th>@L["Choice"]</th>
+                                <th class="num">@L["Unused then"]</th>
+                                <th class="num">@L["Limit"]</th>
+                                <th>@L["Chosen on"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var h in Model.History)
+                            {
+                                <tr>
+                                    <td>@h.FromYear</td>
+                                    <td>@L[h.LeaveType]</td>
+                                    <td>@(h.Choice == "Carry" ? L["Carry forward"].Value : L["Forfeit"].Value)</td>
+                                    <td class="num">@h.Unused.ToString("0.##")</td>
+                                    <td class="num">@h.Cap</td>
+                                    <td class="nowrap">@h.ElectedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                                </tr>
+                            }
+                            @if (!Model.History.Any())
+                            {
+                                <tr>
+                                    <td colspan="6" class="module-muted">@L["You have not made any carry-forward choices yet."]</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
