@@ -244,8 +244,14 @@ public class LeaveModel : PageModel
             try
             {
                 quantities = await _years.WorkingDaysByYearAsync(
-                    _workingCalendar, employee.CompanyId, employee.Id, FromDate, ToDate,
-                    Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase), HttpContext.RequestAborted);
+                    _workingCalendar,
+                    employee.CompanyId,
+                    employee.Id,
+                    FromDate,
+                    ToDate,
+                    Duration.Equals("Half day", StringComparison.OrdinalIgnoreCase),
+                    HttpContext.RequestAborted
+                );
                 days = quantities.Values.Sum();
 
                 if (days <= 0)
@@ -272,8 +278,15 @@ public class LeaveModel : PageModel
             ModelState.AddModelError("", Loc.T("Please enter a reason for your leave."));
         }
 
-        var selectedLeaveType = employee is null ? null : await LeaveRequestBalances.FindTypeAsync(
-            _context, employee.CompanyId, LeaveType, true, HttpContext.RequestAborted);
+        var selectedLeaveType = employee is null
+            ? null
+            : await LeaveRequestBalances.FindTypeAsync(
+                _context,
+                employee.CompanyId,
+                LeaveType,
+                true,
+                HttpContext.RequestAborted
+            );
 
         if (selectedLeaveType == null)
             ModelState.AddModelError("", Loc.T("Select a valid leave type."));
@@ -320,27 +333,59 @@ public class LeaveModel : PageModel
         // =====================================================
 
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var hrManagerId = employee is null ? null : await ApprovalRoles.ForCompany(_context, employee.CompanyId)
-            .Where(role => role.Role.RoleCode == ApprovalFlowService.FallbackRoleCode
-                && role.Role.IsActive && role.Role.DeletedAt == null
-                && role.User.IsActive && role.User.DeletedAt == null && role.User.LockedAt == null
-                && role.UserId != userId && role.ValidFrom <= today
-                && (role.ValidUntil == null || role.ValidUntil >= today))
-            .OrderBy(role => role.UserId).Select(role => (long?)role.UserId)
-            .FirstOrDefaultAsync(HttpContext.RequestAborted);
+        var hrManagerId = employee is null
+            ? null
+            : await ApprovalRoles
+                .ForCompany(_context, employee.CompanyId)
+                .Where(role =>
+                    (
+                        role.Role.RoleCode == ApprovalFlowService.FallbackRoleCode
+                        || role.Role.RoleCode == "SYSTEM_DEVELOPER"
+                    )
+                    && role.Role.IsActive
+                    && role.Role.DeletedAt == null
+                    && role.User.IsActive
+                    && role.User.DeletedAt == null
+                    && role.User.LockedAt == null
+                    && role.UserId != userId
+                    && role.ValidFrom <= today
+                    && (role.ValidUntil == null || role.ValidUntil >= today)
+                )
+                .OrderBy(role => role.Role.RoleCode == ApprovalFlowService.FallbackRoleCode ? 0 : 1)
+                .ThenBy(role => role.UserId)
+                .Select(role => (long?)role.UserId)
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
         var upload = await ClaimReceipts.ReadAsync(Attachment);
-        if (upload.Error is not null) ModelState.AddModelError(nameof(Attachment), Loc.T(upload.Error));
+        if (upload.Error is not null)
+            ModelState.AddModelError(nameof(Attachment), Loc.T(upload.Error));
         if (employee != null && selectedLeaveType != null && ModelState.IsValid)
         {
             foreach (var (year, requested) in quantities)
             {
-                await _leaveBalances.EnsureBalancesAsync(employee.Id, year, HttpContext.RequestAborted);
-                var balances = await _leaveBalances.GetBalancesAsync(employee.Id, year, HttpContext.RequestAborted);
-                var balance = balances.FirstOrDefault(row => row.LeaveTypeId == selectedLeaveType.LeaveTypeID);
+                await _leaveBalances.EnsureBalancesAsync(
+                    employee.Id,
+                    year,
+                    HttpContext.RequestAborted
+                );
+                var balances = await _leaveBalances.GetBalancesAsync(
+                    employee.Id,
+                    year,
+                    HttpContext.RequestAborted
+                );
+                var balance = balances.FirstOrDefault(row =>
+                    row.LeaveTypeId == selectedLeaveType.LeaveTypeID
+                );
                 var limited = selectedLeaveType.IsPaid || selectedLeaveType.DefaultDays > 0;
                 if (limited && (balance == null || requested > balance.RemainingDays))
-                    ModelState.AddModelError("", Loc.T("Insufficient {0} balance for leave year {1}.", selectedLeaveType.Name, year));
+                    ModelState.AddModelError(
+                        "",
+                        Loc.T(
+                            "Insufficient {0} balance for leave year {1}.",
+                            selectedLeaveType.Name,
+                            year
+                        )
+                    );
             }
         }
 
@@ -391,9 +436,9 @@ public class LeaveModel : PageModel
             SubmittedAt = DateTime.Now,
         };
 
-        // The application and its approval chain are saved together, so a leave request that needs
-        // several approvers can never end up without them. A request that matches no approval flow
-        // keeps the normal single-step approval on the Leave Approvals page.
+        // The application and its approval chain are saved together. A request that matches no
+        // approval flow gets a default one-level approval by the HR Manager (or System Developer
+        // when nobody holds HR Manager).
         var applicantUserId = user.Id;
         var applicantEmployeeId = employee!.Id;
         var approvalCompanyId = employee.CompanyId;
@@ -432,7 +477,11 @@ public class LeaveModel : PageModel
                     {
                         attachmentPath ??= await ClaimReceipts.SavePrivateAsync(
                             HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>(),
-                            "leave", approvalCompanyId, upload.Bytes, upload.Ext);
+                            "leave",
+                            approvalCompanyId,
+                            upload.Bytes,
+                            upload.Ext
+                        );
                         application.AttachmentPath = attachmentPath;
                     }
                     await _context.SaveChangesAsync();
@@ -442,7 +491,12 @@ public class LeaveModel : PageModel
         catch (NoLeaveApproverException)
         {
             _context.ChangeTracker.Clear();
-            ModelState.AddModelError("", Loc.T("No HR manager is available to receive this application."));
+            ModelState.AddModelError(
+                "",
+                Loc.T(
+                    "No approver (HR Manager or System Developer) is available to receive this application."
+                )
+            );
             await LoadPageDataAsync(userId);
             return Page();
         }
@@ -526,9 +580,7 @@ public class LeaveModel : PageModel
         // Only active leave types belonging to this employee's company.
         LeaveTypes = companyId.HasValue
             ? await _context
-                .LeaveTypes.Where(x =>
-                    x.CompanyId == companyId.Value && x.IsActive
-                )
+                .LeaveTypes.Where(x => x.CompanyId == companyId.Value && x.IsActive)
                 .OrderBy(x => x.Name)
                 .ToListAsync()
             : new List<LeaveType>();
@@ -559,7 +611,8 @@ public class LeaveModel : PageModel
             return;
         }
 
-        int balanceYear = year ?? (await _years.GetPeriodAsync(employee.CompanyId, DateTime.Today)).Label;
+        int balanceYear =
+            year ?? (await _years.GetPeriodAsync(employee.CompanyId, DateTime.Today)).Label;
 
         // =========================================================
         // 1. GET ALL ACTIVE LEAVE TYPES
